@@ -2632,6 +2632,11 @@ impl Editor {
         self.buffers.get(i).is_some_and(|b| b.is_modified())
     }
 
+    /// The file behind open buffer `i`; `None` for a buffer with none.
+    pub fn buffer_file(&self, i: usize) -> Option<&Path> {
+        self.buffers.get(i).and_then(|b| b.path())
+    }
+
     /// **最近開過的項目** — `:recent-projects`.
     pub(super) fn open_project_picker(&mut self) {
         let here = self.session_root.clone();

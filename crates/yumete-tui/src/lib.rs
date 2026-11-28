@@ -11103,7 +11103,7 @@ fn tab_at(
     if area.height == 0 || mouse.row != area.y {
         return None;
     }
-    tab_spans(editor, area)
+    tab_spans(editor, config.editor.icons, area)
         .into_iter()
         .find(|&(at, w, _)| mouse.column >= at && mouse.column < at + w)
         .map(|(_, _, i)| i)
@@ -11877,14 +11877,22 @@ fn block_style(block: yumete_core::markdown::Block, ink: crate::theme::Palette) 
 /// Recomputed from the same rule the drawing uses rather than remembered from
 /// the last frame: a remembered layout is one that can be a frame out of date,
 /// and a click that opens the wrong file is worse than no click at all.
-fn tab_spans(editor: &Editor, area: Rect) -> Vec<(u16, u16, usize)> {
+fn tab_spans(editor: &Editor, icons: yumete_config::Icons, area: Rect) -> Vec<(u16, u16, usize)> {
     let tabs = editor.buffer_tabs();
     if tabs.is_empty() || area.width == 0 {
         return Vec::new();
     }
+    let files = match icons {
+        yumete_config::Icons::None => Vec::new(),
+        _ => editor.buffer_tab_files(),
+    };
     let widths: Vec<u16> = tabs
         .iter()
-        .map(|(name, dirty)| yumete_cjk::str_width(&tab_label(name, *dirty)) as u16)
+        .enumerate()
+        .map(|(i, (name, dirty))| {
+            let icon = tab_icon(icons, files.get(i).and_then(|f| f.as_deref()));
+            yumete_cjk::str_width(&tab_label(name, *dirty, icon.as_deref())) as u16
+        })
         .collect();
     let current = editor
         .buffer_position()
@@ -11932,12 +11940,62 @@ fn tabs_show_everything(editor: &Editor, config: &Config, area: Rect) -> bool {
     if area.height == 0 || !config.editor.tabs.showing(editor.buffer_count()) {
         return false;
     }
-    tab_spans(editor, area).len() == editor.buffer_count()
+    tab_spans(editor, config.editor.icons, area).len() == editor.buffer_count()
 }
 
-/// One tab's text, padded so the lit one reads as a tab rather than as a word.
-fn tab_label(name: &str, dirty: bool) -> String {
-    format!(" {name}{} ", if dirty { " +" } else { "" })
+/// One tab's text, padded so the lit one reads as a tab rather than as a word,
+/// with its file's icon before the name when `[editor] icons` asks for one.
+///
+/// [`tab_spans`] measures this same string, so a click lands where the tab
+/// is drawn.
+fn tab_label(name: &str, dirty: bool, icon: Option<&str>) -> String {
+    format!(" {}{name}{} ", icon.unwrap_or(""), if dirty { " +" } else { "" })
+}
+
+/// What stands in the icon column of one row (#1040).
+#[derive(Clone, Copy)]
+enum Iconed<'a> {
+    /// A file, by its name or path; its type is looked up from the name.
+    File(&'a str),
+    /// A folder, open or not.
+    Folder(bool),
+    /// A row with no file behind it: the column is kept, blank.
+    Blank,
+}
+
+/// **The icon column's text: three cells, or nothing.**
+///
+/// The tag or glyph takes two (every private-use character counts two here,
+/// so a Nerd glyph has its own pad cell for the terminal to draw it into),
+/// and one space keeps it off the name. `None` when `[editor] icons` is
+/// off, and the row draws exactly as it would without the setting.
+///
+/// The letters mark files only: a folder, and a file of a type not in
+/// [`yumete_core::icons::TYPES`], get three blanks, so a tag always says
+/// something and the names still line up. The glyphs mark every row: a
+/// folder its folder, an unknown file a plain page.
+fn icon_cell(icons: yumete_config::Icons, what: Iconed) -> Option<String> {
+    use yumete_config::Icons;
+    use yumete_core::icons;
+    match (icons, what) {
+        (Icons::None, _) => None,
+        (_, Iconed::Blank) | (Icons::Ascii, Iconed::Folder(_)) => Some("   ".to_string()),
+        (Icons::Ascii, Iconed::File(name)) => {
+            Some(icons::of(name).map_or_else(|| "   ".to_string(), |t| format!("{} ", t.tag)))
+        }
+        (Icons::Nerd, Iconed::Folder(open)) => {
+            Some(format!("{} ", if open { icons::FOLDER_OPEN } else { icons::FOLDER }))
+        }
+        (Icons::Nerd, Iconed::File(name)) => Some(format!("{} ", icons::of(name).map_or(icons::FILE, |t| t.glyph))),
+    }
+}
+
+/// [`icon_cell`] for a tab: its file's icon, or nothing at all where the
+/// column would be blank — a tab stands alone on the bar, with no names
+/// below it to line up with.
+fn tab_icon(icons: yumete_config::Icons, file: Option<&std::path::Path>) -> Option<String> {
+    let name = file?.file_name()?.to_string_lossy().into_owned();
+    icon_cell(icons, Iconed::File(&name)).filter(|cell| !cell.trim().is_empty())
 }
 
 /// The tab bar: one row naming every open file, the one being written lit.
@@ -11963,7 +12021,11 @@ fn draw_tabs(frame: &mut Frame, editor: &Editor, config: &Config, area: Rect) {
     let current = editor.buffer_position().0.saturating_sub(1);
     let tabs = editor.buffer_tabs();
     let elsewhere = editor.tabs_shown_elsewhere();
-    let spans = tab_spans(editor, area);
+    let spans = tab_spans(editor, config.editor.icons, area);
+    let files = match config.editor.icons {
+        yumete_config::Icons::None => Vec::new(),
+        _ => editor.buffer_tab_files(),
+    };
     let buf = frame.buffer_mut();
     for x in area.x..area.x + area.width {
         if let Some(cell) = buf.cell_mut((x, area.y)) {
@@ -11982,7 +12044,17 @@ fn draw_tabs(frame: &mut Frame, editor: &Editor, config: &Config, area: Rect) {
             }
         }
         let (name, dirty) = &tabs[i];
-        put_text(buf, x, area.y, x + w, &tab_label(name, *dirty), style);
+        let icon = tab_icon(config.editor.icons, files.get(i).and_then(|f| f.as_deref()));
+        put_text(buf, x, area.y, x + w, &tab_label(name, *dirty, icon.as_deref()), style);
+        // **The icon in one ink**: quiet, as the folders in a picker are, and
+        // the text ink on the lit tab.
+        if let Some(icon) = icon.as_deref() {
+            let tint = match i == current {
+                true => ink.text(),
+                false => ink.quiet(),
+            };
+            put_text(buf, x + 1, area.y, x + w, icon.trim_end(), style.fg(tint));
+        }
     }
 }
 
@@ -12307,6 +12379,26 @@ fn draw_sidebar(
         // views spend `depth` on an index instead, so they get no indent — and
         // in the buffer list `expanded` marks the one being written, while in
         // the outline the pair means 「holds other headings」 and 「open」.
+        //
+        // **The file's type after the mark** (#1040), where `[editor] icons`
+        // asks for it: `icon` is the column's text and `icon_at` how many
+        // cells into the row it starts.
+        let (icon, icon_at) = match sidebar.view() {
+            View::Explorer if !row.quiet => {
+                let what = match row.is_dir {
+                    true => Iconed::Folder(row.expanded),
+                    false => Iconed::File(&row.name),
+                };
+                (icon_cell(config.editor.icons, what), row.depth * 2 + 2)
+            }
+            View::Buffers => {
+                let name = row.path.file_name().map(|n| n.to_string_lossy().into_owned());
+                let what = name.as_deref().map_or(Iconed::Blank, Iconed::File);
+                (icon_cell(config.editor.icons, what), 2)
+            }
+            _ => (None, 0),
+        };
+        let icon_text = icon.as_deref().unwrap_or("");
         let line = match sidebar.view() {
             View::Explorer => {
                 let mark = match (row.is_dir, row.expanded) {
@@ -12314,9 +12406,9 @@ fn draw_sidebar(
                     (true, false) => "▸ ",
                     (false, _) => "  ",
                 };
-                format!("{}{mark}{}", "  ".repeat(row.depth), row.name)
+                format!("{}{mark}{icon_text}{}", "  ".repeat(row.depth), row.name)
             }
-            View::Buffers => format!("{} {}", if row.expanded { "▸" } else { " " }, row.name),
+            View::Buffers => format!("{} {icon_text}{}", if row.expanded { "▸" } else { " " }, row.name),
             // The mark goes in front of the indent rather than after it, so
             // that 「does this fold, and is it open」 reads down one column
             // (#37). Spending two cells per level on marks instead would cost
@@ -12350,6 +12442,13 @@ fn draw_sidebar(
         // A closed row keeps two cells for at least one dot.
         let title = elide(&line, if closed { room.saturating_sub(2) } else { room });
         put_text(buf, from + 1, y, to, &title, style);
+        // One ink for a file's icon: the quiet one, and the row's own on the
+        // chosen row. A folder's stays in the folder's gold.
+        if let Some(icon) = icon.as_deref().filter(|_| !picked && !row.is_dir) {
+            if yumete_cjk::str_width(&title) >= icon_at + yumete_cjk::str_width(icon) {
+                put_text(buf, from + 1 + icon_at as u16, y, to, icon.trim_end(), text.fg(ink.quiet()));
+            }
+        }
         // **A row cut with `…` has its whole name in a hover panel**; a row
         // shown whole has nothing to add.
         crate::hover::offer(Rect::new(from + 1, y, room as u16, 1), false, |_| {
@@ -13947,6 +14046,33 @@ fn draw_picker(
         (false, true) => 2,
         (false, false) => 0,
     };
+    // **The file's type, after the marks and before the name** (#1040), in a
+    // column of its own: the query's hits are indices into the label, so the
+    // icon is never part of it. Only in pickers of files, folders and
+    // buffers; a picker of columns is drawn as written.
+    let iconed = config.editor.icons != yumete_config::Icons::None
+        && !picker.verbatim
+        && picker.items().iter().any(|i| {
+            use yumete_core::picker::Item;
+            matches!(i, Item::File(_) | Item::Dir(_) | Item::Buffer(..) | Item::Changed(..) | Item::Project(_))
+        });
+    let icon_of = |item: &yumete_core::picker::Item| -> Option<String> {
+        use yumete_core::picker::Item;
+        let buffer_name;
+        let what = match item {
+            Item::File(path) | Item::Changed(path, _) => Iconed::File(path),
+            Item::Dir(_) | Item::Project(_) => Iconed::Folder(false),
+            Item::Buffer(i, _) => match editor.buffer_file(*i).and_then(|p| p.file_name()) {
+                Some(name) => {
+                    buffer_name = name.to_string_lossy().into_owned();
+                    Iconed::File(&buffer_name)
+                }
+                None => Iconed::Blank,
+            },
+            _ => Iconed::Blank,
+        };
+        icon_cell(config.editor.icons, what)
+    };
     // The code being composed shows in the query, where a `/` search shows it
     // too: the reader has to see 「di3」 turn into 「第」 before choosing.
     let preedit = prompt_preedit(editor, ime);
@@ -14193,6 +14319,18 @@ fn draw_picker(
                     put_text(buf, x + 1, y, limit, &letter.to_string(), under.fg(tint));
                 }
                 x += mark_wide;
+            }
+            if iconed {
+                if let Some(cell) = icon_of(matches[which]) {
+                    // One ink: the quiet one the folders after a name are
+                    // drawn in, and the text ink on the chosen row.
+                    let tint = match picked {
+                        true => on,
+                        false => ground.fg(ink.quiet()),
+                    };
+                    put_text(buf, x, y, limit, cell.trim_end(), tint);
+                    x += yumete_cjk::str_width(&cell) as u16;
+                }
             }
             let mut ink_at = |at: Option<usize>, g: &str, x: &mut u16, quiet: bool| {
                 let w = yumete_cjk::grapheme_width(g) as u16;
@@ -35115,6 +35253,167 @@ fn squeezed(text: &str) -> String {
         assert_eq!((letter.symbol(), letter.fg), ("M", ink.gold()), "not staged: gold");
         let (x, y) = find("clean.md");
         assert_eq!(buf.cell((x - 3, y)).unwrap().symbol(), "+", "unsaved, git sees nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The leftmost cell a name is drawn from, in rows `0..rows` — a list
+    /// stands left of its preview and the tree left of the page.
+    fn leftmost(buf: &ratatui::buffer::Buffer, name: &str, rows: u16) -> (u16, u16) {
+        let width = buf.area.width;
+        (0..rows)
+            .filter_map(|y| {
+                let row: String = (0..width).map(|x| buf.cell((x, y)).map_or(" ", |c| c.symbol())).collect();
+                row.find(name).map(|at| (row[..at].chars().count() as u16, y))
+            })
+            .min()
+            .unwrap_or_else(|| panic!("{name} not drawn"))
+    }
+
+    /// The symbols of cells `from..to` on row `y`, joined.
+    fn cells(buf: &ratatui::buffer::Buffer, from: u16, to: u16, y: u16) -> String {
+        (from..to).map(|x| buf.cell((x, y)).map_or("", |c| c.symbol())).collect()
+    }
+
+    fn icon_fixture(tag: &str) -> std::path::PathBuf {
+        let dir = tmp().join(format!("yumete-icons-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("drafts")).unwrap();
+        for name in ["draft.md", "notes.typ", "main.rs", "plain"] {
+            std::fs::write(dir.join(name), "x\n").unwrap();
+        }
+        dir
+    }
+
+    /// **`[editor] icons` puts a three-cell column before each name in the
+    /// file picker** (#1040): `MD ` in letters, a glyph and its pad cell and
+    /// a space in Nerd glyphs, three blanks for a type it does not know. The
+    /// column moves every name over by three; with the setting at its
+    /// default the names stand where they always have. The label is not
+    /// touched, so the query's hits still land on the name.
+    #[test]
+    fn icons_stand_in_a_column_of_their_own_in_the_file_picker() {
+        let dir = icon_fixture("picker");
+        let mut editor = Editor::new();
+        editor.open_file_picker_with("", dir.clone(), yumete_core::editor::Sieve::default());
+        editor.wait_for_the_picker();
+        let picker = editor.picker().unwrap();
+        let chosen = picker.matches()[picker.selected()].label().to_string();
+        assert!(picker.items().iter().all(|i| !i.label().contains("MD")), "the label stays the name");
+
+        let plain_config = Config::default();
+        assert_eq!(plain_config.editor.icons, yumete_config::Icons::None, "off by default");
+        let plain = render_with(&editor, &plain_config, no_ime(), 100, 24);
+        let mut ascii_config = Config::default();
+        ascii_config.editor.icons = yumete_config::Icons::Ascii;
+        let ascii = render_with(&editor, &ascii_config, no_ime(), 100, 24);
+        let mut nerd_config = Config::default();
+        nerd_config.editor.icons = yumete_config::Icons::Nerd;
+        let nerd = render_with(&editor, &nerd_config, no_ime(), 100, 24);
+        let ink = ink(&ascii_config);
+
+        for (name, tag, glyph) in [
+            ("draft.md", "MD", '\u{f0354}'),
+            ("notes.typ", "TY", '\u{f0b1b}'),
+            ("main.rs", "RS", '\u{f1617}'),
+            ("plain", "  ", yumete_core::icons::FILE),
+        ] {
+            let (px, py) = leftmost(&plain, name, 22);
+            assert_ne!(cells(&plain, px.saturating_sub(3), px, py), format!("{tag} "), "{name}: no tag when off");
+            let (x, y) = leftmost(&ascii, name, 22);
+            assert_eq!((x, y), (px + 3, py), "{name}: three cells further in");
+            assert_eq!(cells(&ascii, x - 3, x, y), format!("{tag} "), "{name}");
+            let tint = match name == chosen {
+                true => ink.text(),
+                false => ink.quiet(),
+            };
+            if tag.trim().is_empty() {
+                continue;
+            }
+            assert_eq!(ascii.cell((x - 3, y)).unwrap().fg, tint, "{name}: one ink");
+            assert_eq!(ascii.cell((x, y)).unwrap().fg, ink.text(), "{name}: the name keeps its own");
+
+            let (x, y) = leftmost(&nerd, name, 22);
+            assert_eq!((x, y), (px + 3, py), "{name}: a glyph is two cells and a space");
+            assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), glyph.to_string(), "{name}");
+            assert_eq!(cells(&nerd, x - 2, x, y), "  ", "{name}: the pad cell, then the space");
+            assert_eq!(nerd.cell((x - 3, y)).unwrap().fg, tint, "{name}");
+        }
+        let (x, y) = leftmost(&nerd, "plain", 22);
+        assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), yumete_core::icons::FILE.to_string(), "an unknown type");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The sidebar's tree: a file's tag after its indent, a folder's
+    /// glyph in the folder's gold** (#1040). Letters leave a folder blank,
+    /// and its name still lines up with the files' names.
+    #[test]
+    fn icons_mark_the_files_in_the_sidebar_tree() {
+        let dir = icon_fixture("sidebar");
+        let mut editor = editor_with("一行");
+        editor.open_sidebar_at(&dir);
+        let panel = editor.panel(yumete_core::sidebar::Side::Left).unwrap();
+        let chosen = panel.rows()[panel.selected()].name.clone();
+
+        let plain = render_with(&editor, &Config::default(), no_ime(), 80, 14);
+        let mut ascii_config = Config::default();
+        ascii_config.editor.icons = yumete_config::Icons::Ascii;
+        let ascii = render_with(&editor, &ascii_config, no_ime(), 80, 14);
+        let mut nerd_config = Config::default();
+        nerd_config.editor.icons = yumete_config::Icons::Nerd;
+        let nerd = render_with(&editor, &nerd_config, no_ime(), 80, 14);
+        let ink = ink(&ascii_config);
+
+        let (px, py) = leftmost(&plain, "draft.md", 12);
+        let (x, y) = leftmost(&ascii, "draft.md", 12);
+        assert_eq!((x, y), (px + 3, py), "three cells further in");
+        assert_eq!(cells(&ascii, x - 3, x, y), "MD ");
+        if chosen != "draft.md" {
+            assert_eq!(ascii.cell((x - 3, y)).unwrap().fg, ink.quiet(), "the quiet ink");
+        }
+        let (dx, dy) = leftmost(&ascii, "drafts", 12);
+        assert_eq!(dx, x, "a folder's name lines up with a file's");
+        assert_eq!(cells(&ascii, dx - 3, dx, dy), "   ", "no tag for a folder");
+        assert_eq!(cells(&ascii, dx - 5, dx - 3, dy), "▸ ", "its mark stays");
+
+        let (nx, ny) = leftmost(&nerd, "drafts", 12);
+        assert_eq!(nx, dx);
+        let folder = nerd.cell((nx - 3, ny)).unwrap();
+        assert_eq!(folder.symbol(), yumete_core::icons::FOLDER.to_string());
+        if chosen != "drafts" {
+            assert_eq!(folder.fg, ink.gold(), "the folder's own gold");
+        }
+        let (fx, fy) = leftmost(&nerd, "main.rs", 12);
+        assert_eq!(nerd.cell((fx - 3, fy)).unwrap().symbol(), "\u{f1617}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A tab carries its file's icon, and a click still finds the tab**
+    /// (#1040): the bar is measured from the same label it draws.
+    #[test]
+    fn icons_go_on_the_tabs_and_the_clicks_follow_them() {
+        let dir = icon_fixture("tabs");
+        let mut editor = Editor::new();
+        editor.open_file(dir.join("draft.md")).unwrap();
+        editor.open_file(dir.join("main.rs")).unwrap();
+        let mut config = Config::default();
+        config.editor.icons = yumete_config::Icons::Ascii;
+        let buf = render_with(&editor, &config, no_ime(), 80, 12);
+        let area = page_areas(&editor, &config, Rect::new(0, 0, 80, 12), 0).tabs;
+        let spans = tab_spans(&editor, config.editor.icons, area);
+        assert_eq!(spans.len(), 2);
+        for ((x, w, i), want) in spans.into_iter().zip([" MD draft.md ", " RS main.rs "]) {
+            assert_eq!(cells(&buf, x, x + w, area.y), want, "tab {i}");
+        }
+        let plain = tab_spans(&editor, yumete_config::Icons::None, area);
+        assert_eq!(plain[0].1, " draft.md ".len() as u16, "no icon when off");
+
+        // And the buffer picker, `空格 b`, takes each buffer's from its file.
+        config.editor.tabs = yumete_config::Tabs::Never;
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('b'));
+        let buf = render_with(&editor, &config, no_ime(), 100, 24);
+        let (x, y) = leftmost(&buf, "main.rs", 22);
+        assert_eq!(cells(&buf, x - 3, x, y), "RS ");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

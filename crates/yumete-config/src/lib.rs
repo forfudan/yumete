@@ -579,6 +579,9 @@ pub struct EditorConfig {
     pub syntax: String,
     /// When the tab bar is drawn (Feature #95).
     pub tabs: Tabs,
+    /// What stands before a file's name in the pickers, the sidebar and
+    /// the tab bar (#1040).
+    pub icons: Icons,
 }
 
 /// **The screenshot command this machine can actually run**.
@@ -731,6 +734,7 @@ impl Default for EditorConfig {
             margin: Margin::Dense,
             paper_ticks: 0,
             tabs: Tabs::default(),
+            icons: Icons::default(),
         }
     }
 }
@@ -768,6 +772,40 @@ impl Tabs {
             Tabs::Auto => open > 1,
             Tabs::Always => true,
             Tabs::Never => false,
+        }
+    }
+}
+
+/// **What marks a file's type before its name** (#1040): in the file
+/// pickers, the sidebar's tree and buffer list, and the tab bar.
+///
+/// Off by default. A program cannot tell whether the terminal's font has a
+/// Nerd glyph — tofu and an icon advance the cursor alike — so the glyphs
+/// are something to ask for, and the letters are the answer that every font
+/// draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Icons {
+    /// Nothing: names only.
+    #[default]
+    None,
+    /// A two-letter tag, `MD` `TY` `RS`: two cells in every font.
+    Ascii,
+    /// A Nerd Fonts Material Design glyph (`nf-md-*`, plane 15). Never one
+    /// from the BMP's private use area, where Yuniversus keeps its 字根.
+    Nerd,
+}
+
+impl Icons {
+    /// The names the config writes, in the order a complaint lists them.
+    pub const NAMES: &'static [&'static str] = &["none", "ascii", "nerd"];
+
+    /// Parse a config value.
+    pub fn parse(value: &str) -> Option<Icons> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "none" | "off" | "false" => Some(Icons::None),
+            "ascii" => Some(Icons::Ascii),
+            "nerd" => Some(Icons::Nerd),
+            _ => None,
         }
     }
 }
@@ -4159,6 +4197,11 @@ impl Config {
             problems.push(one_of("[editor] tabs", word, Tabs::NAMES));
         }
     }
+    if let Some(word) = raw.editor.icons.as_deref() {
+        if Icons::parse(word).is_none() {
+            problems.push(one_of("[editor] icons", word, Icons::NAMES));
+        }
+    }
     if let Some(word) = raw.editor.word_level.as_deref() {
         if yumete_cjk::WordLevel::parse(word).is_none() {
             problems.push(one_of("[editor] word_level", word, yumete_cjk::WordLevel::NAMES));
@@ -5118,6 +5161,7 @@ struct RawEditor {
     reload_auto: Option<bool>,
     ambiguous_width: Option<String>,
     tabs: Option<String>,
+    icons: Option<String>,
     syntax: Option<String>,
     rulers: Option<Vec<usize>>,
     tint_past: Option<usize>,
@@ -5462,6 +5506,9 @@ impl RawConfig {
         }
         if other.editor.tabs.is_some() {
             self.editor.tabs = other.editor.tabs.clone();
+        }
+        if other.editor.icons.is_some() {
+            self.editor.icons = other.editor.icons.clone();
         }
         if other.editor.syntax.is_some() {
             self.editor.syntax = other.editor.syntax.clone();
@@ -6196,6 +6243,11 @@ impl RawConfig {
         if let Some(tabs) = self.editor.tabs {
             if let Some(parsed) = Tabs::parse(&tabs) {
                 config.editor.tabs = parsed;
+            }
+        }
+        if let Some(icons) = self.editor.icons {
+            if let Some(parsed) = Icons::parse(&icons) {
+                config.editor.icons = parsed;
             }
         }
         if let Some(width) = self.editor.ambiguous_width {
@@ -8123,6 +8175,9 @@ mod complaint_names {
     fn every_listed_name_parses() {
         for name in Tabs::NAMES {
             assert!(Tabs::parse(name).is_some(), "tabs {name}");
+        }
+        for name in Icons::NAMES {
+            assert!(Icons::parse(name).is_some(), "icons {name}");
         }
         for name in PanelDisplay::NAMES {
             assert!(PanelDisplay::parse(name).is_some(), "display {name}");

@@ -1052,6 +1052,12 @@ impl Editor {
             .collect()
     }
 
+    /// **The file behind each tab**, in [`Self::buffer_tabs`]' order;
+    /// `None` for a buffer with no file, which has no type to mark.
+    pub fn buffer_tab_files(&self) -> Vec<Option<PathBuf>> {
+        self.listed().into_iter().map(|i| self.buffers[i].path().map(Path::to_path_buf)).collect()
+    }
+
     /// **Which tabs another window is showing**: a tab is
     /// current (the live window's), visible (on screen in another window)
     /// or in the background, as bufferline.nvim and barbar draw them.

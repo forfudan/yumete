@@ -379,6 +379,18 @@ zhs = "光标旁显示已输入的按键。关：只在状态行右端显示；�
 en = "what has been typed so far, beside the cursor. off: only at the right of the status line; basic: a pill in blank space, covering nothing; full: a panel under the cursor, covering the text. :view-hud changes it for this session"
 
 [[message]]
+# 設置：檔名前標出檔案類型的那一格（草稿）
+key = "settings.editor.icons"
+zhs = "文件图标"
+en = "icons"
+
+[[message]]
+# 設置：檔名前標出檔案類型的那一格——一句話（草稿）
+key = "settings.editor.icons.hint"
+zhs = "在选择器、侧栏和标签栏的文件名前标出文件类型"
+en = "a file's type before its name, in the pickers, the sidebar and the tabs"
+
+[[message]]
 # 設置：没有焦点的窗口怎么画状态栏（草稿）
 key = "settings.editor.inactive-status"
 zhs = "非焦点窗口的状态栏"
@@ -1962,6 +1974,24 @@ en = "full"
 key = "settings.pick.hud.off"
 zhs = "关"
 en = "off"
+
+[[message]]
+# 設置：檔名前的類型標記——兩個大寫字母，如 MD、RS（草稿）
+key = "settings.pick.icons.ascii"
+zhs = "两个字母"
+en = "two letters"
+
+[[message]]
+# 設置：檔名前的類型標記——Nerd Fonts 的圖標，要裝那套字體（草稿）
+key = "settings.pick.icons.nerd"
+zhs = "Nerd 字体图标"
+en = "Nerd Font glyphs"
+
+[[message]]
+# 設置：檔名前的類型標記——不畫（草稿）
+key = "settings.pick.icons.none"
+zhs = "不显示"
+en = "none"
 
 [[message]]
 # 設置：非焦点窗口状态栏 line（草稿）

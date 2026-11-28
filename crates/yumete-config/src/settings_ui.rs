@@ -291,6 +291,12 @@ const EDITOR_TABS_WAYS: &[Choice] = &[
     Choice { word: "never", label: "settings.pick.tabs.never" },
 ];
 
+const EDITOR_ICONS_WAYS: &[Choice] = &[
+    Choice { word: "none", label: "settings.pick.icons.none" },
+    Choice { word: "ascii", label: "settings.pick.icons.ascii" },
+    Choice { word: "nerd", label: "settings.pick.icons.nerd" },
+];
+
 /// 上屏方式的三檔。**名字借命令那一套**（`commit.name.*`）：同一件事在設置頁和
 /// 在 `:yume-commit` 的回話裏得叫同一個名字，兩張表就會各自漂走。
 const IME_COMMIT_WAYS: &[Choice] = &[
@@ -1007,6 +1013,15 @@ pub const SETTINGS: &[Setting] = &[
         label: "settings.editor.tabs",
         hint: "settings.editor.tabs.hint",
         factory: r#""auto""#,
+    },
+    Setting {
+        table: "editor",
+        key: "icons",
+        group: Group::Interface,
+        kind: Kind::Pick(EDITOR_ICONS_WAYS),
+        label: "settings.editor.icons",
+        hint: "settings.editor.icons.hint",
+        factory: r#""none""#,
     },
     Setting {
         table: "editor",
