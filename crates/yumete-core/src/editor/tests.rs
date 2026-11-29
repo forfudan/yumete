@@ -50134,3 +50134,76 @@ fn blame_follows_the_cursor_line_and_the_edits() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// **`:log-open` opens the log locked, on its newest entry** (helix's name);
+/// before anything is written it says so instead of opening an empty file.
+#[test]
+fn the_log_opens_locked_at_its_newest_entry() {
+    let dir = std::env::temp_dir().join(format!("yumete-log-open-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = dir.join("yumete.log");
+    crate::diag::log_on_this_thread(Some(log.clone()));
+
+    let mut ed = Editor::new();
+    ed.execute("log-open").unwrap();
+    assert_eq!(ed.status(), say!("log.nothing-yet", log.display()));
+    assert!(ed.current_buffer().path().is_none(), "nothing opened");
+
+    crate::diag::note("stall", "the kettle took its time");
+    crate::diag::note("formula", "a fraction with no bottom");
+    ed.execute("log-open").unwrap();
+    let opened = std::fs::canonicalize(&log).unwrap();
+    assert_eq!(ed.current_buffer().path(), Some(opened.as_path()));
+    assert!(ed.current_buffer().is_readonly(), "a log is read, not written");
+    let last = crate::motion::last_line(ed.current_buffer().rope());
+    assert_eq!(ed.cursor_line(), last, "the newest entry is at the bottom");
+    assert_eq!(ed.status(), say!("log.opened", log.display()));
+
+    crate::diag::log_on_this_thread(None);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **A command the system refuses is written in the log**; a mistyped one
+/// is the reader's to fix, and is not.
+#[test]
+fn a_refused_save_lands_in_the_log_and_a_typo_does_not() {
+    let dir = std::env::temp_dir().join(format!("yumete-log-refused-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("yumete.log");
+    crate::diag::log_on_this_thread(Some(log.clone()));
+    // A file where a folder is wanted: no system lets this be written.
+    let blocker = dir.join("not-a-folder");
+    std::fs::write(&blocker, "a plain file\n").unwrap();
+
+    let mut ed = Editor::new();
+    press(&mut ed, "ia line about rain");
+    ed.on_key(Key::Esc);
+    let target = blocker.join("rain.md");
+    assert!(ed.execute(&format!(":w {}", target.display())).is_err());
+    assert!(ed.execute(":no-such-command-here").is_err());
+
+    let said = std::fs::read_to_string(&log).expect("the refusal was written");
+    assert!(said.contains("rain.md"), "the command line is in it: {said}");
+    assert_eq!(said.matches("── ").count(), 1, "the typo is not: {said}");
+
+    crate::diag::log_on_this_thread(None);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// `:lsp-restart`, `:lsp-stop` and `:lsp-info` are written down for the
+/// front end, which runs the servers, and taken once.
+#[test]
+fn the_lsp_commands_wait_for_the_front_end() {
+    use crate::editor::LspControl;
+    let mut ed = Editor::new();
+    for (line, control) in [
+        ("lsp-restart", LspControl::Restart),
+        ("lsp-stop", LspControl::Stop),
+        ("lsp-info", LspControl::Info),
+    ] {
+        ed.execute(line).unwrap();
+        assert_eq!(ed.take_lsp_control(), Some(control), "{line}");
+        assert_eq!(ed.take_lsp_control(), None, "{line}: taken once");
+    }
+}

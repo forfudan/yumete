@@ -500,6 +500,48 @@ zhs = "语言服务器：项目中的 {0}"
 en = "language server: {0} from the project"
 
 [[message]]
+# :lsp-info：它跑在哪個 pixi 環境裏（草稿）
+key = "lsp.info-environment"
+zhs = "环境：{0}"
+en = "environment: {0}"
+
+[[message]]
+# :lsp-info：告訴過它幾個檔（草稿）
+key = "lsp.info-files"
+zhs = "已告知 {0} 个文件"
+en = "told about {0|file|files}"
+
+[[message]]
+# :lsp-info：這一趟一個服務器都還沒起過（草稿）
+key = "lsp.info-none"
+zhs = "这次运行还没有启动任何语言服务器"
+en = "no language server has been started this session"
+
+[[message]]
+# :lsp-info：下面幾行是沒在跑的語言與原因（草稿）
+key = "lsp.info-not-running"
+zhs = "未在运行："
+en = "not running:"
+
+[[message]]
+# :lsp-info：起的是哪個程序；{0} 是路徑（草稿）
+key = "lsp.info-program"
+zhs = "程序：{0}"
+en = "program: {0}"
+
+[[message]]
+# :lsp-info：服務器握手時自報的名字與版本（草稿）
+key = "lsp.info-says"
+zhs = "自报：{0}"
+en = "says it is {0}"
+
+[[message]]
+# :lsp-info 那一頁的名字（草稿）
+key = "lsp.info-title"
+zhs = "语言服务器"
+en = "Language servers"
+
+[[message]]
 # 語言服務器起來一下就没了(裝得不完整)
 key = "lsp.never-started"
 zhs = "{0} 的语言服务器启动后立即退出，可能未正确安装(不再重试)"
@@ -534,6 +576,12 @@ en = "the language server found no other references"
 key = "lsp.no-server-configured"
 zhs = "没有为 {0} 配置语言服务器，请在 :settings 中设置"
 en = "no language server configured for {0} — set one in :settings"
+
+[[message]]
+# :lsp-stop，可這個檔的語言此刻沒有服務器在跑（草稿）
+key = "lsp.none-running"
+zhs = "此文件没有正在运行的语言服务器"
+en = "no language server is running for this file"
 
 [[message]]
 # 空格 k 按在稿子上——那裏没有語言服務器
@@ -602,6 +650,12 @@ zhs = "已重命名 {0} 处（{1} 个文件）"
 en = "renamed {0|place|places} in {1|file|files}"
 
 [[message]]
+# :lsp-restart 之後，起來了的服務器；{0} 是命令名（草稿）
+key = "lsp.restarted"
+zhs = "已重启 {0}"
+en = "restarted {0}"
+
+[[message]]
 # gd 問出去之前，服務器還在讀項目(#431)
 key = "lsp.server-starting"
 zhs = "语言服务器正在启动，请稍候"
@@ -638,6 +692,12 @@ en = "the language server is starting…"
 key = "lsp.stopped"
 zhs = "{0} 的语言服务器已停止，之前的结果不再可靠；打开下一个文件时会重新启动"
 en = "the {0} language server stopped; its results no longer count, and the next file starts a new one"
+
+[[message]]
+# :lsp-stop 停掉了它們；{0} 是命令名（草稿）
+key = "lsp.stopped-on-request"
+zhs = "已停止 {0}；:lsp-restart 可重新启动"
+en = "stopped {0}; :lsp-restart starts it again"
 
 [[message]]
 # gd 跳到了定義那一行

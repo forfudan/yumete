@@ -694,6 +694,12 @@ zhs = "{0}(启动中)"
 en = "{0} (starting)"
 
 [[message]]
+# :info 與 :lsp-info：:lsp-stop 停掉的服務器；{0} 命令名（草稿）
+key = "file.server-stopped"
+zhs = "{0}（已停止；:lsp-restart 重新启动）"
+en = "{0} (stopped; :lsp-restart starts it again)"
+
+[[message]]
 # :info：哪幾個語言服務器在看着這一份
 key = "file.servers"
 zhs = "语言服务器"

@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
-use yumete_core::editor::Editor;
+use yumete_core::editor::{Editor, LspControl};
 use yumete_core::say;
 use yumete_core::lsp::{self, Notice};
 
@@ -174,7 +174,17 @@ struct Server {
     /// `didChange`), so a new count is new text in its hands: the page window
     /// asks for the page again when this moves.
     told: u64,
+    /// **The last lines it wrote to stderr**, kept by its stderr thread and
+    /// read only when it is lost: why a server died is usually the last thing
+    /// it said, and nobody was looking.
+    stderr_tail: Tail,
 }
+
+/// [`Server::stderr_tail`]: shared with the thread that empties the pipe.
+type Tail = std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>>;
+
+/// How many of a server's stderr lines are kept for the log.
+const TAIL_LINES: usize = 20;
 
 /// **一個服務器是怎麼走的**——說出口的那一句不一樣。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -225,6 +235,20 @@ pub enum Lost {
     NoAnswer(String),
     /// It exited, or its pipe broke.
     Exited(String),
+    /// `:lsp-stop` put it down: the commands, as one line.
+    Stopped(String),
+}
+
+impl Lost {
+    /// The words `:info` and `:lsp-info` both say for it.
+    pub fn in_words(&self) -> String {
+        match self {
+            Lost::CannotStart { command, why } => say!("file.server-cannot-start", command, why),
+            Lost::NoAnswer(command) => say!("file.server-no-answer", command),
+            Lost::Exited(command) => say!("file.server-exited", command),
+            Lost::Stopped(command) => say!("file.server-stopped", command),
+        }
+    }
 }
 
 /// **Where the current file stands with its language servers**: the status
@@ -452,6 +476,10 @@ pub struct Servers {
     serving: HashMap<String, Vec<String>>,
     /// Languages that could not be started, so the editor says so once.
     failed: HashSet<String>,
+    /// **Languages `:lsp-stop` put down**: not started again by opening a
+    /// file, only by `:lsp-restart`. A stop that the next keystroke undid
+    /// would be no stop at all.
+    stopped: HashSet<String>,
     /// **Languages whose configured servers are on nobody's path**, as
     /// [`Servers::follow`] last found: it looks every turn, so a server
     /// installed mid-session clears its language here.
@@ -544,6 +572,7 @@ impl Default for Servers {
             running: HashMap::new(),
             serving: HashMap::new(),
             failed: HashSet::new(),
+            stopped: HashSet::new(),
             missing: HashSet::new(),
             gone: HashMap::new(),
             told_about: HashSet::new(),
@@ -715,7 +744,7 @@ impl Servers {
             editor.mark_served(path.clone());
         }
         // **配了幾個就起幾個**（#425）：一種語言跑得了好幾個，各答各的一半。
-        if !self.failed.contains(language) {
+        if !self.failed.contains(language) && !self.stopped.contains(language) {
             let here = Self::look_from(editor);
             for named in Self::all_named(config, language, Some(&here)) {
                 if self.running.contains_key(&named.command) {
@@ -767,6 +796,10 @@ impl Servers {
                         self.gone.insert(
                             language.to_string(),
                             Lost::CannotStart { command: named.command.clone(), why: why.to_string() },
+                        );
+                        yumete_core::diag::note(
+                            "lsp",
+                            &format!("{} ({language}) could not start: {why}\n{}", named.command, at.display()),
                         );
                         self.says = Some(say!("lsp.cannot-start", named.command, why));
                     }
@@ -1644,30 +1677,23 @@ impl Servers {
             self.bury(command);
             return;
         };
-        let ran = self.bury(command).is_some_and(|s| s.ready);
-        self.found.remove(command);
-        if let Some(names) = self.serving.get_mut(&language) {
-            names.retain(|name| name != command);
-        }
-        // **只忘這一個服務器說過的那些檔**（見 [`Servers::whose`]）。
-        let its: Vec<PathBuf> = self
-            .whose
-            .iter()
-            .filter(|(_, &lang)| lang == language)
-            .map(|(path, _)| path.clone())
-            .collect();
-        for path in &its {
-            // Warning: **只抹掉它自己說的那一份**（#425）。一個服務器崩掉不許把
-            // 那個檔上所有的診斷都抹了——旁邊那一個還在好好聽着，它說的話沒有
-            // 理由跟着陪葬。
-            editor.set_problems(path.clone(), command.to_string(), Vec::new());
-        }
+        let buried = self.bury(command);
+        let ran = buried.as_ref().is_some_and(|s| s.ready);
+        // **Written down as well as said** (`:log-open`): the status line
+        // holds it until the next key, and the stderr tail is the server's own
+        // account of why, which nothing else ever shows.
+        let what = match (why, ran) {
+            (Gone::Mute, _) => "never answered the handshake",
+            (Gone::Died, true) => "exited",
+            (Gone::Died, false) => "exited before it answered",
+        };
+        let tail = buried.map(|s| s.tail()).unwrap_or_default();
+        yumete_core::diag::note("lsp", &format!("{command} ({language}) {what}\n{tail}"));
         // 這種語言還剩着別的服務器，那就只是少了一個，不是整個沒了。
-        if self.serving.get(&language).is_some_and(|names| !names.is_empty()) {
+        if self.take_off(command, &language, editor) {
             self.says = Some(say!("lsp.stopped", command));
             return;
         }
-        self.serving.remove(&language);
         self.gone.insert(
             language.clone(),
             match why {
@@ -1675,15 +1701,6 @@ impl Servers {
                 Gone::Died => Lost::Exited(command.to_string()),
             },
         );
-        // 它不在聽了，`:diagnostics-all` 頂上那一行也不該再說它在。
-        editor.note_the_server(None);
-        for path in &its {
-            self.sent.remove(path);
-            self.saved.remove(path);
-            self.whose.remove(path);
-            // 它不會再答了，所以那句「分析中」也不該再等它。
-            self.waiting_on.remove(path);
-        }
         // （那句「分析中」不必單獨收——下面這一句無論如何都要蓋上去。）
         if why == Gone::Mute {
             self.failed.insert(language.to_string());
@@ -1710,7 +1727,193 @@ impl Servers {
     }
 }
 
+impl Servers {
+    /// **Take `command` off `language`'s list, and its words off the page**;
+    /// answers whether the language still has a server.
+    ///
+    /// When it was the last one, which files were told is forgotten too, so
+    /// the next server of the language is told them afresh (`didOpen`).
+    fn take_off(&mut self, command: &str, language: &str, editor: &mut Editor) -> bool {
+        self.found.remove(command);
+        if let Some(names) = self.serving.get_mut(language) {
+            names.retain(|name| name != command);
+        }
+        // **只忘這一個服務器說過的那些檔**（見 [`Servers::whose`]）。
+        let its: Vec<PathBuf> = self
+            .whose
+            .iter()
+            .filter(|(_, &lang)| lang == language)
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in &its {
+            // Warning: **只抹掉它自己說的那一份**（#425）。一個服務器崩掉不許把
+            // 那個檔上所有的診斷都抹了——旁邊那一個還在好好聽着，它說的話沒有
+            // 理由跟着陪葬。
+            editor.set_problems(path.clone(), command.to_string(), Vec::new());
+        }
+        if self.serving.get(language).is_some_and(|names| !names.is_empty()) {
+            return true;
+        }
+        self.serving.remove(language);
+        // 它不在聽了，`:diagnostics-all` 頂上那一行也不該再說它在。
+        editor.note_the_server(None);
+        for path in &its {
+            self.sent.remove(path);
+            self.saved.remove(path);
+            self.whose.remove(path);
+            // 它不會再答了，所以那句「分析中」也不該再等它。
+            self.waiting_on.remove(path);
+        }
+        false
+    }
+
+    /// **Put down every server of this file's language**, politely first
+    /// (`shutdown`, `exit`) and then for certain, as [`Servers::stop`] does
+    /// at exit. Answers the commands, or `None` when the file is not one a
+    /// server is ever started for.
+    fn put_down(&mut self, editor: &mut Editor) -> Option<(&'static str, Vec<String>)> {
+        let language = self.language_of(editor)?;
+        let names = self.serving(language);
+        for name in &names {
+            if let Some(server) = self.running.get(name) {
+                server.say_now(lsp::shutdown(GOODBYE));
+                server.say_now(lsp::exit());
+            }
+            self.bury(name);
+            self.take_off(name, language, editor);
+        }
+        Some((language, names))
+    }
+
+    /// **`:lsp-restart`, `:lsp-stop` and `:lsp-info`** (the first two
+    /// helix's), on the reader's word: the one place servers are stopped or
+    /// started other than by opening a file.
+    ///
+    /// Warning: **A restart forgets every reason not to start**: the language
+    /// that failed, never answered, or was stopped is tried again. That is
+    /// what the command is for — the reader has just installed the program,
+    /// or fixed its config — and it is the only retry there is, so a broken
+    /// server still costs one spawn per command and never one per turn.
+    pub fn obey(&mut self, control: LspControl, editor: &mut Editor, config: &yumete_config::Config) {
+        match control {
+            LspControl::Info => {
+                let page = self.report(config);
+                editor.open_report(&say!("lsp.info-title"), &page);
+            }
+            LspControl::Stop => {
+                self.says = Some(match self.put_down(editor) {
+                    None => say!("lsp.not-served"),
+                    Some((_, names)) if names.is_empty() => say!("lsp.none-running"),
+                    Some((language, names)) => {
+                        let names = names.join(", ");
+                        self.stopped.insert(language.to_string());
+                        self.gone.insert(language.to_string(), Lost::Stopped(names.clone()));
+                        say!("lsp.stopped-on-request", names)
+                    }
+                });
+            }
+            LspControl::Restart => {
+                let Some((language, _)) = self.put_down(editor) else {
+                    self.says = Some(say!("lsp.not-served"));
+                    return;
+                };
+                for reasons in [&mut self.stopped, &mut self.failed, &mut self.told_about] {
+                    reasons.remove(language);
+                }
+                self.gone.remove(language);
+                self.says = None;
+                self.follow(editor, config);
+                let now = self.serving(language);
+                // `follow` said why when it could not start one: not
+                // installed, not configured, would not start.
+                if self.says.is_none() {
+                    self.says = Some(match (now.is_empty(), editor.current_buffer().path()) {
+                        (false, _) => say!("lsp.restarted", now.join(", ")),
+                        (true, None) => say!("lsp.buffer-unsaved"),
+                        (true, Some(_)) => say!("lsp.not-served"),
+                    });
+                }
+            }
+        }
+    }
+
+    /// **`:lsp-info`'s page**: every server this session has running, what
+    /// it is and what it has been told, then each language that has none and
+    /// why. Read off what is already known; nothing is asked of the disk.
+    fn report(&self, config: &yumete_config::Config) -> String {
+        let mut out = format!("# {}\n\n", say!("lsp.info-title"));
+        let mut languages: Vec<&String> = self.serving.keys().collect();
+        languages.sort();
+        let mut any = false;
+        for language in languages {
+            for command in self.serving(language) {
+                let Some(server) = self.running.get(&command) else { continue };
+                any = true;
+                let state = match server.ready {
+                    true => say!("file.server-ready", command),
+                    false => say!("file.server-starting", command),
+                };
+                out.push_str(&format!("{language}  {state}\n"));
+                if let Some(path) = self.found.get(&command) {
+                    out.push_str(&format!("    {}\n", say!("lsp.info-program", path.display())));
+                }
+                if let Some((name, version)) = &server.said_it_is {
+                    let said = [name.as_deref(), version.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    if !said.is_empty() {
+                        out.push_str(&format!("    {}\n", say!("lsp.info-says", said)));
+                    }
+                }
+                if let Some(environment) = &server.environment {
+                    out.push_str(&format!("    {}\n", say!("lsp.info-environment", environment)));
+                }
+                out.push_str(&format!("    {}\n", say!("lsp.info-files", server.open.len())));
+            }
+        }
+        if !any {
+            out.push_str(&format!("{}\n", say!("lsp.info-none")));
+        }
+        let mut idle: Vec<(String, String)> = self
+            .gone
+            .iter()
+            .map(|(language, lost)| (language.clone(), lost.in_words()))
+            .chain(self.missing.iter().map(|language| {
+                let names = config.lsp.get(language).map(|v| Self::the_names(v)).unwrap_or_default();
+                (language.clone(), say!("file.server-not-found", names))
+            }))
+            .collect();
+        if !idle.is_empty() {
+            idle.sort();
+            out.push_str(&format!("\n{}\n", say!("lsp.info-not-running")));
+            for (language, words) in idle {
+                out.push_str(&format!("{language}  {words}\n"));
+            }
+        }
+        out
+    }
+}
+
+/// **Where this language's `command` would be found**, the way a file of it
+/// opened from `from` finds it: in the project first for the languages that
+/// look there, then on `PATH`. `ye --health` asks this, so it answers what
+/// the editor would do rather than what `which` says.
+pub fn where_is(language: &str, command: &str, from: &Path) -> Option<PathBuf> {
+    found_here(command, from_the_project(language).then_some(from))
+}
+
 impl Server {
+    /// What it last said on stderr, one line each, oldest first.
+    fn tail(&self) -> String {
+        self.stderr_tail
+            .lock()
+            .map(|tail| tail.iter().cloned().collect::<Vec<_>>().join("\n"))
+            .unwrap_or_default()
+    }
+
     /// **Is this server owing anything?** — diagnostics, or an answer to one
     /// of the three questions. See [`Server::waiting`].
     fn owed(&self) -> bool {
@@ -2148,12 +2351,25 @@ fn start(
     });
 
     // Warning: **stderr must be read or the server wedges** when its pipe fills.
-    // Nothing is done with it: a server's log is its own business, and the one
-    // thing that matters is that somebody is emptying the bucket.
-    if let Some(mut stderr) = child.stderr.take() {
+    // The last [`TAIL_LINES`] lines are kept, on this thread and off the
+    // editor's, for the log when the server is lost; the rest is the server's
+    // own business.
+    let stderr_tail: Tail = Default::default();
+    if let Some(stderr) = child.stderr.take() {
+        let tail = stderr_tail.clone();
         std::thread::spawn(move || {
-            let mut sink = [0u8; 4096];
-            while matches!(stderr.read(&mut sink), Ok(n) if n > 0) {}
+            use std::io::BufRead;
+            let mut reader = BufReader::new(stderr);
+            let mut line: Vec<u8> = Vec::new();
+            while matches!(reader.read_until(b'\n', &mut line), Ok(n) if n > 0) {
+                if let Ok(mut tail) = tail.lock() {
+                    if tail.len() == TAIL_LINES {
+                        tail.pop_front();
+                    }
+                    tail.push_back(String::from_utf8_lossy(&line).trim_end().to_string());
+                }
+                line.clear();
+            }
         });
     }
 
@@ -2187,6 +2403,7 @@ fn start(
         environment,
         asked_exec: HashMap::new(),
         told: 0,
+        stderr_tail,
     };
     server.say_now(lsp::initialize(HELLO, &editor.lsp_root(), named.config.as_ref()));
     Ok(server)
@@ -2301,6 +2518,7 @@ mod tests {
                     environment: None,
                     asked_exec: HashMap::new(),
                     told: 0,
+                    stderr_tail: Default::default(),
                 },
             );
             (heard, tell)
@@ -3568,5 +3786,100 @@ mod tests {
         let mut bare = yumete_config::Config::default();
         bare.lsp.insert("typst".into(), Vec::new());
         assert_eq!(empty.typesetter(&bare, &editor), Typesetter::Missing);
+    }
+
+    /// **A server lost is written in the log, with the last it said on
+    /// stderr** (`:log-open`): the status line keeps it until the next key,
+    /// and why a server died is usually the last thing it said.
+    #[test]
+    fn a_lost_server_is_written_in_the_log_with_its_last_words() {
+        let dir = tmp().join(format!("yumete-lsp-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("yumete.log");
+        yumete_core::diag::log_on_this_thread(Some(log.clone()));
+        let (mut editor, _path) = editor_on("h.rs", "fn main() {}\n");
+        let (mut servers, _heard, tell) = Servers::pretend("rust");
+        if let Some(server) = servers.running.get(&Servers::findable()) {
+            server.stderr_tail.lock().unwrap().push_back("index went past the end".into());
+        }
+        drop(tell);
+        servers.collect(&mut editor);
+        let said = std::fs::read_to_string(&log).expect("written");
+        assert!(said.contains(&Servers::findable()), "{said}");
+        assert!(said.contains("index went past the end"), "its last words: {said}");
+        yumete_core::diag::log_on_this_thread(None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// **`:lsp-stop` puts the servers down and keeps them down; `:lsp-restart`
+    /// starts them again** (helix's two names).
+    ///
+    /// Warning: **A real program, and a harmless one**: `cat` answers nothing and
+    /// is killed at the end. The test executable that [`Servers::findable`]
+    /// names must never be started as a server — it would run every test
+    /// again, inside this one.
+    #[cfg(unix)]
+    #[test]
+    fn a_stopped_server_stays_stopped_until_it_is_restarted() {
+        const CAT: &str = "/bin/cat";
+        let mut config = yumete_config::Config::default();
+        config.lsp.insert("rust".into(), vec![yumete_config::Server { command: CAT.into(), ..Default::default() }]);
+        let (mut editor, path) = editor_on("g.rs", "fn main() {}\n");
+        let mut servers = Servers { settle: std::time::Duration::ZERO, ..Default::default() };
+        let (heard, tell) = servers.pretend_one("rust", CAT);
+        servers.follow(&mut editor, &config);
+        tell.send(Notice::Said {
+            path: path.clone(),
+            said: vec![Problem {
+                line: 0,
+                utf16_column: 0,
+                severity: Severity::Warn,
+                message: "an unused thought".into(),
+                source: None,
+                code: None,
+            }],
+            raw: Vec::new(),
+        })
+        .unwrap();
+        servers.collect(&mut editor);
+        assert_eq!(editor.problem_count(), 1);
+        while heard.try_recv().is_ok() {}
+
+        servers.obey(LspControl::Stop, &mut editor, &config);
+        let went: Vec<String> = heard.try_iter().map(|m| method(&m)).collect();
+        assert_eq!(went, ["shutdown", "exit"], "asked to go before it is made to");
+        assert!(servers.running.is_empty());
+        assert_eq!(editor.problem_count(), 0, "its words go with it");
+        assert_eq!(servers.says.take(), Some(say!("lsp.stopped-on-request", CAT)));
+        assert_eq!(servers.standing(&editor, &config), Standing::Lost(Lost::Stopped(CAT.into())));
+        // A turn of the loop on the same file does not undo the stop.
+        servers.follow(&mut editor, &config);
+        assert!(servers.running.is_empty(), "stopped means stopped");
+        // Stopping what is not running says so.
+        servers.obey(LspControl::Stop, &mut editor, &config);
+        assert_eq!(servers.says.take(), Some(say!("lsp.none-running")));
+
+        servers.obey(LspControl::Restart, &mut editor, &config);
+        let started = servers.running.contains_key(CAT);
+        let says = servers.says.take();
+        servers.stop();
+        assert!(started, "started again");
+        assert_eq!(says, Some(say!("lsp.restarted", CAT)));
+    }
+
+    /// **`:lsp-info` lists what runs and what does not, and why.**
+    #[test]
+    fn the_info_page_names_each_server_and_each_language_without_one() {
+        let config = Servers::stocked("rust");
+        let (mut editor, _path) = editor_on("i.rs", "fn main() {}\n");
+        let (mut servers, _heard, _tell) = Servers::pretend("rust");
+        servers.follow(&mut editor, &config);
+        servers.gone.insert("go".into(), Lost::Exited("gopls".into()));
+        servers.obey(LspControl::Info, &mut editor, &config);
+        let page = editor.current_buffer().rope().to_string();
+        assert!(page.contains(&say!("file.server-ready", Servers::findable())), "{page}");
+        assert!(page.contains(&say!("lsp.info-files", 1)), "told about the one file: {page}");
+        assert!(page.contains(&format!("go  {}", say!("file.server-exited", "gopls"))), "{page}");
+        assert!(editor.current_buffer().is_readonly(), "a report is not a document");
     }
 }

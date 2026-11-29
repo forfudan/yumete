@@ -2,6 +2,15 @@
 
 Written for people who use it to write, not for the commit log: each line says what you can *do*, and what changed under you. The numbers are the feature table in `docs/development.md` §5.2.
 
+## Unreleased
+
+### Added
+
+- **`ye --health` says what this machine has of what the editor reaches for** (#300), as `hx --health` does: the config file and whether it reads, where the data and the log are, how the clipboard is read, git, typst and pandoc, each input-method scheme's table, and each language's servers and whether they are found. `ye --health rust` asks about one language; `clipboard` and `languages` ask about one part.
+- **`:log-open` opens yumete's log** (#300), read-only at its newest entry: crashes, hangs, a language server that died with the last lines it wrote, and a command the system refused, such as a save that could not be written.
+- **`:lsp-restart` and `:lsp-stop` restart or stop the current file's language servers** (#300); a stopped server stays stopped until `:lsp-restart`, which also tries again one that would not start.
+- **`:lsp-info` lists this session's language servers** (#300): what each is, the program that runs, how many files it has been told about, and each language without one and why.
+
 ## 0.28.0 · 2026-11-29
 
 ### Added

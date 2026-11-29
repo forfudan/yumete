@@ -1678,6 +1678,11 @@ pub fn run(
         // non-blocking; what is not here yet lands on the next turn round.
         servers.follow(editor, config);
         servers.forget_closed_files(editor);
+        // `:lsp-restart`, `:lsp-stop`, `:lsp-info`: after `follow`, so a
+        // restart starts the new one on this same turn.
+        if let Some(control) = editor.take_lsp_control() {
+            servers.obey(control, editor, config);
+        }
         // **yumete 自己的設定檔，也要有人挑毛病。** 同一個鉤子，不開服務器：
         // 查的規矩本來就在手上，畫的地方（槽邊的標記、診斷面板）也是現成的。
         config_watch.follow(editor);
@@ -4925,6 +4930,15 @@ fn show(target: &str) {
         .spawn();
 }
 
+/// **The programs the system clipboard is read with**, tried in this order;
+/// `ye --health` names the first one installed.
+pub const CLIPBOARD_READERS: &[(&str, &[&str])] = &[
+    ("pbpaste", &[]),
+    ("wl-paste", &["--no-newline"]),
+    ("xclip", &["-selection", "clipboard", "-o"]),
+    ("xsel", &["--clipboard", "--output"]),
+];
+
 /// What the system clipboard holds, asked of the platform.
 ///
 /// Writing goes out through the terminal itself (OSC 52), which works over ssh
@@ -4933,12 +4947,7 @@ fn show(target: &str) {
 /// your clipboard into a file. So this asks the machine the editor is running
 /// on, and says so plainly when there is nothing to ask.
 pub(crate) fn read_clipboard() -> Option<String> {
-    for (program, args) in [
-        ("pbpaste", &[][..]),
-        ("wl-paste", &["--no-newline"][..]),
-        ("xclip", &["-selection", "clipboard", "-o"][..]),
-        ("xsel", &["--clipboard", "--output"][..]),
-    ] {
+    for &(program, args) in CLIPBOARD_READERS {
         if let Ok(out) = std::process::Command::new(program).args(args).output() {
             if out.status.success() {
                 return String::from_utf8(out.stdout).ok();
@@ -17051,7 +17060,7 @@ fn draw_status(
 /// **`:info`'s language-server row**, `None` when no server is in question
 /// for this file (the row is left out, as the cell is blank).
 pub(crate) fn standing_in_words(standing: &crate::server::Standing) -> Option<String> {
-    use crate::server::{Lost, Standing};
+    use crate::server::Standing;
     Some(match standing {
         Standing::Unserved => return None,
         Standing::Unsaved => say!("lsp.buffer-unsaved"),
@@ -17064,9 +17073,7 @@ pub(crate) fn standing_in_words(standing: &crate::server::Standing) -> Option<St
             .collect::<Vec<_>>()
             .join(if yumete_cjk::speaks_english() { ", " } else { "、" }),
         Standing::NotFound(names) => say!("file.server-not-found", names),
-        Standing::Lost(Lost::CannotStart { command, why }) => say!("file.server-cannot-start", command, why),
-        Standing::Lost(Lost::NoAnswer(command)) => say!("file.server-no-answer", command),
-        Standing::Lost(Lost::Exited(command)) => say!("file.server-exited", command),
+        Standing::Lost(lost) => lost.in_words(),
     })
 }
 

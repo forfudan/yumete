@@ -1,4 +1,4 @@
-# prefixes: help intro tutor version cli shot need start docgen
+# prefixes: help intro tutor version cli shot need start docgen log
 #
 # What the editor says, one block per tag; see README.md beside this file.
 
@@ -7,6 +7,138 @@
 key = "cli.crashed"
 zhs = "yumete 崩溃了。已保存 {0} 份草稿(`:recover` 恢复)；详情见 {1}"
 en = "yumete crashed. {0|draft|drafts} saved (:recover restores them); details in {1}"
+
+[[message]]
+# ye --health：系統剪貼板；{0} 是讀它用的程序（草稿）
+key = "cli.health-clipboard"
+zhs = "系统剪贴板：经终端写入（OSC 52），用 {0} 读取"
+en = "system clipboard: written through the terminal (OSC 52), read with {0}"
+
+[[message]]
+# ye --health：系統剪貼板讀不了；{0} 是找過的程序（草稿）
+key = "cli.health-clipboard-unreadable"
+zhs = "系统剪贴板：经终端写入（OSC 52），读取不了——{0} 都没有找到"
+en = "system clipboard: written through the terminal (OSC 52), cannot be read: none of {0} found"
+
+[[message]]
+# ye --health：全局配置檔；{0} 路徑，後面接它讀得怎樣（草稿）
+key = "cli.health-config"
+zhs = "配置文件：{0}"
+en = "config file: {0}"
+
+[[message]]
+# ye --health：全局配置檔不存在（草稿）
+key = "cli.health-config-missing"
+zhs = "（不存在，全部用默认值）"
+en = "(not there; every setting is the default)"
+
+[[message]]
+# ye --health：配置讀得通，沒有毛病（草稿）
+key = "cli.health-config-reads"
+zhs = "（读取无误）"
+en = "(reads cleanly)"
+
+[[message]]
+# ye --health：數據目錄；{0} 路徑（草稿）
+key = "cli.health-data"
+zhs = "数据目录：{0}"
+en = "data directory: {0}"
+
+[[message]]
+# ye --health：git 是給什麼用的（草稿）
+key = "cli.health-git"
+zhs = "改动条、blame、:changed-files"
+en = "the change bar, blame, :changed-files"
+
+[[message]]
+# ye --health：輸入法碼表那一段的標題（草稿）
+key = "cli.health-ime"
+zhs = "输入法码表："
+en = "input-method tables:"
+
+[[message]]
+# ye --health：這個方案的碼表是程序自帶的；{0} 是碼表的版本（草稿）
+key = "cli.health-ime-carried"
+zhs = "程序自带（{0}）"
+en = "carried in this binary ({0})"
+
+[[message]]
+# ye --health：這個方案的碼表沒裝（草稿）
+key = "cli.health-ime-missing"
+zhs = "未安装"
+en = "not installed"
+
+[[message]]
+# ye --health：日誌檔；{0} 路徑（草稿）
+key = "cli.health-log"
+zhs = "日志文件：{0}"
+en = "log file: {0}"
+
+[[message]]
+# ye --health：日誌檔還沒寫過（草稿）
+key = "cli.health-log-empty"
+zhs = "（还没写过）"
+en = "(nothing logged yet)"
+
+[[message]]
+# ye --health：語言服務器那一段的標題（草稿）
+key = "cli.health-lsp"
+zhs = "语言服务器："
+en = "language servers:"
+
+[[message]]
+# ye --health <語言>：那一段的標題；{0} 語言名（草稿）
+key = "cli.health-lsp-for"
+zhs = "{0} 的语言服务器："
+en = "language servers for {0}:"
+
+[[message]]
+# ye --health：這個語言沒有配服務器（或配置裏關掉了）（草稿）
+key = "cli.health-lsp-none"
+zhs = "未配置"
+en = "none configured"
+
+[[message]]
+# ye --health 後面那個詞既不是類別也不是語言；{0} 那個詞（草稿）
+key = "cli.health-no-such-language"
+zhs = "没有叫 {0} 的语言；可以写 clipboard、languages、all 或某种语言的名字"
+en = "no language called '{0}'; try clipboard, languages, all or a language's name"
+
+[[message]]
+# ye --health：某一項沒有（草稿）
+key = "cli.health-none"
+zhs = "（没有）"
+en = "(none)"
+
+[[message]]
+# ye --health：某個程序在 PATH 上找不到；{0} 命令名（草稿）
+key = "cli.health-not-on-path"
+zhs = "PATH 上找不到 {0}"
+en = "'{0}' not found in PATH"
+
+[[message]]
+# ye --health：pandoc 是給什麼用的（草稿）
+key = "cli.health-pandoc"
+zhs = "导入 Word"
+en = "Word import"
+
+[[message]]
+# ye --health：這個項目的配置檔；{0} 路徑或「沒有」（草稿）
+key = "cli.health-project-config"
+zhs = "项目配置：{0}"
+en = "project config: {0}"
+
+[[message]]
+# ye --health：外部程序那一段的標題（草稿）
+key = "cli.health-tools"
+zhs = "外部程序："
+en = "external programs:"
+
+[[message]]
+# ye --health：typst 是給什麼用的（草稿）
+key = "cli.health-typst"
+zhs = "导出 PDF、公式预览"
+en = "PDF export, formula previews"
 
 [[message]]
 # 啓動時接着上次的檔案
@@ -716,6 +848,24 @@ en = "version"
 key = "intro.yuhao"
 zhs = "打开宇浩输入法官网"
 en = "open the Yuhao input method website"
+
+[[message]]
+# :log-open，可這一趟沒有日誌檔（離屏出圖、測試）（草稿）
+key = "log.none"
+zhs = "这次运行不写日志"
+en = "this run keeps no log"
+
+[[message]]
+# :log-open，日誌檔還沒寫過；{0} 是它的路徑（草稿）
+key = "log.nothing-yet"
+zhs = "日志还是空的：{0} 尚未写过"
+en = "nothing logged yet: {0} has not been written"
+
+[[message]]
+# :log-open 打開了日誌；{0} 是它的路徑（草稿）
+key = "log.opened"
+zhs = "{0}（只读，最新的在末尾）"
+en = "{0} (read-only, newest at the end)"
 
 [[message]]
 # 一條要邊欄的命令(`:view-hanging`、`:view-meter`)在 `never` 下被攔住時，數出來的那一項

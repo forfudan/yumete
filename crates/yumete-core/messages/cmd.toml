@@ -1006,11 +1006,39 @@ en = "reread the project's [[links]]"
 find = "雙鏈 双链 重讀 重读 索引 reindex refresh 鏈接 链接"
 
 [[message]]
+# : 命令選單裏 log-open 那一項的説明（草稿）
+key = "cmd.commands.log-open"
+zhs = "打开 yumete 的日志：崩溃、卡住和出错都记在里面"
+en = "open yumete's log, where crashes, hangs and failures are written"
+find = "日誌 日志 錯誤 错误 崩潰 崩溃 卡住 log crash error"
+
+[[message]]
+# : 命令選單裏 lsp-info 那一項的説明（草稿）
+key = "cmd.commands.lsp-info"
+zhs = "列出这次运行的语言服务器及其状态"
+en = "list this session's language servers and how each stands"
+find = "語言服務器 语言服务器 狀態 状态 info status lsp server"
+
+[[message]]
 # : 命令選單裏 lsp-rename 那一項的説明(commands 組)
 key = "cmd.commands.lsp-rename"
 zhs = "通过语言服务器重命名光标下的符号(各处一起改)"
 en = "rename the symbol under the cursor everywhere, via the language server"
 find = "改名 重命名 rename refactor lsp"
+
+[[message]]
+# : 命令選單裏 lsp-restart 那一項的説明（草稿）
+key = "cmd.commands.lsp-restart"
+zhs = "重启当前文件的语言服务器"
+en = "restart the current file's language servers"
+find = "重啓 重启 語言服務器 语言服务器 restart lsp server"
+
+[[message]]
+# : 命令選單裏 lsp-stop 那一項的説明（草稿）
+key = "cmd.commands.lsp-stop"
+zhs = "停止当前文件的语言服务器，直到 :lsp-restart"
+en = "stop the current file's language servers until :lsp-restart"
+find = "停止 關掉 关掉 語言服務器 语言服务器 stop lsp server"
 
 [[message]]
 # : 命令選單：:manual

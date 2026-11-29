@@ -108,6 +108,7 @@ fn reopen_in(there: &std::path::Path) -> std::io::Result<()> {
 }
 
 mod docgen;
+mod health;
 mod import;
 mod md_render;
 
@@ -182,6 +183,10 @@ fn main() -> ExitCode {
     // `-c`: reopen last time's files even though `session` is off (the default).
     let mut resume = false;
     let mut tutor = false;
+    // `--health [what]` (helix's flag): what this machine has of what the
+    // editor reaches for, printed, and the editor never opens. The word
+    // after it lands among the files and is read from there.
+    let mut health = false;
     // Keys to press before the picture is taken. A panel that only opens after
     // three keystrokes — the `:` menu, `::`, which-key, the候選 list — could
     // not be looked at without a terminal and a pair of hands, and a picture
@@ -414,6 +419,7 @@ fn main() -> ExitCode {
             // 「open the editor, then find out how to ask for the lesson」 is
             // the loop it exists to break.
             "--tutor" => tutor = true,
+            "--health" => health = true,
             "--timing" => timing = true,
             "--shot" => shot = Some((100, 30)),
             s if s.starts_with("--shot=") => match parse_size(&s["--shot=".len()..]) {
@@ -672,6 +678,10 @@ fn main() -> ExitCode {
         if let Some(pattern) = &listing {
             return run_files(pattern, &files, &g);
         }
+    }
+
+    if health {
+        return health::run(files.first().map(String::as_str), force_language);
     }
 
     let mut editor = Editor::new();
@@ -3000,6 +3010,14 @@ SEARCHING FROM THE SHELL:
                      all of WxH is the file. For fzf's preview pane:
                      --preview 'ye --ansi --shot=${{FZF_PREVIEW_COLUMNS}}x${{FZF_PREVIEW_LINES}} {{}}'
         --timing     Print how long each part of starting up took, and exit.
+        --health [WHAT]
+                     Say what this machine has of what the editor reaches
+                     for, and exit: the config file and whether it reads,
+                     where the data and the log are, the clipboard, git,
+                     typst and pandoc, the input-method tables, and each
+                     language's servers and whether they are found. WHAT is
+                     clipboard, languages, all (the default) or a language's
+                     name. The same as `hx --health`.
     -h, --help       Print this help and exit.
     -V, --version    Print the version and exit.
 

@@ -3247,6 +3247,9 @@ pub struct Editor {
     quit_from_binding: bool,
     /// `:lsp-rename`'s question: where, and the new name.
     rename_query: Option<(PathBuf, usize, usize, String)>,
+    /// `:lsp-restart`, `:lsp-stop` or `:lsp-info`, until the front end
+    /// takes it: the servers live there.
+    lsp_control: Option<LspControl>,
     /// The selections `A-o` grew from, newest last: `A-i` takes them back.
     grown_from: Vec<Vec<crate::selection::Range>>,
     /// `=`'s question: the file, the span's two ends (line, UTF-16 column),
@@ -4737,6 +4740,19 @@ pub enum Trial {
     Undo,
 }
 
+/// **What the reader asked of the language servers** (`:lsp-restart`,
+/// `:lsp-stop`, `:lsp-info`). The servers are the front end's, so the editor
+/// only writes the request down ([`Editor::take_lsp_control`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LspControl {
+    /// Stop the current file's servers and start them again.
+    Restart,
+    /// Stop them, and leave them stopped until `:lsp-restart`.
+    Stop,
+    /// A page about every server this session has.
+    Info,
+}
+
 /// What should happen after a command runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandOutcome {
@@ -5113,6 +5129,7 @@ impl Editor {
             symbols_wanted: None,
             quit_from_binding: false,
             rename_query: None,
+            lsp_control: None,
             grown_from: Vec::new(),
             format_query: None,
             asked_format_from: None,

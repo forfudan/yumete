@@ -35,6 +35,14 @@ impl Editor {
     /// session, and [`CommandOutcome::Continue`] otherwise.
     pub fn execute(&mut self, line: &str) -> Result<CommandOutcome, EditorError> {
         let outcome = self.execute_now(line);
+        // **A command the system refused goes in the log** (`:log-open`): a
+        // save that could not be written, a file that could not be read. The
+        // status line says it once and the next key wipes it. Only the I/O
+        // kind: a mistyped name or argument is the reader's to fix, not
+        // something that went wrong.
+        if let Err(EditorError::Io(why)) = &outcome {
+            crate::diag::note("error", &format!("{}\n{why}", line.trim()));
+        }
         // Every save a command made is kept as a version before the command
         // answers — `:wq` answers by leaving.
         self.keep_saved_versions();
@@ -1133,6 +1141,14 @@ impl Editor {
             }
             Command::LspRename(name) => {
                 self.ask_rename(&name);
+                Ok(CommandOutcome::Continue)
+            }
+            Command::Lsp(control) => {
+                self.lsp_control = Some(control);
+                Ok(CommandOutcome::Continue)
+            }
+            Command::LogOpen => {
+                self.open_the_log().map_err(EditorError::Io)?;
                 Ok(CommandOutcome::Continue)
             }
             Command::GitShow(commit) => {

@@ -916,6 +916,12 @@ pub enum Command {
     /// `:lsp-rename <新名>` — the thing under the caret, renamed by the
     /// language server wherever it is used (#54).
     LspRename(String),
+    /// `:lsp-restart`, `:lsp-stop` and `:lsp-info` (helix's first two
+    /// names): what the front end, which runs the servers, is asked to do.
+    Lsp(crate::editor::LspControl),
+    /// `:log-open` (helix's name) — yumete's own log, read-only, at its
+    /// newest entry.
+    LogOpen,
     /// `:clipboard` — the 選擇器 over everything that could be pasted, which
     /// `空格 "` also opens.
     PasteMenu,
@@ -4023,6 +4029,14 @@ pub const COMMANDS: &[Entry] = &[
         build: Some(|_| Ok(Command::ConfigOpen { workspace: false })),
     },
     Entry {
+        name: "log-open",
+        aliases: &[],
+        help: "cmd.commands.log-open",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::LogOpen)),
+    },
+    Entry {
         name: "config-open-workspace",
         aliases: &[],
         help: "cmd.config.open-workspace",
@@ -7014,6 +7028,33 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.new-name")],
         build: Some(|p| Ok(Command::LspRename(p.need(0)?.to_string()))),
+    },
+    Entry {
+        name: "lsp-restart",
+        aliases: &[],
+        help: "cmd.commands.lsp-restart",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::Lsp(crate::editor::LspControl::Restart))),
+    },
+    Entry {
+        name: "lsp-stop",
+        aliases: &[],
+        help: "cmd.commands.lsp-stop",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::Lsp(crate::editor::LspControl::Stop))),
+    },
+    // Warning: **helix has no such command** (25.07: `hx --health <language>`
+    // says what is configured and found, and nothing says what is running).
+    // The name follows the `lsp-` family and neovim's `:LspInfo`.
+    Entry {
+        name: "lsp-info",
+        aliases: &[],
+        help: "cmd.commands.lsp-info",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::Lsp(crate::editor::LspControl::Info))),
     },
     Entry {
         name: "git-show",

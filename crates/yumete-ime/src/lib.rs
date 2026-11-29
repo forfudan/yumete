@@ -2366,6 +2366,25 @@ fn carries_scheme(scheme: Scheme) -> bool {
     essential_file(scheme).is_some_and(|f| carries(&f))
 }
 
+/// **Where `scheme` would be typed from** (`ye --health`): the file it
+/// cannot be typed without, found in `dirs` the way the loader finds it, or
+/// the copy this binary carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TableFound {
+    Disk(PathBuf),
+    Carried,
+}
+
+/// [`TableFound`] for `scheme`, or `None` when it is neither installed nor
+/// carried. Looks at the disk and loads nothing.
+pub fn table_found(scheme: Scheme, dirs: &[PathBuf]) -> Option<TableFound> {
+    let file = essential_file(scheme)?;
+    if let Some(path) = find_file(dirs, &file) {
+        return Some(TableFound::Disk(path));
+    }
+    carries(&file).then_some(TableFound::Carried)
+}
+
 /// Whether this binary carries a scheme at all.
 pub fn has_builtin_table() -> bool {
     !builtin_tables().is_empty()

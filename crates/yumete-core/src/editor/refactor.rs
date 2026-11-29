@@ -261,6 +261,33 @@ impl Editor {
         self.rename_query.take()
     }
 
+    /// `:lsp-restart`, `:lsp-stop` or `:lsp-info`, for the front end to do.
+    pub fn take_lsp_control(&mut self) -> Option<crate::editor::LspControl> {
+        self.lsp_control.take()
+    }
+
+    /// **`:log-open`, helix's name**: yumete's log in a buffer, locked,
+    /// with the caret on the last line — the log is appended to, so the
+    /// newest entry is at the bottom and that is the one being asked about.
+    pub(super) fn open_the_log(&mut self) -> Result<(), std::io::Error> {
+        let path = crate::diag::path().or_else(|| self.where_data.clone().map(|d| d.join("yumete.log")));
+        let Some(path) = path else {
+            self.status = say!("log.none");
+            return Ok(());
+        };
+        if !path.is_file() {
+            self.status = say!("log.nothing-yet", path.display());
+            return Ok(());
+        }
+        self.open_file_as(&path, None)?;
+        self.current_buffer_mut().set_readonly(true);
+        let last = crate::motion::last_line(self.current_buffer().rope());
+        let at = self.current_buffer().rope().line_to_char(last);
+        self.set_cursor(at);
+        self.status = say!("log.opened", path.display());
+        Ok(())
+    }
+
     /// **`=`, helix's `format_selections`**: the language server is asked to
     /// format the selection, one selection only, as helix asks it.
     pub(super) fn ask_format(&mut self) {

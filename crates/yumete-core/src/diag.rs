@@ -38,6 +38,8 @@ const KEPT_KEYS: usize = 64;
 
 thread_local! {
     static KEYS: RefCell<Vec<Key>> = const { RefCell::new(Vec::new()) };
+    /// One thread's own log, ahead of the process's ([`log_on_this_thread`]).
+    static HERE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
 /// Say where the log lives. Called once, at startup, by the front end.
@@ -49,7 +51,19 @@ pub fn log_to(path: PathBuf) {
 
 /// Where the log lives, if anywhere.
 pub fn path() -> Option<PathBuf> {
+    if let Some(here) = HERE.with(|here| here.borrow().clone()) {
+        return Some(here);
+    }
     LOG.lock().ok().and_then(|slot| slot.clone())
+}
+
+/// **Point this thread's notes at a file of its own**, ahead of [`log_to`].
+///
+/// For tests: the process-wide slot is shared by every test running at once,
+/// so a test that reads back what it caused to be written names a file only
+/// its own thread writes to. `None` gives the thread back to the shared slot.
+pub fn log_on_this_thread(path: Option<PathBuf>) {
+    HERE.with(|here| *here.borrow_mut() = path);
 }
 
 /// Remember a keystroke for the report.
@@ -283,9 +297,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("yumete-diag-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let at = dir.join("deeper").join("yumete.log");
-        log_to(at.clone());
+        // This thread's own file: another test that fails a save at the same
+        // moment writes to the shared slot, and must not land in this count.
+        log_on_this_thread(Some(at.clone()));
         note("panic", "something gave way\nkeys: a b c");
         note("panic", "and again");
+        log_on_this_thread(None);
         let said = std::fs::read_to_string(&at).expect("the log was created, parents and all");
         assert_eq!(said.matches("── ").count(), 2, "appended, not replaced: {said}");
         assert!(said.contains("something gave way"), "{said}");
