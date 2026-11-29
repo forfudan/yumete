@@ -16,6 +16,7 @@ Written for people who use it to write, not for the commit log: each line says w
 ### Changed
 
 - **`ye --import` opens the imported config instead of writing it** (#1021): it comes up as the file it would be written to, changed and unsaved, with the config check marking it line by line and the import's report beside it; `:w` writes it.
+- Opening a table no longer looks for an old `.yumete/tables/*.toml` that names it, and `:w` no longer makes a missing `.yumete/tables/` folder without `!`.
 
 ## 0.27.0 · 2026-11-26
 

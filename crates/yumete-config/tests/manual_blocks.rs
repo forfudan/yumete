@@ -20,15 +20,6 @@
 #[path = "../../yumete-core/tests/site/mod.rs"]
 mod site;
 
-/// The blocks that are **not** `config.toml` and must not be read as one.
-///
-/// Warning: **by their first table, and each one needs a reason.** Skipping a block
-/// because it fails to parse would skip exactly the bug this test is for.
-///
-/// - `[table]` — a table schema, `.yumete/tables/*.toml`, a different file
-///   with a different shape; `[ranges.…]` is a table in that same file.
-const NOT_THE_CONFIG: &[&str] = &["[table]", "[ranges."];
-
 /// Every ```toml fence in the manual, with the line it starts on.
 fn blocks(text: &str) -> Vec<(usize, String)> {
     let mut out = Vec::new();
@@ -63,9 +54,6 @@ fn every_config_block_in_the_manual_parses() {
     let mut wrong = Vec::new();
     let mut checked = 0;
     for (page, at, body) in &found {
-        if NOT_THE_CONFIG.iter().any(|head| body.trim_start().starts_with(head)) {
-            continue;
-        }
         checked += 1;
         for fault in yumete_config::faults::faults_in(body) {
             // **Only the fatal ones.** A block showing `zong_length = 100000`
