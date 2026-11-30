@@ -1835,6 +1835,24 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         assert_eq!(own.editor, ["line_numbers = \"absolute\""]);
     }
 
+    /// **A which-key group's name reads back as its group's name**: the
+    /// written file has no complaint and its Space group says it.
+    #[test]
+    fn a_which_key_group_name_is_read_back_as_the_group_s_label() {
+        let base = nvim_dump(" ", "", "", "");
+        let user = nvim_dump(
+            " ",
+            "",
+            r#", { "mode": "n", "lhs": " ab", "rhs": "<Cmd>write<CR>" }"#,
+            r#", "groups": [ { "mode": "n", "lhs": "<Space>a", "name": "Alpha\u001b[1m group" } ]"#,
+        );
+        let own = vim::translate(&user, &base, vim::Source::Neovim);
+        let imported = vim_file("Neovim", "nvim", Path::new("/home/me/.config/nvim"), "0.12.6", "2026-11-08 12:00", false, &own);
+        let out = &imported.text;
+        assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
+        assert!(out.contains("[keys.vim.normal.space.a]\nlabel = \"Alpha [1m group\"\nb = \":write\"\n"), "{out}");
+    }
+
     /// **The reader's LazyVim keys and options go on the page's config**
     /// (decision 2): `[editor]` lines inside the page's own, the keys under
     /// `[keys.vim]`, and a LazyVim key the reader deleted taken away.

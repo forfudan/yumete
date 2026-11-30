@@ -60,9 +60,36 @@ local function lazy_stubs()
   return stubs
 end
 
+-- which-key's group names: a prefix such as <leader>f is no map, so its
+-- name is only in which-key's own list. Parsed specs are in its config;
+-- ones added after it started, or before its setup, are still queued and
+-- are parsed here only when its parser is loaded already. Keys are given
+-- back in keytrans() spelling, the leader put in.
+local function which_key_groups()
+  local groups, list = {}, {}
+  local config = package.loaded["which-key.config"]
+  if type(config) == "table" and type(config.mappings) == "table" then vim.list_extend(list, config.mappings) end
+  local wk, parser = package.loaded["which-key"], package.loaded["which-key.mappings"]
+  if type(wk) == "table" and type(wk._queue) == "table" and type(parser) == "table" and parser.parse then
+    for _, todo in ipairs(wk._queue) do
+      local opts = vim.tbl_extend("force", todo.opts or {}, { create = false, notify = false })
+      local ok, parsed = pcall(parser.parse, todo.spec, opts)
+      if ok and type(parsed) == "table" then vim.list_extend(list, parsed) end
+    end
+  end
+  for _, m in ipairs(list) do
+    local ok, name = pcall(function() return m.group and m.desc end)
+    if ok and type(name) == "string" and name ~= "" and type(m.lhs) == "string" and not m.buffer then
+      local okk, lhs = pcall(function() return vim.fn.keytrans(vim.api.nvim_replace_termcodes(m.lhs, true, true, true)) end)
+      if okk then table.insert(groups, { mode = type(m.mode) == "string" and m.mode or "n", lhs = lhs, name = name }) end
+    end
+  end
+  return groups
+end
+
 local function dump()
   local out = { nvim = version(), leader = vim.g.mapleader, colorscheme = vim.g.colors_name,
-    options = {}, keymaps = {}, autocmds = {}, loaded = {} }
+    options = {}, keymaps = {}, autocmds = {}, loaded = {}, groups = {} }
   if vim.fn.has("nvim-0.9") == 0 then
     out.error = "too old"
     return write(out)
@@ -102,6 +129,8 @@ local function dump()
     table.insert(out.autocmds, { event = a.event, pattern = a.pattern, desc = a.desc, group = a.group_name,
       command = a.command })
   end
+  local ok, groups = pcall(which_key_groups)
+  if ok then out.groups = groups end
   for _, mod in ipairs({ "ibl" }) do
     if package.loaded[mod] then table.insert(out.loaded, mod) end
   end

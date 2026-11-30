@@ -55,6 +55,15 @@ struct Autocmd {
     command: String,
 }
 
+/// A which-key group: the prefix it names (keytrans() spelling, the leader
+/// put in) and its name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Group {
+    mode: String,
+    lhs: String,
+    name: String,
+}
+
 /// **What one run said**, read leniently: Lua's empty table is `{}` and
 /// Vim's booleans are numbers.
 #[derive(Debug, Default)]
@@ -70,6 +79,7 @@ pub(super) struct Dump {
     options: BTreeMap<String, (Value, Option<String>)>,
     maps: Vec<Map>,
     autocmds: Vec<Autocmd>,
+    groups: Vec<Group>,
     loaded: Vec<String>,
 }
 
@@ -128,6 +138,15 @@ impl Dump {
                 command: text(a, "command").unwrap_or_default(),
             })
             .collect();
+        let groups = items(json, "groups")
+            .filter_map(|g| {
+                let name = text(g, "name")?;
+                // which-key's older spelling, `name = "+file"`.
+                let name = name.strip_prefix('+').unwrap_or(&name).to_string();
+                Some(Group { mode: text(g, "mode").unwrap_or_else(|| "n".to_string()), lhs: text(g, "lhs")?, name })
+            })
+            .filter(|g| !g.name.is_empty())
+            .collect();
         Dump {
             version: text(json, "nvim").or_else(|| text(json, "vim")).unwrap_or_default(),
             stopped: false,
@@ -137,6 +156,7 @@ impl Dump {
             options,
             maps,
             autocmds,
+            groups,
             loaded: items(json, "loaded").filter_map(|v| v.as_str().map(str::to_string)).collect(),
         }
     }
@@ -974,6 +994,21 @@ impl Written {
         true
     }
 
+    /// Name the group `path` with `label`, when a key was written in it
+    /// and it has no name yet; whether it was named.
+    fn label(&mut self, path: Vec<String>, label: &str) -> bool {
+        if !self.groups.contains(&path) {
+            return false;
+        }
+        let line = ("label".to_string(), quote(&one_line(label)));
+        match self.tables.iter_mut().find(|(p, _)| *p == path) {
+            Some((_, lines)) if lines.iter().any(|(k, _)| k == "label") => return false,
+            Some((_, lines)) => lines.insert(0, line),
+            None => self.tables.push((path, vec![line])),
+        }
+        true
+    }
+
     fn text(&self) -> String {
         let mut out = String::new();
         let mut tables: Vec<_> = self.tables.iter().collect();
@@ -1136,6 +1171,22 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
                 true => own.carried += 1,
                 false => say(own, "its keys are also the start of another map's, and a yumete group has no key of its own"),
             }
+        }
+    }
+    // which-key's group names name the Space tables the reader's own keys
+    // went into, as each table's `label`. A group none of them reached is
+    // left alone: yumete's own key may be there, and a table holding only
+    // a name would take its place.
+    let base_groups: BTreeSet<&Group> = base.groups.iter().collect();
+    for group in user.groups.iter().filter(|g| !base_groups.contains(g)) {
+        let (Ok(targets), Ok((spelt, _))) = (tables(&group.mode), presses(&group.lhs)) else { continue };
+        if !space_leader || spelt.len() < 2 || spelt[0] != " " {
+            continue;
+        }
+        for table in targets.iter().filter(|t| **t != Table::Insert) {
+            let mut path = vec![table.name().to_string(), "space".to_string()];
+            path.extend(spelt[1..].iter().cloned());
+            written.label(path, &group.name);
         }
     }
     // Defaults the reader deleted (decision 15): only Neovim's `Y` comes
@@ -1360,6 +1411,57 @@ mod tests {
         assert!(rulers(&own).is_empty(), "{:?}", own.editor);
         assert_eq!(own.skipped.len(), 1, "{:?}", own.skipped);
         assert!(!own.editor.iter().any(|l| l.starts_with("ruler ")), "{:?}", own.editor);
+    }
+
+    /// **A which-key group's name is its Space table's `label`**, for a
+    /// table the reader's own keys went into; the older `+name` spelling
+    /// loses its `+`, and a group the baseline has too, or one no key of
+    /// the reader's reached, names nothing.
+    #[test]
+    fn which_key_group_names_become_the_labels_of_their_prefixes() {
+        let dump = |groups: &str| {
+            let json = format!(
+                r#"{{ "nvim": "0.11", "leader": " ", "options": {{}},
+                   "keymaps": [ {{ "mode": "n", "lhs": " ab", "rhs": ":w<CR>", "desc": "Write it" }},
+                                {{ "mode": "n", "lhs": " cd", "rhs": ":q<CR>" }},
+                                {{ "mode": "n", "lhs": " eij", "rhs": ":w<CR>" }},
+                                {{ "mode": "x", "lhs": " ab", "rhs": ">gv" }} ],
+                   "groups": [ {groups} ] }}"#
+            );
+            Dump::from_json(&serde_json::from_str(&json).unwrap())
+        };
+        let base = Dump::from_json(
+            &serde_json::from_str(
+                r#"{ "nvim": "0.11", "leader": " ", "options": {}, "keymaps": [],
+                   "groups": [ { "mode": "n", "lhs": "<Space>c", "name": "Shared" } ] }"#,
+            )
+            .unwrap(),
+        );
+        let user = dump(
+            r#"{ "mode": "n", "lhs": "<Space>a", "name": "Alpha" },
+               { "mode": "x", "lhs": "<Space>a", "name": "+Alpha too" },
+               { "mode": "n", "lhs": "<Space>c", "name": "Shared" },
+               { "mode": "n", "lhs": "<Space>e", "name": "+Outer" },
+               { "mode": "n", "lhs": "<Space>ei", "name": "Inner" },
+               { "mode": "n", "lhs": "<Space>a", "name": "Second" },
+               { "mode": "n", "lhs": "<Space>q", "name": "Nothing here" },
+               { "mode": "n", "lhs": "<Space>", "name": "Leader" }"#,
+        );
+        let keys = translate(&user, &base, Source::Neovim).keys;
+        assert!(
+            keys.contains("[keys.vim.normal.space.a]\nlabel = \"Alpha\"\nb = { run = \":write\", label = \"Write it\" }\n"),
+            "{keys}"
+        );
+        assert!(keys.contains("[keys.vim.select.space.a]\nlabel = \"Alpha too\"\nb = \"indent\"\n"), "{keys}");
+        assert!(keys.contains("[keys.vim.normal.space.c]\nd = \":quit\"\n"), "{keys}");
+        assert!(keys.contains("[keys.vim.normal.space.e]\nlabel = \"Outer\"\n"), "{keys}");
+        assert!(keys.contains("[keys.vim.normal.space.e.i]\nlabel = \"Inner\"\nj = \":write\"\n"), "{keys}");
+        for absent in ["Second", "Nothing here", "Leader", "space.q"] {
+            assert!(!keys.contains(absent), "{absent}: {keys}");
+        }
+        // No which-key, no labels.
+        let keys = translate(&dump(""), &base, Source::Neovim).keys;
+        assert!(!keys.lines().any(|l| l.starts_with("label")), "{keys}");
     }
 
     /// **`set mouse=` is `mouse = false`**; mouse letters are yumete's
