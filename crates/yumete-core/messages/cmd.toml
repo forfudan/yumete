@@ -421,6 +421,13 @@ en = "check English spelling: list the words the built-in English dictionary doe
 find = "拼写 拼寫 英文 英语 英語 错字 錯字 校对 校對 spelling spell typo English dictionary"
 
 [[message]]
+# （草稿）:check-typo 在命令表裏的説明
+key = "cmd.check.typo"
+zhs = "检查同音别字：词表里没有的两到四个字，换一个同音字就是常用词时列出(再接再励→再接再厉)；的地得、在再不查；加 book 查全书"
+en = "check homophone slips: list two to four characters no word list has that one homophone turns into a common word; 的地得 and 在再 are left alone; book checks every file"
+find = "同音 别字 別字 错别字 錯別字 错字 錯字 成语 成語 校对 校對 typo homophone"
+
+[[message]]
 # : 命令選單裏 usage 那一項的説明(check 組)
 key = "cmd.check.usage"
 zht = "檢查用字：同一個詞有兩種寫法時(裏/裡、為/爲、自定義的人名)，列出較少的那種"

@@ -26116,6 +26116,103 @@ fn check_names_with_no_names_says_so() {
     assert_eq!(ed.status(), say!("check.names-none"));
 }
 
+/// A 詞頻表 of thirty rows for `:check-typo`: 的 for the scale, every
+/// character a word, and the few words the tests turn on.
+fn typo_words() -> DictionarySegmenter {
+    DictionarySegmenter::from_text(
+        "的 4000000\n在 1000000\n再 300000\n地 300000\n得 300000\n和 500000\n都 300000\n要 300000\n\
+         大 300000\n家 300000\n大家 100000\n接 100000\n勵 200\n厲 3000\n再接再厲 9000\n\
+         繼 50000\n續 50000\n繼續 50000\n努 300\n力 200000\n努力 60000\n\
+         權 40000\n利 60000\n權利 30000\n權力 30000\n快 100000\n樂 100000\n快樂 50000\n跑 40000\n",
+        1,
+    )
+}
+
+/// 勵/厲/力/利 are `lì`, 再/在 `zài`, 的/得 `de`, 地 `dì`.
+struct TypoSounds;
+impl yumete_cjk::Reader for TypoSounds {
+    fn read(&self, word: &str) -> Option<Vec<String>> {
+        let one = |c: char| match c {
+            '勵' | '厲' | '力' | '利' => Some("lì"),
+            '再' | '在' => Some("zài"),
+            '的' | '得' => Some("de"),
+            '地' => Some("dì"),
+            '接' => Some("jiē"),
+            _ => None,
+        };
+        word.chars().map(|c| one(c).map(str::to_string)).collect()
+    }
+    fn available(&self) -> bool {
+        true
+    }
+}
+
+/// **`:check-typo`: a run no word list knows, one homophone from a common
+/// word** (#1070). 權利/權力 are both words and 的/地/得 are left alone, so
+/// of three lines one is listed, and `gf` goes to it.
+#[test]
+fn check_typo_lists_the_homophone_slip_and_nothing_else() {
+    let dir = tmp().join(format!("yumete-check-typo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("第一章.md"),
+        "權利和權力都要。\n大家再接再勵，繼續努力。\n快樂的跑，快樂地跑，快樂得跑。\n```\n再接再勵\n```\n",
+    )
+    .unwrap();
+    let mut ed = Editor::new();
+    ed.set_root(&dir);
+    ed.open_file(dir.join("第一章.md")).unwrap();
+    ed.set_segmenter(Box::new(typo_words()));
+    ed.set_reader(Box::new(TypoSounds));
+    ed.execute(":check-typo").unwrap();
+    let listing = ed.current_buffer().text();
+    assert_eq!(listing, say!("check.typo-slip", 2, "再接再勵", "「再接再厲」") + "\n", "the fence is not read");
+    assert_eq!(ed.status(), say!("check.typo-found", 1));
+    press(&mut ed, "gf");
+    assert_eq!(ed.current_buffer().display_name(), "第一章.md");
+    assert_eq!(ed.cursor_line(), 1, "gf goes to the row's line");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// `:check-typo book` reads every chapter, and a clean file says so.
+#[test]
+fn check_typo_book_reads_every_chapter() {
+    let dir = tmp().join(format!("yumete-check-typo-book-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("卷一")).unwrap();
+    std::fs::write(dir.join("卷一/第一章.md"), "大家繼續努力。\n").unwrap();
+    std::fs::write(dir.join("卷一/第二章.md"), "大家要努勵。\n").unwrap();
+    let mut ed = Editor::new();
+    ed.set_root(&dir);
+    ed.open_file(dir.join("卷一/第一章.md")).unwrap();
+    ed.set_segmenter(Box::new(typo_words()));
+    ed.set_reader(Box::new(TypoSounds));
+    ed.execute(":check-typo").unwrap();
+    assert_eq!(ed.status(), say!("check.typo-clean", "第一章.md"));
+    ed.execute(":check-typo book").unwrap();
+    let listing = ed.current_buffer().text();
+    assert_eq!(listing, say!("check.typo-slip", "卷一/第二章.md:1", "努勵", "「努力」") + "\n");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Without 宇浩's tables `:check-typo` says so and lists nothing, as
+/// `:word-habit` does: the fallback segmenter has no frequencies, and
+/// without readings nothing sounds like anything.
+#[test]
+fn check_typo_without_the_tables_says_so() {
+    let mut ed = typed("大家再接再勵。\n");
+    let before = ed.current_buffer().text();
+    ed.execute(":check-typo").unwrap();
+    assert_eq!(ed.current_buffer().text(), before, "no listing buffer");
+    assert_eq!(ed.status(), say!("check.typo-no-table", ed.words_in_force()));
+    // Frequencies but no readings is still not enough.
+    ed.set_segmenter(Box::new(typo_words()));
+    ed.execute(":check-typo").unwrap();
+    assert_eq!(ed.current_buffer().text(), before);
+    assert_eq!(ed.status(), say!("check.typo-no-table", ed.words_in_force()));
+}
+
 /// 作品百科, third part (#287): the names are marked where the segmenter cut
 /// them, in three modes, and never inside a fence.
 #[test]

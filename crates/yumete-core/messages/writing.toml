@@ -219,6 +219,54 @@ zhs = "过多，只列出前 {0} 个"
 en = "too many; the first {0} are listed"
 
 [[message]]
+# （草稿）:check-typo book 的範圍名，放進「{0}：没有查到同音别字」那一類句子
+key = "check.typo-book"
+zhs = "全书"
+en = "the book"
+
+[[message]]
+# （草稿）:check-typo 查完，没有像是同音别字的地方
+key = "check.typo-clean"
+zhs = "{0}：没有查到同音别字"
+en = "{0}: no homophone slips found"
+
+[[message]]
+# （草稿）:check-typo 查出了可能是同音别字的地方
+key = "check.typo-found"
+zhs = "{0} 处可能是同音别字，gf 跳到该行"
+en = "{0|possible homophone slip|possible homophone slips}; gf jumps to the line"
+
+[[message]]
+# （草稿）:check-typo 但宇浩的词频表或读音表没有加载，查不了。{0} 是现在用的词表
+key = "check.typo-no-table"
+zhs = "查同音别字要宇浩的词频表和读音表，现在没有({0})，请安装宇浩字料层"
+en = "checking for homophone slips needs 宇浩's word frequencies and readings, and they are not loaded ({0}); install 宇浩's data layer"
+
+[[message]]
+# （草稿）:check-typo 的緩衝區標題
+key = "check.typo-results"
+zhs = "{0} 的同音别字"
+en = "homophone slips in {0}"
+
+[[message]]
+# （草稿）:check-typo book 的緩衝區標題
+key = "check.typo-results-book"
+zhs = "全书的同音别字"
+en = "homophone slips in the book"
+
+[[message]]
+# （草稿）:check-typo 查出來的一處：在哪(行號，或 路徑:行號)、這裏寫的、可能想寫的詞(一個或幾個，已經加了「」)
+key = "check.typo-slip"
+zhs = "{0}: 「{1}」可能是 {2}"
+en = "{0}: 「{1}」 may be {2}"
+
+[[message]]
+# （草稿）:check-typo 查出來的太多，只列了前面那些
+key = "check.typo-too-many"
+zhs = "过多，只列出前 {0} 处"
+en = "too many; the first {0} are listed"
+
+[[message]]
 # :check-usage 查完，全文用字一致
 key = "check.usage-clean"
 zhs = "{0}：用字一致"

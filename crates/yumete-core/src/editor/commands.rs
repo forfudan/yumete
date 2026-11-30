@@ -816,6 +816,10 @@ impl Editor {
                 self.check_spelling(book);
                 Ok(CommandOutcome::Continue)
             }
+            Command::CheckTypo { book } => {
+                self.check_typos(book);
+                Ok(CommandOutcome::Continue)
+            }
             Command::CheckCode => {
                 self.list_problems();
                 Ok(CommandOutcome::Continue)

@@ -150,6 +150,27 @@ impl Segmenter for YumeSegmenter {
         self.unigram.log_prob(word)
     }
 
+    /// Either table: a word 宇浩 lists but never counted is still a word.
+    fn knows(&self, word: &str) -> bool {
+        self.unigram.log_prob(word).is_some() || self.lexicon.contains(word)
+    }
+
+    /// The 詞頻表's prefix index alone, since only a counted word can be
+    /// suggested.
+    fn extends(&self, prefix: &str) -> bool {
+        self.unigram.has_extension(prefix)
+    }
+
+    fn each_common(&self, at_least: f64, each: &mut dyn FnMut(&str, f64)) {
+        let total = self.unigram.ln_total();
+        self.unigram.for_each_with_prefix("", |word, weight| {
+            let p = weight.max(1.0).ln() - total;
+            if p >= at_least {
+                each(word, p);
+            }
+        });
+    }
+
     fn source(&self) -> yumete_cjk::WordSource {
         yumete_cjk::WordSource {
             entries: self.unigram.count().max(self.lexicon.count()),

@@ -225,6 +225,10 @@ pub enum Command {
     /// dictionary does not know, one row per word; `book` as for
     /// `:check-names`.
     CheckSpelling { book: bool },
+    /// `:check-typo [file|book]` — a run the word list does not know that
+    /// one homophone turns into a common word (#1070); `book` as for
+    /// `:check-names`.
+    CheckTypo { book: bool },
     /// `:diagnostics-all` — everything the language servers have complained about
     /// (#53/#54), as a `path:line:` listing `gf` can walk.
     CheckCode,
@@ -4193,6 +4197,24 @@ pub const COMMANDS: &[Entry] = &[
                     Some("book") => true,
                     Some(other) => {
                         return Err(CommandError::InvalidArgument { command: "check-spelling", value: other.to_string() })
+                    }
+                },
+            })
+        }),
+    },
+    Entry {
+        name: "check-typo",
+        aliases: &[],
+        help: "cmd.check.typo",
+        needs: &[],
+        params: &[Param::Words { of: CHECK_SCOPES, default: Some("file") }],
+        build: Some(|p| {
+            Ok(Command::CheckTypo {
+                book: match p.arg(0) {
+                    None | Some("file") => false,
+                    Some("book") => true,
+                    Some(other) => {
+                        return Err(CommandError::InvalidArgument { command: "check-typo", value: other.to_string() })
                     }
                 },
             })
@@ -9596,7 +9618,7 @@ mod tests {
         // says it is a family and not a command, and nothing else: `view-w` is
         // `view-wrap`'s spelling, not the thirteen's.
         assert_eq!(row("", "view-"), ":view- +25");
-        assert_eq!(row("", "check-"), ":check- +7");
+        assert_eq!(row("", "check-"), ":check- +8");
         // …and a stem is a stem however many are under it.
         assert_eq!(row("", "markdown-"), ":markdown- +2");
         // …while a name that merely begins the same way is no relation:

@@ -84,6 +84,33 @@ pub trait Segmenter {
     fn log_prob(&self, _word: &str) -> Option<f64> {
         None
     }
+
+    /// Whether `word` is a word at all: counted in the 詞頻表 or merely listed
+    /// in a 詞彙表 beside it (#1070).
+    ///
+    /// Wider than [`Self::log_prob`] on purpose. `:check-typo` reports a run
+    /// only when nothing knows it, and a word a table lists without a count is
+    /// still a word, not a slip.
+    fn knows(&self, word: &str) -> bool {
+        self.log_prob(word).is_some()
+    }
+
+    /// Whether the 詞頻表 counts some word **longer** than `prefix` that
+    /// starts with it.
+    ///
+    /// Only a pruning hint for `:check-typo`'s reading of a run, so the
+    /// default is `true`: a segmenter with no prefix index costs more probes,
+    /// never a wrong answer.
+    fn extends(&self, _prefix: &str) -> bool {
+        true
+    }
+
+    /// Every word the 詞頻表 counts at `ln P ≥ at_least`, with its `ln P`.
+    ///
+    /// `:check-typo` indexes the common words once rather than asking about
+    /// every homophone of every character. A segmenter with no table lists
+    /// nothing.
+    fn each_common(&self, _at_least: f64, _each: &mut dyn FnMut(&str, f64)) {}
 }
 
 /// How the overlay says where one word ended and the next began (#278).
@@ -504,6 +531,15 @@ impl Segmenter for DictionarySegmenter {
             .map(|&weight| (weight as f64 / self.total).ln())
     }
 
+    fn each_common(&self, at_least: f64, each: &mut dyn FnMut(&str, f64)) {
+        for (word, &weight) in &self.dict {
+            let p = (weight as f64 / self.total).ln();
+            if p >= at_least {
+                each(word, p);
+            }
+        }
+    }
+
     fn source(&self) -> WordSource {
         WordSource { entries: self.word_count(), book: 0, yume: false }
     }
@@ -612,6 +648,20 @@ impl Segmenter for WithWords {
     /// times is what this book is *about*, and a name is not a crutch word.
     fn log_prob(&self, word: &str) -> Option<f64> {
         self.inner.log_prob(word)
+    }
+
+    /// The dictionary's words and the book's own: a name the book lists is
+    /// written as meant.
+    fn knows(&self, word: &str) -> bool {
+        self.words.borrow().words.contains(word) || self.inner.knows(word)
+    }
+
+    fn extends(&self, prefix: &str) -> bool {
+        self.inner.extends(prefix)
+    }
+
+    fn each_common(&self, at_least: f64, each: &mut dyn FnMut(&str, f64)) {
+        self.inner.each_common(at_least, each)
     }
 
     /// The dictionary underneath, and this book's own words on top of it.
@@ -763,6 +813,18 @@ impl Segmenter for Memo {
 
     fn log_prob(&self, word: &str) -> Option<f64> {
         self.inner.log_prob(word)
+    }
+
+    fn knows(&self, word: &str) -> bool {
+        self.inner.knows(word)
+    }
+
+    fn extends(&self, prefix: &str) -> bool {
+        self.inner.extends(prefix)
+    }
+
+    fn each_common(&self, at_least: f64, each: &mut dyn FnMut(&str, f64)) {
+        self.inner.each_common(at_least, each)
     }
 
     fn source(&self) -> WordSource {

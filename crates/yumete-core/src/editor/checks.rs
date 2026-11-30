@@ -395,6 +395,81 @@ impl Editor {
         };
     }
 
+    /// `:check-typo [file|book]` — a homophone slip the word list can confirm.
+    ///
+    /// **[`Self::check_names`] asked of the language instead of the book.**
+    /// 再接再勵 is in no word list, and swapping 勵 for 厲, read the same,
+    /// gives a 成語 every list has. What counts, and what is left alone by
+    /// decision (的/地/得, 在/再, look-alikes, two spellings that are both
+    /// words), is [`crate::typo`].
+    ///
+    /// **It needs 宇浩's tables, both of them**: the 詞頻表 says what is a
+    /// common word, the 讀音表 what sounds alike. Without either it says so
+    /// and lists nothing, as `:word-habit` does. Only when asked, all at
+    /// once, as `:check-names`: the common words are indexed for the one run
+    /// and dropped after it.
+    pub(super) fn check_typos(&mut self, book: bool) {
+        let name = self
+            .current_buffer()
+            .path()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+        let root = self.root();
+        let texts: Vec<(Option<String>, String)> = match book {
+            false => vec![(None, self.current_buffer().rope().to_string())],
+            true => self.book_texts(&root),
+        };
+        let mut listed: Vec<String> = self.wiki.by_name.keys().cloned().collect();
+        listed.extend(self.own_words.iter().map(str::to_string));
+        let found = {
+            let read = |c: char| self.reader.read(&c.to_string()).and_then(|r| r.into_iter().next());
+            let words = crate::typo::Segmented(self.segmenter.as_ref());
+            let typos = match self.reader.available() {
+                true => crate::typo::Typos::new(&words, &read),
+                false => None,
+            };
+            let Some(typos) = typos else {
+                self.status = say!("check.typo-no-table", self.words_in_force());
+                return;
+            };
+            let bodies: Vec<&str> = texts.iter().map(|(_, text)| text.as_str()).collect();
+            typos.check(&bodies, &listed)
+        };
+        let scope = match book {
+            true => say!("check.typo-book"),
+            false => name.clone(),
+        };
+        if found.is_empty() {
+            self.status = say!("check.typo-clean", scope);
+            return;
+        }
+        let n = found.len();
+        let mut listing = String::new();
+        for (which, typo) in found.iter().take(LISTING_LIMIT) {
+            let at = match &texts[*which].0 {
+                Some(path) => format!("{path}:{}", typo.line + 1),
+                None => (typo.line + 1).to_string(),
+            };
+            let wanted = typo
+                .wanted
+                .iter()
+                .map(|w| format!("「{w}」"))
+                .reduce(|a, b| format!("{a}{}{b}", say!("label.comma")))
+                .unwrap_or_default();
+            listing.push_str(&say!("check.typo-slip", at, typo.written, wanted));
+            listing.push('\n');
+        }
+        match book {
+            true => self.show_listing_under(listing, say!("check.typo-results-book"), root),
+            false => self.show_listing(listing, say!("check.typo-results", name)),
+        }
+        self.status = match n > LISTING_LIMIT {
+            true => say!("check.typo-too-many", LISTING_LIMIT),
+            false => say!("check.typo-found", n),
+        };
+    }
+
     /// Every file of the book, as `(path from the root, text)` in path order.
     ///
     /// The set is the project index's ([`super::links::read_project`]), so

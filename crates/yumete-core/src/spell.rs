@@ -112,6 +112,24 @@ pub fn is_accepted(list: &HashSet<String>, word: &str) -> bool {
 /// Every word of `text` the dictionary is asked about, with its line, in
 /// reading order. `’` is written `'`, the apostrophe the dictionary spells.
 pub fn words(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for (n, chars) in prose_lines(text) {
+        for word in words_in(&chars) {
+            out.push((n, word));
+        }
+    }
+    out
+}
+
+/// Every line of `text` that is prose, with whatever on it is not prose
+/// blanked to spaces: the masking the module header lists. Lines that are
+/// wholly something else (front matter, a fence, a `$$` block, a link's
+/// address) are left out. Blanked rather than removed, so a column is still
+/// the column the cursor goes to.
+///
+/// `:check-typo` asks of the Chinese on these lines what this module asks of
+/// the Latin, so the two skip exactly the same things.
+pub fn prose_lines(text: &str) -> Vec<(usize, Vec<char>)> {
     let lines: Vec<&str> = text.lines().collect();
     let front = front_matter_end(&lines);
     let mut out = Vec::new();
@@ -140,9 +158,7 @@ pub fn words(text: &str) -> Vec<(usize, String)> {
         }
         blank_markup(&mut chars);
         blank_addresses(&mut chars);
-        for word in words_in(&chars) {
-            out.push((n, word));
-        }
+        out.push((n, chars));
     }
     out
 }

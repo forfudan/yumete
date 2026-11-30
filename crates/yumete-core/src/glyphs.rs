@@ -97,6 +97,28 @@ pub fn simplified_pair(a: char, b: char) -> bool {
     simplifies(a, b) || simplifies(b, a)
 }
 
+/// **這個字寫的是哪一邊**：有別的簡體寫法的是繁體（勵、裡），是別的字的簡體的
+/// 是簡體（励、厉），兩樣都不是的兩邊通用（再、接）。
+///
+/// Warning: **只能拿來數**，不能拿來判。后 是 後 的簡體，也是 皇后 的 后；干、里、
+/// 家 同樣。`:check-typo` 拿它數一份稿子多半寫哪一邊，再把建議的字寫成那一邊：
+/// 數一整份，個別兩邊通用的字就淹没了。
+pub fn script(ch: char) -> Option<Script> {
+    static SIMPLE: OnceLock<std::collections::HashSet<char>> = OnceLock::new();
+    let simple = SIMPLE.get_or_init(|| simp_table().values().flat_map(|s| s.chars()).collect());
+    if simp_table().get(&ch).is_some_and(|s| !s.contains(ch)) {
+        return Some(Script::Traditional);
+    }
+    simple.contains(&ch).then_some(Script::Simplified)
+}
+
+/// 繁體或簡體，見 [`script`]。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Script {
+    Traditional,
+    Simplified,
+}
+
 /// **字形組的代表字**，給索引用：同組的字折成同一個字，不同組的保持不同。
 ///
 /// Warning: **這是傳遞閉包，只許拿來分桶**。發 和 髮 在這裏是同一個代表（都經過
