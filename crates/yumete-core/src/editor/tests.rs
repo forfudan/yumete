@@ -3459,7 +3459,7 @@ fn a_one_file_report_drops_the_name_and_gf_still_goes() {
 /// **一份報告是讀的，不是寫的**。
 ///
 /// 它不顯示任何信息面板（wiki），光標站到記號上也不展開原始標記：一個渲染好、
-/// 唯讀、固定、乾淨的緩衝區，用來看 diff。
+/// 只讀、固定、乾淨的緩衝區，用來看 diff。
 #[test]
 fn a_report_is_rendered_to_the_end_and_says_nothing_of_its_own() {
     let dir = tmp().join(format!("yumete-clean-{}", std::process::id()));

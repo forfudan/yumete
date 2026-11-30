@@ -598,7 +598,7 @@ zhs = "诊断"
 en = "diagnostics"
 
 [[message]]
-# :info：唯讀
+# :info：只讀
 key = "file.readonly"
 zhs = "只读"
 en = "read-only"

@@ -1412,7 +1412,7 @@ impl Editor {
     /// highlight would cover fewer characters than `d` takes.
     pub(super) fn selected_columns(&self, line: usize) -> Option<(usize, usize)> {
         // **一份算出來的報告裏沒有「光標站上去就露出來」這回事**：它是畫好的、
-        // 唯讀的、固定的、乾淨的一份，多出來的都是噪音。
+        // 只讀的、固定的、乾淨的一份，多出來的都是噪音。
         //
         // 露出來是為了**改得了**：`**` 是稿子自己的字，光標要站進去纔編輯得到
         // 它。報告改不了（`is_readonly`），而它那幾個記號是這一支自己一分鐘前
@@ -1423,7 +1423,7 @@ impl Editor {
         if self.current_buffer().is_computed() {
             return None;
         }
-        // **轉過來的表格也一樣**：竪排的表格是唯讀的（要改得 `t t` 把頁面轉平），
+        // **轉過來的表格也一樣**：竪排的表格是只讀的（要改得 `t t` 把頁面轉平），
         // 光標站上去沒有東西要露。露了反而壞事——一格裏露出 `**`，那一條帶就
         // 深兩格，整張表跟着光標一走一動。
         if self.line_turns(line) {
