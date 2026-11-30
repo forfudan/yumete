@@ -278,6 +278,10 @@ pub enum Command {
     /// file's headings numbered by the patterns its front matter or a
     /// comment names, or the numbers taken off.
     HeadingNumbering { on: bool },
+    /// `:heading-level-up`, `:heading-level-down` and `:heading-level N`: a
+    /// Markdown or Typst heading's level changed, its subheadings by the same
+    /// amount, or every heading of a selection one level.
+    HeadingLevel(LevelChange),
     /// `:[range]normal[!] {keys}` (vim's `:normal`): the keys run as though
     /// typed in Normal mode, once where the cursor is, or from the start of
     /// each line of `rows` (of the selected lines when the line is given
@@ -1021,6 +1025,18 @@ pub enum SectionSort {
     Unicode,
     /// The first number in the title, `12` or 第十二章.
     Number,
+}
+
+/// What `:heading-level-up`, `:heading-level-down` and `:heading-level N`
+/// do to a heading's level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LevelChange {
+    /// One level bigger: one `#` or `=` fewer.
+    Up,
+    /// One level smaller: one `#` or `=` more.
+    Down,
+    /// This level, 1 to 6.
+    To(usize),
 }
 
 /// How `:sort-sections` orders: `-k`/`--key`, `-l`/`--levels`,
@@ -6916,6 +6932,33 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[],
         build: Some(|_| Ok(Command::HeadingNumbering { on: false })),
+    },
+    // **N is for the cursor's heading, up and down for a selection**: one
+    // level for every heading of a selection keeps what each was to the
+    // others, where one N for all of them would flatten them.
+    Entry {
+        name: "heading-level-up",
+        aliases: &[],
+        help: "cmd.commands.heading-level-up",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::HeadingLevel(LevelChange::Up))),
+    },
+    Entry {
+        name: "heading-level-down",
+        aliases: &[],
+        help: "cmd.commands.heading-level-down",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::HeadingLevel(LevelChange::Down))),
+    },
+    Entry {
+        name: "heading-level",
+        aliases: &[],
+        help: "cmd.commands.heading-level",
+        needs: &[],
+        params: &[Param::Free("cmd.arg.level")],
+        build: Some(|p| Ok(Command::HeadingLevel(LevelChange::To(p.number_in(0, 1, 6)?)))),
     },
     Entry {
         name: "help",

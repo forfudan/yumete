@@ -777,6 +777,54 @@ en = "reading: {0}"
 # ── scheme ────────────────────────────────────────────────────────────
 
 [[message]]
+# :heading-level-up 要把一級標題再升一級，沒有改動（{0} 是行號）（草稿）
+key = "sections.level-above-one"
+zhs = "第 {0} 行的标题已是一级，没有改动"
+en = "the heading on line {0} is already level 1; nothing changed"
+
+[[message]]
+# :heading-level N，光標所在的標題本來就是 N 級（草稿）
+key = "sections.level-already"
+zhs = "标题本来就是 {0} 级"
+en = "the heading is already level {0}"
+
+[[message]]
+# :heading-level 系列用在既不是 Markdown 也不是 Typst 的文件上（草稿）
+key = "sections.level-markup-only"
+zhs = "只改 Markdown 和 Typst 标题的级别"
+en = "only Markdown and Typst headings change level"
+
+[[message]]
+# 有選區時用 :heading-level N，沒有改動（草稿）
+key = "sections.level-n-with-selection"
+zhs = ":heading-level N 只改光标所在的标题；有选区时用 :heading-level-up 或 :heading-level-down"
+en = ":heading-level N is for the cursor's heading; with a selection, use :heading-level-up or :heading-level-down"
+
+[[message]]
+# :heading-level 系列，光標所在處和上方都沒有標題（草稿）
+key = "sections.level-no-heading"
+zhs = "光标处和上方都没有标题"
+en = "no heading at or above the cursor"
+
+[[message]]
+# :heading-level-up / -down，選區裏沒有標題（草稿）
+key = "sections.level-none-selected"
+zhs = "选区里没有标题"
+en = "no headings in the selection"
+
+[[message]]
+# :heading-level 系列會讓某個標題超過六級，沒有改動（{0} 是行號，{1} 是會變成的級數）（草稿）
+key = "sections.level-past-six"
+zhs = "第 {0} 行的标题会变成 {1} 级，标题最多六级，没有改动"
+en = "the heading on line {0} would become level {1}, and headings stop at 6; nothing changed"
+
+[[message]]
+# :heading-level 系列改好了：改了幾個標題的級別（草稿）
+key = "sections.leveled"
+zhs = "改了 {0} 个标题的级别"
+en = "{0|heading|headings} changed level"
+
+[[message]]
 # :heading-numbering 編好了（草稿）
 key = "sections.numbered"
 zhs = "改了 {0} 个标题的编号"

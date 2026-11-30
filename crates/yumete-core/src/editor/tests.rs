@@ -50073,6 +50073,140 @@ fn sort_sections_by_number_reads_dotted_numbers_and_keeps_unnumbered_last() {
     assert_eq!(ed.current_buffer().text(), "## 1.10. j\n## 1.3. c\n## 1.2. b\n## 序\n");
 }
 
+#[test]
+fn heading_level_moves_the_cursors_heading_with_its_subheadings() {
+    let text = "# 书\n## 第一章\n正文\n### 一\n## 第二章\n";
+    let mut ed = markdown(text);
+    ed.execute(":2").unwrap();
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.current_buffer().text(), "# 书\n### 第一章\n正文\n#### 一\n## 第二章\n");
+    assert_eq!(ed.status(), say!("sections.leveled", 2));
+    let rope = ed.current_buffer().rope().clone();
+    assert_eq!(rope.char_to_line(ed.cursor()), 1, "the cursor stays on its heading");
+    // From the body, the heading above it is the cursor's.
+    ed.execute(":3").unwrap();
+    ed.execute(":heading-level-up").unwrap();
+    assert_eq!(ed.current_buffer().text(), text);
+    press(&mut ed, "u");
+    assert_eq!(ed.current_buffer().text(), "# 书\n### 第一章\n正文\n#### 一\n## 第二章\n");
+    press(&mut ed, "u");
+    assert_eq!(ed.current_buffer().text(), text);
+}
+
+#[test]
+fn heading_level_n_takes_the_subheadings_along_and_stops_at_six() {
+    let text = "# 书\n## 第一章\n### 一\n## 第二章\n";
+    let mut ed = markdown(text);
+    ed.execute(":2").unwrap();
+    ed.execute(":heading-level 4").unwrap();
+    assert_eq!(ed.current_buffer().text(), "# 书\n#### 第一章\n##### 一\n## 第二章\n");
+    ed.execute(":heading-level 4").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-already", 4));
+    ed.execute(":heading-level 6").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-past-six", 3, 7));
+    assert_eq!(ed.current_buffer().text(), "# 书\n#### 第一章\n##### 一\n## 第二章\n");
+    press(&mut ed, "u");
+    assert_eq!(ed.current_buffer().text(), text);
+}
+
+#[test]
+fn heading_level_refuses_past_one_and_six_and_changes_nothing() {
+    let mut ed = markdown("# 一\n## 二\n");
+    ed.execute(":heading-level-up").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-above-one", 1));
+    assert_eq!(ed.current_buffer().text(), "# 一\n## 二\n");
+
+    let mut ed = markdown("##### 五\n###### 六\n");
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-past-six", 2, 7));
+    assert_eq!(ed.current_buffer().text(), "##### 五\n###### 六\n");
+
+    for wrong in [":heading-level 7", ":heading-level 0", ":heading-level", ":heading-level 二"] {
+        assert!(ed.execute(wrong).is_err(), "{wrong}");
+        assert_eq!(ed.current_buffer().text(), "##### 五\n###### 六\n");
+    }
+
+    let mut ed = markdown("正文\n# 一\n");
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-no-heading"));
+    assert_eq!(ed.current_buffer().text(), "正文\n# 一\n");
+}
+
+#[test]
+fn heading_level_on_a_selection_moves_each_heading_one_level() {
+    let text = "# 一\n## 二\n正文\n### 三\n#### 四\n";
+    let mut ed = markdown(text);
+    ed.execute(":2").unwrap();
+    press(&mut ed, "xxx");
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.current_buffer().text(), "# 一\n### 二\n正文\n#### 三\n#### 四\n");
+    assert_eq!(ed.status(), say!("sections.leveled", 2));
+    ed.execute(":heading-level 1").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-n-with-selection"));
+    assert_eq!(ed.current_buffer().text(), "# 一\n### 二\n正文\n#### 三\n#### 四\n");
+    press(&mut ed, "u");
+    assert_eq!(ed.current_buffer().text(), text);
+
+    // One heading that cannot go stops all of them.
+    let mut ed = markdown("## 一\n# 二\n");
+    press(&mut ed, "xx");
+    ed.execute(":heading-level-up").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-above-one", 2));
+    assert_eq!(ed.current_buffer().text(), "## 一\n# 二\n");
+
+    let mut ed = markdown("# 一\n正文\n");
+    ed.execute(":2").unwrap();
+    press(&mut ed, "x");
+    ed.execute(":heading-level-up").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-none-selected"));
+}
+
+#[test]
+fn heading_level_leaves_code_and_front_matter_alone() {
+    let mut ed = markdown("# 一\n```\n# 不是标题\n```\n## 二\n");
+    ed.execute(":3").unwrap();
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.current_buffer().text(), "## 一\n```\n# 不是标题\n```\n### 二\n");
+
+    let mut ed = markdown("---\ntitle: 书\n# 注\n---\n正文\n# 一\n");
+    ed.execute(":3").unwrap();
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-no-heading"));
+    ed.execute(":6").unwrap();
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.current_buffer().text(), "---\ntitle: 书\n# 注\n---\n正文\n## 一\n");
+}
+
+#[test]
+fn heading_level_turns_an_underlined_title_into_marks_below_two() {
+    let text = "一\n===\n正文\n\n二\n---\n正文\n";
+    let mut ed = markdown(text);
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.current_buffer().text(), "一\n---\n正文\n\n### 二\n正文\n");
+    ed.execute(":heading-level-up").unwrap();
+    assert_eq!(ed.current_buffer().text(), "一\n===\n正文\n\n## 二\n正文\n");
+    press(&mut ed, "uu");
+    assert_eq!(ed.current_buffer().text(), text);
+    // On the underline, the title is the cursor's.
+    ed.execute(":6").unwrap();
+    ed.execute(":heading-level 1").unwrap();
+    assert_eq!(ed.current_buffer().text(), "一\n===\n正文\n\n二\n===\n正文\n");
+}
+
+#[test]
+fn heading_level_in_typst_and_not_in_plain_text() {
+    let mut ed = markdown("= 一\n== 二\n= 三\n");
+    ed.execute(":syntax typst").unwrap();
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.current_buffer().text(), "== 一\n=== 二\n= 三\n");
+
+    let mut ed = typed("第一章\n正文\n");
+    ed.execute(":syntax text").unwrap();
+    ed.execute(":heading-level-down").unwrap();
+    assert_eq!(ed.status(), say!("sections.level-markup-only"));
+    assert_eq!(ed.current_buffer().text(), "第一章\n正文\n");
+}
+
 /// **`:view-blame` names the commit of the cursor's line**, follows the lines
 /// as they move, calls a line typed into not committed, and stays off for a
 /// file git does not know.

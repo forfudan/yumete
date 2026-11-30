@@ -894,6 +894,27 @@ en = "hard-wrap to a width without changing content: the selection or the unit a
 find = "硬換行 硬换行 重排 換行 换行 折行 wrap fill gq textwidth 寬度 宽度 段落 注釋 注释"
 
 [[message]]
+# ： 命令菜单里 heading-level 那一项的说明（草稿）
+key = "cmd.commands.heading-level"
+zhs = "把光标所在的标题改成第 N 级（1 到 6），子标题跟着升降同样的级数"
+en = "make the cursor's heading level N (1 to 6), its subheadings moving by as many levels"
+find = "标题 级别 升级 降级 大纲 heading level promote demote outline"
+
+[[message]]
+# ： 命令菜单里 heading-level-down 那一项的说明（草稿）
+key = "cmd.commands.heading-level-down"
+zhs = "标题降一级（多一个 # 或 =），子标题跟着降；有选区时选区里的每个标题各降一级"
+en = "make a heading one level smaller (one more # or =), with its subheadings; with a selection, each heading in it"
+find = "标题 级别 降级 大纲 heading level demote outline"
+
+[[message]]
+# ： 命令菜单里 heading-level-up 那一项的说明（草稿）
+key = "cmd.commands.heading-level-up"
+zhs = "标题升一级（少一个 # 或 =），子标题跟着升；有选区时选区里的每个标题各升一级"
+en = "make a heading one level bigger (one fewer # or =), with its subheadings; with a selection, each heading in it"
+find = "标题 级别 升级 大纲 heading level promote outline"
+
+[[message]]
 # ： 命令菜单里 heading-numbering 那一项的说明（草稿）
 key = "cmd.commands.heading-numbering"
 zhs = "按文件里写的 heading-numbering 列表给 Markdown 标题编号或更新编号"

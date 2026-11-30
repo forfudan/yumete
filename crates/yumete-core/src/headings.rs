@@ -1,7 +1,8 @@
-//! **Headings rearranged and numbered**: the text-only half of
-//! `:sort-sections` and `:heading-numbering`. Which lines are headings is the
-//! outline's answer, handed in; what is decided here is where each line goes
-//! and what each heading's number reads.
+//! **Headings rearranged, numbered and given new levels**: the text-only
+//! half of `:sort-sections`, `:heading-numbering` and `:heading-level`.
+//! Which lines are headings is the outline's answer, handed in; what is
+//! decided here is where each line goes, what each heading's number reads
+//! and how its new level is marked.
 
 use crate::numerals::Counting;
 
@@ -570,6 +571,59 @@ pub fn renumber(lines: &[String], heads: &[Numbered], numbering: &Numbering, on:
     out
 }
 
+// ── levels ────────────────────────────────────────────────────────────────
+
+/// Whether the heading on `line` is underlined (setext): a Markdown title
+/// with no `#`s in front, its `===` or `---` on the next line.
+pub fn underlined(lines: &[String], line: usize, typst: bool) -> bool {
+    !typst && lines.get(line).is_some_and(|l| crate::markdown::heading_marks(l, '#').is_none())
+}
+
+/// The closing `#`s of a `#` title, as the bytes they take in `rest`, the
+/// line after its opening marks: a run of `#` with a space or a tab before
+/// it, words before that, and nothing but spaces after.
+fn closing_marks(rest: &str) -> Option<(usize, usize)> {
+    let body = rest.trim_end_matches([' ', '\t']);
+    let before = body.trim_end_matches('#');
+    (before.len() < body.len() && before.ends_with([' ', '\t']) && !before.trim().is_empty())
+        .then_some((before.len(), body.len()))
+}
+
+/// **Each heading of `heads` set to the level `to` gives it**, as the lines
+/// to write: `Some(text)` for a line rewritten, `None` for a line taken out.
+/// A level is as many `#`s (`=` in Typst) as its number, and closing `#`s
+/// that matched the opening ones still match them. An underlined title
+/// swaps `===` and `---` between levels 1 and 2; below 2, which only `#`s
+/// can mark, it takes `#`s and its underline goes.
+pub fn relevel(lines: &[String], heads: &[Head], to: &[usize], typst: bool) -> Vec<(usize, Option<String>)> {
+    let mark = if typst { '=' } else { '#' };
+    let mut out = Vec::new();
+    for (head, &level) in heads.iter().zip(to) {
+        let Some(line) = lines.get(head.line).filter(|_| level != head.level) else { continue };
+        if underlined(lines, head.line, typst) {
+            let Some(bar) = lines.get(head.line + 1) else { continue };
+            match level {
+                1 => out.push((head.line + 1, Some(bar.replace('-', "=")))),
+                2 => out.push((head.line + 1, Some(bar.replace('=', "-")))),
+                _ => {
+                    out.push((head.line, Some(format!("{} {}", "#".repeat(level), line.trim()))));
+                    out.push((head.line + 1, None));
+                }
+            }
+            continue;
+        }
+        let old = line.len() - line.trim_start_matches(mark).len();
+        let rest = &line[old..];
+        let rest = match closing_marks(rest).filter(|&(a, b)| !typst && b - a == old) {
+            Some((a, b)) => format!("{}{}{}", &rest[..a], "#".repeat(level), &rest[b..]),
+            None => rest.to_string(),
+        };
+        out.push((head.line, Some(format!("{}{rest}", mark.to_string().repeat(level)))));
+    }
+    out.sort_by_key(|&(line, _)| line);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -747,5 +801,40 @@ mod tests {
     fn a_value_that_is_not_a_list_is_refused() {
         let lines = lines("---\nheading-numbering: 1.\n---\n# a");
         assert_eq!(numbering_of(&lines, 3), Err(SpecError::NotAList));
+    }
+
+    fn releveled(text: &str, heads: &[(usize, usize, usize)], typst: bool) -> String {
+        let lines = lines(text);
+        let to: Vec<usize> = heads.iter().map(|h| h.2).collect();
+        let heads: Vec<Head> = heads.iter().map(|&(line, level, _)| Head { line, level }).collect();
+        let done = relevel(&lines, &heads, &to, typst);
+        let mut out = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            match done.iter().find(|(l, _)| *l == i) {
+                Some((_, Some(new))) => out.push(new.clone()),
+                Some((_, None)) => {}
+                None => out.push(line.clone()),
+            }
+        }
+        out.join("\n")
+    }
+
+    #[test]
+    fn closing_marks_that_matched_still_match() {
+        assert_eq!(releveled("## 一 ##", &[(0, 2, 3)], false), "### 一 ###");
+        assert_eq!(releveled("## 一 #", &[(0, 2, 1)], false), "# 一 #");
+        assert_eq!(releveled("## C#", &[(0, 2, 1)], false), "# C#");
+    }
+
+    #[test]
+    fn an_underlined_title_swaps_its_bar_or_takes_marks() {
+        assert_eq!(releveled("一\n===\n", &[(0, 1, 2)], false), "一\n---");
+        assert_eq!(releveled("一\n---", &[(0, 2, 1)], false), "一\n===");
+        assert_eq!(releveled("一\n---\n正文", &[(0, 2, 3)], false), "### 一\n正文");
+    }
+
+    #[test]
+    fn typst_marks_with_equals() {
+        assert_eq!(releveled("== 一 <a>", &[(0, 2, 1)], true), "= 一 <a>");
     }
 }

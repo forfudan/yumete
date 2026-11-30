@@ -10,6 +10,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **`:log-open` opens yumete's log** (#300), read-only at its newest entry: crashes, hangs, a language server that died with the last lines it wrote, and a command the system refused, such as a save that could not be written.
 - **`:lsp-restart` and `:lsp-stop` restart or stop the current file's language servers** (#300); a stopped server stays stopped until `:lsp-restart`, which also tries again one that would not start.
 - **`:lsp-info` lists this session's language servers** (#300): what each is, the program that runs, how many files it has been told about, and each language without one and why.
+- **`:heading-level-up`, `:heading-level-down` and `:heading-level N` change a heading's level** (#1044), in Markdown and Typst: the cursor's heading moves with all its subheadings, so the outline keeps its shape, and with a selection up and down move each heading in it by one. Nothing changes when a heading would leave levels 1 to 6; an underlined title swaps `===` and `---`, or becomes a `###` title below level 2. One `u` undoes it.
 
 ## 0.28.0 · 2026-11-29
 

@@ -6,7 +6,8 @@
 //! sub-sections included, up to the next heading at its level or above. Its
 //! siblings are the sections of the same level under the same parent: a
 //! section never leaves its parent, and the text above the first heading is
-//! no one's section, so it never moves. Promoting and demoting are not here.
+//! no one's section, so it never moves. A move never promotes or demotes;
+//! `:heading-level` does, further down.
 //!
 //! The move is one replace over the section and the siblings it passes, so
 //! `u` takes it back in one step; folds, the cursor and the outline's folded
@@ -525,5 +526,157 @@ impl Editor {
             (true, false) => say!("sections.numbering-left", done.lines.len(), left),
             (false, _) => say!("sections.unnumbered", done.lines.len()),
         };
+    }
+
+    /// `:heading-level-up`, `:heading-level-down` and `:heading-level N` —
+    /// **a heading's level changed, and its section's with it.** With no
+    /// selection the heading is the cursor's, the nearest at or above it,
+    /// and every heading under it moves by the same amount, so the outline
+    /// keeps its shape. With one, up and down move each heading whose line
+    /// is in it by one level; N, one level for one heading, is refused
+    /// there. A heading that would leave levels 1 to 6 stops the whole
+    /// change. Front matter and code are not headings, and the change is
+    /// one replace, so one `u` takes it back.
+    pub(super) fn heading_level(&mut self, change: crate::command::LevelChange) {
+        use crate::command::LevelChange;
+        if self.refuse_readonly() {
+            return;
+        }
+        let syntax = self.current_buffer().syntax();
+        let typst = syntax == crate::syntax::Syntax::Typst;
+        if !matches!(syntax, crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst) {
+            self.status = say!("sections.level-markup-only");
+            return;
+        }
+        let lines = self.plain_lines();
+        let all: Vec<crate::headings::Head> = self
+            .marked_heads()
+            .into_iter()
+            .filter(|&(line, ..)| !matches!(self.scanned_block(line), crate::markdown::Block::FrontMatter))
+            .map(|(line, level, _)| crate::headings::Head { line, level })
+            .collect();
+        let rope = self.current_buffer().rope().clone();
+        let (heads, by): (Vec<crate::headings::Head>, isize) = if self.has_selection() {
+            if let LevelChange::To(_) = change {
+                self.status = say!("sections.level-n-with-selection");
+                return;
+            }
+            let (start, end) = self.selection();
+            let rows = rope.char_to_line(start)..rope.char_to_line(end.saturating_sub(1).max(start)) + 1;
+            let heads: Vec<_> = all
+                .iter()
+                .filter(|h| {
+                    rows.contains(&h.line)
+                        || (crate::headings::underlined(&lines, h.line, typst) && rows.contains(&(h.line + 1)))
+                })
+                .copied()
+                .collect();
+            if heads.is_empty() {
+                self.status = say!("sections.level-none-selected");
+                return;
+            }
+            (heads, if change == LevelChange::Up { -1 } else { 1 })
+        } else {
+            let cursor = rope.char_to_line(self.sel.head().min(rope.len_chars()));
+            let Some(i) = all.iter().rposition(|h| h.line <= cursor) else {
+                self.status = say!("sections.level-no-heading");
+                return;
+            };
+            let level = all[i].level;
+            let next = all[i + 1..].iter().position(|h| h.level <= level).map_or(all.len(), |k| i + 1 + k);
+            let by = match change {
+                LevelChange::Up => -1,
+                LevelChange::Down => 1,
+                LevelChange::To(n) if n == level => {
+                    self.status = say!("sections.level-already", n);
+                    return;
+                }
+                LevelChange::To(n) => n as isize - level as isize,
+            };
+            (all[i..next].to_vec(), by)
+        };
+        let mut to = Vec::with_capacity(heads.len());
+        for head in &heads {
+            let level = head.level as isize + by;
+            if level < 1 {
+                self.status = say!("sections.level-above-one", head.line + 1);
+                return;
+            }
+            if level > 6 {
+                self.status = say!("sections.level-past-six", head.line + 1, level);
+                return;
+            }
+            to.push(level as usize);
+        }
+        let done = crate::headings::relevel(&lines, &heads, &to, typst);
+        let (Some(&(first, _)), Some(&(last, _))) = (done.first(), done.last()) else { return };
+        let ending = self.current_buffer().ending().to_string();
+        let changed: std::collections::HashMap<usize, Option<&str>> =
+            done.iter().map(|(line, text)| (*line, text.as_deref())).collect();
+        let text = (first..=last)
+            .filter_map(|l| changed.get(&l).copied().unwrap_or(Some(lines[l].as_str())))
+            .collect::<Vec<_>>()
+            .join(&ending);
+        let start = rope.line_to_char(first);
+        let end = rope.line_to_char(last) + lines[last].chars().count();
+        // **Where each old line lands**: a character keeps its place before
+        // what changed on its line and after it, counted from the line's
+        // end; one in what changed goes to where the change starts. The
+        // line of an underline taken out goes to the end of its title.
+        let mut lands = Vec::with_capacity(last + 1 - first);
+        let mut at = start;
+        for (l, old) in lines.iter().enumerate().take(last + 1).skip(first) {
+            match changed.get(&l).copied().unwrap_or(Some(old.as_str())) {
+                Some(new) => {
+                    let (old_len, new_len) = (old.chars().count(), new.chars().count());
+                    let same = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).count();
+                    let tail = old.chars().rev().zip(new.chars().rev()).take_while(|(a, b)| a == b).count();
+                    let tail = tail.min(old_len.min(new_len) - same);
+                    lands.push((at, same, old_len - tail, new_len as isize - old_len as isize));
+                    at += new_len + ending.chars().count();
+                }
+                None => {
+                    let title_end = at.saturating_sub(ending.chars().count());
+                    lands.push((title_end, 0, 0, 0));
+                }
+            }
+        }
+        let shift = text.chars().count() as isize - (end - start) as isize;
+        let move_to = |c: usize| -> usize {
+            if c < start {
+                return c;
+            }
+            if c > end {
+                return (c as isize + shift).max(0) as usize;
+            }
+            let line = rope.char_to_line(c);
+            let column = c - rope.line_to_char(line);
+            let (begins, same, tail_from, grew) = lands[line - first];
+            match column {
+                _ if column < same => begins + column,
+                _ if column >= tail_from => (begins as isize + column as isize + grew).max(begins as isize) as usize,
+                _ => begins + same,
+            }
+        };
+        let removed: Vec<usize> = done.iter().filter(|(_, text)| text.is_none()).map(|&(line, _)| line).collect();
+        let folds = self.current_buffer().fold_map();
+        self.snapshot();
+        if !self.overwrite(start, end, &text) {
+            return;
+        }
+        self.current_buffer_mut().put_folds_through(folds, &move_to);
+        if !removed.is_empty() {
+            // An underline taken out goes to its title, the line above.
+            let line_to = |l: usize| l - removed.iter().filter(|&&r| r <= l).count();
+            if let Some(side) = self.showing(crate::sidebar::View::Outline) {
+                if let Some(panel) = self.panel_mut(side) {
+                    panel.remap_folded_lines(&line_to);
+                }
+            }
+            self.fold_generation += 1;
+        }
+        self.sel.map(|r| crate::selection::Range::new(move_to(r.anchor), move_to(r.head)));
+        self.refresh_goal_column();
+        self.status = say!("sections.leveled", heads.len());
     }
 }

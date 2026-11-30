@@ -878,6 +878,10 @@ impl Editor {
                 self.heading_numbering(on);
                 Ok(CommandOutcome::Continue)
             }
+            Command::HeadingLevel(change) => {
+                self.heading_level(change);
+                Ok(CommandOutcome::Continue)
+            }
             Command::Sort { how, rows } => {
                 if self.asks_to_swap_rows(rows.as_ref(), line) {
                     return Ok(CommandOutcome::Continue);
