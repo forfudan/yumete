@@ -17,6 +17,11 @@
 //! - **readings**: pandoc drops Word's phonetic guide, base and all. Each
 //!   one is written into the text, between marks no writer types, before
 //!   pandoc reads it, and comes out in the brace form, `{漢字|hàn zì}`;
+//! - **tracked changes and comments**: the text is Word's with every
+//!   change accepted, and how many there were is said; `--original` also
+//!   writes the draft with every change rejected, `NAME.original.md`, to
+//!   `:diff` against. Each comment comes after the text it covers as
+//!   `%%批註（author，date）：text%%`, that text marked `==…==` ([`FILTER`]);
 //! - **a `.doc`** (Word 97–2003) is made a `.docx` by LibreOffice or by
 //!   macOS's `textutil`, whichever is there ([`to_docx`]);
 //! - **a folder**: every `.doc` and `.docx` in it and under it, each `.md`
@@ -33,6 +38,14 @@ pub struct Options {
     pub out: Option<PathBuf>,
     /// Whether a `.md` already there may be written over.
     pub overwrite: bool,
+    /// Whether the draft before the tracked changes is written too, beside
+    /// the `.md` as `NAME.original.md`.
+    pub original: bool,
+}
+
+/// The `.md` the draft before the tracked changes goes to, beside `target`.
+pub fn original_target(target: &Path) -> PathBuf {
+    target.with_extension("original.md")
 }
 
 /// The `.md` each source is written to, in the order they are found: a
@@ -68,8 +81,15 @@ pub fn plan(paths: &[PathBuf], options: &Options) -> Vec<(PathBuf, Result<PathBu
         }
     }
     let mut out = refused;
+    let written = |target: &PathBuf| -> Vec<PathBuf> {
+        match options.original {
+            true => vec![target.clone(), original_target(target)],
+            false => vec![target.clone()],
+        }
+    };
     for (k, (source, target)) in found.iter().enumerate() {
-        let shared = found.iter().enumerate().find(|(j, (_, t))| *j != k && t == target);
+        let mine = written(target);
+        let shared = found.iter().enumerate().find(|(j, (_, t))| *j != k && written(t).iter().any(|w| mine.contains(w)));
         out.push(match shared {
             Some((_, (other, _))) => {
                 (source.clone(), Err(crate::say!("import-word.same-target", other.display(), target.display())))
@@ -121,11 +141,27 @@ pub fn pandoc_is_installed() -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// **One Word file to `target`**. What comes back on success is said
-/// to the writer: the pictures folder, when there were pictures.
-pub fn convert(source: &Path, target: &Path, overwrite: bool) -> Result<Option<PathBuf>, String> {
-    if target.exists() && !overwrite {
-        return Err(crate::say!("import-word.exists", target.display()));
+/// What one conversion did, for the writer to be told.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Converted {
+    /// The pictures folder, when there were pictures.
+    pub media: Option<PathBuf>,
+    /// How many tracked changes the file had, all accepted in the `.md`.
+    pub revisions: usize,
+    /// The draft before them, when it was asked for and there were any.
+    pub original: Option<PathBuf>,
+}
+
+/// **One Word file to `target`**, and with `options.original` the draft
+/// before its tracked changes beside it. Nothing is written when anything
+/// it would write is already there and `options.overwrite` is not set.
+pub fn convert(source: &Path, target: &Path, options: &Options) -> Result<Converted, String> {
+    let overwrite = options.overwrite;
+    let draft = original_target(target);
+    for path in [target].into_iter().chain(options.original.then_some(draft.as_path())) {
+        if path.exists() && !overwrite {
+            return Err(crate::say!("import-word.exists", path.display()));
+        }
     }
     let scratch = Scratch::new()?;
     let docx = match extension(source).as_str() {
@@ -134,32 +170,74 @@ pub fn convert(source: &Path, target: &Path, overwrite: bool) -> Result<Option<P
     };
     let properties = properties(&docx)?;
     let pictures = has_pictures(&docx);
+    let revisions = revisions(&docx)?;
     let stem = target.file_stem().and_then(|s| s.to_str()).unwrap_or("document");
     let media = format!("{stem}.assets");
     let folder = target.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     if pictures && folder.join(&media).exists() && !overwrite {
         return Err(crate::say!("import-word.exists", folder.join(&media).display()));
     }
-    let marked = readings_marked(&docx)?;
+    let marked = prepared(&docx)?;
     let input = scratch.0.join("in.docx");
     std::fs::write(&input, &marked).map_err(|e| e.to_string())?;
-    let filter = scratch.0.join("yumete.lua");
-    std::fs::write(&filter, FILTER).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let mut pandoc = std::process::Command::new("pandoc");
-    pandoc.args(["-f", "docx+styles", "-t", "gfm", "--wrap=none"]).arg(format!("--lua-filter={}", filter.display()));
-    if pictures {
-        pandoc.arg(format!("--extract-media={media}"));
-    }
-    let ran = pandoc.arg(&input).current_dir(folder).output().map_err(|_| crate::say!("import-word.no-pandoc"))?;
-    if !ran.status.success() {
-        return Err(String::from_utf8_lossy(&ran.stderr).trim().to_string());
-    }
-    let body = readings_restored(&String::from_utf8_lossy(&ran.stdout));
     let name = source.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let text = format!("{}{}", front_matter(&properties, name), body.trim_start_matches('\n'));
+    let front = front_matter(&properties, name);
+    let read = |reject: bool| -> Result<String, String> {
+        let filter = scratch.0.join(if reject { "reject.lua" } else { "accept.lua" });
+        std::fs::write(&filter, filter_for(reject)).map_err(|e| e.to_string())?;
+        let mut pandoc = std::process::Command::new("pandoc");
+        pandoc
+            .args(["-f", "docx+styles", "-t", "gfm", "--wrap=none", "--track-changes=all"])
+            .arg(format!("--lua-filter={}", filter.display()));
+        if pictures {
+            pandoc.arg(format!("--extract-media={media}"));
+        }
+        let ran = pandoc.arg(&input).current_dir(folder).output().map_err(|_| crate::say!("import-word.no-pandoc"))?;
+        if !ran.status.success() {
+            return Err(String::from_utf8_lossy(&ran.stderr).trim().to_string());
+        }
+        let body = readings_restored(&String::from_utf8_lossy(&ran.stdout));
+        Ok(format!("{front}{}", body.trim_start_matches('\n')))
+    };
+    let text = read(false)?;
+    let original = match options.original && revisions > 0 {
+        true => Some(read(true)?),
+        false => None,
+    };
     crate::buffer::write_binary_atomically(target, text.as_bytes()).map_err(|e| e.to_string())?;
-    Ok(pictures.then(|| folder.join(media)))
+    if let Some(original) = &original {
+        crate::buffer::write_binary_atomically(&draft, original.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    Ok(Converted { media: pictures.then(|| folder.join(media)), revisions, original: original.map(|_| draft) })
+}
+
+/// **How many tracked changes** the text, its footnotes and its endnotes
+/// hold: each inserted, deleted or moved stretch of text, and each
+/// paragraph whose only change is its own end — two paragraphs joined, or
+/// one split.
+pub fn revisions(docx: &[u8]) -> Result<usize, String> {
+    let is_change = |n: &roxmltree::Node| matches!(n.tag_name().name(), "ins" | "del" | "moveFrom" | "moveTo");
+    let mut count = 0;
+    for name in ["word/document.xml", "word/footnotes.xml", "word/endnotes.xml"] {
+        let Some(xml) = part(docx, name)? else { continue };
+        let tree = roxmltree::Document::parse(&xml).map_err(|_| crate::say!("import-word.not-a-docx"))?;
+        let paragraph = |n: roxmltree::Node| n.ancestors().find(|a| a.tag_name().name() == "p").map(|p| p.id());
+        let mut changed = std::collections::HashSet::new();
+        let mut ends = std::collections::HashSet::new();
+        for node in tree.descendants().filter(is_change) {
+            if node.descendants().any(|d| d.tag_name().name() == "r") {
+                count += 1;
+                changed.extend(paragraph(node));
+            } else if node.parent().is_some_and(|p| p.tag_name().name() == "rPr")
+                && node.parent().and_then(|p| p.parent()).is_some_and(|p| p.tag_name().name() == "pPr")
+            {
+                ends.extend(paragraph(node));
+            }
+        }
+        count += ends.difference(&changed).count();
+    }
+    Ok(count)
 }
 
 /// A folder of its own under the system's temporary one, removed with it.
@@ -282,10 +360,12 @@ const BASE: char = '\u{FDD0}';
 const READING: char = '\u{FDD1}';
 const END: char = '\u{FDD2}';
 
-/// **Each phonetic guide in the text written as its words**,
-/// `BASE base READING reading END`, so that pandoc, which drops the guide,
-/// carries it through. The parts with none are left as they were.
-fn readings_marked(docx: &[u8]) -> Result<Vec<u8>, String> {
+/// **The file pandoc is given**: each phonetic guide in the text written as
+/// its words, `BASE base READING reading END`, so that pandoc, which drops
+/// the guide, carries it through; and each comment given an author, empty
+/// where Word wrote none, since pandoc passes over a comment without one.
+/// The parts with neither are left as they were.
+fn prepared(docx: &[u8]) -> Result<Vec<u8>, String> {
     use std::io::{Read, Write};
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(docx)).map_err(|_| crate::say!("import-word.not-a-docx"))?;
     if !zip.file_names().any(|n| n.starts_with("word/") && n.ends_with(".xml")) {
@@ -298,10 +378,14 @@ fn readings_marked(docx: &[u8]) -> Result<Vec<u8>, String> {
         let name = file.name().to_string();
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).map_err(|_| crate::say!("import-word.not-a-docx"))?;
-        let marked = match name.starts_with("word/") && name.ends_with(".xml") {
+        let mut marked = match name.starts_with("word/") && name.ends_with(".xml") {
             true => std::str::from_utf8(&bytes).ok().and_then(ruby_as_text),
             false => None,
         };
+        if name == "word/comments.xml" {
+            let xml = marked.clone().or_else(|| std::str::from_utf8(&bytes).ok().map(str::to_string));
+            marked = xml.as_deref().and_then(authors_given).or(marked);
+        }
         if let Some(text) = &marked {
             changed = true;
             bytes = text.clone().into_bytes();
@@ -314,6 +398,31 @@ fn readings_marked(docx: &[u8]) -> Result<Vec<u8>, String> {
         true => Ok(out.finish().map_err(|e| e.to_string())?.into_inner()),
         false => Ok(docx.to_vec()),
     }
+}
+
+/// `xml` with an empty author on each `w:comment` that has none, or `None`
+/// when every one has one.
+fn authors_given(xml: &str) -> Option<String> {
+    let tree = roxmltree::Document::parse(xml).ok()?;
+    let mut at: Vec<(usize, String)> = Vec::new();
+    for comment in tree.descendants().filter(|n| n.tag_name().name() == "comment") {
+        if comment.attributes().any(|a| a.name() == "author") {
+            continue;
+        }
+        let start = comment.range().start;
+        let tag = &xml[start..];
+        let name_end = tag.find(|c: char| c.is_whitespace() || c == '>' || c == '/').unwrap_or(tag.len());
+        let prefix = tag[1..name_end].rsplit_once(':').map_or(String::new(), |(p, _)| format!("{p}:"));
+        at.push((start + name_end, format!(" {prefix}author=\"\"")));
+    }
+    if at.is_empty() {
+        return None;
+    }
+    let mut out = xml.to_string();
+    for (k, text) in at.into_iter().rev() {
+        out.insert_str(k, &text);
+    }
+    Some(out)
 }
 
 /// `xml` with each `w:ruby` element replaced by a `w:t` of its words, or
@@ -366,11 +475,74 @@ fn readings_restored(markdown: &str) -> String {
     out.replace([READING, END], "")
 }
 
-/// **The Lua filter pandoc reads with**, run in order: the quotations a
-/// style made are set aside, the ones an indent made are undone, styles
-/// leave no trace in the Markdown, and what pandoc took out of the text
-/// into its metadata goes back where it was.
+/// [`FILTER`] with what it is told first: whether the tracked changes are
+/// rejected, for the draft, or accepted, and the words a comment is
+/// written in.
+fn filter_for(reject: bool) -> String {
+    let with = crate::say!("import-word.comment");
+    let bare = crate::say!("import-word.comment-bare");
+    let by = crate::say!("import-word.comment-by");
+    // A Rust string's debug form is a Lua 5.4 string literal: quotes,
+    // backslashes and control characters escaped, `\u{…}` included.
+    format!("local reject = {reject}\nlocal comment_with = {with:?}\nlocal comment_bare = {bare:?}\nlocal comment_by = {by:?}\n{FILTER}")
+}
+
+/// **The Lua filter pandoc reads with**, run in order: the tracked changes
+/// are accepted or rejected, the quotations a style made are set aside, the
+/// ones an indent made are undone, styles leave no trace in the Markdown,
+/// what pandoc took out of the text into its metadata goes back where it
+/// was, and each comment is written after the text it covers.
+/// [`filter_for`] defines `reject` and the comment's words before it.
 pub const FILTER: &str = r#"
+-- pandoc reads with every tracked change shown: an insertion or deletion
+-- is a span, and so is a paragraph whose end was inserted or deleted.
+-- The text kept is Word's with all of them accepted, or with all of them
+-- rejected (`reject`); a moved passage is a deletion and an insertion.
+local kept_change = reject and 'deletion' or 'insertion'
+local dropped_change = reject and 'insertion' or 'deletion'
+local dropped_end = reject and 'paragraph-insertion' or 'paragraph-deletion'
+
+-- Whether a paragraph's end is gone, so that the next paragraph runs on
+-- in it; the spans that say so are taken out either way.
+local function end_gone(block)
+  if block.t ~= 'Para' and block.t ~= 'Plain' and block.t ~= 'Header' then return false end
+  local gone = false
+  local kept = pandoc.List()
+  for _, inline in ipairs(block.content) do
+    local mark = inline.t == 'Span'
+      and (inline.classes:includes('paragraph-insertion') or inline.classes:includes('paragraph-deletion'))
+    if mark then
+      gone = gone or inline.classes:includes(dropped_end)
+    else
+      kept:insert(inline)
+    end
+  end
+  block.content = kept
+  return gone
+end
+
+local revisions = {
+  Span = function(span)
+    if span.classes:includes(kept_change) then return span.content end
+    if span.classes:includes(dropped_change) then return {} end
+  end,
+  Blocks = function(blocks)
+    local out = pandoc.List()
+    local into = nil
+    for _, block in ipairs(blocks) do
+      local gone = end_gone(block)
+      if into ~= nil and (block.t == 'Para' or block.t == 'Plain') then
+        into.content:extend(block.content)
+      else
+        out:insert(block)
+        into = block
+      end
+      if not gone then into = nil end
+    end
+    return out
+  end,
+}
+
 -- A quotation made by a paragraph style (Quote, Block Text, Intense Quote)
 -- is set aside, to be told from one pandoc made of an indent.
 local styled = {
@@ -480,7 +652,126 @@ local restored = {
   end,
 }
 
-return {styled, indented, tidy, restored}
+-- Word's comments: pandoc gives each as a span holding the comment where
+-- its range starts and an empty span where it ends. The comment is written
+-- right after the text it covers, `%%批註（author，date）：text%%`, and that
+-- text is marked `==…==` within each paragraph it reaches, so that no mark
+-- runs over a blank line. A comment covering no text is the `%%…%%` alone,
+-- and so is one whose end was lost, where it starts.
+local function fill(template, ...)
+  local args = {...}
+  return (template:gsub('{(%d)}', function(k) return args[tonumber(k) + 1] end))
+end
+
+local function written(span)
+  local author = span.attributes.author or ''
+  local date = (span.attributes.date or ''):match('^%d%d%d%d%-%d%d%-%d%d') or ''
+  local flat = span.content:walk({
+    LineBreak = function() return pandoc.Space() end,
+    SoftBreak = function() return pandoc.Space() end,
+  })
+  local text = pandoc.utils.stringify(flat):gsub('^%s+', ''):gsub('%s+$', '')
+  local by = nil
+  if author ~= '' and date ~= '' then by = fill(comment_by, author, date)
+  elseif author ~= '' then by = author
+  elseif date ~= '' then by = date end
+  local said = by and fill(comment_with, by, text) or fill(comment_bare, text)
+  return pandoc.RawInline('markdown', said)
+end
+
+local function is_comment(inline, which)
+  return inline.t == 'Span' and inline.classes:includes(which)
+end
+
+-- The comments whose end comes after their start.
+local ended = {}
+local started = {}
+local ends = {
+  Span = function(span)
+    if is_comment(span, 'comment-start') then started[span.attributes.id] = true end
+    if is_comment(span, 'comment-end') then ended[span.attributes.id] = started[span.attributes.id] end
+  end,
+}
+
+local function holds_comment(inline)
+  local found = false
+  inline:walk({
+    Span = function(span)
+      if is_comment(span, 'comment-start') or is_comment(span, 'comment-end') then found = true end
+    end,
+  })
+  return found
+end
+
+local open = {}
+local covering = 0
+local paragraphs
+
+-- `inlines` with the comments written out, `state.lit` saying whether a
+-- `==` is open; the paragraph's own list closes it at its end.
+local function commented(inlines, state, whole)
+  local out = pandoc.List()
+  local function close()
+    if not state.lit then return end
+    local spaces = pandoc.List()
+    while #out > 0 and (out[#out].t == 'Space' or out[#out].t == 'SoftBreak') do
+      spaces:insert(1, out:remove())
+    end
+    out:insert(pandoc.RawInline('markdown', '=='))
+    out:extend(spaces)
+    state.lit = false
+  end
+  for _, inline in ipairs(inlines) do
+    if is_comment(inline, 'comment-start') then
+      local id = inline.attributes.id
+      if ended[id] then
+        open[id] = inline
+        covering = covering + 1
+      else
+        close()
+        out:insert(written(inline))
+      end
+    elseif is_comment(inline, 'comment-end') then
+      local start = open[inline.attributes.id]
+      if start ~= nil then
+        open[inline.attributes.id] = nil
+        covering = covering - 1
+        close()
+        out:insert(written(start))
+      end
+    elseif inline.t == 'Space' or inline.t == 'SoftBreak' or inline.t == 'LineBreak' then
+      out:insert(inline)
+    elseif inline.t ~= 'Note' and pandoc.utils.type(inline.content) == 'Inlines' and holds_comment(inline) then
+      inline.content = commented(inline.content, state, false)
+      out:insert(inline)
+    else
+      if covering > 0 and not state.lit then
+        out:insert(pandoc.RawInline('markdown', '=='))
+        state.lit = true
+      end
+      if inline.t == 'Note' then inline.content = inline.content:walk(paragraphs) end
+      out:insert(inline)
+    end
+  end
+  if whole then close() end
+  return out
+end
+
+local function paragraph(block)
+  block.content = commented(block.content, {lit = false}, true)
+  return block, false
+end
+
+paragraphs = {traverse = 'topdown', Para = paragraph, Plain = paragraph, Header = paragraph}
+
+-- A comment span anywhere the paragraphs did not reach says nothing.
+local leftover = {
+  Span = function(span)
+    if is_comment(span, 'comment-start') or is_comment(span, 'comment-end') then return {} end
+  end,
+}
+
+return {revisions, styled, indented, tidy, restored, ends, paragraphs, leftover}
 "#;
 
 #[cfg(test)]
@@ -512,14 +803,19 @@ mod tests {
             std::fs::write(root.join(name), b"").unwrap();
         }
         let out = root.join("out");
-        let planned = plan(&[root.join("in")], &Options { out: Some(out.clone()), overwrite: false });
+        let planned = plan(&[root.join("in")], &Options { out: Some(out.clone()), ..Options::default() });
         let ok: Vec<_> = planned.iter().filter_map(|(s, t)| t.as_ref().ok().map(|t| (s.clone(), t.clone()))).collect();
         assert_eq!(ok, vec![(root.join("in/a.docx"), out.join("a.md"))]);
         assert_eq!(planned.iter().filter(|(_, t)| t.is_err()).count(), 2, "{planned:?}");
-        let one = plan(&[root.join("in/a.docx")], &Options { out: Some(root.join("x.md")), overwrite: false });
+        let one = plan(&[root.join("in/a.docx")], &Options { out: Some(root.join("x.md")), ..Options::default() });
         assert_eq!(one[0].1.as_ref().unwrap(), &root.join("x.md"));
         let beside = plan(&[root.join("in/a.docx")], &Options::default());
         assert_eq!(beside[0].1.as_ref().unwrap(), &root.join("in/a.md"));
+        // With the drafts written too, a.original.docx's .md is a.docx's draft.
+        std::fs::write(root.join("in/a.original.docx"), b"").unwrap();
+        let both = |original| plan(&[root.join("in")], &Options { original, ..Options::default() });
+        assert_eq!(both(false).iter().filter(|(_, t)| t.is_err()).count(), 2);
+        assert_eq!(both(true).iter().filter(|(_, t)| t.is_err()).count(), 4);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

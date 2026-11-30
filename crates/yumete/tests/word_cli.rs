@@ -276,7 +276,152 @@ fn a_folder_converts_into_a_mirrored_tree() {
 
 #[test]
 fn overwrite_belongs_to_import_word() {
-    let out = ye().arg("--overwrite").output().unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--import-word"));
+    for flag in ["--overwrite", "--original"] {
+        let out = ye().arg(flag).output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--import-word"));
+    }
+}
+
+/// A `.docx` built by hand with Word's comments and tracked changes: a
+/// comment over a stretch that holds an insertion, a point comment with no
+/// author or date, one running over two paragraphs, a deletion, and a
+/// paragraph end deleted so the two paragraphs it parted are one.
+fn reviewed_docx(path: &Path) {
+    use std::io::Write;
+    const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+    let run = |text: &str| format!("<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r>");
+    let by = "w:author=\"A\" w:date=\"2026-01-02T03:04:05Z\"";
+    let start = |id: u32| format!("<w:commentRangeStart w:id=\"{id}\"/>");
+    let end = |id: u32| format!("<w:commentRangeEnd w:id=\"{id}\"/><w:r><w:commentReference w:id=\"{id}\"/></w:r>");
+    let body = [
+        format!("<w:p>{}{}{}<w:ins w:id=\"10\" {by}>{}</w:ins>{}{}</w:p>", run("他"), start(0), run("走了很久"), run("很久"), end(0), run("。")),
+        format!(
+            "<w:p>{}<w:del w:id=\"11\" {by}><w:r><w:delText>很</w:delText></w:r></w:del>{}{}{}{}</w:p>",
+            run("天"),
+            run("黑。"),
+            start(1),
+            end(1),
+            run("點")
+        ),
+        format!("<w:p>{}{}{}</w:p>", run("跨段"), start(2), run("第一段尾")),
+        format!("<w:p><w:pPr><w:rPr><w:del w:id=\"12\" {by}/></w:rPr></w:pPr>{}{}{}</w:p>", run("第二段頭"), end(2), run("後")),
+        format!("<w:p>{}</w:p>", run("末段")),
+    ]
+    .concat();
+    let comments = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:comments {W}>\
+         <w:comment w:id=\"0\" w:author=\"王編輯\" w:date=\"2026-11-28T10:00:00Z\"><w:p>{}</w:p></w:comment>\
+         <w:comment w:id=\"1\"><w:p>{}</w:p></w:comment>\
+         <w:comment w:id=\"2\" w:author=\"李\"><w:p>{}</w:p><w:p>{}</w:p></w:comment></w:comments>",
+        run("這句太長"),
+        run("點評"),
+        run("跨段"),
+        run("第二行")
+    );
+    let files = [
+        (
+            "[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
+             <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
+             <Default Extension=\"xml\" ContentType=\"application/xml\"/>\
+             <Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>\
+             <Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/></Types>"
+                .to_string(),
+        ),
+        (
+            "_rels/.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+             <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"
+                .to_string(),
+        ),
+        (
+            "word/_rels/document.xml.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+             <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/></Relationships>"
+                .to_string(),
+        ),
+        ("word/document.xml", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document {W}><w:body>{body}</w:body></w:document>")),
+        ("word/comments.xml", comments),
+    ];
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    for (name, text) in files {
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+/// Each comment comes after the text it covers, that text marked within
+/// each paragraph; the tracked changes are accepted and counted, and
+/// `--original` keeps the draft with them rejected and the same comments.
+#[test]
+fn comments_and_tracked_changes_come_through() {
+    if !has("pandoc", &["--version"]) {
+        return;
+    }
+    let root = fixture("reviewed");
+    let docx = root.join("draft.docx");
+    reviewed_docx(&docx);
+    let out = ye().arg("--import-word").arg(&docx).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let told = String::from_utf8_lossy(&out.stderr);
+    assert!(told.contains(&format!("{}：3 處修訂已接受", docx.display())) && told.contains("--original"), "{told}");
+    let accepted = "---
+source: \"draft.docx\"
+---
+
+他==走了很久很久==%%批註（王編輯，2026-11-28）：這句太長%%。
+
+天黑。%%批註：點評%%點
+
+跨段==第一段尾==
+
+==第二段頭==%%批註（李）：跨段 第二行%%後末段
+";
+    assert_eq!(std::fs::read_to_string(root.join("draft.md")).unwrap(), accepted);
+    assert!(!root.join("draft.original.md").exists(), "the draft only with --original");
+
+    // With --original: refused while the draft is there, written with --overwrite.
+    let draft = root.join("draft.original.md");
+    std::fs::write(&draft, "mine\n").unwrap();
+    let out = ye().args(["--import-word", "--original", "--overwrite"]).arg(&docx).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    std::fs::remove_file(&draft).unwrap();
+    std::fs::write(&draft, "mine\n").unwrap();
+    let refused = ye().args(["--import-word", "--original"]).arg(&docx).output().unwrap();
+    assert!(!refused.status.success());
+    assert_eq!(std::fs::read_to_string(&draft).unwrap(), "mine\n");
+    std::fs::remove_file(&draft).unwrap();
+    std::fs::remove_file(root.join("draft.md")).unwrap();
+    let out = ye().args(["--import-word", "--original"]).arg(&docx).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(said, format!("{}\n{}\n", root.join("draft.md").display(), draft.display()));
+    assert!(String::from_utf8_lossy(&out.stderr).contains(&draft.display().to_string()));
+    assert_eq!(std::fs::read_to_string(root.join("draft.md")).unwrap(), accepted);
+    let rejected = "---
+source: \"draft.docx\"
+---
+
+他==走了很久==%%批註（王編輯，2026-11-28）：這句太長%%。
+
+天很黑。%%批註：點評%%點
+
+跨段==第一段尾==
+
+==第二段頭==%%批註（李）：跨段 第二行%%後
+
+末段
+";
+    assert_eq!(std::fs::read_to_string(&draft).unwrap(), rejected);
+
+    // A file with no tracked changes has no draft to keep.
+    let plain = root.join("plain.docx");
+    handmade_docx(&plain);
+    let out = ye().args(["--import-word", "--original"]).arg(&plain).output().unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("修訂，不另存原稿"), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!root.join("plain.original.md").exists());
+    let _ = std::fs::remove_dir_all(&root);
 }

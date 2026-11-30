@@ -211,6 +211,7 @@ fn main() -> ExitCode {
     // it or under `--out`, then exit. See `yumete_core::word`.
     let mut import_word = false;
     let mut overwrite = false;
+    let mut original = false;
     let mut g = Grep::default();
     // **還欠着一個值的那個旗標**。
     //
@@ -311,6 +312,7 @@ fn main() -> ExitCode {
             s if s.starts_with("--import=") => import = Some(s["--import=".len()..].to_string()),
             "--import-word" => import_word = true,
             "--overwrite" => overwrite = true,
+            "--original" => original = true,
             "--files" => owed = Some("--files"),
             s if s.starts_with("--files=") => listing = Some(s["--files=".len()..].to_string()),
             "--ignore-case" => {
@@ -631,11 +633,13 @@ fn main() -> ExitCode {
             eprintln!("yumete: --import-word converts Word files and exits; it takes no search or export");
             return ExitCode::from(2);
         }
-        return run_import_word(&files, out.as_deref(), overwrite);
+        return run_import_word(&files, out.as_deref(), overwrite, original);
     }
-    if overwrite {
-        eprintln!("yumete: --overwrite only means something with --import-word");
-        return ExitCode::from(2);
+    for (given, flag) in [(overwrite, "--overwrite"), (original, "--original")] {
+        if given {
+            eprintln!("yumete: {flag} only means something with --import-word");
+            return ExitCode::from(2);
+        }
     }
     if grep.is_some() && listing.is_some() {
         eprintln!("yumete: --grep and --files ask two different questions; pick one");
@@ -2081,11 +2085,12 @@ fn what_was_not_looked_at(editor: &Editor, what: &str) -> bool {
     incomplete
 }
 
-/// `ye --import-word PATH… [--out DIR] [--overwrite]`: each Word file, and
-/// each one in a folder named, written out as Markdown. The path written goes
-/// to stdout, one a line; anything wrong goes to stderr, and the exit is
-/// non-zero when any file was not converted.
-fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool) -> ExitCode {
+/// `ye --import-word PATH… [--out DIR] [--overwrite] [--original]`: each
+/// Word file, and each one in a folder named, written out as Markdown. The
+/// path written goes to stdout, one a line; how many tracked changes a file
+/// had, and anything wrong, go to stderr, and the exit is non-zero when any
+/// file was not converted.
+fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool, original: bool) -> ExitCode {
     use yumete_core::word;
     if paths.is_empty() {
         eprintln!("yumete: --import-word wants a Word file or a folder of them");
@@ -2098,7 +2103,7 @@ fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool) -> Exit
     let paths: Vec<std::path::PathBuf> =
         paths.iter().map(|p| std::path::PathBuf::from(yumete_config::expand_tilde(p))).collect();
     let out = out.map(|o| std::path::PathBuf::from(yumete_config::expand_tilde(o)));
-    let options = word::Options { out, overwrite };
+    let options = word::Options { out, overwrite, original };
     let planned = word::plan(&paths, &options);
     if planned.is_empty() {
         eprintln!("yumete: --import-word found no .doc or .docx there");
@@ -2106,12 +2111,21 @@ fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool) -> Exit
     }
     let mut failed = false;
     for (source, target) in planned {
-        let done = target.and_then(|target| word::convert(&source, &target, overwrite).map(|media| (target, media)));
+        let done = target.and_then(|target| word::convert(&source, &target, &options).map(|made| (target, made)));
         match done {
-            Ok((target, media)) => {
+            Ok((target, made)) => {
                 println!("{}", target.display());
-                if let Some(media) = media {
-                    println!("{}", media.display());
+                for path in made.original.iter().chain(&made.media) {
+                    println!("{}", path.display());
+                }
+                let told = match (&made.original, made.revisions) {
+                    (Some(draft), n) => Some(yumete_core::say!("import-word.revisions-kept", source.display(), n, draft.display())),
+                    (None, 0) if original => Some(yumete_core::say!("import-word.no-revisions", source.display())),
+                    (None, 0) => None,
+                    (None, n) => Some(yumete_core::say!("import-word.revisions", source.display(), n)),
+                };
+                if let Some(told) = told {
+                    eprintln!("yumete: {told}");
                 }
             }
             Err(why) => {
@@ -2916,6 +2930,12 @@ SEARCHING FROM THE SHELL:
                      NAME.assets folder beside the .md. A source is never
                      changed, and an .md already there is left alone
                      unless --overwrite is given.
+
+                     Tracked changes are accepted, and how many there were
+                     is said. --original also writes the draft with every
+                     change rejected beside the .md, as NAME.original.md,
+                     for :diff. Each comment follows the text it covers as
+                     %%批註（author，date）：text%%, that text marked ==…==.
 
         --files PAT  Print every file whose name matches PAT, best first, and
                      exit — fd's walk with fzf's matching (`fd | fzf -f`), and
