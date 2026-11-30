@@ -14,6 +14,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **`ye --import-word` keeps Word's comments and says how many tracked changes it accepted** (#1071): each comment comes right after the text it covers, `他==走了很久==%%批註（王編輯，2026-11-28）：這句太長%%`, the text marked within each paragraph it reaches. The changes are accepted as before, and the file's count is said; `--original` also writes `NAME.original.md`, the draft with every change rejected, to `:diff` against.
 - **`:check-typo` lists likely homophone slips** (#1070): two to four characters no word list knows that one character of the same sound turns into a common word, such as 再接再勵 for 再接再厲, with the word or words it may have meant, so `gf` and `]q`/`[q` go to each; `:check-typo book` checks every file of the book. 的/地/得 and 在/再 are left alone, as are look-alike characters and two spellings that are both words, and a spelling used three times or more is taken as meant. It needs 宇浩's word frequencies and readings, and runs only when asked.
 - **`ye --import` carries which-key's group names** (#1023): a group such as `{ "<leader>f", group = "file" }` becomes the `label` of that Space table, so the menu names it as Neovim did, when one of your maps landed in it.
+- **The settings page shows the current row's long value whole** (#1029): a font list or a long path wraps over as many lines as it needs inside its cell, by display width, and the row grows to hold it; the other rows keep one line ending in `…`.
 
 ### Fixed
 

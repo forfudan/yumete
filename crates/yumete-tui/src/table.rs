@@ -422,7 +422,7 @@ fn cell_fits(
 /// The rows are [`yumete_core::mdtable::cell_drawn_rows`]'s, the same ones
 /// `j`/`k` walk inside the cell: a second breaker here would put the caret in
 /// the middle of a drawn row.
-fn cell_lines(shown: &str, width: usize, wrap: bool) -> Vec<String> {
+pub(crate) fn cell_lines(shown: &str, width: usize, wrap: bool) -> Vec<String> {
     let chars: Vec<char> = shown.chars().collect();
     yumete_core::mdtable::cell_drawn_rows(shown, width, wrap)
         .into_iter()

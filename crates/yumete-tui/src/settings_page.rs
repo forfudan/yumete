@@ -1296,7 +1296,8 @@ fn item_keys(keys: &[&str]) -> String {
 enum Line {
     Heading(usize),
     Row(usize),
-    /// A further line of the value being typed, the `k`th of its cell.
+    /// A further line of the current row's value, the `k`th of its cell,
+    /// typed in or only read.
     More(usize, usize),
     Refused(String),
     Choice(usize),
@@ -1532,10 +1533,12 @@ pub fn draw(
         }
         lines.push(Line::Row(i));
         if i == panel.row {
-            if let Some(cell) = &panel.cell {
-                for k in 1..cell_shape(cell, col.cell_room()).1.len() {
-                    lines.push(Line::More(i, k));
-                }
+            let tall = match &panel.cell {
+                Some(cell) => cell_shape(cell, col.cell_room()).1.len(),
+                None => value_lines(panel, setting, &col).len(),
+            };
+            for k in 1..tall {
+                lines.push(Line::More(i, k));
             }
             if let (true, Some(why)) = (panel.cell.is_some(), &panel.refusal) {
                 lines.push(Line::Refused(refusal_said(why)));
@@ -1606,7 +1609,7 @@ pub fn draw(
             }
             Line::More(i, k) => {
                 hit(y, from, right, Hit::Row(*i));
-                if let Some(at) = draw_more(buf, panel, &ink, &col, y, *k) {
+                if let Some(at) = draw_more(buf, panel, config, rows[*i], &ink, &col, y, *k) {
                     caret = Some(at);
                 }
             }
@@ -1737,16 +1740,15 @@ fn draw_row(
         _ => source_of(panel, setting),
     };
     let source_at = col.source + 1;
-    let value = row_value(panel, setting, &shown.value);
-    let room = col.source.saturating_sub(col.value + 1) as usize;
-    let value_style = match shown.from {
-        Layer::Factory => band.fg(ink.text()),
-        _ => band.fg(ink.azure()),
-    };
+    let value_style = value_style(panel, setting, ink, band);
     let caret = match panel.cell.as_ref().filter(|_| here) {
         Some(cell) => draw_cell(buf, cell, (ink, band), col.value, col.source.saturating_sub(1), y, 0),
         None => {
-            put_text(buf, col.value, y, col.source, &crate::elide(&value, room), value_style);
+            let value = match here {
+                true => value_lines(panel, setting, col).swap_remove(0),
+                false => crate::elide(&row_value(panel, setting, &shown.value), value_room(col)),
+            };
+            put_text(buf, col.value, y, col.source, &value, value_style);
             None
         }
     };
@@ -1766,18 +1768,21 @@ fn draw_row(
     caret
 }
 
-/// **A further line of the row being typed in**: the band and the gold rules
+/// **A further line of the current row**: the band and the gold rules
 /// carried down, the name and source columns empty, and the `k`th line of
-/// the value in its cell.
+/// the value in its cell — as its editor has it while it is typed, tinted as
+/// the cell's first line while it is only read.
+#[allow(clippy::too_many_arguments)]
 fn draw_more(
     buf: &mut ratatui::buffer::Buffer,
     panel: &Panel,
+    config: &Config,
+    setting: &Setting,
     ink: &crate::theme::Palette,
     col: &Columns,
     y: u16,
     k: usize,
 ) -> Option<ratatui::layout::Position> {
-    let cell = panel.cell.as_ref()?;
     let band = ink.ground(yumete_config::rung::HEAD);
     for x in col.name..col.right {
         if let Some(c) = buf.cell_mut((x, y)) {
@@ -1787,7 +1792,45 @@ fn draw_more(
     let rule = band.fg(ink.gold());
     put_text(buf, col.value.saturating_sub(1), y, col.right, "┆", rule);
     put_text(buf, col.source, y, col.right, "┆", rule);
-    draw_cell(buf, cell, (ink, band), col.value, col.source.saturating_sub(1), y, k)
+    if let Some(cell) = panel.cell.as_ref() {
+        return draw_cell(buf, cell, (ink, band), col.value, col.source.saturating_sub(1), y, k);
+    }
+    let line = value_lines(panel, setting, col).into_iter().nth(k).unwrap_or_default();
+    put_text(buf, col.value, y, col.source, &line, value_style(panel, setting, ink, band));
+    crate::table::tint_the_cell(buf, ink, config, col.value.saturating_sub(1), (col.source + 1).min(col.right), y);
+    None
+}
+
+/// How wide a value is drawn in its row: from the value's rule to the
+/// source's.
+fn value_room(col: &Columns) -> usize {
+    col.source.saturating_sub(col.value + 1) as usize
+}
+
+/// **The current row's value, whole, in the lines of its cell**: the
+/// grid's own breaker at the cell's width, so a font list or a long path is
+/// read at once rather than cut; the other rows keep one line and its `…`.
+/// Never empty: an empty value still has its line.
+fn value_lines(panel: &Panel, setting: &Setting, col: &Columns) -> Vec<String> {
+    let value = row_value(panel, setting, &panel.shown(setting).value);
+    let mut lines = crate::table::cell_lines(&value, value_room(col).max(1), true);
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+/// A value's ink: the factory's in the text's colour, a file's in azure.
+fn value_style(
+    panel: &Panel,
+    setting: &Setting,
+    ink: &crate::theme::Palette,
+    band: ratatui::style::Style,
+) -> ratatui::style::Style {
+    match panel.shown(setting).from {
+        Layer::Factory => band.fg(ink.text()),
+        _ => band.fg(ink.azure()),
+    }
 }
 
 /// Most lines a value being typed takes; a longer one slides by whole lines
@@ -2727,6 +2770,37 @@ mod tests {
         let drawn = shot(page(&seat), 70, 24);
         assert_eq!(drawn.matches('\u{301}').count(), 40, "every accent is drawn:\n{drawn}");
         assert!(drawn.contains('X'), "the last letter is drawn:\n{drawn}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The current row's long value is read whole in its cell**, wrapped
+    /// by display width with the row grown under it; off the cursor it is one
+    /// line cut by `…`. A click on the row under the grown one lands on it.
+    #[test]
+    fn the_current_rows_long_value_is_drawn_whole() {
+        let dir = scratch("long-current");
+        let long = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏";
+        let global = format!("[editor]\npreview_font_family = \"{long}\"\n");
+        let (mut ed, mut seat) = seated(&dir, &global, "editor.preview_font_family");
+        let drawn = shot(page(&seat), 110, 34);
+        let (_, row) = find_on(&drawn, &say!("settings.editor.preview-font-family"));
+        let (_, end) = find_on(&drawn, "冬藏");
+        assert!(end > row, "it took more lines than one:\n{drawn}");
+        let read: String = drawn.lines().skip(row as usize).take((end - row + 1) as usize).filter_map(|l| l.split('┆').nth(1)).map(str::trim).collect();
+        assert_eq!(read, long, "the whole value, in order:\n{drawn}");
+        // The row under it starts below the value's last line, and a click
+        // there selects it.
+        let below = page(&seat).rows()[page(&seat).row + 1];
+        let (x, y) = find_on(&drawn, &said(below.label));
+        assert!(y > end, "{drawn}");
+        assert!(seat.mouse(&mut ed, Pointer::Click, x, y));
+        assert_eq!(page(&seat).here().map(|s| s.path()), Some(below.path()));
+        // Off the cursor: one line, cut.
+        let drawn = shot(page(&seat), 110, 34);
+        let (_, row) = find_on(&drawn, &say!("settings.editor.preview-font-family"));
+        let line = drawn.lines().nth(row as usize).and_then(|l| l.split('┆').nth(1)).unwrap_or_default().trim().to_string();
+        assert!(line.starts_with('甲') && line.ends_with('…'), "{line:?}:\n{drawn}");
+        assert!(!drawn.contains("冬藏"), "{drawn}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
