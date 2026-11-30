@@ -14516,6 +14516,31 @@ fn draw_preview(
         }
         return;
     }
+    // **A folder's entries carry the icon column the list beside them
+    // does** (#1040), in the same quiet ink, so its folders and the types
+    // of its files read at a glance before it is entered.
+    let folder = matches!(editor.picker().and_then(|p| p.chosen()), Some(yumete_core::picker::Item::Dir(_)));
+    if folder && config.editor.icons != yumete_config::Icons::None {
+        let buf = frame.buffer_mut();
+        let limit = inside.x + inside.width;
+        for (i, line) in lines.iter().enumerate() {
+            let y = area.y + 1 + i as u16;
+            if y + 1 >= area.y + area.height {
+                break;
+            }
+            let what = match line.ends_with('/') {
+                true => Iconed::Folder(false),
+                false => Iconed::File(line),
+            };
+            let mut x = inside.x;
+            if let Some(cell) = icon_cell(config.editor.icons, what) {
+                put_text(buf, x, y, limit, cell.trim_end(), ground.fg(ink.quiet()));
+                x += yumete_cjk::str_width(&cell) as u16;
+            }
+            put_text(buf, x, y, limit, line, ground.fg(ink.text()));
+        }
+        return;
+    }
     // **Coloured the way the file itself would be**: a chapter's
     // headings in 金, a `.py`'s keywords through the same tree-sitter pass the
     // page uses. A preview in one flat ink asks the reader to read it; a
@@ -35347,6 +35372,53 @@ fn squeezed(text: &str) -> String {
         }
         let (x, y) = leftmost(&nerd, "plain", 22);
         assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), yumete_core::icons::FILE.to_string(), "an unknown type");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **`Space e` standing on a folder previews its entries with the same
+    /// icon column** (#1040), in the quiet ink, and with none when the
+    /// setting is off.
+    #[test]
+    fn icons_mark_the_entries_in_a_folders_preview() {
+        let dir = icon_fixture("folder-preview");
+        let shelf = dir.join("shelf");
+        std::fs::create_dir_all(shelf.join("sub")).unwrap();
+        for name in ["draft.md", "notes.typ"] {
+            std::fs::write(shelf.join(name), "x\n").unwrap();
+        }
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        for c in "shelf".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        let picker = editor.picker().unwrap();
+        assert_eq!(picker.matches()[picker.selected()].label(), "shelf/", "the folder is highlighted");
+
+        let plain = render_with(&editor, &Config::default(), no_ime(), 100, 24);
+        let mut ascii_config = Config::default();
+        ascii_config.editor.icons = yumete_config::Icons::Ascii;
+        let ascii = render_with(&editor, &ascii_config, no_ime(), 100, 24);
+        let mut nerd_config = Config::default();
+        nerd_config.editor.icons = yumete_config::Icons::Nerd;
+        let nerd = render_with(&editor, &nerd_config, no_ime(), 100, 24);
+        let ink = ink(&ascii_config);
+
+        for (name, tag) in [("draft.md", "MD "), ("notes.typ", "TY "), ("sub/", "   ")] {
+            let (px, py) = leftmost(&plain, name, 22);
+            let (x, y) = leftmost(&ascii, name, 22);
+            assert_eq!((x, y), (px + 3, py), "{name}: three cells further in");
+            assert_eq!(cells(&ascii, x - 3, x, y), tag, "{name}");
+            assert_eq!(ascii.cell((x, y)).unwrap().fg, ink.text(), "{name}: the name keeps its own ink");
+            if tag.trim().is_empty() {
+                continue;
+            }
+            assert_eq!(ascii.cell((x - 3, y)).unwrap().fg, ink.quiet(), "{name}: the quiet ink");
+        }
+        let (x, y) = leftmost(&nerd, "sub/", 22);
+        assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), yumete_core::icons::FOLDER.to_string(), "a folder's glyph");
+        assert_eq!(nerd.cell((x - 3, y)).unwrap().fg, ink.quiet());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

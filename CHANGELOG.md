@@ -13,6 +13,10 @@ Written for people who use it to write, not for the commit log: each line says w
 - **`:heading-level-up`, `:heading-level-down` and `:heading-level N` change a heading's level** (#1044), in Markdown and Typst: the cursor's heading moves with all its subheadings, so the outline keeps its shape, and with a selection up and down move each heading in it by one. Nothing changes when a heading would leave levels 1 to 6; an underlined title swaps `===` and `---`, or becomes a `###` title below level 2. One `u` undoes it.
 - **`ye --import-word` keeps Word's comments and says how many tracked changes it accepted** (#1071): each comment comes right after the text it covers, `他==走了很久==%%批註（王編輯，2026-11-28）：這句太長%%`, the text marked within each paragraph it reaches. The changes are accepted as before, and the file's count is said; `--original` also writes `NAME.original.md`, the draft with every change rejected, to `:diff` against.
 
+### Fixed
+
+- **`Space e` standing on a folder previews its entries with icons too** (#1072), in the same column and quiet ink as the list, following `[editor] icons`.
+
 ## 0.28.0 · 2026-11-29
 
 ### Added
