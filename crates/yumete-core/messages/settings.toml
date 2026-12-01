@@ -69,6 +69,12 @@ zhs = "可选：{0}；出厂 {1}"
 en = "one of {0}; factory {1}"
 
 [[message]]
+# 设置面板：颜色那一行的取值说明，{0} 是主题自己的颜色（草稿）
+key = "settings.about.colour"
+zhs = "#RRGGBB 颜色，留空即用主题的 {0}"
+en = "a #RRGGBB colour, or empty for the theme's {0}"
+
+[[message]]
 # 设置面板底下的说明：这一项是几个列号，{0} 是每个可取的范围，{1} 是出厂的值（草稿）
 key = "settings.about.columns"
 zhs = "列号，用空格隔开，每个 {0}；出厂 {1}"
@@ -1556,6 +1562,12 @@ zhs = "格里的键同正文, Esc 写入并回到行, Enter 写入"
 en = "keys as in the text, Esc write and back to the row, Enter write"
 
 [[message]]
+# 设置面板：自定颜色那一页能按的键；{0} 是重做键（U 或 C-r），{1} 是系统剪贴板那一句键（"+p）（草稿）
+key = "settings.keys-colours-page"
+zhs = "jk 上下, Enter 修改, r 用回主题的颜色, u 撤销, {0} 重做, p 粘贴, {1} 粘贴剪贴板, y 复制, Tab 全局/项目, e 打开设置文件, Esc 返回, q 关闭"
+en = "jk move, Enter change, r back to the theme's colour, u undo, {0} redo, p paste, {1} paste the clipboard, y copy, Tab global/project, e open the config file, Esc back, q close"
+
+[[message]]
 # 设置面板：按 : 打开的命令行里能按的键；这一行不用输入法，所以没有 C-^（草稿）
 key = "settings.keys-command"
 zhs = "Enter 执行, Esc 取消, ←→ Home End 移动, C-w 删词, C-u 清空"
@@ -2480,6 +2492,30 @@ en = "for this run: {0} (not written to the config)"
 key = "settings.shadowed"
 zhs = "注意：你修改的是全局设置，当前生效的是项目设置"
 en = "note: you are editing the global setting; the project's is the one in force"
+
+[[message]]
+# 设置面板：自定颜色那一页上，每个颜色的说明（草稿）
+key = "settings.theme.colour.hint"
+zhs = "主题的一个颜色：不带 _light 的用于深色模式，带 _light 的用于浅色模式"
+en = "one of the theme's colours: a key without _light is for the dark mode, one with _light for the light mode"
+
+[[message]]
+# 设置面板：配色下打开主题 24 个颜色那一行的名字（草稿）
+key = "settings.theme.colours"
+zhs = "自定颜色"
+en = "custom colours"
+
+[[message]]
+# 设置面板：自定颜色那一行的值，{0} 是改写了的颜色数，{1} 是颜色总数（草稿）
+key = "settings.theme.colours.count"
+zhs = "已改 {0}/{1} 色"
+en = "{0} of {1} set"
+
+[[message]]
+# 设置面板：配色下打开主题 24 个颜色那一行的说明（草稿）
+key = "settings.theme.colours.hint"
+zhs = "主题的 24 个颜色，可逐个改写；留空即用回主题的颜色"
+en = "the theme's 24 colours, each one set on its own; empty goes back to the theme's"
 
 [[message]]
 # 設置：代码坐底色

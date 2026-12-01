@@ -4,6 +4,10 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ## Unreleased
 
+### Added
+
+- **The settings page sets the theme's 24 colours**: custom colours, under colours, opens a page of them, each with a swatch and its value, the theme's own until you set one. A `#RRGGBB` typed in its cell is written at once, an empty one goes back to the theme's colour, and anything else is refused as the config file would refuse it (#1031).
+
 ### Fixed
 
 - **`--shot` reads the readings when a command asks for them**, so `:check-typo`, `:ruby-auto` and the meter work in a picture instead of saying the tables are not installed; a picture that asks for none of them is drawn as fast as before (#1073).

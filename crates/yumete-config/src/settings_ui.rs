@@ -129,6 +129,10 @@ pub enum Kind {
     /// modes' fields under `[ime.annotation_modes]`. `l`, Space, Enter and
     /// `i` go in; the page is [`crate::panel::Panel::page`].
     Page,
+    /// **A `#RRGGBB` colour of the theme's**, one of [`THEME_COLOURS`]: typed
+    /// as the config file writes it, checked by the loader, and empty to
+    /// follow the theme again.
+    Colour,
 }
 
 /// **一項設定。**
@@ -1608,6 +1612,64 @@ pub const SETTINGS: &[Setting] = &[
     },
 ];
 
+/// **The row under 配色 that opens the theme's colours.** No key of its
+/// own: its rows are [`THEME_COLOURS`], drawn by the list in place of its
+/// rows ([`crate::panel::Panel::colours`]). Kept out of [`SETTINGS`], which
+/// holds one row per key.
+pub static THEME_COLOURS_ROW: Setting = Setting {
+    table: "theme",
+    key: "colours",
+    group: Group::Colours,
+    kind: Kind::Page,
+    label: "settings.theme.colours",
+    hint: "settings.theme.colours.hint",
+    factory: "{}",
+};
+
+/// One of the theme's colours. Its name on the page is its key, as the
+/// config file and the themes guide write it; the factory is the theme's
+/// own colour ([`crate::panel::Panel::factory_of`]).
+const fn colour(key: &'static str) -> Setting {
+    Setting {
+        table: "theme",
+        key,
+        group: Group::Colours,
+        kind: Kind::Colour,
+        label: "settings.theme.colours",
+        hint: "settings.theme.colour.hint",
+        factory: r#""""#,
+    }
+}
+
+/// **The theme's twenty-four colours**, twelve and their `_light` twins,
+/// in the order the config's `[theme]` lists them.
+pub const THEME_COLOURS: &[Setting] = &[
+    colour("ink"),
+    colour("paper"),
+    colour("ink_light"),
+    colour("paper_light"),
+    colour("mark"),
+    colour("mark_light"),
+    colour("gold"),
+    colour("gold_light"),
+    colour("purple"),
+    colour("purple_light"),
+    colour("green"),
+    colour("green_light"),
+    colour("azure"),
+    colour("azure_light"),
+    colour("amber"),
+    colour("amber_light"),
+    colour("orange"),
+    colour("orange_light"),
+    colour("pink"),
+    colour("pink_light"),
+    colour("cyan"),
+    colour("cyan_light"),
+    colour("lime"),
+    colour("lime_light"),
+];
+
 /// **還没填進 [`SETTINGS`] 的那些。**
 ///
 /// 一組一組填，這張表跟着縮短。Warning: **它不是「不做」的名單**——那一張是
@@ -1626,34 +1688,6 @@ pub const LATER: &[&str] = &[
     "editor.scrollbar_marks",
     "editor.usage_groups",
     "editor.syntax",
-    // Warning: **二十四個色位（十二個色 × 深淺兩套）收在二級入口裏，不攤在第一層。**
-    // `ThemeConfig` 自己的註釋寫着「A theme is a few numbers, not a table of
-    // colours」，十個內置主題已經覆蓋；而 TUI 裏没有取色器，只有 `#RRGGBB` 文本
-    // 框——擺二十四行等於讓人在一張色號表上發呆，正是這扇面板要消滅的那種發呆。
-    "theme.ink",
-    "theme.paper",
-    "theme.ink_light",
-    "theme.paper_light",
-    "theme.mark",
-    "theme.mark_light",
-    "theme.gold",
-    "theme.gold_light",
-    "theme.purple",
-    "theme.purple_light",
-    "theme.green",
-    "theme.green_light",
-    "theme.azure",
-    "theme.azure_light",
-    "theme.amber",
-    "theme.amber_light",
-    "theme.orange",
-    "theme.orange_light",
-    "theme.pink",
-    "theme.pink_light",
-    "theme.cyan",
-    "theme.cyan_light",
-    "theme.lime",
-    "theme.lime_light",
     // Read and dropped: the candidate panel takes the theme's
     // colours, and an old config that still writes these keeps working.
     "panel.ink",

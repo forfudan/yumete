@@ -98,8 +98,10 @@ fn the_six_tables_are_every_table_that_has_a_shape() {
 #[test]
 fn every_setting_names_a_key_that_exists() {
     let real = every_key();
-    let wrong: Vec<String> = yumete_config::settings_ui::SETTINGS
+    use yumete_config::settings_ui::{SETTINGS, THEME_COLOURS};
+    let wrong: Vec<String> = SETTINGS
         .iter()
+        .chain(THEME_COLOURS)
         .map(|s| s.path())
         .filter(|path| !real.contains(path))
         .collect();
@@ -112,9 +114,10 @@ fn every_setting_names_a_key_that_exists() {
 
 #[test]
 fn every_key_is_either_in_the_panel_or_accounted_for() {
-    use yumete_config::settings_ui::{LATER, NOT_IN_THE_PANEL, SETTINGS};
+    use yumete_config::settings_ui::{LATER, NOT_IN_THE_PANEL, SETTINGS, THEME_COLOURS};
     let spoken: BTreeSet<String> = SETTINGS
         .iter()
+        .chain(THEME_COLOURS)
         .map(|s| s.path())
         .chain(LATER.iter().map(|s| s.to_string()))
         .chain(NOT_IN_THE_PANEL.iter().map(|s| s.to_string()))
@@ -130,11 +133,12 @@ fn every_key_is_either_in_the_panel_or_accounted_for() {
 
 #[test]
 fn nothing_is_listed_twice() {
-    use yumete_config::settings_ui::{LATER, NOT_IN_THE_PANEL, SETTINGS};
+    use yumete_config::settings_ui::{LATER, NOT_IN_THE_PANEL, SETTINGS, THEME_COLOURS};
     let mut seen = BTreeSet::new();
     let mut twice = Vec::new();
     for path in SETTINGS
         .iter()
+        .chain(THEME_COLOURS)
         .map(|s| s.path())
         .chain(LATER.iter().map(|s| s.to_string()))
         .chain(NOT_IN_THE_PANEL.iter().map(|s| s.to_string()))
@@ -256,7 +260,7 @@ fn a_value_that_is_not_the_factory_one_actually_lands() {
             }
             // 一段自己打的字没有「另一個值」可推——跳過，那一族靠上面那條。
             // A page holds rows of its own (`panel.rs` tests the flavour's).
-            Kind::Text | Kind::Page => continue,
+            Kind::Text | Kind::Page | Kind::Colour => continue,
         };
         assert_ne!(
             Config::from_toml(&one(setting, &other)),
@@ -265,6 +269,26 @@ fn a_value_that_is_not_the_factory_one_actually_lands() {
              而丟掉之後正好等於出廠設定，所以另一條測試是綠的）",
             setting.path()
         );
+    }
+}
+
+/// **Each of the theme's colours lands**: set to a colour no theme has, the
+/// config reads differently, so the key is one `into_config` takes; and
+/// every theme gives each of them a colour of its own for the page to show.
+#[test]
+fn every_theme_colour_lands_and_every_theme_has_it() {
+    use yumete_config::settings_ui::{Kind, THEME_COLOURS};
+    use yumete_config::{Config, ThemeConfig};
+    assert_eq!(THEME_COLOURS.len(), 24);
+    for setting in THEME_COLOURS {
+        assert_eq!(setting.kind, Kind::Colour);
+        assert_ne!(
+            Config::from_toml(&one(setting, r##""#010203""##)),
+            nothing_said(),
+            "{} set to #010203 changed nothing",
+            setting.path()
+        );
+        assert!(ThemeConfig::default().colour(setting.key).is_some(), "{}", setting.path());
     }
 }
 
@@ -325,7 +349,7 @@ fn every_factory_value_parses_as_the_kind_it_says_it_is() {
             Kind::Tick => v.is_bool(),
             Kind::Count { .. } => v.is_integer(),
             Kind::Columns { .. } => v.as_array().is_some_and(|a| a.iter().all(toml::Value::is_integer)),
-            Kind::Pick(_) | Kind::PickOr(_) | Kind::Text => v.is_str(),
+            Kind::Pick(_) | Kind::PickOr(_) | Kind::Text | Kind::Colour => v.is_str(),
             Kind::Page => v.is_table(),
         };
         assert!(

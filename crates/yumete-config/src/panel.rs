@@ -32,7 +32,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::settings_ui::{Kind, Setting, GROUPS, SETTINGS};
+use crate::settings_ui::{Kind, Setting, GROUPS, SETTINGS, THEME_COLOURS, THEME_COLOURS_ROW};
 use yumete_cjk::{Flavor, FlavorItem, FlavorLevel, KeyPreset};
 use crate::write_back::{rewrite, Change};
 
@@ -424,6 +424,11 @@ pub struct Panel {
     /// row it was opened from ([`Panel::subpage`]). `None` is the ordinary
     /// list.
     pub page: Option<usize>,
+    /// **The theme's colours are open**, in the list's place: its rows are
+    /// [`THEME_COLOURS`], each a value typed in its cell as any other row's,
+    /// and this is the row of the list they were opened from, to come back
+    /// to.
+    pub colours: Option<usize>,
     /// **The list a choice is picked from**: `Enter` on a choice
     /// opens it, each value with what it means.
     pub popup: Option<Popup>,
@@ -557,6 +562,7 @@ pub enum SaveError {
 pub struct Spot {
     row: usize,
     page: Option<usize>,
+    colours: Option<usize>,
     into: Which,
     popup: Option<Popup>,
     found: Option<Vec<usize>>,
@@ -622,7 +628,9 @@ pub fn local_sheet_path(cwd: &std::path::Path) -> PathBuf {
 pub fn all_rows() -> Vec<&'static Setting> {
     GROUPS
         .iter()
-        .flat_map(|named| SETTINGS.iter().filter(move |s| s.group == named.group))
+        .flat_map(|named| {
+            SETTINGS.iter().chain(std::iter::once(&THEME_COLOURS_ROW)).filter(move |s| s.group == named.group)
+        })
         .collect()
 }
 
@@ -641,6 +649,7 @@ impl Panel {
             cell: None,
             redo_key: "C-r".to_string(),
             page: None,
+            colours: None,
             popup: None,
             refusal: None,
             schemes: None,
@@ -656,6 +665,7 @@ impl Panel {
         Spot {
             row: self.row,
             page: self.page,
+            colours: self.colours,
             into: self.into,
             popup: self.popup.clone(),
             found: self.found.clone(),
@@ -682,6 +692,9 @@ impl Panel {
 
     /// The rows shown: every row, or what a search left.
     pub fn rows(&self) -> Vec<&'static Setting> {
+        if self.colours.is_some() {
+            return THEME_COLOURS.iter().collect();
+        }
         let all = all_rows();
         match &self.found {
             None => all,
@@ -743,11 +756,27 @@ impl Panel {
             Some(at) => {
                 self.found = None;
                 self.page = None;
+                self.colours = None;
                 self.popup = None;
                 self.row = at;
                 true
             }
             None => false,
+        }
+    }
+
+    /// **What a row is when no file sets it**, as the config writes it: a
+    /// colour of the theme's is the theme's own, the theme being the one the
+    /// files name; any other row's is its factory value.
+    pub fn factory_of(&self, setting: &Setting) -> String {
+        if setting.kind != Kind::Colour {
+            return setting.factory.to_string();
+        }
+        let name = unwritten(&self.shown(Self::setting("theme.name")).value);
+        let theme = crate::ThemeConfig::named(&name).unwrap_or_default();
+        match theme.colour(setting.key) {
+            Some((r, g, b)) => format!("\"#{r:02x}{g:02x}{b:02x}\""),
+            None => setting.factory.to_string(),
         }
     }
 
@@ -758,7 +787,7 @@ impl Panel {
         let path = setting.path();
         let said = |raw: Option<String>| raw.map(|v| Self::as_the_editor_takes_it(setting, v));
         [
-            (Layer::Factory, Some(setting.factory.to_string())),
+            (Layer::Factory, Some(self.factory_of(setting))),
             (Layer::Global, said(self.global.says(&path))),
             (Layer::Local, said(self.local.says(&path))),
         ]
@@ -767,7 +796,7 @@ impl Panel {
     /// 一項此刻長什麽樣：贏的那一層，和被它蓋掉的那一個。
     pub fn shown(&self, setting: &Setting) -> Shown {
         let path = setting.path();
-        let factory = (Layer::Factory, setting.factory.to_string());
+        let factory = (Layer::Factory, self.factory_of(setting));
         let global = self.global.says(&path).map(|v| (Layer::Global, v));
         let local = self.local.says(&path).map(|v| (Layer::Local, v));
         // 本項目蓋全局，全局蓋出廠。
@@ -872,7 +901,7 @@ impl Panel {
             Which::Global => None,
             Which::Local => self.global.says(&path),
         };
-        mine.or(under).unwrap_or_else(|| setting.factory.to_string())
+        mine.or(under).unwrap_or_else(|| self.factory_of(setting))
     }
 
     /// **切着的那一份此刻替這一項出的是什麽**：按空格與編輯的起點。
@@ -933,6 +962,7 @@ impl Panel {
     /// The group's first row: a click on its name in the left column.
     pub fn to_group(&mut self, group: usize) {
         let Some(named) = GROUPS.get(group) else { return };
+        self.leave_colours();
         if let Some(at) = self.rows().iter().position(|s| s.group == named.group) {
             self.row = at;
             self.page = None;
@@ -975,7 +1005,7 @@ impl Panel {
     /// **Whether this row's value is typed**: a number or a piece of text.
     /// `Enter`, Space and `p` open the one-line editor on it.
     pub fn types_here(&self) -> bool {
-        self.here().is_some_and(|s| matches!(s.kind, Kind::Count { .. } | Kind::Columns { .. } | Kind::Text))
+        self.here().is_some_and(|s| matches!(s.kind, Kind::Count { .. } | Kind::Columns { .. } | Kind::Text | Kind::Colour))
     }
 
     /// What the one-line editor starts from: this file's value, or what the
@@ -1010,7 +1040,7 @@ impl Panel {
                 };
                 Change::Text(words[next].clone())
             }
-            Kind::Count { .. } | Kind::Columns { .. } | Kind::Text => return,
+            Kind::Count { .. } | Kind::Columns { .. } | Kind::Text | Kind::Colour => return,
         };
         self.settle(setting, next);
     }
@@ -1076,6 +1106,13 @@ impl Panel {
     pub fn commit_value(&mut self, typed: &str) -> bool {
         let Some(setting) = self.here() else { return false };
         match self.check(setting, typed) {
+            // Nothing typed for a colour: the line goes, and the theme's
+            // colour is back.
+            Ok(Change::Drop) => {
+                self.refusal = None;
+                self.drop_path(setting.path());
+                true
+            }
             Ok(change) => {
                 self.refusal = None;
                 self.settle(setting, change);
@@ -1142,6 +1179,16 @@ impl Panel {
                 "false" => Ok(Change::Tick(false)),
                 _ => Err(Refusal::NotOneOf { word: word.to_string(), names: vec!["true".into(), "false".into()] }),
             },
+            // Empty follows the theme again; anything else is what the
+            // loader says of it, as it says it of the file.
+            Kind::Colour if word.is_empty() => Ok(Change::Drop),
+            Kind::Colour => {
+                let said = crate::faults::said_of(setting.table, setting.key, &toml_edit::Value::from(word));
+                match said.into_iter().next() {
+                    Some(said) => Err(Refusal::Loader(said)),
+                    None => Ok(Change::Text(word.to_string())),
+                }
+            }
             Kind::Text | Kind::Page => {
                 // An empty list the loader quietly takes as no list at all,
                 // the factory one standing: setting it would change nothing.
@@ -1362,7 +1409,8 @@ impl Panel {
         let setting = self.here().filter(|s| s.kind == Kind::Page)?;
         match setting.path().as_str() {
             "ime.annotation_modes" => Some(Subpage::Annotation),
-            _ => Some(Subpage::Flavor),
+            "keys.flavor_items" => Some(Subpage::Flavor),
+            _ => None,
         }
     }
 
@@ -1379,12 +1427,29 @@ impl Panel {
     pub fn open_page(&mut self) {
         self.popup = None;
         self.refusal = None;
-        self.page = Some(0);
+        match self.subpage() {
+            Some(_) => self.page = Some(0),
+            // The theme's colours are rows of the list's own kind, so the
+            // list shows them in place of its rows.
+            None if self.here().is_some_and(|s| s.kind == Kind::Page) => {
+                self.colours = Some(self.row);
+                self.row = 0;
+            }
+            None => {}
+        }
     }
 
     /// Come back to the entry row (`h`, Esc).
     pub fn close_page(&mut self) {
         self.page = None;
+        self.leave_colours();
+    }
+
+    /// Off the theme's colours, onto the row they were opened from.
+    fn leave_colours(&mut self) {
+        if let Some(at) = self.colours.take() {
+            self.row = at;
+        }
     }
 
     /// `j` / `k` on the page.
@@ -1915,7 +1980,7 @@ mod tests {
     fn the_rows_are_one_list_across_the_groups() {
         let mut p = panel("", "");
         let all = all_rows();
-        assert_eq!(all.len(), SETTINGS.len(), "every setting, once");
+        assert_eq!(all.len(), SETTINGS.len() + 1, "every setting, once, and the row of the colours");
         let first_of_marks = all.iter().position(|s| s.group == crate::settings_ui::Group::Marks).unwrap();
         p.row = first_of_marks - 1;
         assert_eq!(p.group(), 0);

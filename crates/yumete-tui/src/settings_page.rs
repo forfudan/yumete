@@ -28,7 +28,7 @@ use ratatui::Frame;
 use yumete_config::panel::{
     all_rows, CellView, FlavorRow, FlavorSection, ItemFrom, Layer, Panel, Refusal, SaveError, Saved, Subpage, Typing,
 };
-use yumete_config::settings_ui::{Kind, Setting, GROUPS};
+use yumete_config::settings_ui::{Kind, Setting, GROUPS, THEME_COLOURS, THEME_COLOURS_ROW};
 use yumete_config::Config;
 use yumete_core::input::Key;
 use yumete_core::say;
@@ -518,6 +518,9 @@ impl Seat {
             return self.take_in_list(editor, key);
         }
         let on_page = page.page.is_some();
+        // The theme's colours are the list's own rows, but `h` and Esc go
+        // back from them, as from a page, and a search is the list's.
+        let in_colours = page.colours.is_some();
         match key {
             // **No commands in the panel**: its changes are
             // written as they are made, and `q` closes it. Warning: **the `:`
@@ -535,7 +538,7 @@ impl Seat {
             Key::Char('g') => self.g_pending = true,
             Key::Char('G') if on_page => page.page = Some(page.page_len().saturating_sub(1)),
             Key::Char('G') => page.last(),
-            Key::Char('/') if !on_page => {
+            Key::Char('/') if !on_page && !in_colours => {
                 page.typing = Some(Typing::Search);
                 let text = page.search.clone();
                 editor.open_value_line(&say!("settings.prompt-search"), &text);
@@ -559,7 +562,7 @@ impl Seat {
                 page.press();
                 return self.write(editor);
             }
-            Key::Char('h') | Key::Left if on_page => page.close_page(),
+            Key::Char('h') | Key::Left if on_page || in_colours => page.close_page(),
             // **`h` `l` walk the left column**: a page's row opens on `Enter`
             // or `Space`, so `l` means one thing in the list.
             Key::Char('h') | Key::Left => page.step_group(false),
@@ -589,7 +592,7 @@ impl Seat {
             // **`Esc` steps back**: off a page, then off a search, and no
             // further. Only `q` closes: Esc is what the hand presses to get
             // back to Normal, and it must not throw the panel away.
-            Key::Esc if on_page => page.close_page(),
+            Key::Esc if on_page || in_colours => page.close_page(),
             Key::Esc if !page.search.is_empty() => {
                 page.search.clear();
                 page.narrow(None);
@@ -1237,7 +1240,7 @@ fn drawn(setting: &Setting, value: &str) -> String {
         }
         // Warning: **`trim_matches` 不是 toml 轉義的反函數**（見
         // `yumete_config::panel::unwritten`）——`"a\"b"` 畫出來是 `a\"b`。
-        Kind::Count { .. } | Kind::Text => yumete_config::panel::unwritten(value),
+        Kind::Count { .. } | Kind::Text | Kind::Colour => yumete_config::panel::unwritten(value),
         // The columns as they are typed, `80 100`; the empty list says so.
         Kind::Columns { .. } => match yumete_config::panel::columns_typed(value) {
             typed if typed.is_empty() => say!("settings.columns.none"),
@@ -1255,13 +1258,23 @@ fn row_value(panel: &Panel, setting: &Setting, value: &str) -> String {
         Kind::Page if setting.path() == "ime.annotation_modes" => {
             format!("{}  ›", say!("settings.annotation-modes.count", panel.annotation_modes().len()))
         }
+        Kind::Page if setting.path() == THEME_COLOURS_ROW.path() => {
+            let set = THEME_COLOURS.iter().filter(|c| panel.shown(c).from != Layer::Factory).count();
+            format!("{}  ›", say!("settings.theme.colours.count", set, THEME_COLOURS.len()))
+        }
         Kind::Page => {
             let (on, of, _) = panel.flavor_counts();
             format!("{}  ›", say!("settings.flavor-items.count", on, of))
         }
+        // Two cells for the swatch, painted in the colour by [`draw_row`].
+        Kind::Colour => format!("{SWATCH} {}", drawn(setting, value)),
         _ => drawn(setting, value),
     }
 }
+
+/// **A colour's swatch**: two full cells before its value, their ink the
+/// colour itself.
+const SWATCH: &str = "██";
 
 /// An item's keys under a keymap, as the page writes them: `gz`, `]m`,
 /// `C-w e`, `空格 t`.
@@ -1404,6 +1417,7 @@ pub fn draw(
         // **Not a key that does nothing**: with no row there is
         // nothing to change or reset, and a page's row has no value to copy
         // or put back.
+        (None, false, None) if panel.colours.is_some() => say!("settings.keys-colours-page", &panel.redo_key, "\"+p"),
         (None, false, None) if rows.is_empty() => say!("settings.keys-no-match", &panel.redo_key),
         (None, false, None) if panel.here().is_some_and(|s| s.kind == Kind::Page) => say!("settings.keys-page-row", &panel.redo_key),
         (None, false, None) if !panel.search.is_empty() => say!("settings.keys-searched", &panel.redo_key),
@@ -1662,8 +1676,11 @@ fn draw_status_line(buf: &mut ratatui::buffer::Buffer, panel: &Panel, config: &C
     };
     let mut at = put_text(buf, x + 1, y, right, &mode, bar.fg(ink.gold()).add_modifier(Modifier::BOLD)) + 2;
     let mut said_left = format!("{}   {}", say!("settings.title"), say!("settings.writing-into", said(panel.into.layer().label())));
-    if panel.page.is_some() {
-        let label = panel.here().map(|s| s.label).unwrap_or("settings.keys.flavor-items");
+    if panel.page.is_some() || panel.colours.is_some() {
+        let label = match panel.colours {
+            Some(_) => THEME_COLOURS_ROW.label,
+            None => panel.here().map(|s| s.label).unwrap_or("settings.keys.flavor-items"),
+        };
         said_left.push_str(&format!(" › {}", said(label)));
     } else if !panel.search.is_empty() {
         said_left.push_str(&format!("   {}{}", say!("settings.prompt-search"), panel.search));
@@ -1724,7 +1741,13 @@ fn draw_row(
     if panel.set_here(&setting.path()) {
         put_text(buf, from.saturating_sub(1), y, from, "*", ground.fg(ink.mark()));
     }
-    let label = crate::elide(&said(setting.label), col.value.saturating_sub(from + 1) as usize);
+    // A colour is named by its key, as the config file and the themes guide
+    // name it.
+    let name = match setting.kind {
+        Kind::Colour => setting.key.to_string(),
+        _ => said(setting.label),
+    };
+    let label = crate::elide(&name, col.value.saturating_sub(from + 1) as usize);
     put_text(buf, from, y, col.value.saturating_sub(1), &label, band.fg(ink.text()));
     // **Rules between the columns, as a table's**, gold on either side of the
     // value under the cursor: the cell a change goes into.
@@ -1757,6 +1780,15 @@ fn draw_row(
     // ([`crate::table::tint_the_cell`]). In the cell, the caret says it.
     if here && panel.cell.is_none() {
         crate::table::tint_the_cell(buf, ink, config, col.value.saturating_sub(1), (col.source + 1).min(right), y);
+    }
+    if setting.kind == Kind::Colour && !(here && panel.cell.is_some()) {
+        if let Some((r, g, b)) = yumete_config::parse_hex(&yumete_config::panel::unwritten(&shown.value)) {
+            for x in col.value..(col.value + SWATCH.chars().count() as u16).min(col.source) {
+                if let Some(cell) = buf.cell_mut((x, y)) {
+                    cell.set_fg(ratatui::style::Color::Rgb(r, g, b));
+                }
+            }
+        }
     }
     if source_at > col.value + 2 {
         let style = match shown.from {
@@ -2020,7 +2052,7 @@ fn note_lines(panel: &Panel) -> Vec<String> {
         return lines;
     }
     let Some(setting) = panel.here() else { return lines };
-    let factory = drawn(setting, setting.factory);
+    let factory = drawn(setting, &panel.factory_of(setting));
     let english = yumete_core::messages::language() == yumete_core::messages::Language::English;
     let about = match setting.kind {
         Kind::Tick => say!("settings.about.tick", factory),
@@ -2044,6 +2076,7 @@ fn note_lines(panel: &Panel) -> Vec<String> {
         }
         Kind::Columns { low, high } => say!("settings.about.columns", say!("settings.range", low, high), factory),
         Kind::Text => say!("settings.about.text", factory),
+        Kind::Colour => say!("settings.about.colour", factory),
         Kind::Page => return lines,
     };
     lines.push(about);
@@ -2684,6 +2717,53 @@ mod tests {
     }
 
     /// **A number is edited in its cell** with the text's keys (`CEL.NOR`):
+    /// **配色's custom colours open the theme's 24 colours**, each named by
+    /// its key, with its swatch and the theme's colour until a file sets it;
+    /// a value typed in the cell writes the override, an empty one takes it
+    /// away, and one the loader refuses is refused in the loader's words.
+    /// `h` comes back to the row they were opened from.
+    #[test]
+    fn the_colours_page_lists_sets_and_clears_the_theme_colours() {
+        let dir = scratch("colours");
+        let (mut ed, mut seat) = seated(&dir, "", "theme.colours");
+        let entry = page(&seat).row;
+        keys(&mut seat, &mut ed, &[Key::Enter]);
+        assert_eq!(page(&seat).rows().len(), 24);
+        assert_eq!(page(&seat).here().map(|s| s.key), Some("ink"));
+        let (r, g, b) = yumete_config::ThemeConfig::default().colour("gold").unwrap();
+        let theirs = format!("#{r:02x}{g:02x}{b:02x}");
+        let drawn = shot(page(&seat), 110, 40);
+        assert!(drawn.contains("lime_light") && drawn.contains(&format!("██ {theirs}")), "{drawn}");
+        assert!(drawn.contains(&say!("settings.position", 1, 24)), "{drawn}");
+        // gold, typed in its cell.
+        keys(&mut seat, &mut ed, &[Key::Char('j'); 6]);
+        assert_eq!(page(&seat).here().map(|s| s.key), Some("gold"));
+        keys(&mut seat, &mut ed, &[Key::Char('c')]);
+        keys(&mut seat, &mut ed, &chars("#d4a017"));
+        keys(&mut seat, &mut ed, &[Key::Enter]);
+        assert!(file(&dir).contains("gold = \"#d4a017\""), "{}", file(&dir));
+        assert!(shot(page(&seat), 110, 40).contains("██ #d4a017"));
+        // Empty: the line goes, and the theme's colour is back.
+        keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Enter]);
+        assert!(!file(&dir).contains("gold"), "{}", file(&dir));
+        assert_eq!(page(&seat).value_here(), Some(theirs));
+        // A value that is not a colour stays in the cell, refused as the
+        // loader refuses it in the file.
+        keys(&mut seat, &mut ed, &[Key::Char('c')]);
+        keys(&mut seat, &mut ed, &chars("nosuch"));
+        keys(&mut seat, &mut ed, &[Key::Enter]);
+        let said = yumete_config::faults::faults_in("[theme]\ngold = \"nosuch\"\n");
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(page(&seat).refusal, Some(Refusal::Loader(said[0].said.clone())));
+        assert!(page(&seat).cell.is_some() && !file(&dir).contains("gold"), "{}", file(&dir));
+        keys(&mut seat, &mut ed, &[Key::Esc, Key::Char('x'), Key::Char('c'), Key::Enter]);
+        assert!(page(&seat).cell.is_none() && !file(&dir).contains("gold"), "{}", file(&dir));
+        // `h` goes back to the row they were opened from.
+        keys(&mut seat, &mut ed, &[Key::Char('h')]);
+        assert_eq!((page(&seat).colours, page(&seat).row), (None, entry));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// `Esc` writes a value the config takes, and a value it refuses stays
     /// in the cell with the reason under the row. `c` on the row empties the
     /// cell and types; one cell is one `u`.

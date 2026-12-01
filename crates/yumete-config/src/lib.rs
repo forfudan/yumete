@@ -2500,6 +2500,39 @@ pub const MONOKAI: Pinned = Pinned {
 };
 
 impl ThemeConfig {
+    /// **What a `[theme]` colour key gives in this theme**: `ink` the dark
+    /// ladder's ink, `gold_light` the light mood's gold; `None` for a key
+    /// that is not one of the twenty-four.
+    pub fn colour(&self, key: &str) -> Option<(u8, u8, u8)> {
+        Some(match key {
+            "ink" => self.dark.ink,
+            "paper" => self.dark.paper,
+            "ink_light" => self.light.ink,
+            "paper_light" => self.light.paper,
+            "mark" => self.mark_dark,
+            "mark_light" => self.mark_light,
+            "gold" => self.gold_dark,
+            "gold_light" => self.gold_light,
+            "purple" => self.purple_dark,
+            "purple_light" => self.purple_light,
+            "green" => self.green_dark,
+            "green_light" => self.green_light,
+            "azure" => self.azure_dark,
+            "azure_light" => self.azure_light,
+            "amber" => self.amber_dark,
+            "amber_light" => self.amber_light,
+            "orange" => self.orange_dark,
+            "orange_light" => self.orange_light,
+            "pink" => self.pink_dark,
+            "pink_light" => self.pink_light,
+            "cyan" => self.cyan_dark,
+            "cyan_light" => self.cyan_light,
+            "lime" => self.lime_dark,
+            "lime_light" => self.lime_light,
+            _ => return None,
+        })
+    }
+
     /// The ladder in force.
     pub fn ladder(&self, dark: bool) -> Ladder {
         match dark {
@@ -6969,7 +7002,7 @@ fn parse_line_numbers(value: &str) -> LineNumbers {
 /// reach here — the eight `[theme]` colours and `[panel] ink`/`paper`.
 ///
 /// So it asks for ASCII hex digits, which is what the format is.
-fn parse_hex(value: &str) -> Option<(u8, u8, u8)> {
+pub fn parse_hex(value: &str) -> Option<(u8, u8, u8)> {
     let hex = value.trim().trim_start_matches('#').as_bytes();
     if hex.len() != 6 || !hex.iter().all(u8::is_ascii_hexdigit) {
         return None;
