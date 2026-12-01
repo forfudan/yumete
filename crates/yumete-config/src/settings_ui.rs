@@ -1626,16 +1626,17 @@ pub static THEME_COLOURS_ROW: Setting = Setting {
     factory: "{}",
 };
 
-/// One of the theme's colours. Its name on the page is its key, as the
-/// config file and the themes guide write it; the factory is the theme's
-/// own colour ([`crate::panel::Panel::factory_of`]).
-const fn colour(key: &'static str) -> Setting {
+/// One of the theme's colours. Its name on the page says what it paints,
+/// and its key, as the config file and the themes guide write it, stands
+/// on the row's description line; the factory is the theme's own colour
+/// ([`crate::panel::Panel::factory_of`]).
+const fn colour(key: &'static str, label: &'static str) -> Setting {
     Setting {
         table: "theme",
         key,
         group: Group::Colours,
         kind: Kind::Colour,
-        label: "settings.theme.colours",
+        label,
         hint: "settings.theme.colour.hint",
         factory: r#""""#,
     }
@@ -1644,30 +1645,30 @@ const fn colour(key: &'static str) -> Setting {
 /// **The theme's twenty-four colours**, twelve and their `_light` twins,
 /// in the order the config's `[theme]` lists them.
 pub const THEME_COLOURS: &[Setting] = &[
-    colour("ink"),
-    colour("paper"),
-    colour("ink_light"),
-    colour("paper_light"),
-    colour("mark"),
-    colour("mark_light"),
-    colour("gold"),
-    colour("gold_light"),
-    colour("purple"),
-    colour("purple_light"),
-    colour("green"),
-    colour("green_light"),
-    colour("azure"),
-    colour("azure_light"),
-    colour("amber"),
-    colour("amber_light"),
-    colour("orange"),
-    colour("orange_light"),
-    colour("pink"),
-    colour("pink_light"),
-    colour("cyan"),
-    colour("cyan_light"),
-    colour("lime"),
-    colour("lime_light"),
+    colour("ink", "settings.theme.colour.ink"),
+    colour("paper", "settings.theme.colour.paper"),
+    colour("ink_light", "settings.theme.colour.ink-light"),
+    colour("paper_light", "settings.theme.colour.paper-light"),
+    colour("mark", "settings.theme.colour.mark"),
+    colour("mark_light", "settings.theme.colour.mark-light"),
+    colour("gold", "settings.theme.colour.gold"),
+    colour("gold_light", "settings.theme.colour.gold-light"),
+    colour("purple", "settings.theme.colour.purple"),
+    colour("purple_light", "settings.theme.colour.purple-light"),
+    colour("green", "settings.theme.colour.green"),
+    colour("green_light", "settings.theme.colour.green-light"),
+    colour("azure", "settings.theme.colour.azure"),
+    colour("azure_light", "settings.theme.colour.azure-light"),
+    colour("amber", "settings.theme.colour.amber"),
+    colour("amber_light", "settings.theme.colour.amber-light"),
+    colour("orange", "settings.theme.colour.orange"),
+    colour("orange_light", "settings.theme.colour.orange-light"),
+    colour("pink", "settings.theme.colour.pink"),
+    colour("pink_light", "settings.theme.colour.pink-light"),
+    colour("cyan", "settings.theme.colour.cyan"),
+    colour("cyan_light", "settings.theme.colour.cyan-light"),
+    colour("lime", "settings.theme.colour.lime"),
+    colour("lime_light", "settings.theme.colour.lime-light"),
 ];
 
 /// **還没填進 [`SETTINGS`] 的那些。**

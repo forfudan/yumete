@@ -772,12 +772,17 @@ impl Panel {
         if setting.kind != Kind::Colour {
             return setting.factory.to_string();
         }
-        let name = unwritten(&self.shown(Self::setting("theme.name")).value);
-        let theme = crate::ThemeConfig::named(&name).unwrap_or_default();
-        match theme.colour(setting.key) {
+        match self.theme().colour(setting.key) {
             Some((r, g, b)) => format!("\"#{r:02x}{g:02x}{b:02x}\""),
             None => setting.factory.to_string(),
         }
+    }
+
+    /// **The theme the files name**, or 墨香 when the name is none the
+    /// editor has.
+    pub fn theme(&self) -> crate::ThemeConfig {
+        let name = unwritten(&self.shown(Self::setting("theme.name")).value);
+        crate::ThemeConfig::named(&name).unwrap_or_default()
     }
 
     /// **三層各自說了什麼** —— 出廠、全局、本項目，照面板上那一塊的次序。

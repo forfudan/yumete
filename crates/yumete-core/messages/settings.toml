@@ -1694,6 +1694,12 @@ zhs = "本项目"
 en = "project"
 
 [[message]]
+# 设置面板：自定颜色那一页上，没有在配置文件里改写的颜色，来源一栏写的字：值取自当前主题（草稿）
+key = "settings.layer.theme"
+zhs = "主题"
+en = "theme"
+
+[[message]]
 # 设置面板底下那一块：这一层的文件读不进来，不知道它说了什么（草稿）
 key = "settings.layer.unknown"
 zhs = "未知（文件读不进来）"
@@ -2494,16 +2500,166 @@ zhs = "注意：你修改的是全局设置，当前生效的是项目设置"
 en = "note: you are editing the global setting; the project's is the one in force"
 
 [[message]]
+# 设置面板：自定颜色那一页上，主题颜色 amber 那一行的名字（草稿）
+key = "settings.theme.colour.amber"
+zhs = "警告与类型（深色）"
+en = "warnings, types (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 amber_light 那一行的名字（草稿）
+key = "settings.theme.colour.amber-light"
+zhs = "警告与类型（浅色）"
+en = "warnings, types (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 azure 那一行的名字（草稿）
+key = "settings.theme.colour.azure"
+zhs = "链接与函数（深色）"
+en = "links, functions (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 azure_light 那一行的名字（草稿）
+key = "settings.theme.colour.azure-light"
+zhs = "链接与函数（浅色）"
+en = "links, functions (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 cyan 那一行的名字（草稿）
+key = "settings.theme.colour.cyan"
+zhs = "转义符（深色）"
+en = "escapes (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 cyan_light 那一行的名字（草稿）
+key = "settings.theme.colour.cyan-light"
+zhs = "转义符（浅色）"
+en = "escapes (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 gold 那一行的名字（草稿）
+key = "settings.theme.colour.gold"
+zhs = "标题与标签（深色）"
+en = "headings, labels (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 gold_light 那一行的名字（草稿）
+key = "settings.theme.colour.gold-light"
+zhs = "标题与标签（浅色）"
+en = "headings, labels (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 green 那一行的名字（草稿）
+key = "settings.theme.colour.green"
+zhs = "引用与字符串（深色）"
+en = "quotes, strings (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 green_light 那一行的名字（草稿）
+key = "settings.theme.colour.green-light"
+zhs = "引用与字符串（浅色）"
+en = "quotes, strings (light)"
+
+[[message]]
 # 设置面板：自定颜色那一页上，每个颜色的说明（草稿）
 key = "settings.theme.colour.hint"
 zhs = "主题的一个颜色：不带 _light 的用于深色模式，带 _light 的用于浅色模式"
 en = "one of the theme's colours: a key without _light is for the dark mode, one with _light for the light mode"
 
 [[message]]
+# 设置面板：自定颜色那一页上，主题颜色 ink 那一行的名字（草稿）
+key = "settings.theme.colour.ink"
+zhs = "文字（深色）"
+en = "text (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 ink_light 那一行的名字（草稿）
+key = "settings.theme.colour.ink-light"
+zhs = "文字（浅色）"
+en = "text (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 lime 那一行的名字（草稿）
+key = "settings.theme.colour.lime"
+zhs = "HTML 标签（深色）"
+en = "HTML tags (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 lime_light 那一行的名字（草稿）
+key = "settings.theme.colour.lime-light"
+zhs = "HTML 标签（浅色）"
+en = "HTML tags (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 mark 那一行的名字（草稿）
+key = "settings.theme.colour.mark"
+zhs = "错误标记（深色）"
+en = "errors (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 mark_light 那一行的名字（草稿）
+key = "settings.theme.colour.mark-light"
+zhs = "错误标记（浅色）"
+en = "errors (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 orange 那一行的名字（草稿）
+key = "settings.theme.colour.orange"
+zhs = "数字与常量（深色）"
+en = "numbers, constants (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 orange_light 那一行的名字（草稿）
+key = "settings.theme.colour.orange-light"
+zhs = "数字与常量（浅色）"
+en = "numbers, constants (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 paper 那一行的名字（草稿）
+key = "settings.theme.colour.paper"
+zhs = "背景（深色）"
+en = "background (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 paper_light 那一行的名字（草稿）
+key = "settings.theme.colour.paper-light"
+zhs = "背景（浅色）"
+en = "background (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 pink 那一行的名字（草稿）
+key = "settings.theme.colour.pink"
+zhs = "self、this 等（深色）"
+en = "self, this (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 pink_light 那一行的名字（草稿）
+key = "settings.theme.colour.pink-light"
+zhs = "self、this 等（浅色）"
+en = "self, this (light)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 purple 那一行的名字（草稿）
+key = "settings.theme.colour.purple"
+zhs = "代码（深色）"
+en = "code (dark)"
+
+[[message]]
+# 设置面板：自定颜色那一页上，主题颜色 purple_light 那一行的名字（草稿）
+key = "settings.theme.colour.purple-light"
+zhs = "代码（浅色）"
+en = "code (light)"
+
+[[message]]
 # 设置面板：配色下打开主题 24 个颜色那一行的名字（草稿）
 key = "settings.theme.colours"
 zhs = "自定颜色"
 en = "custom colours"
+
+[[message]]
+# 设置面板：自定颜色那一页上，当前主题是借来的主题（One Dark Pro、Dracula 等）时，每个颜色的说明下多出的一行（草稿）
+key = "settings.theme.colours.borrowed"
+zhs = "此主题的代码保留原主题的配色，这里为代码列出的颜色不起作用"
+en = "this theme keeps its original code colours; the code colours here do not apply"
 
 [[message]]
 # 设置面板：自定颜色那一行的值，{0} 是改写了的颜色数，{1} 是颜色总数（草稿）

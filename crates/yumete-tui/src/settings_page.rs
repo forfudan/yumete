@@ -196,7 +196,9 @@ impl Columns {
         let room = right.saturating_sub(name).saturating_sub(SOURCE_WIDE);
         let rows = all_rows();
         let widest = |it: &mut dyn Iterator<Item = String>| it.map(|t| yumete_cjk::str_width(&t) as u16).max().unwrap_or(0);
-        let want_name = widest(&mut rows.iter().map(|s| said(s.label))) + 2;
+        // The theme's colours count on their own page, where they are the rows.
+        let colours = THEME_COLOURS.iter().filter(|_| panel.colours.is_some());
+        let want_name = widest(&mut rows.iter().copied().chain(colours).map(|s| said(s.label))) + 2;
         let want_value = widest(&mut rows.iter().flat_map(|s| {
             let path = s.path();
             let said = [Some(s.factory.to_string()), panel.global.declared(&path).cloned(), panel.local.declared(&path).cloned()];
@@ -1329,7 +1331,16 @@ fn source_of(panel: &Panel, setting: &Setting) -> String {
     };
     match other {
         Some(other) => say!("settings.from-both", said(shown.from.label()), said(other.label())),
-        None => said(shown.from.label()),
+        None => layer_name(setting, shown.from),
+    }
+}
+
+/// **A layer's name on a row**: a colour no file sets is the theme's, so
+/// its bottom layer is named the theme, not the factory.
+fn layer_name(setting: &Setting, layer: Layer) -> String {
+    match (setting.kind, layer) {
+        (Kind::Colour, Layer::Factory) => say!("settings.layer.theme"),
+        _ => said(layer.label()),
     }
 }
 
@@ -1741,12 +1752,7 @@ fn draw_row(
     if panel.set_here(&setting.path()) {
         put_text(buf, from.saturating_sub(1), y, from, "*", ground.fg(ink.mark()));
     }
-    // A colour is named by its key, as the config file and the themes guide
-    // name it.
-    let name = match setting.kind {
-        Kind::Colour => setting.key.to_string(),
-        _ => said(setting.label),
-    };
+    let name = said(setting.label);
     let label = crate::elide(&name, col.value.saturating_sub(from + 1) as usize);
     put_text(buf, from, y, col.value.saturating_sub(1), &label, band.fg(ink.text()));
     // **Rules between the columns, as a table's**, gold on either side of the
@@ -2003,7 +2009,7 @@ fn draw_layers(
             (None, true) => say!("settings.layer.unknown"),
             (None, false) => say!("settings.layer.unset"),
         };
-        let name = said(layer.label());
+        let name = layer_name(setting, *layer);
         let pad = 8usize.saturating_sub(yumete_cjk::str_width(&name));
         let mut line = format!("{name}{}{value}", " ".repeat(pad));
         let mark = format!("   {}", say!("settings.layer.in-force"));
@@ -2080,6 +2086,11 @@ fn note_lines(panel: &Panel) -> Vec<String> {
         Kind::Page => return lines,
     };
     lines.push(about);
+    // **A borrowed theme's code is its own** (`Pinned`): the colours named
+    // for code do not paint it there, and the page says so.
+    if setting.kind == Kind::Colour && panel.theme().pinned.is_some() {
+        lines.push(say!("settings.theme.colours.borrowed"));
+    }
     lines
 }
 
@@ -2503,6 +2514,13 @@ fn note_text(panel: &Panel) -> String {
     }
     let Some(setting) = panel.here() else { return String::new() };
     let mut note = said(setting.hint);
+    // A colour's name says what it paints; its key, as `config.toml` writes
+    // it, goes first here, as an annotation field's and a flavour item's do.
+    if setting.kind == Kind::Colour {
+        let english = yumete_core::messages::language() == yumete_core::messages::Language::English;
+        let gap = if english { "  " } else { "　" };
+        note = format!("[{}] {}{gap}{note}", setting.table, setting.key);
+    }
     // Warning: **改的那一層被蓋着就說一句。** 不說的話，一個人在全局上按空格而
     // 本項目壓着這一項，螢幕上那一行紋絲不動——看起來像鍵壞了。
     if panel.shadowed(setting) {
@@ -2718,7 +2736,8 @@ mod tests {
 
     /// **A number is edited in its cell** with the text's keys (`CEL.NOR`):
     /// **配色's custom colours open the theme's 24 colours**, each named by
-    /// its key, with its swatch and the theme's colour until a file sets it;
+    /// what it paints with its key on the description line, with its swatch
+    /// and the theme's colour, said to be the theme's, until a file sets it;
     /// a value typed in the cell writes the override, an empty one takes it
     /// away, and one the loader refuses is refused in the loader's words.
     /// `h` comes back to the row they were opened from.
@@ -2733,8 +2752,17 @@ mod tests {
         let (r, g, b) = yumete_config::ThemeConfig::default().colour("gold").unwrap();
         let theirs = format!("#{r:02x}{g:02x}{b:02x}");
         let drawn = shot(page(&seat), 110, 40);
-        assert!(drawn.contains("lime_light") && drawn.contains(&format!("██ {theirs}")), "{drawn}");
+        assert!(drawn.contains(&said("settings.theme.colour.lime-light")) && drawn.contains(&format!("██ {theirs}")), "{drawn}");
         assert!(drawn.contains(&say!("settings.position", 1, 24)), "{drawn}");
+        // A colour no file sets comes from the theme, and says so.
+        let (_, row) = find_on(&drawn, &said("settings.theme.colour.gold"));
+        let line = drawn.lines().nth(row as usize).unwrap_or_default();
+        assert!(line.trim_end().ends_with(&say!("settings.layer.theme")), "{line}");
+        assert!(!line.contains(&said(Layer::Factory.label())), "{line}");
+        // The key the config file writes stands on the description line.
+        assert!(drawn.contains("[theme] ink"), "{drawn}");
+        // 墨香 paints code with these colours, so the page has nothing to add.
+        assert!(!drawn.contains(&say!("settings.theme.colours.borrowed")), "{drawn}");
         // gold, typed in its cell.
         keys(&mut seat, &mut ed, &[Key::Char('j'); 6]);
         assert_eq!(page(&seat).here().map(|s| s.key), Some("gold"));
@@ -2742,7 +2770,12 @@ mod tests {
         keys(&mut seat, &mut ed, &chars("#d4a017"));
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert!(file(&dir).contains("gold = \"#d4a017\""), "{}", file(&dir));
-        assert!(shot(page(&seat), 110, 40).contains("██ #d4a017"));
+        let drawn = shot(page(&seat), 110, 40);
+        assert!(drawn.contains("██ #d4a017"), "{drawn}");
+        assert!(drawn.contains("[theme] gold"), "{drawn}");
+        let (_, row) = find_on(&drawn, &said("settings.theme.colour.gold"));
+        let line = drawn.lines().nth(row as usize).unwrap_or_default();
+        assert!(!line.contains(&say!("settings.layer.theme")), "set in a file, not the theme's: {line}");
         // Empty: the line goes, and the theme's colour is back.
         keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Enter]);
         assert!(!file(&dir).contains("gold"), "{}", file(&dir));
@@ -2762,6 +2795,37 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Char('h')]);
         assert_eq!((page(&seat).colours, page(&seat).row), (None, entry));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **Under a borrowed theme the colours page says code keeps that
+    /// theme's own colours**, since the code colours do not paint it there.
+    #[test]
+    fn a_borrowed_theme_says_its_code_keeps_its_own_colours() {
+        let dir = scratch("colours-borrowed");
+        let (mut ed, mut seat) = seated(&dir, "[theme]\nname = \"dracula\"\n", "theme.colours");
+        keys(&mut seat, &mut ed, &[Key::Enter]);
+        let drawn = shot(page(&seat), 110, 40);
+        assert!(drawn.contains(&say!("settings.theme.colours.borrowed")), "{drawn}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **Every theme colour has a name of its own in every language**, none
+    /// the same as another's, so no row of the page reads as its tag or as
+    /// its twin.
+    #[test]
+    fn every_theme_colour_is_named_in_every_language() {
+        let table = yumete_core::messages::table();
+        let mut seen = std::collections::BTreeSet::new();
+        for colour in THEME_COLOURS {
+            let entry = table.get(colour.label).unwrap_or_else(|| panic!("{} has no message", colour.key));
+            for (language, name) in [("zht", entry.zht), ("zhs", entry.zhs), ("en", entry.en)] {
+                assert!(!name.is_empty(), "{} has no {language} name", colour.key);
+                assert!(seen.insert((language, name)), "{} shares its {language} name {name:?}", colour.key);
+            }
+        }
+        // The source of a colour no file sets.
+        let theirs = table.get("settings.layer.theme").expect("the theme's source has a message");
+        assert!(![theirs.zht, theirs.zhs, theirs.en].contains(&""), "{theirs:?}");
     }
 
     /// `Esc` writes a value the config takes, and a value it refuses stays

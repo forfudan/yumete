@@ -282,6 +282,8 @@ fn every_theme_colour_lands_and_every_theme_has_it() {
     assert_eq!(THEME_COLOURS.len(), 24);
     for setting in THEME_COLOURS {
         assert_eq!(setting.kind, Kind::Colour);
+        // Named by a message of its own, tagged by its key.
+        assert_eq!(setting.label, format!("settings.theme.colour.{}", setting.key.replace('_', "-")));
         assert_ne!(
             Config::from_toml(&one(setting, r##""#010203""##)),
             nothing_said(),
