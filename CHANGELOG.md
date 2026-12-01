@@ -8,6 +8,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 - **The settings page sets the theme's 24 colours**: custom colours, under colours, opens a page of them, each with a swatch and its value, the theme's own until you set one. A `#RRGGBB` typed in its cell is written at once, an empty one goes back to the theme's colour, and anything else is refused as the config file would refuse it (#1031).
 - **`ye -` opens what is piped in** (#253), as `vim -` does: all of standard input, read before the editor starts, as one buffer with no name that counts as changed, so `:q` asks and `:w NAME` writes it. A file named `-` opens as `./-`.
+- **`ye -R` is `ye --readonly`**, as `vim -R` is: every file this run opens is locked, and `ye -R -` opens standard input read-only and unchanged, so `:q` leaves without asking.
 - **`ye --pager` is a read-only viewer** (#253) for what a program pipes in, so `GIT_PAGER='ye --pager'` and `MANPAGER='ye --pager'` work, or for the files named: `q` leaves at once, and moving, searching and scrolling are the editor's. The input's colours and man's bold and underline are taken out and the text is drawn in yumete's own; when its output is not a terminal, the input goes through unchanged, as with `less`.
 
 ### Fixed

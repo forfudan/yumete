@@ -84,3 +84,25 @@ fn a_file_named_dash_opens_as_dot_slash_dash() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(shown.contains("a line of sample text"), "{shown}");
 }
+
+/// **`-R` is `--readonly`** (`pager_stdin.rs` opens with it) and stands
+/// alone, as `-r` does: in a bundle it is refused by name, never read as
+/// some other letter.
+#[test]
+fn dash_capital_r_in_a_bundle_is_told_it_stands_alone() {
+    for bundle in ["-Rr", "-rR", "-uR", "-GR", "-GOR"] {
+        let (code, said) = refused(&[bundle]);
+        assert_eq!(code, 2, "{bundle}: a refusal: {said}");
+        assert!(said.contains("stands alone"), "{bundle}: {said}");
+    }
+    let help = Command::new(env!("CARGO_BIN_EXE_yumete")).arg("--help").output().unwrap();
+    assert!(String::from_utf8_lossy(&help.stdout).contains("-R, --readonly"));
+}
+
+/// A short name that is only long names its long spelling.
+#[test]
+fn a_short_name_that_is_only_long_names_its_long_spelling() {
+    let (code, said) = refused(&["-t"]);
+    assert_eq!(code, 2, "a refusal: {said}");
+    assert!(said.contains("'--table'"), "{said}");
+}

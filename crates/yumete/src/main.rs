@@ -291,7 +291,6 @@ fn main() -> ExitCode {
             // below), and `-h` and `-V` are every command line's.
             "--preview" => force_preview = true,
             "--table" => force_table = true,
-            "--readonly" => readonly = true,
             "--pager" => pager = true,
             "--new" => fresh = true,
             "--private" => private = true,
@@ -307,6 +306,10 @@ fn main() -> ExitCode {
             // rg's `-r` is `--replace`, which is no reason against it: short
             // names follow vim and helix, not rg.
             "-r" | "--resume" => resume = true,
+            // **`-R` is `--readonly`**, vim's letter for it (`vim -R file`,
+            // `vim -R -`). It stands alone, as `-r` does, ahead of the bundle
+            // below; inside a bundle it is refused there, by name.
+            "-R" | "--readonly" => readonly = true,
             // **管道那一邊。** 開關的名字照 rg，因為那是肌肉記憶所在。
             "--grep" => owed = Some("--grep"),
             s if s.starts_with("--grep=") => grep = Some(s["--grep=".len()..].to_string()),
@@ -470,12 +473,11 @@ fn main() -> ExitCode {
                 eprintln!("try 'yumete --help'");
                 return ExitCode::from(2);
             }
-            // 這八個短名只有長名——說出它的長名，別只說「不認得」。
-            "-t" | "-v" | "-R" | "-c" | "-n" | "-p" | "-s" | "-H" => {
+            // 這七個短名只有長名——說出它的長名，別只說「不認得」。
+            "-t" | "-v" | "-c" | "-n" | "-p" | "-s" | "-H" => {
                 let long = match arg.as_str() {
                     "-t" => "--table",
                     "-v" => "--vertical",
-                    "-R" => "--readonly",
                     "-c" => "--resume",
                     "-n" => "--new",
                     "-p" => "--preview",
@@ -518,11 +520,22 @@ fn main() -> ExitCode {
                             // **第一個字母帶值、後面卻不是認得的字母**——那多半不是
                             // 「不認得的開關」，而是把要找的詞貼在了後面。說清楚是
                             // 哪一件事，別讓人對着 `unknown option '-z'` 發愣。
-                            if i > 0 && letters[0] == 'G' {
+                            // `-R` and `-r` say how the editor opens; the
+                            // bundle is the search's letters. A bundle made only
+                            // of known letters (`-GOR`) is that mistake; one with
+                            // other letters after `G` (`-Gread`) is a glued word.
+                            let only_flags = letters.iter().all(|l| "GOu.Rr".contains(*l));
+                            if matches!(c, 'R' | 'r') && only_flags {
+                                eprintln!("yumete: '-{c}' stands alone, not in a bundle like '{s}'");
+                                eprintln!("try 'yumete --help'");
+                            } else if i > 0 && letters[0] == 'G' {
                                 let word = &s[2..];
                                 eprintln!(
                                     "yumete: -G wants its word in the next argument: -G {word}"
                                 );
+                            } else if matches!(c, 'R' | 'r') {
+                                eprintln!("yumete: '-{c}' stands alone, not in a bundle like '{s}'");
+                                eprintln!("try 'yumete --help'");
                             } else if matches!(c, 'g' | 'o') {
                                 let up = c.to_ascii_uppercase();
                                 eprintln!("yumete: '-{c}' is spelt '-{up}' here");
@@ -2893,7 +2906,7 @@ OPTIONS:
                      A grid is always horizontal, so this overrides --vertical.
         --vertical   Lay the text out vertically for this run (縱書), overriding
                      the config. --horizontal forces the ordinary layout.
-        --readonly   Open locked: nothing this run opens can be typed into.
+    -R, --readonly   Open locked: nothing this run opens can be typed into.
                      `:readonly off` unlocks the one you are looking at.
         --pager      Read what is piped in, or the files named, read-only,
                      and q leaves at once; everything else moves, searches

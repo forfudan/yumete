@@ -105,3 +105,29 @@ fn a_dash_takes_no_files_and_neither_takes_a_search() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// **`-R` is `--readonly`**, as in vim: `ye -R -` opens standard input
+/// locked and not changed, so `:q` leaves without asking, as `vim -R -` does.
+#[test]
+fn dash_capital_r_opens_standard_input_read_only_and_unchanged() {
+    let dir = scratch("readonly-dash");
+    let out = run(&dir, &["-R", "-", "--lang=en", "--shot=60x6"], b"some piped words\n");
+    let _ = std::fs::remove_dir_all(&dir);
+    let frame = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(frame.contains("some piped words"), "{frame}");
+    assert!(frame.contains("read-only"), "locked: {frame}");
+    assert!(!frame.contains("[+]"), "not changed: {frame}");
+}
+
+#[test]
+fn dash_capital_r_opens_the_files_named_read_only() {
+    let dir = scratch("readonly-files");
+    std::fs::write(dir.join("note.txt"), "words in a file\n").expect("a file");
+    let out = run(&dir, &["-R", "--lang=en", "--shot=60x6", "note.txt"], b"");
+    let _ = std::fs::remove_dir_all(&dir);
+    let frame = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(frame.contains("words in a file"), "{frame}");
+    assert!(frame.contains("note.txt") && frame.contains("read-only"), "{frame}");
+}
