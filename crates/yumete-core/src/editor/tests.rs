@@ -50486,3 +50486,29 @@ fn q_leaves_a_pager_and_nothing_else() {
     ed.open_piped("a\nb\n");
     assert_eq!(ed.on_key(Key::Char('q')), KeyOutcome::Continue, "not a pager");
 }
+
+/// `--pager`: the input's colours are laid on the text as it came in, turn
+/// off the guessing of markup, and go with the first edit, which moves the
+/// text under them.
+#[test]
+fn the_input_colours_go_with_the_first_edit() {
+    use crate::ink::{Ink, InkRun, Shade};
+    let red = Ink { fg: Some(Shade::Palette(1)), ..Ink::default() };
+    let mut ed = Editor::new();
+    ed.open_piped_inked("# a red b\nnext\n", vec![(0, vec![InkRun { start: 4, end: 7, ink: red }])]);
+    assert_eq!(ed.syntax(), crate::syntax::Syntax::Text, "coloured input is drawn in its own colours alone");
+    assert_eq!(ed.current_buffer().input_ink_on_line(0), &[InkRun { start: 4, end: 7, ink: red }]);
+    assert!(ed.current_buffer().input_ink_on_line(1).is_empty());
+    assert!(ed.current_buffer().input_ink_on_line(99).is_empty());
+    for key in [Key::Char('i'), Key::Char('z'), Key::Esc] {
+        ed.on_key(key);
+    }
+    assert!(ed.current_buffer().text().starts_with('z'));
+    assert!(!ed.current_buffer().has_input_ink());
+    assert!(ed.current_buffer().input_ink_on_line(0).is_empty(), "the edit moved the text under them");
+
+    let mut ed = Editor::new();
+    ed.open_piped_inked("# a heading\n", Vec::new());
+    assert_eq!(ed.syntax(), crate::syntax::Syntax::Markdown, "no colours: guessed as before");
+    assert!(!ed.current_buffer().has_input_ink());
+}

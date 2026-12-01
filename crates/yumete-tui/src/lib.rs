@@ -11269,6 +11269,65 @@ pub(crate) fn comment_tag_styles(
     out
 }
 
+/// **The colours the input wrote**, over a cell drawn in `under`
+/// (`ye --pager`, [`yumete_core::ink`]), with `page` the page's own ink and
+/// paper. The sixteen basic colours are the terminal's own palette entries,
+/// so the reader's terminal theme decides them; what the input leaves unset
+/// stays the cell's, or the page's.
+///
+/// Reverse swaps the two here, on the cell, so the layers drawn over it
+/// later (a search hit, the selection, the caret) are not turned inside out
+/// with it. A side neither the cell nor the page names is the terminal's own
+/// (`[theme] ground = "terminal"`), which only the terminal knows: there the
+/// terminal is asked to reverse the cell itself.
+pub(crate) fn input_ink_style(ink: &yumete_core::ink::Ink, under: Style, page: Style) -> Style {
+    use yumete_core::ink::Shade;
+    let colour = |shade: Shade| match shade {
+        Shade::Rgb(r, g, b) => Color::Rgb(r, g, b),
+        Shade::Palette(n) => match n {
+            0 => Color::Black,
+            1 => Color::Red,
+            2 => Color::Green,
+            3 => Color::Yellow,
+            4 => Color::Blue,
+            5 => Color::Magenta,
+            6 => Color::Cyan,
+            7 => Color::Gray,
+            8 => Color::DarkGray,
+            9 => Color::LightRed,
+            10 => Color::LightGreen,
+            11 => Color::LightYellow,
+            12 => Color::LightBlue,
+            13 => Color::LightMagenta,
+            14 => Color::LightCyan,
+            15 => Color::White,
+            n => Color::Indexed(n),
+        },
+    };
+    let named = |c: Option<Color>| c.filter(|c| *c != Color::Reset);
+    let mut fg = ink.fg.map(colour).or(named(under.fg)).or(named(page.fg));
+    let mut bg = ink.bg.map(colour).or(named(under.bg)).or(named(page.bg));
+    let mut style = under;
+    match (ink.reverse, fg.is_some() && bg.is_some()) {
+        (true, true) => std::mem::swap(&mut fg, &mut bg),
+        (true, false) => style = style.add_modifier(Modifier::REVERSED),
+        (false, _) => {}
+    }
+    style.fg = fg.or(under.fg);
+    style.bg = bg.or(under.bg);
+    for (on, bit) in [
+        (ink.bold, Modifier::BOLD),
+        (ink.dim, Modifier::DIM),
+        (ink.italic, Modifier::ITALIC),
+        (ink.underline, Modifier::UNDERLINED),
+    ] {
+        if on {
+            style = style.add_modifier(bit);
+        }
+    }
+    style
+}
+
 /// **Where a list item's marker is** in its line — `-`, `*`, `+`, `3.` or `3)` —
 /// as a char range, for a borrowed theme to colour it.
 pub(crate) fn list_mark(line: &str) -> Option<std::ops::Range<usize>> {
@@ -16126,6 +16185,21 @@ fn draw_horizontal(
                             *style = style.fg(color);
                         }
                     }
+                }
+            }
+        }
+
+        // **The input's own colours** (`ye --pager`), over the page's and
+        // under everything the reader asked for since: the selection, the
+        // search hits and the caret are laid after this.
+        let inked = buffer.input_ink_on_line(row.line);
+        if !inked.is_empty() {
+            let start_in_line = row.start - rope.line_to_char(row.line);
+            for run in inked {
+                let a = run.start.saturating_sub(start_in_line);
+                let b = run.end.saturating_sub(start_in_line).min(chars.len());
+                for style in styles.iter_mut().take(b).skip(a.min(b)) {
+                    *style = input_ink_style(&run.ink, *style, ink.page());
                 }
             }
         }

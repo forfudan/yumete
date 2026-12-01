@@ -492,6 +492,9 @@ pub struct Buffer {
     /// (`Editor::keep_saved_versions`), so no save path can be missed: the
     /// buffer is where every one of them ends.
     version_due: Option<(Rope, u64)>,
+    /// **The colours the input wrote into its text** (`ye --pager`), held for
+    /// the revision they were laid on: an edit leaves them behind.
+    input_ink: Option<crate::ink::HeldInk>,
     /// Whether this buffer refuses to be edited (Feature #213).
     ///
     /// Per buffer, not per editor: read-only is a property of the *document* —
@@ -926,6 +929,7 @@ impl Buffer {
             scratch_swap: None,
             copies_dir: None,
             version_due: None,
+            input_ink: None,
             readonly: false,
             computed: false,
             preview: None,
@@ -1004,6 +1008,7 @@ impl Buffer {
             scratch_swap: None,
             copies_dir: None,
             version_due: None,
+            input_ink: None,
             readonly: false,
             computed: false,
             preview: None,
@@ -1195,6 +1200,7 @@ impl Buffer {
             scratch_swap: None,
             copies_dir: None,
             version_due: None,
+            input_ink: None,
             // **What the disk says, asked now rather than at `:w`.** A file
             // somebody `chmod 444`-ed is one they meant nobody to change, and
             // finding that out after an afternoon of typing is the whole
@@ -1639,6 +1645,25 @@ impl Buffer {
             ending: self.ending,
         };
         self.clean_at.set(None);
+    }
+
+    /// Lay the input's colours over the text as it stands.
+    pub fn set_input_ink(&mut self, lines: crate::ink::InkLines) {
+        self.input_ink = (!lines.is_empty()).then_some(crate::ink::HeldInk { revision: self.revision, lines });
+    }
+
+    /// The input's colours on `line`: none once the text has been edited
+    /// since they were laid.
+    pub fn input_ink_on_line(&self, line: usize) -> &[crate::ink::InkRun] {
+        match &self.input_ink {
+            Some(held) if held.revision == self.revision => held.on_line(line),
+            _ => &[],
+        }
+    }
+
+    /// Whether the input's colours are drawn.
+    pub fn has_input_ink(&self) -> bool {
+        self.input_ink.as_ref().is_some_and(|held| held.revision == self.revision)
     }
 
     /// Insert `text` at character index `char_idx`, marking the buffer modified.

@@ -1680,6 +1680,12 @@ pub(crate) fn draw(
             for &(_, _, tag) in tags.iter().filter(|&&(a, b, _)| b > column && a < column + len.max(1)) {
                 style = style.patch(tag);
             }
+            // The input's own colours (`ye --pager`), as on the horizontal page.
+            for run in buffer.input_ink_on_line(zong.line) {
+                if run.end > column && run.start < column + len.max(1) {
+                    style = crate::input_ink_style(&run.ink, style, ink.page());
+                }
+            }
 
             // Warning: **Not `&& !has_selection`** (#450, and again here for #457).
             // The horizontal page had the same gate and the same bug: every

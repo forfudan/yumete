@@ -46,6 +46,7 @@ pub mod glyphs;
 pub mod hardwrap;
 pub mod headings;
 pub mod icons;
+pub mod ink;
 pub mod input;
 pub mod markdown;
 pub mod links;

@@ -624,7 +624,7 @@ fn main() -> ExitCode {
     // answered on standard input, which then has to be the terminal again.
     let drawing_a_frame = shot.is_some() || std::io::stdout().is_terminal();
     let stdin_is_terminal = std::io::stdin().is_terminal();
-    let piped: Option<String> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame) {
+    let mut piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame) {
         pager::Plan::Editor | pager::Plan::Files => None,
         pager::Plan::Refuse(lines) => {
             for line in lines {
@@ -661,8 +661,8 @@ fn main() -> ExitCode {
             pager::take_keys_from_the_terminal();
             let text = String::from_utf8_lossy(&bytes).into_owned();
             Some(match pager {
-                true => pager::strip(&text),
-                false => text,
+                true => pager::Reader::default().read(&text),
+                false => (text, Vec::new()),
             })
         }
     };
@@ -986,8 +986,8 @@ fn main() -> ExitCode {
         first_opened.get_or_insert(editor.buffer_position().0.saturating_sub(1));
     }
     // **What came in on standard input** is the buffer this run is about.
-    if let Some(text) = &piped {
-        editor.open_piped(text);
+    if let Some((text, ink)) = piped.as_mut() {
+        editor.open_piped_inked(text, std::mem::take(ink));
         if let Some(syntax) = named_syntax {
             editor.set_syntax(syntax);
         }
@@ -2911,8 +2911,8 @@ OPTIONS:
         --pager      Read what is piped in, or the files named, read-only,
                      and q leaves at once; everything else moves, searches
                      and scrolls as in the editor. The input's colours and
-                     man's bold and underline are taken out, and the text is
-                     drawn in the editor's own. Not to a terminal, the input
+                     man's bold and underline are drawn as it sets them, in
+                     the terminal's own palette. Not to a terminal, the input
                      goes through unchanged. GIT_PAGER='ye --pager',
                      MANPAGER='ye --pager'.
     -r, --resume     Reopen the files that were open last time here, each at

@@ -1,7 +1,7 @@
 //! **`ye -` and `ye --pager` read what is piped in.**
 //!
 //! `-` opens standard input as one nameless buffer; `--pager` shows it
-//! read-only with the input's colours and overstrikes taken out, and hands it
+//! read-only in the input's own colours and overstrikes, and hands it
 //! on unchanged when its own output is not a terminal. A standard input that
 //! is a terminal is refused; that decision is tested beside it, in
 //! `pager.rs`, since a test cannot hand the binary a terminal.
@@ -42,7 +42,7 @@ fn run(dir: &Path, args: &[&str], input: &[u8]) -> Output {
 }
 
 #[test]
-fn the_pager_shows_piped_text_without_its_colours_or_overstrikes() {
+fn the_pager_shows_piped_text_without_its_escapes_or_overstrikes() {
     let dir = scratch("strip");
     let out = run(&dir, &["--pager", "--lang=en", "--shot=60x8"], b"a\x1b[31mred\x1b[0m b\x08b\nplain row\n");
     let _ = std::fs::remove_dir_all(&dir);
@@ -53,6 +53,30 @@ fn the_pager_shows_piped_text_without_its_colours_or_overstrikes() {
     assert!(!frame.contains('\x1b') && !frame.contains('\x08'), "{frame:?}");
     assert!(frame.contains("read-only"), "locked: {frame}");
     assert!(frame.contains("q quits"), "the hint: {frame}");
+}
+
+/// The input's colours are drawn: a basic colour as the terminal's own
+/// palette entry (`31`, not an RGB of yumete's), 256 colours and man's bold
+/// as they were set, and text after a reset in the page's own ink.
+#[test]
+fn the_pager_draws_the_input_colours() {
+    let dir = scratch("colours");
+    let input = "plain \x1b[31mred words\x1b[0m after\nb\x08bo\x08ol\x08ld \x1b[1;38;5;208m橙色\x1b[0m end\n";
+    let args = ["--pager", "--lang=en", "--shot=60x6", "--ansi"];
+    let out = run(&dir, &args, input.as_bytes());
+    let plain = run(&dir, &args, b"plain red words after\n");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let frame = String::from_utf8_lossy(&out.stdout);
+    assert!(frame.contains("\x1b[0;31mred words\x1b["), "red, in the terminal's red: {frame:?}");
+    assert!(frame.contains("\x1b[0;1;38;5;208m橙色\x1b["), "256 colours and bold: {frame:?}");
+    // `b\bbo\bol\bl` is bold, the `d` after it is not.
+    let bold = frame.find("mbol\x1b[").map(|at| &frame[frame[..at].rfind('\x1b').unwrap_or(0)..at]);
+    assert!(bold.is_some_and(|sgr| sgr.starts_with("\x1b[0;1;")), "man's bold: {frame:?}");
+    assert!(!frame.contains("31m after"), "a reset ends the red: {frame:?}");
+    // The same words with no colour in them are drawn in yumete's alone.
+    let plain = String::from_utf8_lossy(&plain.stdout);
+    assert!(!plain.contains("[0;31m"), "{plain:?}");
 }
 
 #[test]
@@ -130,4 +154,29 @@ fn dash_capital_r_opens_the_files_named_read_only() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(frame.contains("words in a file"), "{frame}");
     assert!(frame.contains("note.txt") && frame.contains("read-only"), "{frame}");
+}
+
+/// Reverse video shows in both layouts, as the page's ink and paper swapped,
+/// and on a terminal's own ground as the terminal's reverse.
+#[test]
+fn reverse_video_shows_in_both_layouts_and_on_the_terminal_ground() {
+    let dir = scratch("reverse");
+    let reversed = b"ab \x1b[7mREV\x1b[0m cd\n";
+    let plain = b"ab REV cd\n";
+    for layout in ["--horizontal", "--vertical"] {
+        let args = ["--pager", "--lang=en", "--shot=40x8", "--ansi", layout];
+        let on = String::from_utf8_lossy(&run(&dir, &args, reversed).stdout).into_owned();
+        let off = String::from_utf8_lossy(&run(&dir, &args, plain).stdout).into_owned();
+        assert!(
+            on.matches(";48;").count() > off.matches(";48;").count(),
+            "{layout}: a paper under REV\n{on:?}\n{off:?}"
+        );
+    }
+    let config = dir.join("home/config/yumete");
+    std::fs::create_dir_all(&config).expect("a config folder");
+    std::fs::write(config.join("config.toml"), "[theme]\nground = \"terminal\"\n").expect("a config");
+    let out = run(&dir, &["--pager", "--lang=en", "--shot=40x8", "--ansi"], reversed);
+    let _ = std::fs::remove_dir_all(&dir);
+    let frame = String::from_utf8_lossy(&out.stdout);
+    assert!(frame.contains("7mREV"), "the terminal reverses it: {frame:?}");
 }

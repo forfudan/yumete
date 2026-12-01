@@ -1135,6 +1135,17 @@ impl Editor {
         self.set_cursor(0);
     }
 
+    /// [`Editor::open_piped`], with the colours the input wrote into it
+    /// (`ye --pager`). Coloured input is drawn in its own colours alone, so
+    /// no markup is guessed under them; input with none is guessed as any.
+    pub fn open_piped_inked(&mut self, text: &str, ink: crate::ink::InkLines) {
+        self.open_piped(text);
+        if !ink.is_empty() {
+            self.set_syntax(crate::syntax::Syntax::Text);
+            self.current_buffer_mut().set_input_ink(ink);
+        }
+    }
+
     /// Open `path`, in `told` when the reader said which encoding
     /// (`:open ++enc=big5`, `--encoding=`, the picker), else as it looks.
     ///
