@@ -91,7 +91,7 @@ pub use vertical::{
     DEFAULT_ZONG_GAP, DEFAULT_ZONG_LENGTH, Margin, TATECHUYOKO_CLASSIC, TATECHUYOKO_MAX,
 };
 pub use width::{
-    ambiguous_is_wide, char_width, control_picture, drawn_width, grapheme_width, is_combining_mark,
+    ambiguous_is_wide, char_width, control_picture, drawn_width, grapheme_width, is_ambiguous, is_combining_mark,
     is_private_use, needs_a_second_cell, orphan_mark_picture, set_ambiguous_wide, stored_width,
     str_width, tab_width_at, DOTTED_CIRCLE, LINE_FEED_PICTURE,
 };

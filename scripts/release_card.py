@@ -5,8 +5,8 @@
     python3 scripts/release_card.py 0.3.0 --notes 草稿.md --out /tmp/card.png
 
 發布說明從 GitHub 那一頁取（`gh release view`），也可以拿 `--notes` 指一個本地檔。
-卡片上半是一幀**現拍的** yumete 畫面——`yumete --shot --html` 交出來的就是帶顏色的
-HTML，原樣嵌進去即可，不必先存成圖片再套進來。
+卡片上半是一幀**現拍的** yumete 畫面——`yumete --shot --html` 交出來的就是帶顏色、
+按格子擺好的 HTML（連同畫它的樣式表），原樣嵌進去即可，不必先存成圖片再套進來。
 
 Warning: **沒有 markdown 庫，也不裝一個。** 發布說明只用到列表、粗體、行內代碼、鏈接、代碼
 塊這幾樣，而一個只認這幾樣的解析器是三十行的事（同 `Editor::outline`：標題就是行首那
@@ -18,7 +18,6 @@ import argparse
 import html
 import pathlib
 import re
-import unicodedata
 import subprocess
 import sys
 import tempfile
@@ -36,25 +35,9 @@ PROFILE = tempfile.mkdtemp(prefix="release-card-")
 HEADLESS = [CHROME, "--headless", "--disable-gpu", "--use-mock-keychain",
             "--password-store=basic", f"--user-data-dir={PROFILE}"]
 
-# **字體**。
-#
-# Warning: **截圖那一塊必須是中文剛好兩倍寬的等寬體**，否則每一行的格子對不齊——終端畫面
-# 是按「一個漢字兩格」排的，字體不守這條，畫面就散。量過（Chrome，100px）：
-#
-#   | 字體 | A | 中 | 比 |
-#   | --- | --- | --- | --- |
-#   | LXGW WenKai Mono GB | 50.0 | 100.0 | **2.000** ✓ |
-#   | LXGW WenKai GB | 69.0 | 100.0 | 1.449（比例，正文用） |
-#   | Sarasa Mono SC | 72.2 | 100.0 | 1.385 ← **沒裝**，回落到襯線 |
-#   | Menlo | 60.2 | 100.0 | 1.661 |
-#
-# Warning: **`document.fonts.check()` 會撒謊**：上面四個它全回 `true`，包括根本沒裝的
-# Sarasa。要判斷一個字體在不在，**量「中」和「A」的寬度比**，別問那個 API。
-#
-# **Yuniversus 接在文楷後面**。文楷等寬缺的只
-# 有宇浩的私用區字根——量過那一幀 32 個字，缺 U+F485、U+F686 兩個，Yuniversus 兩個都
-# 有。格子是一格一個盒子排的，所以後備字體的字寬打不亂對齊；文楷有的字照舊是文楷。
-MONO = '"LXGW WenKai Mono GB", "Yuniversus", "Sarasa Mono SC", Menlo, monospace'
+# **字體**。截圖那一塊的字體由 `--shot --html` 自帶的樣式表定（文楷等寬在前）；
+# 每一格按欄號擺，所以字體再寬再窄也推不動別的格子。這裏只管正文與行內代碼。
+MONO = '"LXGW WenKai Mono GB", "Sarasa Mono SC", Menlo, monospace'
 SANS = '"LXGW WenKai GB", "PingFang SC", "Hiragino Sans GB", sans-serif'
 
 # 墨香那幾個色，和編輯器裏量出來的一樣（`development.md` 的梯子那一節）。
@@ -150,111 +133,6 @@ def render(md):
     return "\n".join(out)
 
 
-# 一格多寬（像素）。截圖那一塊的字號乘以這個比例——漢字兩格、西文一格。
-# **截圖那一塊的字號與格寬**，`main` 按 `--shot-px` 撥。格寬永遠是字號的一半：
-# 終端畫面按「一個漢字兩格」排，這兩個數必須是這個比，不然整幅畫面散開。
-SHOT_PX = 15.0
-CELL = SHOT_PX / 2
-# **行高就是格高**。終端的一行就是一格高，而這一塊是在模仿終端：
-# 行高一旦大過 1，框綫字之間就空出一截，竪綫斷成虛綫。
-#
-# Warning: **底下那個 `scaleY` 不夠補**：`│` 的墨跡只佔字身框的四分之三上下，1.45 倍在
-# 一格高的行裏剛好蓋滿，在 1.5 倍行高的行裏只蓋到 1.09／1.5。要靠拉伸撐住 1.5 的行高得
-# 拉到兩倍開外，而那會把 `┬`／`├` 的橫臂一起拉粗一倍——接點看着比旁邊那條橫綫胖一圈。
-LEAD = 1.0  # 行高倍數
-
-
-def cells(ch, nxt=""):
-    """這個字佔幾格——**按終端的算法，不按字體的意見**。
-
-    UAX #11：只有 East Asian **Wide** 和 **Fullwidth** 算兩格，組合符與控制字符算零，
-    其餘一格。
-
-    Warning: **Ambiguous 算一格，不算兩格。** `─ │ · – → ±` 這一族在 UAX #11 裏是
-    「看終端」，而 yumete 出的那一幀按一格排——量出來的：一條 `─────` 的分隔線
-    24 個字符正好 24 格，按兩格算會多出 24 格。
-
-    Warning: **變體選擇符本身零格，可它把前一個字撐成兩格。** `Warning: ` 是兩個 char
-    （U+26A0 ＋ U+FE0F）：`Warning: ` 單獨是一格，跟上 VS16 就成了 emoji 呈現，終端給兩格
-    （`unicode-width` 的 `width_cjk` 就是這麼算的）。所以要往後看一個字。
-
-    Warning: **自檢要查兩頭**：只查「超出」不查「不足」，短一格的行就靜悄悄地過，
-    畫出來是那一行的金框往前縮了一格。
-
-    Warning: **這支函數是在複述 yumete 的算法**（`yumete_cjk::char_width`），兩邊有可能
-    走散。所以 `pin` 每一行都對一次總格數，對不上就當場喊出來——複述不可靠，自檢
-    可靠。
-    """
-    if ch in "\ufe0f\ufe0e" or unicodedata.combining(ch):
-        return 0
-    if unicodedata.category(ch) in ("Cc", "Cf"):
-        return 0
-    if nxt == "\ufe0f":
-        return 2
-    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
-
-
-# 框綫字。**鎖進格子之後它們會斷成虛綫**——字形本身不占滿一格，而真終端會把它拉滿。
-# 編輯器畫的是實綫，圖也要是實綫。
-# 橫的往寬裏拉一點，竪的往高裏拉一截。
-ACROSS = "─━┄┅┈┉╌╍┬┴┼┭┮┯┰┱┲┵┶┷┸┹┺┻"
-DOWN = "│┃┆┇┊┋╎╏├┤┼╭╮╰╯┌┐└┘┝┞┟┠┡┢┥┦┧┨┩┪"
-
-
-def pin(shot, wide):
-    """把 `--shot --html` 那一串重排成**一格一個盒子**。
-
-    Warning: **不能讓瀏覽器自己排這串 span**，哪怕字體是嚴格兩倍寬的：
-    88×22 那一幀裏有四個字符終端和字體各說各的：
-
-        ·  U+B7    終端 2 格，字體 1 格
-        –  U+2013  終端 2 格，字體 1 格
-        Warning: U+26A0  終端 1 格，字體 2 格
-        ️   U+FE0F  終端 0 格，字體 0 格（但它跟着的 emoji 佔兩格）
-
-    **換字體修不好這一族**：U+FE0F 在任何字體裏都是零寬，而終端給那個 emoji 兩格。
-    每個字鎖進一個 `inline-block` 的盒子，字體就沒有發言權了。
-
-    回報 `(html, 出格的行)`——後者非空就是我這邊的寬度算法和 yumete 的對不上，
-    **當場說出來**，別讓它靜靜地歪在圖上。
-    """
-    rows, off = [], []
-    for n, line in enumerate(shot.split("\n")):
-        at, out = 0, []
-        for m in re.finditer(r'<span style="([^"]*)">(.*?)</span>', line):
-            style, text = m.group(1), html.unescape(m.group(2))
-            for i, ch in enumerate(text):
-                w = cells(ch, text[i + 1] if i + 1 < len(text) else "")
-                if w:
-                    # Warning: **一條 `transform`，不是兩條**。從前
-                    # 橫的一條、竪的一條各自往 `style` 上接，而 CSS 裏後一條直接頂掉
-                    # 前一條——`┬ ┴ ┼` 這幾個兩組都在的字於是只拉長不拉寬，接點比旁
-                    # 邊那條橫綫細一截。
-                    sx = 1.12 if ch in ACROSS else 1.0
-                    sy = 1.9 if ch in DOWN else 1.0
-                    box = ""
-                    if (sx, sy) != (1.0, 1.0):
-                        # Warning: **拉伸之外還要 `z-index`**。每一格
-                        # 自帶底色，而後畫的蓋先畫的——拉長的那一截伸進下一行，正好
-                        # 被下一行那一格的底色蓋掉，於是竪綫照樣是虛的。拉多少都沒
-                        # 用（1.45／1.7／1.9 三個量過，三張圖一模一樣），因為問題不
-                        # 在長度在次序。
-                        box = f";transform:scale({sx},{sy});z-index:1"
-                    out.append(
-                        f'<i style="{style};left:{at * CELL:.1f}px;'
-                        f'width:{w * CELL:.1f}px{box}">{html.escape(ch)}</i>'
-                    )
-                at += w
-        if out:
-            rows.append("".join(out))
-            # Warning: **兩頭都查。** 只查「超出」的話，短一格的行不會報，而它畫出來
-            # 就是那一行的邊框往前縮一格——比超出更難看見。
-            if at != wide:
-                off.append(f"第 {n + 1} 行 {at} 格（該 {wide}）")
-    body = "".join(f'<div class=row>{r}</div>' for r in rows)
-    return body, off
-
-
 def page(version, body, shot, url, width=1080, pad=64, base=19.0):
     """一張卡片。
 
@@ -277,7 +155,6 @@ def page(version, body, shot, url, width=1080, pad=64, base=19.0):
     # 正文翻一倍，它們只大四成，版面的主次反而更清楚。
     def ch(n):
         return round(n * k**0.5, 1)
-    ROW = round(SHOT_PX * LEAD, 1)
     return f"""<!doctype html><meta charset="utf-8"><style>
 * {{ box-sizing: border-box }}
 body {{ margin: 0; background: {PAPER}; width: {width}px;
@@ -290,16 +167,11 @@ body {{ margin: 0; background: {PAPER}; width: {width}px;
 .ver {{ margin-left: auto; white-space: nowrap; font-size: {ch(30)}px; font-weight: 600; color: {PAPER};
   background: {GOLD}; padding: {px(2)}px {px(18)}px; border-radius: 4px }}
 .rule {{ height: 3px; background: {GOLD}; margin: {px(18)}px 0 {px(34)}px }}
-.shot {{ margin: 0 0 {px(34)}px; padding: {px(18)}px {px(20)}px; background: {PAPER};
+.shot {{ margin: 0 0 {px(34)}px; background: {PAPER};
   border: 1px solid {CHROME_RUNG}; border-radius: 6px; overflow: hidden }}
-/* `--shot --html` 交出來的那一塊，原樣嵌進來 */
-.shot .grid {{ font: {SHOT_PX}px/{LEAD} {MONO}; white-space: pre }}
-.shot .row {{ position: relative; height: {ROW}px }}
-/* Warning: **一格一個盒子，位置由列號算**——見 `pin`：字體對寬度沒有發言權。 */
-/* `text-align:center` 管「字形比格子窄」那一半：居中留白，不往旁邊靠。
-   「比格子寬」那一半由頁尾那段腳本量完壓扁。 */
-.shot i {{ position: absolute; top: 0; font-style: normal; text-align: center;
-  display: inline-block; white-space: pre }}
+/* `--shot --html` 交出來的那一塊，原樣嵌進來：格子、框綫、縮放都歸它自帶的樣式表。
+   字號的上限撥高，它就鋪滿這個框。 */
+.shot .yumete-shot {{ --yumete-shot-size: 100px }}
 p {{ margin: 0 0 {px(14)}px }}
 h1, h2, h3, h4 {{ color: {GOLD}; margin: {px(30)}px 0 {px(12)}px; font-size: {px(26)}px }}
 ul {{ margin: 0 0 {px(14)}px; padding-left: {px(26)}px }}
@@ -328,35 +200,11 @@ hr {{ border: 0; border-top: 1px solid {CHROME_RUNG}; margin: {px(26)}px 0 }}
     <span class=ver>{html.escape(version)}</span>
   </div>
   <div class=rule></div>
-  <div class=shot><div class=grid>{shot}</div></div>
+  <div class=shot>{shot}</div>
   {body}
   <div class=foot><span>{html.escape(url)}</span><span>Apache-2.0</span></div>
 </div>
 <script>
-// **格子是權威，字形迁就格子**。每一格已經釘在
-// `left = 欄號 × 格寬` 上，所以誰也推不動誰；剩下的是**一格裝不下的字形**——
-// 讓它溢出去就會蓋住鄰居。量一量，寬了就橫向壓扁。
-//
-// Warning: **必須在瀏覽器裏量，不能在腳本裏猜。** 同一個字在不同字體、不同回退鏈下寬度
-// 不同，而頁面自己知道它實際排成了多寬（`scrollWidth`）。
-// Warning: 框綫字是反過來的：它們比格子**窄**，要拉滿，不然一列 `─` 是虛綫。那一組在
-// `pin` 裏已經給了 `scaleX`/`scaleY`，這裏不碰它們。
-// Warning: **量的是「步進寬度」，不是墨跡外框。** 兩個都試過：
-//   * `scrollWidth` 取整——7.5px 的字形報 8，每個半角字都成了「超出」；
-//   * `Range.getBoundingClientRect()` 量的是**墨跡**——楷體的筆畫本來就略微溢出
-//     字身框（漢字 16 對 15），於是幾乎每個字都被判越界，照它壓會把整幅字壓扁。
-// 真正決定「會不會擠到下一格」的是 canvas 的 `measureText().width`。
-const pen = document.createElement("canvas").getContext("2d");
-// Warning: **字體要寫死，別從 `getComputedStyle` 拿。** 那裏回來的帶着行高
-// （`15px/22.5px …`），canvas 解析不了，靜靜地回落到一個**比例**字體——量出來
-// `M` 是 14.2px 而 `1` 是 8px，於是每一個字都成了「超出」。
-pen.font = '{SHOT_PX}px "LXGW WenKai Mono GB", monospace';
-for (const cell of document.querySelectorAll(".shot i")) {{
-  if (cell.style.transform) continue;          // 框綫字，已經處理過
-  const box = parseFloat(cell.style.width);
-  const step = pen.measureText(cell.textContent).width;
-  if (step > box + 0.05) cell.style.transform = "scaleX(" + (box / step).toFixed(4) + ")";
-}}
 document.body.dataset.h = document.documentElement.scrollHeight;
 </script>
 """
@@ -420,15 +268,6 @@ def main():
     # 左右 padding，和 `page` 裏那個 `pad` 是同一個數）。
     pad = 64
     base = (a.page_width - 2 * pad) / a.chars
-    # **截圖那一塊鋪滿版心**：88 欄排不滿的話，一幅終端畫面縮在一角，而它是卡片上
-    # 最該看清的東西。格寬是半個字，所以字號是「版心 ÷ 欄數 × 2」。
-    global SHOT_PX, CELL
-    cols = int(a.size.split("x")[0])
-    # Warning: **留 3% 餘地。** 鋪滿到小數點那一位，88 欄算出來是 910.8px 而框內只有
-    # 910px——`overflow:hidden` 把最後一列切了半格。
-    SHOT_PX = round((a.page_width - 2 * pad - 40) / cols * 2 * 0.97, 1)
-    CELL = SHOT_PX / 2
-
     if a.notes:
         notes = pathlib.Path(a.notes).read_text(encoding="utf-8")
     else:
@@ -449,14 +288,6 @@ def main():
         sys.exit(f"找不到 {binary}——先 cargo build --release 並拷過去")
     shot = shot if a.image else shell([str(binary), f"--shot={a.size}", f"--keys={a.keys}",
                   "--html", a.file], cwd=HERE)
-    # Warning: **末尾那一行版本號去掉**：`--shot` 每幀都落一句
-    # 「-- yumete 0.3.0-dev.2026…+8494074.dirty」，而發布卡片上寫着 dev 和 dirty
-    # 是在說「這不是你下載的那一版」。
-    shot = re.sub(r"\n?<span[^>]*>-- yumete [^<]*</span>", "", shot)
-    shot, off = (shot, []) if a.image else pin(shot, int(a.size.split("x")[0]))
-    if off:
-        print("Warning: 這幾行寬度對不上，圖上會歪：" + "；".join(off), file=sys.stderr)
-
     url = f"https://github.com/{a.repo}/releases/tag/v{a.version}"
     # **生成物進 `local/`**。那個目錄本來就是為這種東西留的
     # ——`.gitignore` 裏一行 `/local/` 蓋住整棵樹，不必為每一種生成物再加一條規則，
@@ -474,7 +305,7 @@ def main():
     size = out.stat().st_size
     print(f"{out}  ({size / 1048576:.1f} MB)")
     print(f"  正文 {base:.1f}px，一行約 {a.chars:.0f} 個漢字；"
-          f"截圖 {SHOT_PX}px；出圖寬 {int(a.page_width * a.scale)}px（DPR {a.scale}）")
+          f"出圖寬 {int(a.page_width * a.scale)}px（DPR {a.scale}）")
 
 
 if __name__ == "__main__":

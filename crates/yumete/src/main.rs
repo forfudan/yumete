@@ -3142,7 +3142,7 @@ SEARCHING FROM THE SHELL:
                      A name this list does not hold is an error, not a warning.
                      `--keys='::竖排'` opens the command search with that in it.
         --html       With --shot: the frame with its colours, as one
-                     self-contained HTML <pre>. What a theme is judged on.
+                     self-contained piece of HTML. What a theme is judged on.
         --ansi       With --shot: the page alone, coloured with terminal
                      escapes — no status line, command row or tab bar, so
                      all of WxH is the file. For fzf's preview pane:

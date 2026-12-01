@@ -4,7 +4,10 @@
 //! interface speaks (`en`, `zht`, `zhs`), since every description here is
 //! already a message in all three. The site's pages include these files, and
 //! a check that regenerates them and finds a difference means the code moved
-//! and the docs did not.
+//! and the docs did not. The same check covers the pictures of the editor the
+//! pages show ([`screens`]).
+
+pub mod screens;
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -490,7 +493,8 @@ fn languages() -> String {
     out
 }
 
-/// Write every table into `dir/<language>/`.
+/// Write every table into `dir/<language>/`, and the pictures of the editor
+/// beside them ([`screens`]).
 pub fn write(dir: &Path) -> std::io::Result<()> {
     for (code, language) in [("en", Language::English), ("zht", Language::Traditional), ("zhs", Language::Simplified)] {
         set_language(language);
@@ -505,5 +509,5 @@ pub fn write(dir: &Path) -> std::io::Result<()> {
         std::fs::write(at.join("flavor.md"), format!("{note}{}", flavor()))?;
         std::fs::write(at.join("languages.md"), format!("{note}{}", languages()))?;
     }
-    Ok(())
+    screens::write(dir)
 }

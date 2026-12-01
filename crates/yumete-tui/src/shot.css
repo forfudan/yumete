@@ -1,0 +1,252 @@
+/* A yumete screen drawn in HTML: `ye --shot --html`, the release card and
+ * the examples on the docs site all use this one sheet.
+ *
+ * The page is a grid of terminal cells, and the browser lays out none of it.
+ * Every cell is placed by its column (`--x`, half an em per column) and given
+ * its width (`--w`, two for a 漢字), so a glyph wider or narrower than its
+ * cells cannot push anything after it, whatever font is found.
+ *
+ * Box lines and blocks are drawn here, not taken from a font: a line runs
+ * from the middle of its cell to the edges it reaches, so lines join across
+ * cells and rows at any row height. Backgrounds are runs of one colour in a
+ * layer under the glyphs, each a pixel wider and taller than its cells, so no
+ * hairline opens between two cells of the same colour.
+ *
+ * The root is a size container: the screen is as wide as it is given, up to
+ * 16px a character (`--yumete-shot-size` moves the cap), and never wider. */
+
+.yumete-shot {
+  container-type: inline-size;
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: normal;
+}
+
+.yumete-shot > div {
+  --row: 1.25em;
+  /* Whole pixels, so a line drawn as a border (a corner) is as thick as one
+     drawn as a bar. */
+  --line: max(1px, round(0.075em, 1px));
+  position: relative;
+  box-sizing: content-box;
+  width: calc(var(--cols) * 0.5em);
+  height: calc(var(--rows) * var(--row));
+  padding: 0.5em 0.75em;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--ground);
+  font-family: "LXGW WenKai Mono TC", "LXGW WenKai Mono GB", "LXGW WenKai Mono", "Yuniversus",
+    "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  font-size: min(var(--yumete-shot-size, 16px), calc(100cqw / (var(--cols) / 2 + 1.5)));
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-decoration: none;
+  text-transform: none;
+  /* Light ink on a dark ground, drawn the same on every page that embeds it. */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* A row. */
+.yumete-shot .row {
+  position: relative;
+  height: var(--row);
+}
+
+/* A run of one background colour. */
+.yumete-shot .row > b {
+  position: absolute;
+  top: 0;
+  left: calc(var(--x) * 0.5em);
+  width: calc(var(--w) * 0.5em + 1px);
+  height: calc(var(--row) + 1px);
+}
+
+.yumete-shot .row:last-child > b {
+  height: var(--row);
+}
+
+/* A run of cells drawn in one ink is a span; each cell in it is an `i`. */
+.yumete-shot .row i {
+  position: absolute;
+  top: 0;
+  left: calc(var(--x) * 0.5em);
+  width: calc(var(--w, 1) * 0.5em);
+  height: var(--row);
+  box-sizing: border-box;
+  line-height: var(--row);
+  text-align: center;
+  white-space: pre;
+  font-style: inherit;
+  overflow: visible;
+}
+
+/* An Ambiguous character in one cell (`…` `·`): a CJK font draws it two
+ * cells wide, a Latin monospace one. */
+.yumete-shot .row i.n {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+}
+
+/* A private-use character: a 宇浩 字根, in the font that has them. */
+.yumete-shot .row i.p {
+  font-family: "Yuniversus", "LXGW WenKai Mono TC", "LXGW WenKai Mono GB", monospace;
+}
+
+/* Underlined cells (`o` dotted), in the span's `--uc`. */
+.yumete-shot .row i.u {
+  border-bottom: var(--line) solid var(--uc, currentColor);
+}
+
+.yumete-shot .row i.u.o {
+  border-bottom-style: dotted;
+}
+
+/* Box lines: one `b` per arm, l r u d, from the cell's middle to its edge;
+ * `h` heavy. */
+.yumete-shot .bx > b,
+.yumete-shot .bk > b {
+  --t: var(--line);
+  position: absolute;
+  box-sizing: border-box;
+  background: currentColor;
+}
+
+.yumete-shot .bx > .h {
+  --t: calc(var(--line) * 2);
+}
+
+.yumete-shot .bx > .l,
+.yumete-shot .bx > .r {
+  top: calc(50% - var(--t) / 2);
+  width: calc(50% + var(--t) / 2);
+  height: var(--t);
+}
+
+.yumete-shot .bx > .l {
+  left: 0;
+}
+
+/* A pixel into the next cell, so two cells of a line, placed at fractions
+ * of a pixel, leave no seam; the next cell is drawn over it. */
+.yumete-shot .bx > .r {
+  right: -1px;
+  width: calc(50% + var(--t) / 2 + 1px);
+}
+
+.yumete-shot .bx > .u,
+.yumete-shot .bx > .d {
+  left: calc(50% - var(--t) / 2);
+  width: var(--t);
+  height: calc(50% + var(--t) / 2);
+}
+
+.yumete-shot .bx > .u {
+  top: 0;
+}
+
+/* A pixel into the row below, so a vertical line has no seam. */
+.yumete-shot .bx > .d {
+  bottom: -1px;
+  height: calc(50% + var(--t) / 2 + 1px);
+}
+
+/* A cell with a double line is drawn as bars placed one by one (`s`, the
+ * geometry on each): the two lines of a double line meet as real corners and
+ * junctions, which arms from the middle cannot do. */
+
+/* Dashed lines cross the whole cell in `--n` dashes: `kx` across, `ky` down. */
+.yumete-shot .bx > .kx {
+  left: 0;
+  right: 0;
+  top: calc(50% - var(--t) / 2);
+  height: var(--t);
+  background: repeating-linear-gradient(90deg, currentColor 0 calc(60% / var(--n)), transparent 0 calc(100% / var(--n)));
+}
+
+.yumete-shot .bx > .ky {
+  top: 0;
+  bottom: 0;
+  left: calc(50% - var(--t) / 2);
+  width: var(--t);
+  background: repeating-linear-gradient(180deg, currentColor 0 calc(60% / var(--n)), transparent 0 calc(100% / var(--n)));
+}
+
+/* Rounded corners (`a`; `dr` is ╭): the turn is a quarter circle of radius
+ * `--r` from the middle, drawn as a border, and the arms carry on straight
+ * from where it ends, so the corner meets the next cell's line bar to bar. */
+.yumete-shot .bx {
+  --r: 0.25em;
+}
+
+.yumete-shot .bx > .a {
+  width: calc(var(--r) + var(--t) / 2);
+  height: calc(var(--r) + var(--t) / 2);
+  background: none;
+  border: 0 solid currentColor;
+}
+
+.yumete-shot .bx > .a.dr,
+.yumete-shot .bx > .a.dl {
+  top: calc(50% - var(--t) / 2);
+  border-top-width: var(--t);
+}
+
+.yumete-shot .bx > .a.ur,
+.yumete-shot .bx > .a.ul {
+  bottom: calc(50% - var(--t) / 2);
+  border-bottom-width: var(--t);
+}
+
+.yumete-shot .bx > .a.dr,
+.yumete-shot .bx > .a.ur {
+  left: calc(50% - var(--t) / 2);
+  width: calc(var(--r) + var(--t) / 2 + 1px);
+  border-left-width: var(--t);
+}
+
+.yumete-shot .bx > .a.dl,
+.yumete-shot .bx > .a.ul {
+  right: calc(50% - var(--t) / 2);
+  border-right-width: var(--t);
+}
+
+.yumete-shot .bx > .a.dr {
+  border-top-left-radius: var(--r);
+}
+
+.yumete-shot .bx > .a.dl {
+  border-top-right-radius: var(--r);
+}
+
+.yumete-shot .bx > .a.ur {
+  border-bottom-left-radius: var(--r);
+}
+
+.yumete-shot .bx > .a.ul {
+  border-bottom-right-radius: var(--r);
+}
+
+.yumete-shot .bx > .a ~ .u {
+  height: calc(50% - var(--r));
+}
+
+.yumete-shot .bx > .a ~ .d {
+  height: calc(50% - var(--r) + 1px);
+}
+
+.yumete-shot .bx > .a ~ .l {
+  width: calc(50% - var(--r));
+}
+
+.yumete-shot .bx > .a ~ .r {
+  width: calc(50% - var(--r) + 1px);
+}
+
+/* Blocks (█ ▀ ▄ ▌ ▐ and the eighths): a rectangle of the cell, the part
+ * not covered given on the element. */
+.yumete-shot .bk > b {
+  inset: 0 0 -1px 0;
+}

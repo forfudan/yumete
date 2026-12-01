@@ -4937,6 +4937,14 @@ pub struct SearchDir {
 
 /// [`data_search_dirs`], with each directory labelled by who put it there.
 pub fn data_search_layers() -> Vec<SearchDir> {
+    // **`$YUMETE_NO_INSTALLED_DATA`: nothing on disk, only what the binary
+    // carries** — for a run whose output must not depend on the machine, such
+    // as the pictures `ye --docgen` draws. The layers below include places no
+    // home directory can hide (`/Library/Input Methods`, the Homebrew prefix,
+    // the binary's own prefix).
+    if env::var_os("YUMETE_NO_INSTALLED_DATA").is_some_and(|v| !v.is_empty()) {
+        return Vec::new();
+    }
     let mut found: Vec<SearchDir> = Vec::new();
     let mut add = |source: DataSource, dirs: Vec<PathBuf>| {
         found.extend(dirs.into_iter().map(|dir| SearchDir { source, dir }));

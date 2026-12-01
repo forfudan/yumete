@@ -11,6 +11,10 @@ Written for people who use it to write, not for the commit log: each line says w
 - **`ye -R` is `ye --readonly`**, as `vim -R` is: every file this run opens is locked, and `ye -R -` opens standard input read-only and unchanged, so `:q` leaves without asking.
 - **`ye --pager` is a read-only viewer** (#253) for what a program pipes in, so `GIT_PAGER='ye --pager'` and `MANPAGER='ye --pager'` work, or for the files named: `q` leaves at once, and moving, searching and scrolling are the editor's. The input's colours are drawn as it sets them (the sixteen basic ones in your terminal's own palette, 256 colours and truecolour exactly), and so are man's bold and underline; input with no colours is drawn in yumete's own. A long or slow input opens at once and goes on arriving while you scroll and search (`G` goes to the end so far, `q` leaves at once); past its first 32 MB the rest is not read, so `yes | ye --pager` opens and quits like anything else, and unlocking, writing or closing it stops the reading there. When its output is not a terminal, the input goes through unchanged, as with `less`.
 
+### Changed
+
+- **`ye --shot --html` keeps the terminal's grid** (#1074): every character sits at its own column, two wide where the editor drew it two wide, box lines are drawn rather than taken from a font so they join, and the picture scales to the width it is given; the stylesheet that draws it comes with it, the rows are in the picture's text for a screen reader, and the build line under the picture is gone. The docs site's pictures of the editor are drawn this way by `ye --docgen`.
+
 ### Fixed
 
 - **`--shot` reads the readings when a command asks for them**, so `:check-typo`, `:ruby-auto` and the meter work in a picture instead of saying the tables are not installed; a picture that asks for none of them is drawn as fast as before (#1073).

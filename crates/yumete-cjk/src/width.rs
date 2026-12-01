@@ -218,6 +218,14 @@ pub fn drawn_width(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
 
+/// Whether `s` is **East Asian Ambiguous**: one cell to [`drawn_width`], two
+/// to a renderer that counts Ambiguous wide. A CJK font draws these wide
+/// (`…` `·` `“`), so a picture that puts one in one cell gives it a font
+/// that draws it narrow, as a terminal with a Latin font first does.
+pub fn is_ambiguous(s: &str) -> bool {
+    UnicodeWidthStr::width(s) != UnicodeWidthStr::width_cjk(s)
+}
+
 /// The visual width of a single grapheme cluster, using *editor* semantics.
 ///
 /// This differs from [`str_width`] in two ways, matching Helix's `grapheme_width`:

@@ -27,6 +27,7 @@ pub mod md_window;
 pub mod preview_theme;
 pub mod tex;
 pub mod server;
+pub mod shot_html;
 pub mod settings;
 pub mod settings_page;
 pub mod genda_page;
@@ -321,13 +322,14 @@ impl<'a> From<Option<&'a yumete_config::panel::Panel>> for Pages<'a> {
     }
 }
 
-/// The same frame **with its colours**, as one self-contained HTML `<pre>`.
+/// The same frame **with its colours**, as one self-contained piece of HTML.
 ///
 /// Text answers 「where is everything」; this answers 「what does it look
 /// like」, which is the other half of a screenshot and the half a theme is
-/// judged on. Every cell becomes a span carrying its own ink and ground, so
-/// what a browser shows is what the terminal would show — no palette, no
-/// approximation, the actual bytes the renderer produced.
+/// judged on. Every cell carries its own ink and ground, so what a browser
+/// shows is what the terminal would show — no palette, no approximation, the
+/// actual bytes the renderer produced — and every cell is placed by its
+/// column, so the browser's font cannot move it ([`shot_html`]).
 pub fn frame_to_html(
     editor: &mut Editor,
     config: &Config,
@@ -10070,110 +10072,10 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
     })
 }
 
-/// A drawn buffer as one HTML `<pre>`: a span per run of same-styled cells.
+/// A drawn buffer as HTML that keeps the terminal's grid, with the sheet
+/// that draws it: see [`shot_html`].
 fn buffer_to_html(buffer: &ratatui::buffer::Buffer) -> String {
-    use ratatui::style::Color;
-    // The terminal's own default, for a cell that names no colour of its own.
-    // A picture has no terminal, so it says what the theme's page says.
-    let hex = |c: Option<Color>, fallback: &str| -> String {
-        match c {
-            Some(Color::Rgb(r, g, b)) => format!("#{r:02X}{g:02X}{b:02X}"),
-            Some(Color::Indexed(i)) => format!("var(--ansi-{i}, {fallback})"),
-            _ => fallback.to_string(),
-        }
-    };
-    let escape = |s: &str| -> String {
-        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-    };
-    let ground = hex(buffer[(0, buffer.area.height.saturating_sub(1))].style().bg, "#111111");
-    // Warning: **The font is part of the picture, not the page's business.**
-    // A `<pre>` that declared none would take whatever the embedding page had
-    // — and on a general-purpose monospace stack a 漢字 and a fullwidth `ａ`
-    // are **not** twice a Latin letter, so every column in the shot comes
-    // apart. Alignment is what these pictures are taken to show: a table's
-    // walls, a label sitting on the character it names, the 縱 of a vertical
-    // page. A shot that cannot be trusted on alignment is worse than no shot,
-    // because it is read as a bug in the editor. Screenshots use WenKai Mono.
-    //
-    // A stack, not one name: the first two are the CJK monospaces that hold the
-    // 2:1 ratio, and the tail is there so a machine with neither still gets
-    // *a* monospace rather than the body font.
-    let mut out = format!(
-        "<pre class=\"yumete-shot\" style=\"background:{ground};\
-         font-family:'LXGW WenKai Mono GB','Sarasa Mono SC','Noto Sans Mono CJK SC',\
-         ui-monospace,monospace\">"
-    );
-    for y in 0..buffer.area.height {
-        let mut x = 0;
-        while x < buffer.area.width {
-            let cell = &buffer[(x, y)];
-            let style = cell.style();
-            let fg = hex(style.fg, "#DDDDDD");
-            let bg = hex(style.bg, &ground);
-            let bold = style
-                .add_modifier
-                .contains(ratatui::style::Modifier::BOLD);
-            // **The rule a 分詞 separator draws** (#501). It is a style and not
-            // a character, so a picture that dropped it would show the mode as
-            // doing nothing at all.
-            let underline = style
-                .add_modifier
-                .contains(ratatui::style::Modifier::UNDERLINED)
-                .then(|| hex(style.underline_color, &fg));
-            let reversed = style
-                .add_modifier
-                .contains(ratatui::style::Modifier::REVERSED);
-            let (fg, bg) = match reversed {
-                true => (bg, fg),
-                false => (fg, bg),
-            };
-            // One span per *run* of cells that look the same, or a page of
-            // Chinese prose is three thousand spans.
-            let mut run = String::new();
-            while x < buffer.area.width {
-                let here = &buffer[(x, y)];
-                let same = here.style() == style;
-                if !same {
-                    break;
-                }
-                run.push_str(here.symbol());
-                x += yumete_cjk::drawn_width(here.symbol()).max(1) as u16;
-            }
-            let weight = match (bold, style.add_modifier.contains(ratatui::style::Modifier::ITALIC)) {
-                (true, true) => ";font-weight:600;font-style:italic",
-                (true, false) => ";font-weight:600",
-                (false, true) => ";font-style:italic",
-                (false, false) => "",
-            };
-            // A wiki name's dots survive into the picture (#287).
-            let dotted = match style.add_modifier.contains(crate::backend::DOTTED) {
-                true => " dotted",
-                false => "",
-            };
-            let rule = match &underline {
-                Some(colour) => format!(
-                    ";text-decoration:underline{dotted};text-decoration-color:{colour}\
-                     ;text-underline-offset:2px"
-                ),
-                None => String::new(),
-            };
-            out.push_str(&format!(
-                "<span style=\"color:{fg};background:{bg}{weight}{rule}\">{}</span>",
-                escape(&run)
-            ));
-        }
-        out.push('\n');
-    }
-    if let Some(footer) = build_footer() {
-        // Dimmed, and outside the drawn rows: the same line as the text shot,
-        // in the one colour that reads as「not the page」 on either ground.
-        out.push_str(&format!(
-            "<span style=\"color:#888888\">{}</span>\n",
-            escape(&footer)
-        ));
-    }
-    out.push_str("</pre>");
-    out
+    shot_html::standalone(buffer)
 }
 
 /// **Put the file's name in the terminal's own title bar**, as a tab running
@@ -33061,22 +32963,24 @@ fn squeezed(text: &str) -> String {
     /// 錯開。而對不對得齊正是這些圖要給人看的東西：表格的牆、標籤站在它那個字上、
     /// 竪排的縱。Warning: 一張在對齊上不可信的圖比沒有圖壞，因為它會被讀成編輯器的毛病
     /// （比如 `gw` 的全角標籤）。
+    ///
+    /// 字體只是第一道：每一格按欄號擺，字體再寬再窄也推不動別的格子，框綫由樣式
+    /// 表畫、不靠字形（`shot_html`）。所以拿一幀真畫面——空格菜單，有框——驗每一
+    /// 行的底色剛好鋪滿 `--cols`、框綫字一個不漏地換成了綫。
     #[test]
     fn a_picture_carries_the_font_that_keeps_its_columns() {
-        let mut editor = editor_with("那年冬天。\n");
-        let html = frame_to_html(
-            &mut editor,
-            &Config::default(),
-            &ImeSession::empty(Scheme::LINGMING),
-            20,
-            4,
-            None,
-        );
-        let head = html.lines().next().unwrap_or_default();
-        assert!(head.contains("font-family"), "沒有聲明字體：{head}");
-        assert!(head.contains("LXGW WenKai Mono"), "不是文楷等寬：{head}");
+        let mut editor = editor_with("春江潮水連海平，海上明月共潮生。\n");
+        editor.on_key(yumete_core::input::Key::Char(' '));
+        let html = frame_to_html(&mut editor, &Config::default(), &ImeSession::empty(Scheme::LINGMING), 60, 14, None);
+        let sheet = html.split("</style>").next().unwrap_or_default();
+        assert!(sheet.contains("font-family"), "沒有聲明字體：{sheet}");
+        assert!(sheet.contains("LXGW WenKai Mono"), "不是文楷等寬：{sheet}");
         // 一條退路都沒有的話，別的機器上會掉到正文字體去。
-        assert!(head.contains("monospace"), "沒有兜底的等寬：{head}");
+        assert!(sheet.contains("monospace"), "沒有兜底的等寬：{sheet}");
+        shot_html::tests::check(&html);
+        assert!(html.contains("<i style=\"--x:3;--w:2\">春</i>"), "一個漢字佔兩格，按欄號擺");
+        assert!(html.contains("class=\"bx\""), "菜單的框是畫出來的綫");
+        assert!(!html.contains("-- yumete"), "圖上沒有版本那一行");
     }
 
     #[test]
@@ -36580,22 +36484,17 @@ fn squeezed(text: &str) -> String {
             ratatui::style::Color::Rgb(r, g, b) => format!("background:#{r:02X}{g:02X}{b:02X}"),
             other => panic!("the ground is not an rgb colour: {other:?}"),
         };
-        // How many cells of each row carry it.
+        // How many cells of each row carry it: the widths of the row's
+        // background runs in that colour.
         let wide: Vec<usize> = html
             .lines()
+            .filter(|row| row.starts_with("<div class=\"row\">"))
             .map(|row| {
-                let mut n = 0;
-                let mut rest = row;
-                while let Some(at) = rest.find(&hex) {
-                    rest = &rest[at + hex.len()..];
-                    let (open, close) = (rest.find('>'), rest.find("</span>"));
-                    if let (Some(open), Some(close)) = (open, close) {
-                        // Cells, not characters: a 漢字 is one character
-                        // and two cells of ground.
-                        n += yumete_cjk::str_width(&rest[open + 1..close]);
-                    }
-                }
-                n
+                row.split("<b style=\"--x:")
+                    .skip(1)
+                    .filter(|run| run.contains(&format!("{hex}\"")))
+                    .filter_map(|run| run.split(";--w:").nth(1)?.split(';').next()?.parse::<usize>().ok())
+                    .sum::<usize>()
             })
             .filter(|&n| n > 0)
             .collect();

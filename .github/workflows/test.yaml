@@ -149,7 +149,7 @@ jobs:
 
       # **The site's tables are the editor's own** (`ye --docgen`): commands,
       # keys, settings and languages, written from the tables the editor runs
-      # on. A difference here means the code moved and the docs did not:
+      # on, and the pictures of the editor the pages show, drawn by it. A difference here means the code moved and the docs did not:
       # regenerate them into yumete-docs and commit them there. One row is
       # enough; the tables do not depend on the platform.
       - name: Docs tables are current
