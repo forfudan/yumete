@@ -2,6 +2,12 @@
 
 Written for people who use it to write, not for the commit log: each line says what you can *do*, and what changed under you. The numbers are the feature table in `docs/development.md` §5.2.
 
+## Unreleased
+
+### Fixed
+
+- **`--shot` reads the readings when a command asks for them**, so `:check-typo`, `:ruby-auto` and the meter work in a picture instead of saying the tables are not installed; a picture that asks for none of them is drawn as fast as before (#1073).
+
 ## 0.29.0 · 2026-12-01
 
 ### Added

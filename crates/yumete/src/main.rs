@@ -1163,7 +1163,15 @@ fn main() -> ExitCode {
     drop(language);
     // …and the readings, for `:ruby-auto`. Same source, different question:
     // the segmenter asks where a word ends, the reader asks how it is read.
-    editor.set_reader(Box::new(ime.reader()));
+    //
+    // **A shot reads them when a command asks**, not before: `ime` is still
+    // empty there, and reading the two tables for every picture would cost
+    // every picture the time, though only `:check-typo`, `:ruby-auto` and the
+    // meter ever ask. `\{ime}` below replaces this with the full session's.
+    match shot.is_some() && deferred.is_some() {
+        true => editor.set_reader(Box::new(yumete_ime::LazyReader::new(wanted))),
+        false => editor.set_reader(Box::new(ime.reader())),
+    }
     // …and the book's own words on top of whichever of the three it was. The
     // name on every page is the one word no dictionary has.
     editor.reload_project_words();

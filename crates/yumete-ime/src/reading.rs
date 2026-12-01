@@ -27,12 +27,15 @@
 //! asking a better question, and it is still right for every character that has
 //! only one reading — which is the overwhelming majority of them.
 
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 use yume_core::annotation::AnnotationTable;
 use yume_core::pinyin_tone;
 use yume_core::FluencyTable;
 use yumete_cjk::{is_han, Reader};
+
+use crate::{ImeSession, Scheme};
 
 /// How many readings of one character are worth combining.
 ///
@@ -184,5 +187,50 @@ impl Reader for YumeReader {
 
     fn available(&self) -> bool {
         !self.annotations.is_empty()
+    }
+}
+
+/// A [`YumeReader`] whose tables are read the first time anyone asks.
+///
+/// For a session that has put off loading its scheme and may never load it,
+/// as `--shot` does: most pictures never read a word aloud, and reading the
+/// 拆分表 and 讀音表 for each of them would cost every picture the time. The
+/// editor asks a reader only when a command needs readings or the meter is
+/// drawn, so the tables are read then, once, and only those two — no 碼表, no
+/// scheme switch, nothing on the status line.
+pub struct LazyReader {
+    scheme: Scheme,
+    loaded: OnceCell<YumeReader>,
+}
+
+impl LazyReader {
+    /// A reader for `scheme`'s tables, not yet read.
+    pub fn new(scheme: Scheme) -> Self {
+        Self {
+            scheme,
+            loaded: OnceCell::new(),
+        }
+    }
+
+    fn reader(&self) -> &YumeReader {
+        self.loaded.get_or_init(|| ImeSession::readings_only(self.scheme).reader())
+    }
+}
+
+impl Reader for LazyReader {
+    fn read(&self, word: &str) -> Option<Vec<String>> {
+        self.reader().read(word)
+    }
+
+    fn is_rare(&self, ch: char) -> Option<bool> {
+        self.reader().is_rare(ch)
+    }
+
+    fn charset(&self, ch: char) -> Option<String> {
+        self.reader().charset(ch)
+    }
+
+    fn available(&self) -> bool {
+        self.reader().available()
     }
 }

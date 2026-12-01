@@ -42,7 +42,7 @@ use yume_core::{
     CommentProfile, Engine, FluencyTable, UnigramTable, NAMED_CHARSETS,
 };
 
-pub use reading::YumeReader;
+pub use reading::{LazyReader, YumeReader};
 pub use yume_core::{CharsetFilterMode, CharsetSortMode};
 pub use segment::YumeSegmenter;
 pub use user_words::{Deleted, Held, ReadFile, UserWordRoots, WordList, WordRow};
@@ -1011,14 +1011,28 @@ impl ImeSession {
     ///
     /// The session is not `available`: no code table, so Insert types ASCII.
     pub fn language_only(scheme: Scheme) -> Self {
+        let files = data_manifest::shared();
+        Self::only(scheme, files, |kind| matches!(kind, DataKind::Weights | DataKind::Lexicon))
+    }
+
+    /// Just what a [`reader`](Self::reader) reads: the 字料層 and the 讀音表.
+    ///
+    /// The files are the ones a full load of `scheme` would read for those two
+    /// kinds, in the same order, so a reading is the same whether it came from
+    /// here or from the whole scheme. No 碼表 and no scheme selection: the
+    /// session is not `available`, and nothing about Insert mode changes.
+    pub fn readings_only(scheme: Scheme) -> Self {
+        Self::only(scheme, data_set(scheme), |kind| matches!(kind, DataKind::Annotations | DataKind::Reading))
+    }
+
+    /// A session holding only the files of `files` whose kind `keep` takes.
+    fn only(scheme: Scheme, files: Vec<DataFile>, keep: impl Fn(DataKind) -> bool) -> Self {
         let dirs = yumete_config::data_search_dirs();
         let mut engine = Engine::new(CodeTable::new());
         let mut problems = Vec::new();
-        for file in data_manifest::shared() {
-            if matches!(file.kind, DataKind::Weights | DataKind::Lexicon) {
-                if let Err(problem) = load_data_file(&mut engine, &dirs, &file) {
-                    problems.push(problem);
-                }
+        for file in files.into_iter().filter(|f| keep(f.kind)) {
+            if let Err(problem) = load_data_file(&mut engine, &dirs, &file) {
+                problems.push(problem);
             }
         }
         ImeSession {
