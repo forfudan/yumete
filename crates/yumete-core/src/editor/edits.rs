@@ -414,6 +414,11 @@ impl Editor {
         // `:readonly` (off) is how one buffer says otherwise.
     }
 
+    /// Make this a pager session (`ye --pager`): `q` leaves at once.
+    pub fn set_pager(&mut self, on: bool) {
+        self.pager = on;
+    }
+
     /// Whether a clean buffer re-reads itself when the file changes underneath
     /// it (Feature #214).
     pub fn reload_auto(&self) -> bool {

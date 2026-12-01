@@ -111,6 +111,7 @@ mod docgen;
 mod health;
 mod import;
 mod md_render;
+mod pager;
 
 fn main() -> ExitCode {
     // **The font 漢字 in a TeX formula are set in**: RaTeX reads
@@ -171,6 +172,11 @@ fn main() -> ExitCode {
     // too, and a session started to read should not go writable at the second
     // file.
     let mut readonly = false;
+    // `-`: standard input, read to its end before anything is drawn, opened
+    // as one nameless buffer (`vim -`). `--pager`: a read-only viewer of what
+    // is piped in or of the files named, which `q` leaves. See `pager.rs`.
+    let mut dash = false;
+    let mut pager = false;
     // `--new` says no to picking up where you left off. Opening the editor to
     // jot one thing down and getting five chapters back is the same annoyance
     // as the reverse, in the other direction.
@@ -279,12 +285,14 @@ fn main() -> ExitCode {
                     }
                 };
             }
-            // Warning: **這幾個長選項沒有短名**：哪些值得短名，等全部弄好了再看。
-            // 字母留給搜索那一邊：`-G`（`--grep`）與 `-O`（`--open`），串得起來（見底下那一條分支），
-            // 加上 `-h`、`-V` 這兩個所有命令行的通例。
+            // **These long options have no short names.** A short name follows
+            // vim and helix, not rg, and they are added one at a time. `-G`
+            // (`--grep`) and `-O` (`--open`) string together (see the branch
+            // below), and `-h` and `-V` are every command line's.
             "--preview" => force_preview = true,
             "--table" => force_table = true,
             "--readonly" => readonly = true,
+            "--pager" => pager = true,
             "--new" => fresh = true,
             "--private" => private = true,
             // **`-r` 是 `--resume` 的短名**，好讓 `ye -r` 一下就接着上次做。
@@ -296,10 +304,8 @@ fn main() -> ExitCode {
             // 讀起來是 `--readonly`（vim 的 `-R` 正是只讀）：讓它當「接着做」是把
             // 一個「只讀」默默變成「可寫」，而 `-r` 在這個倉裏沒有別的意思。
             //
-            // rg 的 `-r` 是 `--replace`，這裏把它花掉了——**而那不是一條反對的
-            // 理由**：rg 的功能實現了一些，但這終究是文字編輯器，要取平衡——
-            // 只給命令行搜索裏最常用的那幾個開關短名，其餘重要的功能向 helix
-            // 看齊。字母表是編輯器的，rg 只在它那幾個**最常用的搜索**開關上說得上話。
+            // rg's `-r` is `--replace`, which is no reason against it: short
+            // names follow vim and helix, not rg.
             "-r" | "--resume" => resume = true,
             // **管道那一邊。** 開關的名字照 rg，因為那是肌肉記憶所在。
             "--grep" => owed = Some("--grep"),
@@ -477,7 +483,6 @@ fn main() -> ExitCode {
                     _ => "--horizontal",
                 };
                 eprintln!("yumete: '{arg}' is gone; it is spelt '{long}' now");
-                eprintln!("single letters are being saved for the search flags");
                 return ExitCode::from(2);
             }
             // **短名串得起來，帶值的那個把值留給下一個詞**。
@@ -488,12 +493,9 @@ fn main() -> ExitCode {
             // 只可能是另一個字母**，`-GO` 再沒有第二種讀法。代價兩個，都在下面
             // 當場報錯：貼着寫（`-Gzhongguo`），以及一串裏兩個帶值的。
             //
-            // Warning: **入口用大寫，小寫那一整排留着**。
-            // `-g` 在 rg 與 fd 裏都是 `--glob`、`-o` 在 rg 裏是 `--only-matching`
-            // ——花掉它們，將來這幾個開關就沒有天然的字母了。這兩個又不是開關：
-            // 它們決定整個程序問哪一個問題。大寫把這個區別寫在臉上，將來
-            // `ye -Giw zhongguo` 裏大寫是入口、小寫是開關，一眼讀得出來。
-            // `--files` 的字母先空着，等它的名字定下來再挑。
+            // **The two entry letters are upper case.** They are not switches:
+            // they decide which question the whole program asks, and the
+            // capital shows it. `--files` has no letter.
             s if s.len() > 1 && s.starts_with('-') && !s.starts_with("--") => {
                 let letters: Vec<char> = s[1..].chars().collect();
                 let mut wants: Option<&'static str> = None;
@@ -502,7 +504,7 @@ fn main() -> ExitCode {
                         'G' => "--grep",
                         'O' => "--open",
                         // 兩個不帶值的開關，字母與語意都照 rg：`-u` 那把梯子，
-                        // 和 `-.`（rg 用一個點，不是字母——所以它不吃字母表）。
+                        // 和 `-.`（rg 用一個點，不是字母）。
                         'u' => {
                             unrestricted += 1;
                             continue;
@@ -524,9 +526,6 @@ fn main() -> ExitCode {
                             } else if matches!(c, 'g' | 'o') {
                                 let up = c.to_ascii_uppercase();
                                 eprintln!("yumete: '-{c}' is spelt '-{up}' here");
-                                eprintln!(
-                                    "the lower-case letters are kept for the switches rg spells the same way"
-                                );
                             } else if *c == 'f' {
                                 eprintln!("yumete: --files has no short name yet");
                                 eprintln!("try 'yumete --help'");
@@ -559,16 +558,9 @@ fn main() -> ExitCode {
                     owed = Some(long);
                 }
             }
-            // **A lone `-` is the shell's "standard input"**, and the editor
-            // does not read it: taken as a name it would open an empty buffer
-            // that `:w` writes to a file called `-`. Process substitution
-            // hands over a real path to read; a file truly named `-` is `./-`.
-            "-" => {
-                eprintln!("yumete: '-' would mean standard input, which is not read");
-                eprintln!("to look at a command's output: ye --readonly <(cmd)");
-                eprintln!("a file named '-' opens as ./-");
-                return ExitCode::from(2);
-            }
+            // **A lone `-` is standard input**, as it is to vim; a file truly
+            // named `-` is `./-`.
+            "-" => dash = true,
             s if s.starts_with('-') => {
                 eprintln!("yumete: unknown option '{s}'");
                 eprintln!("try 'yumete --help'");
@@ -604,6 +596,66 @@ fn main() -> ExitCode {
         eprintln!("yumete: {which} wants a word after it");
         eprintln!("try 'yumete --help'");
         return ExitCode::from(2);
+    }
+    // **`-` and `--pager` open text to read**: beside a search, an export or
+    // an import, one of the two would be dropped without a word.
+    if dash || pager {
+        let flag = if pager { "--pager" } else { "'-'" };
+        if import.is_some() || import_word || grep.is_some() || listing.is_some() || export.is_some() || health {
+            eprintln!("yumete: {flag} opens text to read; it takes no search, export, import or --health");
+            return ExitCode::from(2);
+        }
+    }
+    // **Standard input is read here**, to its end, before the terminal is
+    // asked anything: the questions about its background and its widths are
+    // answered on standard input, which then has to be the terminal again.
+    let drawing_a_frame = shot.is_some() || std::io::stdout().is_terminal();
+    let stdin_is_terminal = std::io::stdin().is_terminal();
+    let piped: Option<String> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame) {
+        pager::Plan::Editor | pager::Plan::Files => None,
+        pager::Plan::Refuse(lines) => {
+            for line in lines {
+                eprintln!("{line}");
+            }
+            return ExitCode::from(2);
+        }
+        pager::Plan::PassStdin => {
+            return match pager::pass_stdin() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("yumete: standard input: {err}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        pager::Plan::PassFiles => {
+            return match pager::pass_files(&files) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err((name, err)) => {
+                    eprintln!("yumete: cannot read '{name}': {err}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        pager::Plan::Stdin => {
+            let bytes = match pager::read_stdin() {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    eprintln!("yumete: standard input: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            pager::take_keys_from_the_terminal();
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            Some(match pager {
+                true => pager::strip(&text),
+                false => text,
+            })
+        }
+    };
+    // A pager is a look: `--readonly`'s lock, the one there is.
+    if pager {
+        readonly = true;
     }
     // **`--import` opens one thing**: the config it worked out, unsaved.
     // Files or a search beside it would be quietly dropped, so they are
@@ -848,6 +900,7 @@ fn main() -> ExitCode {
     if readonly {
         editor.set_readonly_default(true);
     }
+    editor.set_pager(pager);
     mark("config", &mut marks);
 
     // The files, *after* the session's settings. Opening one may turn the page
@@ -919,6 +972,14 @@ fn main() -> ExitCode {
         }
         first_opened.get_or_insert(editor.buffer_position().0.saturating_sub(1));
     }
+    // **What came in on standard input** is the buffer this run is about.
+    if let Some(text) = &piped {
+        editor.open_piped(text);
+        if let Some(syntax) = named_syntax {
+            editor.set_syntax(syntax);
+        }
+        first_opened.get_or_insert(editor.buffer_position().0.saturating_sub(1));
+    }
     if first_opened.is_some() {
         editor.note_the_starting_place();
     }
@@ -943,7 +1004,7 @@ fn main() -> ExitCode {
     // thing, not a return to work.
     let printing = force_preview || !std::io::stdout().is_terminal();
     let wants_last_time = config.editor.session || resume;
-    let restored = if files.is_empty() && imported.is_none() && !printing && !fresh && wants_last_time {
+    let restored = if files.is_empty() && imported.is_none() && piped.is_none() && !printing && !fresh && wants_last_time {
         let opened = editor.restore_session();
         // The windows come back only with the files they show.
         if opened > 0 {
@@ -965,7 +1026,7 @@ fn main() -> ExitCode {
     // stdout 是不是終端），所以這裏照 752 行 `printing_now` 的判準，多問一句
     // `shot.is_none()`。
     let drawing = !(force_preview || (!std::io::stdout().is_terminal() && shot.is_none()));
-    if files.is_empty() && imported.is_none() && drawing && restored == 0 {
+    if files.is_empty() && imported.is_none() && piped.is_none() && drawing && restored == 0 {
         editor.opened_with_nothing();
     }
     // **第一次打開，機器上有 vim 的痕跡就直接換成 vim 鍵位**。
@@ -1181,6 +1242,8 @@ fn main() -> ExitCode {
     // nothing is worse than one that says why.
     if force_layout == Some(Layout::Vertical) && editor.writes_code() {
         editor.set_status(yumete_core::say!("layout.code-is-horizontal"));
+    } else if pager {
+        editor.set_status(yumete_core::say!("cli.pager-q-quits"));
     } else {
         editor.set_status(opening_said.unwrap_or_default());
     }
@@ -2811,6 +2874,8 @@ Documentation: https://yumete.shurufa.app/
 
 USAGE:
     yumete [FILE]...
+    COMMAND | yumete -
+    COMMAND | yumete --pager
 
 ARGS:
     FILE    One or more files to open. Each is loaded into its own buffer;
@@ -2818,6 +2883,9 @@ ARGS:
             With no FILE, an empty scratch buffer; --resume (or `[editor]
             session = true`) opens again what was open last time in this
             directory, each at the line it was left on.
+    -       Read standard input to its end and open it as one buffer with no
+            name, changed and not yet written, as vim does: :w NAME writes
+            it. A file named `-` opens as ./-.
 
 OPTIONS:
         --table      Read the file as a grid. A datapackage.json beside it names
@@ -2827,6 +2895,13 @@ OPTIONS:
                      the config. --horizontal forces the ordinary layout.
         --readonly   Open locked: nothing this run opens can be typed into.
                      `:readonly off` unlocks the one you are looking at.
+        --pager      Read what is piped in, or the files named, read-only,
+                     and q leaves at once; everything else moves, searches
+                     and scrolls as in the editor. The input's colours and
+                     man's bold and underline are taken out, and the text is
+                     drawn in the editor's own. Not to a terminal, the input
+                     goes through unchanged. GIT_PAGER='ye --pager',
+                     MANPAGER='ye --pager'.
     -r, --resume     Reopen the files that were open last time here, each at
                      the line it was left on. `:resume` does it from inside.
         --new        Start on an empty buffer even when `[editor] session` is
@@ -2969,12 +3044,9 @@ SEARCHING FROM THE SHELL:
                      with the picker open and the query already typed. This is
                      what the search is for: `ye -GO zhongguo`.
 
-                     The two short names are upper case on purpose. They say
-                     *which question is being asked*, where every switch below
-                     only shapes one search — and the lower-case letters are
-                     rg's and fd's (`-g` is --glob to both of them, `-o` is
-                     rg's --only-matching), so taking them would fight a habit
-                     rather than borrow it. --files has no short name yet.
+                     The two short names are upper case: they say *which
+                     question is being asked*, where every switch below only
+                     shapes one search. --files has no short name yet.
 
         --project          Search up to the project root, not here.
         --ignore-case      Case never matters. (Default: a capital in the

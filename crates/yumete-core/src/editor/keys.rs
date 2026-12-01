@@ -114,6 +114,23 @@ impl Editor {
             self.jump_key(key);
             return KeyOutcome::Continue;
         }
+        // **`--pager`: `q` leaves**, as in `less`, ahead of the keymap and of
+        // recording, and only at rest in Normal mode: a `q` that a count, a
+        // register or a half-typed sequence waits for is still theirs. It is
+        // `:quit-all`, so text a reader unlocked and changed is not dropped
+        // without the question `:quit-all` asks.
+        if self.pager
+            && key == Key::Char('q')
+            && self.mode == Mode::Normal
+            && self.pending == Pending::None
+            && self.count.is_none()
+            && self.pending_register.is_none()
+            && self.block.is_none()
+            && !self.sidebar_focused()
+        {
+            self.run_bound_command("quit-all");
+            return KeyOutcome::Continue;
+        }
         // Recording happens here rather than in Normal mode's handler, so a
         // macro captures the text typed in Insert and the pattern typed at a
         // prompt too — a macro that can only move is not much of one.

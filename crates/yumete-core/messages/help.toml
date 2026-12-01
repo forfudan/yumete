@@ -141,6 +141,12 @@ zhs = "导出 PDF、公式预览"
 en = "PDF export, formula previews"
 
 [[message]]
+# ye --pager 開起來時狀態欄那一句：按 q 就退出（草稿）
+key = "cli.pager-q-quits"
+zhs = "只读查看：按 q 退出"
+en = "read-only view: q quits"
+
+[[message]]
 # 啓動時接着上次的檔案
 key = "cli.picked-up-where-you-left-off"
 zhs = "已恢复上次打开的 {0} 个文件"

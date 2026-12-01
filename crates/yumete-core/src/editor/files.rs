@@ -1115,6 +1115,26 @@ impl Editor {
         Ok(())
     }
 
+    /// **Open text read from standard input** (`ye -`) as a buffer with no
+    /// name. Like vim's, it counts as changed when there is text in it, since
+    /// it exists nowhere else, so `:q` asks and `:w` wants a name; in a
+    /// read-only session it is locked and not changed. Its markup is the
+    /// project's word for a nameless buffer, else guessed from the text.
+    pub fn open_piped(&mut self, text: &str) {
+        let mut buffer = Buffer::from_text(text);
+        let syntax = self
+            .configured_syntax(&buffer.display_name())
+            .unwrap_or_else(|| crate::syntax::sniff_rope(buffer.rope()));
+        buffer.set_syntax(syntax);
+        match self.readonly_default {
+            true => buffer.set_readonly(true),
+            false if !text.is_empty() => buffer.mark_modified(),
+            false => {}
+        }
+        self.add_buffer(buffer);
+        self.set_cursor(0);
+    }
+
     /// Open `path`, in `told` when the reader said which encoding
     /// (`:open ++enc=big5`, `--encoding=`, the picker), else as it looks.
     ///

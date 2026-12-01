@@ -50438,3 +50438,51 @@ fn the_lsp_commands_wait_for_the_front_end() {
         assert_eq!(ed.take_lsp_control(), None, "{line}: taken once");
     }
 }
+
+/// `ye -`: text from standard input is a nameless buffer that counts as
+/// changed (vim's `readfile` with `READ_STDIN`), and in a read-only session
+/// it is locked and clean.
+#[test]
+fn piped_text_is_a_changed_nameless_buffer_unless_the_session_is_read_only() {
+    let mut ed = Editor::new();
+    ed.open_piped("one line from a pipe\n");
+    assert_eq!(ed.current_buffer().text(), "one line from a pipe\n");
+    assert!(ed.current_buffer().path().is_none());
+    assert!(ed.current_buffer().is_modified(), "it exists nowhere else");
+    assert!(ed.execute(":q").is_err(), ":q asks first");
+
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.open_piped("one line from a pipe\n");
+    assert!(ed.is_readonly());
+    assert!(!ed.current_buffer().is_modified());
+
+    let mut ed = Editor::new();
+    ed.open_piped("");
+    assert!(!ed.current_buffer().is_modified(), "nothing came in");
+}
+
+/// `--pager`: `q` leaves at once, and only in a pager session; a `q` that a
+/// count or a half-typed sequence waits for is still theirs.
+#[test]
+fn q_leaves_a_pager_and_nothing_else() {
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.open_piped("a\nb\n");
+    ed.set_pager(true);
+    assert_eq!(ed.on_key(Key::Char('q')), KeyOutcome::Quit);
+
+    let mut ed = Editor::new();
+    ed.set_pager(true);
+    ed.on_key(Key::Char('2'));
+    assert_eq!(ed.on_key(Key::Char('q')), KeyOutcome::Continue, "a count is waiting");
+
+    let mut ed = Editor::new();
+    ed.set_pager(true);
+    ed.on_key(Key::Char('f'));
+    assert_eq!(ed.on_key(Key::Char('q')), KeyOutcome::Continue, "`fq` finds a q");
+
+    let mut ed = Editor::new();
+    ed.open_piped("a\nb\n");
+    assert_eq!(ed.on_key(Key::Char('q')), KeyOutcome::Continue, "not a pager");
+}

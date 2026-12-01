@@ -61,19 +61,8 @@ fn a_language_misspelt_is_offered_the_names_the_editor_uses() {
     assert!(String::from_utf8_lossy(&help.stdout).contains("zht (繁體), zhs (简体) or en"));
 }
 
-/// **A lone `-` is refused, not opened as a file called `-`**: the editor
-/// does not read standard input, and an empty buffer bound to `-` would be
-/// written there by `:w`. The refusal points at what does work.
-#[test]
-fn a_lone_dash_is_refused_with_the_way_to_read_a_command() {
-    let (code, said) = refused(&["--preview", "-"]);
-    assert_eq!(code, 2, "a refusal: {said}");
-    assert!(said.contains("standard input, which is not read"), "{said}");
-    assert!(said.contains("ye --readonly <(cmd)"), "{said}");
-    assert!(said.contains("./-"), "{said}");
-}
-
-/// A file really named `-` is still reachable, spelt as a path.
+/// A lone `-` is standard input (`pager_stdin.rs`); a file really named
+/// `-` is still reachable, spelt as a path.
 #[test]
 fn a_file_named_dash_opens_as_dot_slash_dash() {
     let dir = std::env::temp_dir().join(format!("yumete-dash-file-{}", std::process::id()));

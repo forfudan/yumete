@@ -4428,6 +4428,10 @@ pub struct Editor {
     /// to *read* a directory of chapters should not go writable at the second
     /// file.
     readonly_default: bool,
+    /// **A pager session** (`ye --pager`): `q` in Normal mode with nothing
+    /// pending leaves, as it does in `less`, before any keymap is asked. A
+    /// session flag rather than a binding, so no keymap's `q` changes.
+    pager: bool,
     /// Whether a clean buffer re-reads itself when the file changes on disk
     /// (Feature #214). `:reload-auto` (on).
     reload_auto: bool,
@@ -5440,6 +5444,7 @@ impl Editor {
             swap_cursor: 0,
             swap_backlog: false,
             readonly_default: false,
+            pager: false,
             // **出廠開着**。理由與三道安全閘見
             // `yumete_config::EditorConfig::reload_auto`。
             reload_auto: true,
