@@ -1146,6 +1146,166 @@ impl Editor {
         }
     }
 
+    /// **Go on taking input as it arrives** into the buffer
+    /// [`Editor::open_piped_inked`] just opened, with `arrived` the text it
+    /// was opened with: the pieces come on `heard`, and the thread sending
+    /// them rings `inlet`, whose bell is the loop's ([`Editor::ring_on_inflow`]).
+    pub fn take_inflow(
+        &mut self,
+        arrived: &str,
+        heard: std::sync::mpsc::Receiver<crate::ink::Flow>,
+        inlet: std::sync::Arc<crate::ink::Inlet>,
+    ) {
+        use std::hash::Hasher;
+        let buffer = self.current_buffer_mut();
+        // Colours may come in a later piece: held, empty, from the start.
+        if !buffer.has_input_ink() {
+            buffer.set_input_ink(Vec::new());
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        hasher.write(arrived.as_bytes());
+        // A ring before the loop had hung its bell woke nobody; the first
+        // turn takes what came, and the next piece rings.
+        inlet.taken();
+        let buffer = self.current_buffer();
+        self.inflow = Some(Inflow {
+            buffer: buffer.id(),
+            revision: buffer.revision(),
+            saves: buffer.saves(),
+            guess_again: !arrived.contains('\n'),
+            heard,
+            inlet,
+            queue: Vec::new(),
+            applied: std::time::Instant::now(),
+            hasher,
+        });
+    }
+
+    /// Wake the front end's loop this way when input arrives.
+    pub fn ring_on_inflow(&self, bell: crate::ink::Bell) {
+        if let Some(inflow) = &self.inflow {
+            inflow.inlet.hang(bell);
+        }
+    }
+
+    /// **Take what has arrived on the input**, once a turn of the front
+    /// end's loop; whether the text changed.
+    ///
+    /// Everything that has arrived is taken off the channel at once, so the
+    /// reading thread is not held up by a loop that is drawing. It is put
+    /// into the buffer at most every [`INFLOW_EVERY`]: each piece put in is a
+    /// new revision, and what is worked out per revision (the wrap, the
+    /// blocks) is not worked out a thousand times a second for a fast
+    /// command. The end of the input goes in at once.
+    ///
+    /// **Input only goes into a buffer the reader has not taken over.** Once
+    /// it is unlocked, written, read again, changed or closed, the input is
+    /// let go: the reading thread ends, the command writing it meets a
+    /// closed pipe, and the status line says so. No piece of input ever
+    /// meets an edit, an undo or a save.
+    pub fn collect_inflow(&mut self) -> bool {
+        use std::hash::Hasher;
+        let Some(inflow) = self.inflow.as_mut() else { return false };
+        let id = inflow.buffer;
+        let untouched = self.buffers.iter().find(|b| b.id() == id).is_some_and(|b| {
+            b.is_readonly() && b.revision() == inflow.revision && b.saves() == inflow.saves
+        });
+        if !untouched {
+            self.inflow = None;
+            self.set_status(crate::say!("cli.pager-let-go"));
+            return false;
+        }
+        // Said before the channel is emptied, so a piece sent after the
+        // emptying rings.
+        inflow.inlet.taken();
+        let mut ended = false;
+        loop {
+            match inflow.heard.try_recv() {
+                Ok(flow) => {
+                    ended |= matches!(flow, crate::ink::Flow::End { .. });
+                    inflow.queue.push(flow);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    ended = true;
+                    break;
+                }
+            }
+        }
+        if inflow.queue.is_empty() && !ended {
+            return false;
+        }
+        if !ended && inflow.applied.elapsed() < INFLOW_EVERY {
+            return false;
+        }
+        inflow.applied = std::time::Instant::now();
+        let mut text = String::new();
+        let mut ink = Vec::new();
+        let mut cut = None;
+        for flow in std::mem::take(&mut inflow.queue) {
+            match flow {
+                crate::ink::Flow::Text(piece, runs) => {
+                    text.push_str(&piece);
+                    ink.extend(runs);
+                }
+                crate::ink::Flow::End { cut: at } => cut = at,
+            }
+        }
+        inflow.hasher.write(text.as_bytes());
+        let mut whole = inflow.hasher.clone();
+        whole.write_u8(0xff);
+        let digest = whole.finish();
+        // The first whole line of an input that opened with none: what the
+        // markup was guessed from was nothing.
+        let guess_again = inflow.guess_again && text.contains('\n');
+        inflow.guess_again &= !guess_again;
+        if let Some(at) = cut {
+            self.set_status(crate::say!("cli.pager-cut", at / (1024 * 1024)));
+        }
+        let name_says = {
+            let buffer = self.buffers.iter().find(|b| b.id() == id).expect("found above");
+            self.configured_syntax(&buffer.display_name()).is_some()
+        };
+        let Some(buffer) = self.buffers.iter_mut().find(|b| b.id() == id) else { return false };
+        let mut changed = false;
+        if !text.is_empty() {
+            let first_colours = !buffer.has_input_ink() && !ink.is_empty();
+            buffer.append_arrived(&text, ink, digest);
+            changed = true;
+            // A syntax named on the command line, or by hand, stands; else
+            // colours that come only after the first piece are the input's
+            // own and no markup is guessed under them, and a first line is
+            // guessed from as the whole input would have been.
+            if !buffer.syntax_set_by_hand() {
+                if first_colours && buffer.has_input_ink() {
+                    buffer.set_syntax_by_hand(crate::syntax::Syntax::Text);
+                } else if guess_again && !name_says && !buffer.has_input_ink() {
+                    buffer.set_syntax(crate::syntax::sniff_rope(buffer.rope()));
+                }
+                self.markup_memo.forget();
+                *self.block_cache.borrow_mut() = None;
+            }
+        }
+        let revision = buffer.revision();
+        match (ended, self.inflow.as_mut()) {
+            (true, _) => self.inflow = None,
+            (false, Some(inflow)) => inflow.revision = revision,
+            (false, None) => {}
+        }
+        changed || cut.is_some()
+    }
+
+    /// When [`Editor::collect_inflow`] next has text to put in, if it has.
+    pub fn inflow_due_in(&self) -> Option<std::time::Duration> {
+        let inflow = self.inflow.as_ref().filter(|i| !i.queue.is_empty())?;
+        Some(INFLOW_EVERY.saturating_sub(inflow.applied.elapsed()))
+    }
+
+    /// Whether input is still arriving.
+    pub fn inflow_open(&self) -> bool {
+        self.inflow.is_some()
+    }
+
     /// Open `path`, in `told` when the reader said which encoding
     /// (`:open ++enc=big5`, `--encoding=`, the picker), else as it looks.
     ///
@@ -2886,6 +3046,30 @@ pub(super) fn name_value_table(rows: &[(String, String)]) -> String {
     out
 }
 
+/// How often text still arriving is put into its buffer.
+const INFLOW_EVERY: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Input still arriving, and the buffer it goes to ([`Editor::take_inflow`]).
+pub(crate) struct Inflow {
+    buffer: u64,
+    /// The buffer's revision and saves as the input last left it: any other
+    /// is the reader's doing, and the input is let go.
+    revision: u64,
+    saves: u64,
+    /// The input opened with no whole line, so its markup is guessed again
+    /// from the first one.
+    guess_again: bool,
+    heard: std::sync::mpsc::Receiver<crate::ink::Flow>,
+    inlet: std::sync::Arc<crate::ink::Inlet>,
+    /// What has been taken off the channel and not yet put in.
+    queue: Vec<crate::ink::Flow>,
+    /// When text was last put in.
+    applied: std::time::Instant,
+    /// All the text that has arrived, hashed as it came: what the buffer is
+    /// clean against.
+    hasher: std::collections::hash_map::DefaultHasher,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3309,3 +3493,4 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+

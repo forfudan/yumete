@@ -1165,6 +1165,9 @@ pub fn run(
     // same bell when a picture is ready.
     let mut markdown = crate::md_window::MdPreviews::default();
     crate::md_window::ring_on_news(doorbell.clone());
+    // **A pager's input still arriving**: the same bell, rung by the thread
+    // reading it after each piece.
+    editor.ring_on_inflow(doorbell.clone());
     servers.ring_on_answers(doorbell);
     // **配置檔開着的時候，現查現說。** 和上面那一行一樣是
     // 「一轉問一次」，只是它問的是 yumete 自己的設定檔，而且不開進程。
@@ -1334,6 +1337,10 @@ pub fn run(
         // two of them that nobody was going to see. `FRAME_FLOOR` keeps a held
         // key from holding the page still.
         take_what_arrived(&events, &mut inbox);
+        // **What a pager's input has brought since**, taken every turn: the
+        // ring that woke the loop may have been swallowed just above, and the
+        // frame below should show it.
+        editor.collect_inflow();
         // **The flag, not the message**: the one wake-up the watcher sends
         // can be swallowed while the loop is busy (a save, a shell command),
         // and then a SIGTERM would go unheard for the rest of the run.
@@ -1832,6 +1839,8 @@ pub fn run(
                 spinner::due_in(editor.server_busy_since()),
                 // The pointer resting long enough for a hover panel.
                 viewport.hover.due_in(std::time::Instant::now()),
+                // A pager's input that has arrived and is not shown yet.
+                editor.inflow_due_in(),
             ]
                 .into_iter()
                 .flatten()

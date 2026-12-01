@@ -4432,6 +4432,10 @@ pub struct Editor {
     /// pending leaves, as it does in `less`, before any keymap is asked. A
     /// session flag rather than a binding, so no keymap's `q` changes.
     pager: bool,
+    /// **Input still arriving** (`ye --pager` on a command that has not
+    /// ended): where it comes from and the buffer it goes to. See
+    /// [`Editor::collect_inflow`].
+    inflow: Option<files::Inflow>,
     /// Whether a clean buffer re-reads itself when the file changes on disk
     /// (Feature #214). `:reload-auto` (on).
     reload_auto: bool,
@@ -5445,6 +5449,7 @@ impl Editor {
             swap_backlog: false,
             readonly_default: false,
             pager: false,
+            inflow: None,
             // **出廠開着**。理由與三道安全閘見
             // `yumete_config::EditorConfig::reload_auto`。
             reload_auto: true,

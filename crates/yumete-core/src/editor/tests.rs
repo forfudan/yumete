@@ -50512,3 +50512,174 @@ fn the_input_colours_go_with_the_first_edit() {
     assert_eq!(ed.syntax(), crate::syntax::Syntax::Markdown, "no colours: guessed as before");
     assert!(!ed.current_buffer().has_input_ink());
 }
+
+/// `--pager` on a command still writing: what arrives goes at the end of
+/// the buffer, read-only and clean, with its colours; the loop is rung once
+/// for however many pieces come before it looks; the end closes the inflow.
+#[test]
+fn input_still_arriving_goes_at_the_end_and_keeps_the_buffer_clean() {
+    use crate::ink::{Flow, Ink, InkRun, Inlet, Shade};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let red = Ink { fg: Some(Shade::Palette(1)), ..Ink::default() };
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.set_pager(true);
+    ed.open_piped_inked("first\n", Vec::new());
+    let (send, heard) = std::sync::mpsc::sync_channel(8);
+    let inlet = std::sync::Arc::new(Inlet::default());
+    ed.take_inflow("first\n", heard, inlet.clone());
+    let rings = std::sync::Arc::new(AtomicUsize::new(0));
+    let counted = rings.clone();
+    ed.ring_on_inflow(std::sync::Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
+    assert!(ed.inflow_open());
+
+    send.send(Flow::Text("second ".to_string(), Vec::new())).unwrap();
+    inlet.ring();
+    send.send(Flow::Text("red\n".to_string(), vec![(1, vec![InkRun { start: 7, end: 10, ink: red }])])).unwrap();
+    inlet.ring();
+    assert_eq!(rings.load(Ordering::SeqCst), 1, "one ring until the editor looks");
+    // Taken off the channel at once, put in once a short while has passed.
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    assert!(ed.collect_inflow());
+    assert_eq!(ed.current_buffer().text(), "first\nsecond red\n");
+    assert!(ed.is_readonly());
+    assert!(!ed.current_buffer().is_modified(), "it is the input, not a change");
+    assert_eq!(ed.current_buffer().input_ink_on_line(1), &[InkRun { start: 7, end: 10, ink: red }]);
+    assert_eq!(ed.syntax(), crate::syntax::Syntax::Text, "colours that come later turn the guessing off too");
+    send.send(Flow::Text("more\n".into(), Vec::new())).unwrap();
+    inlet.ring();
+    assert_eq!(rings.load(Ordering::SeqCst), 2, "rings again once looked at");
+    assert!(!ed.collect_inflow(), "too soon after the last");
+    assert!(ed.inflow_due_in().is_some(), "and owed a look");
+
+    send.send(Flow::End { cut: None }).unwrap();
+    assert!(ed.collect_inflow(), "the end goes in at once");
+    assert_eq!(ed.current_buffer().text(), "first\nsecond red\nmore\n");
+    assert!(!ed.inflow_open());
+    assert!(!ed.current_buffer().is_modified());
+    assert_eq!(ed.on_key(Key::Char('q')), KeyOutcome::Quit, "q leaves without a question");
+}
+
+/// The reader taking the buffer over lets the input go: unlocked mid-stream,
+/// no more text goes in, the pipe is closed, and the buffer is an ordinary
+/// edited one whose undo, redo, write and quit all mean what they say.
+#[test]
+fn unlocking_mid_stream_lets_the_input_go() {
+    use crate::ink::{Flow, Inlet};
+    let dir = std::env::temp_dir().join(format!("yumete-let-go-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.set_pager(true);
+    ed.open_piped_inked("ab\n", Vec::new());
+    let (send, heard) = std::sync::mpsc::sync_channel(8);
+    ed.take_inflow("ab\n", heard, std::sync::Arc::new(Inlet::default()));
+    send.send(Flow::Text("cd\n".into(), Vec::new())).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    assert!(ed.collect_inflow());
+    assert_eq!(ed.current_buffer().text(), "ab\ncd\n");
+
+    ed.execute(":readonly off").unwrap();
+    send.send(Flow::Text("ef\n".into(), Vec::new())).unwrap();
+    assert!(!ed.collect_inflow());
+    assert!(!ed.inflow_open());
+    assert_eq!(ed.status(), crate::say!("cli.pager-let-go"));
+    assert!(send.send(Flow::Text("gh\n".into(), Vec::new())).is_err(), "the reading thread's sends fail");
+    assert_eq!(ed.current_buffer().text(), "ab\ncd\n", "nothing more goes in");
+
+    for key in [Key::Char('i'), Key::Char('Z'), Key::Esc] {
+        ed.on_key(key);
+    }
+    assert_eq!(ed.current_buffer().text(), "Zab\ncd\n");
+    assert!(ed.current_buffer().is_modified());
+    ed.execute(":undo").unwrap();
+    assert_eq!(ed.current_buffer().text(), "ab\ncd\n", "undo keeps what arrived");
+    ed.execute(":redo").unwrap();
+    assert_eq!(ed.current_buffer().text(), "Zab\ncd\n");
+    let out = dir.join("out.txt");
+    ed.execute(&format!(":w {}", out.display())).unwrap();
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "Zab\ncd\n");
+    assert!(!ed.current_buffer().is_modified());
+    assert!(ed.execute(":q").is_ok());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Written, read again or closed while the input arrives, the buffer is
+/// let go of in the same way.
+#[test]
+fn closing_the_buffer_mid_stream_lets_the_input_go() {
+    use crate::ink::{Flow, Inlet};
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.open_piped_inked("ab\n", Vec::new());
+    let (send, heard) = std::sync::mpsc::sync_channel(8);
+    ed.take_inflow("ab\n", heard, std::sync::Arc::new(Inlet::default()));
+    ed.execute(":bd").unwrap();
+    assert!(!ed.collect_inflow());
+    assert!(!ed.inflow_open());
+    assert!(send.send(Flow::End { cut: None }).is_err());
+}
+
+/// An input that opened before its first line arrived has its markup
+/// guessed from that line, as if it had all come at once; one named with
+/// `--syntax` keeps its name, coloured pieces or not.
+#[test]
+fn a_slow_input_is_guessed_from_its_first_line_and_a_named_syntax_stands() {
+    use crate::ink::{Flow, Ink, InkRun, Inlet, Shade};
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.open_piped_inked("", Vec::new());
+    let (send, heard) = std::sync::mpsc::sync_channel(8);
+    ed.take_inflow("", heard, std::sync::Arc::new(Inlet::default()));
+    send.send(Flow::Text("# A heading\n\nsome words\n".into(), Vec::new())).unwrap();
+    send.send(Flow::End { cut: None }).unwrap();
+    assert!(ed.collect_inflow());
+    assert_eq!(ed.syntax(), crate::syntax::Syntax::Markdown);
+
+    let red = Ink { fg: Some(Shade::Palette(1)), ..Ink::default() };
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.open_piped_inked("", Vec::new());
+    ed.set_syntax(crate::syntax::Syntax::Typst);
+    let (send, heard) = std::sync::mpsc::sync_channel(8);
+    ed.take_inflow("", heard, std::sync::Arc::new(Inlet::default()));
+    send.send(Flow::Text("= red\n".into(), vec![(0, vec![InkRun { start: 2, end: 5, ink: red }])])).unwrap();
+    send.send(Flow::End { cut: None }).unwrap();
+    assert!(ed.collect_inflow());
+    assert_eq!(ed.syntax(), crate::syntax::Syntax::Typst, "--syntax stands");
+    assert!(ed.current_buffer().has_input_ink(), "and the colours are drawn");
+}
+
+/// A ring before the loop's bell was hung (the start gathered before the
+/// screen opened) does not hold the latch: the next piece rings.
+#[test]
+fn a_piece_right_after_opening_rings() {
+    use crate::ink::{Flow, Inlet};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut ed = Editor::new();
+    ed.set_readonly_default(true);
+    ed.open_piped_inked("ab\n", Vec::new());
+    let (send, heard) = std::sync::mpsc::sync_channel(8);
+    let inlet = std::sync::Arc::new(Inlet::default());
+    inlet.ring();
+    ed.take_inflow("ab\n", heard, inlet.clone());
+    let rings = std::sync::Arc::new(AtomicUsize::new(0));
+    let counted = rings.clone();
+    ed.ring_on_inflow(std::sync::Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    }));
+    send.send(Flow::Text("cd\n".into(), Vec::new())).unwrap();
+    inlet.ring();
+    assert_eq!(rings.load(Ordering::SeqCst), 1);
+    // A look that finds nothing new lets the next piece ring as well.
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    assert!(ed.collect_inflow());
+    inlet.ring();
+    assert!(!ed.collect_inflow());
+    send.send(Flow::Text("ef\n".into(), Vec::new())).unwrap();
+    inlet.ring();
+    assert_eq!(rings.load(Ordering::SeqCst), 3);
+}

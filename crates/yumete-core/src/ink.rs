@@ -77,3 +77,53 @@ impl HeldInk {
         }
     }
 }
+
+/// **A piece of input still arriving**, from the thread that reads it to
+/// the editor that shows it (`ye --pager` on a command that has not ended).
+#[derive(Debug)]
+pub enum Flow {
+    /// Text, its escape sequences taken out, and the runs over it, with line
+    /// numbers counted from the start of the input.
+    Text(String, InkLines),
+    /// The input ended; `cut` is how many bytes were kept when the reader
+    /// stopped reading before the end.
+    End { cut: Option<usize> },
+}
+
+/// What wakes the front end's loop: its doorbell.
+pub type Bell = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+/// **How the reading thread wakes the loop**, shared by the two.
+///
+/// The bell is put in once the loop is running. It is rung once for
+/// however many pieces arrive before the editor next takes them in
+/// ([`Inlet::taken`]), not once a piece: a fast command would otherwise
+/// have the loop draw a frame for every 64 KiB.
+#[derive(Default)]
+pub struct Inlet {
+    bell: std::sync::OnceLock<Bell>,
+    rung: std::sync::atomic::AtomicBool,
+}
+
+impl Inlet {
+    /// Put the loop's bell in.
+    pub fn hang(&self, bell: Bell) {
+        let _ = self.bell.set(bell);
+    }
+
+    /// A piece has been sent: wake the loop, unless it is already owed a look.
+    pub fn ring(&self) {
+        if !self.rung.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            if let Some(bell) = self.bell.get() {
+                bell();
+            }
+        }
+    }
+
+    /// The editor is about to take in all that has been sent: the next piece
+    /// rings again. Said before the channel is emptied, so a piece sent
+    /// after the emptying rings.
+    pub fn taken(&self) {
+        self.rung.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}

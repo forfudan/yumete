@@ -79,6 +79,35 @@ fn the_pager_draws_the_input_colours() {
     assert!(!plain.contains("[0;31m"), "{plain:?}");
 }
 
+/// A picture of a pager is of the whole input, however slowly it comes: a
+/// screen opens on what has arrived, a shot waits for the end.
+#[cfg(unix)]
+#[test]
+fn a_shot_of_the_pager_waits_for_a_slow_input() {
+    let dir = scratch("slow");
+    let home = dir.join("home");
+    let mut writer = Command::new("sh")
+        .args(["-c", "echo first words; sleep 0.4; echo second words"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("sh runs");
+    let out = Command::new(env!("CARGO_BIN_EXE_yumete"))
+        .args(["--pager", "--lang=en", "--shot=60x6"])
+        .current_dir(&dir)
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_DATA_HOME", home.join("data"))
+        .env("XDG_STATE_HOME", home.join("state"))
+        .stdin(writer.stdout.take().expect("a pipe"))
+        .output()
+        .expect("the binary runs");
+    let _ = writer.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+    let frame = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(frame.contains("first words") && frame.contains("second words"), "{frame}");
+}
+
 #[test]
 fn the_pager_hands_the_input_on_unchanged_when_not_writing_to_a_terminal() {
     let dir = scratch("pass");

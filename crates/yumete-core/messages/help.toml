@@ -141,6 +141,18 @@ zhs = "导出 PDF、公式预览"
 en = "PDF export, formula previews"
 
 [[message]]
+# ye --pager 讀到上限就不再讀了；{0} 是留下的兆字節數（草稿）
+key = "cli.pager-cut"
+zhs = "输入太长：只留下前 {0} MB"
+en = "the input is longer than this: the first {0} MB are kept"
+
+[[message]]
+# ye --pager：讀者接手了這份（解鎖、存檔、重讀或關掉），輸入不再讀下去（草稿）
+key = "cli.pager-let-go"
+zhs = "输入到此为止：不再往下读"
+en = "stopped reading the input here"
+
+[[message]]
 # ye --pager 開起來時狀態欄那一句：按 q 就退出（草稿）
 key = "cli.pager-q-quits"
 zhs = "只读查看：按 q 退出"

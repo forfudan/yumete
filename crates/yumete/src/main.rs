@@ -624,6 +624,8 @@ fn main() -> ExitCode {
     // answered on standard input, which then has to be the terminal again.
     let drawing_a_frame = shot.is_some() || std::io::stdout().is_terminal();
     let stdin_is_terminal = std::io::stdin().is_terminal();
+    // The rest of a pager's input, still arriving.
+    let mut inflow: Option<pager::Stream> = None;
     let mut piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame) {
         pager::Plan::Editor | pager::Plan::Files => None,
         pager::Plan::Refuse(lines) => {
@@ -649,6 +651,25 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             };
+        }
+        // **A pager on the screen opens before its input ends**, on what has
+        // come in a moment, and takes the rest as it arrives. A picture
+        // (`--shot`) is of the whole input, read first, so it is the same
+        // picture however fast the command is.
+        pager::Plan::Stdin if pager && shot.is_none() => {
+            let stream = match pager::stream_stdin() {
+                Ok(stream) => stream,
+                Err(err) => {
+                    eprintln!("yumete: standard input: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            pager::take_keys_from_the_terminal();
+            let start = stream.gather(std::time::Duration::from_millis(150), 256 * 1024);
+            if !start.ended {
+                inflow = Some(stream);
+            }
+            Some((start.text, start.ink))
         }
         pager::Plan::Stdin => {
             let bytes = match pager::read_stdin() {
@@ -988,6 +1009,9 @@ fn main() -> ExitCode {
     // **What came in on standard input** is the buffer this run is about.
     if let Some((text, ink)) = piped.as_mut() {
         editor.open_piped_inked(text, std::mem::take(ink));
+        if let Some(stream) = inflow.take() {
+            editor.take_inflow(text, stream.heard, stream.inlet);
+        }
         if let Some(syntax) = named_syntax {
             editor.set_syntax(syntax);
         }
@@ -2912,8 +2936,9 @@ OPTIONS:
                      and q leaves at once; everything else moves, searches
                      and scrolls as in the editor. The input's colours and
                      man's bold and underline are drawn as it sets them, in
-                     the terminal's own palette. Not to a terminal, the input
-                     goes through unchanged. GIT_PAGER='ye --pager',
+                     the terminal's own palette. A long input is shown while
+                     it arrives, up to its first 32 MB. Not to a terminal,
+                     the input goes through unchanged. GIT_PAGER='ye --pager',
                      MANPAGER='ye --pager'.
     -r, --resume     Reopen the files that were open last time here, each at
                      the line it was left on. `:resume` does it from inside.

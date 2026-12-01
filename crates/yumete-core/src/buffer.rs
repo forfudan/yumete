@@ -1462,6 +1462,11 @@ impl Buffer {
         std::mem::replace(&mut self.syntax, now) != now
     }
 
+    /// Whether the markup was named (`:syntax`, `--syntax`) rather than guessed.
+    pub fn syntax_set_by_hand(&self) -> bool {
+        self.syntax_by_hand
+    }
+
     /// Say which markup it is written in, overriding what was guessed.
     pub fn set_syntax(&mut self, syntax: crate::syntax::Syntax) {
         self.syntax = syntax;
@@ -1649,7 +1654,40 @@ impl Buffer {
 
     /// Lay the input's colours over the text as it stands.
     pub fn set_input_ink(&mut self, lines: crate::ink::InkLines) {
-        self.input_ink = (!lines.is_empty()).then_some(crate::ink::HeldInk { revision: self.revision, lines });
+        self.input_ink = Some(crate::ink::HeldInk { revision: self.revision, lines });
+    }
+
+    /// **Text that has arrived on the input, put at the end** (`ye
+    /// --pager` while the command is still writing), with its colours.
+    ///
+    /// Only into a buffer nobody has edited, unlocked or saved
+    /// ([`Editor::collect_inflow`](crate::editor::Editor::collect_inflow)
+    /// lets the input go first). So it is not an edit: a read-only buffer
+    /// takes it, there is nothing to undo, and the text the buffer is clean
+    /// against grows with it, `digest` being that whole text's
+    /// ([`digest_of_text`] of all that has arrived). An undo point announced
+    /// before it describes a text without it, and is dropped.
+    pub fn append_arrived(&mut self, text: &str, ink: crate::ink::InkLines, digest: u64) {
+        let was_modified = self.is_modified();
+        let as_arrived = self.input_ink.as_ref().is_some_and(|held| held.revision == self.revision);
+        let end = self.rope.len_chars();
+        self.rope.insert(end, text);
+        self.revision += 1;
+        self.history.pending = None;
+        // Where it changed, so the rows already wrapped above stay as they are.
+        self.edit = Some((end, text.chars().count() as isize));
+        self.pristine.bytes += text.len();
+        self.pristine.digest = digest;
+        // Both texts grew by the same piece at the end: clean or changed as
+        // before, without reading either again.
+        self.clean_at.set(Some((self.revision, was_modified)));
+        match (as_arrived, self.input_ink.as_mut()) {
+            (true, Some(held)) => {
+                held.extend(ink);
+                held.revision = self.revision;
+            }
+            _ => self.input_ink = None,
+        }
     }
 
     /// The input's colours on `line`: none once the text has been edited
@@ -1663,7 +1701,7 @@ impl Buffer {
 
     /// Whether the input's colours are drawn.
     pub fn has_input_ink(&self) -> bool {
-        self.input_ink.as_ref().is_some_and(|held| held.revision == self.revision)
+        self.input_ink.as_ref().is_some_and(|held| held.revision == self.revision && !held.lines.is_empty())
     }
 
     /// Insert `text` at character index `char_idx`, marking the buffer modified.

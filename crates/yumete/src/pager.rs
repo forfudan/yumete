@@ -4,18 +4,21 @@
 //! buffer, as `vim -` does. `--pager` is a read-only viewer for what a
 //! program pipes in (`GIT_PAGER`, `MANPAGER`) or for the files named: the
 //! input's escape sequences and man's overstrikes are taken out of the text,
-//! and the colours and weights they set are drawn over it ([`Reader`]).
+//! and the colours and weights they set are drawn over it ([`Reader`]). A
+//! pager on the screen opens before its input ends and takes the rest as it
+//! arrives ([`stream_stdin`]).
 
 use std::io::{self, Read, Write};
 
-use yumete_core::ink::{Ink, InkLines, InkRun, Shade};
+use yumete_core::ink::{Flow, Ink, InkLines, InkRun, Inlet, Shade};
 
 /// What the command line asks of standard input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Plan {
     /// Neither `-` nor `--pager`: the editor as it always opens.
     Editor,
-    /// Read standard input to its end and open it.
+    /// Open standard input: read to its end, or for a pager on the screen,
+    /// shown while it arrives ([`stream_stdin`]).
     Stdin,
     /// `--pager` on the files named, read-only.
     Files,
@@ -62,6 +65,184 @@ pub fn plan(dash: bool, pager: bool, files: bool, stdin_is_terminal: bool, drawi
         (true, false) => Plan::PassStdin,
         _ => Plan::Stdin,
     }
+}
+
+/// **How much of a pager's input is kept**: past this much, reading stops
+/// and the command writing it is left to its broken pipe, so `yes | ye
+/// --pager` opens, scrolls and quits like any other.
+pub const KEEP: usize = 32 * 1024 * 1024;
+
+/// How much is read from the pipe at a time.
+const READ: usize = 64 * 1024;
+
+/// A line longer than this is handed over in pieces without waiting for its
+/// end.
+const LONGEST_WAIT: usize = 1024 * 1024;
+
+/// **Standard input read on a thread of its own**, while the pager is
+/// already on the screen ([`stream_stdin`]).
+pub struct Stream {
+    pub heard: std::sync::mpsc::Receiver<Flow>,
+    pub inlet: std::sync::Arc<Inlet>,
+}
+
+/// What [`Stream::gather`] found before the screen opens.
+pub struct Gathered {
+    pub text: String,
+    pub ink: InkLines,
+    /// Whether the input has ended already, so nothing is left to stream.
+    pub ended: bool,
+}
+
+impl Stream {
+    /// **The start of the input**, to open the screen on: what arrives
+    /// within `wait`, or up to `most` bytes of it, or all of it if it ends
+    /// sooner. A command that is done in that time is shown exactly as a
+    /// whole read would show it; one that is slower opens on what it has
+    /// said so far, or on nothing.
+    pub fn gather(&self, wait: std::time::Duration, most: usize) -> Gathered {
+        let deadline = std::time::Instant::now() + wait;
+        let mut got = Gathered { text: String::new(), ink: Vec::new(), ended: false };
+        while got.text.len() < most {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            match self.heard.recv_timeout(left) {
+                Ok(Flow::Text(text, ink)) => {
+                    got.text.push_str(&text);
+                    got.ink.extend(ink);
+                }
+                Ok(Flow::End { .. }) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    got.ended = true;
+                    break;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+            }
+        }
+        // Two pieces may each hold a part of one line.
+        let mut held = yumete_core::ink::HeldInk::default();
+        held.extend(std::mem::take(&mut got.ink));
+        got.ink = held.lines;
+        got
+    }
+}
+
+/// **Start reading standard input on a thread**, to be shown as it arrives.
+///
+/// The pipe is taken onto a descriptor of its own first, so that
+/// [`take_keys_from_the_terminal`] can then put the terminal on standard
+/// input for the keys. The thread reads it in [`Reader`] pieces cut after a
+/// newline, sends each as it is read and rings [`Stream::inlet`]; the
+/// channel is bounded, so a command faster than the screen waits for it
+/// rather than filling memory. It stops at [`KEEP`].
+pub fn stream_stdin() -> io::Result<Stream> {
+    let pipe = the_pipe()?;
+    let (send, heard) = std::sync::mpsc::sync_channel(64);
+    let inlet = std::sync::Arc::new(Inlet::default());
+    let ring = inlet.clone();
+    std::thread::spawn(move || read_into(pipe, send, &ring, KEEP));
+    Ok(Stream { heard, inlet })
+}
+
+/// Standard input on a descriptor of its own.
+#[cfg(unix)]
+fn the_pipe() -> io::Result<Box<dyn Read + Send>> {
+    use std::os::fd::FromRawFd;
+    // Closed on exec, so a program run from the pager (`:!`) does not hold
+    // the pipe open after the pager has let it go.
+    // SAFETY: duplicating a descriptor this process holds; the new one is
+    // owned by the `File` alone.
+    let fd = unsafe { libc::fcntl(libc::STDIN_FILENO, libc::F_DUPFD_CLOEXEC, 0) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: `fd` was just opened and nothing else holds it.
+    Ok(Box::new(unsafe { std::fs::File::from_raw_fd(fd) }))
+}
+
+/// On Windows the keys come from the console, and standard input stays the
+/// pipe.
+#[cfg(not(unix))]
+fn the_pipe() -> io::Result<Box<dyn Read + Send>> {
+    Ok(Box::new(io::stdin()))
+}
+
+/// Read `source` to its end, or to `keep` bytes, into `send` as [`Flow`]s.
+fn read_into(mut source: impl Read, send: std::sync::mpsc::SyncSender<Flow>, inlet: &Inlet, keep: usize) {
+    let tell = |flow: Flow| -> bool {
+        let sent = send.send(flow).is_ok();
+        inlet.ring();
+        sent
+    };
+    let mut reader = Reader::default();
+    let mut pending: Vec<u8> = Vec::new();
+    let mut buf = vec![0u8; READ];
+    let mut kept = 0usize;
+    loop {
+        let n = match source.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        pending.extend_from_slice(&buf[..n]);
+        // A short read is the command pausing: what it has written so far is
+        // shown, a line it has not finished included.
+        let cut = cut_point(&pending, n < buf.len() || pending.len() >= LONGEST_WAIT);
+        if cut == 0 {
+            continue;
+        }
+        let rest = pending.split_off(cut);
+        let piece = std::mem::replace(&mut pending, rest);
+        kept += piece.len();
+        let (text, ink) = reader.read(&String::from_utf8_lossy(&piece));
+        if !tell(Flow::Text(text, ink)) {
+            return;
+        }
+        if kept >= keep {
+            tell(Flow::End { cut: Some(kept) });
+            return;
+        }
+    }
+    if !pending.is_empty() {
+        let (text, ink) = reader.read(&String::from_utf8_lossy(&pending));
+        if !tell(Flow::Text(text, ink)) {
+            return;
+        }
+    }
+    tell(Flow::End { cut: None });
+}
+
+/// **Where to cut what has been read**: after its last newline; with none,
+/// and when `now`, before an escape sequence that may not be finished and
+/// before a character whose bytes have not all come. 0: not yet.
+fn cut_point(bytes: &[u8], now: bool) -> usize {
+    if let Some(at) = bytes.iter().rposition(|&b| b == b'\n') {
+        return at + 1;
+    }
+    if !now {
+        return 0;
+    }
+    let mut cut = bytes.len();
+    let near = cut.saturating_sub(64);
+    if let Some(esc) = bytes[near..].iter().rposition(|&b| b == 0x1b) {
+        cut = near + esc;
+    }
+    // The last character's lead byte, and how many bytes it says it has.
+    let mut start = cut;
+    while start > 0 && cut - start < 3 && bytes[start - 1] & 0xC0 == 0x80 {
+        start -= 1;
+    }
+    if let Some(lead) = start.checked_sub(1).map(|at| bytes[at]) {
+        let wants = match lead {
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => 1,
+        };
+        if cut - (start - 1) < wants {
+            cut = start - 1;
+        }
+    }
+    cut
 }
 
 /// All of standard input, to its end.
@@ -566,5 +747,73 @@ mod tests {
         held.extend(second);
         assert_eq!(held.on_line(1).len(), 2);
         assert!(held.on_line(2).is_empty());
+    }
+
+    #[test]
+    fn pieces_are_cut_after_a_line_or_where_nothing_is_half_read() {
+        assert_eq!(cut_point(b"one\ntwo", false), 4);
+        assert_eq!(cut_point(b"one\ntwo", true), 4);
+        assert_eq!(cut_point(b"no line yet", false), 0);
+        assert_eq!(cut_point(b"no line yet", true), 11);
+        assert_eq!(cut_point(b"text \x1b[3", true), 5, "a sequence not finished waits");
+        let wide = "字".as_bytes();
+        assert_eq!(cut_point(&[b"ab".as_slice(), &wide[..2]].concat(), true), 2, "half a character waits");
+        assert_eq!(cut_point(&[b"ab".as_slice(), wide].concat(), true), 5);
+    }
+
+    /// A source that hands over its pieces one read at a time.
+    struct Slow(std::collections::VecDeque<Vec<u8>>);
+
+    impl Read for Slow {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let Some(piece) = self.0.pop_front() else { return Ok(0) };
+            buf[..piece.len()].copy_from_slice(&piece);
+            Ok(piece.len())
+        }
+    }
+
+    fn flows(pieces: &[&[u8]], keep: usize) -> Vec<Flow> {
+        let source = Slow(pieces.iter().map(|p| p.to_vec()).collect());
+        let (send, heard) = std::sync::mpsc::sync_channel(64);
+        let inlet = Inlet::default();
+        read_into(source, send, &inlet, keep);
+        heard.try_iter().collect()
+    }
+
+    /// The thread's side of streaming: each read handed over as it comes, a
+    /// line cut across two reads put together again, colours carried from
+    /// one piece to the next, and an end said.
+    #[test]
+    fn the_input_is_handed_over_as_it_is_read() {
+        let got = flows(&[b"first \x1b[32mline\n", b"second ", b"half\x1b[0m\n"], KEEP);
+        let texts: Vec<String> = got
+            .iter()
+            .filter_map(|f| match f {
+                Flow::Text(t, _) => Some(t.clone()),
+                Flow::End { .. } => None,
+            })
+            .collect();
+        assert_eq!(texts.concat(), "first line\nsecond half\n");
+        assert_eq!(texts.len(), 3, "a short read shows what has come: {texts:?}");
+        let green = fg(Shade::Palette(2));
+        let mut held = yumete_core::ink::HeldInk::default();
+        for flow in &got {
+            if let Flow::Text(_, ink) = flow {
+                held.extend(ink.clone());
+            }
+        }
+        assert_eq!(held.on_line(0), &[InkRun { start: 6, end: 10, ink: green }]);
+        assert_eq!(held.on_line(1), &[InkRun { start: 0, end: 7, ink: green }, InkRun { start: 7, end: 11, ink: green }]);
+        assert!(matches!(got.last(), Some(Flow::End { cut: None })));
+    }
+
+    /// Past what is kept, reading stops and says where.
+    #[test]
+    fn endless_input_stops_at_what_is_kept() {
+        let line: &[u8] = b"y\n";
+        let many = vec![line; 100];
+        let got = flows(&many, 10);
+        assert!(matches!(got.last(), Some(Flow::End { cut: Some(10) })), "{got:?}");
+        assert_eq!(got.len(), 6, "five lines and the end");
     }
 }
