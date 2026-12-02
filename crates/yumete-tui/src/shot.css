@@ -56,6 +56,20 @@
   height: var(--row);
 }
 
+/* The `b` and `i` here are shapes and cells, not bold and italic: a page's
+ * own rule for them (a bold colour, say) must not reach in, or a box line or
+ * a block, drawn in `currentColor`, takes the page's colour. */
+.yumete-shot .row b,
+.yumete-shot .row i,
+.yumete-shot .row span {
+  color: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* A run of one background colour. */
 .yumete-shot .row > b {
   position: absolute;
