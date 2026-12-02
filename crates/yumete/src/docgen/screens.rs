@@ -34,6 +34,64 @@ pub struct Example {
     pub size: (u16, u16),
     /// What the picture shows, for a screen reader, in `en`, `zht`, `zhs`.
     pub label: [&'static str; 3],
+    /// The theme and mode the picture is drawn in, written as `[theme] name`
+    /// and `mode` in the config of the shot's own home. None is the default
+    /// theme in its dark mode, as every other setting is the default.
+    pub theme: Option<(&'static str, &'static str)>,
+}
+
+/// **The themes page's sample**: one short file holding what the page's
+/// colour tables describe, the same in every theme, so two pictures can be
+/// compared line for line.
+const THEME_SAMPLE: &str = "\
+# Tides
+## The harbour
+### Notes
+The **spring** tide is *high* today.
+See [the chart](https://example.org)
+and `tides.toml`.
+
+> The sea keeps its own time.
+
+```rust
+// the next tide, in minutes
+let port = \"Northwick\";
+let wait = 42;
+```
+";
+
+/// The picture of one theme in one mode, named `theme-<name>-<mode>`.
+macro_rules! theme {
+    ($name:literal, dark) => {
+        theme!(@ $name, "dark", "深色", "深色")
+    };
+    ($name:literal, light) => {
+        theme!(@ $name, "light", "淺色", "浅色")
+    };
+    (@ $name:literal, $mode:literal, $zht:literal, $zhs:literal) => {
+        Example {
+            name: concat!("theme-", $name, "-", $mode),
+            file: "tides.md",
+            text: THEME_SAMPLE,
+            keys: "",
+            size: (44, 16),
+            label: [
+                concat!(
+                    "A short Markdown file in the ", $name, " theme, ", $mode,
+                    ": three levels of heading, bold, italic, a link, inline code, a quotation, and a code block with a comment, keywords, a string and a number."
+                ),
+                concat!(
+                    $name, " 主題", $zht,
+                    "模式下的一個短 Markdown 文件：三級標題、粗體、斜體、鏈接、行內代碼、引用，和一段帶註釋、關鍵字、字符串與數字的代碼。"
+                ),
+                concat!(
+                    $name, " 主题", $zhs,
+                    "模式下的一个短 Markdown 文件：三级标题、粗体、斜体、链接、行内代码、引用，和一段带注释、关键字、字符串与数字的代码。"
+                ),
+            ],
+            theme: Some(($name, $mode)),
+        }
+    };
 }
 
 /// The languages written, in the order of [`Example::label`].
@@ -58,6 +116,7 @@ pub const EXAMPLES: &[Example] = &[
             "按下空格後的編輯器：空格菜單列出可以接着按的每一個鍵，每個鍵附有說明。",
             "按下空格后的编辑器：空格菜单列出可以接着按的每一个键，每个键附有说明。",
         ],
+        theme: None,
     },
     Example {
         name: "vertical",
@@ -70,7 +129,25 @@ pub const EXAMPLES: &[Example] = &[
             "豎排的《春江花月夜》開頭幾句：字從上到下排，列從右到左排，標題在最右邊一列。",
             "竖排的《春江花月夜》开头几句：字从上到下排，列从右到左排，标题在最右边一列。",
         ],
+        theme: None,
     },
+    theme!("ink", dark),
+    theme!("ink", light),
+    theme!("bw", dark),
+    theme!("bw", light),
+    theme!("morandi", dark),
+    theme!("morandi", light),
+    theme!("github", dark),
+    theme!("github", light),
+    theme!("tokyo-night", dark),
+    theme!("tokyo-night", light),
+    theme!("catppuccin", dark),
+    theme!("catppuccin", light),
+    theme!("gruvbox", dark),
+    theme!("gruvbox", light),
+    theme!("one-dark", dark),
+    theme!("monokai", dark),
+    theme!("dracula", dark),
 ];
 
 /// The note at the top of every written file.
@@ -124,8 +201,15 @@ fn take(example: &Example, code: &str, home: &Path) -> std::io::Result<String> {
         .arg(example.file)
         .arg(format!("--lang={code}"))
         .arg(format!("--shot={width}x{height}"))
-        .arg("--html")
-        .arg(format!("--keys={}", example.keys));
+        .arg("--html");
+    if !example.keys.is_empty() {
+        run.arg(format!("--keys={}", example.keys));
+    }
+    if let Some((name, mode)) = example.theme {
+        let config = home.join("config").join("yumete");
+        std::fs::create_dir_all(&config)?;
+        std::fs::write(config.join("config.toml"), format!("[theme]\nname = \"{name}\"\nmode = \"{mode}\"\n"))?;
+    }
     // Nothing of this machine's: no configuration, no session, and no data
     // from the disk, not even what is installed system-wide.
     for name in ["YUMETE_DATA_DIR", "YUME_DATA_DIR", "YUME_DATADIR", "APPDATA", "LOCALAPPDATA", "HOMEBREW_PREFIX"] {

@@ -73,6 +73,17 @@ fn every_picture_keeps_its_grid_and_comes_out_the_same() {
         assert!(label.chars().count() > 20, "{name}: {label}");
         assert!(!label.contains("&#10;") && !label.chars().any(|c| ('\u{2500}'..='\u{257F}').contains(&c)), "{name}: {label}");
     }
+    // Each picture of a theme is drawn in that theme: a config the shot did
+    // not read would draw them all in the default, on one ground.
+    let grounds: Vec<&str> = written
+        .iter()
+        .filter(|(name, _)| name.starts_with("en/theme-"))
+        .map(|(name, html)| html.split("--ground:").nth(1).and_then(|rest| rest.get(..7)).unwrap_or_else(|| panic!("{name}: a ground")))
+        .collect();
+    let mut distinct = grounds.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert!(grounds.len() >= 17 && distinct.len() == grounds.len(), "a ground per theme and mode: {grounds:?}");
     assert_eq!(written, pictures(&second), "written twice, the pictures are the same");
     let _ = std::fs::remove_dir_all(&base);
 }
