@@ -47,8 +47,8 @@ en = "data directory: {0}"
 [[message]]
 # ye --health：git 是給什麼用的（草稿）
 key = "cli.health-git"
-zhs = "改动条、blame、:changed-files"
-en = "the change bar, blame, :changed-files"
+zhs = "改动条、blame、:git-changed"
+en = "the change bar, blame, :git-changed"
 
 [[message]]
 # ye --health：輸入法碼表那一段的標題（草稿）

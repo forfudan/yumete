@@ -179,7 +179,7 @@ pub struct Picker {
     /// draws the list alone.
     pub preview_hidden: bool,
     /// **The commit a changed-files picker counts from**
-    /// (`:changed-files <commit>`): a file chosen opens beside what git had
+    /// (`:git-changed <commit>`): a file chosen opens beside what git had
     /// of it there.
     pub since: Option<Since>,
     /// **名單那一列有幾行**——翻一頁翻的就是這個數。
@@ -189,7 +189,7 @@ pub struct Picker {
     rows: usize,
 }
 
-/// **What `:changed-files <commit>` compares against**: the commit as typed,
+/// **What `:git-changed <commit>` compares against**: the commit as typed,
 /// the commit git reads the old texts from (the same, but for `main...`,
 /// where it is the commit the branch left main at), and the names renamed
 /// files had there, new name to old, both from the repository's top.

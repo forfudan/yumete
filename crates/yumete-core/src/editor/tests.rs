@@ -15928,7 +15928,7 @@ fn committing_moves_head_so_the_gutter_catches_up() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// **`:changed-files <commit>`**: every file changed since that commit,
+/// **`:git-changed <commit>`**: every file changed since that commit,
 /// committed or not and untracked too, and a file chosen opens beside what
 /// git had of it there — a renamed one by its old name, a deleted one empty
 /// beside its old text. A commit git cannot read, or a range, opens nothing
@@ -15963,7 +15963,7 @@ fn changed_files_since_a_commit_lists_and_compares_against_it() {
 
     let mut ed = Editor::new();
     assert!(ed.set_working_dir(&dir));
-    ed.execute("changed-files HEAD~1").unwrap();
+    ed.execute("git-changed HEAD~1").unwrap();
     let picker = ed.picker().expect("a picker");
     assert!(picker.title.contains("HEAD~1"), "the title names the base: {}", picker.title);
     let mut rows: Vec<(String, char)> = picker
@@ -15998,30 +15998,34 @@ fn changed_files_since_a_commit_lists_and_compares_against_it() {
     assert!(ed.diff_columns().is_some_and(|c| c.left.contains("HEAD~1")));
 
     // Deleted, folder and all: opens empty, beside what it held.
-    ed.execute("changed-files HEAD~1").unwrap();
+    ed.execute("git-changed HEAD~1").unwrap();
     pick(&mut ed, "away");
     assert_eq!(ed.current_buffer().text(), "");
     assert_eq!(old_text(&mut ed), "soon to be deleted\n", "{}", ed.status());
 
     // Git's own words, and no picker.
-    ed.execute("changed-files no-such-commit").unwrap();
+    ed.execute("git-changed no-such-commit").unwrap();
     assert!(ed.picker().is_none());
     assert!(ed.status().contains("no-such-commit"), "{}", ed.status());
-    ed.execute("changed-files HEAD~1..HEAD").unwrap();
+    ed.execute("git-changed HEAD~1..HEAD").unwrap();
     assert!(ed.picker().is_none(), "a range is not one commit");
     assert!(ed.status().contains("single revision"), "{}", ed.status());
 
     // Nothing changed since the commit: said, and no empty picker.
     git(&["add", "-A"]);
     git(&["commit", "-qm", "three"]);
-    ed.execute("changed-files HEAD").unwrap();
+    ed.execute("git-changed HEAD").unwrap();
     assert!(ed.picker().is_none(), "no empty picker");
+    assert_eq!(ed.status(), crate::say!("picker.nothing-since", "HEAD"));
+
+    // The old name still reaches it.
+    ed.execute("changed-files HEAD").unwrap();
     assert_eq!(ed.status(), crate::say!("picker.nothing-since", "HEAD"));
 
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// **`:changed-files base...` counts from where this branch left `base`**:
+/// **`:git-changed base...` counts from where this branch left `base`**:
 /// what `base` did after the split is not listed as this branch's change,
 /// while bare `base` compares with its tip and lists it.
 #[test]
@@ -16055,7 +16059,7 @@ fn changed_files_since_a_branch_split_leaves_out_what_the_branch_did_later() {
     let mut ed = Editor::new();
     assert!(ed.set_working_dir(&dir));
     let listed = |ed: &mut Editor, base: &str| {
-        ed.execute(&format!("changed-files {base}")).unwrap();
+        ed.execute(&format!("git-changed {base}")).unwrap();
         let picker = ed.picker().expect("a picker");
         let mut rows: Vec<String> = picker.items().iter().map(|i| i.label().to_string()).collect();
         rows.sort();
@@ -16066,7 +16070,7 @@ fn changed_files_since_a_branch_split_leaves_out_what_the_branch_did_later() {
     assert_eq!(listed(&mut ed, "base..."), ["mine.md"], "since the split");
 
     // Chosen, the file opens beside its text at the split.
-    ed.execute("changed-files base...").unwrap();
+    ed.execute("git-changed base...").unwrap();
     ed.on_key(Key::Enter);
     assert!(ed.diff_in_view(), "the comparison is open: {}", ed.status());
     assert!(ed.diff_columns().is_some_and(|c| c.left.contains("base...")), "titled by the base as typed");

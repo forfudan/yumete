@@ -217,7 +217,7 @@ impl Changes {
     }
 
     /// **The same, by the file's path from the repository's top**
-    /// (`:changed-files <commit>`): a renamed file is asked for by the name
+    /// (`:git-changed <commit>`): a renamed file is asked for by the name
     /// it had then, and a deleted one whose folder went with it has no
     /// directory left to stand in.
     pub fn text_in(
@@ -527,7 +527,7 @@ pub fn parse_status(raw: &[u8]) -> Vec<FileStatus> {
 
 /// **Every file changed since `commit`** in the repository holding `dir`,
 /// committed or not, untracked ones too, and that repository's top
-/// (`:changed-files <commit>`).
+/// (`:git-changed <commit>`).
 ///
 /// `git diff <commit>` against the working tree, renames found, and
 /// `git ls-files --others` for what git does not track yet, which a diff

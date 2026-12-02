@@ -879,7 +879,7 @@ pub enum Command {
     RecentFilesGlobal,
     /// `:recent-projects` — the directories a session was ever kept for.
     RecentProjects,
-    /// `:changed-files [commit]` — the files git reports and the unsaved
+    /// `:git-changed [commit]` — the files git reports and the unsaved
     /// buffers (`空格 g`); with a commit, every file changed since it.
     ChangedFiles(Option<String>),
     /// `:sidebar-outline-level [n]` — the outline down to level `n`; `0`
@@ -6912,9 +6912,9 @@ pub const COMMANDS: &[Entry] = &[
         build: Some(|_| Ok(Command::RecentFilesGlobal)),
     },
     Entry {
-        name: "changed-files",
-        aliases: &[],
-        help: "cmd.commands.changed-files",
+        name: "git-changed",
+        aliases: &["changed-files"],
+        help: "cmd.commands.git-changed",
         needs: &[],
         params: &[Param::Free("cmd.arg.commit")],
         build: Some(|p| Ok(Command::ChangedFiles(p.arg(0).map(|s| s.to_string())))),

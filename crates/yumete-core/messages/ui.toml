@@ -1133,7 +1133,7 @@ zhs = "改动过的文件"
 en = "changed files"
 
 [[message]]
-# : :changed-files 給了提交時那一扇挑選器的標題，{0} 是提交（草稿）
+# : :git-changed 給了提交時那一扇挑選器的標題，{0} 是提交（草稿）
 key = "picker.changed-since"
 zhs = "自 {0} 以来改动过的文件"
 en = "changed since {0}"
@@ -1199,7 +1199,7 @@ zhs = "无匹配项"
 en = "nothing matched"
 
 [[message]]
-# :changed-files <提交>：自那個提交以來一個檔都沒改，也沒有沒存的（草稿）
+# :git-changed <提交>：自那個提交以來一個檔都沒改，也沒有沒存的（草稿）
 key = "picker.nothing-since"
 zhs = "自 {0} 以来没有改动"
 en = "nothing has changed since {0}"

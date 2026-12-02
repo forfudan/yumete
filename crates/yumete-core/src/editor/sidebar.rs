@@ -2546,7 +2546,7 @@ impl Editor {
         self.show_changed_picker(say!("picker.changed-files"), root, items, None);
     }
 
-    /// **改動過的文件，從某個提交算起** — `:changed-files <commit>`.
+    /// **改動過的文件，從某個提交算起** — `:git-changed <commit>`.
     ///
     /// Every file changed since `commit`, committed or not, untracked ones
     /// too, and the unsaved buffers as above. A file chosen opens beside
