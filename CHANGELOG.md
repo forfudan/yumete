@@ -8,6 +8,10 @@ Written for people who use it to write, not for the commit log: each line says w
 
 - **`:changed-files` is now `:git-changed`**, beside `:git-diff` and `:git-show`, so typing `:git` finds it; `:changed-files` still works as its alias. `Space g` is unchanged.
 
+### Fixed
+
+- **The documentation panel (`Space k`) no longer shows Markdown's marks**: a heading's `####`, the backticks around code and the asterisks of emphasis are left out, and a backslash ending a line is the line break it stands for. The same holds for the documentation rows and the wiki entry in the sidebar.
+
 ## 0.30.0 · 2026-12-02
 
 ### Added

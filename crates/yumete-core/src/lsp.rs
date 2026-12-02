@@ -1134,6 +1134,14 @@ fn inline(raw: &str) -> String {
             });
             continue;
         }
+        // **A backslash ending a line is a hard line break**, and the line
+        // ends here already: the mark goes, and a line that held nothing
+        // else goes with it.
+        let (bare, start) = match bare.strip_suffix('\\').filter(|rest| !rest.ends_with('\\')) {
+            Some(rest) if rest.trim().is_empty() => continue,
+            Some(rest) => (rest.trim_end(), rest.trim()),
+            None => (bare, start),
+        };
         match start {
             // A horizontal rule is how rust-analyzer separates the signature
             // from the documentation. One blank line says the same thing.
@@ -2048,6 +2056,13 @@ mod tests {
         assert_eq!(entities("Smith & Sons &verylongthing; &"), "Smith & Sons &verylongthing; &");
     }
 
+
+    #[test]
+    fn a_backslash_ending_a_line_is_a_line_break_and_is_not_shown() {
+        let raw = "#### Args:\n&nbsp;&nbsp;x: The first.\\\n\\\n&nbsp;&nbsp;y: The second.\\\n\nA path `C:\\\\`\n";
+        let got = inline(raw);
+        assert_eq!(got, "#### Args:\n\u{a0}\u{a0}x: The first.\n\u{a0}\u{a0}y: The second.\n\nA path `C:\\\\`");
+    }
 
     /// **片段不許照字面插進稿子裏**。
     ///

@@ -10184,6 +10184,28 @@ pub(crate) fn put_marked_text(
             *one = one.patch(markup_style_at(span, &spans, i, chars.get(i).copied(), ink));
         }
     }
+    // **The marks are not drawn.** This is text to read, with no cursor in
+    // it, so nothing has to stay on the screen to be edited: the marks have
+    // done their work once the words have their ink. A heading's hashes go
+    // too, with the space after them, since its weight already says what it
+    // is.
+    let mut shown = vec![true; chars.len()];
+    let mut hide = |from: usize, to: usize| {
+        for one in shown.iter_mut().take(to).skip(from) {
+            *one = false;
+        }
+    };
+    for (from, to) in yumete_core::markdown::hidden(&spans, None) {
+        hide(from, to);
+    }
+    for span in spans.iter().filter(|s| s.kind == yumete_core::markdown::Kind::HeadingMark) {
+        let space = chars.iter().skip(span.end).take_while(|c| c.is_whitespace()).count();
+        hide(span.start, span.end + space);
+    }
+    let mut keep = shown.iter();
+    chars.retain(|_| *keep.next().unwrap_or(&true));
+    let mut keep = shown.iter();
+    styles.retain(|_| *keep.next().unwrap_or(&true));
     // 相鄰同樣式的併成一段再畫，省掉逐格一次 `put_text`。
     let mut at = x;
     let mut was = 0usize;

@@ -1638,6 +1638,43 @@ mod tests {
         assert!(text.contains('甲'), "標題畫出來了，而且一路沒崩：{text:?}");
     }
 
+    /// A panel is read, not edited, so the marks that gave the words their
+    /// ink are not drawn: a heading's hashes, the backticks of code, the
+    /// asterisks of emphasis.
+    #[test]
+    fn a_panel_of_markdown_draws_the_words_without_their_marks() {
+        let config = Config::default();
+        crate::theme::settle(&config, None);
+        let (w, h) = (60u16, 40u16);
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = Rect::new(0, 0, w, h);
+                draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), false, &Panel {
+                    stand: Stand::Corner,
+                    accent: None,
+                    pages: true,
+                    reading: true,
+                    scroll: 0,
+                    title: "文檔".into(),
+                    lede: None,
+                    entry: false,
+                    body: Body::Prose("`def f(x: Int) -> Bool`\n\n#### Args:\nx: the **first** one.".into()),
+                    vertical_text: false,
+                    tag: None,
+                    marked: true,
+                });
+            })
+            .unwrap();
+        let text: String = terminal.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+        for words in ["def f(x: Int) -> Bool", "Args:", "x: the first one."] {
+            assert!(text.contains(words), "{words:?} is drawn: {text:?}");
+        }
+        for mark in ['`', '#', '*'] {
+            assert!(!text.contains(mark), "{mark:?} is not drawn: {text:?}");
+        }
+    }
+
     /// A long entry must not come out **half the height it should be**,
     /// silently missing its tail. Two faults give that one symptom: the
     /// row-counting cap written for 橫排 reading 竪書's 「how many 字 to a 縱」
