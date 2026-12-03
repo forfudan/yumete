@@ -602,6 +602,8 @@ pub enum FlavorRow {
 pub enum FlavorSection {
     Basic,
     Full,
+    /// Items no level turns on ([`FlavorItem::by_name`]).
+    ByName,
     /// Items for the other keymap, kept for when you switch.
     Other(KeyPreset),
 }
@@ -1371,11 +1373,14 @@ impl Panel {
             FlavorItem::ALL
                 .iter()
                 .copied()
-                .filter(|i| i.info().keymaps.contains(&keymap) && i.info().level == level)
+                .filter(|i| i.info().keymaps.contains(&keymap) && i.info().level == level && !i.by_name())
                 .collect()
         };
         push(FlavorSection::Basic, here(FlavorLevel::Basic));
         push(FlavorSection::Full, here(FlavorLevel::Full));
+        let named: Vec<FlavorItem> =
+            FlavorItem::ALL.iter().copied().filter(|i| i.info().keymaps.contains(&keymap) && i.by_name()).collect();
+        push(FlavorSection::ByName, named);
         for other in KeyPreset::ALL.into_iter().filter(|k| *k != keymap) {
             let items: Vec<FlavorItem> = FlavorItem::ALL
                 .iter()

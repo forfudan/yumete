@@ -2242,6 +2242,7 @@ fn draw_flavor_page(
             lines.push(PageLine::Heading(match section {
                 FlavorSection::Basic => say!("keys.flavor.basic"),
                 FlavorSection::Full => say!("keys.flavor.full"),
+                FlavorSection::ByName => say!("keys.flavor.by-name"),
                 FlavorSection::Other(other) => say!("settings.flavor.only-under", other.name()),
             }));
         }

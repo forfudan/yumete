@@ -194,6 +194,43 @@ pub enum Key {
     Tab,
     /// Shift-Tab, cycling it back.
     BackTab,
+    /// **Shift with an arrow, Home or End**: the keys a Windows hand
+    /// selects with. Only Insert mode with the Windows keys on reads them;
+    /// anywhere else each is the key without Shift ([`Key::unshifted`]).
+    ShiftLeft,
+    ShiftRight,
+    ShiftUp,
+    ShiftDown,
+    ShiftHome,
+    ShiftEnd,
+}
+
+impl Key {
+    /// The key without Shift, for the six that are a move with Shift held.
+    pub fn unshifted(self) -> Option<Key> {
+        Some(match self {
+            Key::ShiftLeft => Key::Left,
+            Key::ShiftRight => Key::Right,
+            Key::ShiftUp => Key::Up,
+            Key::ShiftDown => Key::Down,
+            Key::ShiftHome => Key::Home,
+            Key::ShiftEnd => Key::End,
+            _ => return None,
+        })
+    }
+
+    /// The same move with Shift held, for an arrow, Home or End.
+    pub fn shifted(self) -> Option<Key> {
+        Some(match self {
+            Key::Left => Key::ShiftLeft,
+            Key::Right => Key::ShiftRight,
+            Key::Up => Key::ShiftUp,
+            Key::Down => Key::ShiftDown,
+            Key::Home => Key::ShiftHome,
+            Key::End => Key::ShiftEnd,
+            _ => return None,
+        })
+    }
 }
 
 /// **A macro written as text**, the way helix writes one into its register
@@ -253,6 +290,12 @@ pub fn macro_text_with_commits(keys: &[Key], commits: &[std::ops::Range<usize>])
         Key::PageDown => "<pagedown>".into(),
         Key::Tab => "<tab>".into(),
         Key::BackTab => "<S-tab>".into(),
+        Key::ShiftLeft => "<S-left>".into(),
+        Key::ShiftRight => "<S-right>".into(),
+        Key::ShiftUp => "<S-up>".into(),
+        Key::ShiftDown => "<S-down>".into(),
+        Key::ShiftHome => "<S-home>".into(),
+        Key::ShiftEnd => "<S-end>".into(),
     };
     let mut text = String::new();
     for (i, key) in keys.iter().enumerate() {
@@ -357,6 +400,12 @@ pub fn macro_keys(text: &str) -> Result<Vec<Key>, String> {
             "pagedown" => Key::PageDown,
             "tab" => Key::Tab,
             "S-tab" => Key::BackTab,
+            "S-left" => Key::ShiftLeft,
+            "S-right" => Key::ShiftRight,
+            "S-up" => Key::ShiftUp,
+            "S-down" => Key::ShiftDown,
+            "S-home" => Key::ShiftHome,
+            "S-end" => Key::ShiftEnd,
             _ => return None,
         })
     }
@@ -421,9 +470,11 @@ mod tests {
             Key::BackTab,
             Key::Enter,
             Key::Char('-'),
+            Key::ShiftLeft,
+            Key::ShiftEnd,
         ];
         let text = macro_text(&keys);
-        assert_eq!(text, "ia<space><lt>中<esc><C-w>v<A-o><S-tab><ret><minus>");
+        assert_eq!(text, "ia<space><lt>中<esc><C-w>v<A-o><S-tab><ret><minus><S-left><S-end>");
         assert_eq!(macro_keys(&text), Ok(keys.to_vec()));
         assert_eq!(macro_keys("dd\n\u{1b}\u{17}"), Ok(vec![Key::Char('d'), Key::Char('d'), Key::Enter, Key::Esc, Key::Ctrl('w')]));
         assert_eq!(macro_keys("a>b"), Err(">".to_string()));

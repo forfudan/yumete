@@ -3675,6 +3675,10 @@ pub struct Editor {
     /// character. Typing in front shifts it ([`Editor::insert_str`]); a
     /// deletion or a move is carried by [`Editor::carry_the_tail`].
     insert_keeps_tail: bool,
+    /// **The selection in Insert mode is one the Windows keys made**
+    /// (`windows_keys.rs`): what is typed replaces it. It holds only while
+    /// the two ends differ.
+    windows_selecting: bool,
     /// **這一趟插入要留住錨點**——`a` 開的那一種（照 helix）。
     ///
     /// helix 的光標本來就是一個寬度 1 的選區，而 `a` 說的是「在**選區**後面插入」
@@ -4845,6 +4849,8 @@ pub enum Pasting {
     },
     /// `"+R`: the selection replaced by what the clipboard holds.
     Replace,
+    /// The Windows keys' `C-v`: at the caret, as a terminal's own paste.
+    Typed,
 }
 
 /// One keymap's own lines, by mode (`[keys.helix.*]`, `[keys.vim.*]`).
@@ -5275,6 +5281,7 @@ impl Editor {
             charwise_breaks: std::collections::HashSet::new(),
             lines_at_key: false,
             insert_keeps_tail: false,
+            windows_selecting: false,
             keep_anchor_while_inserting: false,
             swap_asked: None,
             swapping_is_fine: false,
@@ -7431,6 +7438,7 @@ mod vim_view;
 mod refactor;
 mod rename;
 mod wiki;
+mod windows_keys;
 pub use wiki::{WikiLine, WikiPart, WikiView};
 mod words;
 mod wrap;

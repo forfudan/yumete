@@ -117,6 +117,57 @@ impl Editor {
             && !self.replaying
     }
 
+    /// Whether typing here leaves a light point at each sentence's end
+    /// ([`crate::buffer::Buffer::snapshot_light`]): Insert with the Windows
+    /// keys on, where `C-z` and `C-y` step a sentence at a time and `u`
+    /// still takes the whole Insert.
+    pub(super) fn marks_sentences(&self) -> bool {
+        self.mode == Mode::Insert
+            && self.flavor_on(yumete_cjk::FlavorItem::WindowsKeys)
+            && !self.repeating_edit
+            && !self.replaying
+    }
+
+    /// The point between two sentences: an undo step of its own under
+    /// `undo_steps = "sentence"`, a light one otherwise.
+    pub(super) fn sentence_point(&mut self) {
+        match self.cuts_sentences() {
+            true => self.snapshot(),
+            false => self.snapshot_light(),
+        }
+    }
+
+    /// [`Self::snapshot`], as a light point.
+    pub(super) fn snapshot_light(&mut self) {
+        let at = self.sel.head();
+        let every = self.sel.clone();
+        self.current_buffer_mut().snapshot_light(at, Some(every));
+    }
+
+    /// **`C-z` and `C-y` of the Windows keys**: one point back or on,
+    /// light points too, staying in Insert with the caret where that point
+    /// was typed from. What is typed next is a light point of its own.
+    pub(super) fn step_the_typing(&mut self, back: bool) {
+        if self.refuse_readonly() {
+            return;
+        }
+        let at = self.sel.head();
+        let stepped = match back {
+            true => self.current_buffer_mut().undo(at),
+            false => self.current_buffer_mut().redo(at),
+        };
+        match (stepped, back) {
+            (Some(cursor), _) => {
+                self.set_cursor(cursor);
+                self.clamp_cursor();
+                self.rescan_records();
+                self.snapshot_light();
+            }
+            (None, true) => self.status = say!("edit.undo-at-oldest"),
+            (None, false) => self.status = say!("edit.redo-at-newest"),
+        }
+    }
+
     /// The last few characters before the caret: the sentence end, and
     /// the closing marks after it, that what is typed next may follow.
     pub(super) fn text_before_caret(&self) -> String {
@@ -129,7 +180,7 @@ impl Editor {
     /// writes one piece, and between pieces the point `C-g u` commits is
     /// announced, so the next piece is a new undo step.
     pub(super) fn type_by_sentences(&mut self, text: &str, put: &mut dyn FnMut(&mut Editor, &str)) {
-        if !self.cuts_sentences() {
+        if !self.cuts_sentences() && !self.marks_sentences() {
             return put(self, text);
         }
         let mut from = 0;
@@ -137,7 +188,7 @@ impl Editor {
             if end > from {
                 put(self, &text[from..end]);
             }
-            self.snapshot();
+            self.sentence_point();
             from = end;
         }
         if from < text.len() {
@@ -343,8 +394,16 @@ impl Editor {
         }
     }
 
-    /// Undo the last change to this buffer (`u` / `:undo`).
+    /// Undo the last change to this buffer (`u` / `:undo`), back past the
+    /// light points inside it.
     pub(super) fn undo(&mut self) {
+        self.undo_a_point();
+        while self.current_buffer().undid_a_light_point() && self.current_buffer().undo_depth() > 0 {
+            self.undo_a_point();
+        }
+    }
+
+    fn undo_a_point(&mut self) {
         if self.refuse_readonly() {
             return;
         }
@@ -453,8 +512,16 @@ impl Editor {
         }
     }
 
-    /// Redo the last undone change to this buffer (`:redo`).
+    /// Redo the last undone change to this buffer (`:redo`), on past the
+    /// light points inside it.
     pub(super) fn redo(&mut self) {
+        self.redo_a_point();
+        while self.current_buffer().redo_is_light() {
+            self.redo_a_point();
+        }
+    }
+
+    fn redo_a_point(&mut self) {
         if self.refuse_readonly() {
             return;
         }

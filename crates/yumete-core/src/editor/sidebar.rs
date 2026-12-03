@@ -2918,8 +2918,13 @@ impl Editor {
         }
         self.snapshot();
         match self.mode {
-            // In Insert it lands where the caret is, like anything typed.
-            Mode::Insert => self.insert_str(text),
+            // In Insert it lands where the caret is, like anything typed,
+            // and in place of what the Windows keys selected.
+            Mode::Insert => {
+                if self.replace_the_windows_selection() {
+                    self.insert_str(text);
+                }
+            }
             // In Normal it replaces the selection, which is what `p` over a
             // selection does — and what a writer means by pasting over
             // something they have just picked out.
@@ -3017,6 +3022,7 @@ impl Editor {
     pub fn point_at(&mut self, pos: usize) {
         let pos = pos.min(self.current_buffer().char_count());
         self.extend = false;
+        self.windows_selecting = false;
         self.sel.set_anchor(pos);
         self.sel.set_head(pos);
         self.refresh_goal_column();
@@ -3040,6 +3046,7 @@ impl Editor {
         self.sel.set_head(pos.min(self.current_buffer().char_count()));
         self.refresh_goal_column();
         self.aim = None;
+        self.a_drag_selects_as_windows_does();
     }
 
     /// **Text a front end wants on the system clipboard**, sent the way
@@ -3097,6 +3104,7 @@ impl Editor {
             return;
         }
         let after = match how {
+            Pasting::Typed => return self.paste_text(text),
             Pasting::AsIs { after } => after,
             Pasting::Replace => {
                 self.store(text.to_string());

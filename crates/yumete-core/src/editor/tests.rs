@@ -50815,3 +50815,180 @@ fn a_piece_right_after_opening_rings() {
     inlet.ring();
     assert_eq!(rings.load(Ordering::SeqCst), 3);
 }
+
+/// An editor in Insert mode with the flavour's `windows_keys` on.
+fn windows_hand(vim: bool) -> Editor {
+    let mut ed = Editor::new();
+    ed.current_buffer_mut().set_syntax_by_hand(crate::syntax::Syntax::Text);
+    ed.set_auto_pairs(crate::editor::AutoPairs::Off);
+    if vim {
+        ed.execute(":keymap vim").unwrap();
+    }
+    ed.set_flavor(yumete_cjk::Flavor {
+        level: yumete_cjk::FlavorLevel::Basic,
+        items: [(yumete_cjk::FlavorItem::WindowsKeys, true)].into_iter().collect(),
+    });
+    ed.on_key(Key::Char('i'));
+    ed
+}
+
+/// **`C-z` and `C-y` step the typing a sentence at a time and stay in
+/// Insert mode; `u` and redo still take the whole Insert**, under both
+/// keymaps.
+#[test]
+fn the_windows_keys_step_the_typing_by_sentences() {
+    for vim in [false, true] {
+        let mut ed = windows_hand(vim);
+        press(&mut ed, "今天下雨。我没带伞。还在路上");
+        ed.on_key(Key::Ctrl('z'));
+        assert_eq!(ed.current_buffer().text(), "今天下雨。我没带伞。", "vim: {vim}");
+        assert_eq!(ed.cursor(), 10, "the caret is where that sentence was typed from");
+        ed.on_key(Key::Ctrl('z'));
+        assert_eq!(ed.current_buffer().text(), "今天下雨。");
+        ed.on_key(Key::Ctrl('y'));
+        assert_eq!(ed.current_buffer().text(), "今天下雨。我没带伞。");
+        assert_eq!(ed.mode, Mode::Insert);
+        press(&mut ed, "走");
+        assert_eq!(ed.current_buffer().text(), "今天下雨。我没带伞。走");
+        ed.on_key(Key::Ctrl('y'));
+        assert_eq!(ed.current_buffer().text(), "今天下雨。我没带伞。走", "typing drops what was stepped back over");
+        ed.on_key(Key::Esc);
+        press(&mut ed, "u");
+        assert_eq!(ed.current_buffer().text(), "", "vim: {vim}: u takes the whole Insert");
+        match vim {
+            true => ed.on_key(Key::Ctrl('r')),
+            false => ed.on_key(Key::Char('U')),
+        };
+        assert_eq!(ed.current_buffer().text(), "今天下雨。我没带伞。走", "vim: {vim}: and redo gives it all back");
+        press(&mut ed, "u");
+        ed.on_key(Key::Char('i'));
+        ed.on_key(Key::Ctrl('z'));
+        assert_eq!(ed.current_buffer().text(), "", "nothing older to step to");
+        ed.on_key(Key::Ctrl('y'));
+        assert_eq!(ed.current_buffer().text(), "今天下雨。", "one sentence on, from Insert mode");
+    }
+}
+
+/// **Shift with an arrow, Home or End selects in Insert mode**, and over
+/// that selection typing replaces, `Backspace` deletes, `C-c` copies,
+/// `C-x` cuts and a plain move ends it.
+#[test]
+fn the_windows_keys_select_and_typing_replaces() {
+    for vim in [false, true] {
+        let mut ed = windows_hand(vim);
+        press(&mut ed, "alpha beta");
+        for _ in 0..4 {
+            ed.on_key(Key::ShiftLeft);
+        }
+        assert_eq!(ed.selection(), (6, 10), "vim: {vim}");
+        assert_eq!(ed.mode, Mode::Insert);
+        press(&mut ed, "X");
+        assert_eq!(ed.current_buffer().text(), "alpha X");
+        assert_eq!(ed.selection(), (7, 7));
+        ed.on_key(Key::ShiftHome);
+        assert_eq!(ed.selection(), (0, 7));
+        ed.on_key(Key::Ctrl('c'));
+        assert_eq!(ed.take_clipboard_request().as_deref(), Some("alpha X"));
+        assert_eq!(ed.selection(), (0, 7), "a copy keeps the selection");
+        ed.on_key(Key::ShiftRight);
+        assert_eq!(ed.selection(), (1, 7), "the other end stays");
+        ed.on_key(Key::Ctrl('x'));
+        assert_eq!(ed.take_clipboard_request().as_deref(), Some("lpha X"));
+        assert_eq!(ed.current_buffer().text(), "a");
+        press(&mut ed, "bc");
+        ed.on_key(Key::ShiftLeft);
+        ed.on_key(Key::Backspace);
+        assert_eq!(ed.current_buffer().text(), "ab", "Backspace deletes the selection and no more");
+        ed.on_key(Key::ShiftLeft);
+        ed.on_key(Key::ShiftLeft);
+        ed.on_key(Key::Left);
+        assert_eq!(ed.selection(), (0, 0), "a plain move ends the selection");
+        press(&mut ed, "Z");
+        assert_eq!(ed.current_buffer().text(), "Zab");
+        ed.on_key(Key::ShiftEnd);
+        ed.on_key(Key::Esc);
+        assert_eq!(ed.mode, Mode::Normal);
+        assert_eq!(ed.sel.anchor(), ed.sel.head(), "Esc ends it too");
+        assert_eq!(ed.current_buffer().text(), "Zab");
+    }
+}
+
+/// **`C-a` selects everything, and a paste and an input method's commit
+/// replace what is selected**; `C-v` asks for the clipboard and what comes
+/// back goes in at the caret.
+#[test]
+fn the_windows_keys_paste_and_commit_over_the_selection() {
+    let mut ed = windows_hand(false);
+    press(&mut ed, "one\ntwo");
+    ed.on_key(Key::Ctrl('a'));
+    assert_eq!(ed.selection(), (0, 7));
+    ed.on_key(Key::Ctrl('v'));
+    let how = ed.take_clipboard_read().expect("C-v asks for the clipboard");
+    assert_eq!(how, crate::editor::Pasting::Typed);
+    ed.provide_clipboard("pasted", how);
+    assert_eq!(ed.current_buffer().text(), "pasted");
+    assert_eq!(ed.mode, Mode::Insert);
+    ed.on_key(Key::ShiftLeft);
+    ed.on_key(Key::ShiftLeft);
+    ed.insert_committed("好");
+    assert_eq!(ed.current_buffer().text(), "past好");
+    ed.on_key(Key::ShiftHome);
+    ed.paste_text("新");
+    assert_eq!(ed.current_buffer().text(), "新", "a terminal's own paste replaces it too");
+    // A drag of the mouse selects the same way.
+    press(&mut ed, "字符");
+    ed.point_at(0);
+    ed.drag_to(2);
+    press(&mut ed, "X");
+    assert_eq!(ed.current_buffer().text(), "X符");
+}
+
+/// **`C-s` saves from Insert mode and stays there.**
+#[test]
+fn the_windows_keys_save_from_insert_mode() {
+    let dir = std::env::temp_dir().join(format!("yumete-windows-keys-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("saved.txt");
+    let mut ed = windows_hand(true);
+    ed.execute(&format!(":write {}", path.display())).unwrap();
+    press(&mut ed, "kept");
+    ed.on_key(Key::Ctrl('s'));
+    assert_eq!(std::fs::read_to_string(&path).unwrap().trim_end(), "kept");
+    assert_eq!(ed.mode, Mode::Insert);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **No level turns the Windows keys on, and they are Insert mode's
+/// alone**: off, Shift with an arrow is the arrow and `C-z` steps nothing;
+/// on, Normal mode's keys are the keymap's.
+#[test]
+fn the_windows_keys_are_off_unless_named_and_never_normal_modes() {
+    for level in yumete_cjk::FlavorLevel::ALL {
+        let mut ed = Editor::new();
+        ed.set_auto_pairs(crate::editor::AutoPairs::Off);
+        ed.set_flavor_level(level);
+        ed.on_key(Key::Char('i'));
+        press(&mut ed, "abc。def");
+        assert!(!ed.selects_with_shift(), "{level:?}");
+        ed.on_key(Key::ShiftLeft);
+        assert_eq!((ed.cursor(), ed.selection()), (6, (6, 6)), "{level:?}: the arrow");
+        ed.on_key(Key::Ctrl('z'));
+        ed.on_key(Key::Ctrl('y'));
+        press(&mut ed, "X");
+        assert_eq!(ed.current_buffer().text(), "abc。deXf", "{level:?}");
+    }
+    let mut ed = windows_hand(false);
+    press(&mut ed, "abc def");
+    assert!(ed.selects_with_shift());
+    ed.on_key(Key::Esc);
+    assert!(!ed.selects_with_shift());
+    let before = ed.selection();
+    ed.on_key(Key::ShiftLeft);
+    ed.on_key(Key::Left);
+    ed.on_key(Key::Right);
+    ed.on_key(Key::Right);
+    assert_eq!(ed.selection(), before, "Shift and Left moved as Left does");
+    ed.on_key(Key::Ctrl('z'));
+    assert!(ed.take_suspend_request(), "Normal mode's C-z is the keymap's");
+    assert_eq!(ed.current_buffer().text(), "abc def");
+}

@@ -457,6 +457,17 @@ flavor_items! {
         label: "keys.flavor.item.shift-tab-other-indent",
         hint: "keys.flavor.item.shift-tab-other-indent.hint",
     },
+    /// Insert mode takes the keys of a Windows editor: `C-s` saves, `C-z` and `C-y` step the typing back and on a sentence at a time, `C-v` pastes the clipboard, Shift with an arrow, Home or End selects, and over that selection typing replaces it, `C-c` copies and `C-x` cuts; `C-a` selects everything. On by name only ([`FlavorItem::by_name`]): it takes keys that are vim's and the flavour's own in Insert mode.
+    WindowsKeys => ItemInfo {
+        id: "windows_keys",
+        level: FlavorLevel::Full,
+        keymaps: &[KeyPreset::Helix, KeyPreset::Vim],
+        keys: &["C-s", "C-z", "C-y", "C-v", "C-c", "C-x", "C-a", "<S-left>", "<S-right>", "<S-up>", "<S-down>", "<S-home>", "<S-end>"],
+        vim_keys: None,
+        insert: true,
+        label: "keys.flavor.item.windows-keys",
+        hint: "keys.flavor.item.windows-keys.hint",
+    },
 }
 
 impl FlavorItem {
@@ -480,6 +491,13 @@ impl FlavorItem {
             (KeyPreset::Vim, Some(keys)) => keys,
             _ => info.keys,
         }
+    }
+
+    /// **On only when written by name** (`[keys.flavor_items] <id> = true`),
+    /// at no level: an item for another kind of hand, which nobody who
+    /// asked for vim's or helix's keys should meet by raising the level.
+    pub fn by_name(self) -> bool {
+        matches!(self, FlavorItem::WindowsKeys)
     }
 
     /// The ids, for a complaint about one that is not.
@@ -506,8 +524,8 @@ impl Flavor {
             return true;
         }
         let info = item.info();
-        info.keymaps.contains(&keymap)
-            && self.items.get(&item).copied().unwrap_or(info.level <= self.level && self.level != FlavorLevel::Off)
+        let by_level = !item.by_name() && info.level <= self.level && self.level != FlavorLevel::Off;
+        info.keymaps.contains(&keymap) && self.items.get(&item).copied().unwrap_or(by_level)
     }
 
     /// The items on under `keymap`, one bit each ([`FlavorItem::bit`]).
@@ -543,6 +561,17 @@ mod tests {
         assert!(on.on(item, KeyPreset::Helix));
         let off = Flavor { level: FlavorLevel::Full, items: BTreeMap::from([(item, false)]) };
         assert!(!off.on(item, KeyPreset::Helix));
+    }
+
+    #[test]
+    fn an_item_on_by_name_only_is_off_at_every_level() {
+        let item = FlavorItem::WindowsKeys;
+        for level in FlavorLevel::ALL {
+            let at = Flavor { level, items: BTreeMap::new() };
+            assert!(!at.on(item, KeyPreset::Helix) && !at.on(item, KeyPreset::Vim), "{level:?}");
+        }
+        let named = Flavor { level: FlavorLevel::Off, items: BTreeMap::from([(item, true)]) };
+        assert!(named.on(item, KeyPreset::Helix) && named.on(item, KeyPreset::Vim));
     }
 
     #[test]

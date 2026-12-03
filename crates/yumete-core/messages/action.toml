@@ -2815,6 +2815,12 @@ zhs = "基本"
 en = "basic"
 
 [[message]]
+# 風味的一節：哪一檔都不開、要在 [keys.flavor_items] 裏點名纔開的幾項（草稿）
+key = "keys.flavor.by-name"
+zhs = "点名才开"
+en = "by name only"
+
+[[message]]
 # 風味報告：開着幾項
 key = "keys.flavor.count"
 zhs = "已开 {0}/{1} 项"
@@ -3200,6 +3206,18 @@ en = "new window on a side"
 key = "keys.flavor.item.window-sides.hint"
 zhs = "开：C-w n（␣wn）组里 h j k l 在左下上右新建空白窗口，H J K L 新建窗口并打开缓冲区选择器。关：这八个键未绑定。"
 en = "On: in the C-w n (Space w n) group, h j k l open a blank window on the left, below, above or on the right, and H J K L open one with the buffer picker. Off: the eight keys are unbound."
+
+[[message]]
+# 風味的一項：設置面板上的名字（草稿）
+key = "keys.flavor.item.windows-keys"
+zhs = "插入模式：Windows 的键"
+en = "Insert: Windows keys"
+
+[[message]]
+# 風味的一項：設置面板上的說明（草稿）
+key = "keys.flavor.item.windows-keys.hint"
+zhs = "开：插入模式下 C-s 保存，C-z、C-y 按句撤销、重做，C-v 粘贴剪贴板，Shift 加方向键、Home、End 选字，打字替换选中的字，C-c 复制，C-x 剪切，C-a 全选。关：这些键照键位原样。哪一档都不会打开它，要点名才开。"
+en = "On: in Insert mode C-s saves, C-z and C-y undo and redo a sentence at a time, C-v pastes the clipboard, Shift with an arrow, Home or End selects, typing replaces what is selected, C-c copies it, C-x cuts it and C-a selects everything. Off: the keys are the keymap's own. No level turns it on; it is switched on by name."
 
 [[message]]
 # 風味的一項：設置面板上的名字

@@ -42,6 +42,11 @@ impl Editor {
             Key::Alt('\n') if self.picker.is_none() => Key::Enter,
             key => key,
         };
+        // Shift with an arrow is the arrow, except where it selects.
+        let key = match key.unshifted() {
+            Some(plain) if !self.selects_with_shift() => plain,
+            _ => key,
+        };
         let was = self.before_a_change();
         // A key outside Insert begins a new change for `` `[ `` and `` `] ``;
         // the keys of one Insert session are one change with the command
@@ -346,7 +351,7 @@ impl Editor {
                 KeyOutcome::Continue
             }
             Mode::Insert => {
-                if !self.insert_binding(key) {
+                if !self.insert_binding(key) && !self.windows_key(key) {
                     self.insert_typed(key);
                 }
                 KeyOutcome::Continue
@@ -2903,19 +2908,19 @@ impl Editor {
             Key::Enter | Key::Ctrl('j') => Some('\n'),
             _ => None,
         };
-        let ends = match (typed, self.cuts_sentences()) {
+        let ends = match (typed, self.cuts_sentences() || self.marks_sentences()) {
             (Some(c), true) => super::undo::sentence_ends(&self.text_before_caret(), c.encode_utf8(&mut [0; 4])),
             _ => Vec::new(),
         };
         if ends.first() == Some(&0) {
-            self.snapshot();
+            self.sentence_point();
         }
         match multi::types_at_every_selection(key) && self.offers_here().is_none() {
             true => self.edit_each_from(false, |e| e.insert_key_carrying_the_tail(key)),
             false => self.insert_key_carrying_the_tail(key),
         }
         if ends.last().is_some_and(|&at| at > 0) && self.current_buffer().rope().len_chars() != was_len {
-            self.snapshot();
+            self.sentence_point();
         }
         // **A move ends the selection `i` or `a` kept** (measured: helix's
         // `i` `→` `X` leaves a one-character cursor). From here on typing is
@@ -4156,6 +4161,12 @@ fn named_key(c: char) -> Option<Key> {
         () if is("end") => Some(Key::End),
         () if is("pageup") => Some(Key::PageUp),
         () if is("pagedown") => Some(Key::PageDown),
+        () if is("S-left") => Some(Key::ShiftLeft),
+        () if is("S-right") => Some(Key::ShiftRight),
+        () if is("S-up") => Some(Key::ShiftUp),
+        () if is("S-down") => Some(Key::ShiftDown),
+        () if is("S-home") => Some(Key::ShiftHome),
+        () if is("S-end") => Some(Key::ShiftEnd),
         _ => None,
     }
 }
@@ -4189,6 +4200,12 @@ pub(super) fn typed_as(key: Key) -> Option<char> {
         Key::End => named("end"),
         Key::PageUp => named("pageup"),
         Key::PageDown => named("pagedown"),
+        Key::ShiftLeft => named("S-left"),
+        Key::ShiftRight => named("S-right"),
+        Key::ShiftUp => named("S-up"),
+        Key::ShiftDown => named("S-down"),
+        Key::ShiftHome => named("S-home"),
+        Key::ShiftEnd => named("S-end"),
         Key::Esc => None,
     }
 }
@@ -4239,6 +4256,12 @@ mod key_table_tests {
             Key::End,
             Key::PageUp,
             Key::PageDown,
+            Key::ShiftLeft,
+            Key::ShiftRight,
+            Key::ShiftUp,
+            Key::ShiftDown,
+            Key::ShiftHome,
+            Key::ShiftEnd,
         ];
         for key in every {
             let written = typed_as(key).unwrap_or_else(|| panic!("{key:?} 綁不了"));

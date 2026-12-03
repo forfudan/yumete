@@ -506,6 +506,12 @@ pub(super) fn hint_key(key: Key) -> String {
         Key::Ctrl(c) => format!("C-{c}"),
         Key::Alt('\n') => "A-Enter".to_string(),
         Key::Alt(c) => format!("A-{c}"),
+        Key::ShiftLeft => "S-←".to_string(),
+        Key::ShiftRight => "S-→".to_string(),
+        Key::ShiftUp => "S-↑".to_string(),
+        Key::ShiftDown => "S-↓".to_string(),
+        Key::ShiftHome => "S-Home".to_string(),
+        Key::ShiftEnd => "S-End".to_string(),
     }
 }
 

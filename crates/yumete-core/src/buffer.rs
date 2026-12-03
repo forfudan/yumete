@@ -806,6 +806,11 @@ struct EditSnapshot {
     /// carried onto the second line (`uh_cursor`), and the line it lands on
     /// takes the character holding that byte.
     lands: Option<(usize, usize)>,
+    /// **A light point**: one left inside a run of typing (at a sentence's
+    /// end), which a step of the typing stops at ([`Buffer::undo_with`]
+    /// called once) and `u` and redo pass over ([`Buffer::undid_a_light_point`],
+    /// [`Buffer::redo_is_light`]), so they still take a whole Insert.
+    light: bool,
 }
 
 /// **One state on the line `u` and redo walk**, as `:history` lists it.
@@ -3047,7 +3052,28 @@ impl Buffer {
             visual: self.visual_now(),
             marks: self.marks_now(),
             lands: None,
+            light: false,
         });
+    }
+
+    /// [`Self::snapshot_with`], as a light point ([`EditSnapshot::light`]).
+    pub fn snapshot_light(&mut self, cursor: usize, selections: Option<crate::selection::Selections>) {
+        self.snapshot_with(cursor, selections);
+        if let Some(point) = self.history.pending.as_mut() {
+            point.light = true;
+        }
+    }
+
+    /// Whether the step an undo just took went back to a light point, so
+    /// `u` has not yet reached where the typing began.
+    pub fn undid_a_light_point(&self) -> bool {
+        self.history.redo.last().is_some_and(|point| point.light)
+    }
+
+    /// Whether the next redo goes on to a light point, which `C-r` passes
+    /// over after the step before it.
+    pub fn redo_is_light(&self) -> bool {
+        self.history.redo.last().is_some_and(|point| point.light)
     }
 
     /// Say where vim's `u` and `C-r` come back to for the announced point,
@@ -3183,6 +3209,7 @@ impl Buffer {
             at: prev.at,
             saves: prev.saves,
             lands: prev.lands,
+            light: prev.light,
             ..self.here(cursor, selections)
         });
         self.revision += 1;
@@ -3226,6 +3253,7 @@ impl Buffer {
             at: next.at,
             saves: next.saves,
             lands: next.lands,
+            light: next.light,
             ..self.here(back.0, back.1)
         });
         self.revision += 1;
@@ -3255,6 +3283,7 @@ impl Buffer {
             visual: self.visual_now(),
             marks: self.marks_now(),
             lands: None,
+            light: false,
         }
     }
 

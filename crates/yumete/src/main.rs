@@ -1953,6 +1953,14 @@ fn press(
                         "enter" => Key::Enter,
                         "esc" => Key::Esc,
                         "bs" => Key::Backspace,
+                        // Shift with an arrow, Home or End: the Windows keys
+                        // select with them in Insert mode.
+                        "shift-left" => Key::ShiftLeft,
+                        "shift-right" => Key::ShiftRight,
+                        "shift-up" => Key::ShiftUp,
+                        "shift-down" => Key::ShiftDown,
+                        "shift-home" => Key::ShiftHome,
+                        "shift-end" => Key::ShiftEnd,
                         // **`\{space}` 也認**。字面的空格也管用，可一串鍵裏的空格
                         // 看不見，所以寫腳本的人伸手就去拿這個名字。
                         "space" => Key::Char(' '),
@@ -3165,7 +3173,8 @@ SEARCHING FROM THE SHELL:
                      Every one of those also has a spelt-out name, so a script
                      need not mix the two styles: `\\{{up}}` `\\{{down}}`
                      `\\{{left}}` `\\{{right}}` `\\{{tab}}` `\\{{enter}}`
-                     `\\{{esc}}` `\\{{bs}}`.
+                     `\\{{esc}}` `\\{{bs}}`. Shift with an arrow, Home or End
+                     is `\\{{shift-left}}` and so on.
                      A name this list does not hold is an error, not a warning.
                      `--keys='::竖排'` opens the command search with that in it.
         --html       With --shot: the frame with its colours, as one

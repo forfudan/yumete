@@ -52,6 +52,7 @@ impl Editor {
         // 出門退不退那一格，由進門的那一個鍵說（`a` 說退）——所以進門先清。
         self.restore_caret = false;
         self.insert_keeps_tail = false;
+        self.windows_selecting = false;
         // 覆寫是 `R` 自己打開的，別的入口一律是普通插入。
         self.overwriting = false;
         self.overwritten.clear();

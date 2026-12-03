@@ -10,6 +10,8 @@ Written for people who use it to write, not for the commit log: each line says w
 
 - **The mouse resting on a word can show what `Space k` shows**: its wiki entry in prose, the language server's documentation in code, in a panel beside the word. The cursor and the sidebar do not move. Off by default: `[editor] mouse_hover_text = true`, or `:set mouse_hover_text true`.
 
+- **The Windows keys in Insert mode** (`[keys.flavor_items] windows_keys = true`, on at no level): `C-s` saves, `C-z` and `C-y` undo and redo a sentence at a time and stay in Insert mode, `C-v` pastes the system clipboard, Shift with an arrow, `Home` or `End` selects (a drag of the mouse too), `C-a` selects everything, and over that selection typing or pasting replaces it, `C-c` copies and `C-x` cuts. Normal mode is not touched: `u` still takes back the whole Insert.
+
 ### Changed
 
 - **A shell line (`:!`, `:pipe`, `:sh`) guesses from all your earlier shell commands**: the grey text after the cursor is the newest one that begins with what you have typed, not the last one only. `→`, `End` or `C-e` at the end of the line takes it and `A-f` takes one word; `Tab` is completion only and no longer takes it, so the list of programs and files and the guess can be on the line together. The panel above the line names these keys, a line apiece. `→` takes the grey guess on the `:` and `/` lines too.

@@ -102,6 +102,13 @@ pub const NAMED: &[(&str, char)] = &[
     ("end", '\u{e009}'),
     ("pageup", '\u{e00a}'),
     ("pagedown", '\u{e00b}'),
+    // From `e010`: `e00c` and `e00d` are [`CTRL_J`] and [`CTRL_I`].
+    ("S-left", '\u{e010}'),
+    ("S-right", '\u{e011}'),
+    ("S-up", '\u{e012}'),
+    ("S-down", '\u{e013}'),
+    ("S-home", '\u{e014}'),
+    ("S-end", '\u{e015}'),
 ];
 
 /// `<tab>` 裏那個名字 → 它的 `char`，大小寫不計。
@@ -1936,6 +1943,20 @@ mod control_keys_of_their_own {
         assert_ne!(written("C-i"), written("<tab>"));
         assert_eq!(spell(&written("C-j")), "C-j");
         assert_eq!(spell(&written("C-o")), "C-o");
+    }
+
+    /// **Every named key, `C-j`, `C-i` and the Alt prefix has a character
+    /// of its own in a binding table**: two that shared one would be one
+    /// key to every binding.
+    #[test]
+    fn no_two_keys_share_a_character() {
+        let mut seen: Vec<char> = NAMED.iter().map(|&(_, c)| c).chain([ALT, CTRL_J, CTRL_I]).collect();
+        let all = seen.len();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), all);
+        assert_eq!(spell(&written("<S-left>")), "<S-left>");
+        assert_ne!(written("<S-left>"), written("C-j"));
     }
 
     /// `A-<enter>` is Alt held with Enter, and spells back as written.

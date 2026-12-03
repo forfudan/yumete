@@ -1989,6 +1989,12 @@ pub fn run(
                         let mut quit = false;
                         if !consumed && !taken {
                             if let Some(k) = map_key(code, mods) {
+                                // Shift with an arrow, Home or End is a key of
+                                // its own only where the editor selects with it.
+                                let k = match mods.contains(KeyModifiers::SHIFT) && editor.selects_with_shift() {
+                                    true => k.shifted().unwrap_or(k),
+                                    false => k,
+                                };
                                 // Kept for the crash report, and for nothing else: a
                                 // push of a `Copy` enum into a ring of 64 (#300).
                                 diag::note_key(k);
@@ -6437,6 +6443,12 @@ fn terminal_key(key: Key) -> (KeyCode, KeyModifiers) {
         Key::PageDown => (KeyCode::PageDown, plain),
         Key::Tab => (KeyCode::Tab, plain),
         Key::BackTab => (KeyCode::BackTab, plain),
+        Key::ShiftLeft => (KeyCode::Left, KeyModifiers::SHIFT),
+        Key::ShiftRight => (KeyCode::Right, KeyModifiers::SHIFT),
+        Key::ShiftUp => (KeyCode::Up, KeyModifiers::SHIFT),
+        Key::ShiftDown => (KeyCode::Down, KeyModifiers::SHIFT),
+        Key::ShiftHome => (KeyCode::Home, KeyModifiers::SHIFT),
+        Key::ShiftEnd => (KeyCode::End, KeyModifiers::SHIFT),
     }
 }
 
