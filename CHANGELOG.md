@@ -29,6 +29,7 @@ Written for people who use it to write, not for the commit log: each line says w
 ### Fixed
 
 - **The documentation panel (`Space k`) no longer shows Markdown's marks**: a heading's `####`, the backticks around code and the asterisks of emphasis are left out, and a backslash ending a line is the line break it stands for. A run of code or bold too long for one row keeps its colour on every row it takes. The same holds for the documentation rows and the wiki entry in the sidebar.
+- **A picker's preview colours a string that closes below it as a string**: a docstring or a fenced block that opens in the preview and ends past its last row had its words coloured as keywords and numbers. The preview now reads 200 lines past what it shows before colouring.
 
 ## 0.30.0 · 2026-12-02
 

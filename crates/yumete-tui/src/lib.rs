@@ -14770,6 +14770,10 @@ fn draw_picker(
     Some((caret, panels))
 }
 
+/// How many lines past the preview's last row are read so that what opens
+/// in the pane is parsed with its close ([`draw_preview`]).
+const PREVIEW_READS_ON: usize = 200;
+
 /// What the picker is standing on, drawn beside the list.
 ///
 /// Plain text at the page's own ink: this is a glance at a file to say 「yes,
@@ -14790,9 +14794,16 @@ fn draw_preview(
     // that matches no file would otherwise leave the writing showing through
     // the shape the preview occupied a keystroke ago, which reads as a panel
     // that broke rather than one with nothing to say.
-    let (name, lines) = editor
-        .picker_preview(area.height.saturating_sub(2) as usize)
-        .unwrap_or_default();
+    // **A file's head is read past the pane's last row**, for the colours
+    // alone: a docstring or a fenced block that opens in the pane and closes
+    // below it is a string only to a parser that sees it close. The rows
+    // past the pane are parsed and not drawn.
+    let shown = area.height.saturating_sub(2) as usize;
+    let more = match editor.picker_preview_is_a_head() {
+        true => PREVIEW_READS_ON,
+        false => 0,
+    };
+    let (name, lines) = editor.picker_preview(shown + more).unwrap_or_default();
     let inside = crate::chrome::draw(frame, area, &crate::chrome::Ring {
         foot: None,
         rounded: config.panel.rounded,
@@ -36026,6 +36037,36 @@ fn squeezed(text: &str) -> String {
         let drawn = render_with(&editor, &config, no_ime(), 100, 24);
         let (x, y) = leftmost(&drawn, "#1 of the notes", 24);
         assert_eq!(drawn.cell((x, y)).unwrap().fg, ink.text());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A docstring that closes below the preview's last row is still a
+    /// string**: the lines past the pane are read for the parser, and its
+    /// words are not coloured as keywords and numbers.
+    #[test]
+    fn the_picker_preview_colours_a_string_that_closes_below_it() {
+        let dir = icon_fixture("long-docstring");
+        let mut text = String::from("\"\"\"Adds two numbers.\n\n");
+        for n in 0..60 {
+            text.push_str(&format!("The sum is not large, and row {n} says so for 10 rows.\n"));
+        }
+        text.push_str("\"\"\"\n\ndef add(a, b):\n    return a + b\n");
+        std::fs::write(dir.join("sums.py"), text).unwrap();
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        for c in "sums".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        let config = Config::default();
+        let drawn = render_with(&editor, &config, no_ime(), 100, 24);
+        let string = drawn.cell(leftmost(&drawn, "Adds two", 24)).unwrap().fg;
+        assert_ne!(string, ink(&config).text(), "a string has an ink of its own");
+        for words in ["The sum", "not large", "and row 3 ", "for 10 rows"] {
+            assert_eq!(drawn.cell(leftmost(&drawn, words, 24)).unwrap().fg, string, "{words}: a string's ink");
+        }
+        assert!((0..24).all(|y| !cells(&drawn, 0, 100, y).contains("row 30 ")), "the rows read on are not drawn");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

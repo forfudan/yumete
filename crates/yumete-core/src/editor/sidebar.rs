@@ -1981,6 +1981,17 @@ impl Editor {
         }
     }
 
+    /// Whether the preview is the head of a file or of a buffer, which can
+    /// be asked for more lines than are drawn; lines around a place are
+    /// centred on it, and the other previews are whole as they are.
+    pub fn picker_preview_is_a_head(&self) -> bool {
+        use crate::picker::Item;
+        self.picker
+            .as_ref()
+            .and_then(crate::picker::Picker::chosen)
+            .is_some_and(|item| matches!(item, Item::File(_) | Item::Changed(..) | Item::Buffer(..)))
+    }
+
     /// **`C-s` `C-v`: what the picker stands on, in a new window** below or
     /// beside (helix's `Action::HorizontalSplit` and `VerticalSplit`). Only a
     /// file, a buffer or a place has a window to open in; any other entry
