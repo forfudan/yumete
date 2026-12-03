@@ -626,8 +626,32 @@ fn main() -> ExitCode {
     let stdin_is_terminal = std::io::stdin().is_terminal();
     // The rest of a pager's input, still arriving.
     let mut inflow: Option<pager::Stream> = None;
-    let mut piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame) {
+    // The editor alone, on a terminal: what is piped into it is its text.
+    let alone = files.is_empty()
+        && shot.is_none()
+        && std::io::stdout().is_terminal()
+        && import.is_none()
+        && !import_word
+        && grep.is_none()
+        && listing.is_none()
+        && export.is_none()
+        && !health;
+    let mut piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame, alone) {
         pager::Plan::Editor | pager::Plan::Files => None,
+        pager::Plan::Piped => {
+            let bytes = match pager::read_stdin() {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    eprintln!("yumete: standard input: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            pager::take_keys_from_the_terminal();
+            match bytes.is_empty() {
+                true => None,
+                false => Some((String::from_utf8_lossy(&bytes).into_owned(), Vec::new())),
+            }
+        }
         pager::Plan::Refuse(lines) => {
             for line in lines {
                 eprintln!("{line}");
@@ -2922,7 +2946,9 @@ ARGS:
             directory, each at the line it was left on.
     -       Read standard input to its end and open it as one buffer with no
             name, changed and not yet written, as vim does: :w NAME writes
-            it. A file named `-` opens as ./-.
+            it. A file named `-` opens as ./-. With no FILE, text piped in
+            is opened this way without the `-`, as helix and Neovim open
+            it: COMMAND | ye.
 
 OPTIONS:
         --table      Read the file as a grid. A datapackage.json beside it names

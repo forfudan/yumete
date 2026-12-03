@@ -17,6 +17,10 @@ use yumete_core::ink::{Flow, Ink, InkLines, InkRun, Inlet, Shade};
 pub enum Plan {
     /// Neither `-` nor `--pager`: the editor as it always opens.
     Editor,
+    /// Neither flag, and standard input is not the terminal: what is piped
+    /// into the editor alone is the text to open, as `-` opens it. Empty, it
+    /// is nothing, and the editor opens as it always does.
+    Piped,
     /// Open standard input: read to its end, or for a pager on the screen,
     /// shown while it arrives ([`stream_stdin`]).
     Stdin,
@@ -32,11 +36,21 @@ pub enum Plan {
 }
 
 /// Decide what to do with `-`, `--pager`, whether files were named, whether
-/// standard input is a terminal, and whether a frame will be drawn (standard
-/// output is a terminal, or `--shot`).
-pub fn plan(dash: bool, pager: bool, files: bool, stdin_is_terminal: bool, drawing: bool) -> Plan {
+/// standard input is a terminal, whether a frame will be drawn (standard
+/// output is a terminal, or `--shot`), and whether this run is the editor
+/// `alone`: on a terminal, with no file, picture, search, export or import
+/// asked of it.
+///
+/// **Text piped into the editor alone is opened**, as helix and Neovim open
+/// it with no flag: with a pipe on standard input the keys cannot come from
+/// it. A run that is not the editor alone leaves its standard input unread,
+/// since a script's standard input is nobody's text.
+pub fn plan(dash: bool, pager: bool, files: bool, stdin_is_terminal: bool, drawing: bool, alone: bool) -> Plan {
     if !dash && !pager {
-        return Plan::Editor;
+        return match alone && !stdin_is_terminal {
+            true => Plan::Piped,
+            false => Plan::Editor,
+        };
     }
     if dash && files {
         return Plan::Refuse(&["yumete: '-' reads standard input, so it takes no files beside it"]);
@@ -620,19 +634,24 @@ mod tests {
 
     #[test]
     fn what_to_do_with_standard_input() {
-        // (dash, pager, files, stdin is a terminal, drawing)
-        assert_eq!(plan(false, false, false, true, true), Plan::Editor);
-        assert_eq!(plan(true, false, false, false, true), Plan::Stdin);
-        assert_eq!(plan(true, false, false, false, false), Plan::Stdin, "`ye - | cat` previews it");
-        assert!(matches!(plan(true, false, false, true, true), Plan::Refuse(_)), "nothing piped");
-        assert!(matches!(plan(true, false, true, false, true), Plan::Refuse(_)), "files beside -");
-        assert_eq!(plan(false, true, false, false, true), Plan::Stdin);
-        assert_eq!(plan(false, true, false, false, false), Plan::PassStdin);
-        assert!(matches!(plan(false, true, false, true, true), Plan::Refuse(_)), "neither");
-        assert_eq!(plan(false, true, true, true, true), Plan::Files);
-        assert_eq!(plan(false, true, true, false, true), Plan::Files, "files win over a pipe");
-        assert_eq!(plan(false, true, true, true, false), Plan::PassFiles);
-        assert_eq!(plan(true, true, false, false, true), Plan::Stdin);
+        // (dash, pager, files, stdin is a terminal, drawing, alone)
+        assert_eq!(plan(false, false, false, true, true, false), Plan::Editor);
+        assert_eq!(plan(true, false, false, false, true, false), Plan::Stdin);
+        assert_eq!(plan(true, false, false, false, false, false), Plan::Stdin, "`ye - | cat` previews it");
+        assert!(matches!(plan(true, false, false, true, true, false), Plan::Refuse(_)), "nothing piped");
+        assert!(matches!(plan(true, false, true, false, true, false), Plan::Refuse(_)), "files beside -");
+        assert_eq!(plan(false, true, false, false, true, false), Plan::Stdin);
+        assert_eq!(plan(false, true, false, false, false, false), Plan::PassStdin);
+        assert!(matches!(plan(false, true, false, true, true, false), Plan::Refuse(_)), "neither");
+        assert_eq!(plan(false, true, true, true, true, false), Plan::Files);
+        assert_eq!(plan(false, true, true, false, true, false), Plan::Files, "files win over a pipe");
+        assert_eq!(plan(false, true, true, true, false, false), Plan::PassFiles);
+        assert_eq!(plan(true, true, false, false, true, false), Plan::Stdin);
+        assert_eq!(plan(false, false, false, false, true, true), Plan::Piped, "`cmd | ye` opens what is piped");
+        assert_eq!(plan(false, false, false, true, true, true), Plan::Editor, "nothing piped");
+        assert_eq!(plan(false, false, true, false, true, false), Plan::Editor, "files named: standard input is left alone");
+        assert_eq!(plan(false, false, false, false, true, false), Plan::Editor, "a picture or a search reads no standard input");
+        assert_eq!(plan(true, false, false, false, true, true), Plan::Stdin, "the flag still says it");
     }
 
     #[test]

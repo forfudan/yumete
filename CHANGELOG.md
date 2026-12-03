@@ -12,6 +12,8 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **`COMMAND | ye` opens what is piped in**, as `COMMAND | ye -` does and as helix and Neovim do with no flag. Before, a bare `ye` with a pipe on its input showed a blank screen and took no keys.
+
 - **The settings page's search also finds a setting by words that are not drawn**, as `::` finds a command: `resume`, `continue` or `reopen` finds `session`, whose description now says it does for a bare `ye` what `ye -r` (`--resume`) does.
 
 - **The picker's preview colours a Markdown file as its page does**: bold, emphasis, code spans, links and quotations in their own inks, and a fenced block as code in its language. Before, only lines starting with `#` or `>` were coloured, so a `#` comment inside a fence looked like a heading. A plain text file is previewed plain.
