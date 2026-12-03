@@ -1837,10 +1837,28 @@ zhs = "{0} 切换繁简/拼音通配"
 en = "{0|match|matches} across glyph variants and pinyin"
 
 [[message]]
-# 命令面板上面那一段：shell 那一行的幾個鍵（草稿）
-key = "ui.shell-line-keys"
-zhs = "Tab：补全 · →：采纳灰字 · A-f：采纳一个词 · C-p C-n：历史"
-en = "Tab: complete · →: take the grey text · A-f: one word · C-p C-n: history"
+# 命令面板上面那一段：shell 那一行的鍵，補全（草稿）
+key = "ui.shell-line-keys.complete"
+zhs = "Tab：补全程序名或文件名"
+en = "Tab: complete a program or a file name"
+
+[[message]]
+# 命令面板上面那一段：shell 那一行的鍵，歷史（草稿）
+key = "ui.shell-line-keys.history"
+zhs = "C-p、C-n：之前的 shell 命令"
+en = "C-p, C-n: earlier shell commands"
+
+[[message]]
+# 命令面板上面那一段：shell 那一行的鍵，回車（草稿）
+key = "ui.shell-line-keys.run"
+zhs = "Enter：运行已输入的内容，灰字不会运行"
+en = "Enter: run what is typed; the grey text is not run"
+
+[[message]]
+# 命令面板上面那一段：shell 那一行的鍵，灰字（草稿）
+key = "ui.shell-line-keys.take"
+zhs = "→、End 或 C-e：采纳灰字；A-f：采纳一个词"
+en = "→, End or C-e: take the grey text; A-f: take one word of it"
 
 [[message]]
 # `:shot` 把這一幀畫成檔案了

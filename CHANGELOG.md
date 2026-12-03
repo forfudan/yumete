@@ -12,7 +12,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
-- **A shell line (`:!`, `:pipe`, `:sh`) guesses from all your earlier shell commands**: the grey text after the cursor is the newest one that begins with what you have typed, not the last one only. `→`, `End` or `C-e` at the end of the line takes it and `A-f` takes one word; `Tab` is completion only and no longer takes it, so the list of programs and files and the guess can be on the line together. The panel above the line names these keys. `→` takes the grey guess on the `:` and `/` lines too.
+- **A shell line (`:!`, `:pipe`, `:sh`) guesses from all your earlier shell commands**: the grey text after the cursor is the newest one that begins with what you have typed, not the last one only. `→`, `End` or `C-e` at the end of the line takes it and `A-f` takes one word; `Tab` is completion only and no longer takes it, so the list of programs and files and the guess can be on the line together. The panel above the line names these keys, a line apiece. `→` takes the grey guess on the `:` and `/` lines too.
 
 - **Text piped into `ye` or `ye -` comes in without man's bold and underline pairs**: a letter, a backspace and the letter again is the letter, so `man git | ye` reads `NAME` and can be searched. `ye --pager` still draws them as bold and underline.
 

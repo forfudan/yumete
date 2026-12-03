@@ -10690,10 +10690,15 @@ fn draw_command_menu(
             if !unmet.is_empty() {
                 lines.push(say!("ui.needs-these-first", unmet.join(&say!("label.comma"))));
             }
-            // **A shell line says its own keys**: two things can be on it at
-            // once, the list and the grey guess, and each has its key.
+            // **A shell line says its own keys, a line apiece**: two things
+            // can be on it at once, the list and the grey guess, and each
+            // has its key. The panel may be this deep: whoever is on this
+            // line is reading here, not the page.
             if yumete_core::command::shell_start(typed).is_some() {
-                lines.push(say!("ui.shell-line-keys"));
+                lines.push(say!("ui.shell-line-keys.complete"));
+                lines.push(say!("ui.shell-line-keys.take"));
+                lines.push(say!("ui.shell-line-keys.history"));
+                lines.push(say!("ui.shell-line-keys.run"));
             }
             lines
         }
