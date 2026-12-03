@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, InlineBox, InlineBoxKind, Layout,
-    LayoutContext, LineHeight, StyleProperty, VerticalAlign, WhiteSpaceCollapse,
+    LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty, VerticalAlign, WhiteSpaceCollapse,
 };
 use vello_cpu::kurbo::Rect;
 use vello_cpu::Pixmap;
@@ -21,6 +21,7 @@ use crate::caret::{pieces_of, Piece, Shows, Stop};
 use crate::parse::{Align, Block, BlockKind, Callout, Inline, InlineKind, Item as ListItem, Marks};
 use crate::cache::Lru;
 use crate::fonts::{families, Families, Han};
+use crate::jiazhu::Measured;
 use crate::theme::{Rgba, Theme};
 use crate::Formulas;
 
@@ -49,6 +50,53 @@ pub(crate) enum Attach {
     Pic(Pix),
     /// A ruby base and its reading, both centred in the box.
     Ruby { base: Box<Text>, reading: Box<Text> },
+    /// **One line's part of a 雙行夾注** ([`crate::jiazhu`]): its two small
+    /// lines, drawn from the first of the cells the part stands on. `size`
+    /// is the type size of the text the note stands in, and `baseline` how
+    /// far below the cell's top that text's baseline is.
+    Note { first: Box<Text>, second: Box<Text>, size: f32, baseline: f32 },
+    /// **A cell of a note**: half a square of the line, kept for a part's
+    /// small lines, which are drawn from the part's first cell.
+    Cell,
+}
+
+/// **Where the two small lines of a note's part are drawn**, each as how far
+/// below the top of the part's cells its layout begins. The two stand in the
+/// square of the text's own characters, which reaches from 0.88 of the type
+/// size above the baseline to 0.12 below it: the first small line in its
+/// upper half, the second in its lower.
+pub(crate) fn note_lines<'a>(first: &'a Text, second: &'a Text, size: f32, baseline: f32) -> [(f32, &'a Text); 2] {
+    let small = size / 2.0;
+    let top = baseline - 0.88 * size;
+    let place = |row: f32, text: &'a Text| (top + row * small + 0.88 * small - text.layout.first_baseline().unwrap_or(0.88 * small), text);
+    [place(0.0, first), place(1.0, second)]
+}
+
+/// **A note being laid out**: its words, the bytes and the length of each
+/// grapheme at the note's size, the cells built for it, and how many of
+/// them, from the first, it stands on.
+struct Note {
+    words: String,
+    marks: Marks,
+    line: usize,
+    graphemes: Vec<std::ops::Range<usize>>,
+    measured: Measured,
+    cells: std::ops::Range<u64>,
+    given: usize,
+}
+
+impl Note {
+    /// Whether inline box `id` is a cell the note stands on.
+    fn stands_on(&self, id: u64) -> bool {
+        self.cells.contains(&id) && id - self.cells.start < self.given as u64
+    }
+}
+
+/// The note of `notes` that inline box `id` is a cell of, and which note
+/// that is.
+fn note_of(notes: &[Note], id: u64) -> Option<(usize, &Note)> {
+    let k = notes.partition_point(|note| note.cells.end <= id);
+    notes.get(k).filter(|note| note.cells.contains(&id)).map(|note| (k, note))
 }
 
 /// Laid-out text: the layout, what its inline boxes hold, where each
@@ -61,6 +109,41 @@ pub(crate) struct Text {
     pub pieces: Vec<Piece>,
     /// The text laid out.
     pub string: String,
+    /// The cells of each 雙行夾注 in it, as the inline boxes they are.
+    pub notes: Vec<std::ops::Range<u64>>,
+}
+
+impl Text {
+    /// **The inline box that ends what begins at box `id`**: a note's last
+    /// cell for its first, else the box itself.
+    pub(crate) fn last_box(&self, id: u64) -> u64 {
+        self.notes.iter().find(|cells| cells.start == id).map_or(id, |cells| cells.end.saturating_sub(1).max(id))
+    }
+
+    /// **The words the text shows**: its own, and each note's where the note
+    /// stands, a part at a time, the first small line and then the second.
+    pub(crate) fn words(&self) -> String {
+        let mut out = String::with_capacity(self.string.len());
+        let mut at = 0;
+        for b in self.layout.inline_boxes() {
+            if let Some(Attach::Note { first, second, .. }) = self.attach.get(b.id as usize) {
+                let to = b.index.clamp(at, self.string.len());
+                out.push_str(self.string.get(at..to).unwrap_or(""));
+                out.push_str(&first.string);
+                out.push_str(&second.string);
+                at = to;
+            }
+        }
+        out.push_str(self.string.get(at..).unwrap_or(""));
+        out
+    }
+
+    /// The source line inline box `id` was written in, a note's cell as its
+    /// note.
+    pub(crate) fn line_of_box(&self, id: u64) -> Option<usize> {
+        let first = self.notes.iter().find(|cells| cells.contains(&id)).map_or(id, |cells| cells.start);
+        self.pieces.iter().find(|p| p.shows == Shows::Box(first)).map(|p| p.line)
+    }
 }
 
 /// **A code block's text**: its lines joined, each token's colour, and
@@ -385,8 +468,22 @@ impl Engine {
     // ── Text ────────────────────────────────────────────────────────────────
 
     /// **Lay `runs` out** in style `st`, `width` wide (or unbroken).
+    ///
+    /// A 雙行夾注 stands in the line as cells half a square wide, a line
+    /// broken between any two of them, and its words are divided among the
+    /// lines its cells fall in ([`crate::jiazhu`]). How many cells that takes
+    /// is known only once the lines are broken (a part may leave a place
+    /// empty before a closing mark), so a note is built with cells to spare,
+    /// those it does not stand on of no width, and the lines are broken
+    /// again, the text shaped once, until every note stands on the cells its
+    /// parts ask for.
     pub(crate) fn text(&mut self, runs: &[Inline], st: Style, width: Option<f32>, align: Alignment) -> Text {
         let mut text = String::new();
+        let mut notes: Vec<Note> = Vec::new();
+        // The line box of the text's own characters: what a note's cell is.
+        let mut square: Option<(f32, Option<f32>)> = None;
+        let cell = st.size * 0.5;
+        let cells_for = |length: f32| ((length / cell - 0.01).ceil().max(1.0)) as usize;
         let mut ranges: Vec<Ranged> = Vec::new(); // marks, colour, superscript
         let mut boxes: Vec<InlineBox> = Vec::new();
         let mut attach: Vec<Attach> = Vec::new();
@@ -472,6 +569,37 @@ impl Engine {
                         vertical_align: VerticalAlign::BASELINE,
                     });
                     attach.push(Attach::Ruby { base: Box::new(b), reading: Box::new(r) });
+                }
+                InlineKind::Jiazhu { text: words, marks } => {
+                    let marks = Marks { sup: false, sub: false, ..*marks };
+                    let small = Style { size: cell, line_height: 1.0, ..st };
+                    let (graphemes, measured) = self.measure(words, marks, small, run.line);
+                    let (height, baseline) = match square {
+                        Some(found) => found,
+                        None => {
+                            let one = [Inline { line: run.line, cols: Vec::new(), kind: InlineKind::Text { text: "一".to_string(), marks: Marks::default() } }];
+                            let one = self.text(&one, st, None, Alignment::Start);
+                            *square.insert((one.layout.height(), one.layout.first_baseline()))
+                        }
+                    };
+                    // The fewest cells its words could take, and two to
+                    // spare for every line it may reach into.
+                    let given = cells_for(measured.least());
+                    let lines = width.map_or(1, |w| given / ((w / cell).floor().max(1.0) as usize) + 2);
+                    let first = attach.len() as u64;
+                    for k in 0..given + 2 * lines {
+                        boxes.push(InlineBox {
+                            id: attach.len() as u64,
+                            kind: InlineBoxKind::InFlow,
+                            index: text.len(),
+                            width: if k < given { cell } else { 0.0 },
+                            height,
+                            baseline,
+                            vertical_align: VerticalAlign::BASELINE,
+                        });
+                        attach.push(Attach::Cell);
+                    }
+                    notes.push(Note { words: words.clone(), marks, line: run.line, graphemes, measured, cells: first..attach.len() as u64, given });
                 }
             }
             let shows = match &run.kind {
@@ -567,8 +695,132 @@ impl Engine {
         }
         let mut layout = b.build(&text);
         layout.break_all_lines(width);
+        // **Each note's words go to the lines its cells fell in**: a line's
+        // stretch of cells is a part's room, and the part is drawn from the
+        // stretch's first cell. A note that asks for another number of
+        // cells than it stands on is given them, and the lines are broken
+        // again; one settled may be moved by one before it, so there are
+        // passes for each to settle in turn.
+        let mut divided: Vec<Vec<(u64, crate::jiazhu::Part)>> = Vec::new();
+        let passes = if notes.is_empty() { 0 } else { 2 * notes.len() + 4 };
+        for pass in 1..=passes {
+            if pass > 1 {
+                for b in layout.inline_boxes_mut() {
+                    if let Some((_, note)) = note_of(&notes, b.id) {
+                        b.width = if note.stands_on(b.id) { cell } else { 0.0 };
+                    }
+                }
+                layout.break_all_lines(width);
+            }
+            // Each note's stretches: the visual line, its first cell there,
+            // how many cells, and where in the line they begin.
+            let mut stretches: Vec<Vec<(usize, u64, usize, f32)>> = vec![Vec::new(); notes.len()];
+            for (n, line) in layout.lines().enumerate() {
+                for item in line.items() {
+                    let PositionedLayoutItem::InlineBox(b) = item else { continue };
+                    let Some((k, _)) = note_of(&notes, b.id).filter(|(_, note)| note.stands_on(b.id)) else { continue };
+                    match stretches[k].last_mut() {
+                        Some((at, _, count, _)) if *at == n => *count += 1,
+                        _ => stretches[k].push((n, b.id, 1, b.x)),
+                    }
+                }
+            }
+            let mut settled = true;
+            divided.clear();
+            for (note, stretches) in notes.iter_mut().zip(&stretches) {
+                let rooms: Vec<f32> = stretches.iter().map(|s| s.2 as f32 * cell).collect();
+                let all = note.measured.len();
+                let (mut parts, held) = note.measured.divide(&rooms, true);
+                // A part that is not the last keeps its line's cells. The
+                // last asks for what its longer small line takes: set as
+                // the rest of a note is with room to spare, when the line
+                // has that room from where the part begins, else as its
+                // cells let it be.
+                let used: usize = parts
+                    .iter()
+                    .zip(stretches)
+                    .map(|(part, s)| match part.second.end < all {
+                        true => s.2,
+                        false => {
+                            let spared = note.measured.part(part.first.start, f32::INFINITY, true);
+                            let fits = width.is_none_or(|w| s.3 + cells_for(spared.length) as f32 * cell <= w + 0.01);
+                            cells_for(if fits { spared.length } else { part.length })
+                        }
+                    })
+                    .sum();
+                let more = if held < all { cells_for(note.measured.length(held..all) / 2.0) } else { 0 };
+                let wanted = (used + more).min((note.cells.end - note.cells.start) as usize);
+                if wanted != note.given && pass < passes {
+                    note.given = wanted;
+                    settled = false;
+                } else if held < all {
+                    // No cell is left to give: the marks fall where they
+                    // fall, and words still without a cell go with the
+                    // last part, so none is lost.
+                    parts = note.measured.divide(&rooms, false).0;
+                    if let Some(last) = parts.last_mut() {
+                        last.second.end = all;
+                    }
+                }
+                divided.push(parts.into_iter().zip(stretches).map(|(part, s)| (s.1, part)).collect());
+            }
+            if settled {
+                break;
+            }
+        }
         layout.align(align, AlignmentOptions { align_when_overflowing: false, ..AlignmentOptions::default() });
-        Text { layout, attach, src, pieces, string: text }
+        let baseline = square.and_then(|s| s.1).unwrap_or(st.size);
+        let small = Style { size: cell, line_height: 1.0, ..st };
+        for (note, parts) in notes.iter().zip(divided) {
+            for (id, part) in parts {
+                let bytes = |r: &std::ops::Range<usize>| match r.is_empty() {
+                    true => 0..0,
+                    false => note.graphemes[r.start].start..note.graphemes[r.end - 1].end,
+                };
+                let first = self.note_line(&note.words[bytes(&part.first)], note.marks, small, note.line);
+                let second = self.note_line(&note.words[bytes(&part.second)], note.marks, small, note.line);
+                attach[id as usize] = Attach::Note { first: Box::new(first), second: Box::new(second), size: st.size, baseline };
+            }
+        }
+        let notes = notes.into_iter().map(|note| note.cells).collect();
+        Text { layout, attach, src, pieces, string: text, notes }
+    }
+
+    /// **A note's words measured** at the note's size: each grapheme's bytes
+    /// and how wide it is, every mark in a full square.
+    fn measure(&mut self, words: &str, marks: Marks, small: Style, line: usize) -> (Vec<std::ops::Range<usize>>, Measured) {
+        let graphemes: Vec<std::ops::Range<usize>> = yumete_cjk::graphemes(words)
+            .scan(0usize, |at, g| {
+                let from = *at;
+                *at += g.len();
+                Some(from..*at)
+            })
+            .collect();
+        let whole = self.note_line(words, marks, small, line);
+        let mut lengths = vec![0.0f32; graphemes.len()];
+        for visual in whole.layout.lines() {
+            for run in visual.runs() {
+                for cluster in run.clusters() {
+                    let at = cluster.text_range().start;
+                    let k = graphemes.partition_point(|g| g.end <= at);
+                    if let Some(length) = lengths.get_mut(k) {
+                        *length += cluster.advance();
+                    }
+                }
+            }
+        }
+        let closes = graphemes.iter().map(|g| words[g.clone()].chars().next().is_some_and(crate::jiazhu::closes)).collect();
+        (graphemes, Measured { lengths, closes })
+    }
+
+    /// **One small line of a note**, unbroken. Its marks keep their full
+    /// squares: a small line is a row of cells, as the note was measured.
+    fn note_line(&mut self, words: &str, marks: Marks, small: Style, line: usize) -> Text {
+        let run = [Inline { line, cols: Vec::new(), kind: InlineKind::Text { text: words.to_string(), marks } }];
+        let squeeze = std::mem::replace(&mut self.squeeze, false);
+        let text = self.text(&run, small, None, Alignment::Start);
+        self.squeeze = squeeze;
+        text
     }
 
     /// The faces of each writing system: the document's, and the three a
@@ -634,10 +886,25 @@ impl Engine {
     /// Put a text at (x, y) and mark its lines; returns its height.
     fn put_text(&self, t: Text, x: f32, y: f32, out: &mut Out, base_line: usize) -> f32 {
         let h = t.layout.height();
+        let mut ln = t.src.first().map_or(base_line, |s| s.1);
         for line in t.layout.lines() {
+            // A line of inline boxes only (a note's cells, a picture) has
+            // no text of its own: it shows the source line its first box
+            // was written in.
             let start = line.text_range().start;
-            let k = t.src.partition_point(|s| s.0 <= start).saturating_sub(1);
-            let ln = t.src.get(k).map_or(base_line, |s| s.1);
+            ln = match start <= t.string.len() {
+                true => {
+                    let k = t.src.partition_point(|s| s.0 <= start).saturating_sub(1);
+                    t.src.get(k).map_or(base_line, |s| s.1)
+                }
+                false => line
+                    .items()
+                    .find_map(|item| match item {
+                        PositionedLayoutItem::InlineBox(b) => t.line_of_box(b.id),
+                        _ => None,
+                    })
+                    .unwrap_or(ln),
+            };
             let top = y + line.metrics().block_min_coord;
             out.marks.push((top, ln));
         }
@@ -946,7 +1213,7 @@ impl Engine {
         if fenced {
             out.marks.push((*y, span.0));
         }
-        let t = Text { layout, attach: Vec::new(), src, pieces, string: text };
+        let t = Text { layout, attach: Vec::new(), src, pieces, string: text, notes: Vec::new() };
         self.put_text(t, x + pad, *y + pad, out, first);
         *y += h;
     }

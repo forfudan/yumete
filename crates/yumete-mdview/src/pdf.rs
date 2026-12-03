@@ -37,7 +37,7 @@ use krilla::text::{Font, GlyphId, KrillaGlyph};
 use parley::{Layout, PositionedLayoutItem};
 use vello_cpu::kurbo::{Affine, BezPath, PathEl, Rect, RoundedRect, Shape, Vec2};
 
-use crate::layout::{Attach, Ink, Item, Laid, Pix, Run};
+use crate::layout::{note_lines, Attach, Ink, Item, Laid, Pix, Run};
 use crate::parse::{Block, BlockKind, InlineKind};
 use crate::theme::Rgba;
 use crate::Preview;
@@ -611,7 +611,12 @@ fn draw_layout(surface: &mut Surface, store: &mut Store, layout: &Layout<Ink>, t
                         let target = bxy + base_line - 0.92 * size - 0.08 * size;
                         draw_layout(surface, store, &reading.layout, &reading.string, &[], (bxx + (w - reading.layout.width() as f64) / 2.0, target - reading_base), EVERYWHERE, links);
                     }
-                    None => {}
+                    Some(Attach::Note { first, second, size, baseline }) => {
+                        for (down, small) in note_lines(first, second, *size, *baseline) {
+                            draw_layout(surface, store, &small.layout, &small.string, &[], (ox + bx.x as f64, oy + (bx.y + down) as f64), EVERYWHERE, links);
+                        }
+                    }
+                    Some(Attach::Cell) | None => {}
                 },
             }
         }
@@ -739,6 +744,24 @@ mod tests {
         assert_eq!(heights(&doc), vec![900.0 * PT_PER_PX / 2.0]);
         let text: String = doc.extract_text(&[1]).expect("text").chars().filter(|c| !c.is_whitespace()).collect();
         assert!(text.contains("春天的早晨，河边的柳树发了新芽。"), "{text:?}");
+    }
+
+    /// **A 雙行夾注 is text in the PDF too**, read where it stands: after
+    /// the text before it, its first small line and then its second, across
+    /// the page and down it.
+    #[test]
+    fn a_note_reads_in_its_place_first_small_line_first() {
+        let source = "有朋自遠方來[包曰同門曰朋也]{.jiazhu}不亦樂乎\n";
+        let read = |doc: &lopdf::Document| -> String { doc.extract_text(&[1]).expect("text").chars().filter(|c| !c.is_whitespace()).collect() };
+        assert_eq!(read(&pdf_of(source)), "有朋自遠方來包曰同門曰朋也不亦樂乎");
+        let mut p = Preview::new(crate::Options { width: 1400, scale: 2.0, theme: crate::Theme::light(), base_dir: ".".into() }, Box::new(crate::NoFormulas));
+        p.set_height(900);
+        p.set_vertical(Some(crate::Vertical { latin: yumete_core::export::Latin::Turn, hanging: false }));
+        p.set_text(source);
+        let doc = lopdf::Document::load_mem(&p.pdf("vertical").expect("a PDF")).expect("a PDF that reads back");
+        let down = read(&doc);
+        assert!(down.contains("包曰同門") && down.contains("曰朋也"), "{down:?}");
+        assert_eq!(down.chars().count(), 17, "{down:?}");
     }
 
     /// Where a link annotation goes.

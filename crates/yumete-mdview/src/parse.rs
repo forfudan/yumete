@@ -161,6 +161,11 @@ pub enum InlineKind {
     Ruby { base: String, reading: String, marks: Marks },
     /// `[^name]`, as the number it was given.
     NoteRef(usize),
+    /// A 雙行夾注, `[…]{.jiazhu}` or `<small class="jiazhu">…</small>`: its
+    /// plain words, set as two small lines in the line of the text. The
+    /// marks are those of the text it stands in; markup inside it is left
+    /// out, a reading read as its base ([`yumete_core::export::note_words`]).
+    Jiazhu { text: String, marks: Marks },
 }
 
 /// The inline markup over a run of text.
@@ -1098,6 +1103,17 @@ impl Reader<'_> {
                 _ => {}
             }
         }
+        // Each 夾注, by where its opening markup begins: its words, and
+        // where its closing markup ends.
+        let mut notes: std::collections::HashMap<usize, (usize, usize, usize)> = std::collections::HashMap::new();
+        for s in spans.iter().filter(|s| s.kind == SpanKind::Jiazhu) {
+            let mine = |m: &&markdown::Span| m.kind == SpanKind::Marker && m.construct == s.construct;
+            let opening = spans.iter().filter(mine).find(|m| m.end == s.start);
+            let closing = spans.iter().filter(mine).find(|m| m.start == s.end);
+            if let (Some(opening), Some(closing)) = (opening, closing) {
+                notes.insert(opening.start, (s.start, s.end, closing.end));
+            }
+        }
         let mut next_group = 0;
         let mut out: Vec<Inline> = Vec::new();
         // How many characters the last run has, while it is text.
@@ -1127,6 +1143,14 @@ impl Reader<'_> {
                     false => out.push(Inline { line, cols: at(i), kind: InlineKind::Ruby { base, reading, marks } }),
                 }
                 i = group.end.max(i + 1);
+                continue;
+            }
+            if let Some(&(open, close, end)) = notes.get(&i) {
+                let text = note_text(&yumete_core::export::note_words(&chars, &groups, &spans, open, close));
+                if !text.is_empty() {
+                    out.push(Inline { line, cols: at(i), kind: InlineKind::Jiazhu { text, marks: marks_at(i, html, false) } });
+                }
+                i = end.max(i + 1);
                 continue;
             }
             let maths = |construct: usize| maths_of.get(&construct);
@@ -1219,6 +1243,22 @@ fn push_text(out: &mut Vec<Inline>, length: &mut usize, line: usize, c: char, co
     }
     *length = 1;
     out.push(Inline { line, cols: from_col(col), kind: InlineKind::Text { text: c.to_string(), marks } });
+}
+
+/// **A note's words in one line**: where the source breaks its line inside
+/// the note, two Latin words keep a space between them and 漢字 none.
+fn note_text(words: &str) -> String {
+    let chars: Vec<char> = words.chars().collect();
+    let latin = |c: Option<&char>| c.is_some_and(|&c| yumete_cjk::char_width(c) == 1 && !c.is_whitespace());
+    let mut out = String::with_capacity(words.len());
+    for (k, &c) in chars.iter().enumerate() {
+        match c {
+            '\n' if k > 0 && latin(chars.get(k - 1)) && latin(chars.get(k + 1)) => out.push(' '),
+            '\n' => {}
+            _ => out.push(c),
+        }
+    }
+    out.trim().to_string()
 }
 
 /// The mark a span of `kind` puts on what it covers.
@@ -1411,6 +1451,7 @@ mod tests {
                 InlineKind::Image { alt, .. } => format!("[img {alt}]"),
                 InlineKind::Ruby { base, reading, .. } => format!("{base}({reading})"),
                 InlineKind::NoteRef(n) => format!("[{n}]"),
+                InlineKind::Jiazhu { text, .. } => format!("〔{text}〕"),
             })
             .collect()
     }

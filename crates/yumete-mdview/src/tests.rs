@@ -50,7 +50,8 @@ fn visual_lines(laid: &Laid) -> Vec<String> {
         if let Item::Text { text, .. } = item {
             let all = text.layout_text();
             for line in text.layout.lines() {
-                out.push(all[line.text_range()].trim_end_matches('\n').to_string());
+                // A line of inline boxes only has no text.
+                out.push(all.get(line.text_range()).unwrap_or("").trim_end_matches('\n').to_string());
             }
         }
     }
@@ -713,4 +714,279 @@ fn a_vertical_caret_finds_its_column() {
     let (a, b, z) = (place('山'), place('路'), place('终'));
     assert!(a.line != b.line || b.at > a.at, "{a:?} {b:?}");
     assert!(b.line != z.line || z.at > b.at, "{b:?} {z:?}");
+}
+
+// ── 雙行夾注 ────────────────────────────────────────────────────────────────
+
+/// A note long enough to run over several lines.
+const QIANSHENG: &str = "馬曰道謂爲之政教司馬法六尺爲步步百爲畝畝百爲夫夫三爲屋屋三爲井井十爲通通十爲成成出革車一乘然則千乘之賦其地千成居地方三百一十六里有畸唯公侯之封乃能容之雖大國之賦亦不是過焉包曰道治也千乘之國者百里之國也古者井田方里爲井十井爲乘百里之國適千乘也融依周禮包依王制孟子義疑故兩存焉";
+
+/// One line's part of a note across the page: the visual line it is in,
+/// where its cells begin in that line and how many they are, and its two
+/// small lines, each with how wide it is.
+#[derive(Debug)]
+struct NotePart {
+    line: usize,
+    x: f32,
+    cells: usize,
+    first: (String, f32),
+    second: (String, f32),
+}
+
+fn note_parts(p: &Preview) -> Vec<NotePart> {
+    let mut out: Vec<NotePart> = Vec::new();
+    for placed in &p.placed {
+        for item in &placed.laid.items {
+            let Item::Text { text, .. } = item else { continue };
+            for (line, visual) in text.layout.lines().enumerate() {
+                for item in visual.items() {
+                    let parley::PositionedLayoutItem::InlineBox(b) = item else { continue };
+                    match text.attach.get(b.id as usize) {
+                        Some(crate::layout::Attach::Note { first, second, .. }) => out.push(NotePart {
+                            line,
+                            x: b.x,
+                            cells: 1,
+                            first: (first.string.clone(), first.layout.width()),
+                            second: (second.string.clone(), second.layout.width()),
+                        }),
+                        // A cell of no width is one built to spare.
+                        Some(crate::layout::Attach::Cell) if b.width > 0.0 => out.last_mut().expect("a cell follows its part's first").cells += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The column a paragraph is laid in, a page `width` wide.
+fn column_width(width: u32) -> f32 {
+    width as f32 - 2.0 * if width < 500 { 14.0 } else { 26.0 }
+}
+
+#[test]
+fn a_note_fills_what_is_left_of_its_line_and_goes_on_from_the_next() {
+    let text = format!("子曰道千乘之國[{QIANSHENG}]{{.jiazhu}}敬事而信\n");
+    let all = QIANSHENG.chars().count();
+    for width in [240, 300, 420] {
+        let p = preview(&text, width);
+        let (column, cell) = (column_width(width), 8.0);
+        let parts = note_parts(&p);
+        assert!(parts.len() > 1, "{width}: the note runs over lines");
+        // Read a part at a time, its first small line and then its second.
+        let read: String = parts.iter().map(|part| format!("{}{}", part.first.0, part.second.0)).collect();
+        assert_eq!(read, QIANSHENG, "{width}");
+        // It begins right after the text, in the text's own line.
+        assert_eq!((parts[0].line, parts[0].x), (0, 7.0 * 16.0), "{width}");
+        let mut held = 0;
+        for (k, part) in parts.iter().enumerate() {
+            let (first, second) = (part.first.0.chars().count(), part.second.0.chars().count());
+            let room = part.cells as f32 * cell;
+            assert!(part.first.1 <= room + 0.1 && part.second.1 <= room + 0.1, "{width}: {part:?} stays in its cells");
+            assert!(part.x + room <= column + 0.1, "{width}: {part:?} stays in the line");
+            held += first + second;
+            if k + 1 < parts.len() {
+                // A part that is not the last: a grapheme to every cell of
+                // each small line, to the end of the line, and the next
+                // part at the head of the next line.
+                assert_eq!((first, second), (part.cells, part.cells), "{width}: {part:?}");
+                assert!(part.x + room + cell > column, "{width}: {part:?} reaches the end of its line");
+                assert_eq!((parts[k + 1].line, parts[k + 1].x), (part.line + 1, 0.0), "{width}");
+            } else {
+                // The last holds the rest, the odd grapheme in its first
+                // small line, in no more cells than that takes.
+                assert_eq!(first + second, all - (held - first - second));
+                assert_eq!((first, part.cells), ((first + second).div_ceil(2), first), "{width}: {part:?}");
+            }
+        }
+        // The text goes on in the line the note ends in.
+        let lines = visual_lines(&p.placed[0].laid);
+        let last = parts.last().unwrap();
+        if last.x + last.cells as f32 * cell + 16.0 <= column {
+            assert!(lines[last.line].contains('敬'), "{width}: {lines:?}");
+        }
+        assert!(p.content_width() <= width as f32, "{width}");
+    }
+}
+
+#[test]
+fn a_note_is_two_small_lines_in_the_square_of_the_text() {
+    let noted = preview("樂乎[包曰同門曰朋]{.jiazhu}人不知而不慍\n", 600);
+    let plain = preview("樂乎包曰同人不知而不慍\n", 600);
+    // Six graphemes are three to a small line, in three half squares: as
+    // wide as a character and a half, and no taller than the line.
+    let parts = note_parts(&noted);
+    assert_eq!(parts.len(), 1);
+    assert_eq!((parts[0].first.0.as_str(), parts[0].second.0.as_str(), parts[0].cells), ("包曰同", "門曰朋", 3));
+    assert_eq!(noted.visible_text(0.0, 100.0).trim(), "樂乎包曰同門曰朋人不知而不慍", "its words are read where it stands");
+    assert_eq!(noted.size().1, plain.size().1, "a line with a note is as tall as one without");
+    let Item::Text { text, .. } = &noted.placed[0].laid.items[0] else { panic!("a paragraph is a text") };
+    let line = text.layout.lines().next().unwrap();
+    let (top, bottom) = (line.metrics().block_min_coord, line.metrics().block_max_coord);
+    let cell = line
+        .items()
+        .find_map(|item| match item {
+            parley::PositionedLayoutItem::InlineBox(b) => Some(b),
+            _ => None,
+        })
+        .unwrap();
+    let Some(crate::layout::Attach::Note { first, second, size, baseline }) = text.attach.get(cell.id as usize) else { panic!("a part") };
+    let [(a, _), (b, _)] = crate::layout::note_lines(first, second, *size, *baseline);
+    let (a, b) = (cell.y + a, cell.y + b);
+    assert!(top <= a && a < b && b + second.layout.height() <= bottom, "{top} {a} {b} {bottom}");
+    assert!((b - a - 8.0).abs() < 0.1, "the second small line half a square below the first: {a} {b}");
+    // A note alone at the end of a paragraph's last line keeps the line's height.
+    let tail = preview("樂乎人不知而不慍不亦君子乎[慍怒也凡人有所不知君子不怒]{.jiazhu}\n\n樂乎人不知而不慍不亦君子乎樂乎人不知而不慍\n", 272);
+    assert_eq!(note_parts(&tail).iter().map(|part| part.line).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(tail.placed[0].laid.height, tail.placed[1].laid.height);
+}
+
+#[test]
+fn no_small_line_begins_with_a_closing_mark() {
+    let note = "言凡所傳之事，得無素不講習而傳之乎。";
+    let text = format!("曾子曰吾日三省吾身，爲人謀而不忠乎？[{note}]{{.jiazhu}}與朋友交而不信乎？\n");
+    for width in (150..700).step_by(8) {
+        let p = preview(&text, width);
+        let parts = note_parts(&p);
+        let read: String = parts.iter().map(|part| format!("{}{}", part.first.0, part.second.0)).collect();
+        assert_eq!(read, note, "{width}");
+        for part in &parts {
+            let room = part.cells as f32 * 8.0;
+            assert!(part.first.1 <= room + 0.1 && part.second.1 <= room + 0.1, "{width}: {part:?}");
+            assert!(part.x + room <= column_width(width) + 0.1, "{width}: {part:?}");
+            for small in [&part.first.0, &part.second.0] {
+                assert!(!small.starts_with(crate::jiazhu::closes), "{width}: {parts:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_note_is_written_two_ways_and_keeps_only_its_words() {
+    let runs = |text: &str| match crate::parse::parse(text).remove(0).kind {
+        BlockKind::Paragraph(runs) => runs,
+        other => panic!("{other:?}"),
+    };
+    let notes = |text: &str| -> Vec<String> {
+        runs(text)
+            .iter()
+            .filter_map(|run| match &run.kind {
+                crate::parse::InlineKind::Jiazhu { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(notes("有朋自遠方來[包曰同門曰朋]{.jiazhu}不亦樂乎<small class=\"jiazhu\">樂音洛</small>\n"), ["包曰同門曰朋", "樂音洛"]);
+    assert_eq!(notes("學而<span class=\"jiazhu\">王曰時者</span>時習之\n"), ["王曰時者"]);
+    // Markup inside a note is left out, and a reading is read as its base.
+    assert_eq!(notes("[馬曰**子者**男子之{通稱|tōngchēng}]{.jiazhu}\n"), ["馬曰子者男子之通稱"]);
+    // A note written over two source lines is one note.
+    assert_eq!(notes("子曰[馬曰子者\n男子之通稱]{.jiazhu}學而\n"), ["馬曰子者男子之通稱"]);
+    // The text around it is still the text, and the markup is not shown.
+    let around: String = runs("子曰[馬曰子者]{.jiazhu}學而\n")
+        .iter()
+        .filter_map(|run| match &run.kind {
+            crate::parse::InlineKind::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(around, "子曰學而");
+}
+
+#[test]
+fn a_cursor_in_a_note_is_shown_at_the_note() {
+    let text = "子曰[馬曰子者男子之通稱謂孔子也]{.jiazhu}學而時習之\n";
+    let p = preview(text, 600);
+    let parts = note_parts(&p);
+    let (from, to) = (parts[0].x, parts[0].x + parts[0].cells as f32 * 8.0);
+    let side = 26.0;
+    let at = |needle: char| p.caret(0, column(text, 0, needle, 0)).map(|c| c.at - side);
+    // Every column of the line is somewhere on it.
+    for col in 0..=text.chars().count() {
+        assert!(p.caret(0, col).is_some(), "column {col}");
+    }
+    assert_eq!(at('['), Some(from), "its opening bracket: before the note");
+    let inside = at('稱').unwrap();
+    assert!(inside >= from && inside <= to, "{inside} in {from}..{to}");
+    assert_eq!(at('學'), Some(to), "the text after it: after its last cell");
+}
+
+#[test]
+fn down_the_page_a_note_is_two_small_columns_from_column_to_column() {
+    let text = format!("子曰道千乘之國[{QIANSHENG}]{{.jiazhu}}敬事而信[包曰爲國者舉事必敬慎與民必誠信]{{.jiazhu}}節用而愛人\n");
+    let mut p = Preview::new(options(900), Box::new(NoFormulas));
+    p.set_height(400);
+    p.set_vertical(Some(Vertical { latin: yumete_core::export::Latin::Turn, hanging: false }));
+    p.set_text(&text);
+    // Column by column the words read as written: the text, each part of a
+    // note (its right small column, then its left), the text again.
+    let read: String = p.visible_text(0.0, p.size().1).lines().collect();
+    assert_eq!(read, format!("子曰道千乘之國{QIANSHENG}敬事而信包曰爲國者舉事必敬慎與民必誠信節用而愛人"));
+    assert!(p.placed[0].laid.cols.len() > 2, "the note runs over columns");
+    // Every column of the source is somewhere on the page, a note's too.
+    for col in 0..=text.chars().count() {
+        assert!(p.caret(0, col).is_some(), "column {col}");
+    }
+    // A place in a note is shown at the note: no earlier than the text
+    // before it, no later than the text after it.
+    let place = |needle: char| p.caret(0, column(&text, 0, needle, 0)).unwrap().line;
+    let (before, inside, after) = (place('國'), place('畝'), place('敬'));
+    assert!(before <= inside && inside <= after && before < after, "{before} {inside} {after}");
+}
+
+#[test]
+fn a_line_of_nothing_but_a_note_shows_the_note_s_source_line() {
+    let text = format!("道千乘之國[{QIANSHENG}]{{.jiazhu}}敬事\n而信\n");
+    let p = preview(&text, 300);
+    let marks: Vec<usize> = p.placed[0].laid.marks.iter().map(|m| m.1).collect();
+    assert!(marks.len() > 3, "{marks:?}");
+    let (last, before) = marks.split_last().unwrap();
+    assert!(before.iter().all(|&line| line == 0) && *last == 1, "{marks:?}");
+}
+
+#[test]
+fn every_note_of_a_paragraph_keeps_the_rules_at_any_width() {
+    let notes = [
+        "馬曰：「子者，男子之通稱，謂孔子也。」王曰：「時者，學者以時誦習之。誦習以時，學無廢業，所以爲說懌。」",
+        "包曰：「同門曰朋。」",
+        "慍，怒也。凡人有所不知，君子不怒。",
+        "孔子弟子有若。",
+        "鮮，少也。上，謂凡在己上者。言孝弟之人必恭順，好欲犯其上者少也。",
+        "本，基也。基立而後可大成。",
+        "先能事父兄，然後仁道可大成。",
+    ];
+    let text = format!(
+        "子曰：「學而時習之，不亦說乎？[{}]{{.jiazhu}}有朋自遠方來，不亦樂乎？[{}]{{.jiazhu}}人不知而不慍，不亦君子乎？」[{}]{{.jiazhu}}\
+         有子曰：[{}]{{.jiazhu}}「其爲人也孝弟，而好犯上者鮮矣。[{}]{{.jiazhu}}不好犯上，而好作亂者，未之有也。君子務本，本立而道生。[{}]{{.jiazhu}}\
+         孝弟也者，其爲仁之本與！」[{}]{{.jiazhu}}\n",
+        notes[0], notes[1], notes[2], notes[3], notes[4], notes[5], notes[6]
+    );
+    for width in (200..720).step_by(4) {
+        let p = preview(&text, width);
+        let parts = note_parts(&p);
+        let read: String = parts.iter().map(|part| format!("{}{}", part.first.0, part.second.0)).collect();
+        assert_eq!(read, notes.concat(), "{width}");
+        for part in &parts {
+            let room = part.cells as f32 * 8.0;
+            assert!(part.first.1 <= room + 0.1 && part.second.1 <= room + 0.1, "{width}: {part:?} stays in its cells");
+            assert!(part.x + room <= column_width(width) + 0.1, "{width}: {part:?} stays in the line");
+            for small in [&part.first.0, &part.second.0] {
+                assert!(!small.starts_with(crate::jiazhu::closes), "{width}: {part:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_mark_that_would_head_the_second_small_line_stays_with_its_word() {
+    // Halved, 「。」 would begin the second small line: the first takes it,
+    // in the three cells that asks of the line.
+    let parts = note_parts(&preview("君子不怒[不怒。]{.jiazhu}有子曰\n", 600));
+    assert_eq!(parts.len(), 1);
+    assert_eq!((parts[0].first.0.as_str(), parts[0].second.0.as_str(), parts[0].cells), ("不怒。", "", 3));
+    // With two cells left in the line, the mark's word goes down with it.
+    let parts = note_parts(&preview("人不知而不慍不亦君子乎人不[不怒。]{.jiazhu}\n", 252));
+    assert_eq!(parts.len(), 1);
+    assert_eq!((parts[0].first.0.as_str(), parts[0].second.0.as_str(), parts[0].cells), ("不", "怒。", 2));
 }

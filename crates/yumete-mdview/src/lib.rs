@@ -26,6 +26,7 @@
 
 mod cache;
 mod caret;
+mod jiazhu;
 pub mod fonts;
 pub mod look;
 pub mod parse;
@@ -546,7 +547,7 @@ impl Preview {
                 if let layout::Item::Text { y, text, .. } = item {
                     let at = p.y + y;
                     if at + text.layout.height() >= top && at <= top + height {
-                        out.push_str(&text.string);
+                        out.push_str(&text.words());
                         out.push('\n');
                     }
                 }

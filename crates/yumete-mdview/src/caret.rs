@@ -40,7 +40,8 @@ pub(crate) enum Shows {
     /// As one thing drawn in text: a note's number, a formula set as its
     /// TeX, a picture's alt text, a ruby base down a vertical page.
     Whole,
-    /// As inline box `id`: a formula, a picture, ruby across the page.
+    /// As inline box `id`: a formula, a picture, ruby across the page; a
+    /// 雙行夾注, as the first of its cells.
     Box(u64),
 }
 
@@ -170,7 +171,8 @@ impl Laid {
         let (k, n, after) = nearest(&stretches, character)?;
         let (x, y, t, p) = mine[k];
         let (top, thickness, at) = match p.shows {
-            Shows::Box(id) => inline_box(&t.layout, id, after)?,
+            // A note is left after its last cell.
+            Shows::Box(id) => inline_box(&t.layout, if after { t.last_box(id) } else { id }, after)?,
             Shows::Whole if after => {
                 let last = t.string[p.bytes.clone()].char_indices().last().map_or(p.bytes.start, |(b, _)| p.bytes.start + b);
                 spot(&t.layout, &t.string, last, true)?

@@ -6,7 +6,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Added
 
-- **雙行夾注, a note in two small lines.** Write `[馬曰子者男子之通稱]{.jiazhu}` in Markdown, or `<small class="jiazhu">…</small>` in any file. The editor hides the markup and shows the note's words in a quieter ink. `:export html` sets it as a printed book does: the note fills what is left of its line in two small lines and goes on from the head of the next. EPUB and Typst set each note as one box of two lines, and Word uses its own two lines in one, which importing the file reads back.
+- **雙行夾注, a note in two small lines.** Write `[馬曰子者男子之通稱]{.jiazhu}` in Markdown, or `<small class="jiazhu">…</small>` in any file. The editor hides the markup and shows the note's words in a quieter ink. The Markdown preview, the PDF made from it and `:export html` set it as a printed book does: the note fills what is left of its line in two small lines and goes on from the head of the next, across the page and down it. EPUB and Typst set each note as one box of two lines, and Word uses its own two lines in one, which importing the file reads back.
 
 ### Changed
 

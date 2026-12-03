@@ -9,7 +9,7 @@ use vello_cpu::kurbo::{Affine, BezPath, Rect, RoundedRect, Shape, Stroke, Vec2};
 use vello_cpu::peniko::color::AlphaColor;
 use vello_cpu::{Image, ImageSource, Pixmap, RenderContext, Resources};
 
-use crate::layout::{Attach, Ink, Item, Laid, Text};
+use crate::layout::{note_lines, Attach, Ink, Item, Laid, Text};
 use crate::theme::Rgba;
 
 fn colour(c: Rgba) -> AlphaColor<vello_cpu::peniko::color::Srgb> {
@@ -236,7 +236,12 @@ fn draw_layout(ctx: &mut RenderContext, res: &mut Resources, layout: &Layout<Ink
                         let target = bxy + base_line - 0.92 * size - 0.08 * size;
                         draw_layout(ctx, res, reading, &[], bxx + (w - reading.width() as f64) / 2.0, target - reading_base, h);
                     }
-                    None => {}
+                    Some(Attach::Note { first, second, size, baseline }) => {
+                        for (down, small) in note_lines(first, second, *size, *baseline) {
+                            draw_layout(ctx, res, &small.layout, &[], ox + bx.x as f64, oy + (bx.y + down) as f64, h);
+                        }
+                    }
+                    Some(Attach::Cell) | None => {}
                 },
             }
         }

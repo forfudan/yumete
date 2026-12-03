@@ -25,7 +25,7 @@ pub const CLASS: &str = "jiazhu";
 const ATTRIBUTE: &str = "{.jiazhu}";
 
 /// The marks the second line of a note does not begin with.
-const CLOSING: &str = "。，、；：！？）」』》〉〕】］｝”’";
+pub const CLOSING: &str = "。，、；：！？）」』》〉〕】］｝”’";
 
 /// **An HTML note opening at `at`**: where its opening tag ends, where its
 /// closing tag starts, and where that ends. The tag is `small` or `span`,

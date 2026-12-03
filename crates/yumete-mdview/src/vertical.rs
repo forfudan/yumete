@@ -20,6 +20,9 @@
 //!   before it on to the next column, or hangs below the column when
 //!   `[export] hanging` says so. Every column of a paragraph but its last
 //!   is justified to the full length.
+//! - **A 雙行夾注** is two small columns in the width of one, the first on
+//!   the right: it fills what is left of its column and goes on from the
+//!   head of the next ([`crate::jiazhu`]).
 //! - **Formulas** turn with the text (a display formula on a column of its
 //!   own, two squares in from its head); **tables** are vertical, as a 年表 in
 //!   史記 is: each source row a column, the head row on the right; a
@@ -39,6 +42,7 @@ use vello_cpu::kurbo::Affine;
 use yumete_core::export::{Latin, Orientation, CODE_HANG, CODE_HOOK};
 
 use crate::caret::{pieces_of, stops_of, Piece, Shows};
+use crate::jiazhu::Measured;
 use crate::layout::{closing_mark, ink_of, opening_mark, push_marks, ranged_at, rect, Ctx, Engine, Ink, Item, Laid, Out, Pix, Ranged, Run, Style};
 use crate::parse::{Align, Block, BlockKind, Callout, Inline, InlineKind, Marks};
 use crate::theme::Rgba;
@@ -132,8 +136,42 @@ enum Look {
     Across { font: FontData, coords: Vec<i16>, size: f32, glyphs: Vec<(u32, f32, f32)>, width: f32, room: f32, base: f32, shift: f32 },
     /// A picture: upright, or turned (a formula).
     Pic { pix: Pix, w: f32, h: f32, turned: bool },
+    /// **A 雙行夾注, or one column's part of it**: units `first` of note
+    /// `id` down the right half of the column and units `second` down the
+    /// left. Read, a note is one unit holding all of it; broken into
+    /// columns, one unit a column it reaches into.
+    Note { id: u16, first: Range<usize>, second: Range<usize> },
     Gap,
     Break,
+}
+
+/// **A 雙行夾注 read into units** of half the size, and the text they are
+/// stretches of.
+#[derive(Clone)]
+struct Note {
+    units: Vec<Unit>,
+    shown: String,
+}
+
+impl Note {
+    /// The words units `range` show.
+    fn words(&self, range: Range<usize>) -> String {
+        self.units.get(range).unwrap_or_default().iter().filter_map(|u| self.shown.get(u.text.clone())).collect()
+    }
+
+    /// How long each unit is down a column, and whether it is one no small
+    /// column begins with.
+    fn measured(&self) -> Measured {
+        Measured {
+            lengths: self.units.iter().map(Unit::eff).collect(),
+            closes: self.units.iter().map(|u| u.glue || crate::jiazhu::closes(u.ch)).collect(),
+        }
+    }
+}
+
+/// How many half squares a note `length` long down one small column takes.
+fn note_cells(length: f32, cell: f32) -> f32 {
+    (length / cell - 0.01).ceil().max(1.0)
 }
 
 /// **One thing in a column**: how far it reaches down the column (`adv`)
@@ -184,6 +222,8 @@ pub(crate) struct Units {
     pieces: Vec<Piece>,
     /// Each ruby's reading, read into units.
     readings: Vec<Vec<Unit>>,
+    /// Each 雙行夾注.
+    notes: Vec<Note>,
     /// The type size.
     size: f32,
 }
@@ -203,6 +243,7 @@ pub(crate) struct VText {
     src: Vec<(usize, usize)>,
     pieces: Vec<Piece>,
     readings: Vec<Vec<Unit>>,
+    notes: Vec<Note>,
     size: f32,
 }
 
@@ -305,6 +346,7 @@ impl Engine {
         let mut ranges: Vec<Ranged> = Vec::new();
         let mut atoms: Vec<(usize, Look, f32, f32)> = Vec::new();
         let mut rubies: Vec<(Range<usize>, String)> = Vec::new();
+        let mut notes: Vec<Note> = Vec::new();
         let mut src: Vec<(usize, usize)> = Vec::new();
         let mut pieces: Vec<Piece> = Vec::new();
         for run in runs {
@@ -369,6 +411,20 @@ impl Engine {
                     text.push_str(base);
                     ranges.push((a..text.len(), *marks, None, false));
                     rubies.push((a..text.len(), reading.clone()));
+                }
+                InlineKind::Jiazhu { text: words, marks } => {
+                    // Its marks keep their full squares: a small column is
+                    // a row of cells.
+                    let small = Style { size: st.size * 0.5, ..st };
+                    let marks = Marks { sup: false, sub: false, ..*marks };
+                    let inner = [Inline { line: run.line, cols: Vec::new(), kind: InlineKind::Text { text: words.clone(), marks } }];
+                    let squeeze = std::mem::replace(&mut self.squeeze, false);
+                    let read = self.units(&inner, small, len);
+                    self.squeeze = squeeze;
+                    let cell = st.size * 0.5;
+                    let whole = Look::Note { id: notes.len() as u16, first: 0..read.units.len(), second: 0..0 };
+                    atoms.push((text.len(), whole, note_cells(read.length() / 2.0, cell) * cell, st.size));
+                    notes.push(Note { units: read.units, shown: read.shown });
                 }
             }
             let shows = match &run.kind {
@@ -815,7 +871,7 @@ impl Engine {
                 }
             }
         }
-        Units { units, shown, src, pieces, readings, size: st.size }
+        Units { units, shown, src, pieces, readings, notes, size: st.size }
     }
 
     /// **`runs` in columns `len` long**: the first begins `first` down,
@@ -837,6 +893,8 @@ impl Engine {
         let mut x = right;
         let size = vt.size;
         let mut pictures = 0;
+        // The box each note is, whichever column a part of it stands in.
+        let mut noted: HashMap<u16, u64> = HashMap::new();
         for col in &vt.cols {
             let thick = col.iter().map(|(u, _)| u.thick).fold(size, f32::max);
             let p = pitch.max(thick + (pitch - size));
@@ -846,16 +904,50 @@ impl Engine {
             let src_line = vt.src.get(k).map_or(line, |s| s.1);
             out.marks.push((-x, src_line));
             for (u, y) in col {
-                let picture = matches!(u.look, Look::Pic { .. }) && u.text.is_empty();
-                let boxed = picture.then(|| {
-                    pictures += 1;
-                    pictures - 1
-                });
+                let boxed = match &u.look {
+                    Look::Pic { .. } if u.text.is_empty() => {
+                        pictures += 1;
+                        Some(pictures - 1)
+                    }
+                    Look::Note { id, .. } => match noted.get(id) {
+                        Some(&n) => Some(n),
+                        None => {
+                            pictures += 1;
+                            noted.insert(*id, pictures - 1);
+                            Some(pictures - 1)
+                        }
+                    },
+                    _ => None,
+                };
                 stops_of(&vt.pieces, &vt.shown, u.text.clone(), boxed, (-x, p), (top + y, top + y + u.eff()), &mut out.stops);
             }
-            let words: String = col.iter().map(|(u, _)| &vt.shown[u.text.clone()]).collect();
+            let words: String = col
+                .iter()
+                .map(|(u, _)| match &u.look {
+                    Look::Note { id, first, second } => vt.notes.get(*id as usize).map_or(String::new(), |n| n.words(first.start..second.end)),
+                    _ => vt.shown[u.text.clone()].to_string(),
+                })
+                .collect();
             out.cols.push((-x, words));
             self.emit(col, Some(&vt.shown), axis, top, out);
+            // 夾注: a part's first small column right of the axis, its
+            // second left of it, each in half the square's width.
+            for (u, y) in col {
+                let Look::Note { id, first, second } = &u.look else { continue };
+                let Some(note) = vt.notes.get(*id as usize) else { continue };
+                for (range, side) in [(first, 0.25), (second, -0.25)] {
+                    let mut down = *y;
+                    let placed: Vec<(Unit, f32)> = note.units[range.clone()]
+                        .iter()
+                        .map(|small| {
+                            let at = down;
+                            down += small.eff();
+                            (small.clone(), at)
+                        })
+                        .collect();
+                    self.emit(&placed, Some(&note.shown), axis + side * u.em, top, out);
+                }
+            }
             // Ruby: each reading centred on its base, right of the column.
             let mut seen: Vec<u16> = Vec::new();
             for (u, _) in col {
@@ -967,7 +1059,7 @@ impl Engine {
                         false => out.items.push(Item::Pic { r: rect((axis - w / 2.0).round(), (y + pad).round(), *w, *h), pix: pix.clone() }),
                     }
                 }
-                Look::Gap | Look::Break => {}
+                Look::Gap | Look::Break | Look::Note { .. } => {}
             }
         }
         flush(&mut batch, out);
@@ -1008,7 +1100,7 @@ fn breakable(units: &[Unit], k: usize) -> bool {
 
 /// **Break `units` into columns `len` long**, with 禁則, then justify them.
 fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify: bool) -> VText {
-    let Units { mut units, shown, src, pieces, readings, size } = units;
+    let Units { mut units, shown, src, pieces, readings, notes, size } = units;
     // Each column: its units' indices and tops, and whether a break the
     // writer asked for ends it.
     let mut cols: Vec<(Vec<(usize, f32)>, bool)> = vec![(Vec::new(), false)];
@@ -1024,6 +1116,58 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
             cols.push((Vec::new(), false));
             y = rest;
             i += 1;
+            continue;
+        }
+        // **A 夾注 is divided here**, where the room left in each column is
+        // known: a part fills its column to the last half square and the
+        // next begins a column; the last is as long as its longer small
+        // column. The parts take the note's place among the units.
+        if let Look::Note { id, .. } = &u.look {
+            let (id, em, ink, text) = (*id, u.em, u.ink, u.text.clone());
+            let cell = em / 2.0;
+            let measured = notes.get(id as usize).map(Note::measured).unwrap_or_default();
+            let mut parts: Vec<Unit> = Vec::new();
+            let mut at = 0;
+            while at < measured.len() {
+                let cells = ((len + slack - y) / cell).floor();
+                if cells < 1.0 && cols.last().is_some_and(|c| !c.0.is_empty()) {
+                    cols.push((Vec::new(), false));
+                    y = rest;
+                    continue;
+                }
+                let room = cells.max(1.0) * cell;
+                let mut part = measured.part(at, room, true);
+                // Too little room to keep a closing mark from the head of
+                // a small column: the part begins the next column, which
+                // has the room. A whole column too short for that takes
+                // the marks as they fall.
+                if part.first.is_empty() || measured.closes[part.second.start.min(measured.len() - 1)] && !part.second.is_empty() {
+                    if cols.last().is_some_and(|c| !c.0.is_empty()) && y > rest {
+                        cols.push((Vec::new(), false));
+                        y = rest;
+                        continue;
+                    }
+                    part = measured.part(at, room, false);
+                }
+                let last = part.second.end >= measured.len();
+                let adv = match last {
+                    true => note_cells(part.length, cell) * cell,
+                    false => cells.max(1.0) * cell,
+                };
+                at = part.second.end;
+                if let Some(c) = cols.last_mut() {
+                    c.0.push((i + parts.len(), y));
+                }
+                parts.push(Unit::new(Look::Note { id, first: part.first, second: part.second }, adv, em, em, Cls::Normal, '\u{fffc}', ink, text.clone()));
+                y += adv;
+                if !last {
+                    cols.push((Vec::new(), false));
+                    y = rest;
+                }
+            }
+            let count = parts.len();
+            units.splice(i..=i, parts);
+            i += count;
             continue;
         }
         let empty = cols.last().is_none_or(|c| c.0.is_empty());
@@ -1113,7 +1257,7 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
     while out.len() > 1 && out.last().is_some_and(|c| c.is_empty()) {
         out.pop();
     }
-    VText { cols: out, shown, src, pieces, readings, size }
+    VText { cols: out, shown, src, pieces, readings, notes, size }
 }
 
 /// **兩端對齊 down a column**: it ends flush at `len`. The room goes first a
@@ -1140,7 +1284,9 @@ fn justify_column(col: &mut [(Unit, f32)], len: f32) {
         }
         let (a, b) = (&col[g].0, &col[g + 1].0);
         let punct = matches!(a.cls, Cls::Stop | Cls::Close | Cls::Middle | Cls::Bang) || b.cls == Cls::Open;
-        let mixed = matches!(a.look, Look::Up { .. }) != matches!(b.look, Look::Up { .. });
+        // A 夾注 stands among 漢字 as they do.
+        let han = |u: &Unit| matches!(u.look, Look::Up { .. } | Look::Note { .. });
+        let mixed = han(a) != han(b);
         if (punct || mixed) && !b.glue {
             let take = (a.em * 0.25).min(room);
             *e += take;
@@ -1918,6 +2064,77 @@ mod tests {
         }
     }
 
+    /// A part of a note: its column, where it begins down it and how far it
+    /// reaches, and the units of its two small columns.
+    type NotePart = (usize, f32, f32, Range<usize>, Range<usize>);
+
+    /// Each part of a note in `vt`.
+    fn note_parts(vt: &VText) -> Vec<NotePart> {
+        let mut out = Vec::new();
+        for (n, col) in vt.cols.iter().enumerate() {
+            for (u, y) in col {
+                if let Look::Note { first, second, .. } = &u.look {
+                    out.push((n, *y, u.adv, first.clone(), second.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// **A 夾注 down the page** fills what is left of its column with two
+    /// small columns, a grapheme to each half square of each, goes on from
+    /// the head of the next column, and the text goes on below its last
+    /// part.
+    #[test]
+    fn a_note_fills_its_column_and_goes_on_from_the_next() {
+        let mut e = engine(Latin::Turn, false);
+        let note = "鮮少也上謂凡在己上者言孝弟之人必恭順好欲犯其上者少也";
+        let text = format!("其爲人也孝弟而好犯上者鮮矣[{note}]{{.jiazhu}}不好犯上\n");
+        // Thirteen squares of text, then three squares left of sixteen.
+        let vt = e.vtext(&runs(&text), body(), 256.0, 0.0, 0.0, false);
+        assert_eq!(note_parts(&vt), [(0, 208.0, 48.0, 0..6, 6..12), (1, 0.0, 56.0, 12..19, 19..26)]);
+        assert_eq!(vt.notes[0].words(0..26), note);
+        let after = &vt.cols[1][1];
+        assert_eq!((after.0.ch, after.1), ('不', 56.0));
+        assert!(vt.longest() <= 256.5);
+        // With no room left in its column the note begins the next.
+        let vt = e.vtext(&runs(&text), body(), 212.0, 0.0, 0.0, false);
+        assert_eq!(note_parts(&vt)[0], (1, 0.0, 104.0, 0..13, 13..26));
+        // Each small column is half a square from the column's axis, the
+        // first on the right.
+        let mut out = Out::default();
+        e.put(&vt, 0.0, 0.0, PITCH * 16.0, &mut out, 0);
+        let small: Vec<&Run> = out
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Glyphs(run) if run.size == 8.0 => Some(run.as_ref()),
+                _ => None,
+            })
+            .collect();
+        let axis = (-PITCH * 16.0 * 1.5) as f64;
+        let on = |right: bool| -> String {
+            let edge = |run: &Run| if right { run.bounds.x0 } else { run.bounds.x1 };
+            small.iter().filter(|run| (edge(run) - axis).abs() < 0.1).map(|run| run.text.as_str()).collect()
+        };
+        assert_eq!((on(true).as_str(), on(false).as_str()), (&note[..39], &note[39..]));
+        assert!(small.iter().all(|run| run.bounds.x1 - run.bounds.x0 < 8.1), "each in half the column's width");
+    }
+
+    /// No small column begins with a closing mark: the first takes the
+    /// mark that would begin the second.
+    #[test]
+    fn a_note_s_small_column_does_not_begin_with_a_closing_mark() {
+        let mut e = engine(Latin::Turn, false);
+        let text = "爲人謀而不忠乎？[言凡所傳之事，得無素不講習而傳之乎。]{.jiazhu}與朋友交\n";
+        let vt = e.vtext(&runs(text), body(), 192.0, 0.0, 0.0, false);
+        assert_eq!(note_parts(&vt), [(0, 128.0, 64.0, 0..8, 8..16), (1, 0.0, 16.0, 16..18, 18..18)]);
+        // One half square left, and the mark would head the second small
+        // column there: the part begins the next column.
+        let vt = e.vtext(&runs("爲人謀而不忠乎？[乎。得無素]{.jiazhu}與朋友交\n"), body(), 136.0, 0.0, 0.0, false);
+        assert_eq!(note_parts(&vt), [(1, 0.0, 24.0, 0..3, 3..5)]);
+    }
+
     /// Each unit of `text` that is drawn, with how it stands.
     fn looks(e: &mut Engine, text: &str) -> Vec<(String, &'static str)> {
         let u = e.units(&runs(text), body(), 10_000.0);
@@ -1931,6 +2148,7 @@ mod tests {
                     Look::Across { .. } => "across",
                     Look::Pic { turned: true, .. } => "pic turned",
                     Look::Pic { turned: false, .. } => "pic upright",
+                    Look::Note { .. } => "note",
                     Look::Gap | Look::Break => "",
                 };
                 (u.shown[x.text.clone()].to_string(), how)

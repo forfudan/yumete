@@ -1583,7 +1583,7 @@ pub(crate) fn in_a_note(marks: &[crate::markdown::Span], parent: Option<usize>, 
 /// [`crate::jiazhu::halves`] to halve: the markup inside it and what is not
 /// the book's left out, a reading as its base, an entity as its character.
 /// Two small lines carry no bold of their own.
-fn note_words(chars: &[char], groups: &[ruby::Ruby], marks: &[crate::markdown::Span], from: usize, to: usize) -> String {
+pub fn note_words(chars: &[char], groups: &[ruby::Ruby], marks: &[crate::markdown::Span], from: usize, to: usize) -> String {
     use crate::markdown::Kind;
     let mut words = String::new();
     let mut at = from;
