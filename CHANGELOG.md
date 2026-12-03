@@ -12,6 +12,8 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **The picker's preview colours a Markdown file as its page does**: bold, emphasis, code spans, links and quotations in their own inks, and a fenced block as code in its language. Before, only lines starting with `#` or `>` were coloured, so a `#` comment inside a fence looked like a heading. A plain text file is previewed plain.
+
 - **`:changed-files` is now `:git-changed`**, beside `:git-diff` and `:git-show`, so typing `:git` finds it; `:changed-files` still works as its alias. `Space g` is unchanged.
 
 ### Fixed

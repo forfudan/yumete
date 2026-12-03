@@ -1528,6 +1528,17 @@ impl Editor {
         self.default_syntax
     }
 
+    /// **Which markup a file called `name` is in, before it is open**, asked
+    /// in the order an opened file is: what its name says, then what the
+    /// project's config says of that name, then what its first lines say
+    /// ([`crate::syntax::sniff`]). So a glance at a file can colour it the way
+    /// its page will be coloured.
+    pub fn syntax_named(&self, name: &str, head: &[String]) -> crate::syntax::Syntax {
+        crate::syntax::from_extension(name)
+            .or_else(|| self.configured_syntax(name))
+            .unwrap_or_else(|| crate::syntax::sniff(&head.join("\n")))
+    }
+
     /// Which markup the file being written is in.
     pub fn syntax(&self) -> crate::syntax::Syntax {
         self.current_buffer().syntax()

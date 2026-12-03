@@ -10240,14 +10240,8 @@ pub(crate) fn put_marked_text(
     ink: crate::theme::Palette,
 ) -> u16 {
     let mut chars: Vec<char> = text.chars().collect();
-    let mut styles = vec![base; chars.len()];
     let spans = yumete_core::markdown::spans(text);
-    for span in &spans {
-        let (lo, hi) = (span.start.min(chars.len()), span.end.min(chars.len()));
-        for (i, one) in styles.iter_mut().enumerate().take(hi).skip(lo) {
-            *one = one.patch(markup_style_at(span, &spans, i, chars.get(i).copied(), ink));
-        }
-    }
+    let mut styles = run_styles(&chars, &spans, base, ink);
     // **The marks are not drawn.** This is text to read, with no cursor in
     // it, so nothing has to stay on the screen to be edited: the marks have
     // done their work once the words have their ink. A heading's hashes go
@@ -10270,7 +10264,43 @@ pub(crate) fn put_marked_text(
     chars.retain(|_| *keep.next().unwrap_or(&true));
     let mut keep = shown.iter();
     styles.retain(|_| *keep.next().unwrap_or(&true));
-    // 相鄰同樣式的併成一段再畫，省掉逐格一次 `put_text`。
+    put_styled(buf, x, y, limit, &chars, &styles, base)
+}
+
+/// **The style of each character of a line, from the line's runs**: `base`,
+/// with the ink of every run the character is in laid over it, the inner
+/// over the outer.
+///
+/// Warning: **逐格算樣式，不是順着往下切。** `spans` 是**嵌套**的：一行標題先壓一條
+/// 蓋住整行的 `Heading`，行內的構造再壓上去。順着切的話上一段已經走到行尾而
+/// 下一段從行中開始，那是反向區間。
+fn run_styles(
+    chars: &[char],
+    spans: &[yumete_core::markdown::Span],
+    base: Style,
+    ink: crate::theme::Palette,
+) -> Vec<Style> {
+    let mut styles = vec![base; chars.len()];
+    for span in spans {
+        let (lo, hi) = (span.start.min(chars.len()), span.end.min(chars.len()));
+        for (i, one) in styles.iter_mut().enumerate().take(hi).skip(lo) {
+            *one = one.patch(markup_style_at(span, spans, i, chars.get(i).copied(), ink));
+        }
+    }
+    styles
+}
+
+/// [`put_text`] for characters that each have a style: neighbours of one
+/// style are drawn as one run.
+fn put_styled(
+    buf: &mut ratatui::buffer::Buffer,
+    x: u16,
+    y: u16,
+    limit: u16,
+    chars: &[char],
+    styles: &[Style],
+    base: Style,
+) -> u16 {
     let mut at = x;
     let mut was = 0usize;
     while was < chars.len() {
@@ -10287,6 +10317,82 @@ pub(crate) fn put_marked_text(
         at = put_text(buf, at, y, limit, "", base);
     }
     at
+}
+
+/// **The runs of a Markdown file's first lines, and the ink each line starts
+/// from, as its page has them**: for the picker's preview.
+///
+/// Blocks are read from the top, as the page reads them, because a fence
+/// opened above decides what a line is: a `#` inside a fence is the code's,
+/// and front matter is not markup. A fence's lines get the runs of their own
+/// grammar when the fence names one, and its two fence lines the ink of a
+/// mark. The marks of a run are left in the line: this is the file as it is
+/// written, with nothing to hide them for.
+fn markdown_runs(lines: &[String], ink: crate::theme::Palette) -> Vec<(Vec<yumete_core::markdown::Span>, Style)> {
+    use yumete_core::markdown::{self, Block, Kind, Span};
+    let mut scanner = markdown::BlockScanner::new();
+    let blocks: Vec<Block> = lines.iter().map(|line| scanner.feed(line, line.len())).collect();
+    let whole = |line: &str, kind: Kind| vec![Span { start: 0, end: line.chars().count(), kind, construct: 0, depth: 0 }];
+    // A fence line: which character it is made of, how many, and what follows.
+    let fence = |line: &str| -> Option<(char, usize, String)> {
+        let trimmed = line.trim_start();
+        let mark = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+        let count = trimmed.chars().take_while(|&c| c == mark).count();
+        (count >= 3).then(|| (mark, count, trimmed.chars().skip(count).collect()))
+    };
+    let mut runs: Vec<Vec<Span>> = vec![Vec::new(); lines.len()];
+    let mut i = 0usize;
+    while i < lines.len() {
+        match blocks[i] {
+            Block::Code { .. } => {
+                let Some((mark, count, info)) = fence(&lines[i]) else {
+                    i += 1;
+                    continue;
+                };
+                runs[i] = whole(&lines[i], Kind::Marker);
+                let mut close = i + 1;
+                while close < lines.len() && matches!(blocks[close], Block::Code { .. }) {
+                    let closes = fence(&lines[close]).is_some_and(|(m, n, rest)| m == mark && n >= count && rest.trim().is_empty());
+                    if closes {
+                        runs[close] = whole(&lines[close], Kind::Marker);
+                        break;
+                    }
+                    close += 1;
+                }
+                if let Some(language) = yumete_core::code::Language::from_info(&info) {
+                    let body = &lines[i + 1..close];
+                    for (k, spans) in yumete_core::code::highlight(language, body).into_iter().enumerate() {
+                        runs[i + 1 + k] = spans;
+                    }
+                }
+                // Past the closing fence, or onto the line the block ended at.
+                i = match runs.get(close).is_some_and(|run| !run.is_empty()) && close > i {
+                    true => close + 1,
+                    false => close,
+                };
+                continue;
+            }
+            Block::Comment { close: None } => runs[i] = whole(&lines[i], Kind::Comment),
+            Block::Comment { close: Some(at) } => {
+                let end = (at + 3).min(lines[i].chars().count());
+                runs[i] = vec![Span { start: 0, end, kind: Kind::Comment, construct: 0, depth: 0 }];
+            }
+            Block::Math { first, last } => runs[i] = markdown::maths_block_spans(&lines[i], first, last, false),
+            block if block.is_literal() => {}
+            _ => runs[i] = markdown::spans(&lines[i]),
+        }
+        i += 1;
+    }
+    runs.into_iter()
+        .zip(blocks)
+        .map(|(spans, block)| {
+            // The block's ink and weight, never its ground: the preview is
+            // one pane of the picker's panel and keeps the panel's ground.
+            let of_block = block_style(block, ink).unwrap_or_default();
+            let base = Style { fg: of_block.fg.or(Some(ink.text())), add_modifier: of_block.add_modifier, ..Style::default() };
+            (spans, base)
+        })
+        .collect()
 }
 
 /// [`put_text`] for a text that is read as one piece — a title, a name, a
@@ -14639,20 +14745,32 @@ fn draw_preview(
         }
         return;
     }
-    // **Coloured the way the file itself would be**: a chapter's
-    // headings in 金, a `.py`'s keywords through the same tree-sitter pass the
-    // page uses. A preview in one flat ink asks the reader to read it; a
-    // coloured one they can glance at, which is the whole job of this pane.
+    // **Coloured the way the file itself would be**: a `.py`'s keywords
+    // through the same tree-sitter pass the page uses, a chapter's Markdown
+    // in the page's own inks ([`markdown_runs`]). A preview in one flat ink
+    // asks the reader to read it; a coloured one they can glance at, which
+    // is the whole job of this pane. Writing that is no markup at all is
+    // drawn plain, as its page is.
+    let file = std::path::Path::new(&name).file_name().and_then(|n| n.to_str()).unwrap_or(&name);
     let language = yumete_core::code::Language::from_extension(
         std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or(""),
     );
     let coloured = language.map(|language| yumete_core::code::highlight(language, &lines));
+    let marked = (language.is_none() && editor.syntax_named(file, &lines) == yumete_core::syntax::Syntax::Markdown)
+        .then(|| markdown_runs(&lines, ink));
     let buf = frame.buffer_mut();
     let limit = inside.x + inside.width;
     for (i, line) in lines.iter().enumerate() {
         let y = area.y + 1 + i as u16;
         if y + 1 >= area.y + area.height {
             break;
+        }
+        if let Some((spans, base)) = marked.as_ref().and_then(|all| all.get(i)) {
+            let chars: Vec<char> = line.chars().collect();
+            let base = ground.patch(*base);
+            let styles = run_styles(&chars, spans, base, ink);
+            put_styled(buf, inside.x, y, limit, &chars, &styles, base);
+            continue;
         }
         match coloured.as_ref().and_then(|all| all.get(i)) {
             Some(spans) if !spans.is_empty() => {
@@ -14671,18 +14789,8 @@ fn draw_preview(
                     }
                 }
             }
-            // Markdown and plain writing: the one distinction worth drawing is
-            // a heading, which is how a reader knows *where* in the chapter
-            // this glance lands.
             _ => {
-                let style = match line.trim_start().starts_with('#') {
-                    true => ground.fg(ink.gold()),
-                    false => match line.trim_start().starts_with('>') {
-                        true => ground.fg(ink.quiet()),
-                        false => ground.fg(ink.text()),
-                    },
-                };
-                put_text(buf, inside.x, y, limit, line, style);
+                put_text(buf, inside.x, y, limit, line, ground.fg(ink.text()));
             }
         }
     }
@@ -35754,6 +35862,61 @@ fn squeezed(text: &str) -> String {
         let (x, y) = leftmost(&nerd, "sub/", 22);
         assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), yumete_core::icons::FOLDER.to_string(), "a folder's glyph");
         assert_eq!(nerd.cell((x - 3, y)).unwrap().fg, ink.quiet());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The picker's preview colours a Markdown file as its page does**:
+    /// bold, emphasis and a code span in their own inks with their marks
+    /// left in, and a `#` inside a fence as a line of the fence's code, not
+    /// as a heading.
+    #[test]
+    fn the_picker_preview_colours_markdown_as_the_page_does() {
+        use yumete_core::markdown::Kind;
+        let dir = icon_fixture("markdown-preview");
+        let text = "# Title\n\nsome **bold** and *slant* and `code` here\n\n```sh\n# not a title\nls\n```\n";
+        std::fs::write(dir.join("chapter.md"), text).unwrap();
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        for c in "chapter".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        let config = Config::default();
+        let drawn = render_with(&editor, &config, no_ime(), 100, 24);
+        let ink = ink(&config);
+        let at = |words: &str| {
+            let (x, y) = leftmost(&drawn, words, 24);
+            drawn.cell((x, y)).unwrap().clone()
+        };
+        let wears = |words: &str, kind: Kind| {
+            let (cell, style) = (at(words), markup_style(kind, ink));
+            assert_eq!(Some(cell.fg), style.fg.or(Some(ink.text())), "{words}: its ink");
+            assert!(cell.modifier.contains(style.add_modifier), "{words}: its weight");
+        };
+        wears("bold", Kind::Strong);
+        wears("slant", Kind::Emphasis);
+        wears("code", Kind::Code);
+        // A heading has the ink of its level, in the heading's weight.
+        assert_ne!(at("Title").fg, ink.text());
+        assert!(at("Title").modifier.contains(Modifier::BOLD));
+        wears("**bold", Kind::Marker);
+        assert_eq!(at("some").fg, ink.text());
+        // The fence's own line, and a line of its code that begins with `#`.
+        wears("```sh", Kind::Marker);
+        assert_ne!(at("# not a title").fg, at("Title").fg, "a comment of the code, not a heading");
+        assert!(!at("# not a title").modifier.contains(Modifier::BOLD));
+        // Writing that is no markup is plain, `#` or not.
+        std::fs::write(dir.join("plain"), "#1 of the notes\nand a line\n").unwrap();
+        for _ in 0.."chapter".len() {
+            editor.on_key(Key::Backspace);
+        }
+        for c in "plain".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        let drawn = render_with(&editor, &config, no_ime(), 100, 24);
+        let (x, y) = leftmost(&drawn, "#1 of the notes", 24);
+        assert_eq!(drawn.cell((x, y)).unwrap().fg, ink.text());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
