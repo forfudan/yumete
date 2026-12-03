@@ -14784,7 +14784,7 @@ fn draw_picker(
 
 /// How many lines past the preview's last row are read so that what opens
 /// in the pane is parsed with its close ([`draw_preview`]).
-const PREVIEW_READS_ON: usize = 200;
+const PREVIEW_READS_ON: usize = 300;
 
 /// What the picker is standing on, drawn beside the list.
 ///
