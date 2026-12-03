@@ -1269,6 +1269,7 @@ pub fn run(
         let hover_on = config.editor.mouse && config.editor.mouse_hover;
         HOVER_WANTED.store(hover_on, std::sync::atomic::Ordering::Relaxed);
         viewport.hover.configure(hover_on, std::time::Duration::from_millis(config.editor.mouse_hover_delay as u64));
+        viewport.hover.configure_text(hover_on && config.editor.mouse_hover_text);
         viewport.hover.composing(ime.is_composing());
         // 挑選器只有打字這一層，走的是 `is_prompt()` 那條路，豎線是對的。
         // **Typing a value in the settings panel is typing**: the
@@ -1433,6 +1434,9 @@ pub fn run(
             viewport.hover.servers = viewport.hover.showing().and_then(|_| {
                 crate::hover::server_words(&servers.standing(editor, config), &servers.facts(editor), editor.problem_counts())
             });
+            // **The word of the text under the rested pointer**, asked once
+            // the rest is long enough (`[editor] mouse_hover_text`).
+            ask_the_text(editor, config, Some(size), &mut viewport, &mut servers);
             tell_the_menus(editor, config, ime);
             let began = std::time::Instant::now();
             let completed = match terminal
@@ -1715,6 +1719,11 @@ pub fn run(
         servers.ask_signature(editor, config);
         servers.ask_next(editor, config);
         let mut server_said_something = servers.collect(editor);
+        // What a server said of the word the pointer rests on; dropped when
+        // the pointer has left that word.
+        if let Some(told) = servers.take_pointed() {
+            viewport.hover.text_answered(told);
+        }
         // **回退那一句要在同一趡發出去。** `collect` 才是「服務器說沒有
         // 簽名」落地的地方（`show_signature(None)`），而排在它前面的話那一句要等下一輪
         // 循環——下一輪往往是下一次按鍵，而那時候正文已經改了。
@@ -1894,7 +1903,10 @@ pub fn run(
             // to a cell, and whatever puts a panel away.
             let pages = settings.open() || genda.open() || words.open();
             let before = viewport.hover.on_screen();
-            hear_for_the_hover(editor, &mut viewport, event, pages, std::time::Instant::now());
+            // The page's size is wanted only to tell whether the pointer
+            // is still on the word a rest is about.
+            let size = viewport.hover.word().and_then(|_| terminal.size().ok());
+            hear_for_the_hover(editor, config, size, &mut viewport, event, pages, std::time::Instant::now());
             pointer_only = matches!(event, Event::Mouse(m) if m.kind == MouseEventKind::Moved)
                 && !before
                 && viewport.hover.showing().is_none();
@@ -6061,18 +6073,69 @@ static HOVER_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 /// open or a picker or a `:` menu holds it off ([`mouse_held_off`]) — and
 /// whatever puts a panel away: a key, a click, a drag, the wheel, a paste,
 /// the window resized, focus leaving.
-fn hear_for_the_hover(editor: &Editor, seats: &mut Seats, event: &Event, pages: bool, now: std::time::Instant) {
+///
+/// **Over the word a rest is about, the pointer has not left**: while a
+/// word of the text has a question out or a panel up, its other cells are
+/// the same place, so the panel stays as the pointer moves along the word.
+fn hear_for_the_hover(
+    editor: &Editor,
+    config: &Config,
+    size: Option<ratatui::layout::Size>,
+    seats: &mut Seats,
+    event: &Event,
+    pages: bool,
+    now: std::time::Instant,
+) {
     use ratatui::crossterm::event::KeyEventKind;
     match event {
         Event::Mouse(mouse) if mouse.kind == MouseEventKind::Moved => {
             let free = !pages && !mouse_held_off(editor, seats, *mouse);
-            seats.hover.moved(free.then_some((mouse.column, mouse.row)), now);
+            let on_the_word = free
+                && seats.hover.word().is_some_and(|word| {
+                    text_hit(editor, config, size, seats, *mouse, None).is_some_and(|hit| hit.on && word.over.contains(&hit.at))
+                });
+            if !on_the_word {
+                seats.hover.moved(free.then_some((mouse.column, mouse.row)), now);
+            }
         }
         Event::Mouse(mouse) => seats.hover.pressed((mouse.column, mouse.row), now),
         Event::Key(key) if key.kind != KeyEventKind::Release => seats.hover.dismiss(),
         Event::Paste(_) | Event::Resize(..) => seats.hover.dismiss(),
         Event::FocusLost => seats.hover.lost_focus(),
         _ => {}
+    }
+}
+
+/// **Ask the text what the word under the rested pointer is** (`[editor]
+/// mouse_hover_text`), once per rest ([`crate::hover::Hover::text_owed`]):
+/// what `Space k` would show with the cursor there
+/// ([`Editor::what_is_at`]). Writing answers at once; in code the question
+/// goes to the language servers, and the answer comes back through
+/// [`crate::server::Servers::take_pointed`]. The cell is read as a click
+/// reads it ([`text_hit`]), and only a cell with a character of the file
+/// in it asks.
+fn ask_the_text(
+    editor: &Editor,
+    config: &Config,
+    size: Option<ratatui::layout::Size>,
+    seats: &mut Seats,
+    servers: &mut crate::server::Servers,
+) {
+    use yumete_core::editor::Pointed;
+    let Some((column, row)) = seats.hover.text_owed() else { return };
+    let mouse = ratatui::crossterm::event::MouseEvent { kind: MouseEventKind::Moved, column, row, modifiers: KeyModifiers::NONE };
+    let hit = text_hit(editor, config, size, seats, mouse, None).filter(|hit| hit.on);
+    let word = |over: std::ops::Range<usize>| crate::hover::Word { over, zong: hit.as_ref().and_then(|hit| hit.zong) };
+    match hit.as_ref().and_then(|hit| editor.what_is_at(hit.at)) {
+        Some(Pointed::Entry { over, view }) => {
+            // No more of the entry than a screen could hold.
+            let upto = size.map_or(0, |size| size.height.max(size.width) as usize);
+            seats.hover.text_says(word(over), crate::hover::entry_words(&view, upto));
+        }
+        Some(Pointed::Code { over, path, line, utf16 }) if servers.ask_at_the_pointer(editor, config, &path, line, utf16) => {
+            seats.hover.text_waits(word(over));
+        }
+        _ => seats.hover.text_has_nothing(),
     }
 }
 
@@ -7545,7 +7608,8 @@ fn draw<'a>(
     // what it would say there (`crate::hover`). Not over a page that takes
     // the mouse itself.
     let pointed = viewport.hover.showing().filter(|_| settings.is_none() && genda.is_none() && words.is_none());
-    crate::hover::begin(pointed, viewport.hover.servers.clone());
+    let word = viewport.hover.word_said().map(|(word, said)| (word.clone(), said.clone()));
+    crate::hover::begin(pointed, viewport.hover.servers.clone(), word);
     // **Two rows for a table's columns, and only once its own head has gone**
     // (#379). Asked before the page is divided, because the answer is how tall
     // the page is, and answered from last frame's scroll together with this
@@ -10764,6 +10828,43 @@ fn text_at_under(
     mouse: ratatui::crossterm::event::MouseEvent,
     drawn_head_rows: Option<u16>,
 ) -> Option<usize> {
+    text_hit(editor, config, size, seats, mouse, drawn_head_rows).map(|hit| hit.at)
+}
+
+/// **What the pointer is on, on the page.** A click means a character
+/// wherever on the page it lands — in the gutter the row's first, past a
+/// line's end its last — while the pointer resting asks about a word only
+/// when it is on that word (`crate::hover`), so the walk says both.
+struct TextHit {
+    /// The character a click there means.
+    at: usize,
+    /// The pointer is on that character's own cells: not in the gutter, a
+    /// margin or an indent, not past the row's end, not on text that is
+    /// drawn and not in the file, not on a reading over the row.
+    on: bool,
+    /// On a 竪排 page, the cells across of the 縱 the character is in.
+    zong: Option<(u16, u16)>,
+}
+
+/// The first cell the pointer reads as on the character `at`.
+#[cfg(test)]
+fn cell_on(editor: &Editor, config: &Config, size: ratatui::layout::Size, seats: &Seats, at: usize) -> Option<(u16, u16)> {
+    (0..size.height).flat_map(|row| (0..size.width).map(move |column| (column, row))).find(|&(column, row)| {
+        let mouse = ratatui::crossterm::event::MouseEvent { kind: MouseEventKind::Moved, column, row, modifiers: KeyModifiers::NONE };
+        text_hit(editor, config, Some(size), seats, mouse, None).is_some_and(|hit| hit.on && hit.at == at)
+    })
+}
+
+/// [`text_at_under`], and whether the pointer is on the character itself.
+fn text_hit(
+    editor: &Editor,
+    config: &Config,
+    size: Option<ratatui::layout::Size>,
+    seats: &Seats,
+    mouse: ratatui::crossterm::event::MouseEvent,
+    drawn_head_rows: Option<u16>,
+) -> Option<TextHit> {
+    let off = |at: usize| TextHit { at, on: false, zong: None };
     let size = size?;
     // The very rectangle the page was drawn into — command row, tab bar, sidebar
     // and detail panel all already taken off. Working it out again by hand
@@ -10795,7 +10896,7 @@ fn text_at_under(
     // — so resolving a click as if the page were prose landed it somewhere
     // else on every table, off by the padding of every column to the left.
     if editor.grid_has_the_pane() {
-        return table::char_at(editor, config, area, &viewport.table, mouse);
+        return table::char_at(editor, config, area, &viewport.table, mouse).map(off);
     }
     match editor.layout() {
         WritingLayout::Horizontal => {
@@ -10875,7 +10976,7 @@ fn text_at_under(
                 k => viewport.page_left.get(k - 1).copied().unwrap_or(0),
             };
             let want_row = (mouse.row - area.y) as usize;
-            let (_, row) = rows_on_screen(
+            let (y, row) = rows_on_screen(
                 editor,
                 buffer.rope(),
                 measure,
@@ -10892,6 +10993,7 @@ fn text_at_under(
             // Which character of that row the column landed on, counting only
             // what is drawn — hidden markup takes no columns.
             let want = mouse.column.saturating_sub(area.x) as usize;
+            let in_the_text = y == want_row && mouse.column >= area.x && want >= gutter;
             // …plus what is off the left edge, so a click on a long line that
             // the page has scrolled sideways to follow lands on the 字 under
             // the pointer and not on one a screenful back (Feature #221). A
@@ -10903,7 +11005,7 @@ fn text_at_under(
             // A closed fold's line shows none of its characters: a click on
             // it means the fold, at its first.
             if editor.fold_head(row.line) {
-                return Some(line_start);
+                return Some(off(line_start));
             }
             // The row starts where it was drawn: a click anywhere in a
             // paragraph's opening indent means its first character.
@@ -10932,26 +11034,27 @@ fn text_at_under(
             for (k, at) in (row.start..row.end).enumerate() {
                 let g = drawn_width(at - line_start);
                 if goal < column + g {
-                    return Some(at);
+                    return Some(off(at));
                 }
                 column += g;
-                let off = hidden
+                let unseen = hidden
                     .iter()
                     .any(|&(a, b)| at - line_start >= a && at - line_start < b);
-                if off {
+                if unseen {
                     continue;
                 }
                 let w = cells[k];
                 if goal < column + w {
-                    return Some(at);
+                    return Some(TextHit { at, on: in_the_text && goal >= column, zong: None });
                 }
                 column += w;
             }
-            Some(row.end.saturating_sub(1).max(row.start))
+            Some(off(row.end.saturating_sub(1).max(row.start)))
         }
         // Vertical: the page is laid out by the vertical renderer, which knows
         // where every 縱 was put.
-        WritingLayout::Vertical => vertical::char_at(editor, config, area, viewport.zong, mouse),
+        WritingLayout::Vertical => vertical::hit(editor, config, area, viewport.zong, mouse)
+            .map(|hit| TextHit { at: hit.at, on: hit.ink.is_some(), zong: hit.ink }),
     }
 }
 
@@ -19615,7 +19718,7 @@ mod tests {
 
     /// **The pointer resting on the status line's file name brings up its
     /// whole path**, drawn in the frame, and resting on the text brings up
-    /// nothing: the text is never a place a panel is for.
+    /// nothing: the text answers only with `mouse_hover_text` on.
     #[test]
     fn resting_on_the_file_name_shows_the_whole_path() {
         use ratatui::{backend::TestBackend, Terminal};
@@ -26986,6 +27089,226 @@ fn squeezed(text: &str) -> String {
         seats.hover.tick(t + std::time::Duration::from_millis(500));
         terminal.draw(|frame| draw(frame, editor, config, ime, &mut seats, None)).unwrap();
         (seats.hover.on_screen(), buffer_to_text(terminal.backend().buffer()))
+    }
+
+    /// A book with one 百科 entry, 青石渡, and a chapter that names it on
+    /// both its lines.
+    fn a_book_naming_a_place(tag: &str) -> (Editor, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("yumete-hover-text-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".yumete")).unwrap();
+        std::fs::write(dir.join(".yumete/wiki.md"), "# 地名\n## 青石渡\n河邊的一個渡口，只有一條船。\n").unwrap();
+        std::fs::write(dir.join("第一章.md"), "船到青石渡的時候天還沒亮。\n青石渡的船夫姓何。\n").unwrap();
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.open_file(dir.join("第一章.md")).unwrap();
+        editor.reload_project_words();
+        (editor, dir)
+    }
+
+    /// **One rest of the pointer on `cell`, as the loop goes through it**:
+    /// the delay, the question to the text, the frame. The screen, row by
+    /// row.
+    fn rest_on_the_text(
+        terminal: &mut ratatui::Terminal<ratatui::backend::TestBackend>,
+        editor: &Editor,
+        config: &Config,
+        seats: &mut Seats,
+        cell: (u16, u16),
+    ) -> Vec<String> {
+        let size = terminal.size().unwrap();
+        let t = std::time::Instant::now();
+        seats.hover.lost_focus();
+        seats.hover.moved(Some(cell), t);
+        seats.hover.tick(t + std::time::Duration::from_millis(500));
+        ask_the_text(editor, config, Some(size), seats, &mut crate::server::Servers::default());
+        terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+        let buffer = terminal.backend().buffer();
+        (0..size.height).map(|y| row_text(buffer, y)).collect()
+    }
+
+    /// **With `mouse_hover_text` on, the pointer resting on a name of the
+    /// 百科 shows its entry under the line**, and the cursor, the selection
+    /// and the status line stay as they were. Off, the same rest draws the
+    /// frame it drew before. Past the line's end, in the gutter and on a
+    /// word no entry names, nothing is asked and nothing drawn.
+    #[test]
+    fn resting_on_a_name_shows_its_entry_and_moves_nothing() {
+        use ratatui::{backend::TestBackend, Terminal};
+        let (editor, dir) = a_book_naming_a_place("entry");
+        let config = Config::default();
+        ink(&config);
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        let size = terminal.size().unwrap();
+        let mut seats = Seats::default();
+        seats.hover.configure(true, std::time::Duration::from_millis(500));
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        let plain: Vec<String> = (0..size.height).map(|y| row_text(terminal.backend().buffer(), y)).collect();
+        let before = (editor.cursor(), editor.selection(), editor.status().to_string(), editor.info_afloat());
+        // 石, the middle of the name on the first line.
+        let cell = cell_on(&editor, &config, size, &seats, 3).expect("石 is on the page");
+        assert!(plain[cell.1 as usize].contains("船到青石渡的時候天還沒亮。"), "{plain:#?}");
+
+        // Off: the rest asks nothing and the frame is the one before it.
+        let off = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
+        assert!(!seats.hover.on_screen() && seats.hover.word().is_none());
+        assert_eq!(off, plain, "off, every frame is as it was");
+
+        seats.hover.configure_text(true);
+        let on = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
+        assert!(seats.hover.on_screen(), "the entry was drawn:\n{on:#?}");
+        assert_eq!(seats.hover.word().map(|word| word.over.clone()), Some(2..5), "the whole name");
+        let said = on.iter().position(|row| row.contains("河邊的一個渡口")).unwrap_or_else(|| panic!("the entry's words: {on:#?}"));
+        assert!(said > cell.1 as usize, "under the line the name is on: {on:#?}");
+        assert_eq!(on[cell.1 as usize], plain[cell.1 as usize], "the line itself is not covered");
+        assert!(on.iter().any(|row| row.contains("地名")), "its 章節 line: {on:#?}");
+        let after = (editor.cursor(), editor.selection(), editor.status().to_string(), editor.info_afloat());
+        assert_eq!(after, before, "nothing of the editor moved");
+
+        // A place a click would read as the name, and the pointer is not on
+        // it: past the first line's end, and in the gutter of the second,
+        // which opens with the name.
+        let end = cell_on(&editor, &config, size, &seats, 12).expect("the 。 that ends the first line");
+        let second = cell_on(&editor, &config, size, &seats, 14).expect("青, the head of the second line");
+        assert!(second.0 > 0, "a gutter left of the text");
+        // 的, which the segmenter leaves by itself and no entry names.
+        let particle = cell_on(&editor, &config, size, &seats, 5).expect("的");
+        for (what, at) in [("past the end", (end.0 + 6, end.1)), ("the gutter", (0, second.1)), ("no entry", particle)] {
+            let rows = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, at);
+            assert!(!seats.hover.on_screen() && seats.hover.word().is_none(), "{what}");
+            assert_eq!(seats.hover.text_owed(), None, "{what}: asked once, and that is all");
+            assert_eq!(rows, plain, "{what}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The panel stays while the pointer moves along the word and goes
+    /// when it leaves it**: the word's other cells are the same place.
+    #[test]
+    fn the_entry_stays_while_the_pointer_is_on_its_word() {
+        use ratatui::{backend::TestBackend, Terminal};
+        let (editor, dir) = a_book_naming_a_place("word");
+        let config = Config::default();
+        ink(&config);
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        let size = terminal.size().unwrap();
+        let mut seats = Seats::default();
+        seats.hover.configure(true, std::time::Duration::from_millis(500));
+        seats.hover.configure_text(true);
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        let cell = |at: usize| cell_on(&editor, &config, size, &seats, at).expect("on the page");
+        let (first, last, next) = (cell(2), cell(4), cell(5));
+        rest_on_the_text(&mut terminal, &editor, &config, &mut seats, first);
+        assert!(seats.hover.on_screen());
+        let moved = |(column, row): (u16, u16)| {
+            Event::Mouse(ratatui::crossterm::event::MouseEvent { kind: MouseEventKind::Moved, column, row, modifiers: KeyModifiers::NONE })
+        };
+        let now = std::time::Instant::now();
+        hear_for_the_hover(&editor, &config, Some(size), &mut seats, &moved(last), false, now);
+        assert_eq!(seats.hover.showing(), Some(first), "still the rest it was");
+        assert!(seats.hover.word_said().is_some());
+        hear_for_the_hover(&editor, &config, Some(size), &mut seats, &moved(next), false, now);
+        assert!(seats.hover.word().is_none(), "off the word, the panel goes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **On a 竪排 page the entry stands beside the name's 縱**, not over
+    /// it.
+    #[test]
+    fn on_a_vertical_page_the_entry_stands_beside_the_names_zong() {
+        use ratatui::{backend::TestBackend, Terminal};
+        let (mut editor, dir) = a_book_naming_a_place("zong");
+        editor.set_layout(WritingLayout::Vertical);
+        let config = Config::default();
+        ink(&config);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let size = terminal.size().unwrap();
+        let mut seats = Seats::default();
+        seats.hover.configure(true, std::time::Duration::from_millis(500));
+        seats.hover.configure_text(true);
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        let column = |buffer: &ratatui::buffer::Buffer, x: u16| -> String {
+            (0..size.height).map(|y| buffer[(x, y)].symbol().to_string()).collect()
+        };
+        let cell = cell_on(&editor, &config, size, &seats, 3).expect("石 is on the page");
+        let plain = column(terminal.backend().buffer(), cell.0);
+        assert!(plain.contains("青") && plain.contains("石") && plain.contains("渡"), "{plain}");
+        let rows = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
+        assert!(seats.hover.on_screen(), "{rows:#?}");
+        assert!(rows.iter().any(|row| row.contains("河邊的一個渡口")), "{rows:#?}");
+        let (from, to) = seats.hover.word().and_then(|word| word.zong).expect("the 縱's cells");
+        assert!(from <= cell.0 && cell.0 < to);
+        for x in from..to {
+            let now = column(terminal.backend().buffer(), x);
+            assert!(!now.contains('│') && !now.contains('─'), "the panel is not over the 縱: {now}");
+        }
+        assert_eq!(column(terminal.backend().buffer(), cell.0), plain);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A language server's answer is drawn in the float `Space k` draws
+    /// it in**: under its name, Markdown set as Markdown when the server
+    /// said it is Markdown and to the letter when it did not, under the
+    /// line the name is on. With no server to ask, nothing is asked.
+    #[test]
+    fn a_servers_answer_about_the_word_under_the_pointer_is_drawn() {
+        use ratatui::{backend::TestBackend, Terminal};
+        use yumete_core::editor::Pointed;
+        let (editor, _path) = editor_on_disk("pointed.rs", "fn four() -> u8 {\n    4\n}\n");
+        let config = Config::default();
+        ink(&config);
+        let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+        let size = terminal.size().unwrap();
+        let mut seats = Seats::default();
+        seats.hover.configure(true, std::time::Duration::from_millis(500));
+        seats.hover.configure_text(true);
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        let cell = cell_on(&editor, &config, size, &seats, 5).expect("the u of four");
+        let over = match editor.what_is_at(5) {
+            Some(Pointed::Code { over, line: 0, utf16: 5, .. }) => over,
+            other => panic!("a question for the server about the name: {other:?}"),
+        };
+        assert_eq!(over, 3..7, "the whole name");
+        assert!(editor.what_is_at(2).is_none(), "white space asks nothing");
+
+        // No server runs: the rest asks nothing and settles.
+        let rows = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
+        assert!(!seats.hover.on_screen() && seats.hover.word().is_none(), "{rows:#?}");
+
+        // The answer, as the loop hands it over.
+        let mut drawn = |markdown: bool| {
+            let t = std::time::Instant::now();
+            seats.hover.lost_focus();
+            seats.hover.moved(Some(cell), t);
+            seats.hover.tick(t + std::time::Duration::from_millis(500));
+            seats.hover.text_waits(crate::hover::Word { over: over.clone(), zong: None });
+            terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+            assert!(!seats.hover.on_screen(), "nothing while the server has not answered");
+            let text = "```rust\nfn four() -> u8\n```\n\nAlways **four**, whatever is asked.".to_string();
+            assert!(seats.hover.text_answered(Some(yumete_core::lsp::Told { text, markdown, over: None })));
+            terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+            assert!(seats.hover.on_screen());
+            terminal.backend().buffer().clone()
+        };
+        let marked = drawn(true);
+        let rows: Vec<String> = (0..size.height).map(|y| row_text(&marked, y)).collect();
+        assert!(rows[cell.1 as usize].contains("fn four() -> u8 {"), "the line is not covered: {rows:#?}");
+        let title = yumete_core::messages::say(Info::Docs.tag(), &[]);
+        let head = rows.iter().position(|row| row.contains(&title)).unwrap_or_else(|| panic!("{title}: {rows:#?}"));
+        assert!(head > cell.1 as usize, "under the line: {rows:#?}");
+        // The emphasis is ink in the one and only asterisks in the other.
+        let plain = drawn(false);
+        let emphasis = |buffer: &ratatui::buffer::Buffer| {
+            let y = (0..size.height).find(|&y| row_text(buffer, y).contains("Always")).expect("the sentence");
+            let x = (0..size.width - 1)
+                .find(|&x| buffer[(x, y)].symbol() == "f" && buffer[(x + 1, y)].symbol() == "o")
+                .expect("four");
+            (buffer[(x, y)].style(), row_text(buffer, y))
+        };
+        let ((set, _), (literal, row)) = (emphasis(&marked), emphasis(&plain));
+        assert!(row.contains("**four**"), "{row:?}");
+        assert_ne!(set, literal, "Markdown is set as Markdown");
+        assert_eq!(editor.hover_here(), None, "`Space k` has not been answered");
     }
 
     /// **Resting on a change bar brings up what its lines said before the

@@ -113,9 +113,16 @@ pub struct EditorConfig {
     /// **Whether the pointer resting on the interface brings up what its
     /// cell cannot fit**: the status line's file name and language-server
     /// cell, a cut message, a sidebar row cut with `…`, the gutter's problem
-    /// sign and the scrollbar's marks. Never the text itself. On by default;
-    /// nothing with `mouse` off, which leaves the pointer to the terminal.
+    /// sign and the scrollbar's marks. The text itself answers only with
+    /// `mouse_hover_text`. On by default; nothing with `mouse` off, which
+    /// leaves the pointer to the terminal.
     pub mouse_hover: bool,
+    /// **Whether the pointer resting on a word of the text shows what
+    /// `Space k` would show there**: a language server's documentation in
+    /// code, the 百科 entry in writing. Off by default, since a panel over
+    /// the words being read is in their way; nothing without `mouse` and
+    /// `mouse_hover`, and after the same `mouse_hover_delay`.
+    pub mouse_hover_text: bool,
     /// How long the pointer rests on one place before that panel comes up,
     /// in milliseconds.
     pub mouse_hover_delay: usize,
@@ -651,6 +658,7 @@ impl Default for EditorConfig {
             wheel_step: 3,
             mouse: true,
             mouse_hover: true,
+            mouse_hover_text: false,
             mouse_hover_delay: 500,
             line_number_fill: false,
             diff_gutter: true,
@@ -5136,6 +5144,7 @@ struct RawEditor {
     wheel_step: Option<usize>,
     mouse: Option<bool>,
     mouse_hover: Option<bool>,
+    mouse_hover_text: Option<bool>,
     mouse_hover_delay: Option<usize>,
     line_number_fill: Option<bool>,
     diff_gutter: Option<bool>,
@@ -5361,6 +5370,9 @@ impl RawConfig {
         }
         if other.editor.mouse_hover.is_some() {
             self.editor.mouse_hover = other.editor.mouse_hover;
+        }
+        if other.editor.mouse_hover_text.is_some() {
+            self.editor.mouse_hover_text = other.editor.mouse_hover_text;
         }
         if other.editor.mouse_hover_delay.is_some() {
             self.editor.mouse_hover_delay = other.editor.mouse_hover_delay;
@@ -5911,6 +5923,9 @@ impl RawConfig {
         }
         if let Some(on) = self.editor.mouse_hover {
             config.editor.mouse_hover = on;
+        }
+        if let Some(on) = self.editor.mouse_hover_text {
+            config.editor.mouse_hover_text = on;
         }
         if let Some(wait) = self.editor.mouse_hover_delay {
             config.editor.mouse_hover_delay =

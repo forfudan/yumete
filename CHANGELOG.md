@@ -8,6 +8,8 @@ Written for people who use it to write, not for the commit log: each line says w
 
 - **雙行夾注, a note in two small lines.** Write `[馬曰子者男子之通稱]{.jiazhu}` in Markdown, or `<small class="jiazhu">…</small>` in any file. The editor hides the markup and shows the note's words in a quieter ink. The Markdown preview, the PDF made from it and `:export html` set it as a printed book does: the note fills what is left of its line in two small lines and goes on from the head of the next, across the page and down it. EPUB and Typst set each note as one box of two lines, and Word uses its own two lines in one, which importing the file reads back.
 
+- **The mouse resting on a word can show what `Space k` shows**: its wiki entry in prose, the language server's documentation in code, in a panel beside the word. The cursor and the sidebar do not move. Off by default: `[editor] mouse_hover_text = true`, or `:set mouse_hover_text true`.
+
 ### Changed
 
 - **`:changed-files` is now `:git-changed`**, beside `:git-diff` and `:git-show`, so typing `:git` finds it; `:changed-files` still works as its alias. `Space g` is unchanged.

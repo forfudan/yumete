@@ -4,24 +4,38 @@
 //! Eight places answer: the status line's language-server cell, its
 //! input-method cell, its file name and a message it had to cut, a sidebar
 //! row cut with `…`, the gutter's problem sign with the diagnostic drawn
-//! after a line's end, its change bar, and the scrollbar's marks. Never the text itself: a panel over the words
-//! being read would be in the way of the one thing on the screen that is
-//! not chrome.
+//! after a line's end, its change bar, and the scrollbar's marks.
 //!
 //! What a panel says follows Emacs's help-echo: what the cell is (its
 //! name, on the ring), the whole value, and what a click does where a
 //! click does something. Only what the cell does not already show: a panel
 //! that repeats its cell is not drawn.
 //!
+//! **The text itself answers only when asked to** (`[editor]
+//! mouse_hover_text`, off unless set): a panel over the words being read
+//! is in the way of the one thing on the screen that is not chrome. With
+//! the setting on, the pointer resting on a word shows what `Space k`
+//! would show with the cursor there — a language server's documentation
+//! in code, the 百科 entry in writing — and the cursor, the selection, the
+//! scroll and the sidebar stay as they are. One rest asks once, and only
+//! on a character of the file: not past a line's end, not in the gutter.
+//! A place of the eight under the pointer answers before the text does.
+//! The panel stands clear of the word's line — under it, over it where
+//! the room is, beside its 縱 on a 竪排 page — and stays while the pointer
+//! is on that word. A server's answer that comes after the pointer has
+//! left the word is dropped.
+//!
 //! Three parts, kept apart so each can be tested alone:
 //!
-//! * [`Hover`], the timing: when a panel comes up and what puts it away.
-//!   It lives in the front end beside the scroll positions, not in the
-//!   editor, because it is about the pointer and the screen.
+//! * [`Hover`], the timing: when a panel comes up and what puts it away,
+//!   and what one rest has asked of the text. It lives in the front end
+//!   beside the scroll positions, not in the editor, because it is about
+//!   the pointer and the screen.
 //! * [`begin`], [`offer`] and [`draw`], the drawing: each place that draws
-//!   one of the six offers what it would say for the cells it drew, in the
-//!   same pass, so the answer is about the frame on the screen. Nothing is
-//!   worked out unless the pointer is on those cells.
+//!   one of the eight offers what it would say for the cells it drew, in
+//!   the same pass, so the answer is about the frame on the screen. Nothing
+//!   is worked out unless the pointer is on those cells. What a word of the
+//!   text says is handed to [`begin`] by the loop, which asked for it.
 //! * The `*_words` functions, the wording, from plain values.
 
 use std::cell::{Cell, RefCell};
@@ -76,6 +90,30 @@ pub struct Hover {
     /// the loop holds the servers and the drawing does not, so it is
     /// worded on the loop's side ([`server_words`]).
     pub servers: Option<Said>,
+    /// `[editor] mouse_hover_text`: the text answers too.
+    text_on: bool,
+    /// What this rest has asked of the text, once it has.
+    text: Option<Asked>,
+}
+
+/// **The word of the text a rest is on**: the characters it covers, and on
+/// a 竪排 page the cells across of the 縱 it stands in, which its panel
+/// stands beside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Word {
+    pub over: std::ops::Range<usize>,
+    pub zong: Option<(u16, u16)>,
+}
+
+/// What one rest of the pointer asked of the text.
+#[derive(Debug)]
+enum Asked {
+    /// Nothing to ask there, or nothing to say.
+    Nothing,
+    /// A language server has the question.
+    Waiting(Word),
+    /// The word says this.
+    Said(Word, WordSaid),
 }
 
 impl Default for Hover {
@@ -91,6 +129,8 @@ impl Default for Hover {
             held: false,
             composing: false,
             servers: None,
+            text_on: false,
+            text: None,
         }
     }
 }
@@ -106,11 +146,82 @@ impl Hover {
         self.on = on;
     }
 
+    /// Take `[editor] mouse_hover_text`: whether the text answers too.
+    pub fn configure_text(&mut self, on: bool) {
+        if !on {
+            self.text = None;
+        }
+        self.text_on = on;
+    }
+
+    /// **The cell the text is to be asked about**: where a panel is wanted,
+    /// with the text answering and this rest not having asked. Once per
+    /// rest: whatever the answer, [`Self::text_says`] and the two beside it
+    /// settle the question until the pointer rests again.
+    pub fn text_owed(&self) -> Option<(u16, u16)> {
+        self.showing().filter(|_| self.text_on && self.text.is_none())
+    }
+
+    /// The cell is not a word of the text, or the word has nothing to say.
+    pub fn text_has_nothing(&mut self) {
+        if self.text_owed().is_some() {
+            self.text = Some(Asked::Nothing);
+        }
+    }
+
+    /// The word says this, known without asking anyone.
+    pub fn text_says(&mut self, word: Word, said: WordSaid) {
+        if self.text_owed().is_some() {
+            self.text = Some(Asked::Said(word, said));
+        }
+    }
+
+    /// A language server has been asked about the word.
+    pub fn text_waits(&mut self, word: Word) {
+        if self.text_owed().is_some() {
+            self.text = Some(Asked::Waiting(word));
+        }
+    }
+
+    /// **The server answered**, with what it said or that it has nothing.
+    /// Taken only while the rest that asked is still waiting: the pointer
+    /// gone from the word, or anything done since, and the answer is
+    /// dropped. Whether it was taken.
+    pub fn text_answered(&mut self, told: Option<yumete_core::lsp::Told>) -> bool {
+        let Some(Asked::Waiting(word)) = self.text.take_if(|asked| matches!(asked, Asked::Waiting(_))) else {
+            return false;
+        };
+        self.text = Some(match told.and_then(docs_words) {
+            Some(said) => Asked::Said(word, said),
+            None => Asked::Nothing,
+        });
+        true
+    }
+
+    /// **The word this rest is about**, while a question is out or a panel
+    /// is up: the pointer moving over that word's other cells has not left
+    /// it, so the loop does not report those as [`Self::moved`].
+    pub fn word(&self) -> Option<&Word> {
+        match self.text.as_ref()? {
+            Asked::Waiting(word) | Asked::Said(word, _) => Some(word),
+            Asked::Nothing => None,
+        }
+    }
+
+    /// What the word under the pointer says, for the frame to draw.
+    pub fn word_said(&self) -> Option<(&Word, &WordSaid)> {
+        match self.text.as_ref()? {
+            Asked::Said(word, said) if self.showing().is_some() => Some((word, said)),
+            _ => None,
+        }
+    }
+
     /// The pointer is over `cell` now, or over nothing a panel is for.
     pub fn moved(&mut self, cell: Option<(u16, u16)>, now: Instant) {
         if cell == self.at {
             return;
         }
+        self.text = None;
         if self.shown && self.visible {
             self.closed = Some(now);
         }
@@ -192,6 +303,7 @@ impl Hover {
     fn put_away(&mut self) {
         self.shown = false;
         self.visible = false;
+        self.text = None;
     }
 }
 
@@ -224,14 +336,18 @@ thread_local! {
     static FOUND: RefCell<Option<Found>> = const { RefCell::new(None) };
     /// What the loop said of the language servers ([`Hover::servers`]).
     static SERVERS: RefCell<Option<Said>> = const { RefCell::new(None) };
+    /// What the word of the text under it says ([`Hover::word_said`]).
+    static WORD: RefCell<Option<(Word, WordSaid)>> = const { RefCell::new(None) };
 }
 
 /// A frame starts: a panel is wanted at `asked`, or none is; `servers` is
-/// what the language-server cell would say.
-pub fn begin(asked: Option<(u16, u16)>, servers: Option<Said>) {
+/// what the language-server cell would say, and `word` what the word of the
+/// text under the pointer says, drawn when no place answers.
+pub fn begin(asked: Option<(u16, u16)>, servers: Option<Said>, word: Option<(Word, WordSaid)>) {
     ASKED.set(asked);
     FOUND.take();
     SERVERS.set(servers.filter(|_| asked.is_some()));
+    WORD.set(word.filter(|_| asked.is_some()));
 }
 
 /// What the language-server cell says, for the frame being drawn.
@@ -266,8 +382,12 @@ pub fn offer(rect: Rect, above: bool, what: impl FnOnce((u16, u16)) -> Option<Sa
 /// room below. Not interactive: it takes no keys and no focus, and the
 /// next thing done puts it away.
 pub fn draw(frame: &mut Frame, config: &Config, area: Rect) -> Option<Rect> {
-    ASKED.set(None);
-    let found = FOUND.take()?;
+    let asked = ASKED.take();
+    let word = WORD.take();
+    let Some(found) = FOUND.take() else {
+        let (word, said) = word?;
+        return draw_word(frame, config, area, asked?, &word, said);
+    };
     // Under the pointer's row: the floor is the bottom of the screen, or
     // the pointer's own row for a panel that stands above it.
     let bottom = match found.above {
@@ -287,6 +407,88 @@ pub fn draw(frame: &mut Frame, config: &Config, area: Rect) -> Option<Rect> {
         pages: false,
         reading: true,
         marked: false,
+    })
+}
+
+/// **What a word of the text says**, set as `Space k`'s float sets it: a
+/// 百科 entry under its name with its 章節 line, a server's documentation
+/// as the Markdown or the plain text the server said it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordSaid {
+    pub title: String,
+    pub lede: Option<String>,
+    /// A 百科 entry, set as a page: each paragraph indented.
+    pub entry: bool,
+    pub body: String,
+    /// The body is Markdown.
+    pub marked: bool,
+}
+
+/// **A 百科 entry**, no more of it than `upto` lines: a panel holds fewer.
+pub fn entry_words(view: &yumete_core::editor::WikiView<'_>, upto: usize) -> WordSaid {
+    WordSaid { title: view.name.clone(), lede: view.lede(), entry: true, body: view.body_prose(upto), marked: true }
+}
+
+/// **A language server's documentation**, or nothing when it said only
+/// white space.
+pub fn docs_words(told: yumete_core::lsp::Told) -> Option<WordSaid> {
+    (!told.text.trim().is_empty()).then(|| WordSaid {
+        title: yumete_core::messages::say(yumete_core::sidebar::Info::Docs.tag(), &[]),
+        lede: None,
+        entry: false,
+        body: told.text,
+        marked: told.markdown,
+    })
+}
+
+/// **Draw what a word of the text says, clear of the word.** The panel is
+/// given only the part of the screen the word's line is not in: across,
+/// the rows under the pointer's row when what it says fits there or they
+/// are the most there is, else the rows over it; on a 竪排 page, the
+/// columns to the left of the word's 縱, where the writing goes next, when
+/// they hold a whole panel or are the most there is, else those to its
+/// right.
+fn draw_word(frame: &mut Frame, config: &Config, area: Rect, at: (u16, u16), word: &Word, said: WordSaid) -> Option<Rect> {
+    let (right, floor) = (area.x + area.width, area.y + area.height);
+    let (room, bottom, at) = match word.zong {
+        None => {
+            let below = Rect::new(area.x, at.1 + 1, area.width, floor.saturating_sub(at.1 + 1));
+            let above = Rect::new(area.x, area.y, area.width, at.1.saturating_sub(area.y));
+            // What it says, counted in rows: the ring, the 章節 line with
+            // the blank row under it, and the body folded to the measure.
+            let measure = (area.width.min(WIDEST) as usize).saturating_sub(4).max(1);
+            let rows = 2 + 2 * usize::from(said.lede.is_some()) + crate::panel::wrap(&said.body, measure).len();
+            let (_, held) = crate::chrome::room(below, false, crate::chrome::Use::Point);
+            match rows <= held as usize || below.height >= above.height {
+                true => (below, floor, at),
+                false => (above, at.1, at),
+            }
+        }
+        Some((from, to)) => {
+            let left = Rect::new(area.x, area.y, from.saturating_sub(area.x), area.height);
+            let beyond = Rect::new(to.min(right), area.y, right.saturating_sub(to), area.height);
+            // Level with the pointer: the row above it is the one a panel
+            // under the pointer stands under.
+            let level = at.1.saturating_sub(1);
+            match left.width >= WIDEST.min(beyond.width) {
+                true => (left, floor, (from, level)),
+                false => (beyond, floor, (to, level)),
+            }
+        }
+    };
+    crate::panel::draw(frame, config, room, bottom, crate::chrome::Spot::cell(at), false, &crate::panel::Panel {
+        stand: crate::panel::Stand::Pointer,
+        accent: None,
+        title: said.title,
+        lede: said.lede,
+        entry: said.entry,
+        body: crate::panel::Body::Prose(said.body),
+        scroll: 0,
+        vertical_text: false,
+        tag: None,
+        pages: false,
+        reading: true,
+        marked: said.marked,
     })
 }
 
@@ -650,19 +852,128 @@ mod tests {
         assert_eq!(h.due_in(t + ms(2000)), None);
     }
 
+    fn word(from: usize, to: usize) -> Word {
+        Word { over: from..to, zong: None }
+    }
+
+    fn told(text: &str) -> yumete_core::lsp::Told {
+        yumete_core::lsp::Told { text: text.to_string(), markdown: true, over: None }
+    }
+
+    /// **`mouse_hover_text` off, the text is never asked**; on, it is asked
+    /// when the pointer has rested the delay, once, and again only after
+    /// the pointer has moved and rested again.
+    #[test]
+    fn the_text_is_asked_once_a_rest_and_only_when_set() {
+        let (mut h, t) = hover();
+        h.moved(Some((3, 4)), t);
+        h.tick(t + ms(500));
+        assert_eq!(h.showing(), Some((3, 4)));
+        assert_eq!(h.text_owed(), None, "off by default");
+        h.text_says(word(0, 2), docs_words(told("never asked")).unwrap());
+        assert_eq!((h.word(), h.word_said()), (None, None), "nothing is kept with it off");
+
+        h.configure_text(true);
+        h.moved(Some((5, 4)), t + ms(600));
+        h.tick(t + ms(1099));
+        assert_eq!(h.text_owed(), None, "not before the delay");
+        h.tick(t + ms(1100));
+        assert_eq!(h.text_owed(), Some((5, 4)));
+        h.text_has_nothing();
+        assert_eq!(h.text_owed(), None, "once a rest");
+        h.tick(t + ms(9000));
+        assert_eq!(h.text_owed(), None, "not again while the pointer rests");
+        h.moved(Some((6, 4)), t + ms(9000));
+        h.tick(t + ms(9500));
+        assert_eq!(h.text_owed(), Some((6, 4)), "the next rest asks again");
+
+        // Turned off with a panel up: the panel goes with the setting.
+        h.text_says(word(0, 2), docs_words(told("said")).unwrap());
+        assert!(h.word_said().is_some());
+        h.configure_text(false);
+        assert_eq!((h.text_owed(), h.word(), h.word_said()), (None, None, None));
+    }
+
+    /// **A server's answer is taken while the rest that asked still
+    /// waits**, and dropped once the pointer has left the word or anything
+    /// was done: a key, a click, focus leaving, the input method composing.
+    #[test]
+    fn an_answer_after_the_pointer_left_is_dropped() {
+        let waiting = || {
+            let (mut h, t) = hover();
+            h.configure_text(true);
+            h.moved(Some((5, 5)), t);
+            h.tick(t + ms(500));
+            h.text_waits(word(10, 14));
+            assert_eq!(h.word(), Some(&word(10, 14)));
+            assert_eq!(h.word_said(), None, "nothing to draw before the answer");
+            (h, t)
+        };
+        let (mut h, _) = waiting();
+        assert!(h.text_answered(Some(told("fn four() -> u8"))));
+        let (on, said) = h.word_said().expect("the answer is the panel");
+        assert_eq!((on, said.body.as_str(), said.marked), (&word(10, 14), "fn four() -> u8", true));
+        assert!(!h.text_answered(Some(told("a second answer"))), "one answer a rest");
+        assert_eq!(h.word_said().map(|(_, said)| said.body.as_str()), Some("fn four() -> u8"));
+
+        // The server had nothing: nothing is drawn, and the rest is settled.
+        let (mut h, _) = waiting();
+        assert!(h.text_answered(None));
+        assert_eq!((h.word(), h.word_said(), h.text_owed()), (None, None, None));
+        let (mut h, _) = waiting();
+        assert!(h.text_answered(Some(told("  \n"))));
+        assert_eq!(h.word_said(), None, "white space is nothing to say");
+
+        type Doing = fn(&mut Hover, Instant);
+        let doings: [(&str, Doing); 5] = [
+            ("the pointer left", |h, t| h.moved(Some((30, 9)), t)),
+            ("a key", |h, _| h.dismiss()),
+            ("a click", |h, t| h.pressed((5, 5), t)),
+            ("focus left", |h, _| h.lost_focus()),
+            ("composing", |h, _| h.composing(true)),
+        ];
+        for (what, doing) in doings {
+            let (mut h, t) = waiting();
+            doing(&mut h, t + ms(600));
+            assert!(!h.text_answered(Some(told("too late"))), "{what}");
+            assert_eq!((h.word(), h.word_said()), (None, None), "{what}");
+        }
+
+        // Left for another word, which has its own question out: the late
+        // answer is not that word's. The loop tells them apart by the slot
+        // the servers keep; here the rest that waits is the newer one.
+        let (mut h, t) = waiting();
+        h.moved(Some((30, 9)), t + ms(600));
+        h.tick(t + ms(1100));
+        assert_eq!(h.text_owed(), Some((30, 9)));
+        h.text_has_nothing();
+        assert!(!h.text_answered(Some(told("about the word left behind"))));
+    }
+
+    /// **What a server said is set as it said it**: Markdown or plain, and
+    /// under the name `Space k`'s float has.
+    #[test]
+    fn a_servers_words_keep_their_kind() {
+        let plain = yumete_core::lsp::Told { text: "a * b".to_string(), markdown: false, over: None };
+        let said = docs_words(plain).unwrap();
+        assert!(!said.marked && !said.entry && said.lede.is_none());
+        assert_eq!(said.title, yumete_core::messages::say(yumete_core::sidebar::Info::Docs.tag(), &[]));
+        assert_eq!(docs_words(told("")), None);
+    }
+
     /// **A place offers only for its own cells**, the first to offer wins,
     /// and nothing is worked out when no panel is wanted.
     #[test]
     fn a_place_offers_for_its_own_cells_only() {
         let said = |_| Some(Said::new("t".into(), "b".into()));
-        begin(None, None);
+        begin(None, None, None);
         offer(Rect::new(0, 0, 10, 10), false, |_| panic!("worked out with no panel wanted"));
-        begin(Some((12, 3)), None);
+        begin(Some((12, 3)), None, None);
         offer(Rect::new(0, 0, 10, 10), false, |_| panic!("worked out for a cell outside"));
         offer(Rect::new(10, 3, 5, 1), false, said);
         offer(Rect::new(10, 3, 5, 1), false, |_| panic!("worked out after a place had answered"));
         assert!(FOUND.with(|f| f.borrow().as_ref().is_some_and(|f| f.at == (12, 3))));
-        begin(None, None);
+        begin(None, None, None);
     }
 
     /// **A cut row says its whole**; a row shown whole says nothing.

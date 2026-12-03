@@ -661,6 +661,18 @@ zhs = "指针停住多少毫秒后浮出"
 en = "how many milliseconds the pointer rests before the panel shows"
 
 [[message]]
+# 設置面板：[editor] mouse_hover_text 那一行（草稿）
+key = "settings.editor.mouse-hover-text"
+zhs = "正文悬停"
+en = "hover on text"
+
+[[message]]
+# 設置面板：[editor] mouse_hover_text 那一行底下的說明（草稿）
+key = "settings.editor.mouse-hover-text.hint"
+zhs = "指针停在正文的一个词上，浮出 空格 k 在那里会显示的内容；需同时打开鼠标与鼠标悬停"
+en = "the pointer resting on a word of the text shows what Space k would show there; needs mouse and mouse hover on"
+
+[[message]]
 # 設置面板：[editor] mouse_hover 那一行底下的說明（草稿）
 key = "settings.editor.mouse-hover.hint"
 zhs = "指针停在状态栏、被截断的边栏行、诊断标记或滚动条标记上，浮出那一格放不下的信息；不浮在正文上"

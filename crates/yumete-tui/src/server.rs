@@ -123,6 +123,11 @@ struct Server {
     /// answer carries only an id — one slot would make a hover answer look
     /// like a definition that had somehow lost its place.
     asked_what: Option<i64>,
+    /// The id of the 「what is this?」 asked for the word the mouse pointer
+    /// rests on (`[editor] mouse_hover_text`). Its own slot, so its answer
+    /// goes to the pointer's panel and `Space k`'s goes where `Space k`
+    /// put it.
+    asked_pointer: Option<i64>,
     /// **簽名那一問發出去的號碼**。同 `asked_what`：答案回來要對得上
     /// 號，不然是上一問的殘響。
     asked_signature: Option<i64>,
@@ -291,6 +296,8 @@ impl Standing {
 struct Heard {
     /// `Some(Some(…))` 有東西，`Some(None)` 答了說沒有，`None` 這一輪沒人答。
     told: Option<Option<lsp::Told>>,
+    /// The same, of the word the mouse pointer rests on.
+    pointed: Option<Option<lsp::Told>>,
     /// `gd` `gD` `gy` `gi`'s places, the first server's that found any.
     place: Option<Vec<lsp::Place>>,
     /// The items, and whether any server said its list is incomplete.
@@ -317,6 +324,13 @@ impl Heard {
             return;
         }
         self.told = Some(told);
+    }
+
+    fn what_is_pointed_at(&mut self, told: Option<lsp::Told>) {
+        if matches!(self.pointed, Some(Some(_))) {
+            return;
+        }
+        self.pointed = Some(told);
     }
 
     fn where_is_it(&mut self, places: Vec<lsp::Place>) {
@@ -510,6 +524,9 @@ pub struct Servers {
     /// 檢查），而 `waiting_on` 裏那個死掉的服務器的路徑永遠清不掉——「分析中」
     /// 這一整場就再也收不回去了。
     whose: HashMap<PathBuf, &'static str>,
+    /// What the servers said of the word the mouse pointer rests on, until
+    /// the loop takes it ([`Servers::take_pointed`]).
+    pointed: Option<Option<lsp::Told>>,
     /// When the current buffer last changed, for the settle above.
     touched: Option<std::time::Instant>,
     /// **Which files have been told to a server but never answered about.**
@@ -587,6 +604,7 @@ impl Default for Servers {
             filled: false,
             executed: HashMap::new(),
             next_ticket: 1,
+            pointed: None,
         }
     }
 }
@@ -1358,6 +1376,45 @@ impl Servers {
         );
     }
 
+    /// **Ask what the word under the mouse pointer is** (`[editor]
+    /// mouse_hover_text`): `Space k`'s question about another place, sent
+    /// for the editor and not at a key. So nothing is said when it cannot
+    /// go out — no server, one still starting or still reading the project,
+    /// text the server has not been sent — and it is not kept to ask later:
+    /// the rest that asked has its answer, which is nothing. Whether it
+    /// went out; the answer is [`Self::take_pointed`]'s.
+    pub fn ask_at_the_pointer(
+        &mut self,
+        editor: &Editor,
+        config: &yumete_config::Config,
+        path: &Path,
+        line: usize,
+        column: usize,
+    ) -> bool {
+        let Some(language) = self.language_of(editor) else { return false };
+        if self.why_it_cannot_ask(editor, config, language).is_some()
+            || self.busy_since(editor).is_some()
+            || !self.told_the_latest(editor)
+        {
+            return false;
+        }
+        self.pointed = None;
+        self.ask_them_all(
+            language,
+            |server, id| server.asked_pointer = Some(id),
+            |id| lsp::hover(id, path, line, column),
+        );
+        true
+    }
+
+    /// **The answer to [`Self::ask_at_the_pointer`]**, once: what a server
+    /// said, or `Some(None)` when every one asked had nothing. Only the
+    /// last question's: asking again takes the slot, and an answer to an
+    /// earlier one is nobody's.
+    pub fn take_pointed(&mut self) -> Option<Option<lsp::Told>> {
+        self.pointed.take()
+    }
+
     /// **「這個括號裏該填什麼」**（`textDocument/signatureHelp`）。
     ///
     /// 插入態打 `(` 或 `,` 就問一次（`Editor::signature_owed`）。同 `ask_what`：
@@ -1561,6 +1618,10 @@ impl Servers {
                             server.asked_what = None;
                             anything = true;
                             heard.what_is_it(told);
+                        } else if server.asked_pointer == Some(id) {
+                            server.asked_pointer = None;
+                            anything = true;
+                            heard.what_is_pointed_at(told);
                         } else if server.asked_where == Some(id) {
                             server.asked_where = None;
                             anything = true;
@@ -1618,6 +1679,15 @@ impl Servers {
         }
         // **全都答完了纔說「沒什麽可說的」**（#425）。一個問題發給了好幾個服務
         // 器，第一個答得出東西的算數；有一個還沒回話，就再等一輪。
+        // The pointer's answer is kept for the loop to take: the first
+        // server with something to say, or nothing once all have answered.
+        match heard.pointed.take() {
+            Some(Some(told)) => self.pointed = Some(Some(told)),
+            Some(None) if !self.running.values().any(|server| server.asked_pointer.is_some()) => {
+                self.pointed = Some(None);
+            }
+            _ => {}
+        }
         heard.settle(self, editor);
         if !self.gathered.is_empty() || anything {
             let still = self.running.values().any(|s| s.asked_actions.is_some());
@@ -1921,6 +1991,7 @@ impl Server {
             || !self.ready
             || self.asked_where.is_some()
             || self.asked_what.is_some()
+            || self.asked_pointer.is_some()
             || self.asked_next.is_some()
             // Warning: **簽名那兩句也算「欠著」**。這一支決定事件迴圈睡多久：沒人
             // 欠著就一直阻塞在鍵盤上。不算的話，問出去的簽名答回來也沒人收，**要等
@@ -2385,6 +2456,7 @@ fn start(
         next_ask: FIRST_ASK,
         asked_where: None,
         asked_what: None,
+        asked_pointer: None,
         asked_signature: None,
         asked_signature_doc: None,
         asked_refs: None,
@@ -2500,6 +2572,7 @@ mod tests {
                     next_ask: FIRST_ASK,
                     asked_where: None,
                     asked_what: None,
+                    asked_pointer: None,
                     asked_signature: None,
                     asked_signature_doc: None,
                     asked_refs: None,
@@ -3193,6 +3266,97 @@ mod tests {
         let left = editor.problems_listed();
         assert_eq!(left.len(), 1, "pylsp 說的還在：{left:?}");
         assert_eq!(left[0].1.message, "bad type");
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// **The pointer resting on a name asks the servers once, and only with
+    /// `mouse_hover_text` on.** The answer goes to the pointer's panel and
+    /// not to `Space k`'s; one that comes after the pointer has left the
+    /// name is dropped.
+    #[test]
+    fn the_pointer_asks_what_a_name_is_once_a_rest_and_only_when_set() {
+        use std::time::{Duration, Instant};
+        let (mut servers, heard, tell) = Servers::pretend("rust");
+        let (mut editor, path) = editor_on("point.rs", "fn four() -> u8 {\n    4\n}\n");
+        let config = Servers::stocked("rust");
+        servers.follow(&mut editor, &config);
+        let size = ratatui::layout::Size::new(80, 20);
+        let mut seats = crate::Seats::default();
+        let cell = crate::cell_on(&editor, &config, size, &seats, 5).expect("the u of four");
+        let asked = |heard: &Receiver<String>| -> Vec<serde_json::Value> {
+            heard
+                .try_iter()
+                .map(|m| serde_json::from_str::<serde_json::Value>(&m).unwrap())
+                .filter(|m| m["method"] == "textDocument/hover")
+                .collect()
+        };
+        let rest = |seats: &mut crate::Seats, servers: &mut Servers, editor: &Editor, at: (u16, u16)| {
+            let t = Instant::now();
+            seats.hover.lost_focus();
+            seats.hover.moved(Some(at), t);
+            seats.hover.tick(t + Duration::from_millis(500));
+            crate::ask_the_text(editor, &config, Some(size), seats, servers);
+        };
+        let answer = |id: i64, told: Option<lsp::Told>| Notice::Answer {
+            id,
+            places: Vec::new(),
+            told,
+            offers: Vec::new(),
+            incomplete: false,
+            signature: None, edits: Vec::new(), actions: Vec::new(), symbols: Vec::new(), spans: Vec::new(), error: None, executed: None
+        };
+        seats.hover.configure(true, Duration::from_millis(500));
+
+        // Off: the rest is long enough for a panel, and nothing is sent.
+        rest(&mut seats, &mut servers, &editor, cell);
+        assert_eq!(seats.hover.showing(), Some(cell));
+        assert!(asked(&heard).is_empty(), "off, no request is ever sent");
+        assert!(servers.running.values().all(|s| s.asked_pointer.is_none()));
+
+        // On: one question, about the cell under the pointer.
+        seats.hover.configure_text(true);
+        rest(&mut seats, &mut servers, &editor, cell);
+        let sent = asked(&heard);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["params"]["position"], serde_json::json!({ "line": 0, "character": 5 }));
+        assert_eq!(seats.hover.word().map(|word| word.over.clone()), Some(3..7));
+        crate::ask_the_text(&editor, &config, Some(size), &mut seats, &mut servers);
+        assert!(asked(&heard).is_empty(), "once a rest");
+        assert!(servers.due_in().is_some(), "the loop wakes for the answer");
+        let id = sent[0]["id"].as_i64().unwrap();
+        tell.send(answer(id, Some("fn four() -> u8".into()))).unwrap();
+        servers.collect(&mut editor);
+        let told = servers.take_pointed().expect("the answer is kept for the loop");
+        assert!(seats.hover.text_answered(told));
+        assert_eq!(seats.hover.word_said().map(|(_, said)| said.body.as_str()), Some("fn four() -> u8"));
+        assert_eq!(editor.hover_here(), None, "not `Space k`'s answer");
+        assert_eq!(editor.status(), "", "and nothing said on the status line");
+        assert_eq!(servers.take_pointed(), None, "taken once");
+
+        // The pointer leaves before the answer comes: dropped.
+        rest(&mut seats, &mut servers, &editor, cell);
+        let id = asked(&heard)[0]["id"].as_i64().unwrap();
+        seats.hover.moved(Some((cell.0, cell.1 + 2)), Instant::now());
+        tell.send(answer(id, Some("too late".into()))).unwrap();
+        servers.collect(&mut editor);
+        let told = servers.take_pointed().expect("answered all the same");
+        assert!(!seats.hover.text_answered(told));
+        assert_eq!(seats.hover.word_said(), None);
+
+        // A second rest takes the slot: the first one's answer is nobody's.
+        rest(&mut seats, &mut servers, &editor, cell);
+        let first = asked(&heard)[0]["id"].as_i64().unwrap();
+        rest(&mut seats, &mut servers, &editor, cell);
+        let second = asked(&heard)[0]["id"].as_i64().unwrap();
+        tell.send(answer(first, Some("the first rest's".into()))).unwrap();
+        servers.collect(&mut editor);
+        assert_eq!(servers.take_pointed(), None);
+        tell.send(answer(second, None)).unwrap();
+        servers.collect(&mut editor);
+        assert_eq!(servers.take_pointed(), Some(None), "the server had nothing to say");
+        assert!(seats.hover.text_answered(None));
+        assert_eq!((seats.hover.word(), seats.hover.word_said()), (None, None));
 
         let _ = std::fs::remove_file(&path);
     }

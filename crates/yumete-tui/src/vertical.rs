@@ -288,6 +288,27 @@ pub fn char_at(
     viewport: Anchor,
     mouse: ratatui::crossterm::event::MouseEvent,
 ) -> Option<usize> {
+    hit(editor, config, area, viewport, mouse).map(|hit| hit.at)
+}
+
+/// What the pointer is on, on a 竪排 page.
+pub struct Hit {
+    /// The character a click there means ([`char_at`]).
+    pub at: usize,
+    /// **The cells across of the 縱 that character is drawn in**, when the
+    /// pointer is on the character itself: not in the gap beside a 縱, not
+    /// below its last row, not on a row that is drawn and not in the file.
+    pub ink: Option<(u16, u16)>,
+}
+
+/// [`char_at`], and whether the pointer is on that character's own cells.
+pub fn hit(
+    editor: &Editor,
+    config: &Config,
+    area: Rect,
+    viewport: Anchor,
+    mouse: ratatui::crossterm::event::MouseEvent,
+) -> Option<Hit> {
     let buffer = editor.current_buffer();
     let metrics = Metrics::new(
         config,
@@ -335,7 +356,15 @@ pub fn char_at(
     // wrapped table row a click on padding or a wall goes where a motion to
     // that row would.
     let slot = (mouse.row - placed.top) as usize;
-    Some(zong::char_in(buffer.rope(), &placed.zong, slot, grid))
+    let at = zong::char_in(buffer.rope(), &placed.zong, slot, grid);
+    let right = placed.x + SLOT_WIDTH;
+    let head = buffer.rope().line_to_char(placed.zong.line);
+    let ink = placed
+        .slots
+        .get(slot)
+        .filter(|row| mouse.column < right && !row.is_drawn() && (head + row.start..head + row.end).contains(&at))
+        .map(|_| (left(placed), right + placed.margin_cells));
+    Some(Hit { at, ink })
 }
 
 /// One 縱 as it was placed on the page.

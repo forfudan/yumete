@@ -7400,7 +7400,7 @@ mod multi;
 mod normal;
 pub(crate) use normal::default_key_written;
 mod page;
-pub use page::DrawnWindow;
+pub use page::{DrawnWindow, Pointed};
 mod books;
 mod page_preview;
 pub use page_preview::{in_the_book, PageStep, PageTarget, PageWindow, PreviewFit, PreviewState};

@@ -1002,6 +1002,15 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         table: "editor",
+        key: "mouse_hover_text",
+        group: Group::Interface,
+        kind: Kind::Tick,
+        label: "settings.editor.mouse-hover-text",
+        hint: "settings.editor.mouse-hover-text.hint",
+        factory: "false",
+    },
+    Setting {
+        table: "editor",
         key: "mouse_hover_delay",
         group: Group::Interface,
         kind: Kind::Count { low: 0, high: 5000, zero: None },

@@ -316,23 +316,44 @@ impl Editor {
                 return self.wiki_view_of(name);
             }
         }
-        if self.wiki.by_name.is_empty() || self.mode == Mode::Insert {
+        if self.mode == Mode::Insert {
             return None;
         }
-        let line = self.cursor_line();
+        let (_, name) = self.wiki_name_on(self.cursor_line(), self.sel.head())?;
+        self.wiki_view_of(&name)
+    }
+
+    /// **The entry of the word at `at`, and the characters that word
+    /// covers** — what [`Self::wiki_here`] answers for the cursor, asked of
+    /// any place on the page: the pointer resting on a word reads it without
+    /// the cursor going there (`[editor] mouse_hover_text`).
+    pub fn wiki_at(&self, at: usize) -> Option<(std::ops::Range<usize>, WikiView<'_>)> {
+        let rope = self.current_buffer().rope();
+        let (over, name) = self.wiki_name_on(rope.char_to_line(at.min(rope.len_chars())), at)?;
+        Some((over, self.wiki_view_of(&name)?))
+    }
+
+    /// The word of `line` the character `at` is in, as the segmenter cut it,
+    /// when it may name an entry: two characters or more, and not inside a
+    /// literal or a comment.
+    fn wiki_name_on(&self, line: usize, at: usize) -> Option<(std::ops::Range<usize>, String)> {
+        if self.wiki.by_name.is_empty() {
+            return None;
+        }
         let block = self.block_of(line);
         if block.is_literal() || matches!(block, crate::markdown::Block::Comment { .. }) {
             return None;
         }
         let rope = self.current_buffer().rope();
-        let at = self.sel.head() - rope.line_to_char(line);
+        let head = rope.line_to_char(line);
+        let at = at.checked_sub(head)?;
         let chars = crate::zong::line_chars(rope, line);
         let &(a, b) = self.segment_line(line).iter().find(|&&(a, b)| at >= a && at < b)?;
         if b - a < 2 {
             return None;
         }
         let name: String = chars[a..b.min(chars.len())].iter().collect();
-        self.wiki_view_of(&name)
+        Some((head + a..head + b, name))
     }
 
     /// **One name's entries, as a page.** The lookup every way in shares:

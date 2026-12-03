@@ -2577,6 +2577,42 @@ impl Editor {
         Some((path, line, crate::problem::utf16_column(&text, chars)))
     }
 
+    /// **What `Space k` would show with the cursor on `at`**, asked without
+    /// the cursor going there: the pointer resting on a word of the text
+    /// (`[editor] mouse_hover_text`). Writing answers at once with its 百科
+    /// entry; code names the question a language server is to be asked.
+    /// Nothing on white space, and nothing where `Space k` would only say
+    /// there is nothing: a word no entry names, a file no server watches.
+    ///
+    /// The cursor, the selection, the scroll and the sidebar are not
+    /// touched, and neither is anything `Space k` itself keeps.
+    pub fn what_is_at(&self, at: usize) -> Option<Pointed<'_>> {
+        let rope = self.current_buffer().rope();
+        if rope.get_char(at).is_none_or(char::is_whitespace) {
+            return None;
+        }
+        if !self.server_spot(at) {
+            let (over, view) = self.wiki_at(at)?;
+            return Some(Pointed::Entry { over, view });
+        }
+        let (path, line, utf16) = self.where_in_code(at)?;
+        // The name the pointer is on, by the letters of a name; any other
+        // sign stands alone.
+        let named = |c: char| c.is_alphanumeric() || c == '_';
+        let head = rope.line_to_char(line);
+        let end = head + rope.line(line).len_chars();
+        let (mut from, mut to) = (at, at + 1);
+        if named(rope.char(at)) {
+            while from > head && named(rope.char(from - 1)) {
+                from -= 1;
+            }
+            while to < end && named(rope.char(to)) {
+                to += 1;
+            }
+        }
+        Some(Pointed::Code { over: from..to, path, line, utf16 })
+    }
+
     /// **有人按過 `:reload-config`** —— 前端去重讀配置檔並推一遍。
     /// **設置面板存完之後也要重讀一遍**。
     ///
@@ -3866,6 +3902,17 @@ impl Editor {
             }
         }
     }
+}
+
+/// **What a place in the text has to say** ([`Editor::what_is_at`]), with
+/// the characters of the word it is said of.
+#[derive(Debug)]
+pub enum Pointed<'a> {
+    /// Writing: the 百科 entry the word names.
+    Entry { over: std::ops::Range<usize>, view: super::WikiView<'a> },
+    /// Code: where a language server is to be asked what this is — the
+    /// file, the line and the UTF-16 column.
+    Code { over: std::ops::Range<usize>, path: std::path::PathBuf, line: usize, utf16: usize },
 }
 
 /// **How a window without the keys was last drawn**, for the wheel to

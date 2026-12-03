@@ -3863,6 +3863,28 @@ mod tests {
         assert_eq!(seat.session_toml(), "[editor]\nmouse_hover = false\nmouse_hover_delay = 300\n");
     }
 
+    /// **`[editor] mouse_hover_text`**: off by default, from the config and
+    /// from `:set`, and a row of the settings page.
+    #[test]
+    fn mouse_hover_text_is_a_setting_off_by_default() {
+        assert!(!Config::default().editor.mouse_hover_text);
+        assert!(Config::from_toml("[editor]\nmouse_hover_text = true\n").editor.mouse_hover_text);
+        assert!(!Config::from_toml("[editor]\nmouse_hover_text = false\n").editor.mouse_hover_text);
+        let mut ed = Editor::new();
+        let mut seat = Seat::default();
+        ed.execute(":set mouse_hover_text true").unwrap();
+        seat.settle(&mut ed);
+        assert!(seat.panel.is_none());
+        assert!(ed.take_config_reload(), "the config is read again with it");
+        assert_eq!(seat.session_toml(), "[editor]\nmouse_hover_text = true\n");
+        assert!(Config::from_toml(&seat.session_toml()).editor.mouse_hover_text);
+        let row = yumete_config::settings_ui::SETTINGS
+            .iter()
+            .find(|s| s.table == "editor" && s.key == "mouse_hover_text")
+            .expect("a row of the settings page");
+        assert_eq!(row.factory, "false");
+    }
+
     /// **`:set hud basic`** sets the editor key for the run, as any other.
     #[test]
     fn set_hud_sets_it_for_the_run() {
