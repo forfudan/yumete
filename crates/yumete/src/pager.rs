@@ -289,6 +289,48 @@ fn quiet_on_a_closed_pipe(done: io::Result<()>) -> io::Result<()> {
     }
 }
 
+/// **Text to edit, without the pairs a printer's bold and underline are
+/// sent as**: `X`, a backspace and `X` again is `X`, and so is `_`, a
+/// backspace and `X`, in either order (`man` writes both into a pipe). A
+/// wide character is backed over twice. Each pair says one thing, so nothing
+/// written is lost; a backspace that is not in such a pair stays, and so
+/// does every other byte: this is a buffer of what came in, not a page of it.
+pub fn without_overstrikes(text: &str) -> String {
+    let mut out: Vec<char> = Vec::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x08' {
+            out.push(c);
+            continue;
+        }
+        let mut backs = 1;
+        while chars.peek() == Some(&'\x08') {
+            chars.next();
+            backs += 1;
+        }
+        let over = chars.peek().copied();
+        let under = out.last().copied();
+        let paired = match (under, over) {
+            (Some(under), Some(over)) => {
+                // Two backspaces go back over a character two cells wide.
+                (backs == 1 || (backs == 2 && !under.is_ascii())) && !under.is_control() && !over.is_control() && (under == over || under == '_' || over == '_')
+            }
+            _ => false,
+        };
+        match (paired, under, over) {
+            (true, Some(under), Some(over)) => {
+                chars.next();
+                if under == '_' {
+                    out.pop();
+                    out.push(over);
+                }
+            }
+            _ => out.extend(std::iter::repeat_n('\x08', backs)),
+        }
+    }
+    out.into_iter().collect()
+}
+
 /// **Keys come from the terminal once standard input is used up.**
 ///
 /// The descriptor the pipe was on is pointed at the terminal that standard
@@ -630,6 +672,21 @@ mod tests {
         assert_eq!(strip("\x08start"), "start");
         assert_eq!(strip("line\n\x08next"), "line\nnext");
         assert_eq!(strip("tabs\tand\r\nlines\n"), "tabs\tand\r\nlines\n");
+    }
+
+    #[test]
+    fn a_buffer_of_piped_text_has_no_printing_pairs() {
+        assert_eq!(without_overstrikes("N\x08NA\x08AM\x08ME\x08E"), "NAME");
+        assert_eq!(without_overstrikes("_\x08g_\x08i_\x08t [-v]"), "git [-v]");
+        assert_eq!(without_overstrikes("u\x08_n\x08_"), "un");
+        assert_eq!(without_overstrikes("中\x08\x08中文"), "中文");
+        assert_eq!(without_overstrikes("_\x08_"), "_");
+        // What is not such a pair stays as it came in.
+        assert_eq!(without_overstrikes("a\x08b"), "a\x08b");
+        assert_eq!(without_overstrikes("\x08start"), "\x08start");
+        assert_eq!(without_overstrikes("line\n\x08next"), "line\n\x08next");
+        assert_eq!(without_overstrikes("end\x08"), "end\x08");
+        assert_eq!(without_overstrikes("a\x1b[31mred\x1b[0m\tb\r\n"), "a\x1b[31mred\x1b[0m\tb\r\n");
     }
 
     #[test]

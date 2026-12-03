@@ -262,18 +262,17 @@ impl Editor {
         }
     }
 
-    /// **The last shell command, as it ran**, not the history as typed: after
-    /// `:!! b` the ghost must not offer `! b`, which Tab would then run as
-    /// `echo a b b`. This session's last command is kept expanded;
-    /// before it runs one, the history's newest shell line with no `!` in it.
-    fn last_shell_line(&self) -> Option<&str> {
-        if let Some(last) = self.last_bang.as_deref() {
-            return Some(last);
-        }
-        self.command_history.iter().rev().find_map(|line| {
+    /// **The shell commands a shell line can guess, the newest first, each
+    /// as it ran**, not as typed: after `:!! b` the ghost must not offer
+    /// `! b`, which taken and run would be `echo a b b`. This session's last
+    /// command is kept expanded and comes first; then the history's shell
+    /// lines with no `!` in them.
+    fn shell_lines(&self) -> impl Iterator<Item = &str> {
+        let earlier = self.command_history.iter().rev().filter_map(|line| {
             let at = command::shell_start(line)?;
             Some(line[at..].trim_start()).filter(|text| !text.is_empty() && !text.contains('!'))
-        })
+        });
+        self.last_bang.as_deref().into_iter().chain(earlier)
     }
 
     /// **What the word being typed on a shell line can be finished with**
@@ -373,9 +372,10 @@ impl Editor {
     /// **The list a shell line offers**, which one Tab is on, and the drawn
     /// text before the word it completes, for the float to stand under that
     /// word while Tab rewrites it. Drawn the way code completion
-    /// is. Not while the last shell command is the ghost: Tab takes that first.
+    /// is. The ghost may stand beside it: Tab walks this list and never takes
+    /// the ghost, which the keys that go forward take.
     pub fn shell_offers(&self) -> Option<(Vec<String>, Option<usize>, String)> {
-        if self.mode != Mode::Command || (self.completion.is_none() && self.shell_ghost().is_some()) {
+        if self.mode != Mode::Command {
             return None;
         }
         let asked = self.completion.as_ref().map_or(self.command_line.as_str(), |(p, _)| p.as_str());
@@ -409,13 +409,15 @@ impl Editor {
         true
     }
 
-    /// The ghost of a shell line: the rest of the last shell command, while
-    /// what is typed after the verb is a start of it.
+    /// The ghost of a shell line: the rest of the newest earlier shell
+    /// command that what is typed after the verb is a start of. With nothing
+    /// typed that is the last one.
     pub(super) fn shell_ghost(&self) -> Option<String> {
         let at = command::shell_start(&self.command_line)?;
         let typed = &self.command_line[at.min(self.command_line.len())..];
-        let last = self.last_shell_line()?;
-        (last.len() > typed.len() && last.starts_with(typed)).then(|| last[typed.len()..].to_string())
+        self.shell_lines()
+            .find(|line| line.len() > typed.len() && line.starts_with(typed))
+            .map(|line| line[typed.len()..].to_string())
     }
 
     /// The active prompt (Command, Search, Ruby or `::`): what is written
@@ -515,8 +517,8 @@ impl Editor {
         if self.mode == Mode::Command && self.command_line.is_empty() && !self.settings_open {
             return self.last_command_here.clone().unwrap_or_default();
         }
-        // A shell line guesses the last shell command, as `/` guesses the last
-        // pattern; Tab takes it.
+        // A shell line guesses an earlier shell command, as `/` guesses the
+        // last pattern.
         if self.mode == Mode::Command && command::shell_start(&self.command_line).is_some() {
             return self.shell_ghost().unwrap_or_default();
         }
@@ -550,6 +552,15 @@ impl Editor {
     pub(super) fn adopt_ghost(&mut self) {
         let drawn = self.prompt_ghost();
         self.command_line.push_str(&drawn);
+        self.command_caret = self.command_line.chars().count();
+    }
+
+    /// Take the next word of the prompt's guess, with the blanks before it.
+    pub(super) fn adopt_ghost_word(&mut self) {
+        let drawn = self.prompt_ghost();
+        let lead = drawn.len() - drawn.trim_start().len();
+        let end = drawn[lead..].find(char::is_whitespace).map_or(drawn.len(), |at| lead + at);
+        self.command_line.push_str(&drawn[..end]);
         self.command_caret = self.command_line.chars().count();
     }
 

@@ -10690,6 +10690,11 @@ fn draw_command_menu(
             if !unmet.is_empty() {
                 lines.push(say!("ui.needs-these-first", unmet.join(&say!("label.comma"))));
             }
+            // **A shell line says its own keys**: two things can be on it at
+            // once, the list and the grey guess, and each has its key.
+            if yumete_core::command::shell_start(typed).is_some() {
+                lines.push(say!("ui.shell-line-keys"));
+            }
             lines
         }
         }

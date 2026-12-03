@@ -12,6 +12,10 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **A shell line (`:!`, `:pipe`, `:sh`) guesses from all your earlier shell commands**: the grey text after the cursor is the newest one that begins with what you have typed, not the last one only. `→`, `End` or `C-e` at the end of the line takes it and `A-f` takes one word; `Tab` is completion only and no longer takes it, so the list of programs and files and the guess can be on the line together. The panel above the line names these keys. `→` takes the grey guess on the `:` and `/` lines too.
+
+- **Text piped into `ye` or `ye -` comes in without man's bold and underline pairs**: a letter, a backspace and the letter again is the letter, so `man git | ye` reads `NAME` and can be searched. `ye --pager` still draws them as bold and underline.
+
 - **`C-n` and `C-p` no longer turn two thirds of a page in Normal mode under helix's keys**: they are unbound there, as in helix, and keep meaning the next and the previous entry in the completion list, the pickers and the `:` and `/` history. An open float and a table's grid no longer take them either. `C-f`/`C-b` and `C-d`/`C-u` turn the page; to keep the old step, bind `two_thirds_page_down` and `two_thirds_page_up` in `[keys.normal]`. Under vim's keys `C-n` and `C-p` are still `j` and `k`.
 
 - **`COMMAND | ye` opens what is piped in**, as `COMMAND | ye -` does and as helix and Neovim do with no flag. Before, a bare `ye` with a pipe on its input showed a blank screen and took no keys.

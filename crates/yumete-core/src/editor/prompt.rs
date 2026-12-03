@@ -656,13 +656,9 @@ impl Editor {
             // `ctrl!('p') | key!(Up)` 和 `ctrl!('n') | key!(Down)` 在**同一個
             // arm** 裏走歷史，`Tab`/`S-Tab` 走補全。所以兩對鍵各管一樣東西，
             // 和命令行上打了什麼無關——「看得見的那張」始終是 ⇥ 走的那張。
-            // A shell line's ghost is the last shell command; Tab takes it.
-            PlaceCmd::CompletionNext if self.completion.is_none() && self.shell_ghost().is_some() => {
-                let rest = self.shell_ghost().unwrap_or_default();
-                self.command_line.push_str(&rest);
-                self.command_caret = self.command_line.chars().count();
-            }
-            // Otherwise it walks the programs or files the word can become.
+            // On a shell line Tab walks the programs or files the word can
+            // become, and never takes the ghost: that is for the keys that
+            // go forward (`edit_prompt`).
             PlaceCmd::CompletionNext | PlaceCmd::CompletionPrev if command::shell_start(&self.command_line).is_some() => {
                 self.cycle_shell(if name == PlaceCmd::CompletionNext { 1 } else { -1 });
             }
@@ -997,6 +993,17 @@ impl Editor {
                 let to = byte(&self.command_line, self.command_caret);
                 self.command_line.replace_range(from..to, "");
                 self.command_caret -= 1;
+            }
+            // **The ghost lies ahead of the caret, and the keys that go
+            // forward walk into it** when the caret is at the line's end:
+            // one to the right and the line's end take all of it, a word
+            // forward takes a word. Tab is left to the list, so the list and
+            // the ghost can both be on the screen (fish's `→` and `A-f`).
+            PlaceCmd::MoveCharRight | PlaceCmd::GotoLineEnd if self.command_caret == len && !self.prompt_ghost().is_empty() => {
+                self.adopt_ghost();
+            }
+            PlaceCmd::MoveNextWordStart if self.command_caret == len && !self.prompt_ghost().is_empty() => {
+                self.adopt_ghost_word();
             }
             PlaceCmd::MoveCharLeft => self.command_caret = self.command_caret.saturating_sub(1).max(floor),
             PlaceCmd::MoveCharRight => self.command_caret = (self.command_caret + 1).min(len),

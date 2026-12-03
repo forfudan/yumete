@@ -1339,8 +1339,8 @@ find = "settings-buffer setlocal setl ft filetype tabstop shiftwidth expandtab t
 [[message]]
 # : 命令選單裏 !command 那一項的説明(commands 組)
 key = "cmd.commands.shell"
-zhs = "在终端里直接运行命令并查看输出(vi 写法)"
-en = "hand the terminal to a command and watch it run (vi's spelling)"
+zhs = "在终端里直接运行命令并查看输出"
+en = "hand the terminal to a command and watch it run"
 find = "終端 终端 外部 掛起 挂起 shell suspend"
 
 [[message]]

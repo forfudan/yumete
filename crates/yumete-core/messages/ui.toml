@@ -1837,6 +1837,12 @@ zhs = "{0} 切换繁简/拼音通配"
 en = "{0|match|matches} across glyph variants and pinyin"
 
 [[message]]
+# 命令面板上面那一段：shell 那一行的幾個鍵（草稿）
+key = "ui.shell-line-keys"
+zhs = "Tab：补全 · →：采纳灰字 · A-f：采纳一个词 · C-p C-n：历史"
+en = "Tab: complete · →: take the grey text · A-f: one word · C-p C-n: history"
+
+[[message]]
 # `:shot` 把這一幀畫成檔案了
 key = "ui.shot-drawn"
 zhs = "已将本页导出为 {0}"

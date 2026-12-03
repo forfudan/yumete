@@ -4264,6 +4264,12 @@ fn a_search_guesses_the_last_pattern() {
     assert_eq!(ed.prompt(), Some(("/", "潮水")));
     ed.on_key(Key::Enter);
     assert_eq!(ed.selection(), (2, 4), "and it runs");
+    // The key that goes forward takes it too, as on every line with a guess.
+    ed.on_key(Key::Char('/'));
+    ed.on_key(Key::Char('潮'));
+    ed.on_key(Key::Right);
+    assert_eq!(ed.prompt(), Some(("/", "潮水")));
+    ed.on_key(Key::Esc);
 
     // A pattern that is not a prefix of the last one is not guessed at.
     ed.on_key(Key::Char('/'));
@@ -27881,6 +27887,25 @@ fn a_bracket_key_reaches_its_whole_family() {
     assert_eq!(ed.current_buffer().text(), "\n", "（）不在 [ 這一族裏");
 }
 
+/// **Enter on a shell line runs what is typed and no more**: the ghost is a
+/// guess beside the line, not part of it, so a guess nobody took is never
+/// run. An empty shell line runs nothing.
+#[test]
+fn enter_on_a_shell_line_does_not_run_the_ghost() {
+    let mut ed = typed("x\n");
+    press(&mut ed, ":!echo b");
+    ed.on_key(Key::Enter);
+    assert_eq!(ed.take_shell_request().map(|s| s.line), Some("echo b".to_string()));
+    press(&mut ed, ":!ec");
+    assert_eq!(ed.prompt_ghost(), "ho b");
+    ed.on_key(Key::Enter);
+    assert_eq!(ed.take_shell_request().map(|s| s.line), Some("ec".to_string()));
+    press(&mut ed, ":!");
+    assert_eq!(ed.prompt_ghost(), "ec");
+    ed.on_key(Key::Enter);
+    assert_eq!(ed.take_shell_request().map(|s| s.line), None);
+}
+
 /// A shell line: `Shell:` for its label with the `!` hidden in it, the last
 /// shell command as its ghost, `C-p`/`C-n` over shell lines only, and vim's
 /// `!` for the previous command.
@@ -27910,9 +27935,48 @@ fn a_shell_line_has_its_label_ghost_history_and_bang() {
     assert_eq!(ed.prompt_ghost(), "echo b");
     press(&mut ed, "ec");
     assert_eq!(ed.prompt_ghost(), "ho b");
+    // **Tab is the list's and never takes the ghost**; the keys that go
+    // forward take it: one to the right and the line's end all of it, a
+    // word forward one word.
     ed.on_key(Key::Tab);
+    assert_ne!(ed.prompt().map(|(_, t)| t.to_string()).as_deref(), Some("!echo b"), "Tab does not take the ghost");
+    ed.on_key(Key::Ctrl('u'));
+    press(&mut ed, "ec");
+    ed.on_key(Key::Right);
     assert_eq!(ed.prompt().map(|(_, t)| t.to_string()).as_deref(), Some("!echo b"));
     assert_eq!(ed.prompt_drawn(), "echo b");
+    for end in [Key::End, Key::Ctrl('e')] {
+        ed.on_key(Key::Ctrl('u'));
+        press(&mut ed, "ec");
+        ed.on_key(end);
+        assert_eq!(ed.prompt().map(|(_, t)| t.to_string()).as_deref(), Some("!echo b"), "{end:?}");
+    }
+    ed.on_key(Key::Ctrl('u'));
+    press(&mut ed, "ec");
+    ed.on_key(Key::Alt('f'));
+    assert_eq!(ed.prompt().map(|(_, t)| t.to_string()).as_deref(), Some("!echo"), "one word of it");
+    assert_eq!(ed.prompt_ghost(), " b");
+    ed.on_key(Key::Alt('f'));
+    assert_eq!(ed.prompt().map(|(_, t)| t.to_string()).as_deref(), Some("!echo b"));
+    // In the middle of the line the same keys only move.
+    ed.on_key(Key::Ctrl('u'));
+    press(&mut ed, "ec");
+    ed.on_key(Key::Left);
+    ed.on_key(Key::Right);
+    assert_eq!(ed.prompt().map(|(_, t)| t.to_string()).as_deref(), Some("!ec"));
+    // **The ghost is the newest earlier command that begins as typed**, not
+    // the last one only: `echo a` ran before `echo b`.
+    ed.on_key(Key::Ctrl('u'));
+    press(&mut ed, "echo a");
+    assert_eq!(ed.prompt_ghost(), "", "typed in full, nothing is left to guess");
+    ed.on_key(Key::Backspace);
+    assert_eq!(ed.prompt_ghost(), "b", "the newer of the two");
+    ed.on_key(Key::Ctrl('u'));
+    press(&mut ed, "echo  ");
+    assert_eq!(ed.prompt_ghost(), "", "no earlier command begins so");
+    ed.on_key(Key::Ctrl('u'));
+    press(&mut ed, "ec");
+    ed.on_key(Key::Right);
 
     // C-p walks shell lines only, keeping the verb it started on (helix's
     // shared shell register): `pipe-after echo b` comes back as `!echo b`.

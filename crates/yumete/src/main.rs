@@ -649,7 +649,7 @@ fn main() -> ExitCode {
             pager::take_keys_from_the_terminal();
             match bytes.is_empty() {
                 true => None,
-                false => Some((String::from_utf8_lossy(&bytes).into_owned(), Vec::new())),
+                false => Some((pager::without_overstrikes(&String::from_utf8_lossy(&bytes)), Vec::new())),
             }
         }
         pager::Plan::Refuse(lines) => {
@@ -707,7 +707,7 @@ fn main() -> ExitCode {
             let text = String::from_utf8_lossy(&bytes).into_owned();
             Some(match pager {
                 true => pager::Reader::default().read(&text),
-                false => (text, Vec::new()),
+                false => (pager::without_overstrikes(&text), Vec::new()),
             })
         }
     };
@@ -2948,7 +2948,8 @@ ARGS:
             name, changed and not yet written, as vim does: :w NAME writes
             it. A file named `-` opens as ./-. With no FILE, text piped in
             is opened this way without the `-`, as helix and Neovim open
-            it: COMMAND | ye.
+            it: COMMAND | ye. The pairs man sends for bold and underline
+            (a letter, a backspace, the letter again) come in as the letter.
 
 OPTIONS:
         --table      Read the file as a grid. A datapackage.json beside it names
