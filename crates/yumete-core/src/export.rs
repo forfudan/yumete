@@ -1352,8 +1352,8 @@ fn line_into(
     // Warning: **讀的是源檔的語法，不是要寫成的格式**。寫死 `markdown::spans` 的話，
     // 一份 Typst 稿子導出去，`*粗*` 是四個字符、`$a+b$` 被轉義成 `\$a + b\$`。
     let mut marks = match source {
-        Syntax::Typst => crate::markdown::typst::spans(line),
-        Syntax::Text => Vec::new(),
+        Syntax::Typst => crate::jiazhu::with_html_notes(&chars, crate::markdown::typst::spans(line)),
+        Syntax::Text => crate::jiazhu::with_html_notes(&chars, Vec::new()),
         _ if paint.is_some() => crate::markdown::spans(line),
         _ => without_maths(crate::markdown::spans(line)),
     };
@@ -1430,8 +1430,9 @@ fn render(
     let mut at = from;
     while at < to {
         // A reading group first: it is markup of its own, and its base may hold
-        // characters the Markdown scan would read as delimiters.
-        if let Some(group) = groups.iter().find(|g| g.start == at && g.end <= to) {
+        // characters the Markdown scan would read as delimiters. One inside a
+        // 夾注 is the note's, which sets it.
+        if let Some(group) = groups.iter().find(|g| g.start == at && g.end <= to && !in_a_note(marks, parent, g)) {
             out.push_str(&escape(&std::mem::take(&mut plain)));
             // Read out of the dialect it was written in first (#332).
             let base = group.base_of(chars);
@@ -1484,6 +1485,19 @@ fn render(
                             let fence = if display { "$$" } else { "$" };
                             format!("{fence}{}{fence}", escape(&tex))
                         }
+                    });
+                    at = end.max(at + 1);
+                    continue;
+                }
+                // **A 夾注 is set in two small lines** ([`crate::jiazhu`]):
+                // its words halved, each half escaped by the rule of the
+                // place it lands in.
+                if span.kind == Kind::Jiazhu {
+                    let words = note_words(chars, groups, marks, start, end);
+                    out.push_str(&match dialect {
+                        Dialect::Html => crate::jiazhu::html(&words, escape_html),
+                        Dialect::Typst => crate::jiazhu::typst(&words, escape_typst),
+                        Dialect::Markdown => escape(&words),
                     });
                     at = end.max(at + 1);
                     continue;
@@ -1555,6 +1569,39 @@ fn render(
     }
     out.push_str(&escape(&plain));
     out
+}
+
+/// Whether the reading `group` stands inside a 夾注 other than the one being
+/// walked, `parent`: the note sets it, not the line the note is in.
+pub(crate) fn in_a_note(marks: &[crate::markdown::Span], parent: Option<usize>, group: &ruby::Ruby) -> bool {
+    marks.iter().enumerate().any(|(i, m)| {
+        Some(i) != parent && m.kind == crate::markdown::Kind::Jiazhu && m.start <= group.start && group.end <= m.end
+    })
+}
+
+/// **The words of the 夾注 `chars[from..to]`**, as plain text for
+/// [`crate::jiazhu::halves`] to halve: the markup inside it and what is not
+/// the book's left out, a reading as its base, an entity as its character.
+/// Two small lines carry no bold of their own.
+fn note_words(chars: &[char], groups: &[ruby::Ruby], marks: &[crate::markdown::Span], from: usize, to: usize) -> String {
+    use crate::markdown::Kind;
+    let mut words = String::new();
+    let mut at = from;
+    while at < to {
+        if let Some(group) = groups.iter().find(|g| g.start == at && g.end <= to) {
+            words.push_str(&group.base_of(chars));
+            at = group.end;
+            continue;
+        }
+        let off = marks.iter().any(|s| {
+            s.start <= at && at < s.end && matches!(s.kind, Kind::Marker | Kind::Comment | Kind::Html | Kind::Footnote | Kind::Label)
+        });
+        if !off {
+            words.push(chars[at]);
+        }
+        at += 1;
+    }
+    with_entities_read(&words, str::to_string)
 }
 
 /// **Where the link whose words are `chars[start..end]` goes**: the target
@@ -2259,7 +2306,9 @@ fn html(text: &str, style: &Style) -> String {
     out.push_str(&stylesheet(style, lang, false));
     out.push_str(&print_rules(style));
     out.push_str("</style>\n");
-    out.push_str(&html_body(&text, style, lang));
+    let body = html_body(&text, style, lang);
+    out.push_str(&body);
+    out.push_str(&crate::jiazhu::script(&body));
     out
 }
 
@@ -2325,6 +2374,7 @@ pub(crate) fn stylesheet(style: &Style, lang: &str, book: bool) -> String {
         false => out.push_str("p { margin: 0 0 1em; }\n"),
     }
     out.push_str("rt { font-size: 0.5em; }\n");
+    out.push_str(&crate::jiazhu::css(style.settings.vertical));
     // Callouts, front matter, code in colour and task boxes, in GitHub's
     // light colours: the structure the preview's page has, in print.
     out.push_str(&crate::as_preview::structure_rules(&crate::as_preview::Colours::github_light()));
@@ -3070,6 +3120,10 @@ fn typst(text: &str, style: &Style) -> String {
             .collect();
         format!("#footnote[{}]", lines.join(" "))
     });
+    // The function a 夾注 is written as, where the text has one.
+    if body.contains(crate::jiazhu::TYPST_CALL) {
+        out.push_str(crate::jiazhu::TYPST_DEFINITION);
+    }
     out.push_str(&body);
     out
 }
@@ -4129,6 +4183,63 @@ mod tests {
         let mut words = Settings::default();
         assert_eq!(words.read_line("no-ruby-markdown").unwrap(), None);
         assert!(!words.ruby_markdown && !words.dialects().contains(Dialect::Markdown));
+    }
+
+    /// **A 雙行夾注 goes out set in two lines**, in either spelling: on a
+    /// page a box of the class with its two lines, in Typst a call of the
+    /// function the file then defines; a long one in pieces of forty; the
+    /// markup inside it left out; the HTML spelling read in every source and
+    /// the bracket one in Markdown alone.
+    #[test]
+    fn a_note_in_the_line_goes_out_as_two_small_lines() {
+        let mut s = style();
+        s.settings.vertical = false;
+        let boxed = "學而時習之<span class=\"jiazhu\"><span>時者以時</span><span>誦習之</span></span>不亦說乎";
+        let written = [
+            "學而時習之[時者以時誦習之]{.jiazhu}不亦說乎\n",
+            "學而時習之<small class=\"jiazhu\">時者以時誦習之</small>不亦說乎\n",
+            "學而時習之<span class=\"jiazhu\">時者以時誦習之</span>不亦說乎\n",
+        ];
+        for text in written {
+            let out = export(text, Format::Html, &s);
+            assert!(out.contains(boxed), "{out}");
+            assert!(out.contains(".jiazhu { display: inline-block; font-size: 50%;"), "{out}");
+            let typ = export(text, Format::Typst, &s);
+            assert!(typ.contains("學而時習之#jiazhu[時者以時][誦習之];不亦說乎"), "{typ}");
+            assert!(typ.contains("#let jiazhu(first, second) = box("), "{typ}");
+        }
+        // No note, no definition.
+        assert!(!export("學而時習之不亦說乎\n", Format::Typst, &s).contains("jiazhu"));
+        // A long note is one box: the page's script divides it among the lines.
+        let long = format!("[{}]{{.jiazhu}}\n", "永和九年歲在癸丑暮春之初會于會稽山陰之蘭亭脩禊事也群賢畢至少長咸集此地有崇山峻嶺茂林脩竹");
+        let out = export(&long, Format::Html, &s);
+        assert_eq!(out.matches("<span class=\"jiazhu\">").count(), 1, "{out}");
+        assert!(out.contains("<span>禊事也群賢畢至少長咸集此地有崇山峻嶺茂林脩竹</span></span>"), "{out}");
+        assert!(out.trim_end().ends_with("</script>") && out.contains("new Intl.Segmenter"), "{out}");
+        assert!(!export("學而時習之不亦說乎\n", Format::Html, &s).contains("<script"));
+        assert!(export(&long, Format::Typst, &s).contains("#jiazhu[永和九年歲在癸丑暮春之初會于會稽山陰之蘭亭脩][禊事也群賢畢至少長咸集此地有崇山峻嶺茂林脩竹];"));
+        // The words are escaped where they land, an entity read first.
+        let out = export("[a<b&amp;c*d]{.jiazhu}\n", Format::Html, &s);
+        assert!(out.contains("<span>a&lt;b&amp;</span><span>c*d</span>"), "{out}");
+        let typ = export("[a<b&amp;c*d]{.jiazhu}\n", Format::Typst, &s);
+        assert!(typ.contains("#jiazhu[a\\<b&][c\\*d];"), "{typ}");
+        // Markup inside a note: its words, and a reading's base.
+        let out = export("[時**者**以{時|shí}誦習之]{.jiazhu}\n", Format::Html, &s);
+        assert!(out.contains("<span>時者以時</span><span>誦習之</span>"), "{out}");
+        // Not a note: in code, escaped, a link, and the brackets in a file that is not Markdown.
+        let out = export("`[時者]{.jiazhu}` \\[時者]{.jiazhu} [時者](x)\n", Format::Html, &s);
+        assert!(!out.contains("<span class=\"jiazhu\">"), "{out}");
+        s.source = crate::syntax::Syntax::Text;
+        assert!(!export(written[0], Format::Html, &s).contains("<span class=\"jiazhu\">"));
+        assert!(export(written[1], Format::Html, &s).contains(boxed));
+        s.source = crate::syntax::Syntax::Typst;
+        assert!(!export(written[0], Format::Typst, &s).contains("#jiazhu["));
+        assert!(export(written[1], Format::Typst, &s).contains("學而時習之#jiazhu[時者以時][誦習之];不亦說乎"));
+        // Down the page the box stands in the column, its first line on the right.
+        s.source = crate::syntax::Syntax::Markdown;
+        s.settings.vertical = true;
+        let out = export(written[0], Format::Html, &s);
+        assert!(out.contains(boxed) && out.contains("vertical-align: -0.5em;"), "{out}");
     }
 
     /// **The words of an `:export` line**: any order, the path

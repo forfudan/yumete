@@ -69,6 +69,11 @@ pub enum Kind {
     /// a marker is, but never hidden: `<br>` says something `**` does not.
     /// The text between two tags is prose.
     Html,
+    /// The words of a 雙行夾注, a note set in the line: what stands between
+    /// the tags of `<small class="jiazhu">…</small>` or the brackets of
+    /// `[…]{.jiazhu}` ([`crate::jiazhu`]). The tags and the brackets are
+    /// [`Marker`](Kind::Marker)s. Part of the book, read as an aside.
+    Jiazhu,
     /// `[-什麼走了-]` in a `:diff-report` listing — the old draft's words.
     ///
     /// Not Markdown; the listing has [`crate::syntax::Syntax::Diff`] and this
@@ -859,6 +864,13 @@ fn scan(
                 *construct += 1;
                 continue;
             }
+            // `<small class="jiazhu">時者以時誦習之</small>`: a note set in
+            // the line. Its tags are its markup, and its words may be marked.
+            if let Some((open, close, end)) = crate::jiazhu::html_note(chars, at, to) {
+                note(chars, (at, open, close, end), depth, construct, out);
+                at = end;
+                continue;
+            }
             if let Some(end) = html_tag(chars, at, to) {
                 mark(out, at, end, Kind::Html, *construct, depth);
                 at = end;
@@ -920,6 +932,14 @@ fn scan(
                 }
             }
         }
+        // `[時者以時誦習之]{.jiazhu}`: the same note in Pandoc's brackets.
+        if chars[at] == '[' {
+            if let Some((close, end)) = crate::jiazhu::bracket_note(chars, at, to) {
+                note(chars, (at, at + 1, close, end), depth, construct, out);
+                at = end;
+                continue;
+            }
+        }
         // `[text](target)` — the text is what the reader reads.
         //
         // Warning: **`![圖](a.png)` 的那個驚嘆號也在構造裏**。不在的話，所見即所得把
@@ -953,13 +973,32 @@ fn scan(
     }
 }
 
+/// A 雙行夾注 as spans: `start..open` and `close..end` its markup, and the
+/// words between them, scanned for markup of their own.
+fn note(
+    chars: &[char],
+    (start, open, close, end): (usize, usize, usize, usize),
+    depth: u8,
+    construct: &mut usize,
+    out: &mut Vec<Span>,
+) {
+    mark(out, start, open, Kind::Marker, *construct, depth);
+    mark(out, open, close, Kind::Jiazhu, *construct, depth);
+    let mine = *construct;
+    *construct += 1;
+    if depth + 1 < DEPTH {
+        scan(chars, open, close, depth + 1, construct, out);
+    }
+    mark(out, close, end, Kind::Marker, mine, depth);
+}
+
 /// Inline maths opening at `at`: how many `$` open and close it (1 or 2),
 /// and where the closing ones start.
 ///
 /// Pandoc's `tex_math_dollars`: an opening `$` has no space after it, the
 /// closing one no space before it and no digit after it, and the first `$`
 /// that comes is the one that has to close. `$$…$$` takes anything.
-fn math(chars: &[char], at: usize, to: usize) -> Option<(usize, usize)> {
+pub(crate) fn math(chars: &[char], at: usize, to: usize) -> Option<(usize, usize)> {
     let stop = |i: usize| chars[i] == '`' || (chars[i] == '$' && !escaped(chars, i));
     if chars.get(at + 1) == Some(&'$') {
         let close = (at + 2..to.saturating_sub(1))
@@ -1697,7 +1736,7 @@ fn run(chars: &[char], from: usize, text: &str) -> Option<usize> {
 ///
 /// Returns `(how many backticks opened it, where the closing run starts, where
 /// it ends)`.
-fn code_span(chars: &[char], at: usize) -> Option<(usize, usize, usize)> {
+pub(crate) fn code_span(chars: &[char], at: usize) -> Option<(usize, usize, usize)> {
     let open = chars[at..].iter().take_while(|&&c| c == '`').count();
     if open == 0 {
         return None;
@@ -3895,6 +3934,7 @@ mod tests {
                 Kind::Ref => '@',
                 Kind::Label => '<',
                 Kind::Html => 'T',
+                Kind::Jiazhu => 'J',
             };
             for slot in out.iter_mut().take(span.end.min(n)).skip(span.start) {
                 *slot = mark;
@@ -4607,5 +4647,29 @@ mod tests {
         assert!(tag("<details open>"));
         assert!(tag("<video src=a.mp4 controls>"));
         assert!(tag("<span lang='en'>"));
+    }
+
+    /// A 雙行夾注 in either spelling: its tags or its brackets are markup,
+    /// hidden as markup is and shown whole where the cursor is, and its
+    /// words are the note.
+    #[test]
+    fn a_note_set_in_the_line_is_its_words_between_its_markup() {
+        assert_eq!(shape("習之[時者誦習]{.jiazhu}不亦"), "  .JJJJ..........  ");
+        assert_eq!(shape(r#"習之<small class="jiazhu">時者</small>不亦"#), "  ......................JJ........  ");
+        assert_eq!(shape(r#"<span class="jiazhu">時者</span>"#), ".....................JJ.......");
+        // What a note holds is marked as anywhere else.
+        assert_eq!(shape("[時**者**誦習]{.jiazhu}"), ".J..B..JJ..........");
+        // Not a note: escaped, a link, another attribute, code, a formula.
+        assert_eq!(shape(r"\[時者]{.jiazhu}"), ".             ");
+        assert_eq!(shape("[時者](x)"), ".LL....");
+        assert_eq!(shape("[時者]{.other}"), "            ");
+        assert_eq!(shape("`[時者]{.jiazhu}`"), ".CCCCCCCCCCCCC.");
+        assert_eq!(shape("$[a]{.jiazhu}$"), ".$$$$$$$$$$$$.");
+        assert_eq!(shape(r#"<small class="x">時者</small>"#), "TTTTTTTTTTTTTTTTT  TTTTTTTT");
+        // Hidden with the page's other markup, and open under the cursor.
+        let line = "習之[時者誦習]{.jiazhu}不亦";
+        assert_eq!(hidden(&spans(line), None), vec![(2, 3), (7, 17)]);
+        assert!(hidden(&spans(line), Some((4, 4))).is_empty());
+        assert_eq!(hidden(&spans(line), Some((0, 0))), vec![(2, 3), (7, 17)]);
     }
 }

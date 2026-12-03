@@ -505,6 +505,7 @@ pub fn stylesheet(look: &Look, vertical: bool, hanging: bool) -> String {
         stripe = css(c.stripe),
     ));
     out.push_str("rt { font-size: 0.5em; }\nsup, sub { font-size: 0.75em; line-height: 0; }\n");
+    out.push_str(&crate::jiazhu::css(vertical));
     out.push_str(&format!("sup.fn a {{ color: {}; }}\n", css(c.footnote)));
     out.push_str(&format!(
         ".footnotes {{ margin-block: 32px 16px; margin-inline: 0; font-size: 0.875em; color: {muted}; }}\n\
@@ -698,6 +699,7 @@ pub fn html(text: &str, style: &Style) -> String {
     out.push_str("</style>\n");
     let body = crate::export::html_body(&text, style, lang);
     out.push_str(&crate::export::text_between_tags(&body, cjk_marks));
+    out.push_str(&crate::jiazhu::script(&body));
     out
 }
 

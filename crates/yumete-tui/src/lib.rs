@@ -10175,7 +10175,7 @@ pub(crate) fn put_marked_text(
     base: Style,
     ink: crate::theme::Palette,
 ) -> u16 {
-    let chars: Vec<char> = text.chars().collect();
+    let mut chars: Vec<char> = text.chars().collect();
     let mut styles = vec![base; chars.len()];
     let spans = yumete_core::markdown::spans(text);
     for span in &spans {
@@ -11334,6 +11334,9 @@ pub(crate) fn markup_style(kind: yumete_core::markdown::Kind, ink: crate::theme:
         // `**` exactly like the word between them, which is the whole of
         // 所見即所得 gone.
         Kind::Marker | Kind::HeadingMark | Kind::Html => Style::default().fg(ink.marker()),
+        // A 夾注 is part of the book and read beside it: the ink of an
+        // aside, upright, where a 批注 is set further back and slanted.
+        Kind::Jiazhu => Style::default().fg(ink.quiet()),
         // A terminal cannot make a heading bigger, and bold is what it has.
         // A colour five ΔE from the ink gives a third of a stop of contrast
         // — the weight does all the work.
@@ -37863,6 +37866,21 @@ fn squeezed(text: &str) -> String {
         let all = yumete_core::markdown::spans(line);
         let span = all.iter().filter(|s| s.start <= i && i < s.end).max_by_key(|s| s.start)?;
         markup_style_at(span, &all, i, line.chars().nth(i), ink).fg
+    }
+
+    /// **A 雙行夾注 reads as a note**: its words in the aside's ink, a step
+    /// back from the text and forward of the markup round them, and upright.
+    #[test]
+    fn a_note_in_the_line_is_in_the_ink_of_an_aside() {
+        let ink = crate::theme::Palette::of_theme(&yumete_config::ThemeConfig::default(), true);
+        let line = "習之[時者]{.jiazhu}不亦";
+        assert_eq!(prose_fg(line, 0, ink), None, "the text is the page's ink");
+        assert_eq!(prose_fg(line, 3, ink), Some(ink.quiet()));
+        assert_eq!(prose_fg(line, 2, ink), Some(ink.marker()));
+        assert_eq!(prose_fg(line, 6, ink), Some(ink.marker()));
+        assert_ne!(ink.quiet(), ink.marker());
+        assert_ne!(ink.quiet(), ink.text());
+        assert!(!markup_style(yumete_core::markdown::Kind::Jiazhu, ink).add_modifier.contains(Modifier::ITALIC));
     }
 
     /// OKLab, for asking how far apart two colours look.

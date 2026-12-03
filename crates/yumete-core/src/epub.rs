@@ -1207,6 +1207,21 @@ mod tests {
         assert!(opf.contains("<spine>") && !opf.contains("vertical-rl"), "{opf}");
     }
 
+    /// **A 雙行夾注 in a book** is the page's: the boxes of two lines, an
+    /// empty second line still an element, in XML a reader app parses; and
+    /// the book's stylesheet sets them, down the page when the book is.
+    #[test]
+    fn a_note_in_the_line_is_set_in_the_book() {
+        let files = entries(&book("學而時習之[時者以時誦習之]{.jiazhu}不亦說乎<small class=\"jiazhu\">悅</small>\n", &style()));
+        let page = pages(&files);
+        assert!(page.contains("學而時習之<span class=\"jiazhu\"><span>時者以時</span><span>誦習之</span></span>不亦說乎"), "{page}");
+        assert!(page.contains("<span class=\"jiazhu\"><span>悅</span><span></span></span>"), "{page}");
+        let dtd = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
+        assert!(roxmltree::Document::parse_with_options(&page, dtd).is_ok(), "{page}");
+        let css: String = files.iter().filter(|(name, _)| name.ends_with(".css")).map(|(_, data)| String::from_utf8_lossy(data).into_owned()).collect();
+        assert!(css.contains(".jiazhu { display: inline-block; font-size: 50%;") && css.contains("vertical-align: -0.5em;"), "{css}");
+    }
+
     /// **A book's page is well-formed XML**: a form feed or
     /// another control character in the text, or in a heading, is not
     /// carried into it.

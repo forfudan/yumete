@@ -26965,6 +26965,52 @@ fn the_caret_inside_a_reading_shows_its_source() {
     );
 }
 
+/// **A 雙行夾注 on the page**: under 所見即所得 its markup comes off both
+/// the horizontal page and the vertical one and comes back under the cursor;
+/// its words are the note's own run, in every `:render` that draws markup;
+/// and the HTML spelling is a note in a file that is not Markdown, where the
+/// brackets are brackets.
+#[test]
+fn a_note_in_the_line_hides_its_markup_and_shows_it_under_the_cursor() {
+    use crate::markdown::Kind;
+    let mut ed = typed("學而[時者]{.jiazhu}不亦\n習之<small class=\"jiazhu\">誦習</small>乎\n末\n");
+    ed.execute(":render full").unwrap();
+    ed.goto_line(3);
+    let notes = |ed: &Editor, line: usize| -> Vec<(usize, usize)> {
+        ed.markup_line(line).iter().filter(|s| s.kind == Kind::Jiazhu).map(|s| (s.start, s.end)).collect()
+    };
+    assert_eq!(ed.hidden_on_line(0), vec![(2, 3), (5, 15)]);
+    assert_eq!(ed.markup_hidden_on_line(0), vec![(2, 3), (5, 15)]);
+    assert_eq!(ed.hidden_on_line(1), vec![(2, 24), (26, 34)]);
+    assert_eq!(ed.markup_hidden_on_line(1), vec![(2, 24), (26, 34)]);
+    assert_eq!(notes(&ed, 0), vec![(3, 5)]);
+    assert_eq!(notes(&ed, 1), vec![(24, 26)]);
+
+    // The cursor in the note: its markup is on the page, the other's is not.
+    ed.goto_line(1);
+    for _ in 0..3 {
+        ed.on_key(Key::Char('l'));
+    }
+    assert_eq!(ed.hidden_on_line(0), Vec::new());
+    assert_eq!(ed.markup_hidden_on_line(0), Vec::new());
+    assert_eq!(ed.hidden_on_line(1), vec![(2, 24), (26, 34)]);
+
+    // Markup drawn and not hidden: the words are still the note's.
+    ed.goto_line(3);
+    ed.execute(":render basic").unwrap();
+    assert_eq!(ed.hidden_on_line(1), Vec::new());
+    assert_eq!(notes(&ed, 1), vec![(24, 26)]);
+
+    // A plain file: the HTML spelling is read, the brackets are text.
+    ed.execute(":render full").unwrap();
+    ed.current_buffer_mut().set_syntax(crate::syntax::Syntax::Text);
+    assert_eq!(notes(&ed, 0), Vec::new());
+    assert_eq!(ed.hidden_on_line(0), Vec::new());
+    assert_eq!(notes(&ed, 1), vec![(24, 26)]);
+    assert_eq!(ed.hidden_on_line(1), vec![(2, 24), (26, 34)]);
+    assert_eq!(ed.markup_hidden_on_line(1), vec![(2, 24), (26, 34)]);
+}
+
 /// **`[^1]` 在 render full 下畫成 `⁽¹⁾`**：源碼形態不好看，像源代碼。
 ///
 /// 量過纔選的字形：霞鶩文楷等寬裏一格 7.50px，`⁽ ⁾` 與上標數字各 7.50，所以整個

@@ -16,6 +16,9 @@
 //! - a reading, `{漢字|hàn zì}` or `<ruby>`, is Word's phonetic guide
 //!   (`w:ruby`), one guide a character when the reading is split per
 //!   character;
+//! - a 雙行夾注, `[…]{.jiazhu}` or `<small class="jiazhu">`, is Word's two
+//!   lines in one (`w:eastAsianLayout` with `w:combine`), one id a note:
+//!   Word halves the note itself, and the faces inside it stay;
 //! - a picture beside the manuscript (PNG, JPEG or GIF) goes in the file,
 //!   scaled to the text's width; one that cannot be read leaves its words;
 //! - the front matter is the file's properties (`docProps/core.xml`: title,
@@ -170,6 +173,10 @@ struct Writer<'a> {
     rels: [Vec<(String, bool)>; 2],
     media: Vec<(String, Vec<u8>)>,
     pictures: usize,
+    /// How many 夾注 have been set, the last one's id; and the id of the one
+    /// being written, nought outside a note.
+    combined: u32,
+    combine: u32,
 }
 
 impl<'a> std::ops::Deref for Writer<'a> {
@@ -189,6 +196,9 @@ struct Face {
     mark: bool,
     /// The words of a hyperlink.
     link: bool,
+    /// The 夾注 the run is part of, by its id: Word sets the runs of one id
+    /// as two lines in one. Nought outside a note.
+    combine: u32,
 }
 
 /// One piece of a line, as Word takes it.
@@ -197,6 +207,8 @@ enum Inline {
     Ruby { base: String, reading: String, face: Face },
     Note(String),
     Link { href: String, inner: Vec<Inline> },
+    /// A 夾注: what it holds, set as two lines in one.
+    Jiazhu(Vec<Inline>),
     Picture { src: String, alt: String },
     Break,
 }
@@ -412,8 +424,8 @@ impl<'a> Writer<'a> {
         }
         let groups = ruby::groups(&chars, dialects);
         let marks = match self.source {
-            Syntax::Typst => crate::markdown::typst::spans(line),
-            Syntax::Text => Vec::new(),
+            Syntax::Typst => crate::jiazhu::with_html_notes(&chars, crate::markdown::typst::spans(line)),
+            Syntax::Text => crate::jiazhu::with_html_notes(&chars, Vec::new()),
             _ => crate::export::without_maths(crate::markdown::spans(line)),
         };
         let mut out = Vec::new();
@@ -426,7 +438,7 @@ impl<'a> Writer<'a> {
         let mut out = String::new();
         for inline in inlines {
             match inline {
-                Inline::Text(text, face) => out.push_str(&run(text, *face, true)),
+                Inline::Text(text, face) => out.push_str(&run(text, Face { combine: self.combine, ..*face }, true)),
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
                 Inline::Ruby { base, reading, face } => {
                     let base: Vec<char> = base.chars().collect();
@@ -443,7 +455,18 @@ impl<'a> Writer<'a> {
                         }
                     }
                 }
-                Inline::Note(name) => out.push_str(&self.note(name)),
+                // A footnote cited in a 夾注 is not part of the note's two lines.
+                Inline::Note(name) => {
+                    let combine = std::mem::take(&mut self.combine);
+                    out.push_str(&self.note(name));
+                    self.combine = combine;
+                }
+                Inline::Jiazhu(inner) => {
+                    self.combined += 1;
+                    let outer = std::mem::replace(&mut self.combine, self.combined);
+                    out.push_str(&self.runs(inner));
+                    self.combine = outer;
+                }
                 Inline::Link { href, inner } => {
                     let inner = self.runs(inner);
                     match href.strip_prefix('#') {
@@ -571,7 +594,7 @@ fn walk(
     };
     let mut at = from;
     while at < to {
-        if let Some(group) = groups.iter().find(|g| g.start == at && g.end <= to) {
+        if let Some(group) = groups.iter().find(|g| g.start == at && g.end <= to && !crate::export::in_a_note(marks, parent, g)) {
             flush(&mut plain, out);
             out.push(Inline::Ruby { base: group.base_of(chars), reading: group.reading_of(chars), face });
             at = group.end;
@@ -626,6 +649,11 @@ fn walk(
                 }
                 None => walk(chars, groups, marks, Some(i), start, end, face, out),
             },
+            Kind::Jiazhu => {
+                let mut inner = Vec::new();
+                walk(chars, groups, marks, Some(i), start, end, face, &mut inner);
+                out.push(Inline::Jiazhu(inner));
+            }
             kind => {
                 let face = match kind {
                     Kind::Strong => Face { bold: true, ..face },
@@ -662,6 +690,9 @@ fn run_properties(face: Face) -> String {
     }
     if face.mark {
         rpr.push_str("<w:highlight w:val=\"yellow\"/>");
+    }
+    if face.combine > 0 {
+        let _ = write!(rpr, "<w:eastAsianLayout w:id=\"{}\" w:combine=\"1\"/>", face.combine);
     }
     rpr
 }
@@ -1112,6 +1143,19 @@ mod tests {
         assert!(zh.contains("w:eastAsia=\"SimSun\""), "a CJK face by default");
         assert!(zh.contains("w:firstLineChars=\"200\""), "a Chinese paragraph opens indented");
         assert!(!styles(&style(), "en").contains("firstLineChars"));
+    }
+
+    /// A 雙行夾注 is Word's two lines in one: every run of a note carries
+    /// the note's id, a face inside it stays, and the next note has the next id.
+    #[test]
+    fn a_note_in_the_line_is_two_lines_in_one() {
+        let xml = document_xml("學而時習之[時者**以時**誦習之]{.jiazhu}不亦<small class=\"jiazhu\">說音悅</small>乎\n", &style());
+        assert!(xml.contains("<w:r><w:t xml:space=\"preserve\">學而時習之</w:t></w:r>"), "{xml}");
+        assert!(xml.contains("<w:r><w:rPr><w:eastAsianLayout w:id=\"1\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">時者</w:t></w:r>"), "{xml}");
+        assert!(xml.contains("<w:rPr><w:b/><w:bCs/><w:eastAsianLayout w:id=\"1\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">以時</w:t>"), "{xml}");
+        assert!(xml.contains("<w:eastAsianLayout w:id=\"1\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">誦習之</w:t></w:r><w:r><w:t xml:space=\"preserve\">不亦</w:t></w:r>"), "{xml}");
+        assert!(xml.contains("<w:eastAsianLayout w:id=\"2\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">說音悅</w:t></w:r><w:r><w:t xml:space=\"preserve\">乎</w:t></w:r>"), "{xml}");
+        assert!(roxmltree::Document::parse(&xml).is_ok());
     }
 
     #[test]

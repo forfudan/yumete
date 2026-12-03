@@ -17,6 +17,9 @@
 //! - **readings**: pandoc drops Word's phonetic guide, base and all. Each
 //!   one is written into the text, between marks no writer types, before
 //!   pandoc reads it, and comes out in the brace form, `{漢字|hàn zì}`;
+//! - **雙行夾注**: pandoc reads a run Word sets as two lines in one
+//!   (`w:eastAsianLayout` with `w:combine`) as plain text. Its text is
+//!   marked the same way and comes out as `[…]{.jiazhu}`;
 //! - **tracked changes and comments**: the text is Word's with every
 //!   change accepted, and how many there were is said; `--original` also
 //!   writes the draft with every change rejected, `NAME.original.md`, to
@@ -197,7 +200,7 @@ pub fn convert(source: &Path, target: &Path, options: &Options) -> Result<Conver
         if !ran.status.success() {
             return Err(String::from_utf8_lossy(&ran.stderr).trim().to_string());
         }
-        let body = readings_restored(&String::from_utf8_lossy(&ran.stdout));
+        let body = notes_restored(&readings_restored(&String::from_utf8_lossy(&ran.stdout)));
         Ok(format!("{front}{}", body.trim_start_matches('\n')))
     };
     let text = read(false)?;
@@ -359,6 +362,9 @@ pub fn front_matter(p: &Properties, name: &str) -> String {
 const BASE: char = '\u{FDD0}';
 const READING: char = '\u{FDD1}';
 const END: char = '\u{FDD2}';
+/// The marks round the text of a 雙行夾注, carried the same way.
+const NOTE: char = '\u{FDD3}';
+const NOTE_END: char = '\u{FDD4}';
 
 /// **The file pandoc is given**: each phonetic guide in the text written as
 /// its words, `BASE base READING reading END`, so that pandoc, which drops
@@ -379,7 +385,10 @@ fn prepared(docx: &[u8]) -> Result<Vec<u8>, String> {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).map_err(|_| crate::say!("import-word.not-a-docx"))?;
         let mut marked = match name.starts_with("word/") && name.ends_with(".xml") {
-            true => std::str::from_utf8(&bytes).ok().and_then(ruby_as_text),
+            true => std::str::from_utf8(&bytes).ok().and_then(|xml| {
+                let read = ruby_as_text(xml);
+                notes_marked(read.as_deref().unwrap_or(xml)).or(read)
+            }),
             false => None,
         };
         if name == "word/comments.xml" {
@@ -473,6 +482,55 @@ fn readings_restored(markdown: &str) -> String {
     }
     out.push_str(rest);
     out.replace([READING, END], "")
+}
+
+/// `xml` with the text of each run Word sets as two lines in one
+/// (`w:eastAsianLayout` with `w:combine` on) put between [`NOTE`] and
+/// [`NOTE_END`], or `None` when it has no such run.
+fn notes_marked(xml: &str) -> Option<String> {
+    if !xml.contains("combine") {
+        return None;
+    }
+    let tree = roxmltree::Document::parse(xml).ok()?;
+    let named = |n: &roxmltree::Node, name: &str| n.tag_name().name() == name;
+    let mut marks: Vec<(usize, char)> = Vec::new();
+    for run in tree.descendants().filter(|n| named(n, "r")) {
+        let combined = run
+            .children()
+            .filter(|n| named(n, "rPr"))
+            .flat_map(|properties| properties.children())
+            .filter(|n| named(n, "eastAsianLayout"))
+            .any(|n| n.attributes().any(|a| a.name() == "combine" && matches!(a.value(), "1" | "true" | "on")));
+        if !combined {
+            continue;
+        }
+        let texts: Vec<std::ops::Range<usize>> = run
+            .children()
+            .filter(|n| named(n, "t"))
+            .filter_map(|t| Some(t.first_child()?.range().start..t.last_child()?.range().end))
+            .collect();
+        if let (Some(first), Some(last)) = (texts.first(), texts.last()) {
+            marks.push((first.start, NOTE));
+            marks.push((last.end, NOTE_END));
+        }
+    }
+    if marks.is_empty() {
+        return None;
+    }
+    let mut out = xml.to_string();
+    for (at, mark) in marks.into_iter().rev() {
+        out.insert(at, mark);
+    }
+    Some(out)
+}
+
+/// The marked notes in pandoc's Markdown in the bracket form: the runs of
+/// one note, which follow each other, as one pair of brackets.
+fn notes_restored(markdown: &str) -> String {
+    if !markdown.contains(NOTE) {
+        return markdown.to_string();
+    }
+    markdown.replace(&format!("{NOTE_END}{NOTE}"), "").replace(NOTE, "[").replace(NOTE_END, "]{.jiazhu}")
 }
 
 /// [`FILTER`] with what it is told first: whether the tracked changes are
@@ -786,6 +844,27 @@ mod tests {
         assert!(marked.contains("<w:r><w:t xml:space=\"preserve\">\u{FDD0}漢\u{FDD1}hàn\u{FDD2}</w:t></w:r>"), "{marked}");
         assert_eq!(readings_restored("見\u{FDD0}漢\u{FDD1}hàn\u{FDD2}字"), "見{漢|hàn}字");
         assert_eq!(ruby_as_text("<w:document xmlns:w=\"w\"/>"), None);
+    }
+
+    #[test]
+    fn two_lines_in_one_go_through_marked_and_come_back_in_brackets() {
+        let run = |text: &str| {
+            format!("<w:r><w:rPr><w:eastAsianLayout w:id=\"1\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">{text}</w:t></w:r>")
+        };
+        let xml = format!(
+            "<w:document xmlns:w=\"w\"><w:body><w:p><w:r><w:t>學而時習之</w:t></w:r>{}{}<w:r><w:t>不亦說乎</w:t></w:r></w:p></w:body></w:document>",
+            run("時者以時"),
+            run("誦習之"),
+        );
+        let marked = notes_marked(&xml).expect("a note");
+        assert!(marked.contains(">學而時習之<"), "{marked}");
+        assert!(marked.contains(">\u{FDD3}時者以時\u{FDD4}<") && marked.contains(">\u{FDD3}誦習之\u{FDD4}<"), "{marked}");
+        assert!(roxmltree::Document::parse(&marked).is_ok());
+        assert_eq!(
+            notes_restored("學而時習之\u{FDD3}時者以時\u{FDD4}\u{FDD3}誦習之\u{FDD4}不亦說乎"),
+            "學而時習之[時者以時誦習之]{.jiazhu}不亦說乎"
+        );
+        assert_eq!(notes_marked("<w:document xmlns:w=\"w\"><w:body><w:p><w:r><w:t>習</w:t></w:r></w:p></w:body></w:document>"), None);
     }
 
     #[test]

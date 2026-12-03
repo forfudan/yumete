@@ -1676,14 +1676,20 @@ impl Editor {
                 while text.ends_with('\n') || text.ends_with('\r') {
                     text.pop();
                 }
+                // A 夾注 written in HTML is one in every file, as `<ruby>` is
+                // a reading in every file; Markdown's own scan reads it.
+                let noted = |spans: Vec<crate::markdown::Span>| match crate::jiazhu::might_be_in(&text) {
+                    true => crate::jiazhu::with_html_notes(&text.chars().collect::<Vec<char>>(), spans),
+                    false => spans,
+                };
                 match self.current_buffer().syntax() {
                     crate::syntax::Syntax::Markdown => crate::markdown::spans(&text),
-                    crate::syntax::Syntax::Typst => match self.typst_frames(line) {
+                    crate::syntax::Syntax::Typst => noted(match self.typst_frames(line) {
                         Some(frames) => crate::markdown::typst::spans_from(&text, &frames),
                         None => crate::markdown::typst::spans(&text),
-                    },
-                    // Nothing in the file means anything but itself.
-                    crate::syntax::Syntax::Text => Vec::new(),
+                    }),
+                    // Nothing else in the file means anything but itself.
+                    crate::syntax::Syntax::Text => noted(Vec::new()),
                     crate::syntax::Syntax::Diff => crate::diff::spans(&text),
                     crate::syntax::Syntax::Code(_) => Vec::new(),
                 }
