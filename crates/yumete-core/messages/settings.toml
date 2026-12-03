@@ -871,10 +871,10 @@ zhs = "恢复会话"
 en = "session"
 
 [[message]]
-# 設置：接着上次——一句話
+# 設置：接着上次——一句話（草稿）
 key = "settings.editor.session.hint"
-zhs = "不带文件名启动时：打开空白文档，还是恢复上次的文件"
-en = "when started with no file: a blank page, or the files that were open last time"
+zhs = "不带文件名启动时：打开空白文档，还是恢复上次的文件继续写，同 `ye -r`（`--resume`）"
+en = "when started with no file: a blank page, or continue with the files that were open last time, as `ye -r` (`--resume`) does"
 
 [[message]]
 # 设置：行尾画不画换行符（草稿）

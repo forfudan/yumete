@@ -10240,13 +10240,24 @@ pub(crate) fn put_marked_text(
     ink: crate::theme::Palette,
 ) -> u16 {
     let mut chars: Vec<char> = text.chars().collect();
+    let (mut styles, shown) = read_styles(&chars, text, base, ink);
+    let mut keep = shown.iter();
+    chars.retain(|_| *keep.next().unwrap_or(&true));
+    let mut keep = shown.iter();
+    styles.retain(|_| *keep.next().unwrap_or(&true));
+    put_styled(buf, x, y, limit, &chars, &styles, base)
+}
+
+/// **A line of Markdown as it is read**: the style of each character over
+/// `base`, and which of the characters are drawn.
+///
+/// **The marks are not drawn.** This is text to read, with no cursor in it,
+/// so nothing has to stay on the screen to be edited: the marks have done
+/// their work once the words have their ink. A heading's hashes go too, with
+/// the space after them, since its weight already says what it is.
+fn read_styles(chars: &[char], text: &str, base: Style, ink: crate::theme::Palette) -> (Vec<Style>, Vec<bool>) {
     let spans = yumete_core::markdown::spans(text);
-    let mut styles = run_styles(&chars, &spans, base, ink);
-    // **The marks are not drawn.** This is text to read, with no cursor in
-    // it, so nothing has to stay on the screen to be edited: the marks have
-    // done their work once the words have their ink. A heading's hashes go
-    // too, with the space after them, since its weight already says what it
-    // is.
+    let styles = run_styles(chars, &spans, base, ink);
     let mut shown = vec![true; chars.len()];
     let mut hide = |from: usize, to: usize| {
         for one in shown.iter_mut().take(to).skip(from) {
@@ -10260,10 +10271,56 @@ pub(crate) fn put_marked_text(
         let space = chars.iter().skip(span.end).take_while(|c| c.is_whitespace()).count();
         hide(span.start, span.end + space);
     }
-    let mut keep = shown.iter();
-    chars.retain(|_| *keep.next().unwrap_or(&true));
-    let mut keep = shown.iter();
-    styles.retain(|_| *keep.next().unwrap_or(&true));
+    (styles, shown)
+}
+
+/// One row of a folded line of Markdown: the words of the row without their
+/// marks, and the ink Markdown gives each character, to lay over the row's
+/// own ([`put_inked`]).
+#[derive(Default, Clone)]
+pub(crate) struct ReadRow {
+    pub text: String,
+    pub inks: Vec<Style>,
+}
+
+/// **A line of Markdown folded to `width` for reading.**
+///
+/// The line is read whole and folded after: a run of code or bold that goes
+/// over a fold has its ink on both rows and its marks on neither, and a
+/// heading is a heading on every row it takes. The marks take no room, so a
+/// row holds as many words as fit, as on the page.
+pub(crate) fn marked_rows(text: &str, width: usize, ink: crate::theme::Palette) -> Vec<ReadRow> {
+    let chars: Vec<char> = text.chars().collect();
+    let (styles, shown) = read_styles(&chars, text, Style::default(), ink);
+    let mut hidden: Vec<(usize, usize)> = Vec::new();
+    for (i, _) in shown.iter().enumerate().filter(|(_, shown)| !**shown) {
+        match hidden.last_mut() {
+            Some((_, to)) if *to == i => *to = i + 1,
+            _ => hidden.push((i, i + 1)),
+        }
+    }
+    yumete_core::wrap::line_rows_hiding(text, width, &hidden)
+        .into_iter()
+        .map(|(from, to)| {
+            let drawn = (from.min(chars.len())..to.min(chars.len())).filter(|&i| shown[i]);
+            ReadRow { text: drawn.clone().map(|i| chars[i]).collect(), inks: drawn.map(|i| styles[i]).collect() }
+        })
+        .collect()
+}
+
+/// [`put_text`] for a row of [`marked_rows`]: `inks` over `base`, one for
+/// each character of `text`.
+pub(crate) fn put_inked(
+    buf: &mut ratatui::buffer::Buffer,
+    x: u16,
+    y: u16,
+    limit: u16,
+    text: &str,
+    inks: &[Style],
+    base: Style,
+) -> u16 {
+    let chars: Vec<char> = text.chars().collect();
+    let styles: Vec<Style> = (0..chars.len()).map(|i| base.patch(inks.get(i).copied().unwrap_or_default())).collect();
     put_styled(buf, x, y, limit, &chars, &styles, base)
 }
 
@@ -13017,31 +13074,32 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
     // 折行、表格、分隔綫的計算一個字都不用動，而 `j` 真的翻得動。
     let deep = bottom.saturating_sub(area.y) as usize;
     let mut scroll = editor.wiki_scroll_now().0;
-    let mut rows: Vec<(usize, String, Style)> = Vec::new();
+    let mut rows: Vec<WikiRow> = Vec::new();
     // **走一趟，順手把底在哪帶回來。** 走完了就說明這一條
     // 的最後一行已經在眼前——這時候纔夾得出 `scroll` 的上限，而且正是需要夾的
     // 那一刻；沒走完就說明下面還有，本來也不用夾。`G` 存的是 `usize::MAX`，所以
     // 它走的是整條（一條兩萬行的詞條走一趟是二十毫秒，一次 `G` 一趟，不是一幀
     // 一趟）。
-    let total = walk_wiki(&view, width, scroll, deep, &mut rows, head, quiet, text);
+    let total = walk_wiki(&view, width, scroll, deep, &mut rows, head, quiet, text, ink);
     if let Some(total) = total {
         let last = total.saturating_sub(deep);
         if scroll > last {
             scroll = last;
             rows.clear();
-            walk_wiki(&view, width, scroll, deep, &mut rows, head, quiet, text);
+            walk_wiki(&view, width, scroll, deep, &mut rows, head, quiet, text, ink);
         }
     }
     editor.set_wiki_scroll(scroll);
-    for (y, row, style) in rows {
+    for (y, row, style, inks) in rows {
         let y = area.y + (y - scroll) as u16;
         // **詞條是 Markdown，照 Markdown 畫**，`## 別名` 不許原樣躺在邊欄裏。
         //
         // Warning: **只有正文那一種行**。`walk_wiki` 也交標題行與分隔綫，那是面板
         // 自己的家具，各有各的墨色（同 `panel.rs` 裏那一條規矩）。
-        match style == text {
-            true => put_marked_text(buf, from_x, y, to, &row, style, ink),
-            false => put_text(buf, from_x, y, to, &row, style),
+        match (inks, style == text) {
+            (Some(inks), _) => put_inked(buf, from_x, y, to, &row, &inks, style),
+            (None, true) => put_marked_text(buf, from_x, y, to, &row, style, ink),
+            (None, false) => put_text(buf, from_x, y, to, &row, style),
         };
     }
     // **讀到第幾行 / 共幾行**，寫在底邊左端。
@@ -13052,7 +13110,7 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
     // 數一遍不值得，那時候就不寫數字。
     const CAP: usize = 5_000;
     let mut nothing = Vec::new();
-    let all = total.or_else(|| walk_wiki(&view, width, CAP, 0, &mut nothing, head, quiet, text));
+    let all = total.or_else(|| walk_wiki(&view, width, CAP, 0, &mut nothing, head, quiet, text, ink));
     if let Some(all) = all {
         count_on_the_floor(frame, &shell, (scroll + deep).min(all), all);
     }
@@ -13063,21 +13121,45 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
 /// 回 `Some(總行數)` 當這一條走完了——也就是底已經在眼前；回 `None` 當它在夠了
 /// 一頁的地方停下，那時候下面還有，總數既不知道也用不着。上限與畫的那一趟同一
 /// 個，所以數一遍不比畫一遍貴。
+/// A screen row of the 百科 panel: which row, its words, its ink, and for a
+/// line read as Markdown the ink of each character over that.
+type WikiRow = (usize, String, Style, Option<Vec<Style>>);
+
 #[allow(clippy::too_many_arguments)]
 fn walk_wiki(
     view: &yumete_core::editor::WikiView<'_>,
     width: usize,
     scroll: usize,
     deep: usize,
-    rows: &mut Vec<(usize, String, Style)>,
+    rows: &mut Vec<WikiRow>,
     head: Style,
     quiet: Style,
     text: Style,
+    ink: crate::theme::Palette,
 ) -> Option<usize> {
     use yumete_core::editor::WikiLine;
     let stop = scroll.saturating_add(deep);
     let mut y = 0usize;
-    let line = |rows: &mut Vec<(usize, String, Style)>, y: &mut usize, s: &str, style: Style| {
+    // **The entry's own lines are Markdown, read whole and folded after**
+    // (`marked_rows`). A line above the page that fits in one row is counted
+    // without being read: its marks could only make it shorter.
+    let read = |rows: &mut Vec<WikiRow>, y: &mut usize, s: &str| {
+        if *y < scroll && yumete_cjk::str_width(s) <= width {
+            *y += 1;
+            return true;
+        }
+        for row in marked_rows(s, width, ink) {
+            if *y >= stop {
+                return false;
+            }
+            if *y >= scroll {
+                rows.push((*y, row.text, text, Some(row.inks)));
+            }
+            *y += 1;
+        }
+        true
+    };
+    let line = |rows: &mut Vec<WikiRow>, y: &mut usize, s: &str, style: Style| {
         let chars: Vec<char> = s.chars().collect();
         for (a, b) in yumete_core::wrap::line_rows(s, width) {
             if *y >= stop {
@@ -13085,7 +13167,7 @@ fn walk_wiki(
             }
             if *y >= scroll {
                 let row: String = chars[a.min(chars.len())..b.min(chars.len())].iter().collect();
-                rows.push((*y, row, style));
+                rows.push((*y, row, style, None));
             }
             *y += 1;
         }
@@ -13140,7 +13222,7 @@ fn walk_wiki(
                     WikiLine::Heading(depth, title) => {
                         line(rows, &mut y, &format!("{} {title}", "#".repeat(*depth)), head)
                     }
-                    WikiLine::Text(t) => line(rows, &mut y, t, text),
+                    WikiLine::Text(t) => read(rows, &mut y, t),
                 };
                 if !drawn {
                     return None;
@@ -13160,7 +13242,7 @@ fn walk_wiki(
                 }
                 // 表格的行也照同一條規矩：`scroll` 之前的照走不畫。
                 if y >= scroll {
-                    rows.push((y, row, text));
+                    rows.push((y, row, text, None));
                 }
                 y += 1;
             }
@@ -13990,8 +14072,24 @@ fn draw_dictionary(
     // Warning: **折在畫的這一頭，不在核心那一頭**：折多寬看這一欄此刻多寬，而寬度是
     // 使用者拖得動的（`空格 w` 四檔）。折完之後 `jk` 走的是**看得見的行**，這也
     // 正是讀一段長文字時想要的。
-    let rows = match docs {
-        true => {
+    // The ink Markdown gives each character of a row, for the rows read as
+    // Markdown.
+    let mut inks: Vec<Vec<Style>> = Vec::new();
+    let rows = match (docs, marked) {
+        // **What the server wrote as Markdown is read whole and folded
+        // after** (`marked_rows`), as in the float.
+        (true, true) => {
+            let width = to.saturating_sub(from + 1).max(1) as usize;
+            let mut folded = Vec::new();
+            for row in rows {
+                for read in marked_rows(&row.name, width, ink) {
+                    inks.push(read.inks);
+                    folded.push(yumete_core::sidebar::Row { name: read.text, marks: Vec::new(), ..row.clone() });
+                }
+            }
+            folded
+        }
+        (true, false) => {
             let width = to.saturating_sub(from + 1).max(1) as usize;
             rows.into_iter()
                 .flat_map(|row| {
@@ -14020,7 +14118,7 @@ fn draw_dictionary(
                 })
                 .collect()
         }
-        false => rows,
+        (false, _) => rows,
     };
     let visible = (area.height as usize).saturating_sub(1);
     let first = editor
@@ -14052,7 +14150,8 @@ fn draw_dictionary(
         // 一個字不差。走的是正文用的那一支墨色表。
         match marked {
             true => {
-                put_marked_text(buf, from + 1, y, to, &row.name, style, ink);
+                let inks = inks.get(first + slot).map(Vec::as_slice).unwrap_or_default();
+                put_inked(buf, from + 1, y, to, &row.name, inks, style);
             }
             // 字典那一份不是 Markdown——它是拆分與編碼，一個 `*` 就是一個 `*`。
             //

@@ -12,13 +12,15 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **Searching `resume` or `continue` in the settings page finds the `session` setting**: its description now says it does for a bare `ye` what `ye -r` (`--resume`) does.
+
 - **The picker's preview colours a Markdown file as its page does**: bold, emphasis, code spans, links and quotations in their own inks, and a fenced block as code in its language. Before, only lines starting with `#` or `>` were coloured, so a `#` comment inside a fence looked like a heading. A plain text file is previewed plain.
 
 - **`:changed-files` is now `:git-changed`**, beside `:git-diff` and `:git-show`, so typing `:git` finds it; `:changed-files` still works as its alias. `Space g` is unchanged.
 
 ### Fixed
 
-- **The documentation panel (`Space k`) no longer shows Markdown's marks**: a heading's `####`, the backticks around code and the asterisks of emphasis are left out, and a backslash ending a line is the line break it stands for. The same holds for the documentation rows and the wiki entry in the sidebar.
+- **The documentation panel (`Space k`) no longer shows Markdown's marks**: a heading's `####`, the backticks around code and the asterisks of emphasis are left out, and a backslash ending a line is the line break it stands for. A run of code or bold too long for one row keeps its colour on every row it takes. The same holds for the documentation rows and the wiki entry in the sidebar.
 
 ## 0.30.0 · 2026-12-02
 

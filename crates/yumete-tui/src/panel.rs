@@ -648,6 +648,25 @@ pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
     rows
 }
 
+/// [`wrap`] for a body that is Markdown: each line is read whole and folded
+/// after ([`crate::marked_rows`]), so the rows carry the ink of their words
+/// and the marks are in none of them.
+fn wrap_marked(text: &str, width: usize, ink: crate::theme::Palette) -> Vec<crate::ReadRow> {
+    let mut rows: Vec<crate::ReadRow> = Vec::new();
+    for paragraph in text.split('\n') {
+        let before = rows.len();
+        rows.extend(crate::marked_rows(paragraph, width, ink).into_iter().filter(|row| !row.text.is_empty()));
+        // A blank line, or a line that is all marks, still takes its row.
+        if rows.len() == before {
+            rows.push(crate::ReadRow::default());
+        }
+    }
+    while rows.len() > 1 && rows.last().is_some_and(|r| r.text.is_empty()) {
+        rows.pop();
+    }
+    rows
+}
+
 /// Draw `panel` inside `area`, keeping off `bottom` and out of the caret's way.
 ///
 /// Returns the rectangle it covered, so the caller can add it to the list
@@ -744,6 +763,9 @@ pub fn draw(
     // 浮窗翻得動，省地方不是理由，而縮進本身要錢：橫排一格，竪排是一縱裏的一個
     // **字**，而一縱只裝十來個字。除非不行，否則少開邏輯特例——所以不是給竪排
     // 開一個例外，是兩邊都不加這一層。段落之間是空行，那是 Markdown 自己的分法。
+    // The ink Markdown gives each character of a line, for the lines folded
+    // as Markdown; a line with none is drawn in its own ink.
+    let mut inks: Vec<Option<Vec<Style>>> = Vec::new();
     // `lines` is the prose, already wrapped; a key list draws itself from
     // `panel.body` and needs only its `count`.
     let (inner, count, lines, columns, key_w) = match &panel.body {
@@ -833,21 +855,46 @@ pub fn draw(
             .max()
             .unwrap_or(0);
             let inner = longest.min(want).max(1);
-            let lines = by_block(
-                &body,
-                &|block| table_rows(block, inner),
-                &|prose| {
-                    let mut rows = wrap(prose, inner);
-                    // `wrap` drops the blank row a block ends with — right at
-                    // the foot of a panel, wrong between two blocks, where it
-                    // is the air the writer put there (the one under the 章節
-                    // line, for instance).
-                    if prose.ends_with('\n') {
-                        rows.push(String::new());
+            let plain = |prose: &str| {
+                let mut rows = wrap(prose, inner);
+                // `wrap` drops the blank row a block ends with — right at
+                // the foot of a panel, wrong between two blocks, where it
+                // is the air the writer put there (the one under the 章節
+                // line, for instance).
+                if prose.ends_with('\n') {
+                    rows.push(String::new());
+                }
+                rows
+            };
+            let lines = match panel.marked {
+                false => by_block(&body, &|block| table_rows(block, inner), &plain),
+                // **The 章節 line is the panel's own and keeps its marks**; the
+                // entry under it is read as Markdown before it is folded.
+                true => {
+                    let mut rows = match &panel.lede {
+                        Some(lede) => by_block(&format!("{lede}\n"), &|block| table_rows(block, inner), &plain),
+                        None => Vec::new(),
+                    };
+                    inks = vec![None; rows.len()];
+                    let read = by_block(
+                        text,
+                        &|block| table_rows(block, inner).into_iter().map(|row| (row, None)).collect(),
+                        &|prose| {
+                            let mut rows: Vec<_> =
+                                wrap_marked(prose, inner, ink).into_iter().map(|row| (row.text, Some(row.inks))).collect();
+                            if prose.ends_with('\n') {
+                                rows.push((String::new(), None));
+                            }
+                            rows
+                        },
+                    );
+                    for (row, ink) in read {
+                        rows.push(row);
+                        inks.push(ink);
                     }
                     rows
-                },
-            );
+                }
+            };
             if let Some(lede) = &panel.lede {
                 quiet = 0..wrap(lede, inner).len();
             }
@@ -1034,6 +1081,7 @@ pub fn draw(
             // 從第幾行起——翻過頁的話（`panel.scroll`），最多翻到「最後一屏」。
             let from = panel.scroll.min(count.saturating_sub(cap));
             let kept: Vec<String> = lines.into_iter().skip(from).take(cap).collect();
+            inks = inks.into_iter().skip(from).take(cap).collect();
             // Warning: **不畫省略號**：浮窗翻得動。把**最後一行換成 `…`** 的話，
             // 翻到底也永遠讀不到最後那一行——它不是多畫一個記號，它是吃掉
             // 一行。「下面還有」這件事由底邊那個數字說，而那個數字還順帶說
@@ -1196,7 +1244,11 @@ pub fn draw(
                     put_text(buf, x, y, limit, line, plain);
                     continue;
                 }
-                crate::put_marked_text(buf, x, y, limit, line, plain, ink);
+                match inks.get(i).and_then(Option::as_ref) {
+                    Some(inks) => crate::put_inked(buf, x, y, limit, line, inks, plain),
+                    // A table's row is laid out before it is read.
+                    None => crate::put_marked_text(buf, x, y, limit, line, plain, ink),
+                };
             }
         }
         // **一條一行，整行上淡底**——和 `:git-diff` 逐字同一套色。
@@ -1636,6 +1688,68 @@ mod tests {
             .unwrap();
         let text: String = terminal.backend().buffer().content().iter().map(|c| c.symbol()).collect();
         assert!(text.contains('甲'), "標題畫出來了，而且一路沒崩：{text:?}");
+    }
+
+    /// A run of code too long for one row is folded after it is read: its
+    /// backticks are on neither row and both rows have the ink of code.
+    #[test]
+    fn a_run_folded_onto_two_rows_keeps_its_ink_and_shows_no_marks() {
+        let config = Config::default();
+        crate::theme::settle(&config, None);
+        let ink = crate::theme::Palette::of(&config);
+        let rows = crate::marked_rows("say `alpha beta gamma delta epsilon` then **zeta eta theta iota** end", 16, ink);
+        assert!(rows.len() > 2, "the line is folded");
+        let text: String = rows.iter().map(|row| row.text.as_str()).collect();
+        assert!(!text.contains('`') && !text.contains('*'), "no mark is left in a row: {text:?}");
+        let ink_of = |word: &str| {
+            let row = rows.iter().find(|row| row.text.contains(word)).unwrap_or_else(|| panic!("{word:?} is in a row"));
+            let at = row.text.find(word).map(|byte| row.text[..byte].chars().count()).unwrap();
+            row.inks[at]
+        };
+        assert_ne!(ink_of("alpha"), ink_of("say"), "code has its own ink");
+        assert_eq!(ink_of("alpha"), ink_of("epsilon"), "on every row it takes");
+        assert_ne!(ink_of("zeta"), ink_of("end"), "bold has its own ink");
+        assert_eq!(ink_of("zeta"), ink_of("iota"), "on every row it takes");
+        assert_ne!(
+            rows.iter().position(|row| row.text.contains("alpha")),
+            rows.iter().position(|row| row.text.contains("epsilon")),
+            "the run of code is on two rows"
+        );
+
+        let (w, h) = (26u16, 30u16);
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = Rect::new(0, 0, w, h);
+                draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), false, &Panel {
+                    stand: Stand::Corner,
+                    accent: None,
+                    pages: true,
+                    reading: true,
+                    scroll: 0,
+                    title: "docs".into(),
+                    lede: Some("a *file* name".into()),
+                    entry: false,
+                    body: Body::Prose("say `alpha beta gamma delta epsilon` then **zeta eta theta iota** end".into()),
+                    vertical_text: false,
+                    tag: None,
+                    marked: true,
+                });
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let drawn: Vec<String> =
+            (0..h).map(|y| (0..w).map(|x| buf.cell((x, y)).unwrap().symbol().to_string()).collect()).collect();
+        let all = drawn.join("\n");
+        assert!(!all.contains('`') && !all.contains("**"), "no mark is drawn: {all}");
+        assert!(all.contains("*file*"), "the line above the entry is the panel's own and keeps its marks: {all}");
+        let fg = |word: &str| {
+            let (y, row) = drawn.iter().enumerate().find(|(_, row)| row.contains(word)).unwrap_or_else(|| panic!("{word:?}: {all}"));
+            let x = row[..row.find(word).unwrap()].chars().count();
+            buf.cell((x as u16, y as u16)).unwrap().fg
+        };
+        assert_eq!(fg("alpha"), fg("epsilon"), "the code is one ink over the fold");
+        assert_ne!(fg("alpha"), fg("say"));
     }
 
     /// A panel is read, not edited, so the marks that gave the words their
