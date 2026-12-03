@@ -168,12 +168,13 @@ pub struct Entry {
     pub en: &'static str,
     /// Words that are **searched but never shown** — Feature #224.
     ///
-    /// `::` finds a command by its description, and a description has to stay
-    /// short enough to read in a menu row. These are the other ways the same
-    /// thing is said: the other script's spelling (「竖排」 for a line that
-    /// says 「竪排」), the word the manual uses, the English name, the vi
-    /// command it came from. Only on the `cmd.*` entries, and empty
-    /// everywhere else.
+    /// `::` finds a command by its description, and the settings page a
+    /// setting by its name and description; both have to stay short enough
+    /// to read in a row. These are the other ways the same thing is said:
+    /// the other script's spelling (「竖排」 for a line that says 「竪排」),
+    /// the word the manual uses, the English name, the vi command it came
+    /// from, the flag that does the same. Only on the `cmd.*`, `action.*`
+    /// and `settings.*` entries, and empty everywhere else.
     pub find: &'static str,
 }
 

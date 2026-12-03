@@ -12,7 +12,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
-- **Searching `resume` or `continue` in the settings page finds the `session` setting**: its description now says it does for a bare `ye` what `ye -r` (`--resume`) does.
+- **The settings page's search also finds a setting by words that are not drawn**, as `::` finds a command: `resume`, `continue` or `reopen` finds `session`, whose description now says it does for a bare `ye` what `ye -r` (`--resume`) does.
 
 - **The picker's preview colours a Markdown file as its page does**: bold, emphasis, code spans, links and quotations in their own inks, and a fenced block as code in its language. Before, only lines starting with `#` or `>` were coloured, so a `#` comment inside a fence looked like a heading. A plain text file is previewed plain.
 

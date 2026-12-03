@@ -1142,7 +1142,8 @@ fn said_of_a_write(editor: &mut Editor, wrote: Result<Option<Saved>, SaveError>,
 }
 
 /// **The rows a search leaves**, as places in [`all_rows`]: a setting whose
-/// name, description or TOML key holds the text, any case. Empty is no
+/// name, description or TOML key holds the text, any case, or whose entry
+/// has it among the words it is also found by ([`also`]). Empty is no
 /// search.
 fn found(text: &str) -> Option<Vec<usize>> {
     let text = text.trim().to_lowercase();
@@ -1165,15 +1166,25 @@ fn found(text: &str) -> Option<Vec<usize>> {
         all_rows()
             .iter()
             .enumerate()
-            .filter(|(_, s)| [said(s.label), said(s.hint), s.path()].iter().any(|t| matches(t)))
+            .filter(|(_, s)| [said(s.label), said(s.hint), s.path(), also(s.label), also(s.hint)].iter().any(|t| matches(t)))
             .map(|(i, _)| i)
             .collect(),
     )
 }
 
+/// **The words a message is also found by**: its entry's `find` line, which
+/// is searched and never drawn. They hold what the name and the description
+/// have no room for: the word of another program for the same thing, the
+/// flag that does it, the other script's spelling. They are the same in
+/// every language the page is drawn in.
+fn also(tag: &str) -> String {
+    yumete_core::messages::table().get(tag).map(|entry| entry.find.to_string()).unwrap_or_default()
+}
+
 /// **The row a search lands on**: the setting the text
 /// names — its name as drawn, or its key — then the first of the table it
-/// names, then one whose name begins with it, then the first in list order.
+/// names, then one whose name begins with it or that is also found by the
+/// very word, then the first in list order.
 fn best_found(text: &str, found: Option<&[usize]>) -> Option<usize> {
     let text = text.trim().to_lowercase();
     let all = all_rows();
@@ -1184,6 +1195,7 @@ fn best_found(text: &str, found: Option<&[usize]>) -> Option<usize> {
             _ if name == text || s.key == text || s.path() == text => 0,
             _ if s.table == text => 1,
             _ if name.starts_with(&text) || s.key.starts_with(&text) => 2,
+            _ if also(s.label).split_whitespace().chain(also(s.hint).split_whitespace()).any(|word| word == text) => 2,
             _ => 3,
         };
         (rank, i)
@@ -3102,6 +3114,18 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert!(!file(&dir).contains("preview_theme"), "{}", file(&dir));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A setting is found by a word that is in neither its name nor its
+    /// description**: the words its entry is also found by.
+    #[test]
+    fn a_search_finds_a_setting_by_a_word_that_is_not_drawn() {
+        let session = all_rows().into_iter().find(|s| s.path() == "editor.session").unwrap();
+        for tag in [session.label, session.hint] {
+            assert!(every_name(tag).iter().all(|said| !said.contains("reopen")), "{tag} is not written with the word");
+        }
+        let found = found("reopen").unwrap();
+        assert_eq!(best_found("reopen", Some(&found)).map(|i| all_rows()[i].path()).as_deref(), Some("editor.session"));
     }
 
     /// **`/` narrows the list as it is typed**, across groups; Enter keeps

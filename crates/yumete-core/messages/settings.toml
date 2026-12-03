@@ -865,10 +865,11 @@ zhs = "有选区时，屏幕上同样的文字都标出淡底色；多个选区�
 en = "light every other copy of the selected text on the screen; with several selections, the primary one's"
 
 [[message]]
-# 設置：接着上次
+# 設置：接着上次（草稿）
 key = "settings.editor.session"
 zhs = "恢复会话"
 en = "session"
+find = "resume continue restore reopen last 繼續 继续 接着 上次"
 
 [[message]]
 # 設置：接着上次——一句話（草稿）

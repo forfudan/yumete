@@ -440,18 +440,24 @@ fn every_command_can_be_looked_up_by_a_word_it_is_not_named_with() {
     //
     // Warning: **`action.` and `cmd.`**, because `::` looks for shortcuts as
     // well as commands, and the few commands described by another tag (a
-    // setting's hint) for the same reason. Everything else is dead weight: a
-    // `find` line on a status message is words nobody can ever type at.
+    // setting's hint) for the same reason; **`settings.`**, because the
+    // settings page's search reads the line of a setting's name and of its
+    // description. Everything else is dead weight: a `find` line on a status
+    // message is words nobody can ever type at.
     let stray: Vec<&String> = table
         .iter()
         .filter(|(k, e)| {
-            !k.starts_with("cmd.") && !k.starts_with("action.") && !commands.contains(k.as_str()) && !e.find.is_empty()
+            !k.starts_with("cmd.")
+                && !k.starts_with("action.")
+                && !k.starts_with("settings.")
+                && !commands.contains(k.as_str())
+                && !e.find.is_empty()
         })
         .map(|(k, _)| k)
         .collect();
     assert!(
         stray.is_empty(),
-        "`find` is only searched under `cmd.` and `action.`, so these lines are dead:\n{}",
+        "`find` is only searched under `cmd.`, `action.` and `settings.`, so these lines are dead:\n{}",
         stray
             .iter()
             .map(|m| format!("  {m}"))
