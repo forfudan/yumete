@@ -3166,18 +3166,6 @@ zhs = "开：空格 t 打开表格菜单。关：表格命令仍可在 : 命令�
 en = "On: Space t opens the table menu. Off: the table commands are still on the : line."
 
 [[message]]
-# 風味的一項：設置面板上的名字
-key = "keys.flavor.item.two-thirds-page"
-zhs = "翻三分之二页"
-en = "two-thirds of a page"
-
-[[message]]
-# 風味的一項：設置面板上的說明
-key = "keys.flavor.item.two-thirds-page.hint"
-zhs = "开：C-n、C-p 向下、向上翻三分之二页。关：未绑定。"
-en = "On: C-n and C-p turn two-thirds of a page down and up. Off: both are unbound."
-
-[[message]]
 # 風味項：vim 的 gc
 key = "keys.flavor.item.vim-comment-keys"
 zhs = "vim 的 gc 注释"

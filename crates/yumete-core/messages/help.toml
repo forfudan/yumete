@@ -480,10 +480,10 @@ zhs = "跳到第 30 行"
 en = "go to line 30"
 
 [[message]]
-# 常用幫助：前進/後退半頁
+# 常用幫助：前進/後退半頁（草稿）
 key = "help.common.half-page"
-zhs = "向下/向上翻半页；C-n/C-p 翻三分之二页，C-f/C-b 翻整页"
-en = "half a page down/up; C-n/C-p for two thirds, C-f/C-b for a whole page"
+zhs = "向下/向上翻半页；C-f/C-b 翻整页"
+en = "half a page down/up; C-f/C-b for a whole page"
 
 [[message]]
 # 常用幫助：左下上右

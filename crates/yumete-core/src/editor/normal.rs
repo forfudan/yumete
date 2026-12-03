@@ -506,8 +506,6 @@ pub(super) const FLAVOR_NORMAL: &[(Key, NormalCmd, FlavorItem, super::groups::On
     (Key::Char('H'), NormalCmd::GotoPrevSentence, FlavorItem::SentencesOnHL, Only::Always),
     (Key::Char('M'), NormalCmd::AddMark, FlavorItem::MarksOnMQuote, Only::Always),
     (Key::Char('\''), NormalCmd::GotoMark, FlavorItem::MarksOnMQuote, Only::Always),
-    (Key::Ctrl('n'), NormalCmd::TwoThirdsPageDown, FlavorItem::TwoThirdsPage, Only::Always),
-    (Key::Ctrl('p'), NormalCmd::TwoThirdsPageUp, FlavorItem::TwoThirdsPage, Only::Always),
     (Key::Char('X'), NormalCmd::ExtendLineAbove, FlavorItem::XSelectsUpward, Only::Always),
     (Key::Char('G'), NormalCmd::GotoLineOrLastLine, FlavorItem::BareGLastLine, Only::Always),
     (Key::Alt('j'), NormalCmd::MoveSelectedLinesDown, FlavorItem::MoveLines, Only::Always),
@@ -570,7 +568,7 @@ pub(super) const HELIX_KEYS_UNDER_VIM: &[Key] = &[
 pub(super) const VIM_NORMAL: &[(Key, NormalCmd, Option<When>)] = &[
     // **vim's own meanings, so helix's table does not answer for them**: a
     // key this table did not name would fall through to helix's, and vim's
-    // `C-n` would turn two-thirds of a page and `_` trim the selection. Keys
+    // `C-n` would do nothing and `_` trim the selection. Keys
     // whose vim meaning yumete has no feature for do nothing (`&`, `!`).
     (Key::Ctrl('n'), NormalCmd::MoveLineDown, None),
     (Key::Ctrl('p'), NormalCmd::MoveLineUp, None),
@@ -2655,14 +2653,12 @@ impl Editor {
         self.move_page(count, back, 0.5);
     }
 
-    // **三分之二頁**。`C-u`/`C-d` 在 Mac 上不好按——那塊鍵盤只有一個 Ctrl，而 `u` 和 `d` 都在左手這一邊；
-    // `n` 和 `p` 在右手，左 Ctrl 配右手字母順得多。
-    //
-    // Warning: **二三頁不是哪一家的慣例。** 兩種慣例是「整頁留一兩行」
-    // （vim 的 `C-f`、Emacs 的 `next-screen-context-lines`）與「半頁」
-    // （vim 的 `C-d`）。推理和 vim 留那兩行是同一個：留一截做
-    // 錨。只是留得大方：留前一頁的三分之一，讀起來不斷；新的三分之二讓翻頁
-    // 更有效率。三種都留着。
+    // **Two thirds of a page**: a third of the page before stays as the
+    // anchor, between the whole page that keeps a line or two (`C-f`) and
+    // the half (`C-d`). The two commands have no key: `C-n` and `C-p` mean
+    // the next and the previous entry wherever there is a list, and a second
+    // meaning for them in Normal mode is one too many. `[keys.normal]` binds
+    // them for whoever reads by this step.
     #[allow(unused_variables)]
     pub(super) fn cmd_two_thirds_page_down(&mut self, cx: Cx) {
         let Cx { key, count, operator_count, continuing_zong } = cx;

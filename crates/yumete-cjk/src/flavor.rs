@@ -127,17 +127,6 @@ flavor_items! {
         label: "keys.flavor.item.marks-on-m-quote",
         hint: "keys.flavor.item.marks-on-m-quote.hint",
     },
-    /// `C-n` and `C-p` turn two-thirds of a page.
-    TwoThirdsPage => ItemInfo {
-        id: "two_thirds_page",
-        level: FlavorLevel::Basic,
-        keymaps: &[KeyPreset::Helix],
-        keys: &["C-n", "C-p"],
-        vim_keys: None,
-        insert: false,
-        label: "keys.flavor.item.two-thirds-page",
-        hint: "keys.flavor.item.two-thirds-page.hint",
-    },
     /// `Space t`, the table menu. The grid's own keys are the table feature's, not an item.
     Tables => ItemInfo {
         id: "tables",

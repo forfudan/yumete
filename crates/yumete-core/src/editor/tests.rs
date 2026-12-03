@@ -7417,14 +7417,32 @@ fn the_chords_turn_the_page() {
     press(&mut ed, "gg");
 
     // Warning: **`J`/`K` are helix's join and keep-selections**, not paging —
-    // six chords turn the page: `C-d`/`C-u` (half), `C-n`/`C-p` (two thirds),
-    // `C-f`/`C-b` (whole). `H`/`L` are a sentence apiece (#404).
+    // four chords turn the page: `C-d`/`C-u` (half), `C-f`/`C-b` (whole).
+    // `H`/`L` are a sentence apiece (#404).
     ed.on_key(Key::Ctrl('d'));
     assert_eq!(ed.cursor_line(), 10, "half of twenty lines");
     ed.on_key(Key::Ctrl('d'));
     assert_eq!(ed.cursor_line(), 20);
     ed.on_key(Key::Ctrl('u'));
     assert_eq!(ed.cursor_line(), 10);
+
+    // **`C-n` and `C-p` turn nothing under helix's keys**, as in helix: they
+    // are the next and the previous entry wherever there is a list, and
+    // nothing in Normal mode.
+    ed.on_key(Key::Ctrl('n'));
+    assert_eq!(ed.cursor_line(), 10, "C-n is not a page");
+    ed.on_key(Key::Ctrl('p'));
+    assert_eq!(ed.cursor_line(), 10, "C-p is not a page");
+
+    // The two-thirds page is still a command, for whoever binds it.
+    let bound: std::collections::HashMap<String, String> =
+        [("C-n", "two_thirds_page_down"), ("C-p", "two_thirds_page_up")].into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    ed.set_key_aliases(bound);
+    ed.on_key(Key::Ctrl('n'));
+    assert!(ed.cursor_line() > 10, "bound by hand, it turns the page");
+    let turned = ed.cursor_line();
+    ed.on_key(Key::Ctrl('p'));
+    assert!(ed.cursor_line() < turned);
 
     // And `J` is the join, which is what helix and vi both spell `J`.
     let mut ed = typed("上山\n下海");

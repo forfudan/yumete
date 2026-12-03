@@ -31,8 +31,6 @@ pub(super) const TABLE_KEYS: &[(Key, NormalCmd)] = &[
     (Key::Esc, NormalCmd::TableLeaveCell),
     (Key::Tab, NormalCmd::TableNextCell),
     (Key::BackTab, NormalCmd::TablePrevCell),
-    (Key::Ctrl('n'), NormalCmd::TwoThirdsPageDown),
-    (Key::Ctrl('p'), NormalCmd::TwoThirdsPageUp),
     (Key::Ctrl('d'), NormalCmd::PageCursorHalfDown),
     (Key::Ctrl('u'), NormalCmd::PageCursorHalfUp),
     (Key::PageDown, NormalCmd::PageDown),
@@ -5006,9 +5004,7 @@ impl Editor {
             // them everywhere in the editor, and the grid agrees. Outside a grid the four mean 合併行 / 篩選多重選區 / 句子向前 /
             // 句子向後, and a key that changes meaning with where the cursor
             // stands is what `manual.md:2640` promises never happens. Paging
-            // is the six Ctrl keys, here as everywhere.
-            Key::Ctrl('n') => self.move_cell_page(count, true, 2.0 / 3.0),
-            Key::Ctrl('p') => self.move_cell_page(count, false, 2.0 / 3.0),
+            // is the four Ctrl keys, here as everywhere.
             Key::Ctrl('d') => self.move_cell_page(count, true, 0.5),
             Key::Ctrl('u') => self.move_cell_page(count, false, 0.5),
             Key::Ctrl('f') | Key::PageDown => self.move_cell_page(count, true, 1.0),
@@ -5156,6 +5152,17 @@ impl Editor {
     pub(super) fn table_takes(&mut self, cmd: NormalCmd, count: usize) -> bool {
         if self.mode != Mode::Normal || self.expanding_alias || !self.table_here() {
             return false;
+        }
+        // The two-thirds page has no key, in the grid or out of it: bound by
+        // hand it goes down the column as the other pages do.
+        let thirds = match cmd {
+            NormalCmd::TwoThirdsPageDown => Some(true),
+            NormalCmd::TwoThirdsPageUp => Some(false),
+            _ => None,
+        };
+        if let Some(down) = thirds {
+            self.move_cell_page(count, down, 2.0 / 3.0);
+            return true;
         }
         let Some(&(key, _)) = TABLE_KEYS.iter().find(|(_, one)| *one == cmd) else { return false };
         // A name is one twin or the other, whichever keymap is in use.

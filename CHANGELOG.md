@@ -12,6 +12,8 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **`C-n` and `C-p` no longer turn two thirds of a page in Normal mode under helix's keys**: they are unbound there, as in helix, and keep meaning the next and the previous entry in the completion list, the pickers and the `:` and `/` history. An open float and a table's grid no longer take them either. `C-f`/`C-b` and `C-d`/`C-u` turn the page; to keep the old step, bind `two_thirds_page_down` and `two_thirds_page_up` in `[keys.normal]`. Under vim's keys `C-n` and `C-p` are still `j` and `k`.
+
 - **`COMMAND | ye` opens what is piped in**, as `COMMAND | ye -` does and as helix and Neovim do with no flag. Before, a bare `ye` with a pipe on its input showed a blank screen and took no keys.
 
 - **The settings page's search also finds a setting by words that are not drawn**, as `::` finds a command: `resume`, `continue` or `reopen` finds `session`, whose description now says it does for a bare `ye` what `ye -r` (`--resume`) does.
