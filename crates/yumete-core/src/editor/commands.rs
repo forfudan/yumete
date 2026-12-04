@@ -276,6 +276,14 @@ impl Editor {
                 self.rename_file(&path, force);
                 Ok(CommandOutcome::Continue)
             }
+            Command::FileTrash(path) => {
+                self.trash_file(path.as_deref());
+                Ok(CommandOutcome::Continue)
+            }
+            Command::FileNew(path) => {
+                self.new_file(&path);
+                Ok(CommandOutcome::Continue)
+            }
             Command::Genda(ask) => {
                 self.ask_the_typing_page(ask);
                 Ok(CommandOutcome::Continue)
@@ -2404,6 +2412,12 @@ impl Editor {
     /// reader who wants out of a dialog reaches for `Esc` before reading it.
     pub(super) fn answer_query(&mut self, key: Key) {
         let Some(asked) = self.query.take() else { return };
+        // **Trashing is the one question every other key answers no to**:
+        // the key that asked is a letter a reader may press twice, and
+        // `Enter` is pressed by reflex, so nothing but `y` may trash.
+        if let Asking::TrashFile { path } = asked.what {
+            return self.answer_the_trash(path, key == Key::Char('y'));
+        }
         let answer = match key {
             Key::Esc => 'n',
             Key::Char(c) => c.to_ascii_lowercase(),
@@ -2448,6 +2462,8 @@ impl Editor {
             },
             // 一顆按鈕的窗，按了就關——它不問什麼，只是不讓那句話從狀態欄滑過去。
             Asking::ReplaceUndoneInPart => {}
+            // Answered before the choices are read, above.
+            Asking::TrashFile { .. } => {}
             // **A character the file's encoding cannot hold**: three answers,
             // `u` UTF-8, `w` write anyway, `n` not.
             Asking::Unencodable { how, force, then } => {

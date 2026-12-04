@@ -1420,7 +1420,7 @@ impl Editor {
         match name {
             PlaceCmd::NormalMode => {
                 self.close_value_line();
-                if !self.answer_surround_name(None) {
+                if !self.answer_surround_name(None) && !self.answer_the_file_line(None) {
                     self.value_answer = Some(None);
                 }
             }
@@ -1431,7 +1431,7 @@ impl Editor {
                 let text = std::mem::take(&mut self.command_line);
                 self.command_caret = 0;
                 self.mode = Mode::Normal;
-                if !self.answer_surround_name(Some(&text)) {
+                if !self.answer_surround_name(Some(&text)) && !self.answer_the_file_line(Some(&text)) {
                     self.value_answer = Some(Some(text));
                 }
             }

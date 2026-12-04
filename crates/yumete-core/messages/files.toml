@@ -556,6 +556,12 @@ zhs = "行数"
 en = "lines"
 
 [[message]]
+# :file-new 或挑選器的 a：建好了（{0} 名字）（草稿）
+key = "file.made"
+zhs = "已新建 {0}"
+en = "made {0}"
+
+[[message]]
 # `:info` 那一欄：這個文件的 modeline 說了什麽
 key = "file.modeline"
 zhs = "modeline"
@@ -574,10 +580,46 @@ zhs = "从未保存"
 en = "never saved"
 
 [[message]]
+# :file-new 或挑選器的 a：那個名字已經有了（{0} 名字）（草稿）
+key = "file.new-exists"
+zhs = "{0} 已存在"
+en = "{0} already exists"
+
+[[message]]
+# :file-new 或挑選器的 a：系統報錯（{0} 原因）（草稿）
+key = "file.new-failed"
+zhs = "没能新建：{0}"
+en = "could not make it: {0}"
+
+[[message]]
+# 挑選器列表上按 a：輸入新文件名的那一行前面的字（草稿）
+key = "file.new-label"
+zhs = "新建（/ 结尾是文件夹）："
+en = "new (end in / for a folder): "
+
+[[message]]
+# :file-new 没給名字（草稿）
+key = "file.new-no-name"
+zhs = "给一个名字：:file-new <路径>，以 / 结尾就是文件夹"
+en = "give a name: :file-new <path>, ending in / for a folder"
+
+[[message]]
 # :info 表格裏的「否」
 key = "file.no"
 zhs = "否"
 en = "no"
+
+[[message]]
+# 挑選器列表上的 r 或 :file-trash：給的那個路徑不存在（{0} 路徑）（草稿）
+key = "file.no-such"
+zhs = "没有 {0} 这个文件或文件夹"
+en = "there is no file or folder {0}"
+
+[[message]]
+# 這個系統上没有 yumete 用得上的廢紙簍（Android、iOS），所以不刪（草稿）
+key = "file.no-trash"
+zhs = "这个系统上没有废纸篓，所以什么都没删"
+en = "this system has no trash, so nothing was deleted"
 
 [[message]]
 # :info 開在一個只讀的新緩衝區裏了
@@ -622,6 +664,30 @@ zhs = "{0} 是已有的文件夹，换个名字"
 en = "{0} is an existing folder; pick another name"
 
 [[message]]
+# 給文件夾改名，可文件夾裏有文件正開着（{0} 那個緩衝區的名字）（草稿）
+key = "file.rename-folder-open"
+zhs = "文件夹里的 {0} 正开着，先关掉再改名"
+en = "{0} in that folder is open; close it before renaming the folder"
+
+[[message]]
+# 挑選器列表上按 r：要改名的是工作目錄本身或它上面的文件夾（{0} 路徑）（草稿）
+key = "file.rename-holds-here"
+zhs = "{0} 是工作目录或包含工作目录，不能改名"
+en = "{0} is the working directory or holds it; it cannot be renamed"
+
+[[message]]
+# 給文件夾改名，新名字在它自己裏面（{0} 新名字）（草稿）
+key = "file.rename-into-itself"
+zhs = "{0} 在这个文件夹里面，不能挪进它自己"
+en = "{0} is inside the folder; a folder cannot move into itself"
+
+[[message]]
+# 挑選器列表上按 r：輸入新名字的那一行前面的字（草稿）
+key = "file.rename-label"
+zhs = "改名为："
+en = "rename to: "
+
+[[message]]
 # :file-rename 用在没有文件的緩衝區上（草稿）
 key = "file.rename-no-file"
 zhs = "这个缓冲区还没有文件，先用 :write-as 起个名字"
@@ -638,6 +704,12 @@ en = "{0} is open in another buffer; pick another name"
 key = "file.rename-same"
 zhs = "名字没有变"
 en = "that is already its name"
+
+[[message]]
+# 挑選器列表上按 r：新名字已經有一個文件或文件夾了，不會覆蓋（{0} 那個名字）（草稿）
+key = "file.rename-taken"
+zhs = "{0} 已存在，换个名字"
+en = "{0} already exists; pick another name"
 
 [[message]]
 # :file-rename 改好了名字（{0} 新名字，從原來那個文件夾算起）（草稿）
@@ -716,6 +788,84 @@ en = "size"
 key = "file.title"
 zhs = "文件信息"
 en = "file info"
+
+[[message]]
+# :file-trash 或挑選器的 d：系統的廢紙簍拒絕了（{0} 原因）（草稿）
+key = "file.trash-failed"
+zhs = "没能移进废纸篓：{0}"
+en = "could not move it to the trash: {0}"
+
+[[message]]
+# 移進廢紙簍那扇窗的 y（草稿）
+key = "file.trash-go"
+zhs = "移进废纸篓"
+en = "Move to the trash"
+
+[[message]]
+# :file-trash：要移走的是工作目錄本身或它上面的文件夾（{0} 路徑）（草稿）
+key = "file.trash-holds-here"
+zhs = "{0} 是工作目录或在它上面，不能移进废纸篓"
+en = "{0} is the working directory or holds it; it cannot go to the trash"
+
+[[message]]
+# 移進廢紙簍那扇窗的 n：保留（草稿）
+key = "file.trash-keep"
+zhs = "保留"
+en = "Keep it"
+
+[[message]]
+# 移進廢紙簍那扇窗按了 y 以外的鍵，没有移走（草稿）
+key = "file.trash-kept"
+zhs = "没有移走"
+en = "kept"
+
+[[message]]
+# :file-trash 不帶路徑，而這個緩衝區没有文件（草稿）
+key = "file.trash-no-file"
+zhs = "这个缓冲区没有文件；给一个路径：:file-trash <路径>"
+en = "this buffer has no file; give a path: :file-trash <path>"
+
+[[message]]
+# 挑選器列表上按 d，高亮的是文件：問句（{0} 文件名）（草稿）
+key = "file.trash-sure"
+zhs = "把 {0} 移进废纸篓？只有 y 会移走，其他键都保留。"
+en = "Move {0} to the trash? Only y moves it; any other key keeps it."
+
+[[message]]
+# 挑選器列表上按 d，高亮的文件夾裏東西太多，數到上限就停（{0} 文件夾名，{1} 上限）（草稿）
+key = "file.trash-sure-big-folder"
+zhs = "把文件夹 {0} 和里面的 {1} 多项移进废纸篓？只有 y 会移走，其他键都保留。"
+en = "Move the folder {0} and more than {1|entry|entries} in it to the trash? Only y moves it; any other key keeps it."
+
+[[message]]
+# 挑選器列表上按 d，高亮的是文件夾：問句（{0} 文件夾名，{1} 裏面有幾項）（草稿）
+key = "file.trash-sure-folder"
+zhs = "把文件夹 {0} 和里面的 {1} 项移进废纸篓？只有 y 会移走，其他键都保留。"
+en = "Move the folder {0} and the {1|entry|entries} in it to the trash? Only y moves it; any other key keeps it."
+
+[[message]]
+# 挑選器列表上按 d，高亮的是一個鏈接：問句，只移走鏈接本身（{0} 鏈接名）（草稿）
+key = "file.trash-sure-link"
+zhs = "把链接 {0} 移进废纸篓？只移走链接，不动它指向的东西。只有 y 会移走，其他键都保留。"
+en = "Move the link {0} to the trash? Only the link goes, not what it points to. Only y moves it; any other key keeps it."
+
+[[message]]
+# 挑選器列表上按 d：中央那扇窗的標題（草稿）
+key = "file.trash-title"
+zhs = "移进废纸篓"
+en = "Move to the trash"
+
+[[message]]
+# :file-trash 或挑選器的 d：那個文件（或文件夾裏的一個文件）開着、有未保存的改動（{0} 緩衝區名）（草稿）
+key = "file.trash-unsaved"
+zhs = "{0} 有未保存的改动，没有移进废纸篓"
+en = "{0} has unsaved changes; nothing went to the trash"
+
+[[message]]
+# :file-trash 或挑選器的 d：移進了廢紙簍（{0} 名字）（草稿）
+key = "file.trashed"
+zhs = "{0} 已移进废纸篓"
+en = "{0} is in the trash"
 
 [[message]]
 # :info：改過没存

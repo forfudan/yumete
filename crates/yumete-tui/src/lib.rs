@@ -2954,8 +2954,9 @@ const FRAME_CEILING: std::time::Duration = std::time::Duration::from_millis(500)
 fn composes_here(editor: &Editor) -> bool {
     // A picker is typed into, and `composes()` says it takes 中文; with the
     // keys on its list (`[editor] picker_keys`) nothing is typed there, and
-    // the input method would take the `j` and `k` that walk it.
-    if editor.picker_lists() {
+    // the input method would take the `j` and `k` that walk it. A line
+    // opened over the list (the name `a` and `r` ask for) is typed into.
+    if editor.picker_lists() && editor.mode() == Mode::Picker {
         return false;
     }
     // The settings panel's `:` line is a command, as the editor's own `:`
@@ -22071,6 +22072,35 @@ fn squeezed(text: &str) -> String {
         assert!(!composes_here(&ed));
         ed.open_value_line("paragraph mark symbol: ", "");
         assert!(composes_here(&ed));
+    }
+
+    /// **The name `a` and `r` ask for over a picker's list composes**:
+    /// the list walks with letters, the line opened over it is typed into.
+    #[test]
+    fn the_name_line_over_a_pickers_list_composes() {
+        let dir = std::env::temp_dir().join(format!("yumete-tui-name-line-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+        let mut ed = Editor::new();
+        ed.set_root(&dir);
+        ed.set_working_dir(&dir);
+        ed.open_file(dir.join("a.txt")).unwrap();
+        ed.set_picker_keys(true);
+        for c in " e".chars() {
+            ed.on_key(Key::Char(c));
+        }
+        assert!(!composes_here(&ed), "the list walks with letters");
+        ed.on_key(Key::Char('a'));
+        assert!(composes_here(&ed), "the name of a new entry takes the input method");
+        ed.on_key(Key::Esc);
+        assert!(!composes_here(&ed), "back on the list");
+        ed.on_key(Key::Char('G'));
+        ed.on_key(Key::Char('r'));
+        assert!(composes_here(&ed), "so does the new name of an entry");
+        ed.on_key(Key::Esc);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// **What the input method commits in Normal mode is in the macro**, the

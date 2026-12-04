@@ -1417,6 +1417,12 @@ en = "one line up, on screen"
 find = "上 上一行 往上 up"
 
 [[message]]
+# [keys.picker_list] 的命令：在高亮那一項旁邊新建文件或文件夾（草稿）
+key = "action.new-entry"
+zhs = "在选中的文件旁边新建文件或文件夹"
+en = "make a file or folder beside the highlighted one"
+
+[[message]]
 # C-w n 組：j 在下方新開空白窗口（草稿）
 key = "action.new-window-down"
 zhs = "下方新建空白窗口"
@@ -1883,6 +1889,12 @@ en = "remove the primary selection"
 key = "action.remove-selections"
 zhs = "去掉匹配正则的选区"
 en = "remove selections matching a regex"
+
+[[message]]
+# [keys.picker_list] 的命令：給高亮的文件或文件夾改名（草稿）
+key = "action.rename-entry"
+zhs = "给选中的文件改名"
+en = "rename the highlighted file"
 
 [[message]]
 # 命令說明：repeat_find_char
@@ -2425,6 +2437,12 @@ en = "open or close the right sidebar"
 key = "action.toggle-wide-search"
 zhs = "繁简/拼音通配(开关)"
 en = "toggle traditional/simplified and pinyin matching"
+
+[[message]]
+# [keys.picker_list] 的命令：把高亮的文件或文件夾移進廢紙簍，先問（草稿）
+key = "action.trash-entry"
+zhs = "把选中的文件移进废纸篓（先问）"
+en = "move the highlighted file to the trash, asking first"
 
 [[message]]
 # 命令說明：trim_selections

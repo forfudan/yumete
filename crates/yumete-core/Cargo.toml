@@ -114,3 +114,11 @@ windows-sys = {version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_
 ferrous-opencc = "0.4.0"
 # The spelling dictionary is packed at build time, as yumete-tables packs its tables.
 zstd = { version = "0.13", default-features = false }
+
+# `:file-trash` and the picker's `d`: the system's trash (macOS Trash, the
+# freedesktop trash, the Recycle Bin), never a permanent delete. Pinned: a
+# file operation is no place for a surprise upgrade. On macOS its objc2 and
+# objc2-foundation are the ones already in the lock file. Android (Termux)
+# and iOS have no trash it can reach, so there the command refuses.
+[target.'cfg(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "android"), not(target_os = "ios"))))'.dependencies]
+trash = "=5.4.0"

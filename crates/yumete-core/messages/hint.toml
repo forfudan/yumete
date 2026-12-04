@@ -1116,6 +1116,12 @@ zhs = "留下筛选结果"
 en = "keep the filter"
 
 [[message]]
+# 挑選器提示行：列表上的 a，新建（picker_keys 開着時，在文件的挑選器裏）（草稿）
+key = "hint.picker.new-entry"
+zhs = "新建"
+en = "new"
+
+[[message]]
 # 歷史版本那一扇挑選器的提示行：A-p 換一種讀法（眼下是哪一種寫在標題上）（草稿）
 key = "hint.picker.next-reading"
 zhs = "换读法"
@@ -1174,6 +1180,12 @@ en = "skip hidden + ignored"
 key = "hint.picker.skip-ignored"
 zhs = "不搜忽略"
 en = "skip ignored"
+
+[[message]]
+# 挑選器提示行：列表上的 d r，移進廢紙簍和改名（picker_keys 開着時，高亮在磁碟上的一項）（草稿）
+key = "hint.picker.trash-rename"
+zhs = "移进废纸篓、改名"
+en = "trash, rename"
 
 [[message]]
 # 空格 , f：專注開關

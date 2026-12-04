@@ -81,6 +81,8 @@ pub(super) const PICKER_KEYS: &[(Key, PlaceCmd)] = &[
 /// folder and `h` leaves for the one above; a file is opened by `Enter`
 /// alone. `v` and `V` are the highlighted file's history, as `Space v` and
 /// `Space V` are the file's being written.
+/// `d` asks to move the entry to the trash, `a` makes a file or folder
+/// beside it, `r` renames it, each where the picker's rows are files on disk.
 pub(super) const PICKER_LIST_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Char('j'), PlaceCmd::MoveLineDown),
     (Key::Char('k'), PlaceCmd::MoveLineUp),
@@ -97,6 +99,9 @@ pub(super) const PICKER_LIST_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Char('K'), PlaceCmd::PagePreviewUp),
     (Key::Char('v'), PlaceCmd::EntryHistoryChanges),
     (Key::Char('V'), PlaceCmd::EntryHistoryDiff),
+    (Key::Char('d'), PlaceCmd::TrashEntry),
+    (Key::Char('a'), PlaceCmd::NewEntry),
+    (Key::Char('r'), PlaceCmd::RenameEntry),
 ];
 
 /// **A picker's keys under the helix keymap**, read before

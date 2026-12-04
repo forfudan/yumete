@@ -828,6 +828,15 @@ pub enum Command {
         path: String,
         force: bool,
     },
+    /// `:file-trash [path]` — **move a file or folder to the system's
+    /// trash**, this buffer's file when no path is given. Never a permanent
+    /// delete: where there is no trash it refuses. A file open with unsaved
+    /// changes is refused; one open with none is closed.
+    FileTrash(Option<String>),
+    /// `:file-new <path>` — **make an empty file**, or a folder when the
+    /// path ends in `/`, with the folders above it; an existing path is
+    /// refused.
+    FileNew(String),
     /// `:buffer-next` / `:buffer-previous` (aliases `:bn` / `:bp`) — show
     /// another of the open buffers.
     NextBuffer,
@@ -3971,6 +3980,22 @@ pub const COMMANDS: &[Entry] = &[
                 force: p.force,
             })
         }),
+    },
+    Entry {
+        name: "file-trash",
+        aliases: &[],
+        help: "cmd.commands.file-trash",
+        needs: &[],
+        params: &[Param::Path],
+        build: Some(|p| Ok(Command::FileTrash(p.arg(0).map(str::to_string)))),
+    },
+    Entry {
+        name: "file-new",
+        aliases: &[],
+        help: "cmd.commands.file-new",
+        needs: &[],
+        params: &[Param::Path],
+        build: Some(|p| Ok(Command::FileNew(p.need(0)?.to_string()))),
     },
     Entry {
         name: "write-buffer-close",

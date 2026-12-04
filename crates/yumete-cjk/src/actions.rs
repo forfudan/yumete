@@ -1746,6 +1746,9 @@ place_commands! {
     EnterFolder = "enter_folder",
     EntryHistoryChanges = "entry_history_changes",
     EntryHistoryDiff = "entry_history_diff",
+    TrashEntry = "trash_entry",
+    NewEntry = "new_entry",
+    RenameEntry = "rename_entry",
     MoveLineDown = "move_line_down",
     MoveLineUp = "move_line_up",
     GotoFileStart = "goto_file_start",
@@ -1842,6 +1845,9 @@ pub const PICKER_LIST: &[Action] = &[
     place("action.enter-folder", PlaceCmd::EnterFolder),
     place("action.entry-history-changes", PlaceCmd::EntryHistoryChanges),
     place("action.entry-history-diff", PlaceCmd::EntryHistoryDiff),
+    place("action.trash-entry", PlaceCmd::TrashEntry),
+    place("action.new-entry", PlaceCmd::NewEntry),
+    place("action.rename-entry", PlaceCmd::RenameEntry),
 ];
 
 /// A panel's box: the next and the previous box of its form.

@@ -145,6 +145,12 @@ pub struct Picker {
     /// Whether this is the explorer (`空格 e`), which lists one directory:
     /// `A-h` re-lists that directory instead of walking the project.
     pub browsing: bool,
+    /// **Rows a file operation took away**, a file's or a folder's: a walk
+    /// still filling brings none of them, nor anything under them, back.
+    kept_out: Vec<String>,
+    /// **Rows a file operation put in**: a walk still filling does not list
+    /// them a second time.
+    put_in: Vec<String>,
     /// **What to put near the top before anything is typed**, one number per
     /// item.
     ///
@@ -245,6 +251,8 @@ impl Picker {
             root: None,
             sieve: None,
             browsing: false,
+            kept_out: Vec::new(),
+            put_in: Vec::new(),
             bonus: vec![0; count],
             prose: vec![false; count],
             loose: true,
@@ -284,6 +292,12 @@ impl Picker {
     /// 按過；一邊收一邊把高亮拖回第一行纔是真的按不住。
     pub fn take_more(&mut self, more: Vec<(Item, i64, bool)>) {
         for (item, bonus, prose) in more {
+            if let Item::File(row) | Item::Changed(row, _) = &item {
+                let under = |of: &String| row == of || row.strip_prefix(of.as_str()).is_some_and(|rest| rest.starts_with('/'));
+                if self.kept_out.iter().any(under) || self.put_in.contains(row) {
+                    continue;
+                }
+            }
             self.items.push(item);
             self.bonus.push(bonus);
             self.prose.push(prose);
@@ -298,6 +312,52 @@ impl Picker {
         self.bonus = vec![0; count];
         self.prose = vec![false; count];
         self.selected = 0;
+    }
+
+    /// **The rows a file operation changed, changed where they stand**: the
+    /// rows `gone` answers to are dropped, each row `renamed` gives a new
+    /// one for is replaced, and `added` comes last. The query, the sieve,
+    /// the reading and a walk still filling are kept, which building the
+    /// picker again would lose; the highlight stays on its row, or the row
+    /// after a dropped one.
+    pub fn amend(&mut self, gone: impl Fn(&Item) -> bool, renamed: impl Fn(&Item) -> Option<Item>, added: Option<Item>) {
+        let mut i = 0;
+        while i < self.items.len() {
+            if gone(&self.items[i]) {
+                self.items.remove(i);
+                if i < self.bonus.len() {
+                    self.bonus.remove(i);
+                }
+                if i < self.prose.len() {
+                    self.prose.remove(i);
+                }
+                continue;
+            }
+            if let Some(new) = renamed(&self.items[i]) {
+                self.items[i] = new;
+            }
+            i += 1;
+        }
+        if let Some(item) = added {
+            self.items.push(item);
+            self.bonus.push(0);
+            self.prose.push(false);
+        }
+        self.selected = self.selected.min(self.matches().len().saturating_sub(1));
+    }
+
+    /// **A row a file operation took away**, with everything under it:
+    /// rows of it still to come from a walk are left out.
+    pub fn keep_out(&mut self, row: String) {
+        self.put_in.retain(|r| *r != row);
+        self.kept_out.push(row);
+    }
+
+    /// **A row a file operation put in**: the same row still to come from
+    /// a walk is not listed again.
+    pub fn put_in(&mut self, row: String) {
+        self.kept_out.retain(|r| *r != row);
+        self.put_in.push(row);
     }
 
     /// What has been typed so far.
@@ -402,6 +462,12 @@ impl Picker {
         }
         let n = self.bonus.iter().take(self.items.len()).filter(|&&b| b > 0).count();
         Some(n).filter(inside).into_iter().collect()
+    }
+
+    /// **Put the highlight on row `at`** of the rows the query leaves, or
+    /// the last of them.
+    pub fn select_at(&mut self, at: usize) {
+        self.selected = at.min(self.matches().len().saturating_sub(1));
     }
 
     /// **Put the highlight on the first row `is_it` answers to**, among the
@@ -796,6 +862,18 @@ fn anyhow(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_walk_brings_back_nothing_a_file_operation_took_away() {
+        let mut picker = Picker::new("files", vec![Item::File("b.txt".into())]);
+        picker.keep_out("a.txt".into());
+        picker.keep_out("old".into());
+        picker.put_in("c.txt".into());
+        let row = |name: &str| (Item::File(name.into()), 0, false);
+        picker.take_more(vec![row("a.txt"), row("c.txt"), row("d.txt"), row("old/x.md"), row("older.md")]);
+        let names: Vec<&str> = picker.items.iter().map(Item::label).collect();
+        assert_eq!(names, vec!["b.txt", "d.txt", "older.md"]);
+    }
+
     use super::*;
 
     fn files(paths: &[&str]) -> Picker {

@@ -245,6 +245,18 @@ impl Editor {
                     say!("hint.picker.entry-history"),
                 ));
             }
+            // **`d` and `r` where the highlight is on a file or folder on
+            // disk, `a` where there is a folder to make one in**: in a
+            // picker of buffers, versions or places they do nothing.
+            if listing && self.picked_on_disk().is_some() {
+                keys.extend(picker_keys(
+                    &[(Key::Char('d'), PlaceCmd::TrashEntry), (Key::Char('r'), PlaceCmd::RenameEntry)],
+                    say!("hint.picker.trash-rename"),
+                ));
+            }
+            if listing && self.picker_folder_for_new().is_some() {
+                keys.extend(picker_keys(&[(Key::Char('a'), PlaceCmd::NewEntry)], say!("hint.picker.new-entry")));
+            }
             // **跳過哪些，只在走磁碟那幾扇寫**。緩衝區、百科、粘貼那幾扇没有篩子，
             // `A-h` 在那裏什麼都不做——没綁的鍵不許寫進提示行。
             if let Some(sieve) = picker.sieve.as_ref() {

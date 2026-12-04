@@ -101,6 +101,9 @@ impl Editor {
             }
             PlaceCmd::EntryHistoryChanges => self.history_of_the_entry(HistoryMode::Changes),
             PlaceCmd::EntryHistoryDiff => self.history_of_the_entry(HistoryMode::Diff),
+            PlaceCmd::TrashEntry => self.ask_to_trash_the_entry(),
+            PlaceCmd::NewEntry => self.ask_for_a_new_name(),
+            PlaceCmd::RenameEntry => self.ask_for_the_new_name(),
             other => self.picker_command(other),
         }
     }

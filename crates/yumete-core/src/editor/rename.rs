@@ -33,32 +33,109 @@ impl Editor {
             self.status = say!("file.rename-no-file");
             return;
         };
-        if self.current_buffer().is_readonly() {
-            self.status = say!("readonly.refused");
-            return;
-        }
         let target = self.rename_target(&old, typed);
+        self.rename_held(old, Some(self.current), target, force);
+    }
+
+    /// **Rename the entry at `from` to `typed`**, read from its folder: the
+    /// picker list's `r`. `from` is the path as [`Self::meant_path`] makes
+    /// it, so a link is renamed and never what it points to. Nothing is
+    /// ever replaced: a name that is taken, by a file or a folder, is
+    /// refused, unless it is the entry itself spelt another way (a change
+    /// of case on a disk that ignores case). The working directory and the
+    /// folders above it are not renamed. `Some(new path)` when renamed.
+    pub(super) fn rename_entry(&mut self, from: &Path, typed: &str) -> Option<PathBuf> {
+        if !from.exists() && !from.is_symlink() {
+            self.status = say!("file.no-such", from.display());
+            return None;
+        }
+        if self.holds_the_working_dir(from) {
+            self.status = say!("file.rename-holds-here", from.display());
+            return None;
+        }
+        let full = Self::expand_tilde(typed.trim());
+        let target = match full.is_absolute() {
+            true => tidy(&full),
+            false => tidy(&from.parent().map_or_else(|| self.working_dir(), Path::to_path_buf).join(full)),
+        };
+        let shown = Self::shown_beside(from, &target);
+        if target == from {
+            self.status = say!("file.rename-same");
+            return None;
+        }
+        let itself = crate::buffer::same_file(from, &target) && !from.is_symlink();
+        if (target.exists() || target.is_symlink()) && !itself {
+            self.status = say!("file.rename-taken", shown);
+            return None;
+        }
+        let renamed = match from.is_dir() && !from.is_symlink() {
+            true => self.rename_folder(from, &target, &shown),
+            false => {
+                let holder = self.buffer_holding(from);
+                self.rename_held(from.to_path_buf(), holder, target.clone(), false)
+            }
+        };
+        renamed.then_some(target)
+    }
+
+    /// A folder to `target`, while no file in it is open: the buffers
+    /// inside would be left naming a path that is gone. Open files are
+    /// found however their paths are spelt ([`Self::place_of`]).
+    fn rename_folder(&mut self, from: &Path, target: &Path, shown: &str) -> bool {
+        let folder = Self::place_of(from);
+        if let Some(open) = self.buffers.iter().find(|b| b.path().is_some_and(|p| Self::place_of(p).starts_with(&folder))) {
+            self.status = say!("file.rename-folder-open", open.display_name());
+            return false;
+        }
+        if Self::place_of(target).starts_with(&folder) && !crate::buffer::same_file(from, target) {
+            self.status = say!("file.rename-into-itself", shown);
+            return false;
+        }
+        let moved = target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty() && !parent.is_dir())
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::rename(from, target));
+        if let Err(why) = moved {
+            self.status = say!("file.rename-failed", why);
+            return false;
+        }
+        self.canonical.borrow_mut().clear();
+        self.forget_missing_paths();
+        self.refresh_vcs(true);
+        self.refresh_sidebar();
+        self.status = say!("file.renamed", shown);
+        true
+    }
+
+    /// The rename itself, of a file `holder` (if any) is the buffer of, to
+    /// `target`.
+    fn rename_held(&mut self, old: PathBuf, holder: Option<usize>, target: PathBuf, force: bool) -> bool {
+        if holder.is_some_and(|i| self.buffers[i].is_readonly()) {
+            self.status = say!("readonly.refused");
+            return false;
+        }
         let shown = Self::shown_beside(&old, &target);
         if target == old {
             self.status = say!("file.rename-same");
-            return;
+            return false;
         }
         if let Some(which) = self.buffer_holding(&target) {
-            if which != self.current {
+            if Some(which) != holder {
                 self.status = say!("file.rename-open-elsewhere", self.buffers[which].display_name());
-                return;
+                return false;
             }
         }
         if target.is_dir() {
             self.status = say!("file.rename-folder", shown);
-            return;
+            return false;
         }
         // The same file under another spelling — `a.md` to `A.md` on a disk
         // that ignores case — is a rename of itself, not an overwrite.
         let itself = crate::buffer::same_file(&old, &target);
         if !force && !itself && target.exists() {
             self.status = say!("file.rename-exists", shown);
-            return;
+            return false;
         }
         // Asked before the move: the history's place is worked out from the
         // file's real path, which the old name no longer has afterwards.
@@ -74,7 +151,7 @@ impl Editor {
             });
         if let Err(why) = moved {
             self.status = say!("file.rename-failed", why);
-            return;
+            return false;
         }
         {
             let mut known = self.canonical.borrow_mut();
@@ -82,7 +159,9 @@ impl Editor {
             known.remove(&target);
         }
         self.forget_missing_paths();
-        self.current_buffer_mut().moved_to(target.clone());
+        if let Some(i) = holder {
+            self.buffers[i].moved_to(target.clone());
+        }
         self.carry_remembered(&old, &target);
         self.carry_previews(&old_real, &target);
         self.refresh_vcs(true);
@@ -96,6 +175,7 @@ impl Editor {
                 self.status = say!("file.renamed-history-left", shown, why);
             }
         }
+        true
     }
 
     /// Where `:file-rename` puts the file: `typed` read from the file's own
@@ -138,7 +218,7 @@ impl Editor {
 /// `.` and `..` taken out of a path by its spelling alone, since the
 /// folders it names may not exist yet: the buffer's name is shown and kept,
 /// and `卷一/../第二章.md` is not a name anybody wrote.
-fn tidy(path: &Path) -> PathBuf {
+pub(super) fn tidy(path: &Path) -> PathBuf {
     use std::path::Component;
     let mut out = PathBuf::new();
     for part in path.components() {

@@ -4478,6 +4478,13 @@ pub struct Editor {
     /// command line: a command that works on 「this file」 and is given no
     /// path works on it.
     picked_for_commands: Option<PathBuf>,
+    /// **What the value line open over a picker's list is for**: the name
+    /// of a file to make (`a`) or the new name of the entry (`r`). `None`
+    /// for every other value line.
+    file_asking: Option<file_ops::FileAsk>,
+    /// A folder that stands in for the system's trash, so a test moves
+    /// files there and never into the reader's Trash. `None`: the system's.
+    trash_folder: Option<PathBuf>,
     /// What is known of the preview of the entry the picker is standing on,
     /// kept until it moves ([`preview_paging::Seen`]): the head read, its
     /// file's size, whether it has more rows than the pane.
@@ -4977,6 +4984,9 @@ enum Asking {
     /// 一個按鈕的窗，不是問句：名單可以有三十行，而「這幾個檔**没有**復原」是最
     /// 不該從狀態欄滑過去的一句話。IntelliJ 同樣用一扇窗交代它。
     ReplaceUndoneInPart,
+    /// **`d` on a picker's list**: move this file or folder to the trash.
+    /// Only `y` does; every other key keeps it ([`Editor::answer_query`]).
+    TrashFile { path: PathBuf },
 }
 
 /// An error from running an editor command.
@@ -5506,6 +5516,8 @@ impl Editor {
             picker_keys: false,
             picker_box: false,
             picked_for_commands: None,
+            file_asking: None,
+            trash_folder: None,
             preview_seen: RefCell::new(None),
             paged: RefCell::new(None),
             preview_rows: Cell::new(None),
@@ -7456,6 +7468,7 @@ mod page_preview;
 pub use page_preview::{in_the_book, PageStep, PageTarget, PageWindow, PreviewFit, PreviewState};
 mod pairing;
 mod picker_keys;
+mod file_ops;
 mod places;
 pub mod preview_paging;
 pub use pairing::AutoPairs;

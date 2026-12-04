@@ -662,11 +662,25 @@ en = "file info: path, size, lines and characters, language, attached language s
 find = "檔案 档案 文件 信息 元數據 元数据 位置 大小 info file metadata"
 
 [[message]]
+# : 命令選單裏 file-new 那一項的説明（草稿）
+key = "cmd.commands.file-new"
+zhs = "新建一个空文件，以 / 结尾就是文件夹（相对路径从工作目录算起）"
+en = "make an empty file, or a folder for a name ending in / (read from the working directory)"
+find = "新建 创建 文件夹 new create touch mkdir"
+
+[[message]]
 # : 命令選單裏 file-rename 那一項的説明（草稿）
 key = "cmd.commands.file-rename"
 zhs = "给这个文件改名或挪到别处，接着编辑（相对路径从文件所在的文件夹算起）"
 en = "rename or move this file and go on editing it (a relative name is read from its folder)"
 find = "改名 重命名 移动 挪 rename move mv"
+
+[[message]]
+# : 命令選單裏 file-trash 那一項的説明（草稿）
+key = "cmd.commands.file-trash"
+zhs = "把这个文件（或给的路径）移进废纸篓，不会永久删除"
+en = "move this file, or the path given, to the trash; never a permanent delete"
+find = "删除 删 废纸篓 回收站 trash delete remove rm"
 
 [[message]]
 # : 命令選單裏 files-yazi 那一項的説明（草稿）
