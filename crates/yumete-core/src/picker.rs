@@ -587,6 +587,21 @@ impl Picker {
             .unwrap_or(self.query.len())
     }
 
+    /// Move the highlight `steps` entries and stop at the first and the
+    /// last: what the wheel does, where a turn too many must not throw the
+    /// reader round to the other end.
+    pub fn step_and_stop(&mut self, down: bool, steps: usize) {
+        let count = self.matches().len();
+        if count == 0 {
+            return;
+        }
+        let at = self.selected();
+        self.selected = match down {
+            true => at.saturating_add(steps).min(count - 1),
+            false => at.saturating_sub(steps),
+        };
+    }
+
     /// Move the highlight, wrapping at both ends.
     pub fn step(&mut self, down: bool) {
         let count = self.matches().len();

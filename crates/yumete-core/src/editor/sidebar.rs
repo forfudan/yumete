@@ -1836,8 +1836,39 @@ impl Editor {
     ///
     /// `rows` lines at most, and the answer is kept until the highlight moves
     /// off it: without that, holding `j` down would read a file per keystroke.
+    ///
+    /// Once the entry has been paged ([`super::preview_paging`]) the answer
+    /// is the page it was paged to instead of its head.
+    ///
+    /// What it shows is noted for the hint row, which reads nothing itself:
+    /// whether the entry has more rows than the pane. A head is asked for
+    /// one row more than the pane for that, and cut to `rows`.
     pub fn picker_preview(&self, rows: usize) -> Option<(String, Vec<String>)> {
+        use crate::picker::Item;
         let item = self.picker.as_ref()?.chosen()?;
+        let pane = self.preview_pane_rows();
+        if let Some(page) = self.paged_preview(&item, rows) {
+            self.note_the_preview_has_more(&item, pane.map(|_| page.more));
+            return Some((page.name, page.lines));
+        }
+        // The rows around a place are counted from its line, so a place is
+        // asked for as it is drawn.
+        let want = match (&item, pane) {
+            (Item::Place(..), _) | (_, None) => rows,
+            (_, Some(pane)) => rows.max(pane + 1),
+        };
+        let head = self.preview_head(item.clone(), want);
+        let len = head.as_ref().map(|(_, lines)| lines.len());
+        self.note_the_preview_has_more(&item, pane.map(|pane| self.head_has_more(&item, len, want, pane)));
+        let (name, mut lines) = head?;
+        lines.truncate(rows);
+        Some((name, lines))
+    }
+
+    /// The head of an entry's preview: `rows` rows of it from its top, or
+    /// around the line a place stands on.
+    pub(super) fn preview_head(&self, item: crate::picker::Item, rows: usize) -> Option<(String, Vec<String>)> {
+        let entry = item.clone();
         let head = |text: &str| -> Vec<String> {
             text.lines().take(rows).map(|l| l.replace('\t', "    ")).collect()
         };
@@ -1859,6 +1890,7 @@ impl Editor {
                     one => here.join(one),
                 };
                 let sieve = self.picker.as_ref().and_then(|p| p.sieve.clone()).unwrap_or_default();
+                self.preview_reads.folder();
                 let (dirs, files) = crate::editor::list_one_level(&full, &sieve);
                 let shown: Vec<String> = dirs
                     .into_iter()
@@ -1878,17 +1910,13 @@ impl Editor {
                 if let Some(open) = self.buffers.iter().find(|b| b.path() == Some(full.as_path())) {
                     return Some((path, head(&open.text())));
                 }
-                let mut cached = self.preview.borrow_mut();
-                if cached.as_ref().is_none_or(|(at, _)| *at != full) {
-                    // A directory, a 14 MB 碼表, a binary: read the head and
-                    // nothing more, and say nothing rather than guess.
-                    //
-                    // Warning: **真的只讀頭上那幾行。** `fs::read_to_string`
-                    // 會把整個文件讀進內存再切掉 99.99%，用 `jk` 快速走過一張
-                    // 十幾兆的碼表就會卡死十幾二十秒。
-                    *cached = Some((full.clone(), head_of_file(&full, rows)?));
-                }
-                cached.as_ref().map(|(_, lines)| (path, lines.clone()))
+                // A directory, a 14 MB 碼表, a binary: read the head and
+                // nothing more, once, and say nothing rather than guess.
+                //
+                // Warning: **真的只讀頭上那幾行。** `fs::read_to_string`
+                // 會把整個文件讀進內存再切掉 99.99%，用 `jk` 快速走過一張
+                // 十幾兆的碼表就會卡死十幾二十秒。
+                self.file_head(&entry, &full, rows).map(|lines| (path, lines))
             }
             crate::picker::Item::Buffer(i, name) => {
                 let buffer = self.buffers.get(i)?;
@@ -1924,10 +1952,17 @@ impl Editor {
             }
             // **A reference, with the lines around it**, the
             // way helix's reference picker previews.
+            //
+            // A file that is not open is read once for those rows, as far
+            // as them and no further, and they are kept until the highlight
+            // moves.
             crate::picker::Item::Place(label, path, line, _) => {
-                let lines = (line.saturating_sub(rows / 2)..line + rows / 2 + 1)
-                    .map_while(|n| self.line_of_file(&path, n))
-                    .collect();
+                let lines = match self.preview_source(&entry) {
+                    Some(_) => (line.saturating_sub(rows / 2)..line + rows / 2 + 1)
+                        .map_while(|n| self.line_of_file(&path, n))
+                        .collect(),
+                    None => self.rows_around(&entry, &path, line, rows),
+                };
                 Some((label, lines))
             }
             // A code action's title is the whole of what there is to show.
@@ -1937,7 +1972,7 @@ impl Editor {
             crate::picker::Item::Encoding(name, path, word) => {
                 let encoding = crate::encoding::by_name(word)?;
                 let mut head_bytes = vec![0u8; 8 * 1024];
-                let mut file = std::fs::File::open(&path).ok()?;
+                let mut file = super::preview_paging::Counted::open(Path::new(&path), &self.preview_reads)?;
                 let got = std::io::Read::read(&mut file, &mut head_bytes).ok()?;
                 head_bytes.truncate(got);
                 let text = encoding.decode_without_bom_handling(&head_bytes).0.into_owned();
@@ -1947,7 +1982,7 @@ impl Editor {
             // text, its difference from the buffer, or what it changed.
             row @ (crate::picker::Item::Version(..)
             | crate::picker::Item::UndoState(..)
-            | crate::picker::Item::Commit(..)) => Some(self.history_preview(&row, rows)),
+            | crate::picker::Item::Commit(..)) => Some(self.history_preview(&row, 0, rows)),
             // **The entry itself, beside the list of names.** The preview a
             // picker already has shows the highlighted entry — no second
             // mechanism.
@@ -2732,6 +2767,7 @@ impl Editor {
                 }
             }
         }
+        self.keep_the_page_of_this_entry();
     }
 
     /// One of a picker's commands, or a prompt's on its query.
@@ -2762,6 +2798,9 @@ impl Editor {
             PlaceCmd::OpenEntryHsplit => self.choose_into_a_split(crate::window::Split::Below),
             PlaceCmd::OpenEntryVsplit => self.choose_into_a_split(crate::window::Split::Beside),
             PlaceCmd::TogglePreview => picker.preview_hidden = !picker.preview_hidden,
+            // 預覽翻一頁：頭一次按下纔把全文讀進來（見 `preview_paging`）。
+            PlaceCmd::PagePreviewDown => self.page_picker_preview(true),
+            PlaceCmd::PagePreviewUp => self.page_picker_preview(false),
             // A query is typed text, and typed text is edited in the middle.
             PlaceCmd::DeleteCharForward => picker.delete(),
             PlaceCmd::MoveCharLeft => picker.move_caret(Caret::Left),
@@ -2837,6 +2876,7 @@ impl Editor {
         if let Some(picker) = self.picker.take() {
             self.last_picker = Some(picker);
         }
+        self.forget_the_previews();
         self.mode = Mode::Normal;
         // The next file the command line could not tell.
         if was_asking && !self.encodings_to_ask.is_empty() {
@@ -3194,9 +3234,9 @@ fn value_paste(text: &str) -> String {
 /// Warning: **Invalid UTF-8 ends the preview, it does not fail it.** A `.ytab` that
 /// is text for the first megabyte and binary after is still worth showing the
 /// head of, and `read_to_string` would have refused the whole file.
-fn head_of_file(path: &Path, rows: usize) -> Option<Vec<String>> {
+pub(super) fn head_of_file(path: &Path, rows: usize, reads: &super::preview_paging::Reads) -> Option<Vec<String>> {
     use std::io::BufRead;
-    let file = std::fs::File::open(path).ok()?;
+    let file = super::preview_paging::Counted::open(path, reads)?;
     let mut out = Vec::with_capacity(rows.min(64));
     for line in std::io::BufReader::new(file).lines().take(rows) {
         match line {
@@ -3204,7 +3244,7 @@ fn head_of_file(path: &Path, rows: usize) -> Option<Vec<String>> {
             // **Not UTF-8: perhaps one of the three.** The head of the file,
             // read as it plainly is, so a Big5 chapter does not preview as an
             // empty pane.
-            Err(_) if out.is_empty() => return head_in_another_encoding(path, rows),
+            Err(_) if out.is_empty() => return head_in_another_encoding(path, rows, reads),
             // 讀到這裏爲止——前面那些照樣是正文。
             Err(_) => break,
         }
@@ -3214,9 +3254,9 @@ fn head_of_file(path: &Path, rows: usize) -> Option<Vec<String>> {
 
 /// The head of a file that is not UTF-8, when its first few kilobytes read
 /// plainly as GB18030, Big5 or Shift-JIS; nothing for a binary.
-fn head_in_another_encoding(path: &Path, rows: usize) -> Option<Vec<String>> {
+fn head_in_another_encoding(path: &Path, rows: usize, reads: &super::preview_paging::Reads) -> Option<Vec<String>> {
     let mut bytes = vec![0u8; 8 * 1024];
-    let mut file = std::fs::File::open(path).ok()?;
+    let mut file = super::preview_paging::Counted::open(path, reads)?;
     let got = std::io::Read::read(&mut file, &mut bytes).ok()?;
     bytes.truncate(got);
     // A head cut short may end inside a character, and a strict reading

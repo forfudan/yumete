@@ -1592,6 +1592,18 @@ zhs = "向下翻页"
 en = "a page down"
 
 [[message]]
+# 挑選器的命令：預覽往下翻一頁（草稿）
+key = "action.page-preview-down"
+zhs = "预览往下翻一页"
+en = "page the preview down"
+
+[[message]]
+# 挑選器的命令：預覽往上翻一頁（草稿）
+key = "action.page-preview-up"
+zhs = "预览往上翻一页"
+en = "page the preview up"
+
+[[message]]
 # 命令說明：page_up
 key = "action.page-up"
 zhs = "向上翻页"

@@ -3225,9 +3225,39 @@ struct Seats {
     /// wheel on one is the menu's, and the menu takes no mouse, so it goes
     /// no further — the text drawn under it is not what was pointed at.
     menus: Vec<Rect>,
+    /// **The open picker as the last frame drew it**, and the colours of
+    /// its preview once that has been paged.
+    picker: PickerSeat,
     /// **The hover panel's timing** (`crate::hover`): about the pointer
     /// and the screen, so the front end's, beside the scroll.
     hover: crate::hover::Hover,
+}
+
+/// **What the front end keeps of an open picker between frames.**
+///
+/// Its two panes, for the wheel: over the list it moves the highlight, over
+/// the preview it moves the preview, and anywhere else it does nothing.
+/// And the colours of a preview that has been paged: the whole text is
+/// parsed once when it is first paged, and every frame after takes its rows'
+/// colours from that parse until another text stands in the pane.
+#[derive(Default)]
+struct PickerSeat {
+    /// The pane of names, with its query row, and the preview pane; `None`
+    /// for a pane not drawn, and both `None` with no picker open.
+    list: Option<Rect>,
+    preview: Option<Rect>,
+    /// The parse kept, by what tells its text and the theme from any other.
+    inks: Option<PreviewInks>,
+    /// How many whole texts have been parsed, for the tests that say a
+    /// frame parses nothing again.
+    parses: usize,
+}
+
+/// The colours of a paged preview's whole text, a row of spans a line.
+struct PreviewInks {
+    stamp: u64,
+    coloured: Option<Vec<Vec<yumete_core::markdown::Span>>>,
+    marked: Option<Vec<(Vec<yumete_core::markdown::Span>, Style)>>,
 }
 
 /// **一張捲動的單子，這一幀從第幾行畫起。**
@@ -6920,9 +6950,10 @@ fn drawn_window(
 
 /// **Whether the mouse stops at something drawn over the page**: the open
 /// picker, which stands everything behind it back and keeps the keys until
-/// it closes, or a `:` or `::` menu under the pointer. Neither takes the
-/// mouse, so a press, a drag or the wheel there reaches nothing at all —
-/// not the sidebar, the scrollbar or the text drawn under it.
+/// it closes, or a `:` or `::` menu under the pointer. A press or a drag
+/// there reaches nothing at all — not the sidebar, the scrollbar or the
+/// text drawn under it — and neither does the wheel, but for the picker's
+/// own two panes ([`wheel_scroll`]).
 fn mouse_held_off(editor: &Editor, seats: &Seats, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
     if editor.picker().is_some() {
         return true;
@@ -6938,8 +6969,14 @@ fn mouse_held_off(editor: &Editor, seats: &Seats, mouse: ratatui::crossterm::eve
 /// scrolls ([`Editor::scroll_window`]) and the keys stay where they are,
 /// wherever they are. A sidebar keeps its own place by its highlight, so
 /// the wheel over one moves nothing; off every window and sidebar — the
-/// tab line, the command row — the live window scrolls. Over an open
-/// picker or a `:` menu, nothing does ([`mouse_held_off`]).
+/// tab line, the command row — the live window scrolls. Over a `:` menu
+/// nothing does ([`mouse_held_off`]).
+///
+/// **An open picker takes the wheel for its two panes** as the last frame
+/// drew them: over the preview it moves the preview by the lines the text
+/// would move, over the list it moves the highlight an entry a notch and
+/// stops at the list's ends. Anywhere else, and behind the picker, nothing
+/// moves.
 ///
 /// **While a code is half-typed (`composing`) the live window holds still.**
 /// Its page scrolling would push the caret in at scrolloff, and the preedit
@@ -6957,10 +6994,23 @@ fn wheel_scroll(
     notches: usize,
     composing: bool,
 ) {
+    let back = mouse.kind == MouseEventKind::ScrollUp;
+    if editor.picker().is_some() {
+        let over = |pane: Option<Rect>| {
+            pane.is_some_and(|r| {
+                (r.x..r.x.saturating_add(r.width)).contains(&mouse.column) && (r.y..r.y.saturating_add(r.height)).contains(&mouse.row)
+            })
+        };
+        if over(seats.picker.preview) {
+            editor.scroll_picker_preview(!back, editor.wheel_step() * notches);
+        } else if over(seats.picker.list) {
+            editor.wheel_picker_list(!back, notches);
+        }
+        return;
+    }
     if mouse_held_off(editor, seats, mouse) {
         return;
     }
-    let back = mouse.kind == MouseEventKind::ScrollUp;
     let amount = editor.wheel_step() * notches;
     match window_at(editor, config, size, seats, mouse) {
         Some(window) if composing && window == editor.live_window() => {}
@@ -7905,19 +7955,26 @@ fn draw<'a>(
             (false, Some(&id)) => draw_other_status(frame, editor, config, id, *line),
         }
     }
-    if command_row {
-        draw_command(frame, editor, config, ime, command_area, crate::theme::Palette::of(config).page());
-    }
     // **Zen has no status line, but a mode other than Normal still says
     // itself**, at the right end of the command row: typing into the page in
     // Normal by mistake, or the reverse, is what the word is there to stop.
-    if editor.zen() && command_row {
-        if let Some(word) = editor.mode_label().filter(|w| w != "NOR") {
-            let wide = yumete_cjk::str_width(&word) as u16;
-            let x = (command_area.x + command_area.width).saturating_sub(wide + 1).max(command_area.x);
-            frame.buffer_mut().set_string(x, command_area.y, &word, crate::theme::Palette::of(config).page());
+    let draw_command_row = |frame: &mut Frame, editor: &Editor| {
+        if !command_row {
+            return;
         }
-    }
+        draw_command(frame, editor, config, ime, command_area, crate::theme::Palette::of(config).page());
+        if editor.zen() {
+            if let Some(word) = editor.mode_label().filter(|w| w != "NOR") {
+                let wide = yumete_cjk::str_width(&word) as u16;
+                let x = (command_area.x + command_area.width).saturating_sub(wide + 1).max(command_area.x);
+                frame.buffer_mut().set_string(x, command_area.y, &word, crate::theme::Palette::of(config).page());
+            }
+        }
+    };
+    draw_command_row(frame, editor);
+    // What the command row said of a picker's preview, which is drawn
+    // after it: whether the paging keys have a page to turn.
+    let pages_said = editor.picker_preview_pages();
     // The floating panels stack upward from the floor: the bottom row of the
     // windows, where their status lines are, so a menu never covers a
     // position readout or the command row a `:` is typed in.
@@ -7946,7 +8003,20 @@ fn draw<'a>(
         let behind = Rect { height: upto.saturating_sub(area.y), ..area };
         stand_back(frame, crate::theme::Palette::of(config), behind);
     }
-    let picker = draw_picker(frame, editor, config, ime, room);
+    viewport.picker.list = None;
+    viewport.picker.preview = None;
+    // A parse is of the text in an open picker's pane: with the picker
+    // gone it is of nothing.
+    if editor.picker().is_none() {
+        viewport.picker.inks = None;
+    }
+    let picker = draw_picker(frame, editor, config, ime, room, &mut viewport.picker);
+    // **The command row names a picker's paging keys from the preview this
+    // frame drew**: it is drawn before the picker and reads nothing itself,
+    // so when the preview has just shown otherwise the row is drawn again.
+    if editor.picker_preview_pages() != pages_said {
+        draw_command_row(frame, editor);
+    }
     let picker_caret = picker.map(|(caret, _)| caret);
     panels.extend(picker.and_then(|(_, list)| list));
     // One panel for every half-pressed sequence, `空格` included.
@@ -14319,8 +14389,12 @@ fn draw_picker(
     config: &Config,
     ime: &ImeSession,
     area: Rect,
+    seat: &mut PickerSeat,
 ) -> Option<(Position, Option<Rect>)> {
     let picker = editor.picker()?;
+    // No preview pane until one is drawn below: with none, the paging keys
+    // and the wheel have nothing to move and the hint does not name them.
+    editor.note_no_preview_pane();
     let ink = crate::theme::Palette::of(config);
     // Warning: **底下那一整屏的退後不在這裏做**（見 `draw` 裏調它之前那一段）：
     // `area` 只到頁腳之上，而退後的要連頁腳上那幾條狀態行一起。
@@ -14477,6 +14551,7 @@ fn draw_picker(
         false => box_.width,
     };
     let left = Rect::new(box_.x, box_.y, names, rows);
+    seat.list = Some(left);
     // Warning: **The body sets no ground of its own**: text on it is
     // transparent, whatever is beneath shows through. The ring has already
     // painted the panel; text that carried its own copy of that colour would
@@ -14786,7 +14861,8 @@ fn draw_picker(
     // the buffer if it is already open and has unsaved writing in it.
     let over = Rect::new(box_.x + names, box_.y, box_.width.saturating_sub(names), rows);
     if over.width >= 20 {
-        draw_preview(frame, editor, config, ink, over);
+        seat.preview = Some(over);
+        draw_preview(frame, editor, config, ink, over, seat);
     }
     let panels = Some(Rect::new(box_.x, box_.y, names + over.width, rows));
     // **The caret sits in the query, and the query is inside the panel** — not
@@ -14816,6 +14892,7 @@ fn draw_preview(
     config: &Config,
     ink: crate::theme::Palette,
     area: Rect,
+    seat: &mut PickerSeat,
 ) {
     // The same ground as the list beside it: two panes of one panel must not
     // be two colours — which is also why this one carries the
@@ -14830,11 +14907,6 @@ fn draw_preview(
     // below it is a string only to a parser that sees it close. The rows
     // past the pane are parsed and not drawn.
     let shown = area.height.saturating_sub(2) as usize;
-    let more = match editor.picker_preview_is_a_head() {
-        true => PREVIEW_READS_ON,
-        false => 0,
-    };
-    let (name, lines) = editor.picker_preview(shown + more).unwrap_or_default();
     // **A commit's preview stands under who wrote it and what they said**:
     // its short hash and author, then the message whole, in the quiet ink,
     // and a blank row. Half the pane at most, so a long message cannot push
@@ -14844,6 +14916,26 @@ fn draw_preview(
         true => 0,
         false => head.len() as u16 + 1,
     };
+    // **A preview that has been paged is asked for the rows the pane has
+    // for it, and no more**: its colours come from a parse of the whole
+    // text kept in `seat`, so nothing is read on past the pane. The core is
+    // told those rows, which are what a page is and where the last one
+    // ends.
+    let text_rows = shown.saturating_sub(head_rows as usize);
+    editor.note_preview_rows(text_rows);
+    let asked = match (editor.picker_preview_page().is_some(), editor.picker_preview_is_a_head()) {
+        (true, _) => text_rows,
+        (false, true) => shown + PREVIEW_READS_ON,
+        (false, false) => shown,
+    };
+    let (name, lines) = editor.picker_preview(asked).unwrap_or_default();
+    let page = editor.picker_preview_page();
+    // **A parse is kept for as long as the text it is of stands paged in
+    // the pane**: with that text gone, the parse goes with it, so it is
+    // never the colours of another text.
+    if page.as_ref().and_then(|p| p.whole).is_none() {
+        seat.inks = None;
+    }
     let inside = crate::chrome::draw(frame, area, &crate::chrome::Ring {
         foot: None,
         rounded: config.panel.rounded,
@@ -14928,6 +15020,20 @@ fn draw_preview(
         }
         return;
     }
+    // **A text past the size a preview is coloured up to is drawn as it
+    // is**: not parsed, in the page's own ink.
+    if editor.picker_preview_is_plain() {
+        let buf = frame.buffer_mut();
+        let limit = inside.x + inside.width;
+        for (i, line) in lines.iter().enumerate() {
+            let y = area.y + 1 + head_rows + i as u16;
+            if y + 1 >= area.y + area.height {
+                break;
+            }
+            put_text(buf, inside.x, y, limit, line, ground.fg(ink.text()));
+        }
+        return;
+    }
     // **Coloured the way the file itself would be**: a `.py`'s keywords
     // through the same tree-sitter pass the page uses, a chapter's Markdown
     // in the page's own inks ([`markdown_runs`]). A preview in one flat ink
@@ -14940,9 +15046,42 @@ fn draw_preview(
     let language = yumete_core::code::Language::from_extension(
         std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or(""),
     );
-    let coloured = language.map(|language| yumete_core::code::highlight(language, &lines));
-    let marked = (language.is_none() && editor.syntax_named(file, &lines) == yumete_core::syntax::Syntax::Markdown)
-        .then(|| markdown_runs(&lines, ink));
+    let colours_of = |text: &[String]| {
+        // What kind of writing it is, is asked of its head, paged or not.
+        let sniffed = &text[..text.len().min(shown + PREVIEW_READS_ON)];
+        let coloured = language.map(|language| yumete_core::code::highlight(language, text));
+        let marked = (language.is_none() && editor.syntax_named(file, sniffed) == yumete_core::syntax::Syntax::Markdown)
+            .then(|| markdown_runs(text, ink));
+        (coloured, marked)
+    };
+    // **A paged text is parsed whole, once**: the first frame after the
+    // first paging key, and again only when another text, or the same one
+    // changed, or another theme stands here. A row's colours are then its
+    // line's in that parse, so a string that opened pages above is still a
+    // string. An unpaged head is parsed as it is drawn, with the rows read
+    // on past the pane.
+    let fresh;
+    let (coloured, marked, first) = match page.as_ref().and_then(|p| p.whole.map(|whole| (whole, p.first))) {
+        Some((whole, first)) => {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            (whole, format!("{ink:?}")).hash(&mut hasher);
+            let stamp = hasher.finish();
+            if seat.inks.as_ref().is_none_or(|kept| kept.stamp != stamp) {
+                seat.parses += 1;
+                let (coloured, marked) = editor.with_picker_preview_whole(colours_of).unwrap_or_default();
+                seat.inks = Some(PreviewInks { stamp, coloured, marked });
+            }
+            match seat.inks.as_ref() {
+                Some(kept) => (&kept.coloured, &kept.marked, first),
+                None => return,
+            }
+        }
+        None => {
+            fresh = colours_of(&lines);
+            (&fresh.0, &fresh.1, 0)
+        }
+    };
     let buf = frame.buffer_mut();
     let limit = inside.x + inside.width;
     for (i, line) in lines.iter().enumerate() {
@@ -14950,14 +15089,14 @@ fn draw_preview(
         if y + 1 >= area.y + area.height {
             break;
         }
-        if let Some((spans, base)) = marked.as_ref().and_then(|all| all.get(i)) {
+        if let Some((spans, base)) = marked.as_ref().and_then(|all| all.get(first + i)) {
             let chars: Vec<char> = line.chars().collect();
             let base = ground.patch(*base);
             let styles = run_styles(&chars, spans, base, ink);
             put_styled(buf, inside.x, y, limit, &chars, &styles, base);
             continue;
         }
-        match coloured.as_ref().and_then(|all| all.get(i)) {
+        match coloured.as_ref().and_then(|all| all.get(first + i)) {
             Some(spans) if !spans.is_empty() => {
                 let mut x = inside.x;
                 for span in spans {
@@ -36250,6 +36389,341 @@ fn squeezed(text: &str) -> String {
             assert_eq!(drawn.cell(leftmost(&drawn, words, 24)).unwrap().fg, string, "{words}: a string's ink");
         }
         assert!((0..24).all(|y| !cells(&drawn, 0, 100, y).contains("row 30 ")), "the rows read on are not drawn");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One frame of `editor` at 100 by 24, with what the front end keeps
+    /// between frames in `seats`.
+    fn frame_kept(editor: &Editor, config: &Config, seats: &mut Seats) -> ratatui::buffer::Buffer {
+        crate::theme::settle(config, None);
+        let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+        terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    /// The folder browser open on a scratch folder holding `name`, with
+    /// the highlight on it.
+    fn browsing(tag: &str, name: &str, text: &str) -> (std::path::PathBuf, Editor) {
+        let dir = icon_fixture(tag);
+        std::fs::write(dir.join(name), text).unwrap();
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        for c in name.chars().take_while(|c| *c != '.') {
+            editor.on_key(Key::Char(c));
+        }
+        (dir, editor)
+    }
+
+    /// **A paged preview is parsed whole, once**: `C-f` past where the
+    /// head was read on to, and a row deep inside a string that opened
+    /// at the top is still a string; the frames after it, and a query
+    /// keystroke that leaves the highlight where it is, parse nothing
+    /// again.
+    #[test]
+    fn a_paged_preview_is_parsed_once_and_keeps_a_string_a_string() {
+        let mut text = String::from("\"\"\"Adds two numbers.\n\n");
+        for n in 0..600 {
+            text.push_str(&format!("The sum is not large, and row {n:03} says so.\n"));
+        }
+        text.push_str("\"\"\"\n\ndef add(a, b):\n    return a + b\n");
+        let (dir, mut editor) = browsing("paged-docstring", "sums.py", &text);
+        let config = Config::default();
+        let mut seats = Seats::default();
+        frame_kept(&editor, &config, &mut seats);
+        assert_eq!(seats.picker.parses, 0, "a head is not a paged text");
+
+        for _ in 0..22 {
+            editor.on_key(Key::Ctrl('f'));
+        }
+        let paged = frame_kept(&editor, &config, &mut seats);
+        let first = editor.picker_preview_page().expect("paged").first;
+        assert!(first > 22 + PREVIEW_READS_ON, "past what the head read on to: {first}");
+        let row = format!("row {:03} ", first);
+        let string = paged.cell(leftmost(&paged, &row, 24)).unwrap().fg;
+        assert_ne!(string, ink(&config).text(), "{row}: a string has an ink of its own");
+        assert_eq!(seats.picker.parses, 1);
+
+        // Frames, and a keystroke in the query that keeps the entry.
+        frame_kept(&editor, &config, &mut seats);
+        editor.on_key(Key::Char('.'));
+        let typed = frame_kept(&editor, &config, &mut seats);
+        assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(first), "the page stays");
+        assert_eq!(typed.cell(leftmost(&typed, &row, 24)).unwrap().fg, string);
+        assert_eq!(seats.picker.parses, 1, "nothing parsed again");
+        assert_eq!(editor.preview_texts_read(), 1, "and nothing read again");
+
+        // The foot: the code after the string closes is code.
+        for _ in 0..40 {
+            editor.on_key(Key::Ctrl('f'));
+        }
+        let foot = frame_kept(&editor, &config, &mut seats);
+        assert_ne!(foot.cell(leftmost(&foot, "return a + b", 24)).unwrap().fg, string, "code after the string");
+        assert_eq!(foot.cell(leftmost(&foot, "row 599 ", 24)).unwrap().fg, string, "and the string up to its close");
+        // The head again, from the same parse: one string from its first
+        // row to its last.
+        for _ in 0..80 {
+            editor.on_key(Key::Ctrl('b'));
+        }
+        let top = frame_kept(&editor, &config, &mut seats);
+        assert_eq!(top.cell(leftmost(&top, "Adds two", 24)).unwrap().fg, string);
+        assert_eq!(seats.picker.parses, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A file past the size a preview is coloured up to is drawn plain**,
+    /// its head and its pages alike, and is never parsed.
+    #[test]
+    fn a_file_past_the_limit_is_previewed_plain() {
+        let text = "def add(a, b):\n    return a + b\n".repeat(40_000);
+        assert!(text.len() > yumete_core::editor::preview_paging::PREVIEW_PLAIN_PAST);
+        let (dir, mut editor) = browsing("plain-preview", "big.py", &text);
+        let config = Config::default();
+        let mut seats = Seats::default();
+        let plain = ink(&config).text();
+        let head = frame_kept(&editor, &config, &mut seats);
+        let (x, y) = leftmost(&head, "def add", 24);
+        assert_eq!(head.cell((x, y)).unwrap().fg, plain, "a keyword in the page's own ink");
+        assert_eq!(head.cell((x + 4, y)).unwrap().fg, plain);
+
+        editor.on_key(Key::Ctrl('f'));
+        let paged = frame_kept(&editor, &config, &mut seats);
+        let (x, y) = leftmost(&paged, "def add", 24);
+        assert_eq!(paged.cell((x, y)).unwrap().fg, plain);
+        assert!(editor.picker_preview_page().is_some_and(|p| p.first > 0));
+        assert_eq!(seats.picker.parses, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The wheel over an open picker is its panes'**: over the preview
+    /// it moves the preview by the lines the text would move, over the
+    /// list it moves the highlight an entry a notch and stops at the ends,
+    /// and anywhere else it moves nothing.
+    #[test]
+    fn the_wheel_over_a_picker_moves_the_pane_under_the_pointer() {
+        let text: String = (0..400).map(|n| format!("row {n:03} of the text\n")).collect();
+        let (dir, mut editor) = browsing("wheel-picker", "long.txt", &text);
+        // The whole folder listed, the highlight wherever it falls.
+        for _ in 0..4 {
+            editor.on_key(Key::Backspace);
+        }
+        let config = Config::default();
+        let size = Some(ratatui::layout::Size::new(100, 24));
+        let mut seats = Seats::default();
+        frame_kept(&editor, &config, &mut seats);
+        let list = seats.picker.list.expect("the list was drawn");
+        let pane = seats.picker.preview.expect("the preview was drawn");
+        let count = editor.picker().unwrap().matches().len();
+        assert!(count > 2);
+
+        // The list: down to the foot and no further, up to the head.
+        let (lx, ly) = (list.x + 2, list.y + 4);
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 1, false);
+        assert_eq!(editor.picker().unwrap().selected(), 1, "one entry a notch");
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 99, false);
+        assert_eq!(editor.picker().unwrap().selected(), count - 1);
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 1, false);
+        assert_eq!(editor.picker().unwrap().selected(), count - 1, "the foot is the foot");
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(true, lx, ly), 99, false);
+        assert_eq!(editor.picker().unwrap().selected(), 0);
+        // With a register awaited (`C-r`) the wheel moves the list all the
+        // same, and the wait goes on: the next letter names the register
+        // and is not typed.
+        editor.on_key(Key::Ctrl('r'));
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 1, false);
+        assert_eq!(editor.picker().unwrap().selected(), 1);
+        editor.on_key(Key::Char('q'));
+        assert_eq!(editor.picker().unwrap().query(), "", "the letter was the register's name");
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(true, lx, ly), 9, false);
+        assert_eq!(editor.picker().unwrap().selected(), 0);
+
+        // The preview of the long file: by the text's own step.
+        for c in "long".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        frame_kept(&editor, &config, &mut seats);
+        let (px, py) = (pane.x + 3, pane.y + 3);
+        let step = editor.wheel_step();
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, px, py), 2, false);
+        assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(2 * step));
+        let drawn = frame_kept(&editor, &config, &mut seats);
+        assert_eq!(leftmost(&drawn, &format!("row {:03} ", 2 * step), 24).1, pane.y + 1, "the pane's first row");
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(true, px, py), 9, false);
+        assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(0), "the head is the head");
+
+        // While a code is half-typed in the query the pane still moves: the
+        // caret is in the query and stays there.
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, px, py), 1, true);
+        assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(step));
+
+        // Off both panes: the frame's corner, and the row under the box.
+        let was = (editor.picker().unwrap().selected(), editor.picker_preview_page().map(|p| p.first));
+        for (x, y) in [(0, 0), (99, 23), (list.x, list.y + list.height)] {
+            wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, x, y), 3, false);
+            let now = (editor.picker().unwrap().selected(), editor.picker_preview_page().map(|p| p.first));
+            assert_eq!(now, was, "the wheel at ({x}, {y})");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The wheel off a picker's panes leaves the text behind it where
+    /// it is**: a text of two hundred lines scrolled to its tenth, its top
+    /// line and its caret the same after notches beside the box, and moved
+    /// by the same notch once the picker is shut.
+    #[test]
+    fn the_wheel_beside_a_picker_does_not_scroll_the_text_behind_it() {
+        let (mut editor, config, mut seats) = two_hundred_lines(false);
+        for _ in 0..3 {
+            editor.scroll(3, false);
+        }
+        loop_frame(&mut editor, &config, &mut seats);
+        let behind = top_and_cursor(&editor, &seats);
+        assert_eq!(behind, (Some(10), 15));
+        let size = Some(ratatui::layout::Size::new(60, 23));
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('b'));
+        loop_frame(&mut editor, &config, &mut seats);
+        let list = seats.picker.list.expect("the list was drawn");
+        for back in [false, true] {
+            for (x, y) in [(0, 0), (59, 22), (list.x, list.y + list.height)] {
+                wheel_scroll(&mut editor, &config, size, &mut seats, notch(back, x, y), 3, false);
+                loop_frame(&mut editor, &config, &mut seats);
+                assert!(editor.picker().is_some());
+                assert_eq!(top_and_cursor(&editor, &seats), behind, "the wheel at ({x}, {y}) reached the text behind");
+            }
+        }
+        // The same notch with the picker shut does move it.
+        editor.on_key(Key::Esc);
+        loop_frame(&mut editor, &config, &mut seats);
+        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, 10, 5), 1, false);
+        loop_frame(&mut editor, &config, &mut seats);
+        assert_ne!(top_and_cursor(&editor, &seats).0, behind.0, "with the picker shut the wheel scrolls it");
+    }
+
+    /// The row of `buf` the command row's hint is on, as text.
+    fn hint_row(buf: &ratatui::buffer::Buffer) -> String {
+        cells(buf, 0, buf.area.width, buf.area.height - 1)
+    }
+
+    /// **A parse kept is of the text it was made from and of no other**:
+    /// a file of the same name in another folder, reached through the
+    /// folder picker without a frame between, is parsed for itself and
+    /// drawn in its own colours.
+    #[test]
+    fn a_kept_parse_is_never_the_colours_of_another_text() {
+        let dir = icon_fixture("two-notes");
+        let mut string = String::from("\"\"\"One long string.\n\n");
+        for n in 0..200 {
+            string.push_str(&format!("still the string, at row {n:03} of it\n"));
+        }
+        string.push_str("\"\"\"\n");
+        let code: String = (0..200).map(|n| format!("value_{n:03} = {n} + 1\n")).collect();
+        for (folder, text) in [("a", &string), ("b", &code)] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+            std::fs::write(dir.join(folder).join("notes.py"), text).unwrap();
+        }
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        let config = Config::default();
+        let mut seats = Seats::default();
+        let into = |editor: &mut Editor, name: &str| {
+            for c in name.chars() {
+                editor.on_key(Key::Char(c));
+            }
+            editor.on_key(Key::Enter);
+        };
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        into(&mut editor, "a/");
+        for c in "notes".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        frame_kept(&editor, &config, &mut seats);
+        editor.on_key(Key::Ctrl('f'));
+        let first = frame_kept(&editor, &config, &mut seats);
+        let string_ink = first.cell(leftmost(&first, "still the string", 24)).unwrap().fg;
+        assert_ne!(string_ink, ink(&config).text());
+        assert_eq!(seats.picker.parses, 1);
+
+        // Out and into `b/` with no frame between: its `notes.py` is code.
+        for _ in 0..8 {
+            editor.on_key(Key::Backspace);
+        }
+        into(&mut editor, "../");
+        into(&mut editor, "b/");
+        for c in "notes".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        editor.on_key(Key::Ctrl('f'));
+        let second = frame_kept(&editor, &config, &mut seats);
+        let (x, y) = leftmost(&second, "value_0", 24);
+        assert_ne!(second.cell((x, y)).unwrap().fg, string_ink, "a name is not a string");
+        assert_eq!(seats.picker.parses, 2, "parsed for itself");
+
+        // And the same file written again while the highlight is away.
+        // With its text gone from the pane the parse is gone too.
+        for _ in 0..8 {
+            editor.on_key(Key::Backspace);
+        }
+        frame_kept(&editor, &config, &mut seats);
+        assert!(seats.picker.inks.is_none(), "no parse outlives the paged text it is of");
+        std::fs::write(dir.join("b").join("notes.py"), &string).unwrap();
+        for c in "notes".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        frame_kept(&editor, &config, &mut seats);
+        editor.on_key(Key::Ctrl('f'));
+        let third = frame_kept(&editor, &config, &mut seats);
+        assert_eq!(third.cell(leftmost(&third, "still the string", 24)).unwrap().fg, string_ink, "a string now");
+        assert_eq!(seats.picker.parses, 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The hint row names the paging keys in the frame that draws the
+    /// preview, and not where no pane is drawn**: in a window too narrow
+    /// for the pane the keys are not named, and pressed they read nothing.
+    #[test]
+    fn the_paging_keys_are_named_with_the_pane_and_not_without_it() {
+        let text: String = (0..400).map(|n| format!("row {n:03} of the text\n")).collect();
+        let (dir, mut editor) = browsing("named-keys", "long.txt", &text);
+        let config = Config::default();
+        let named = |editor: &Editor| format!("{:?}", editor.hint()).contains("C-f");
+        // The first frame of the entry: the row is drawn before the pane,
+        // and says what the pane then showed. The window is wide enough
+        // for the folder's name and every key after it.
+        assert!(!named(&editor), "nothing drawn yet, nothing known");
+        let wide = render_with(&editor, &config, no_ime(), 320, 24);
+        assert!(hint_row(&wide).contains("C-f"), "{}", hint_row(&wide));
+        assert!(named(&editor));
+        // Too narrow for a pane.
+        render_with(&editor, &config, no_ime(), 78, 24);
+        assert!(!named(&editor));
+        let read = (editor.preview_texts_read(), editor.preview_bytes_read());
+        editor.on_key(Key::Ctrl('f'));
+        assert!(editor.picker_preview_page().is_none());
+        assert_eq!((editor.preview_texts_read(), editor.preview_bytes_read()), read, "nothing read for a pane not drawn");
+        // The pane hidden with `C-t` in a wide window: the same.
+        editor.on_key(Key::Ctrl('t'));
+        let hidden = render_with(&editor, &config, no_ime(), 320, 24);
+        assert!(!hint_row(&hidden).contains("C-f"), "{}", hint_row(&hidden));
+        editor.on_key(Key::Ctrl('f'));
+        assert!(editor.picker_preview_page().is_none());
+        // Shown again, the keys are named again and turn the page.
+        editor.on_key(Key::Ctrl('t'));
+        let shown = render_with(&editor, &config, no_ime(), 320, 24);
+        assert!(hint_row(&shown).contains("C-f"), "{}", hint_row(&shown));
+        editor.on_key(Key::Ctrl('f'));
+        assert!(editor.picker_preview_page().is_some_and(|p| p.first > 0));
+        // A short file has no page to turn, and the row says nothing of one.
+        for _ in 0..8 {
+            editor.on_key(Key::Backspace);
+        }
+        for c in "plain".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        let short = render_with(&editor, &config, no_ime(), 320, 24);
+        assert!(!hint_row(&short).contains("C-f"), "{}", hint_row(&short));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

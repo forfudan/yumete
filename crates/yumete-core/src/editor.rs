@@ -4468,8 +4468,18 @@ pub struct Editor {
     /// The picker closed last, as it was: `Space '` opens it again (helix's
     /// `last_picker`).
     last_picker: Option<crate::picker::Picker>,
-    /// The head of the file the picker is standing on, kept until it moves.
-    preview: RefCell<Option<(PathBuf, Vec<String>)>>,
+    /// What is known of the preview of the entry the picker is standing on,
+    /// kept until it moves ([`preview_paging::Seen`]): the head read, its
+    /// file's size, whether it has more rows than the pane.
+    preview_seen: RefCell<Option<preview_paging::Seen>>,
+    /// Where the highlighted entry's preview has been paged to, and the
+    /// text read for that ([`preview_paging`]).
+    paged: RefCell<Option<preview_paging::Paged>>,
+    /// The rows the preview pane has for the text, as the front end last
+    /// drew it; `None` when it drew no pane, and before any frame.
+    preview_rows: Cell<Option<usize>>,
+    /// What the previews have read, counted for the tests.
+    preview_reads: preview_paging::Reads,
     /// The two panel slots, indexed by [`crate::sidebar::Side`] — Feature #94,
     /// #293.
     ///
@@ -5483,7 +5493,10 @@ impl Editor {
             smart_case: true,
             picker: None,
             last_picker: None,
-            preview: RefCell::new(None),
+            preview_seen: RefCell::new(None),
+            paged: RefCell::new(None),
+            preview_rows: Cell::new(None),
+            preview_reads: preview_paging::Reads::default(),
             panels: [None, None],
             panel_built: [None, None],
             panel_owed: None,
@@ -7430,6 +7443,7 @@ mod page_preview;
 pub use page_preview::{in_the_book, PageStep, PageTarget, PageWindow, PreviewFit, PreviewState};
 mod pairing;
 mod places;
+pub mod preview_paging;
 pub use pairing::AutoPairs;
 pub use wrap::ZEN_MEASURE;
 mod prompt;

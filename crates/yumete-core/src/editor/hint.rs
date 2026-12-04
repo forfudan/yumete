@@ -206,6 +206,14 @@ impl Editor {
             if version && self.history_row_has_text() {
                 keys.extend(picker_keys(&[(Key::Alt('r'), PlaceCmd::RestoreVersion)], say!("hint.picker.restore-version")));
             }
+            // **The paging keys are named where the preview has a page to
+            // turn**: more rows than its pane, or a page already turned.
+            if self.picker_preview_pages() {
+                keys.extend(picker_keys(
+                    &[(Key::Ctrl('f'), PlaceCmd::PagePreviewDown), (Key::Ctrl('b'), PlaceCmd::PagePreviewUp)],
+                    say!("hint.picker.page-preview"),
+                ));
+            }
             keys.extend(picker_keys(&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.close")));
             return Hint::Keys(title, keys);
         }

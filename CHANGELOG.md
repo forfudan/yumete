@@ -16,7 +16,11 @@ Written for people who use it to write, not for the commit log: each line says w
 
 - **`:history-diff` (`Space V`) and `:history-changes` (`Space v`) read the same list two more ways.** `:history-diff` previews how a version differs from what you have now, and `Enter` opens it beside the buffer in the two-column view, where `:diff-get` takes a paragraph back. `:history-changes` previews what a version itself changed, against the save before it or the commit's parent, and `Enter` opens the two side by side, both read-only. In the picker `A-p` goes from one reading to the next and keeps the query and the row, and the list's name says which reading it is in (`history of a.md: each change`); the preview is headed by the two times it compares, and a commit's by its author and message as well. `A-r` puts a commit's text back as it does a saved copy's, with the file's own line endings. The list opens on the version you opened last. The two Space keys are the flavour item `history_keys`.
 
+- **A picker's preview pages.** `C-f` and `C-b` move it a page down and up, and stop at the last rows and at the head; another entry starts at its own head. The text is read whole the first time it is paged and parsed once, so a string that opened pages above is still coloured as a string. A preview that opens at a line (a symbol, a reference) pages on from the rows it shows, through the file. The hint row names the keys only where the preview has more rows than its pane. With the mouse on, the wheel over the preview scrolls it, and the wheel over the list moves the highlight and stops at the first and the last entry. The two keys are `page_preview_down` and `page_preview_up` in `[keys.picker]`.
+
 ### Changed
+
+- **A file over 1 MB is previewed as plain text.** A picker's preview no longer parses or colours it, reads it only as far as the rows shown, head or page, and shows a line too long for any pane as several rows.
 
 - **A shell line (`:!`, `:pipe`, `:sh`) guesses from all your earlier shell commands**: the grey text after the cursor is the newest one that begins with what you have typed, not the last one only. `→`, `End` or `C-e` at the end of the line takes it and `A-f` takes one word; `Tab` is completion only and no longer takes it, so the list of programs and files and the guess can be on the line together. The panel above the line names these keys, a line apiece. `→` takes the grey guess on the `:` and `/` lines too.
 
@@ -39,6 +43,7 @@ Written for people who use it to write, not for the commit log: each line says w
 ### Fixed
 
 - **A `:history` list brought back in another file no longer puts the first file's text into the second.** `Space '` reopens the last picker as it was; in another file, `A-r` on one of its saved copies replaced that file's whole text, and `Enter` opened the copy under the wrong name. A list is of one file: its rows now say so and do nothing anywhere else.
+- **A picker's preview of a place in a file that is not open reads the file once**, as far as the rows around the place and no further, and keeps them while the highlight stays. It read the whole file again for every row of every frame, which made a list of references into a large file slow to walk.
 - **The documentation panel (`Space k`) no longer shows Markdown's marks**: a heading's `####`, the backticks around code and the asterisks of emphasis are left out, and a backslash ending a line is the line break it stands for. A run of code or bold too long for one row keeps its colour on every row it takes. The same holds for the documentation rows and the wiki entry in the sidebar.
 - **A picker's preview colours a string that closes below it as a string**: a docstring or a fenced block that opens in the preview and ends past its last row had its words coloured as keywords and numbers. The preview now reads 300 lines past what it shows before colouring.
 

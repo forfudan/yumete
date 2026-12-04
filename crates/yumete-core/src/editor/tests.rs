@@ -37019,19 +37019,20 @@ fn the_three_places_take_their_own_bindings() {
     assert_eq!(at(&ed), Some(1), "the default key stays");
 
     // A prompt's binding works on the `:` line and on a picker's query, which
-    // borrows the prompt's keys; `C-w` takes a word there too.
-    ed.set_place_bindings(Place::Prompt, lines(&[("C-b", "move_char_left"), ("C-y", "@hello")]));
+    // borrows the prompt's keys; `C-w` takes a word there too. The key is
+    // one the picker's own table does not name: that table is read first.
+    ed.set_place_bindings(Place::Prompt, lines(&[("C-o", "move_char_left"), ("C-y", "@hello")]));
     type_keys(&mut ed, "ab cd");
     ed.on_key(Key::Ctrl('w'));
     assert_eq!(ed.picker().map(|p| p.query().to_string()).as_deref(), Some("ab "));
-    ed.on_key(Key::Ctrl('b'));
+    ed.on_key(Key::Ctrl('o'));
     assert_eq!(ed.picker().map(|p| p.caret()), Some(2));
     ed.on_key(Key::Esc);
     assert_eq!(ed.mode(), Mode::Normal);
     ed.on_key(Key::Char(':'));
     ed.on_key(Key::Ctrl('y'));
     assert_eq!(ed.prompt(), Some((":", "hello")), "keys a binding plays are typed");
-    ed.on_key(Key::Ctrl('b'));
+    ed.on_key(Key::Ctrl('o'));
     ed.on_key(Key::Char('X'));
     assert_eq!(ed.prompt(), Some((":", "hellXo")));
     ed.on_key(Key::Esc);

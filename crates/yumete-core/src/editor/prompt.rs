@@ -759,8 +759,20 @@ impl Editor {
             return;
         }
         // A picker over the commands: the picker's keys, then the prompt's.
+        //
+        // **It has no preview**, so the keys that page one are not its
+        // keys: here they are whatever the prompt's tables say of them, a
+        // line of the reader's own included, and a key nothing names is a
+        // key nothing names.
         let place = yumete_cjk::actions::Place::Picker;
-        match self.commands_in(place, key) {
+        let pages_a_preview = |commands: &Vec<String>| {
+            matches!(commands.as_slice(), [one] if [PlaceCmd::PagePreviewDown, PlaceCmd::PagePreviewUp].iter().any(|cmd| cmd.name() == one))
+        };
+        let commands = match self.commands_in(place, key) {
+            Some(commands) if pages_a_preview(&commands) => self.commands_in(yumete_cjk::actions::Place::Prompt, key),
+            other => other,
+        };
+        match commands {
             Some(commands) => self.run_in_place(place, &commands, |e, name| e.lookfor_command(name)),
             None => {
                 if let Key::Char(c) = key {
@@ -799,7 +811,7 @@ impl Editor {
             // Its list is short and has no page; the history and the
             // completion are the `:` line's.
             PlaceCmd::PageDown | PlaceCmd::PageUp | PlaceCmd::CycleHiddenFiles | PlaceCmd::RestoreVersion | PlaceCmd::CycleHistoryMode
-            | PlaceCmd::OpenEntryHsplit | PlaceCmd::OpenEntryVsplit | PlaceCmd::TogglePreview | PlaceCmd::HistoryPrev | PlaceCmd::HistoryNext | PlaceCmd::CompletionNext
+            | PlaceCmd::OpenEntryHsplit | PlaceCmd::OpenEntryVsplit | PlaceCmd::TogglePreview | PlaceCmd::PagePreviewDown | PlaceCmd::PagePreviewUp | PlaceCmd::HistoryPrev | PlaceCmd::HistoryNext | PlaceCmd::CompletionNext
             | PlaceCmd::CompletionPrev | PlaceCmd::ToggleWideSearch => {}
             other => {
                 self.edit_prompt(other);

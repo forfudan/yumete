@@ -70,6 +70,8 @@ pub(super) const PICKER_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Ctrl('v'), PlaceCmd::OpenEntryVsplit),
     (Key::Alt('\n'), PlaceCmd::OpenEntryKeepPicker),
     (Key::Ctrl('t'), PlaceCmd::TogglePreview),
+    (Key::Ctrl('f'), PlaceCmd::PagePreviewDown),
+    (Key::Ctrl('b'), PlaceCmd::PagePreviewUp),
 ];
 
 /// **A picker's keys under the helix keymap**, read before

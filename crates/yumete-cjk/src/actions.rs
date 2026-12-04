@@ -1730,6 +1730,8 @@ place_commands! {
     OpenEntryVsplit = "open_entry_vsplit",
     OpenEntryKeepPicker = "open_entry_keep_picker",
     TogglePreview = "toggle_preview",
+    PagePreviewDown = "page_preview_down",
+    PagePreviewUp = "page_preview_up",
     MoveLineDown = "move_line_down",
     MoveLineUp = "move_line_up",
     GotoFileStart = "goto_file_start",
@@ -1807,6 +1809,8 @@ pub const PICKER: &[Action] = &[
     place("action.open-entry-vsplit", PlaceCmd::OpenEntryVsplit),
     place("action.open-entry-keep-picker", PlaceCmd::OpenEntryKeepPicker),
     place("action.toggle-preview", PlaceCmd::TogglePreview),
+    place("action.page-preview-down", PlaceCmd::PagePreviewDown),
+    place("action.page-preview-up", PlaceCmd::PagePreviewUp),
 ];
 
 /// A panel's box: the next and the previous box of its form.

@@ -1098,6 +1098,12 @@ zhs = "在旁边只读打开"
 en = "open read-only beside"
 
 [[message]]
+# 挑選器提示行：C-f C-b 翻預覽（草稿）
+key = "hint.picker.page-preview"
+zhs = "翻预览"
+en = "page the preview"
+
+[[message]]
 # 歷史版本那一扇挑選器的提示行：A-r 換回這一版（草稿）
 key = "hint.picker.restore-version"
 zhs = "换回这一版"

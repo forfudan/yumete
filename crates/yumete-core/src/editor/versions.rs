@@ -548,7 +548,8 @@ impl Editor {
     /// version with none before it is shown as its text and headed as the
     /// first, and one whose version before has no text is shown as its text
     /// and headed so.
-    pub(super) fn history_preview(&self, row: &Item, rows: usize) -> (String, Vec<String>) {
+    /// The rows start at `from`, which is 0 until the preview is paged.
+    pub(super) fn history_preview(&self, row: &Item, from: usize, rows: usize) -> (String, Vec<String>) {
         let reading = self.history_reading(row);
         let when = self.history_when(row);
         let heading = match (&reading.text, &reading.before, self.history_mode) {
@@ -559,7 +560,33 @@ impl Editor {
             (_, Before::Unasked, HistoryMode::Diff) => format!("{when} → {}", say!("history.now")),
             (_, Before::Unasked, _) => when,
         };
-        (heading, reading.lines.iter().take(rows).cloned().collect())
+        (heading, reading.lines.iter().skip(from).take(rows).cloned().collect())
+    }
+
+    /// How many rows a `:history` row's preview has in all, which is where
+    /// paging it stops.
+    pub(super) fn history_preview_len(&self, row: &Item) -> usize {
+        self.history_reading(row).lines.len()
+    }
+
+    /// **A `:history` row's preview whole, when it is the version's text**,
+    /// with what tells one such text from another: the front end parses it
+    /// once for its colours and keeps the answer by that.
+    pub(super) fn history_text_rows<R>(&self, row: &Item, read: impl FnOnce(&str, &[String]) -> R) -> Option<R> {
+        let reading = self.history_reading(row);
+        if reading.rows != Rows::Text {
+            return None;
+        }
+        let kept = self.history_read.borrow();
+        let key = kept.as_ref().map(|(key, _)| key.as_str()).unwrap_or_default();
+        Some(read(key, &reading.lines))
+    }
+
+    /// Whether a `:history` row's preview is a text past the size a
+    /// preview is coloured up to.
+    pub(super) fn history_text_is_long(&self, row: &Item) -> bool {
+        let reading = self.history_reading(row);
+        reading.rows == Rows::Text && reading.text.as_ref().is_ok_and(|t| t.len() > super::preview_paging::PREVIEW_PLAIN_PAST)
     }
 
     /// The word diff from `old` to `new`, as `:diff-report` lists it, or
@@ -915,7 +942,7 @@ fn commit_rows(commits: &[crate::vcs::Commit], now: i64) -> Vec<Item> {
 }
 
 /// Whether a picker row is one of `:history`'s.
-fn is_a_version(row: &Item) -> bool {
+pub(super) fn is_a_version(row: &Item) -> bool {
     matches!(row, Item::Version(..) | Item::UndoState(..) | Item::Commit(..))
 }
 
@@ -2011,6 +2038,58 @@ mod tests {
             ed.picker().unwrap().chosen()
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_long_preview_pages_and_another_reading_starts_at_its_head() {
+        let (_dir, file) = book("page");
+        let text: String = (0..60).map(|n| format!("old {n:02} of the draft\n")).collect();
+        std::fs::write(&file, text).unwrap();
+        let mut ed = Editor::new();
+        ed.set_history_clock(Some(T0));
+        ed.open_file(&file).unwrap();
+        append(&mut ed, " x");
+        ed.execute("w").unwrap();
+        ed.set_history_clock(Some(T0 + 2 * versions::MERGE_WINDOW));
+        ed.execute("%s/old/new/g").unwrap();
+        ed.execute("w").unwrap();
+        ed.execute("history-diff").unwrap();
+        past_unsaved(&mut ed);
+        ed.on_key(Key::Down);
+        ed.note_preview_rows(20);
+        assert!(ed.picker_preview_is_diff());
+        let (_, head) = ed.picker_preview(20).unwrap();
+        assert_eq!(head.len(), 20);
+        assert!(ed.picker_preview_pages(), "more rows than the pane");
+
+        // The rows are worked out whole already: a page is another cut.
+        ed.on_key(Key::Ctrl('f'));
+        let (_, page) = ed.picker_preview(20).unwrap();
+        assert_eq!(ed.picker_preview_page().map(|p| p.first), Some(19));
+        assert_eq!(page.first(), head.last(), "the page keeps the last row of the one before");
+        assert_eq!(ed.picker_preview_page().and_then(|p| p.whole), None, "a diff is painted row by row");
+        assert!(ed.picker_preview_is_diff());
+        // To the foot, and no further.
+        for _ in 0..20 {
+            ed.on_key(Key::Ctrl('f'));
+        }
+        let (_, foot) = ed.picker_preview(20).unwrap();
+        assert_eq!(foot.len(), 20);
+        let first = ed.picker_preview_page().map(|p| p.first);
+        ed.on_key(Key::Ctrl('f'));
+        assert_eq!(ed.picker_preview_page().map(|p| p.first), first);
+
+        // Another reading of the same row is another text: from its head.
+        ed.on_key(Key::Alt('p'));
+        assert!(ed.picker_preview_page().is_none());
+        // Read as the version itself, it pages as a text does, and the
+        // whole of it is there for its colours.
+        ed.on_key(Key::Alt('p'));
+        assert_eq!(ed.history_mode(), HistoryMode::Open);
+        ed.on_key(Key::Ctrl('f'));
+        assert_eq!(ed.picker_preview(20).unwrap().1.first().map(String::as_str), Some("old 19 of the draft"));
+        assert!(ed.picker_preview_page().and_then(|p| p.whole).is_some());
+        assert_eq!(ed.with_picker_preview_whole(|lines| lines.len()), Some(60));
     }
 
     #[test]
