@@ -74,10 +74,12 @@ pub(super) const PICKER_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Ctrl('b'), PlaceCmd::PagePreviewUp),
 ];
 
-/// **A picker's list with the keys on it** (`[editor] picker_keys`), read
+/// **A picker's list with the keys on it** (`[editor] picker_browse`), read
 /// before the picker's own tables and never the prompt's: the letters walk
 /// the list and act on the entry under the highlight, `/` opens the search
-/// box, and `Esc` or `q` closes the picker in one press. `l` enters a
+/// box (with the filter in force, to go on with it; `c` opens it empty for
+/// a new one, `x` clears the filter), and `Esc` or `q` closes the picker in
+/// one press. `l` enters a
 /// folder and `h` leaves for the one above; a file is opened by `Enter`
 /// alone. `v` and `V` are the highlighted file's history, as `Space v` and
 /// `Space V` are the file's being written.
@@ -89,6 +91,8 @@ pub(super) const PICKER_LIST_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Char('g'), PlaceCmd::GotoFileStart),
     (Key::Char('G'), PlaceCmd::GotoLastLine),
     (Key::Char('/'), PlaceCmd::FilterEntries),
+    (Key::Char('c'), PlaceCmd::NewFilter),
+    (Key::Char('x'), PlaceCmd::ClearFilter),
     (Key::Enter, PlaceCmd::Confirm),
     (Key::Esc, PlaceCmd::NormalMode),
     (Key::Char('q'), PlaceCmd::NormalMode),
@@ -348,7 +352,7 @@ impl Editor {
         for one in commands {
             match place.bound(one) {
                 // A key of a picker's list hands its command line the file
-                // under the highlight (`picker_keys.rs`). A picker that is
+                // under the highlight (`picker_browse.rs`). A picker that is
                 // typed into hands nothing: its keys run as they always did.
                 Some(yumete_cjk::actions::Bound::Command(line)) => {
                     self.picked_for_commands = match place {

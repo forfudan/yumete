@@ -2737,8 +2737,8 @@ impl Editor {
     /// layer and an Insert layer over that one query would cost a second
     /// `Esc` to close, and buy nothing a `Tab` does not do.
     ///
-    /// **With `[editor] picker_keys` on, the list has the keys instead**
-    /// (`picker_keys.rs`): one layer still, where letters walk and act and
+    /// **With `[editor] picker_browse` on, the list has the keys instead**
+    /// (`picker_browse.rs`): one layer still, where letters walk and act and
     /// `/` opens a search box. `Esc` closes in one press from the list,
     /// which is where a reader who does not search always is.
     pub(super) fn on_picker_key(&mut self, key: Key) {

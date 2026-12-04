@@ -998,11 +998,11 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         table: "editor",
-        key: "picker_keys",
+        key: "picker_browse",
         group: Group::Interface,
         kind: Kind::Tick,
-        label: "settings.editor.picker-keys",
-        hint: "settings.editor.picker-keys.hint",
+        label: "settings.editor.picker-browse",
+        hint: "settings.editor.picker-browse.hint",
         factory: "false",
     },
     Setting {

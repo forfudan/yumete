@@ -67,6 +67,12 @@ en = "change the selection without yanking"
 find = "改 改寫 改写 換 换 替換 替换 change"
 
 [[message]]
+# [keys.picker_list] 的命令：清除篩選，列表恢復完整（草稿）
+key = "action.clear-filter"
+zhs = "清除筛选，列表恢复完整"
+en = "clear the filter, so the list is whole again"
+
+[[message]]
 # 命令說明：normal_mode
 key = "action.close-prompt"
 zhs = "关闭命令行、搜索框或选择器"
@@ -518,8 +524,8 @@ find = "打開 打开 文件 檔案 档案 挑 picker open file"
 [[message]]
 # [keys.picker_list] 的命令：打開搜索框，打字篩選列表（草稿）
 key = "action.filter-entries"
-zhs = "打开搜索框，打字筛选列表"
-en = "open the search box, where typing narrows the list"
+zhs = "打开筛选框，打字筛选列表；已有筛选时接着改"
+en = "open the filter box, where typing narrows the list; a filter in force is gone on with"
 
 [[message]]
 # 命令說明：find_next_char
@@ -1421,6 +1427,12 @@ find = "上 上一行 往上 up"
 key = "action.new-entry"
 zhs = "在选中的文件旁边新建文件或文件夹"
 en = "make a file or folder beside the highlighted one"
+
+[[message]]
+# [keys.picker_list] 的命令：打開空的篩選框，重新篩選（草稿）
+key = "action.new-filter"
+zhs = "打开空的筛选框，重新筛选"
+en = "open the filter box empty, for a new filter"
 
 [[message]]
 # C-w n 組：j 在下方新開空白窗口（草稿）

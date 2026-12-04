@@ -1597,7 +1597,7 @@ pub const ALL: &[Action] = &[
 pub enum Place {
     Prompt,
     Picker,
-    /// A picker's list while it has the keys (`[editor] picker_keys`): the
+    /// A picker's list while it has the keys (`[editor] picker_browse`): the
     /// letters move the highlight and act on the entry under it, `/` opens
     /// the search box, and the picker's own keys are read after its own.
     /// The prompt's are not: nothing is being typed.
@@ -1742,6 +1742,8 @@ place_commands! {
     PagePreviewDown = "page_preview_down",
     PagePreviewUp = "page_preview_up",
     FilterEntries = "filter_entries",
+    NewFilter = "new_filter",
+    ClearFilter = "clear_filter",
     ParentFolder = "parent_folder",
     EnterFolder = "enter_folder",
     EntryHistoryChanges = "entry_history_changes",
@@ -1830,7 +1832,7 @@ pub const PICKER: &[Action] = &[
     place("action.page-preview-up", PlaceCmd::PagePreviewUp),
 ];
 
-/// **A picker's list with the keys on it** (`[editor] picker_keys`): the
+/// **A picker's list with the keys on it** (`[editor] picker_browse`): the
 /// highlight is walked by letters, the entry under it is acted on by
 /// letters, and typing happens only in the search box `/` opens.
 pub const PICKER_LIST: &[Action] = &[
@@ -1839,6 +1841,8 @@ pub const PICKER_LIST: &[Action] = &[
     place("action.list-first-entry", PlaceCmd::GotoFileStart),
     place("action.list-last-entry", PlaceCmd::GotoLastLine),
     place("action.filter-entries", PlaceCmd::FilterEntries),
+    place("action.new-filter", PlaceCmd::NewFilter),
+    place("action.clear-filter", PlaceCmd::ClearFilter),
     place("action.list-confirm", PlaceCmd::Confirm),
     place("action.list-close", PlaceCmd::NormalMode),
     place("action.parent-folder", PlaceCmd::ParentFolder),

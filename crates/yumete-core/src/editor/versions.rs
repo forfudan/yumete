@@ -235,7 +235,7 @@ impl Editor {
     /// it, the commits that changed it. The sentence for none is the one
     /// the list itself would say.
     pub(super) fn history_to_list(&self, path: &Path) -> Result<(), String> {
-        let open = self.buffers.iter().find(|b| b.path().is_some_and(|p| super::picker_keys::same_file(p, path)));
+        let open = self.buffers.iter().find(|b| b.path().is_some_and(|p| super::picker_browse::same_file(p, path)));
         if open.is_none() && !path.is_file() {
             return Err(say!("history.no-such-file", path.display()));
         }

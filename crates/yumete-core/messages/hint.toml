@@ -1062,10 +1062,16 @@ zhs = "前后各加换行"
 en = "a line break on each side"
 
 [[message]]
-# 挑選器提示行：搜索框裏的 Esc，取消搜索、列表恢復完整、鍵回到列表（picker_keys 開着時）（草稿）
+# 挑選器提示行：篩選框裏的 Esc，取消這次修改、恢復打開前的篩選、鍵回到列表（picker_browse 開着時）（草稿）
 key = "hint.picker.cancel-search"
-zhs = "取消搜索"
-en = "cancel the search"
+zhs = "取消"
+en = "cancel"
+
+[[message]]
+# 挑選器提示行：列表上有篩選時的 x，清除篩選（草稿）
+key = "hint.picker.clear-filter"
+zhs = "清除筛选"
+en = "clear the filter"
 
 [[message]]
 # 提示：:history-changes 裏站在保存過的版本或提交上——Enter 與它的前一版並排比較（草稿）
@@ -1080,7 +1086,7 @@ zhs = "与现在并排比较"
 en = "compare with now"
 
 [[message]]
-# 挑選器提示行：列表上的 v V，選中文件的歷史（picker_keys 開着時，高亮在一個文件上）（草稿）
+# 挑選器提示行：列表上的 v V，選中文件的歷史（picker_browse 開着時，高亮在一個文件上）（草稿）
 key = "hint.picker.entry-history"
 zhs = "这个文件的历史"
 en = "this file's history"
@@ -1098,7 +1104,7 @@ zhs = "上一级"
 en = "folder above"
 
 [[message]]
-# 挑選器提示行：列表上的 h l，上一級目録、進入目録（picker_keys 開着時，只在文件夾那一扇）（草稿）
+# 挑選器提示行：列表上的 h l，上一級目録、進入目録（picker_browse 開着時，只在文件夾那一扇）（草稿）
 key = "hint.picker.folders"
 zhs = "上一级 进目录"
 en = "folder above, into a folder"
@@ -1110,16 +1116,22 @@ zhs = "回到这一步"
 en = "go to this state"
 
 [[message]]
-# 挑選器提示行：搜索框裏的 Enter，留下篩選結果、鍵回到列表（picker_keys 開着時）（草稿）
+# 挑選器提示行：搜索框裏的 Enter，留下篩選結果、鍵回到列表（picker_browse 開着時）（草稿）
 key = "hint.picker.keep-filter"
 zhs = "留下筛选结果"
 en = "keep the filter"
 
 [[message]]
-# 挑選器提示行：列表上的 a，新建（picker_keys 開着時，在文件的挑選器裏）（草稿）
+# 挑選器提示行：列表上的 a，新建（picker_browse 開着時，在文件的挑選器裏）（草稿）
 key = "hint.picker.new-entry"
 zhs = "新建"
 en = "new"
+
+[[message]]
+# 挑選器提示行：列表上有篩選時的 c，打開空的篩選框（草稿）
+key = "hint.picker.new-filter"
+zhs = "新筛选"
+en = "new filter"
 
 [[message]]
 # 歷史版本那一扇挑選器的提示行：A-p 換一種讀法（眼下是哪一種寫在標題上）（草稿）
@@ -1152,10 +1164,10 @@ zhs = "换回这一版"
 en = "put back"
 
 [[message]]
-# 挑選器提示行：列表上的 / ，打開搜索框（picker_keys 開着時）（草稿）
+# 挑選器提示行：列表上的 / ，打開篩選框（picker_browse 開着時）（草稿）
 key = "hint.picker.search"
-zhs = "搜索"
-en = "search"
+zhs = "筛选"
+en = "filter"
 
 [[message]]
 # 提示：挑選器 A-h 轉到第四格——隱藏與忽略的都搜
@@ -1182,7 +1194,7 @@ zhs = "不搜忽略"
 en = "skip ignored"
 
 [[message]]
-# 挑選器提示行：列表上的 d r，移進廢紙簍和改名（picker_keys 開着時，高亮在磁碟上的一項）（草稿）
+# 挑選器提示行：列表上的 d r，移進廢紙簍和改名（picker_browse 開着時，高亮在磁碟上的一項）（草稿）
 key = "hint.picker.trash-rename"
 zhs = "移进废纸篓、改名"
 en = "trash, rename"

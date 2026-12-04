@@ -560,6 +560,20 @@ impl Picker {
         self.selected = 0;
     }
 
+    /// The caret to the end of the query, where a filter being gone on
+    /// with is typed.
+    pub fn caret_to_end(&mut self) {
+        self.caret = self.query.chars().count();
+    }
+
+    /// Put back a query that was in force, the caret at its end, the
+    /// highlight at the top of the list it leaves.
+    pub fn put_back_query(&mut self, query: &str) {
+        self.query = query.to_string();
+        self.caret = self.query.chars().count();
+        self.selected = 0;
+    }
+
     /// Add a character at the caret. The highlight goes back to the top,
     /// because the list under it is a different list.
     pub fn push(&mut self, c: char) {

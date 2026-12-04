@@ -1,4 +1,4 @@
-//! **A picker whose list has the keys** — `[editor] picker_keys`.
+//! **A picker whose list has the keys** — `[editor] picker_browse`.
 //!
 //! Off, a picker is a box that is typed into: every letter narrows the list,
 //! and `Esc` closes it. That is the right door for a project of a thousand
@@ -41,28 +41,32 @@ use crate::versions::HistoryMode;
 use yumete_cjk::actions::{Place, PlaceCmd};
 
 impl Editor {
-    /// `[editor] picker_keys`.
-    pub fn set_picker_keys(&mut self, on: bool) {
-        self.picker_keys = on;
+    /// `[editor] picker_browse`.
+    pub fn set_picker_browse(&mut self, on: bool) {
+        self.picker_browse = on;
     }
 
     /// **Whether an open picker's list has the keys**: the setting is on
     /// and the search box is not open.
     pub fn picker_lists(&self) -> bool {
-        self.picker_keys && self.picker.is_some() && !self.picker_box
+        self.picker_browse && self.picker.is_some() && !self.picker_box
     }
 
-    /// **Whether the picker's search row is drawn**: always while it is
-    /// typed into; with the keys on the list, only while a filter is in
-    /// force, so what narrowed the list stays in sight.
+    /// **Whether the picker's search row is drawn at its top**: always with
+    /// the setting off, where the picker is a box being typed into. With the
+    /// keys on the list it never is: typing happens in a box that floats at
+    /// the list's foot while it is open ([`Self::picker_box_is_a_search`]),
+    /// and a filter in force is a mark on the count row
+    /// ([`Self::picker_filter`]), so the list stands in the same rows in
+    /// every state.
     pub fn picker_box_shown(&self) -> bool {
-        !self.picker_lists() || self.picker.as_ref().is_some_and(|p| !p.query().is_empty())
+        !self.picker_browse || self.picker.is_none()
     }
 
     /// Whether the picker's search box is open over a list that otherwise
     /// has the keys: its `Enter` and `Esc` go back to the list.
     pub fn picker_box_is_a_search(&self) -> bool {
-        self.picker_keys && self.picker.is_some() && self.picker_box
+        self.picker_browse && self.picker.is_some() && self.picker_box
     }
 
     /// A picker has just been shown. One shown over another (a list built
@@ -91,7 +95,11 @@ impl Editor {
             PlaceCmd::MoveLineUp => picker.step(false),
             PlaceCmd::GotoFileStart => picker.go_to_end(false),
             PlaceCmd::GotoLastLine => picker.go_to_end(true),
-            PlaceCmd::FilterEntries => self.picker_box = true,
+            PlaceCmd::FilterEntries => self.open_the_search_box(false),
+            PlaceCmd::NewFilter => self.open_the_search_box(true),
+            // Nothing to clear leaves the highlight where it is.
+            PlaceCmd::ClearFilter if !picker.query().is_empty() => picker.clear_query(),
+            PlaceCmd::ClearFilter => {}
             PlaceCmd::NormalMode => self.close_picker(),
             PlaceCmd::ParentFolder => self.picker_goes_up(),
             PlaceCmd::EnterFolder => {
@@ -120,14 +128,47 @@ impl Editor {
         match name {
             PlaceCmd::Confirm => {}
             PlaceCmd::NormalMode => {
+                let (was, on) = std::mem::take(&mut self.picker_box_was);
                 if let Some(picker) = self.picker.as_mut() {
-                    picker.clear_query();
+                    picker.put_back_query(&was);
+                    // The entry highlighted before `/`, or the row it stood
+                    // on when it is no longer listed.
+                    if let Some((item, at)) = on {
+                        if !picker.select(|i| *i == item) {
+                            picker.select_at(at);
+                        }
+                    }
                 }
             }
             _ => return false,
         }
         self.picker_box = false;
         true
+    }
+
+    /// **`/` and `c`: the search box opens**, keeping the filter in force
+    /// to go on with it (`/`, the caret at its end) or empty for a new one
+    /// (`c`). What was in force is kept, for the box's `Esc` to put back:
+    /// the query, and the entry highlighted with the row it stood on.
+    fn open_the_search_box(&mut self, empty: bool) {
+        let Some(picker) = self.picker.as_mut() else { return };
+        let on = picker.chosen().map(|item| (item, picker.selected()));
+        self.picker_box_was = (picker.query().to_string(), on);
+        match empty {
+            true => picker.clear_query(),
+            false => picker.caret_to_end(),
+        }
+        self.picker_box = true;
+    }
+
+    /// **The filter in force on the list** — what the query keeps once the
+    /// search box is closed; `None` when the list is whole or the box is
+    /// open. The front end shows it as a mark on the count row.
+    pub fn picker_filter(&self) -> Option<&str> {
+        match self.picker_lists() {
+            true => self.picker.as_ref().map(crate::picker::Picker::query).filter(|q| !q.is_empty()),
+            false => None,
+        }
     }
 
     /// `h`: the folder above the one the explorer lists, with the highlight
@@ -237,7 +278,7 @@ mod tests {
 
     /// A scratch folder, emptied.
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-picker-keys-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("yumete-picker-browse-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::canonicalize(&dir).unwrap()
@@ -246,7 +287,7 @@ mod tests {
     /// Git with nobody's configuration but what is written here.
     fn git(dir: &Path, at: i64, args: &[&str]) {
         let date = format!("@{at} +0000");
-        let nobodys = std::env::temp_dir().join("yumete-picker-keys-git-no-config");
+        let nobodys = std::env::temp_dir().join("yumete-picker-browse-git-no-config");
         if !nobodys.exists() {
             std::fs::write(&nobodys, "").unwrap();
         }
@@ -280,7 +321,7 @@ mod tests {
         ed.set_root(&dir);
         ed.set_working_dir(&dir);
         ed.open_file(dir.join("alpha.txt")).unwrap();
-        ed.set_picker_keys(true);
+        ed.set_picker_browse(true);
         (dir, ed)
     }
 
@@ -355,7 +396,7 @@ mod tests {
         ed.on_key(Key::Ctrl('n'));
         assert_eq!(at(&ed), 2, "and C-n");
         // A letter no line names does nothing and is typed nowhere.
-        for c in ['x', 'z', '1', ' ', ':'] {
+        for c in ['w', 'z', '1', ' ', ':'] {
             ed.on_key(Key::Char(c));
         }
         assert_eq!((at(&ed), query(&ed).as_str(), labels(&ed)), (2, "", all), "nothing typed, nothing moved");
@@ -386,32 +427,57 @@ mod tests {
         let (_dir, mut ed) = on_a_folder("box");
         files(&mut ed);
         let all = labels(&ed);
-        assert!(!ed.picker_box_shown(), "no box while the list is whole and has the keys");
+        assert!(!ed.picker_box_shown(), "no row at the top, whatever the state");
+        assert_eq!(ed.picker_filter(), None, "and no filter while the list is whole");
         ed.on_key(Key::Char('/'));
-        assert!(!ed.picker_lists() && ed.picker_box_is_a_search() && ed.picker_box_shown());
+        assert!(!ed.picker_lists() && ed.picker_box_is_a_search() && !ed.picker_box_shown());
         press(&mut ed, "bet");
         assert_eq!(labels(&ed), ["beta.txt"], "typing narrows as it does with the setting off");
+        assert_eq!(ed.picker_filter(), None, "a filter being typed is not yet one in force");
         // The box's own editing keys are the prompt's.
         ed.on_key(Key::Backspace);
         assert_eq!(query(&ed), "be");
         ed.on_key(Key::Enter);
         assert!(ed.picker_lists(), "Enter hands the keys back to the list");
         assert_eq!(ed.mode(), Mode::Picker, "and opens nothing");
-        assert_eq!(query(&ed), "be", "what narrowed the list is kept");
-        assert!(ed.picker_box_shown(), "and stays in sight");
+        assert_eq!(ed.picker_filter(), Some("be"), "what narrowed the list is kept, and said");
         // The letters are the list's again.
         ed.on_key(Key::Char('j'));
         assert_eq!(query(&ed), "be");
-        // `/` goes back into the box, on what was typed; Esc gives the
-        // whole list back and returns to it.
+        // `/` goes back into the box on the filter, the caret at its end;
+        // Esc there puts back the filter that was in force.
         ed.on_key(Key::Char('/'));
         ed.on_key(Key::Char('t'));
-        assert_eq!(query(&ed), "bet");
+        assert_eq!(query(&ed), "bet", "typed at the end of the filter kept");
         ed.on_key(Key::Esc);
         assert_eq!(ed.mode(), Mode::Picker, "Esc in the box does not close the picker");
         assert!(ed.picker_lists());
-        assert_eq!((query(&ed).as_str(), labels(&ed)), ("", all), "the list is whole again");
-        assert!(!ed.picker_box_shown());
+        assert_eq!(ed.picker_filter(), Some("be"), "the filter before `/` is back");
+        // `c` opens the box empty, for a new filter; Esc there too puts
+        // back what was in force.
+        ed.on_key(Key::Char('c'));
+        assert!(ed.picker_box_is_a_search());
+        assert_eq!(query(&ed), "", "a new filter starts empty");
+        press(&mut ed, "gam");
+        assert_eq!(labels(&ed), ["gamma.txt"]);
+        ed.on_key(Key::Esc);
+        assert_eq!(ed.picker_filter(), Some("be"));
+        // `x` clears the filter: the list is whole again, and the keys stay
+        // on it.
+        ed.on_key(Key::Char('x'));
+        assert!(ed.picker_lists());
+        assert_eq!((query(&ed).as_str(), labels(&ed)), ("", all.clone()), "the list is whole again");
+        assert_eq!(ed.picker_filter(), None);
+        // With nothing to clear, `x` does nothing, not even move the
+        // highlight; a box opened on a whole list and left with Esc leaves
+        // it whole.
+        ed.on_key(Key::Char('j'));
+        ed.on_key(Key::Char('x'));
+        assert_eq!((labels(&ed), ed.picker().map(|p| p.selected())), (all.clone(), Some(1)));
+        ed.on_key(Key::Char('/'));
+        press(&mut ed, "al");
+        ed.on_key(Key::Esc);
+        assert_eq!((query(&ed).as_str(), labels(&ed)), ("", all));
     }
 
     #[test]
@@ -575,7 +641,7 @@ mod tests {
     #[test]
     fn with_the_setting_off_a_bound_history_line_is_the_current_files() {
         let (dir, mut ed) = on_a_folder("typed");
-        ed.set_picker_keys(false);
+        ed.set_picker_browse(false);
         git(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
         git(&dir, 1_700_000_000, &["add", "-A"]);
         git(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
@@ -610,10 +676,12 @@ mod tests {
     #[test]
     fn with_the_setting_off_a_picker_is_typed_into() {
         let (_dir, mut ed) = on_a_folder("off");
-        ed.set_picker_keys(false);
+        ed.set_picker_browse(false);
         files(&mut ed);
         assert!(!ed.picker_lists() && ed.picker_box_shown() && !ed.picker_box_is_a_search());
+        assert_eq!(ed.picker_filter(), None, "no mark: the query is the box itself");
         press(&mut ed, "jk/q");
+        assert_eq!(ed.picker_filter(), None);
         assert_eq!(query(&ed), "jk/q", "every letter is the query's");
         ed.on_key(Key::Esc);
         assert_eq!(ed.mode(), Mode::Normal, "and Esc closes");
@@ -663,7 +731,7 @@ mod tests {
         assert_eq!(ed.mode(), Mode::Picker, "C-c in the box cancels the search, as Esc does");
         ed.on_key(Key::Esc);
         // The setting now off, the same picker comes back to be typed into.
-        ed.set_picker_keys(false);
+        ed.set_picker_browse(false);
         press(&mut ed, " '");
         assert!(!ed.picker_lists());
         press(&mut ed, "j");
@@ -696,6 +764,15 @@ mod tests {
         }
         assert!(!said.contains("h l"), "no folders here: {said}");
         assert!(!said.contains("Tab"), "the list's own keys, not the box's: {said}");
+        assert!(!said.contains("\"x\"") && !said.contains("\"c\""), "no filter, nothing to clear or redo: {said}");
+        // With a filter in force, `x` clears it and `c` starts a new one.
+        press(&mut ed, "/ta");
+        ed.on_key(Key::Enter);
+        let said = hint(&ed);
+        assert!(said.contains(&say!("hint.picker.clear-filter")) && said.contains("\"x\""), "{said}");
+        assert!(said.contains(&say!("hint.picker.new-filter")) && said.contains("\"c\""), "{said}");
+        ed.on_key(Key::Char('x'));
+        stand_on(&mut ed, "beta.txt");
         // In the box, Enter and Esc by what they do there.
         ed.on_key(Key::Char('/'));
         let said = hint(&ed);

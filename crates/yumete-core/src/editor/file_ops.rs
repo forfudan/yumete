@@ -1,6 +1,6 @@
 //! **The file operations**: `:file-trash` and `:file-new`, and the three
 //! keys of a picker's list that run them and `:file-rename` on the entry
-//! under the highlight (`d`, `a`, `r`, with `[editor] picker_keys` on).
+//! under the highlight (`d`, `a`, `r`, with `[editor] picker_browse` on).
 //!
 //! - **Nothing is deleted for good.** `:file-trash` moves to the system's
 //!   trash, and where the system has none it refuses rather than delete.
@@ -524,7 +524,7 @@ mod tests {
         ed.set_root(&dir);
         ed.set_working_dir(&dir);
         ed.open_file(dir.join("alpha.txt")).unwrap();
-        ed.set_picker_keys(true);
+        ed.set_picker_browse(true);
         ed.set_trash_folder(Some(trash.clone()));
         (dir, trash, ed)
     }
@@ -704,7 +704,7 @@ mod tests {
         assert_eq!(ed.mode(), Mode::Picker, "a buffer picker has none of them");
         ed.on_key(Key::Esc);
         // With the setting off the letters are typed into the query.
-        ed.set_picker_keys(false);
+        ed.set_picker_browse(false);
         press(&mut ed, " e");
         press(&mut ed, "d");
         assert!(ed.query().is_none());

@@ -4468,12 +4468,15 @@ pub struct Editor {
     /// The picker closed last, as it was: `Space '` opens it again (helix's
     /// `last_picker`).
     last_picker: Option<crate::picker::Picker>,
-    /// `[editor] picker_keys`: a picker's list has the keys, and typing
-    /// happens only in the search box `/` opens (see `picker_keys.rs`).
-    picker_keys: bool,
+    /// `[editor] picker_browse`: a picker's list has the keys, and typing
+    /// happens only in the search box `/` opens (see `picker_browse.rs`).
+    picker_browse: bool,
     /// Whether that search box has the keys now. Read only with
-    /// `picker_keys` on; off, a picker is always being typed into.
+    /// `picker_browse` on; off, a picker is always being typed into.
     picker_box: bool,
+    /// The filter in force when the search box was opened, and the entry
+    /// highlighted with the row it stood on: its `Esc` puts them back.
+    picker_box_was: (String, Option<(crate::picker::Item, usize)>),
     /// The file under the highlight while a key of the picker runs a
     /// command line: a command that works on 「this file」 and is given no
     /// path works on it.
@@ -5513,8 +5516,9 @@ impl Editor {
             smart_case: true,
             picker: None,
             last_picker: None,
-            picker_keys: false,
+            picker_browse: false,
             picker_box: false,
+            picker_box_was: (String::new(), None),
             picked_for_commands: None,
             file_asking: None,
             trash_folder: None,
@@ -7467,7 +7471,7 @@ mod books;
 mod page_preview;
 pub use page_preview::{in_the_book, PageStep, PageTarget, PageWindow, PreviewFit, PreviewState};
 mod pairing;
-mod picker_keys;
+mod picker_browse;
 mod file_ops;
 mod places;
 pub mod preview_paging;

@@ -245,6 +245,13 @@ impl Editor {
                     say!("hint.picker.entry-history"),
                 ));
             }
+            // **`x` and `c` where a filter is in force**, after the keys that
+            // walk the list, so a narrow row cuts them before those: with the
+            // list whole `c` is `/` and `x` has nothing to clear.
+            if self.picker_filter().is_some() {
+                keys.extend(picker_keys(&[(Key::Char('x'), PlaceCmd::ClearFilter)], say!("hint.picker.clear-filter")));
+                keys.extend(picker_keys(&[(Key::Char('c'), PlaceCmd::NewFilter)], say!("hint.picker.new-filter")));
+            }
             // **`d` and `r` where the highlight is on a file or folder on
             // disk, `a` where there is a folder to make one in**: in a
             // picker of buffers, versions or places they do nothing.

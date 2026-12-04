@@ -1163,6 +1163,30 @@ zhs = "文件"
 en = "files"
 
 [[message]]
+# 挑選器：picker_browse 開着時，列表底部浮出的篩選框的標題（草稿）
+key = "picker.filter-box"
+zhs = "筛选"
+en = "Filter"
+
+[[message]]
+# 挑選器：篩選標記末尾說怎麼清除，{0} 是清除篩選的鍵（草稿）
+key = "picker.filter-clear"
+zhs = "{0} 清除"
+en = "{0} clears"
+
+[[message]]
+# 挑選器：picker_browse 開着、挑選器太小放不下浮出的篩選框時，頂上那一行的名字（草稿）
+key = "picker.filter-label"
+zhs = "筛选: "
+en = "Filter: "
+
+[[message]]
+# 挑選器：列表上篩選生效時計數行上的反色標記，{0} 是篩選的文字（草稿）
+key = "picker.filter-mark"
+zhs = "筛选: {0}"
+en = "filter: {0}"
+
+[[message]]
 # 挑選器標題：gd gD gy gi 找到不止一處時
 key = "picker.implementations"
 zhs = "实现（{0} 处）"

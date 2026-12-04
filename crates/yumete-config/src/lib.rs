@@ -114,7 +114,7 @@ pub struct EditorConfig {
     /// into and every letter narrows its list. On, the letters walk the
     /// list and act on the entry under the highlight (`[keys.picker_list]`),
     /// `/` opens a search box, and `Esc` or `q` closes the picker.
-    pub picker_keys: bool,
+    pub picker_browse: bool,
     /// **Whether the pointer resting on the interface brings up what its
     /// cell cannot fit**: the status line's file name and language-server
     /// cell, a cut message, a sidebar row cut with `…`, the gutter's problem
@@ -669,7 +669,7 @@ impl Default for EditorConfig {
             scrolloff: 5,
             wheel_step: 3,
             mouse: true,
-            picker_keys: false,
+            picker_browse: false,
             mouse_hover: true,
             mouse_hover_text: false,
             mouse_hover_delay: 500,
@@ -3226,7 +3226,7 @@ pub struct KeyConfig {
     pub prompt: HashMap<String, Vec<String>>,
     pub picker: HashMap<String, Vec<String>>,
     /// A picker's list while it has the keys (`[keys.picker_list]`,
-    /// `[editor] picker_keys`), read before `[keys.picker]`.
+    /// `[editor] picker_browse`), read before `[keys.picker]`.
     pub picker_list: HashMap<String, Vec<String>>,
     pub sidebar: HashMap<String, Vec<String>>,
     /// A panel box's lines (`[keys.field]`), read before `[keys.prompt]`.
@@ -5163,7 +5163,7 @@ struct RawEditor {
     scrolloff: Option<usize>,
     wheel_step: Option<usize>,
     mouse: Option<bool>,
-    picker_keys: Option<bool>,
+    picker_browse: Option<bool>,
     mouse_hover: Option<bool>,
     mouse_hover_text: Option<bool>,
     mouse_hover_delay: Option<usize>,
@@ -5392,8 +5392,8 @@ impl RawConfig {
         if other.editor.mouse.is_some() {
             self.editor.mouse = other.editor.mouse;
         }
-        if other.editor.picker_keys.is_some() {
-            self.editor.picker_keys = other.editor.picker_keys;
+        if other.editor.picker_browse.is_some() {
+            self.editor.picker_browse = other.editor.picker_browse;
         }
         if other.editor.mouse_hover.is_some() {
             self.editor.mouse_hover = other.editor.mouse_hover;
@@ -5952,8 +5952,8 @@ impl RawConfig {
         if let Some(on) = self.editor.mouse {
             config.editor.mouse = on;
         }
-        if let Some(on) = self.editor.picker_keys {
-            config.editor.picker_keys = on;
+        if let Some(on) = self.editor.picker_browse {
+            config.editor.picker_browse = on;
         }
         if let Some(on) = self.editor.mouse_hover {
             config.editor.mouse_hover = on;
@@ -8387,16 +8387,16 @@ mod key_tables {
     }
 
     /// **A picker's list has a table of its own** (`[keys.picker_list]`)
-    /// and a switch (`[editor] picker_keys`, off at the factory): the
+    /// and a switch (`[editor] picker_browse`, off at the factory): the
     /// list's commands, the picker's, a command line and keys are read; a
     /// prompt's command is not the list's, where nothing is typed.
     #[test]
     fn a_pickers_list_reads_its_own_table() {
-        assert!(!Config::default().editor.picker_keys, "off at the factory");
+        assert!(!Config::default().editor.picker_browse, "off at the factory");
         let (c, problems) = Config::from_toml_saying(
             r#"
             [editor]
-            picker_keys = true
+            picker_browse = true
 
             [keys.picker_list]
             n = "move_line_down"
@@ -8407,7 +8407,7 @@ mod key_tables {
             b = "move_char_left"
             "#,
         );
-        assert!(c.editor.picker_keys);
+        assert!(c.editor.picker_browse);
         let get = |k: &str| c.keys.picker_list.get(k).cloned().unwrap_or_default();
         assert_eq!(get("n"), ["move_line_down"]);
         assert_eq!(get("s"), ["filter_entries"]);
