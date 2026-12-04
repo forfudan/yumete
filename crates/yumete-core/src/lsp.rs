@@ -960,10 +960,14 @@ fn told(result: Option<&serde_json::Value>) -> Option<Told> {
             // A bare `MarkedString`: the specification says Markdown.
             serde_json::Value::String(text) => Some((text.clone(), true)),
             // Both `MarkupContent` and the old `{language, value}` keep the
-            // text under `value`. The old shape is a code block, so Markdown;
-            // the new one says which it is.
+            // text under `value`. The old shape is a code block, so it becomes
+            // the fence it stands for, named as the server named it; the new
+            // one says which it is.
             _ => {
                 let text = value.get("value")?.as_str()?.to_string();
+                if let Some(language) = value.get("language").and_then(|l| l.as_str()) {
+                    return Some((fenced_as(&text, language), true));
+                }
                 let plain = value.get("kind").and_then(|k| k.as_str()) == Some("plaintext");
                 Some((text, !plain))
             }
@@ -978,7 +982,16 @@ fn told(result: Option<&serde_json::Value>) -> Option<Told> {
             }
             // One array, one answer: it is Markdown unless every part is plain.
             let markdown = parts.iter().any(|(_, md)| *md);
-            let text: Vec<&str> = parts.iter().map(|(t, _)| t.as_str()).collect();
+            // Warning: **A part that leaves a fence open is closed where it
+            // ends**, or the next part's fences would read the wrong way
+            // round: its code as prose and its prose as code.
+            let text: Vec<String> = parts
+                .iter()
+                .map(|(t, md)| match *md && fence_left_open(t) {
+                    true => format!("{}\n```", t.trim_end()),
+                    false => t.clone(),
+                })
+                .collect();
             (text.join("\n\n"), markdown)
         }
         value => one(value)?,
@@ -986,9 +999,9 @@ fn told(result: Option<&serde_json::Value>) -> Option<Told> {
     // Warning: **`inline` rewrites Markdown, so plain text must not go through it**
     // — it would eat a line of three dashes and put backticks round a table
     // drawn in ASCII. Plain text is set as it came.
-    let text = match markdown {
-        true => inline(&raw),
-        false => raw.trim_end().to_string(),
+    let (text, fences) = match markdown {
+        true => inline_fenced(&raw),
+        false => (raw.trim_end().to_string(), Vec::new()),
     };
     let over = result.and_then(|r| r.get("range")).and_then(|range| {
         let spot = |which: &str| {
@@ -999,7 +1012,11 @@ fn told(result: Option<&serde_json::Value>) -> Option<Told> {
     });
     match text.is_empty() {
         true => None,
-        false => Some(Told { text, markdown, over }),
+        false => {
+            let mut told = Told { text, markdown, over, fences, code: Vec::new() };
+            told.colour(None);
+            Some(told)
+        }
     }
 }
 
@@ -1025,6 +1042,97 @@ pub struct Told {
     ///
     /// 行與 **UTF-16 列**，兩頭都照服務器說的，換算留給編輯器（它手上纔有正文）。
     pub over: Option<Over>,
+    /// **The code blocks the answer held**, as they were written, so that
+    /// their lines can be coloured by their own grammar ([`Self::colour`]).
+    pub fences: Vec<Fence>,
+    /// **The colours of the lines of [`Self::text`] that are code**, from
+    /// [`Self::fences`]. A code line of a fence whose language has no grammar
+    /// here is not in it, and is drawn in the one ink of inline code.
+    pub code: Vec<CodeLine>,
+}
+
+/// **One code block of a hover answer**: what its opening fence named, its
+/// lines as written, and where each of them stands in [`Told::text`].
+///
+/// Warning: **The block is parsed whole, blank lines and all**, though a blank
+/// line takes no line of the text: a grammar reads a line by what stands above
+/// it, and a signature split over three lines is one signature.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Fence {
+    /// The word after the opening fence (`mojo`, `rust`), empty when it named
+    /// none.
+    pub tag: String,
+    pub lines: Vec<String>,
+    /// For each of [`Self::lines`], the line of the text it is written on and
+    /// the character the code starts at there (`1` past the backtick that
+    /// makes it inline code, `0` when it stands bare); `None` for a blank line.
+    pub at: Vec<Option<(usize, usize)>>,
+}
+
+/// **One line of [`Told::text`] that is code, and its colours.**
+///
+/// `from..to` is the code within the line, in characters; what is outside it
+/// is the pair of backticks that made it inline code and is not drawn. The
+/// runs are in the line's own characters, ready to lay over it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CodeLine {
+    pub line: usize,
+    pub from: usize,
+    pub to: usize,
+    pub spans: Vec<crate::markdown::Span>,
+}
+
+impl Told {
+    /// **Colour the code blocks by the grammar each names**, or by `page`'s
+    /// for a block that names none: an answer about a Mojo file that writes
+    /// a bare fence is writing Mojo. A name with no grammar here leaves the
+    /// block uncoloured.
+    ///
+    /// Done once, when the answer comes, and kept: the float is drawn every
+    /// frame and the code in it does not change.
+    pub fn colour(&mut self, page: Option<crate::code::Language>) {
+        self.code = self.fences.iter().flat_map(|fence| paint(fence, page)).collect();
+    }
+
+    /// [`Self::colour`] with `page`, for a chain. Only a block that names no
+    /// language can come out differently, so only those are coloured again:
+    /// a block that names its language keeps what [`told`] gave it, and
+    /// nothing is parsed twice.
+    pub fn coloured(mut self, page: Option<crate::code::Language>) -> Self {
+        let untagged = |fence: &&Fence| fence.tag.trim().is_empty();
+        if !self.fences.iter().any(|f| untagged(&f)) {
+            return self;
+        }
+        let again: std::collections::HashSet<usize> =
+            self.fences.iter().filter(untagged).flat_map(|f| f.at.iter().flatten().map(|&(row, _)| row)).collect();
+        self.code.retain(|line| !again.contains(&line.line));
+        self.code.extend(self.fences.iter().filter(untagged).flat_map(|fence| paint(fence, page)));
+        self.code.sort_by_key(|line| line.line);
+        self
+    }
+}
+
+/// **The colours of one block's lines**, by the grammar its tag names or, for
+/// a block that names none, by `page`'s. Nothing for a name with no grammar.
+fn paint(fence: &Fence, page: Option<crate::code::Language>) -> Vec<CodeLine> {
+    let language = match fence.tag.trim().is_empty() {
+        true => page,
+        false => crate::code::Language::from_info(&fence.tag),
+    };
+    let Some(language) = language else { return Vec::new() };
+    let painted = crate::code::highlight(language, &fence.lines);
+    let mut code = Vec::new();
+    for ((line, at), spans) in fence.lines.iter().zip(&fence.at).zip(painted) {
+        let Some((row, from)) = *at else { continue };
+        let len = line.chars().count();
+        let spans = spans
+            .into_iter()
+            .filter(|s| s.start < len && s.start < s.end)
+            .map(|s| crate::markdown::Span { start: s.start + from, end: s.end.min(len) + from, ..s })
+            .collect();
+        code.push(CodeLine { line: row, from, to: from + len, spans });
+    }
+    code
 }
 
 /// 一段正文，行與 UTF-16 列——[`Told::over`] 的那個範圍。
@@ -1037,13 +1145,44 @@ pub struct Over {
 impl From<String> for Told {
     /// Markdown, which is what every shape but an explicit `plaintext` means.
     fn from(text: String) -> Self {
-        Self { text, markdown: true, over: None }
+        Self { text, markdown: true, ..Self::default() }
     }
 }
 
 impl From<&str> for Told {
     fn from(text: &str) -> Self {
         Self::from(text.to_string())
+    }
+}
+
+/// **Whether a fence opened in `text` is still open at its end.**
+fn fence_left_open(text: &str) -> bool {
+    text.lines().filter(|line| is_fence(line)).count() % 2 == 1
+}
+
+fn is_fence(line: &str) -> bool {
+    let start = line.trim();
+    start.starts_with("```") || start.starts_with("~~~")
+}
+
+/// **The old `{language, value}` shape as the fence it stands for.**
+///
+/// A value that already holds its own fence is not fenced again, which would
+/// turn its code inside out; its first fence gets the language when it names
+/// none.
+fn fenced_as(value: &str, language: &str) -> String {
+    let lines: Vec<&str> = value.lines().collect();
+    match lines.iter().position(|line| is_fence(line)) {
+        None => format!("```{language}\n{}\n```", value.trim_end()),
+        Some(at) => {
+            let line = lines[at].trim();
+            let named = !line.trim_start_matches(['`', '~']).trim().is_empty();
+            let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+            if !named {
+                out[at] = format!("{line}{language}");
+            }
+            out.join("\n")
+        }
     }
 }
 
@@ -1111,21 +1250,47 @@ fn entities(text: &str) -> String {
     out
 }
 
+#[cfg(test)]
 fn inline(raw: &str) -> String {
+    inline_fenced(raw).0
+}
+
+/// [`inline`]'s text, and the code blocks it held ([`Fence`]), with where each
+/// of their lines landed in the text.
+fn inline_fenced(raw: &str) -> (String, Vec<Fence>) {
     let mut out: Vec<String> = Vec::new();
+    let mut fences: Vec<Fence> = Vec::new();
+    // For each code line, the line of `out` it went to and where its code
+    // starts there.
+    let mut went: Vec<Vec<(usize, usize)>> = Vec::new();
     let mut fenced = false;
     for line in raw.lines() {
         let bare = line.trim_end();
         let start = bare.trim_start();
         if start.starts_with("```") || start.starts_with("~~~") {
             fenced = !fenced;
+            if fenced {
+                let tag = start.trim_start_matches(['`', '~']).trim().to_string();
+                fences.push(Fence { tag, ..Fence::default() });
+                went.push(Vec::new());
+            }
             continue;
         }
         if fenced {
+            if let (Some(fence), Some(went)) = (fences.last_mut(), went.last_mut()) {
+                fence.lines.push(bare.to_string());
+                let from = match bare.contains('`') {
+                    true => 0,
+                    false => 1,
+                };
+                went.push((out.len(), from));
+            }
             // **The signature, and it is the most useful line in the answer.**
             // Backticks rather than a fence because the float sets *inline*
             // markup — and `` `fn counted(text: &str) -> usize` `` is the same
             // code in the same ink, in a shape this editor already draws.
+            // Where the fence's language has a grammar, [`Told::code`] gives
+            // the line that grammar's colours over this ink.
             // Warning: A backtick inside the code would close the span early; a line
             // holding one is left bare rather than set wrong.
             out.push(match bare.contains('`') || bare.trim().is_empty() {
@@ -1155,26 +1320,39 @@ fn inline(raw: &str) -> String {
             _ => out.push(entities(bare)),
         }
     }
-    let out: Vec<&str> = out.iter().map(String::as_str).collect();
     // Runs of blank lines collapse, and the ends are trimmed: the fences and
     // rules that were dropped leave holes behind them.
     let mut text = String::new();
     let mut blank = true;
-    for line in out {
+    // The line of the text each line of `out` became; `None` for a blank one.
+    let mut landed: Vec<Option<usize>> = Vec::with_capacity(out.len());
+    let mut row = 0usize;
+    for line in &out {
         if line.is_empty() {
             blank = true;
+            landed.push(None);
             continue;
         }
         if !text.is_empty() {
             text.push('\n');
+            row += 1;
             if blank {
                 text.push('\n');
+                row += 1;
             }
         }
+        landed.push(Some(row));
         text.push_str(line);
+        // Warning: **A line of `out` can hold more than one line of the
+        // text**: `&#10;` in prose comes back as a line break, and every code
+        // line under it is a line further down.
+        row += line.matches('\n').count();
         blank = false;
     }
-    text
+    for (fence, went) in fences.iter_mut().zip(went) {
+        fence.at = went.into_iter().map(|(at, from)| landed.get(at).copied().flatten().map(|row| (row, from))).collect();
+    }
+    (text, fences)
 }
 
 /// What a `textDocument/completion` answer offers (#53 ④).
@@ -1960,9 +2138,10 @@ mod tests {
 
         // 裸字串，以及舊的 {language, value}。
         assert_eq!(said(r#"{"id":3,"result":{"contents":"一句話"}}"#).as_deref(), Some("一句話"));
+        // 舊的那一種是一段代碼，所以照它說的語言當一道圍欄收：行內代碼，帶顏色。
         assert_eq!(
             said(r#"{"id":3,"result":{"contents":{"language":"rust","value":"usize"}}}"#).as_deref(),
-            Some("usize")
+            Some("`usize`")
         );
 
         // 一串。
@@ -2028,6 +2207,149 @@ mod tests {
         assert!(told_of(mixed).expect("有東西").markdown);
         let all_plain = r#"{"id":3,"result":{"contents":[{"kind":"plaintext","value":"甲"},{"kind":"plaintext","value":"乙"}]}}"#;
         assert!(!told_of(all_plain).expect("有東西").markdown);
+    }
+
+    /// The kind of each run of a code line, with its characters.
+    fn kinds(told: &Told, line: usize) -> Vec<(crate::markdown::Kind, String)> {
+        let text: Vec<char> = told.text.lines().nth(line).unwrap_or("").chars().collect();
+        let code = told.code.iter().find(|c| c.line == line).expect("the line is coloured");
+        code.spans.iter().map(|s| (s.kind, text[s.start..s.end].iter().collect())).collect()
+    }
+
+    fn says(kinds: &[(crate::markdown::Kind, String)], token: crate::code::Token, word: &str) -> bool {
+        kinds.iter().any(|(k, w)| *k == crate::markdown::Kind::Token(token) && w == word)
+    }
+
+    fn markdown_hover(value: &str) -> Told {
+        let message = serde_json::json!({"id": 3, "result": {"contents": {"kind": "markdown", "value": value}}});
+        match read(&message.to_string(), 1) {
+            Notice::Answer { told: Some(told), .. } => told,
+            other => panic!("an answer: {other:?}"),
+        }
+    }
+
+    /// **A fence's code is coloured by the grammar its tag names**, for every
+    /// language with a grammar — the line keeps its backticks, and the runs
+    /// fall on the code between them.
+    #[test]
+    fn a_hover_s_code_is_coloured_by_the_language_its_fence_names() {
+        use crate::code::Token;
+        let cases: &[(&str, &str, Token, &str)] = &[
+            ("rust", "pub fn tally(words: &[String]) -> usize", Token::Keyword, "fn"),
+            ("rs", "pub fn tally(words: &[String]) -> usize", Token::Function, "tally"),
+            ("python", "def tally(words: list[str]) -> int", Token::Keyword, "def"),
+            ("py", "(function) def tally(words: list[str]) -> int", Token::Keyword, "def"),
+            ("mojo", "(function) def tally(words: List[String], limit: Int = Int(8)) raises -> Int", Token::Keyword, "raises"),
+            ("mojo", "(function) def tally(words: List[String], limit: Int = Int(8)) raises -> Int", Token::Function, "tally"),
+            ("typescript", "function tally(words: string[]): number", Token::Keyword, "function"),
+            ("ts", "(method) Array<number>.push(...items: number[]): number", Token::Function, "push"),
+            ("go", "func Tally(words []string) (n int, err error)", Token::Keyword, "func"),
+            ("c", "int tally(const char *words, size_t n)", Token::Keyword, "const"),
+            ("cpp", "int tally(const char *words, size_t n)", Token::Function, "tally"),
+            ("bash", "tally() { echo \"$1\"; }", Token::Function, "echo"),
+            ("json", "{\"limit\": 8}", Token::Number, "8"),
+            ("toml", "limit = 8", Token::Number, "8"),
+        ];
+        for &(tag, line, token, word) in cases {
+            let told = markdown_hover(&format!("```{tag}\n{line}\n```\n---\nCounts the words."));
+            assert_eq!(told.text, format!("`{line}`\n\nCounts the words."), "{tag}");
+            let code = &told.code[0];
+            assert_eq!((code.line, code.from, code.to), (0, 1, 1 + line.chars().count()), "{tag}");
+            let kinds = kinds(&told, 0);
+            assert!(says(&kinds, token, word), "{tag}: `{word}` is {token:?} in {kinds:?}");
+            assert!(code.spans.iter().all(|s| s.start >= 1 && s.end <= code.to), "{tag}: inside the backticks");
+        }
+    }
+
+    /// **A fence that names no language is the page's**, and one that names a
+    /// language with no grammar here is not coloured — it keeps the one ink of
+    /// inline code.
+    #[test]
+    fn an_untagged_fence_takes_the_page_s_language_and_an_unknown_one_none() {
+        use crate::code::{Language, Token};
+        let told = markdown_hover("```\ndef tally(words) -> int\n```");
+        assert!(told.code.is_empty(), "no page, no language");
+        let told = told.coloured(Some(Language::Python));
+        assert!(says(&kinds(&told, 0), Token::Keyword, "def"));
+
+        let tagged = markdown_hover("```rust\nfn tally() -> usize\n```").coloured(Some(Language::Python));
+        assert!(says(&kinds(&tagged, 0), Token::Keyword, "fn"), "the fence's own word wins over the page");
+
+        for tag in ["text", "plaintext", "klingon"] {
+            let told = markdown_hover(&format!("```{tag}\nfn tally() -> usize\n```")).coloured(Some(Language::Rust));
+            assert!(told.code.is_empty(), "{tag}");
+            assert_eq!(told.text, "`fn tally() -> usize`", "{tag}: drawn as before");
+        }
+    }
+
+    /// **A block is parsed whole**: its lines land on the lines of the text
+    /// they were written to, a blank line taking none, a line with a backtick
+    /// in it bare, and two blocks each by its own grammar.
+    #[test]
+    fn a_hover_s_code_lines_land_where_they_are_written() {
+        use crate::code::Token;
+        let told = markdown_hover("```rust\nfn tally(\n\n    words: &[String],\n) -> usize\n```\n\nProse.\n\n```python\nprint(`x`)\n```");
+        assert_eq!(told.text, "`fn tally(`\n\n`    words: &[String],`\n`) -> usize`\n\nProse.\n\nprint(`x`)");
+        let at: Vec<(usize, usize)> = told.code.iter().map(|c| (c.line, c.from)).collect();
+        assert_eq!(at, vec![(0, 1), (2, 1), (3, 1), (7, 0)]);
+        assert!(says(&kinds(&told, 3), Token::Type, "usize"), "{:?}", kinds(&told, 3));
+        assert!(says(&kinds(&told, 7), Token::BuiltinFunction, "print") || says(&kinds(&told, 7), Token::Function, "print"), "{:?}", kinds(&told, 7));
+
+        // The old `{language, value}` shape is a fence too.
+        let message = r#"{"id":3,"result":{"contents":{"language":"python","value":"def tally() -> int"}}}"#;
+        let Notice::Answer { told: Some(told), .. } = read(message, 1) else { panic!("an answer") };
+        assert!(says(&kinds(&told, 0), Token::Keyword, "def"));
+    }
+
+    /// **A line break written as an entity is a line of the text**, and the
+    /// code under it lands that much further down.
+    #[test]
+    fn an_entity_line_break_moves_the_code_under_it_down() {
+        use crate::code::Token;
+        let told = markdown_hover("Says&#10;two\n```rust\nfn alpha_beta() -> u8\nfn b() -> u16\n```\nProse after.");
+        assert_eq!(told.text, "Says\ntwo\n`fn alpha_beta() -> u8`\n`fn b() -> u16`\nProse after.");
+        let at: Vec<usize> = told.code.iter().map(|c| c.line).collect();
+        assert_eq!(at, vec![2, 3]);
+        assert!(says(&kinds(&told, 2), Token::Function, "alpha_beta"), "{:?}", kinds(&told, 2));
+        assert!(says(&kinds(&told, 3), Token::Type, "u16"), "{:?}", kinds(&told, 3));
+    }
+
+    /// **The old `{language, value}` shape is fenced only when it holds no
+    /// fence of its own**, and a part of an array that leaves a fence open is
+    /// closed before the next.
+    #[test]
+    fn an_old_shape_with_its_own_fence_is_not_fenced_twice() {
+        use crate::code::Token;
+        let answer = |contents: serde_json::Value| {
+            let message = serde_json::json!({"id": 3, "result": {"contents": contents}});
+            match read(&message.to_string(), 1) {
+                Notice::Answer { told: Some(told), .. } => told,
+                other => panic!("an answer: {other:?}"),
+            }
+        };
+        let told = answer(serde_json::json!({"language": "rust", "value": "```\nfn a()\n```"}));
+        assert_eq!(told.text, "`fn a()`");
+        assert!(says(&kinds(&told, 0), Token::Keyword, "fn"), "the untagged inner fence takes the language");
+        let told = answer(serde_json::json!({"language": "rust", "value": "```python\ndef a(): pass\n```"}));
+        assert!(says(&kinds(&told, 0), Token::Keyword, "def"), "an inner fence's own name stands");
+
+        let told = answer(serde_json::json!(["```rust\nfn a()", {"language": "python", "value": "def b(): pass"}]));
+        assert_eq!(told.text, "`fn a()`\n\n`def b(): pass`");
+        assert!(says(&kinds(&told, 0), Token::Keyword, "fn"));
+        assert!(says(&kinds(&told, 2), Token::Keyword, "def"), "the open fence did not swallow the next part");
+    }
+
+    /// **Colouring again for the page touches only the blocks that name no
+    /// language**: the others keep what they were given.
+    #[test]
+    fn colouring_for_the_page_leaves_named_blocks_alone() {
+        use crate::code::{Language, Token};
+        let told = markdown_hover("```rust\nfn a() -> u8\n```\n\n```\ndef b(): pass\n```");
+        let named = told.code.clone();
+        assert_eq!(named.len(), 1, "only the named block, before the page is known");
+        let told = told.coloured(Some(Language::Python));
+        assert_eq!(told.code[0], named[0], "the named block as it was");
+        assert!(says(&kinds(&told, 2), Token::Keyword, "def"));
     }
 
     /// 圍欄裏本來就有反引號的那一行不加引號——加了就把那一段提前關掉了。

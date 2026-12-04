@@ -632,6 +632,7 @@ fn said(
         tag: None,
         vertical_text: false,
         marked: false,
+        code: Vec::new(),
     })
 }
 

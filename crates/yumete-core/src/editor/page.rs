@@ -2838,7 +2838,7 @@ impl Editor {
     /// Warning: **記下問的時候光標在哪**：這一則是**問出來的**，所以光標一走它就該
     /// 没——跟着光標自己冒出來的是診斷，那一種纔該一直在。
     pub fn show_hover(&mut self, told: impl Into<crate::lsp::Told>) {
-        let told: crate::lsp::Told = told.into();
+        let told: crate::lsp::Told = told.into().coloured(self.code_language());
         self.hovered = Some((self.what_the_hover_covers(&told), told));
         self.info_scroll = 0;
         self.status = String::new();
@@ -3042,6 +3042,25 @@ impl Editor {
     pub fn hover_here(&self) -> Option<&str> {
         let (over, told) = self.hovered.as_ref()?;
         over.contains(&self.sel.head()).then_some(told.text.as_str())
+    }
+
+    /// **The colours of the code lines of [`Self::hover_here`]**: empty when
+    /// it is not being shown, or holds no code a grammar here can read.
+    pub fn hover_code(&self) -> &[crate::lsp::CodeLine] {
+        match self.hover_here() {
+            Some(_) => self.hovered.as_ref().map(|(_, told)| told.code.as_slice()).unwrap_or(&[]),
+            None => &[],
+        }
+    }
+
+    /// **The language this page is written in**, when it is code: what a
+    /// server's code block that names no language is written in.
+    pub fn code_language(&self) -> Option<crate::code::Language> {
+        match self.current_buffer().syntax() {
+            crate::syntax::Syntax::Code(language) => Some(language),
+            crate::syntax::Syntax::Typst => Some(crate::code::Language::Typst),
+            _ => None,
+        }
     }
 
     /// **那一則是不是 Markdown**——服務器自己說的（`MarkupContent.kind`）。

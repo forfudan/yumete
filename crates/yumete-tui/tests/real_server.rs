@@ -289,10 +289,21 @@ fn rust_analyzer_says_what_a_function_is() {
         }
     }
     let told = editor.hover_here().map(str::to_string);
+    let code = editor.hover_code().to_vec();
     servers.stop();
     let _ = std::fs::remove_dir_all(&dir);
 
     let told = told.expect("服務器說了點什麽（90 秒）");
+    // The signature's fence names `rust`, so its line is coloured by the Rust
+    // grammar: `fn` is a keyword and `usize` a type, inside the backticks.
+    let kinds_on = |code: &yumete_core::lsp::CodeLine| -> Vec<(yumete_core::markdown::Kind, String)> {
+        let line: Vec<char> = told.lines().nth(code.line).unwrap_or("").chars().collect();
+        code.spans.iter().map(|s| (s.kind, line[s.start..s.end].iter().collect())).collect()
+    };
+    let all: Vec<_> = code.iter().flat_map(kinds_on).collect();
+    let token = |t| yumete_core::markdown::Kind::Token(t);
+    assert!(all.contains(&(token(yumete_core::code::Token::Keyword), "fn".to_string())), "{all:?}\n{told}");
+    assert!(all.contains(&(token(yumete_core::code::Token::Type), "usize".to_string())), "{all:?}\n{told}");
     assert!(told.contains("counted"), "說的是這個函數：{told:?}");
     assert!(told.contains("usize"), "簽名在裏面：{told:?}");
     assert!(!told.contains("```"), "圍欄換成了行內代碼：{told:?}");

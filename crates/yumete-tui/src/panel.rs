@@ -152,6 +152,10 @@ pub struct Panel {
     /// Off for everything that is prose about the text rather than a document:
     /// a footnote that happens to contain an asterisk is not emphasis.
     pub marked: bool,
+    /// **The lines of a marked body that are a server's code**, with their
+    /// grammar's colours ([`yumete_core::lsp::Told::code`]); empty for
+    /// everything else.
+    pub code: Vec<yumete_core::lsp::CodeLine>,
 }
 
 /// Whether `line` is a row of a markdown table.
@@ -549,11 +553,12 @@ fn table_width(block: &[&str]) -> usize {
         + columns.saturating_sub(1) * 3
 }
 
-/// Walk an entry block by block: `table` gets the tables, `prose` the rest.
+/// Walk an entry block by block: `table` gets the tables, `prose` the rest,
+/// with the number of the line it starts at.
 fn by_block<T>(
     text: &str,
     table: &dyn Fn(&[&str]) -> Vec<T>,
-    prose: &dyn Fn(&str) -> Vec<T>,
+    prose: &dyn Fn(usize, &str) -> Vec<T>,
 ) -> Vec<T> {
     let mut out: Vec<T> = Vec::new();
     let lines: Vec<&str> = text.split('\n').collect();
@@ -571,7 +576,7 @@ fn by_block<T>(
                 while at < lines.len() && !is_table_row(lines[at]) {
                     at += 1;
                 }
-                out.extend(prose(&lines[from..at].join("\n")));
+                out.extend(prose(from, &lines[from..at].join("\n")));
             }
         }
     }
@@ -649,13 +654,21 @@ pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
 }
 
 /// [`wrap`] for a body that is Markdown: each line is read whole and folded
-/// after ([`crate::marked_rows`]), so the rows carry the ink of their words
-/// and the marks are in none of them.
-fn wrap_marked(text: &str, width: usize, ink: crate::theme::Palette) -> Vec<crate::ReadRow> {
+/// after ([`crate::read_rows`]), so the rows carry the ink of their words
+/// and the marks are in none of them. `text` starts at line `first` of the
+/// body `code` numbers its lines in.
+fn wrap_marked(
+    text: &str,
+    width: usize,
+    ink: crate::theme::Palette,
+    code: &[yumete_core::lsp::CodeLine],
+    first: usize,
+) -> Vec<crate::ReadRow> {
     let mut rows: Vec<crate::ReadRow> = Vec::new();
-    for paragraph in text.split('\n') {
+    for (n, paragraph) in text.split('\n').enumerate() {
         let before = rows.len();
-        rows.extend(crate::marked_rows(paragraph, width, ink).into_iter().filter(|row| !row.text.is_empty()));
+        let code = code.iter().find(|c| c.line == first + n);
+        rows.extend(crate::read_rows(paragraph, width, ink, code).into_iter().filter(|row| !row.text.is_empty()));
         // A blank line, or a line that is all marks, still takes its row.
         if rows.len() == before {
             rows.push(crate::ReadRow::default());
@@ -849,13 +862,13 @@ pub fn draw(
             let longest = by_block(
                 &body,
                 &|block| vec![table_width(block)],
-                &|prose| prose.split('\n').map(yumete_cjk::str_width).collect(),
+                &|_, prose| prose.split('\n').map(yumete_cjk::str_width).collect(),
             )
             .into_iter()
             .max()
             .unwrap_or(0);
             let inner = longest.min(want).max(1);
-            let plain = |prose: &str| {
+            let plain = |_: usize, prose: &str| {
                 let mut rows = wrap(prose, inner);
                 // `wrap` drops the blank row a block ends with — right at
                 // the foot of a panel, wrong between two blocks, where it
@@ -879,9 +892,11 @@ pub fn draw(
                     let read = by_block(
                         text,
                         &|block| table_rows(block, inner).into_iter().map(|row| (row, None)).collect(),
-                        &|prose| {
-                            let mut rows: Vec<_> =
-                                wrap_marked(prose, inner, ink).into_iter().map(|row| (row.text, Some(row.inks))).collect();
+                        &|first, prose| {
+                            let mut rows: Vec<_> = wrap_marked(prose, inner, ink, &panel.code, first)
+                                .into_iter()
+                                .map(|row| (row.text, Some(row.inks)))
+                                .collect();
                             if prose.ends_with('\n') {
                                 rows.push((String::new(), None));
                             }
@@ -1488,6 +1503,7 @@ mod tests {
                     vertical_text: true,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1566,6 +1582,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1641,6 +1658,7 @@ mod tests {
                     vertical_text: true,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1683,6 +1701,7 @@ mod tests {
                     tag: None,
                     // Warning: 這一格是閘：關着的話整段標記都不畫，也就碰不到那個洞。
                     marked: true,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1734,6 +1753,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: true,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1777,6 +1797,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: true,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1879,6 +1900,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1949,6 +1971,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -1992,6 +2015,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -2026,6 +2050,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();
@@ -2149,6 +2174,7 @@ mod tests {
                     vertical_text: false,
                     tag: None,
                     marked: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();

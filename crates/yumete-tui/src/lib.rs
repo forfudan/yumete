@@ -1724,7 +1724,8 @@ pub fn run(
         // What a server said of the word the pointer rests on; dropped when
         // the pointer has left that word.
         if let Some(told) = servers.take_pointed() {
-            viewport.hover.text_answered(told);
+            // A code block that names no language is written in the page's.
+            viewport.hover.text_answered(told.map(|told| told.coloured(editor.code_language())));
         }
         // **回退那一句要在同一趡發出去。** `collect` 才是「服務器說沒有
         // 簽名」落地的地方（`show_signature(None)`），而排在它前面的話那一句要等下一輪
@@ -9689,6 +9690,7 @@ fn draw_which_key(
         tag: None,
         marked: false,
         vertical_text: false,
+        code: Vec::new(),
     })
 }
 
@@ -9865,6 +9867,7 @@ fn draw_note(
             // **服務器自己說了它送的是什麽**，不寫死 `true`
             // ——只會說純文本的服務器不許被 Markdown 的墨誤畫。
             marked: editor.hover_is_markdown(),
+            code: editor.hover_code().to_vec(),
         });
     }
     // **簽名提示：插入態打 `(` 之後的那一行。**
@@ -9902,6 +9905,7 @@ fn draw_note(
             tag: None,
             vertical_text: vertical,
             marked: false,
+            code: Vec::new(),
         });
     }
     // Warning: **插入模式下不畫**：每打幾個字母就出 warning 的浮窗，比自動補全
@@ -9957,6 +9961,7 @@ fn draw_note(
             tag: Some(say!("problem.whole-list")),
             marked: false,
             vertical_text: vertical,
+            code: Vec::new(),
         });
     }
 /// **帶子裏一條過長的改動，折成幾條。**
@@ -10067,6 +10072,7 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
                 tag: Some(say!("hint.change.keys")),
                 marked: false,
                 vertical_text: vertical,
+                code: Vec::new(),
             });
         }
     }
@@ -10111,6 +10117,7 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
                 tag: None,
                 vertical_text: false,
                 marked: false,
+                code: Vec::new(),
             });
         }
     }
@@ -10154,6 +10161,7 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             tag,
             vertical_text: false,
             marked: false,
+            code: Vec::new(),
         });
     }
     // **公式：光標在 `$…$` 裏，浮出排好的公式。** 只在畫得出圖片的
@@ -10199,6 +10207,7 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             tag: Some(say!("wiki.open-it")),
             marked: false,
             vertical_text: false,
+            code: Vec::new(),
         });
     }
     if editor.detail().is_none() {
@@ -10237,6 +10246,7 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             marked: true,
             // The one body that turns with the page.
             vertical_text: vertical,
+            code: Vec::new(),
         });
     }
     if !editor.detail_visible() || editor.detail_shows_a_row() {
@@ -10265,6 +10275,7 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
         vertical_text: false,
         // 一條腳註/批注是稿子裏的一段話，和它周圍的正文同一種標記。
         marked: true,
+        code: Vec::new(),
     })
 }
 
@@ -10422,8 +10433,27 @@ pub(crate) struct ReadRow {
 /// heading is a heading on every row it takes. The marks take no room, so a
 /// row holds as many words as fit, as on the page.
 pub(crate) fn marked_rows(text: &str, width: usize, ink: crate::theme::Palette) -> Vec<ReadRow> {
+    read_rows(text, width, ink, None)
+}
+
+/// [`marked_rows`] for a line that may be a server's code
+/// ([`yumete_core::lsp::CodeLine`]): such a line is not Markdown — nothing in a
+/// code block is markup — but code in its grammar's colours, the colours the
+/// page gives that language, with the backticks round it not drawn.
+pub(crate) fn read_rows(
+    text: &str,
+    width: usize,
+    ink: crate::theme::Palette,
+    code: Option<&yumete_core::lsp::CodeLine>,
+) -> Vec<ReadRow> {
     let chars: Vec<char> = text.chars().collect();
-    let (styles, shown) = read_styles(&chars, text, Style::default(), ink);
+    let (styles, shown) = match code {
+        Some(code) => {
+            let styles = run_styles(&chars, &code.spans, Style::default(), ink);
+            (styles, (0..chars.len()).map(|i| code.from <= i && i < code.to).collect())
+        }
+        None => read_styles(&chars, text, Style::default(), ink),
+    };
     let mut hidden: Vec<(usize, usize)> = Vec::new();
     for (i, _) in shown.iter().enumerate().filter(|(_, shown)| !**shown) {
         match hidden.last_mut() {
@@ -14223,8 +14253,11 @@ fn draw_dictionary(
         (true, true) => {
             let width = to.saturating_sub(from + 1).max(1) as usize;
             let mut folded = Vec::new();
-            for row in rows {
-                for read in marked_rows(&row.name, width, ink) {
+            // A row of the answer is a line of its text, so the code lines
+            // are found by the row's number.
+            let code = editor.hover_code();
+            for (n, row) in rows.into_iter().enumerate() {
+                for read in read_rows(&row.name, width, ink, code.iter().find(|c| c.line == n)) {
                     inks.push(read.inks);
                     folded.push(yumete_core::sidebar::Row { name: read.text, marks: Vec::new(), ..row.clone() });
                 }
@@ -27499,6 +27532,77 @@ fn squeezed(text: &str) -> String {
         assert!(editor.cursor_line() > 0, "C-d pages the text: {}", editor.cursor_line());
     }
 
+    /// A hover answer as a server writes it, Markdown with code fences in it.
+    fn markdown_told(value: &str) -> yumete_core::lsp::Told {
+        let message = serde_json::json!({"id": 3, "result": {"contents": {"kind": "markdown", "value": value}}});
+        match yumete_core::lsp::read(&message.to_string(), 1) {
+            yumete_core::lsp::Notice::Answer { told: Some(told), .. } => told,
+            other => panic!("an answer: {other:?}"),
+        }
+    }
+
+    /// The cells of row `y` from `x`, as text, and the ink of the first cell
+    /// of `word` in it.
+    fn word_ink(buffer: &ratatui::buffer::Buffer, word: &str) -> Option<ratatui::style::Color> {
+        let area = buffer.area;
+        for y in 0..area.height {
+            let row: Vec<&str> = (0..area.width).map(|x| buffer[(x, y)].symbol()).collect();
+            let line: String = row.concat();
+            if let Some(at) = line.find(word) {
+                let x = line[..at].chars().count() as u16;
+                return buffer[(x, y)].fg.into();
+            }
+        }
+        None
+    }
+
+    /// **A server's code is drawn in its grammar's colours, in the float and
+    /// in the side panel**: the fence's language when it names one, the
+    /// page's when it names none, and the backticks round the line are not
+    /// drawn. A language with no grammar keeps the one ink of inline code.
+    #[test]
+    fn a_hover_s_code_is_drawn_in_its_grammar_s_colours() {
+        use yumete_core::code::Token;
+        use yumete_core::markdown::Kind;
+        let (mut editor, _path) = editor_on_disk("a.rs", "fn one() {}\n");
+        editor.execute(":keymap vim").unwrap();
+        let config = Config::default();
+        crate::theme::settle(&config, None);
+        let ink = ink(&config);
+        let types = markup_style(Kind::Token(Token::Type), ink).fg;
+        let code = markup_style(Kind::Code, ink).fg;
+        assert_ne!(types, code, "the two inks differ, or the test proves nothing");
+        let value = "```python\ndef tally(words: int) -> str\n```\n\n```\npub fn tally(words: &[String]) -> usize\n```\n\n```klingon\nbortaS bIr jablu'DI'\n```\n\nCounts the words.";
+        let drawn = |editor: &yumete_core::editor::Editor| {
+            let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+            let mut seats = Seats::default();
+            terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None)).unwrap();
+            terminal.backend().buffer().clone()
+        };
+
+        editor.on_key(yumete_core::input::Key::Char(' '));
+        editor.on_key(yumete_core::input::Key::Char('k'));
+        editor.show_hover(markdown_told(value));
+        assert!(editor.hover_afloat().is_some(), "afloat");
+        let float = drawn(&editor);
+        assert_eq!(word_ink(&float, "int)"), Some(types.unwrap()), "the fence's own language");
+        assert_eq!(word_ink(&float, "usize"), Some(types.unwrap()), "a bare fence is the page's language");
+        assert_eq!(word_ink(&float, "bortaS"), Some(code.unwrap()), "no grammar: inline code, as before");
+        let text: String = float.content().iter().map(|c| c.symbol()).collect();
+        assert!(!text.contains("`pub") && !text.contains("usize`"), "the backticks are not drawn");
+
+        // `Space K`: the same answer in the side panel, a row a line.
+        editor.on_key(yumete_core::input::Key::Esc);
+        editor.on_key(yumete_core::input::Key::Char(' '));
+        editor.on_key(yumete_core::input::Key::Char('K'));
+        editor.show_hover(markdown_told(value));
+        assert!(editor.hover_afloat().is_none(), "in the side panel, not afloat");
+        let side = drawn(&editor);
+        assert_eq!(word_ink(&side, "int)"), Some(types.unwrap()), "side panel: the fence's own language");
+        assert_eq!(word_ink(&side, "usize"), Some(types.unwrap()), "side panel: the page's language");
+        assert_eq!(word_ink(&side, "bortaS"), Some(code.unwrap()), "side panel: inline code");
+    }
+
     #[test]
     fn vims_half_page_walks_down_a_markdown_table() {
         let mut text = String::from("A line before the table, as on the keymap-actions page.\n\n| name | what |\n| --- | --- |\n");
@@ -28086,7 +28190,7 @@ fn squeezed(text: &str) -> String {
             terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
             assert!(!seats.hover.on_screen(), "nothing while the server has not answered");
             let text = "```rust\nfn four() -> u8\n```\n\nAlways **four**, whatever is asked.".to_string();
-            assert!(seats.hover.text_answered(Some(yumete_core::lsp::Told { text, markdown, over: None })));
+            assert!(seats.hover.text_answered(Some(yumete_core::lsp::Told { text, markdown, ..Default::default() })));
             terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
             assert!(seats.hover.on_screen());
             terminal.backend().buffer().clone()
@@ -37916,6 +38020,7 @@ fn squeezed(text: &str) -> String {
                     tag: None,
                     marked: false,
                     vertical_text: false,
+                    code: Vec::new(),
                 });
             })
             .unwrap();

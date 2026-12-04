@@ -2,6 +2,12 @@
 
 Written for people who use it to write, not for the commit log: each line says what you can *do*, and what changed under you. The numbers are the feature table in `docs/development.md` §5.2.
 
+## Unreleased
+
+### Changed
+
+- **The code in a language server's documentation is coloured as on the page**, in the `Space k` float, the `Space K` sidebar and the panel beside the word the pointer rests on: the signature and any example, by the grammar of the language its code block names, or of this file's language when the block names none. A block in a language yumete has no grammar for keeps the one colour of inline code. A signature that is not quite code, such as Mojo's and pyright's `(function) def …`, is coloured too.
+
 ## 0.31.0 · 2026-12-04
 
 ### Added

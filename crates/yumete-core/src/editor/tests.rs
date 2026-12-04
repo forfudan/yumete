@@ -16190,6 +16190,7 @@ fn a_hover_stays_while_the_cursor_walks_the_thing_it_describes() {
         text: "fn counted(text: &str) -> usize".to_string(),
         markdown: false,
         over: Some(Over { from: (0, from), to: (0, to) }),
+        ..Told::default()
     });
     assert!(ed.hover_here().is_some(), "問到了");
 

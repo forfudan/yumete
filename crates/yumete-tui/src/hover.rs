@@ -407,6 +407,7 @@ pub fn draw(frame: &mut Frame, config: &Config, area: Rect) -> Option<Rect> {
         pages: false,
         reading: true,
         marked: false,
+        code: Vec::new(),
     })
 }
 
@@ -422,11 +423,13 @@ pub struct WordSaid {
     pub body: String,
     /// The body is Markdown.
     pub marked: bool,
+    /// The colours of the body's code lines ([`yumete_core::lsp::Told::code`]).
+    pub code: Vec<yumete_core::lsp::CodeLine>,
 }
 
 /// **A 百科 entry**, no more of it than `upto` lines: a panel holds fewer.
 pub fn entry_words(view: &yumete_core::editor::WikiView<'_>, upto: usize) -> WordSaid {
-    WordSaid { title: view.name.clone(), lede: view.lede(), entry: true, body: view.body_prose(upto), marked: true }
+    WordSaid { title: view.name.clone(), lede: view.lede(), entry: true, body: view.body_prose(upto), marked: true, code: Vec::new() }
 }
 
 /// **A language server's documentation**, or nothing when it said only
@@ -438,6 +441,7 @@ pub fn docs_words(told: yumete_core::lsp::Told) -> Option<WordSaid> {
         entry: false,
         body: told.text,
         marked: told.markdown,
+        code: told.code,
     })
 }
 
@@ -489,6 +493,7 @@ fn draw_word(frame: &mut Frame, config: &Config, area: Rect, at: (u16, u16), wor
         pages: false,
         reading: true,
         marked: said.marked,
+        code: said.code,
     })
 }
 
@@ -857,7 +862,7 @@ mod tests {
     }
 
     fn told(text: &str) -> yumete_core::lsp::Told {
-        yumete_core::lsp::Told { text: text.to_string(), markdown: true, over: None }
+        yumete_core::lsp::Told { text: text.to_string(), markdown: true, ..Default::default() }
     }
 
     /// **`mouse_hover_text` off, the text is never asked**; on, it is asked
@@ -954,7 +959,7 @@ mod tests {
     /// under the name `Space k`'s float has.
     #[test]
     fn a_servers_words_keep_their_kind() {
-        let plain = yumete_core::lsp::Told { text: "a * b".to_string(), markdown: false, over: None };
+        let plain = yumete_core::lsp::Told { text: "a * b".to_string(), markdown: false, ..Default::default() };
         let said = docs_words(plain).unwrap();
         assert!(!said.marked && !said.entry && said.lede.is_none());
         assert_eq!(said.title, yumete_core::messages::say(yumete_core::sidebar::Info::Docs.tag(), &[]));
