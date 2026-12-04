@@ -14528,12 +14528,22 @@ fn draw_picker(
     // 一行**，所以翻頁要按**行**算而不是按條算——不然名單跨過它那一頁會少畫一
     // 條，而選中的那一條正好可能是少掉的那一個。下面兩支把「第幾條」和「第幾行」
     // 換來換去，`first_row` 之後的每一步都在行的世界裏。
-    let rule_after = picker.rule_after();
-    let row_of = |item: usize| item + usize::from(rule_after.is_some_and(|n| item >= n));
-    let item_of = |row: usize| match rule_after {
-        Some(n) if row == n => None,
-        Some(n) if row > n => Some(row - 1),
-        _ => Some(row),
+    //
+    // A list in blocks has a rule at each boundary, and the same holds for
+    // each: the `k`-th rule stands on the row after the items above it and
+    // the rules above it.
+    let rules = picker.rules_after();
+    let row_of = |item: usize| item + rules.iter().filter(|&&n| item >= n).count();
+    let item_of = |row: usize| {
+        let mut above = 0;
+        for (k, &n) in rules.iter().enumerate() {
+            match row.cmp(&(n + k)) {
+                std::cmp::Ordering::Equal => return None,
+                std::cmp::Ordering::Greater => above = k + 1,
+                std::cmp::Ordering::Less => break,
+            }
+        }
+        Some(row - above)
     };
     let first = {
         let here = row_of(at);
@@ -14633,6 +14643,15 @@ fn draw_picker(
                     .rposition(|&(_, g)| g == "/" || g == "\\")
                     .map_or(0, |i| i + 1),
             };
+            // **A commit's hash, the last word of its row, in the quiet ink**:
+            // the row is read by its time and its message, and the hash is
+            // there to be typed or copied, not read.
+            let hash_at = match matches[which] {
+                yumete_core::picker::Item::Commit(..) => {
+                    clusters.iter().rposition(|&(_, g)| g == " ").map_or(clusters.len(), |i| i + 1)
+                }
+                _ => clusters.len(),
+            };
             let mut x = inside.x;
             if mark_wide > 0 {
                 let under = match picked {
@@ -14688,7 +14707,7 @@ fn draw_picker(
             // 走的是名字切開之後的那一段，`i` 要拿去對命中的位置。
             #[allow(clippy::needless_range_loop)]
             for i in name_at..clusters.len() {
-                if !ink_at(Some(i), clusters[i].1, &mut x, false) {
+                if !ink_at(Some(i), clusters[i].1, &mut x, i >= hash_at) {
                     break;
                 }
             }
@@ -14816,6 +14835,15 @@ fn draw_preview(
         false => 0,
     };
     let (name, lines) = editor.picker_preview(shown + more).unwrap_or_default();
+    // **A commit's preview stands under who wrote it and what they said**:
+    // its short hash and author, then the message whole, in the quiet ink,
+    // and a blank row. Half the pane at most, so a long message cannot push
+    // the text it describes off the pane.
+    let head: Vec<String> = editor.picker_preview_head().into_iter().take(shown / 2).collect();
+    let head_rows = match head.is_empty() {
+        true => 0,
+        false => head.len() as u16 + 1,
+    };
     let inside = crate::chrome::draw(frame, area, &crate::chrome::Ring {
         foot: None,
         rounded: config.panel.rounded,
@@ -14827,11 +14855,34 @@ fn draw_preview(
     // **A version of the file is previewed as its word diff**, painted as a
     // `:diff` listing is: the rows in 朱 and 綠, the changed words louder,
     // the `[-` `{+` scaffolding left off the page.
+    {
+        let buf = frame.buffer_mut();
+        let limit = inside.x + inside.width;
+        for (i, line) in head.iter().enumerate() {
+            put_text(buf, inside.x, area.y + 1 + i as u16, limit, line, ground.fg(ink.quiet()));
+        }
+    }
+    // **A sentence said in a text's place** — this version holds no text,
+    // the two are the same — is wrapped to the pane: it is the whole of
+    // what the pane has to say, and cut at the edge it says half of it.
+    if editor.picker_preview_is_a_notice() {
+        let buf = frame.buffer_mut();
+        let limit = inside.x + inside.width;
+        let rows = lines.iter().flat_map(|line| wrap_to(line, inside.width as usize));
+        for (i, row) in rows.enumerate() {
+            let y = area.y + 1 + head_rows + i as u16;
+            if y + 1 >= area.y + area.height {
+                break;
+            }
+            put_text(buf, inside.x, y, limit, &row, ground.fg(ink.text()));
+        }
+        return;
+    }
     if editor.picker_preview_is_diff() {
         let buf = frame.buffer_mut();
         let limit = inside.x + inside.width;
         for (i, line) in lines.iter().enumerate() {
-            let y = area.y + 1 + i as u16;
+            let y = area.y + 1 + head_rows + i as u16;
             if y + 1 >= area.y + area.height {
                 break;
             }
@@ -14883,6 +14934,8 @@ fn draw_preview(
     // asks the reader to read it; a coloured one they can glance at, which
     // is the whole job of this pane. Writing that is no markup at all is
     // drawn plain, as its page is.
+    // A version of this file is headed by its time and coloured as the file.
+    let name = editor.picker_preview_colours_as().unwrap_or(name);
     let file = std::path::Path::new(&name).file_name().and_then(|n| n.to_str()).unwrap_or(&name);
     let language = yumete_core::code::Language::from_extension(
         std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or(""),
@@ -14893,7 +14946,7 @@ fn draw_preview(
     let buf = frame.buffer_mut();
     let limit = inside.x + inside.width;
     for (i, line) in lines.iter().enumerate() {
-        let y = area.y + 1 + i as u16;
+        let y = area.y + 1 + head_rows + i as u16;
         if y + 1 >= area.y + area.height {
             break;
         }
@@ -20397,7 +20450,7 @@ fn squeezed(text: &str) -> String {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// **`:history`'s preview is the word diff, painted as `:diff` paints it**:
+    /// **`:history-diff`'s preview is the word diff, painted as `:diff-report` paints it**:
     /// the two drafts on their own rows, the markers off the page, the changed
     /// word on a ground of its own.
     #[test]
@@ -20414,7 +20467,7 @@ fn squeezed(text: &str) -> String {
         editor.execute(":w").unwrap();
         editor.execute(":s/很/不/").unwrap();
         assert_eq!(editor.current_buffer().text(), "今天天气不好。\n");
-        editor.execute(":history").unwrap();
+        editor.execute(":history-diff").unwrap();
         // The top row is the state the buffer is in; the one below it is the
         // text the save left, the same as the version.
         editor.on_key(Key::Down);
@@ -20434,6 +20487,124 @@ fn squeezed(text: &str) -> String {
         let plain = buf[(column_of(&rows[was], "今"), was as u16)].style().bg;
         assert_ne!(gone, plain, "the changed word is louder than its row");
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// **`:history` with commits**: a rule under each of the first two
+    /// blocks, the commit's hash in the quiet ink at the end of its row, and
+    /// above its preview who wrote it and what they said, the text under
+    /// them coloured as the file.
+    #[test]
+    fn the_history_list_rules_its_blocks_and_heads_a_commit() {
+        let dir = std::env::temp_dir().join(format!("yumete-history-blocks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".yumete")).unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(&dir)
+                .env("GIT_AUTHOR_NAME", "Ann Writer")
+                .env("GIT_AUTHOR_EMAIL", "ann@example.org")
+                .env("GIT_COMMITTER_NAME", "Ann Writer")
+                .env("GIT_COMMITTER_EMAIL", "ann@example.org")
+                .output()
+                .expect("git");
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        git(&["init", "-q", "-b", "main", "."]);
+        let file = dir.join("a.md");
+        std::fs::write(&file, "# A title\n\nThe first line.\n").unwrap();
+        git(&["add", "a.md"]);
+        git(&["commit", "-qm", "add the page"]);
+        // The short hash as the list writes it: how far git abbreviates is
+        // the machine's to say.
+        let short = yumete_core::vcs::log_of(&file).unwrap().remove(0).short;
+
+        let mut editor = Editor::new();
+        editor.open_file(&file).unwrap();
+        editor.execute(":%s/first/1st/").unwrap();
+        editor.execute(":w").unwrap();
+        editor.execute(":%s/1st/one/").unwrap();
+        editor.execute(":history").unwrap();
+        let config = Config::default();
+        let ink = ink(&config);
+        // Onto the commit: two unsaved rows, one saved, then it.
+        for _ in 0..3 {
+            editor.on_key(Key::Down);
+        }
+        let buf = render_with(&editor, &config, no_ime(), 120, 30);
+        let rows: Vec<String> = (0..30).map(|y| row_text(&buf, y)).collect();
+        let rules = rows.iter().filter(|r| r.contains("┄┄┄")).count();
+        assert_eq!(rules, 2, "{rows:#?}");
+        let listed = rows.iter().position(|r| r.contains("add the page") && r.contains(&say!("history.commit"))).expect("the commit's row");
+        let hash_at = column_of(&rows[listed], &short);
+        // The highlighted row keeps its own two colours; one row up is a
+        // rule, so the quiet ink is read off a list without the highlight.
+        editor.on_key(Key::Up);
+        let buf = render_with(&editor, &config, no_ime(), 120, 30);
+        assert_eq!(buf[(hash_at, listed as u16)].style().fg, Some(ink.quiet()), "{rows:#?}");
+        assert_ne!(buf[(column_of(&rows[listed], "add"), listed as u16)].style().fg, Some(ink.quiet()));
+        // The preview, back on the commit: its heading rows, then its text.
+        editor.on_key(Key::Down);
+        let buf = render_with(&editor, &config, no_ime(), 120, 30);
+        let rows: Vec<String> = (0..30).map(|y| row_text(&buf, y)).collect();
+        let who = rows.iter().position(|r| r.contains(&format!("{short}  Ann Writer"))).expect("the hash and the author");
+        assert!(rows[who + 1].matches("add the page").count() >= 1, "the message under them: {rows:#?}");
+        let text = rows.iter().position(|r| r.contains('│') && r.contains("A title")).expect("the commit's text");
+        assert!(text > who + 2, "a blank row between the heading and the text: {rows:#?}");
+        let title = buf[(column_of(&rows[text], "A title"), text as u16)].style().fg;
+        assert_ne!(title, Some(ink.text()), "a Markdown heading in a heading's ink: {rows:#?}");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// **A sentence in a preview's place is wrapped to the pane**, not cut at
+    /// its edge: a `:history` list brought back in another file says so in
+    /// every row's preview, and at the narrowest window that has a preview
+    /// pane the sentence takes two rows.
+    #[test]
+    fn a_notice_in_the_history_preview_is_wrapped_to_the_pane() {
+        let dir = std::env::temp_dir().join(format!("yumete-history-notice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, other) = (dir.join("a.md"), dir.join("b.md"));
+        std::fs::write(&file, "one\n").unwrap();
+        std::fs::write(&other, "other\n").unwrap();
+        let mut editor = Editor::new();
+        editor.open_file(&file).unwrap();
+        editor.execute(":%s/one/two/").unwrap();
+        editor.execute(":history").unwrap();
+        assert!(editor.picker().is_some(), "{}", editor.status());
+        editor.on_key(Key::Esc);
+        editor.open_file(&other).unwrap();
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('\''));
+        assert!(editor.picker_preview_is_a_notice());
+        let config = Config::default();
+        let said = say!("history.another-file");
+        let squeezed = |text: &str| -> String { text.chars().filter(|c| !c.is_whitespace()).collect() };
+        let preview_of = |width: u16| -> Vec<String> {
+            let buf = render_with(&editor, &config, no_ime(), width, 14);
+            // The preview pane is the right-hand ring: what stands between
+            // its two borders, on the rows that have them.
+            (0..14)
+                .map(|y| row_text(&buf, y))
+                .filter_map(|row| {
+                    let cells: Vec<&str> = row.split('│').collect();
+                    (cells.len() >= 3).then(|| cells[cells.len() - 2].trim().to_string())
+                })
+                .filter(|cell| !cell.is_empty())
+                .collect()
+        };
+        // Wide enough for the sentence: one row holds it.
+        let wide = preview_of(140);
+        assert!(wide.iter().any(|row| squeezed(row) == squeezed(&said)), "{wide:#?}");
+        // Too narrow for it: it runs on to the next row, and no part is lost.
+        let narrow = preview_of(82);
+        assert!(!narrow.iter().any(|row| squeezed(row) == squeezed(&said)), "it does not fit one row here: {narrow:#?}");
+        assert_eq!(squeezed(&narrow.concat()), squeezed(&said), "{narrow:#?}");
         std::fs::remove_dir_all(&dir).ok();
     }
 

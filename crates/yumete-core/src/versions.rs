@@ -33,6 +33,41 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// **How `:history` reads the row it stands on.** One list, three readings,
+/// and in each the preview is a small version of what `Enter` opens.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HistoryMode {
+    /// The version itself: its text in the preview, and `Enter` opens it
+    /// alone, read-only (`:history`).
+    #[default]
+    Open,
+    /// The version against the text being written (`:history-diff`).
+    Diff,
+    /// The version against the one before it: what that save or that
+    /// commit changed (`:history-changes`).
+    Changes,
+}
+
+impl HistoryMode {
+    /// The next reading, round and round (`A-p`).
+    pub fn next(self) -> HistoryMode {
+        match self {
+            HistoryMode::Open => HistoryMode::Diff,
+            HistoryMode::Diff => HistoryMode::Changes,
+            HistoryMode::Changes => HistoryMode::Open,
+        }
+    }
+}
+
+/// **A version `:history` opened**, by what it is: a commit by its hash, a
+/// saved version by the second it was saved. An unsaved state is not one:
+/// the next edit moves the undo line it stood on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Seen {
+    Commit(String),
+    Saved(i64),
+}
+
 /// Saves this close to the newest version replace it instead of adding
 /// another (VS Code merges within 10 seconds; a writer saves by habit, so the
 /// window is longer).

@@ -78,6 +78,10 @@ pub enum Item {
     /// and the buffer's revision when the row was made, so a row from a
     /// line that has moved since is refused rather than followed.
     UndoState(String, usize, u64),
+    /// **A commit that changed this file** — the third block of `:history`:
+    /// the row shown (time, what it is, the message's first line, the short
+    /// hash last) and the commit's hash.
+    Commit(String, String),
 }
 
 impl Item {
@@ -87,7 +91,7 @@ impl Item {
             Item::File(path) | Item::Project(path) | Item::Dir(path) | Item::Changed(path, _) => path,
             Item::Buffer(_, name) | Item::Paste(_, name) | Item::Action(_, name) => name,
             Item::Encoding(name, ..) => name,
-            Item::Version(row, ..) | Item::UndoState(row, ..) => row,
+            Item::Version(row, ..) | Item::UndoState(row, ..) | Item::Commit(row, _) => row,
             Item::Place(label, ..) => label,
             Item::Wiki(name, _) => name,
         }
@@ -171,6 +175,15 @@ pub struct Picker {
     /// the symbol and diagnostics pickers are columns — kind,
     /// name, container, path — and moving the path's folders would break them.
     pub verbatim: bool,
+    /// **The rows stand in the order they were given**: a list that is a
+    /// timeline (`:history`) is read downwards, and a `/` in a commit's
+    /// message is not a folder to sort by. With a query typed the best match
+    /// still comes first, and equal matches keep the given order.
+    pub ordered: bool,
+    /// **Where the list is ruled into blocks**: a rule after this many rows,
+    /// for each number, while nothing is typed ([`Picker::rules_after`]).
+    /// Empty, the one rule is the one under the preferred rows.
+    pub blocks: Vec<usize>,
     /// **The server is asked again as the query changes** (`空格 S`), as helix's workspace symbol picker does; the answer
     /// replaces the rows ([`Picker::replace_items`]).
     pub live: bool,
@@ -236,6 +249,8 @@ impl Picker {
             prose: vec![false; count],
             loose: true,
             verbatim: false,
+            ordered: false,
+            blocks: Vec::new(),
             live: false,
             preview_hidden: false,
             since: None,
@@ -345,7 +360,10 @@ impl Picker {
         // directory counted as one level deeper than every file beside it —
         // so the first screen of `␣e` was all files and the directories were
         // pushed below them, `../` included.
-        let deep = |one: &Item| one.label().trim_end_matches(['/', '\\']).matches(['/', '\\']).count();
+        let deep = |one: &Item| match self.ordered {
+            true => 0,
+            false => one.label().trim_end_matches(['/', '\\']).matches(['/', '\\']).count(),
+        };
         scored.sort_by(|a, b| {
             b.0.cmp(&a.0)
                 .then(a.1.cmp(&b.1))
@@ -366,12 +384,35 @@ impl Picker {
     /// Warning: **數的是 `bonus > 0` 有幾個，不是走一遍 `matches()`。** 兩個答案相同
     /// ——`bonus` 遞減是排序的第一層，所以有加分的那些必然連在最前面——而這一支
     /// 每一幀都問，不該再排一次序。
-    pub fn rule_after(&self) -> Option<usize> {
+    ///
+    /// **A list in blocks** ([`Picker::blocks`]) is ruled between its blocks
+    /// the same way, as many rules as it has boundaries: each number is how
+    /// many rows stand above that rule, in rising order. A boundary with
+    /// nothing above it or nothing below it is not drawn.
+    pub fn rules_after(&self) -> Vec<usize> {
         if !self.query.is_empty() {
-            return None;
+            return Vec::new();
+        }
+        let inside = |n: &usize| *n > 0 && *n < self.items.len();
+        if !self.blocks.is_empty() {
+            let mut rules: Vec<usize> = self.blocks.iter().copied().filter(inside).collect();
+            rules.sort_unstable();
+            rules.dedup();
+            return rules;
         }
         let n = self.bonus.iter().take(self.items.len()).filter(|&&b| b > 0).count();
-        (n > 0 && n < self.items.len()).then_some(n)
+        Some(n).filter(inside).into_iter().collect()
+    }
+
+    /// **Put the highlight on the first row `is_it` answers to**, among the
+    /// rows the query leaves; `false`, and the highlight where it was, when
+    /// none does.
+    pub fn select(&mut self, is_it: impl Fn(&Item) -> bool) -> bool {
+        let found = self.matches().iter().position(|item| is_it(item));
+        if let Some(at) = found {
+            self.selected = at;
+        }
+        found.is_some()
     }
 
     /// **Which characters of `label` the query is standing on**, so the front
@@ -752,24 +793,24 @@ mod tests {
     #[test]
     fn the_rule_sits_under_the_files_that_were_opened_lately() {
         let mut picker = files(&["ch01.md", "ch02.md", "ch03.md", "ch04.md"]);
-        assert_eq!(picker.rule_after(), None, "一條都没開過就不畫");
+        assert_eq!(picker.rules_after(), Vec::<usize>::new(), "一條都没開過就不畫");
 
         // 兩條有加分：它們排在最前，線畫在第二條之後。
         picker.prefer(vec![0, 300, 0, 280]);
-        assert_eq!(picker.rule_after(), Some(2));
+        assert_eq!(picker.rules_after(), vec![2]);
         let shown: Vec<String> =
             picker.matches().iter().map(|one| one.label().to_string()).collect();
         assert_eq!(shown[..2], ["ch02.md", "ch04.md"], "有加分的連在最前：{shown:?}");
 
         // **打了字就不畫**：那時次序由分數定，最近開過的不再連在一起，一條線會說謊。
         picker.push('c');
-        assert_eq!(picker.rule_after(), None, "打了字就收");
+        assert_eq!(picker.rules_after(), Vec::<usize>::new(), "打了字就收");
         picker.backspace();
-        assert_eq!(picker.rule_after(), Some(2), "退回空的又回來");
+        assert_eq!(picker.rules_after(), vec![2], "退回空的又回來");
 
         // 全都開過：線底下没有東西，不畫。
         picker.prefer(vec![300, 290, 280, 270]);
-        assert_eq!(picker.rule_after(), None, "全都在線上面就不畫");
+        assert_eq!(picker.rules_after(), Vec::<usize>::new(), "全都在線上面就不畫");
     }
 
     /// **根目錄的檔排在子目錄前面**。
@@ -1103,5 +1144,27 @@ mod tests {
         assert_eq!(picker.rows(), 10);
         picker.page(true);
         assert_eq!(picker.selected(), 10);
+    }
+
+    /// A list in blocks: the rows stand as given whatever their text, a rule
+    /// at each boundary that has rows on both sides, none while a query is
+    /// typed, and the highlight can be put on a row by what it is.
+    #[test]
+    fn a_list_in_blocks_keeps_its_order_and_rules_its_boundaries() {
+        let rows = ["b/deep/first", "a second", "c/third", "fourth"];
+        let items = rows.iter().map(|r| Item::Commit(r.to_string(), r.to_string())).collect();
+        let mut picker = Picker::new("t", items);
+        picker.verbatim = true;
+        picker.ordered = true;
+        picker.blocks = vec![0, 1, 3, 4];
+        let shown: Vec<&str> = picker.matches().iter().map(|i| i.label()).collect();
+        assert_eq!(shown, rows, "a slash is no folder to sort by");
+        assert_eq!(picker.rules_after(), vec![1, 3], "an empty first block and an empty last one have no rule");
+        assert!(picker.select(|item| item.label() == "c/third"));
+        assert_eq!(picker.selected(), 2);
+        assert!(!picker.select(|item| item.label() == "nowhere"));
+        assert_eq!(picker.selected(), 2, "the highlight stays when nothing answers");
+        picker.push('f');
+        assert!(picker.rules_after().is_empty());
     }
 }

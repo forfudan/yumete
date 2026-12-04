@@ -4036,6 +4036,19 @@ pub struct Editor {
     /// Whether a version that could not be kept has been said already —
     /// once a session, as the recovery copy's failure is.
     history_warned: bool,
+    /// How the open `:history` picker reads its rows.
+    history_mode: crate::versions::HistoryMode,
+    /// **The commits the open `:history` picker lists**: a commit row
+    /// carries its hash, and the rest — the version before it, who wrote
+    /// it, the whole message — is asked here.
+    history_commits: Vec<crate::vcs::Commit>,
+    /// **The buffer the `:history` list was made of.** A list is of one
+    /// file: every row of it — a saved version, an unsaved state, a commit —
+    /// is read, opened and put back only while the keys are in that file.
+    history_of: Option<u64>,
+    /// How the row under the highlight reads, kept until the highlight, the
+    /// reading or the buffer's text changes ([`versions::Reading`]).
+    history_read: RefCell<Option<(String, std::rc::Rc<versions::Reading>)>>,
     /// The selection `mr` set aside while it shows the pair it found
     /// (helix's `surround_replace`); the next key puts it back.
     surround_shown: Option<crate::selection::Selections>,
@@ -5356,6 +5369,10 @@ impl Editor {
             keeps_history: true,
             history_clock: None,
             history_warned: false,
+            history_mode: crate::versions::HistoryMode::Open,
+            history_commits: Vec::new(),
+            history_of: None,
+            history_read: RefCell::new(None),
             surround_shown: None,
             surround_asking: None,
             surround_around: surround::Around::Text,

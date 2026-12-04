@@ -53,6 +53,10 @@ pub(crate) struct DiffView {
     /// The old text was made for the view — a revision, the file as saved —
     /// and closes with it.
     copy: bool,
+    /// **The new text was made for the view as well** — one version of a
+    /// file beside the version before it, both read-only — and this is the
+    /// buffer the keys came from and go back to when the view closes.
+    home: Option<u64>,
     /// The old text is drawn in the right column (`:diff-swap`).
     swapped: bool,
     /// **The folded runs opened** (`zo`, a click), by their first line in the
@@ -186,20 +190,93 @@ impl Editor {
             .filter(|d| self.buffer_with(d.old).is_some() && self.buffer_with(d.new).is_some())
     }
 
-    /// **The copy the view made for its old text** — a revision or the
-    /// saved file — which lives only inside the view: no tab, no place in
-    /// `gn`/`gp` or the buffer picker; the column's title names it.
-    pub(super) fn diff_copy(&self) -> Option<u64> {
-        self.diff().filter(|d| d.copy).map(|d| d.old)
+    /// **Whether `id` is a text the view made for itself** — a revision,
+    /// the saved file — which lives only inside the view: no tab, no place
+    /// in `gn`/`gp` or the buffer picker; the column's title names it. Its
+    /// old text when that is a copy, and its new text too when both are
+    /// ([`DiffView::home`]).
+    pub(super) fn diff_made(&self, id: u64) -> bool {
+        self.diff().is_some_and(|d| (d.copy && d.old == id) || (d.home.is_some() && d.new == id))
     }
 
     /// The buffer that stands for `id` among the listed ones: the copy is
     /// counted as the text it is compared with, so with the keys in the left
-    /// column the tab lit is that text's.
+    /// column the tab lit is that text's. A view of two copies is counted
+    /// as the file both are versions of.
     pub(super) fn diff_stand_in(&self, id: u64) -> u64 {
         match self.diff() {
-            Some(d) if d.copy && d.old == id => d.new,
+            Some(d) if d.old == id || d.new == id => match d.home {
+                Some(home) => home,
+                None if d.copy && d.old == id => d.new,
+                None => id,
+            },
             _ => id,
+        }
+    }
+
+    /// The texts the view made for itself, whether or not they are still
+    /// open: its old text when that is a copy, its new text when both are.
+    fn made_for(d: &DiffView) -> [Option<u64>; 2] {
+        [d.copy.then_some(d.old), d.home.map(|_| d.new)]
+    }
+
+    /// **The keys step out of a text the view made, into the file**: the
+    /// view closes, and with it its copies. A copy is a column of the view
+    /// and nothing else — it has no name to save under, no history, no
+    /// window of its own — so a command about the file, asked with the keys
+    /// in a copy, is about the file the copy is a version of, and is run
+    /// there. `false` when the keys were in no copy.
+    pub(super) fn leave_a_copy(&mut self) -> bool {
+        let here = self.buffers[self.current].id();
+        match self.diff_view.as_ref().is_some_and(|d| Self::made_for(d).contains(&Some(here))) {
+            true => self.close_diff_quietly(),
+            false => false,
+        }
+    }
+
+    /// **Closing a file closes the view of it**: a view whose copies are
+    /// versions of `id`, or whose copy stands beside it, has nothing left
+    /// to be a view of.
+    pub(super) fn close_the_view_of(&mut self, id: u64) {
+        let of = self.diff_view.as_ref().is_some_and(|d| match d.home {
+            Some(home) => home == id,
+            None => d.copy && d.new == id,
+        });
+        if of {
+            self.close_diff_quietly();
+        }
+    }
+
+    /// **Whether a view with texts of its own is open**, which closing
+    /// buffers by the list closes first: its copies are on no list.
+    pub(super) fn close_a_view_with_copies(&mut self) {
+        if self.diff_view.as_ref().is_some_and(|d| Self::made_for(d).iter().any(Option::is_some)) {
+            self.close_diff_quietly();
+        }
+    }
+
+    /// **A view's own texts are shown in its window and nowhere else, and
+    /// only while everything the view is of is open.** Asked after every
+    /// key and every command, so whichever way a copy came to stand in
+    /// another window, or the file it is a version of came to be closed,
+    /// the view is closed whole before the next frame: no copy is ever a
+    /// tab, the buffer with the keys, or left behind.
+    pub(super) fn keep_the_view_whole(&mut self) {
+        let Some(d) = self.diff_view.as_ref() else { return };
+        let made = Self::made_for(d);
+        if made.iter().all(Option::is_none) {
+            return;
+        }
+        let open = |id: u64| self.buffer_with(id).is_some();
+        let whole = open(d.old) && open(d.new) && d.home.is_none_or(open);
+        let here = self.buffers[self.current].id();
+        let astray = (self.live != d.window && made.contains(&Some(here)))
+            || self
+                .panes
+                .iter()
+                .any(|(window, pane)| *window != d.window && *window != self.live && made.contains(&Some(pane.buffer)));
+        if !whole || astray {
+            self.close_diff_quietly();
         }
     }
 
@@ -604,6 +681,42 @@ impl Editor {
     /// with the keys on the right.
     pub(super) fn open_diff(&mut self, base: Base, titles: (String, String)) {
         self.close_diff_quietly();
+        self.open_diff_from(base, titles, None);
+    }
+
+    /// **Open the view on two texts made for it**, both read-only: `new`,
+    /// a version of the file being written, on the right, and `old`, the
+    /// version before it, on the left; each is its text and the name its
+    /// copy goes by. The view takes the window the file was in, and closing
+    /// it — `:diff`, the window, the buffer — drops both copies and puts the
+    /// keys back in the file.
+    pub(super) fn open_diff_of_copies(&mut self, old: (String, String), new: (String, String), titles: (String, String)) {
+        self.close_diff_quietly();
+        let home = self.current_buffer().id();
+        let line = self.cursor_line();
+        let mut buffer = crate::Buffer::from_text(&new.0);
+        buffer.name_as(&new.1);
+        buffer.set_syntax(self.current_buffer().syntax());
+        buffer.set_readonly(true);
+        let rope = buffer.rope();
+        let at = rope.line_to_char(line.min(rope.len_lines().saturating_sub(1)));
+        buffer.save_cursor(at);
+        self.buffers.push(buffer);
+        self.show_without_a_trace(self.buffers.len() - 1);
+        self.open_diff_from(Base::Copy { text: old.0, name: old.1 }, titles, Some(home));
+    }
+
+    /// Show a buffer the way the view moves between its own texts: no jump
+    /// is noted and `ga` still names the file left before the view.
+    fn show_without_a_trace(&mut self, index: usize) {
+        let last = self.last_file;
+        let walking = std::mem::replace(&mut self.walking_jumps, true);
+        self.show_buffer(index);
+        self.walking_jumps = walking;
+        self.last_file = last;
+    }
+
+    fn open_diff_from(&mut self, base: Base, titles: (String, String), home: Option<u64>) {
         let new = self.current_buffer().id();
         let line = self.cursor_line();
         let (old, copy) = match base {
@@ -629,6 +742,7 @@ impl Editor {
             new,
             titles,
             copy,
+            home,
             swapped: false,
             opened: Default::default(),
             anchors: RefCell::default(),
@@ -660,26 +774,61 @@ impl Editor {
         };
     }
 
-    /// Close the view, putting the keys in the new text and dropping a copy
-    /// made for it.
+    /// **Close the view, and with it every text made for it.** The keys,
+    /// when they are in such a text, go to the file: the one both copies
+    /// are versions of, or the one the copy stood beside. With that file
+    /// closed they go to whichever text is still open, and with none, to an
+    /// empty one. A window that showed a copy turns to the file as well.
     fn close_diff_quietly(&mut self) -> bool {
         let Some(d) = self.diff_view.take() else { return false };
-        if self.buffers[self.current].id() == d.old && d.window == self.live {
-            if let Some(i) = self.buffer_with(d.new) {
-                self.show_buffer(i);
+        let made: Vec<u64> = Self::made_for(&d).into_iter().flatten().collect();
+        let file = d.home.unwrap_or(d.new);
+        let file = Some(file).filter(|id| !made.contains(id) && self.buffer_with(*id).is_some());
+        if made.contains(&self.buffers[self.current].id()) {
+            let back = file
+                .and_then(|id| self.buffer_with(id))
+                .or_else(|| (0..self.buffers.len()).find(|&i| !made.contains(&self.buffers[i].id())));
+            let back = back.unwrap_or_else(|| {
+                self.buffers.push(crate::Buffer::scratch());
+                self.buffers.len() - 1
+            });
+            match d.home {
+                Some(_) => self.show_without_a_trace(back),
+                None => self.show_buffer(back),
             }
         }
-        if d.copy {
-            if let Some(i) = self.buffer_with(d.old).filter(|&i| i != self.current) {
+        if let Some(file) = file {
+            for pane in self.panes.values_mut().filter(|pane| made.contains(&pane.buffer)) {
+                pane.seen.retain(|&id| id != file);
+                pane.seen.push(file);
+            }
+        }
+        for gone in &made {
+            if let Some(i) = self.buffer_with(*gone).filter(|&i| i != self.current) {
                 self.buffers.remove(i);
                 if i < self.current {
                     self.current -= 1;
                 }
-                self.drop_windows_showing(|b| b == d.old);
             }
         }
+        self.drop_windows_showing(|b| made.contains(&b));
         self.refresh_sidebar();
         true
+    }
+
+    /// **A view of two copies closes when its window turns to another
+    /// text**: nothing lists its copies, so nothing could bring it back.
+    pub(super) fn forget_a_diff_left_behind(&mut self) {
+        let left = self.diff_view.as_ref().is_some_and(|d| {
+            let shown = match d.window == self.live {
+                true => Some(self.buffers[self.current].id()),
+                false => self.panes.get(&d.window).map(|p| p.buffer),
+            };
+            d.home.is_some() && shown.is_some_and(|id| id != d.old && id != d.new)
+        });
+        if left {
+            self.close_diff_quietly();
+        }
     }
 
     /// **Closing the view's window closes the view**, and its copy with it.
@@ -716,7 +865,12 @@ impl Editor {
 
     /// The view beside the file as saved, or beside another file — the save
     /// check's `d` too, which opens it whatever is open.
+    ///
+    /// **Asked from a text the view made, it is asked of the file**: the
+    /// open view closes first, so the column on the right is the file and
+    /// is titled as the file.
     pub(super) fn diff_with_file(&mut self, other: Option<&str>) {
+        self.leave_a_copy();
         let Some((path, text)) = self.text_to_compare(other) else { return };
         let name = self.diff_name();
         let theirs = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -734,6 +888,7 @@ impl Editor {
         if commit.is_none() && self.diff_in_view() {
             return self.close_diff();
         }
+        self.leave_a_copy();
         let Some(path) = self.current_buffer().path().map(Path::to_path_buf) else {
             self.status = say!("diff.no-file");
             return;
@@ -783,6 +938,7 @@ impl Editor {
     /// right** (VS Code's Compare with Selected). Both are files, so both
     /// columns can be edited.
     pub(super) fn diff_with_marked(&mut self) {
+        self.leave_a_copy();
         let marked = match self.diff_marked.clone() {
             Some(DiffMark::Buffer(id)) => self.buffer_with(id),
             // A marked file is opened beside this one if it is not open
@@ -981,7 +1137,7 @@ impl Editor {
     }
 
     /// The keys to the other text.
-    fn diff_cross(&mut self) -> bool {
+    pub(super) fn diff_cross(&mut self) -> bool {
         let Some(d) = self.diff() else { return false };
         let Some(side) = self.side_in_view() else { return false };
         let Some(index) = self.buffer_with(Self::side_id(d, side.other())) else { return false };

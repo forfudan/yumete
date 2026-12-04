@@ -945,9 +945,23 @@ find = "幫助 帮助 说明 説明 手冊 手册 keys manual"
 [[message]]
 # : 命令選單裏 history 那一項的説明（草稿）
 key = "cmd.commands.history"
-zhs = "这个文件的历史版本：每次保存留一份"
-en = "this file's earlier versions, one per save"
+zhs = "这个文件的历史版本：未保存的状态、保存的版本、提交"
+en = "this file's earlier versions: unsaved states, saved copies and commits"
 find = "歷史 历史 版本 舊稿 旧稿 恢復 恢复 時光機 时光机 history version timeline local"
+
+[[message]]
+# : 命令選單裏 history-changes 那一項的説明（草稿）
+key = "cmd.commands.history-changes"
+zhs = "这个文件的历史版本：每一版自己的改动"
+en = "this file's earlier versions, each by what it changed"
+find = "歷史 历史 版本 改動 改动 提交 前一版 history version changes commit log previous"
+
+[[message]]
+# : 命令選單裏 history-diff 那一項的説明（草稿）
+key = "cmd.commands.history-diff"
+zhs = "这个文件的历史版本：每一版与现在的差异"
+en = "this file's earlier versions, each against what is written now"
+find = "歷史 历史 版本 比較 比较 差異 差异 現在 现在 提交 history version diff compare now commit"
 
 [[message]]
 # : 命令選單裏 history-label 那一項的説明（草稿）

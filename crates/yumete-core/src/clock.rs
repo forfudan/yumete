@@ -42,6 +42,19 @@ pub fn date_time(seconds: i64) -> String {
     format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}")
 }
 
+/// **The day a second falls on**, `YYYY-MM-DD`, local: a row from another
+/// year in a list whose rows are otherwise `MM-DD HH:MM`, where the year
+/// says more than the hour does.
+pub fn date(seconds: i64) -> String {
+    let (y, mo, d, ..) = broken_down(seconds);
+    format!("{y:04}-{mo:02}-{d:02}")
+}
+
+/// The local calendar year a second falls in.
+pub fn local_year(seconds: i64) -> i64 {
+    broken_down(seconds).0
+}
+
 /// **The local calendar day a second falls on**, as a day number
 /// ([`crate::genda::day_number`]): what 跟打's daily figures count by, so a
 /// day ends at the reader's midnight and not at UTC's.

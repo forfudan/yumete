@@ -822,9 +822,11 @@ impl Editor {
         // `:replace` opens every file it changes, so a rename across a book
         // leaves 120 buffers open, and a session that remembered all of them
         // would reopen 120 files tomorrow morning.
-        let order = std::iter::once(self.current).chain(
-            (0..self.buffers.len()).filter(|&i| i != self.current),
-        );
+        //
+        // With the keys in a copy a side-by-side view made, the file you
+        // are in is the one the copy is a version of.
+        let current = self.buffer_with(self.diff_stand_in(self.buffers[self.current].id())).unwrap_or(self.current);
+        let order = std::iter::once(current).chain((0..self.buffers.len()).filter(|&i| i != current));
         let mut out = String::new();
         for i in order.take(SESSION_FILES) {
             let buffer = &self.buffers[i];
@@ -1613,6 +1615,8 @@ impl Editor {
     /// is on disk, or the file `other` names (relative to this one's folder),
     /// with its path. `None`, having said why, when there is none.
     pub(super) fn text_to_compare(&mut self, other: Option<&str>) -> Option<(PathBuf, String)> {
+        // Asked from a text a side-by-side view made, it is asked of the file.
+        self.leave_a_copy();
         let here = self
             .current_buffer()
             .path()
@@ -1662,6 +1666,7 @@ impl Editor {
     /// Warning: **粒度是詞，不是行。** 一個中文段落就是一行，行級 diff 把整段塗紅再塗
     /// 綠，說的是真話卻没有用（`crate::diff` 開頭那一段）。
     pub(super) fn git_diff_against(&mut self, commit: Option<&str>) {
+        self.leave_a_copy();
         let Some(path) = self.current_buffer().path().map(Path::to_path_buf) else {
             self.status = say!("diff.no-file");
             return;
@@ -1687,6 +1692,7 @@ impl Editor {
     /// keys stay in the draft being written. Asking again replaces the copy
     /// rather than stacking another.
     pub(super) fn show_the_committed_draft(&mut self, commit: Option<&str>) {
+        self.leave_a_copy();
         let Some(path) = self.current_buffer().path().map(Path::to_path_buf) else {
             self.status = say!("diff.no-file");
             return;

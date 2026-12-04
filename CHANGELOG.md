@@ -12,6 +12,10 @@ Written for people who use it to write, not for the commit log: each line says w
 
 - **The Windows keys in Insert mode** (`[keys.flavor_items] windows_keys = true`, on at no level): `C-s` saves, `C-z` and `C-y` undo and redo a sentence at a time and stay in Insert mode, `C-v` pastes the system clipboard, Shift with an arrow, `Home` or `End` selects (a drag of the mouse too), `C-a` selects everything, and over that selection typing or pasting replaces it, `C-c` copies and `C-x` cuts. Normal mode is not touched: `u` still takes back the whole Insert.
 
+- **`:history` lists the git commits that changed the file**, as a third block under the unsaved changes and the saved copies, a rule between the blocks: each commit's time, the word `commit`, the first line of its message and its short hash. A file in a repository has them even with `--private` or `history = false`, and before it was ever saved from yumete. Typing `commit` leaves the commits on the list; a row from another year says its year. Renames are not followed, whatever git is configured to do. A commit in which the file does not exist, or which holds something that is not text, stays on the list and says so; nothing of it is opened or put back.
+
+- **`:history-diff` (`Space V`) and `:history-changes` (`Space v`) read the same list two more ways.** `:history-diff` previews how a version differs from what you have now, and `Enter` opens it beside the buffer in the two-column view, where `:diff-get` takes a paragraph back. `:history-changes` previews what a version itself changed, against the save before it or the commit's parent, and `Enter` opens the two side by side, both read-only. In the picker `A-p` goes from one reading to the next and keeps the query and the row, and the list's name says which reading it is in (`history of a.md: each change`); the preview is headed by the two times it compares, and a commit's by its author and message as well. `A-r` puts a commit's text back as it does a saved copy's, with the file's own line endings. The list opens on the version you opened last. The two Space keys are the flavour item `history_keys`.
+
 ### Changed
 
 - **A shell line (`:!`, `:pipe`, `:sh`) guesses from all your earlier shell commands**: the grey text after the cursor is the newest one that begins with what you have typed, not the last one only. `→`, `End` or `C-e` at the end of the line takes it and `A-f` takes one word; `Tab` is completion only and no longer takes it, so the list of programs and files and the guess can be on the line together. The panel above the line names these keys, a line apiece. `→` takes the grey guess on the `:` and `/` lines too.
@@ -26,10 +30,15 @@ Written for people who use it to write, not for the commit log: each line says w
 
 - **The picker's preview colours a Markdown file as its page does**: bold, emphasis, code spans, links and quotations in their own inks, and a fenced block as code in its language. Before, only lines starting with `#` or `>` were coloured, so a `#` comment inside a fence looked like a heading. A plain text file is previewed plain.
 
+- **In `:history` the preview shows the version's text** and `Enter` opens that version alone, read-only, on a commit as on a saved copy. The word-by-word difference from the buffer that the preview showed before is `:history-diff`, one `A-p` away.
+
+- **A text a two-column view made for itself stays in the view.** The column that shows a saved file, a commit or an earlier version has no tab and is shown nowhere else. With the keys in it, `:history` and its two siblings list the history of the file it is a version of; `:vsplit`, `:hsplit`, `:diff <path>`, `:git-diff <commit>` and `:git-show` close the view and act on that file; `:buffer-close` closes the view, and `:buffer-close-others` keeps the file and closes the others. Closing the file closes the view of it.
+
 - **`:changed-files` is now `:git-changed`**, beside `:git-diff` and `:git-show`, so typing `:git` finds it; `:changed-files` still works as its alias. `Space g` is unchanged.
 
 ### Fixed
 
+- **A `:history` list brought back in another file no longer puts the first file's text into the second.** `Space '` reopens the last picker as it was; in another file, `A-r` on one of its saved copies replaced that file's whole text, and `Enter` opened the copy under the wrong name. A list is of one file: its rows now say so and do nothing anywhere else.
 - **The documentation panel (`Space k`) no longer shows Markdown's marks**: a heading's `####`, the backticks around code and the asterisks of emphasis are left out, and a backslash ending a line is the line break it stands for. A run of code or bold too long for one row keeps its colour on every row it takes. The same holds for the documentation rows and the wiki entry in the sidebar.
 - **A picker's preview colours a string that closes below it as a string**: a docstring or a fenced block that opens in the preview and ends past its last row had its words coloured as keywords and numbers. The preview now reads 300 lines past what it shows before colouring.
 

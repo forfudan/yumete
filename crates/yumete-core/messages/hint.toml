@@ -1062,10 +1062,28 @@ zhs = "前后各加换行"
 en = "a line break on each side"
 
 [[message]]
+# 提示：:history-changes 裏站在保存過的版本或提交上——Enter 與它的前一版並排比較（草稿）
+key = "hint.picker.compare-before"
+zhs = "与前一版并排比较"
+en = "compare with the version before"
+
+[[message]]
+# 提示：:history-diff 裏站在保存過的版本或提交上——Enter 與正在寫的正文並排比較（草稿）
+key = "hint.picker.compare-now"
+zhs = "与现在并排比较"
+en = "compare with now"
+
+[[message]]
 # 提示：:history 裏站在未保存的一步上——Enter 沿撤銷記錄走到那一步（草稿）
 key = "hint.picker.go-to-state"
 zhs = "回到这一步"
 en = "go to this state"
+
+[[message]]
+# 歷史版本那一扇挑選器的提示行：A-p 換一種讀法（眼下是哪一種寫在標題上）（草稿）
+key = "hint.picker.next-reading"
+zhs = "换读法"
+en = "next reading"
 
 [[message]]
 # 提示：挑選器——Enter 打開選中的那一條
@@ -1688,6 +1706,18 @@ en = "browse the project"
 key = "hint.space.explorer-here"
 zhs = "浏览文件(当前文件目录)"
 en = "browse this folder"
+
+[[message]]
+# 空格菜單：v 開歷史版本挑選器，讀每一版自己的改動（草稿）
+key = "hint.space.history-changes"
+zhs = "历史：改动"
+en = "history: changes"
+
+[[message]]
+# 空格菜單：V 開歷史版本挑選器，讀每一版與現在的差異（草稿）
+key = "hint.space.history-diff"
+zhs = "历史：与现在比"
+en = "history: vs now"
 
 [[message]]
 # 空格 j：跳轉列表挑選器

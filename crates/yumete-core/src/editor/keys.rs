@@ -72,6 +72,7 @@ impl Editor {
         // A key that saved (`:w` Enter, `ZZ`, an answer that saves) leaves its
         // version kept before the front end hears the outcome.
         self.keep_saved_versions();
+        self.keep_the_view_whole();
         match std::mem::take(&mut self.quit_from_binding) {
             true => KeyOutcome::Quit,
             false => outcome,

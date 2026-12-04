@@ -187,6 +187,12 @@ zhs = "切换跳过的文件：隐藏/忽略"
 en = "cycle which files are skipped: hidden, ignored"
 
 [[message]]
+# 挑選器的命令：在歷史版本那一扇裏換一種讀法（草稿）
+key = "action.cycle-history-mode"
+zhs = "历史版本里：换一种读法（原文、与现在比、这一版的改动）"
+en = "in history: change the reading (the version, against now, its own change)"
+
+[[message]]
 # 命令說明：cycle_sidebar_width
 key = "action.cycle-sidebar-width"
 zhs = "切换宽度：窄、窄中、中、中宽、宽"
@@ -2964,6 +2970,18 @@ en = "helix's keys"
 key = "keys.flavor.item.helix-keys-under-vim.hint"
 zhs = "开：vim 下在 vim 没用的键上借用 helix 的键：Alt 键、C-s、Z、gb、gy 等。关：同 vim，这些键不起作用。"
 en = "On: under vim, helix's keys on the keys vim leaves free: the Alt keys, C-s, Z, gb, gy and more. Off: they do nothing, as in vim."
+
+[[message]]
+# 風味的一項：設置面板上的名字（草稿）
+key = "keys.flavor.item.history-keys"
+zhs = "历史版本"
+en = "history of this file"
+
+[[message]]
+# 風味的一項：設置面板上的說明（草稿）
+key = "keys.flavor.item.history-keys.hint"
+zhs = "开：空格 v 列出这个文件的历史版本，读每一版自己的改动；空格 V 读每一版与现在的差异。关：未绑定。"
+en = "On: Space v lists this file's earlier versions by what each changed, Space V by how each differs from now. Off: unbound."
 
 [[message]]
 # 風味的一項：設置面板上的名字

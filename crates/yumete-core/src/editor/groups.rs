@@ -1034,6 +1034,8 @@ pub(super) static SPACE: Group = Group {
         ch('m', NormalCmd::ConflictMode, "hint.conflict.title").flavor(FlavorItem::MergeConflicts),
         ch('o', NormalCmd::OpenRecentMode, "hint.space.open-recent").flavor(FlavorItem::RecentFiles),
         ch('z', NormalCmd::YumeMode, "hint.space.yume").flavor(FlavorItem::InputMethodMenu),
+        ch('v', NormalCmd::HistoryChanges, "hint.space.history-changes").flavor(FlavorItem::HistoryKeys),
+        ch('V', NormalCmd::HistoryDiff, "hint.space.history-diff").flavor(FlavorItem::HistoryKeys),
         ch(',', NormalCmd::QuickSettingsMode, "hint.space.quick").flavor(FlavorItem::QuickSettings),
         ch('/', NormalCmd::GlobalSearch, "hint.space.advanced-search"),
         ch('?', NormalCmd::CommandPalette, "hint.space.all-commands"),

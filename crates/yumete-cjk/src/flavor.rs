@@ -182,6 +182,17 @@ flavor_items! {
         label: "keys.flavor.item.recent-files",
         hint: "keys.flavor.item.recent-files.hint",
     },
+    /// `Space v` and `Space V`, this file's earlier versions: each one's own change, and each against the text being written.
+    HistoryKeys => ItemInfo {
+        id: "history_keys",
+        level: FlavorLevel::Basic,
+        keymaps: &[KeyPreset::Helix, KeyPreset::Vim],
+        keys: &[" v", " V"],
+        vim_keys: None,
+        insert: false,
+        label: "keys.flavor.item.history-keys",
+        hint: "keys.flavor.item.history-keys.hint",
+    },
     /// `Space "`, the registers' menu.
     RegistersMenu => ItemInfo {
         id: "registers_menu",

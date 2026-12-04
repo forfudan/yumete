@@ -736,16 +736,46 @@ zhs = "是"
 en = "yes"
 
 [[message]]
+# :history 的任何一行：列表是給另一個檔做的（重開的舊列表），不讀、不開、不放回（草稿）
+key = "history.another-file"
+zhs = "这张列表是另一个文件的，请重新打开 :history"
+en = "this list is of another file; open :history again"
+
+[[message]]
 # :history：那一版的檔讀不出來（{0} 原因）（草稿）
 key = "history.cannot-read"
 zhs = "读不出这个版本：{0}"
 en = "cannot read this version: {0}"
 
 [[message]]
+# :history 提交那一段裏，每一行寫明種類的那一欄（草稿）
+key = "history.commit"
+zhs = "提交"
+en = "commit"
+
+[[message]]
+# :history 的提交行：那個提交裏的內容不是文本（讀不成任何一種編碼，或者帶 NUL 字節）（草稿）
+key = "history.commit-unreadable"
+zhs = "这个提交里的内容不是文本"
+en = "what this commit holds is not text"
+
+[[message]]
 # :history 未保存那一段裏，緩衝區眼下所在的那一步（行裏的一欄）（草稿）
 key = "history.current"
 zhs = "当前"
 en = "current"
+
+[[message]]
+# :history-changes 裏在最早的一版上按 Enter：没有更早的版本可比，單獨打開了（{0} 時間）（草稿）
+key = "history.first-version"
+zhs = "{0} 是最早的一版，没有更早的可比"
+en = "{0} is the first version; nothing earlier to compare with"
+
+[[message]]
+# :history-changes 的預覽標題：這一版之前没有更早的版本（{0} 時間）（草稿）
+key = "history.first-version-heading"
+zhs = "{0}，最早的一版"
+en = "{0}, the first version"
 
 [[message]]
 # :history-label 之後：哪一版叫了什麼名字（{0} 名字，{1} 時間）（草稿）
@@ -766,16 +796,40 @@ zhs = "这个缓冲区没有文件名，没有历史版本"
 en = "this buffer has no file, so no history"
 
 [[message]]
+# :history-changes 裏按 Enter：前一版没有可比的文本（那個提交裏没有這個檔，或讀不成文本），這一版單獨打開了（{0} 這一版的時間，{1} 前一版的時間）（草稿）
+key = "history.no-text-before"
+zhs = "{0} 单独打开了：它的前一版（{1}）没有可比的文本"
+en = "{0} opened alone: the version before it ({1}) holds no text to compare with"
+
+[[message]]
+# :history-changes 的預覽標題：前一版没有可比的文本（{0} 時間）（草稿）
+key = "history.no-text-before-heading"
+zhs = "{0}，前一版没有可比的文本"
+en = "{0}; the version before holds no text"
+
+[[message]]
 # :history：這個檔一個版本都還没留（{0} 檔名）（草稿）
 key = "history.none"
 zhs = "{0} 还没有历史版本，每次保存都会留一份"
 en = "no history for {0} yet; every save keeps a version"
 
 [[message]]
+# :history 的提交行：那個提交裏没有這個檔（在那裏被刪掉了）（草稿）
+key = "history.not-in-commit"
+zhs = "这个提交里没有这个文件（在这里被删除）"
+en = "this commit does not hold the file (it was deleted there)"
+
+[[message]]
 # 存檔成功了，歷史版本没留下來（{0} 檔，{1} 原因）（草稿）
 key = "history.not-kept"
 zhs = "没能保存 {0} 的历史版本：{1}"
 en = "could not keep a version of {0}: {1}"
+
+[[message]]
+# :history-diff 的預覽標題與並排比較的欄名：正在寫的正文那一邊（草稿）
+key = "history.now"
+zhs = "现在"
+en = "now"
 
 [[message]]
 # :history 或 :history-label：[editor] history 關着（草稿）
@@ -794,6 +848,18 @@ en = "as opened"
 key = "history.picker-title"
 zhs = "{0} 的历史版本"
 en = "history of {0}"
+
+[[message]]
+# :history-changes 那一扇挑選器的標題（{0} 檔名）（草稿）
+key = "history.picker-title-changes"
+zhs = "{0} 的历史版本：每一版的改动"
+en = "history of {0}: each change"
+
+[[message]]
+# :history-diff 那一扇挑選器的標題（{0} 檔名）（草稿）
+key = "history.picker-title-diff"
+zhs = "{0} 的历史版本：与现在比"
+en = "history of {0}: against now"
 
 [[message]]
 # :history 或 :history-label：這一次運行不記（--private、remember = false、--shot）（草稿）
@@ -820,6 +886,12 @@ zhs = "与当前内容相同"
 en = "the same as the buffer"
 
 [[message]]
+# :history-changes 的預覽：那一版和它的前一版一字不差（草稿）
+key = "history.same-before"
+zhs = "与前一版相同"
+en = "the same as the version before"
+
+[[message]]
 # :history 未保存那一段裏，與磁盤上的檔一字不差的那一步（行裏的一欄）（草稿）
 key = "history.saved-state"
 zhs = "已保存"
@@ -836,6 +908,12 @@ en = "the version of {0} is open read-only in the other window"
 key = "history.too-far"
 zhs = "与当前内容差别太大，比不出来"
 en = "too different from the buffer to compare"
+
+[[message]]
+# :history-changes 的預覽：那一版和它的前一版差得太遠，比不出來（草稿）
+key = "history.too-far-before"
+zhs = "与前一版差别太大，比不出来"
+en = "too different from the version before to compare"
 
 [[message]]
 # :history 打開之後撤銷記錄又變了（再打開一次的挑選器裏那一行已經過時）（草稿）

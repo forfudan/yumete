@@ -819,11 +819,10 @@ impl Editor {
         (self.listed_position(&listed) + 1, listed.len())
     }
 
-    /// **The buffers a person sees and walks**, in order: all but the copy a
-    /// side-by-side diff made for its left column ([`Self::diff_copy`]).
+    /// **The buffers a person sees and walks**, in order: all but the
+    /// copies a side-by-side diff made for its columns ([`Self::diff_made`]).
     pub(super) fn listed(&self) -> Vec<usize> {
-        let copy = self.diff_copy();
-        (0..self.buffers.len()).filter(|&i| Some(self.buffers[i].id()) != copy).collect()
+        (0..self.buffers.len()).filter(|&i| !self.diff_made(self.buffers[i].id())).collect()
     }
 
     /// Where the current buffer stands in `listed`, the copy counted as the
@@ -937,6 +936,7 @@ impl Editor {
         // The buffer list and the outline are both about *this* file.
         self.refresh_sidebar();
         self.mark_visited();
+        self.forget_a_diff_left_behind();
     }
 
     /// **Remember that this is the file being written now** — the head of the
@@ -1546,6 +1546,12 @@ impl Editor {
     /// The last buffer is not closed but emptied: an editor with no buffer has
     /// nowhere to put the cursor.
     pub(super) fn close_buffer(&mut self, force: bool) -> Result<CommandOutcome, EditorError> {
+        // **A text a side-by-side view made is closed by closing the view**:
+        // the keys go back to the file, and the copies go with the view.
+        if self.diff_made(self.buffers[self.current].id()) {
+            self.close_diff();
+            return Ok(CommandOutcome::Continue);
+        }
         // **A preview closes as a preview**: its window goes
         // back to what it showed before, and the front end stops its task.
         if self.buffers[self.current].is_preview() {
@@ -1557,6 +1563,8 @@ impl Editor {
         if !force && self.current_buffer().is_modified() {
             return Err(EditorError::UnsavedChanges);
         }
+        // A view of this file, open in another window, closes with it.
+        self.close_the_view_of(self.buffers[self.current].id());
         self.current_buffer_mut().clear_swap();
         if self.buffers.len() == 1 {
             self.keep_marks_of(0);
@@ -1602,7 +1610,13 @@ impl Editor {
     /// left, the screen goes to the first of them when the one on it has
     /// nothing unsaved, so `!` is a decision about a file in view, as `:qa`
     /// shows the file holding the exit up.
+    ///
+    /// **"This buffer" is a file.** With the keys in a text a side-by-side
+    /// view made, the buffer kept is the file that text is a version of,
+    /// and the view's copies are on no list to be counted: the view is
+    /// closed before anything is.
     pub(super) fn close_buffers(&mut self, all: bool, force: bool) -> Result<CommandOutcome, EditorError> {
+        self.close_a_view_with_copies();
         let here = self.buffers[self.current].id();
         let others: Vec<u64> = self.buffers.iter().map(|b| b.id()).filter(|&id| id != here).collect();
         let mut kept: Vec<u64> = Vec::new();

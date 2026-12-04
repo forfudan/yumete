@@ -46,6 +46,7 @@ impl Editor {
         // Every save a command made is kept as a version before the command
         // answers — `:wq` answers by leaving.
         self.keep_saved_versions();
+        self.keep_the_view_whole();
         outcome
     }
 
@@ -837,8 +838,8 @@ impl Editor {
                 Ok(CommandOutcome::Continue)
             }
             Command::Recover => self.recover(),
-            Command::History => {
-                self.open_history_picker();
+            Command::History(mode) => {
+                self.open_history_picker(mode);
                 Ok(CommandOutcome::Continue)
             }
             Command::HistoryLabel(name) => {

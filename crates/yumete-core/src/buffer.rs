@@ -538,6 +538,9 @@ pub struct Buffer {
     /// The last answer to [`Buffer::uniform_ending`], with the revision it is
     /// for: a put asks it, and it reads the whole text.
     uniform_at: std::cell::Cell<Option<(u64, Option<&'static str>)>>,
+    /// **The version of this file `:history` opened last**, where the
+    /// list opens again.
+    history_seen: Option<crate::versions::Seen>,
     /// **這一份的字不是從盤上那一份來的**。
     ///
     /// 救回來的草稿就是這一種：`adopt_draft` 把草稿檔刪了，於是在存檔之前它是
@@ -930,6 +933,7 @@ impl Buffer {
             read_as: None,
             clean_at: std::cell::Cell::new(None),
             uniform_at: std::cell::Cell::new(None),
+            history_seen: None,
             beyond_the_file: false,
             scratch_swap: None,
             copies_dir: None,
@@ -1009,6 +1013,7 @@ impl Buffer {
             read_as: None,
             clean_at: std::cell::Cell::new(None),
             uniform_at: std::cell::Cell::new(None),
+            history_seen: None,
             beyond_the_file: false,
             scratch_swap: None,
             copies_dir: None,
@@ -1201,6 +1206,7 @@ impl Buffer {
             read_as,
             clean_at: std::cell::Cell::new(None),
             uniform_at: std::cell::Cell::new(None),
+            history_seen: None,
             beyond_the_file: false,
             scratch_swap: None,
             copies_dir: None,
@@ -2979,6 +2985,15 @@ impl Buffer {
 
     pub fn ending(&self) -> &'static str {
         self.ending
+    }
+
+    /// The version `:history` opened last for this file.
+    pub fn history_seen(&self) -> Option<&crate::versions::Seen> {
+        self.history_seen.as_ref()
+    }
+
+    pub fn set_history_seen(&mut self, seen: crate::versions::Seen) {
+        self.history_seen = Some(seen);
     }
 
     /// The encoding this file is written back in.

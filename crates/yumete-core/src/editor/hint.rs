@@ -152,16 +152,31 @@ impl Editor {
             let picker_keys = |spec: &[(Key, PlaceCmd)], says: String| {
                 self.place_hint(Place::Picker, spec).map(|keys| (keys.into(), says))
             };
-            // **`:history`'s two kinds of row take `Enter` two ways**: a saved
-            // version opens beside, read-only; an unsaved state is walked to,
-            // so undo and redo still reach the rest. The row says which.
-            let enter = match picker.chosen() {
-                Some(crate::picker::Item::Version(..)) => say!("hint.picker.open-beside"),
-                Some(crate::picker::Item::UndoState(..)) => say!("hint.picker.go-to-state"),
-                _ => say!("hint.picker.open"),
+            // **`:history`'s rows take `Enter` by what they are and how the
+            // list is read**: an unsaved state is walked to, so undo and redo
+            // still reach the rest; a saved version or a commit opens alone,
+            // beside the buffer, or beside the version before it. The row
+            // says which, by the same answer `Enter` acts on; a version with
+            // no text to open has no `Enter` to name.
+            use crate::picker::Item;
+            use crate::versions::HistoryMode;
+            let version = matches!(picker.chosen(), Some(Item::Version(..) | Item::UndoState(..) | Item::Commit(..)));
+            let enter = match (picker.chosen(), self.history_enter_compares(), self.history_mode()) {
+                (Some(Item::UndoState(..)), ..) => self.history_list_is_live().then(|| say!("hint.picker.go-to-state")),
+                (Some(Item::Version(..) | Item::Commit(..)), None, _) => None,
+                (Some(Item::Version(..) | Item::Commit(..)), Some(false), _) => Some(say!("hint.picker.open-beside")),
+                (Some(Item::Version(..) | Item::Commit(..)), Some(true), HistoryMode::Changes) => {
+                    Some(say!("hint.picker.compare-before"))
+                }
+                (Some(Item::Version(..) | Item::Commit(..)), Some(true), _) => Some(say!("hint.picker.compare-now")),
+                _ => Some(say!("hint.picker.open")),
             };
+            // **三種讀法只在歷史版本那一扇寫**：這一格只說 `A-p` 換讀法，眼下是哪一種
+            // 寫在挑選器的標題上——標題是每一種寬度都畫得出的那一行。
+            let reading = self.history_list_is_live().then(|| say!("hint.picker.next-reading"));
             let mut keys: KeyRows = [
-                picker_keys(&[(Key::Enter, PlaceCmd::Confirm)], enter),
+                enter.and_then(|says| picker_keys(&[(Key::Enter, PlaceCmd::Confirm)], says)),
+                reading.and_then(|says| picker_keys(&[(Key::Alt('p'), PlaceCmd::CycleHistoryMode)], says)),
                 picker_keys(
                     &[
                         (Key::Tab, PlaceCmd::NextEntry),
@@ -186,11 +201,9 @@ impl Editor {
                 };
                 keys.extend(picker_keys(&[(Key::Alt('h'), PlaceCmd::CycleHiddenFiles)], skipping));
             }
-            // **放回一整版，只在歷史版本那一扇寫**——別的挑選器裏那個鍵什麼都不做。
-            if matches!(
-                picker.items().first(),
-                Some(crate::picker::Item::Version(..) | crate::picker::Item::UndoState(..))
-            ) {
+            // **放回一整版，只在歷史版本那一扇寫，而且那一行得有正文可放**——別的挑選器裏、
+            // 没有正文的那一行上，那個鍵什麼都不做。
+            if version && self.history_row_has_text() {
                 keys.extend(picker_keys(&[(Key::Alt('r'), PlaceCmd::RestoreVersion)], say!("hint.picker.restore-version")));
             }
             keys.extend(picker_keys(&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.close")));

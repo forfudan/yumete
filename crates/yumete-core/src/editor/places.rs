@@ -65,6 +65,7 @@ pub(super) const PICKER_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::PageUp, PlaceCmd::PageUp),
     (Key::Alt('h'), PlaceCmd::CycleHiddenFiles),
     (Key::Alt('r'), PlaceCmd::RestoreVersion),
+    (Key::Alt('p'), PlaceCmd::CycleHistoryMode),
     (Key::Ctrl('s'), PlaceCmd::OpenEntryHsplit),
     (Key::Ctrl('v'), PlaceCmd::OpenEntryVsplit),
     (Key::Alt('\n'), PlaceCmd::OpenEntryKeepPicker),

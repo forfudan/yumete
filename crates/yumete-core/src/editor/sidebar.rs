@@ -1943,27 +1943,11 @@ impl Editor {
                 let text = encoding.decode_without_bom_handling(&head_bytes).0.into_owned();
                 Some((name, text.lines().take(rows).map(str::to_string).collect()))
             }
-            // **What this version would take away and give back**: the word
-            // diff against the buffer, as `:diff` lists it. Kept until the
-            // highlight moves, like a file's head: a diff of a long chapter is
-            // worth not redoing per frame.
-            crate::picker::Item::Version(row, file, _) => {
-                let mut cached = self.preview.borrow_mut();
-                if cached.as_ref().is_none_or(|(at, _)| *at != file) {
-                    *cached = Some((file.clone(), self.version_preview(&file, rows)));
-                }
-                cached.as_ref().map(|(_, lines)| (row, lines.clone()))
-            }
-            // The same diff from an unsaved state. Its key is no path: a
-            // path holds no NUL, so it cannot be mistaken for a file's head.
-            crate::picker::Item::UndoState(row, state, revision) => {
-                let key = PathBuf::from(format!("\0undo {state} {revision}"));
-                let mut cached = self.preview.borrow_mut();
-                if cached.as_ref().is_none_or(|(at, _)| *at != key) {
-                    *cached = Some((key, self.undo_state_preview(state, revision, rows)));
-                }
-                cached.as_ref().map(|(_, lines)| (row, lines.clone()))
-            }
+            // **A `:history` row, read as the picker reads**: the version's
+            // text, its difference from the buffer, or what it changed.
+            row @ (crate::picker::Item::Version(..)
+            | crate::picker::Item::UndoState(..)
+            | crate::picker::Item::Commit(..)) => Some(self.history_preview(&row, rows)),
             // **The entry itself, beside the list of names.** The preview a
             // picker already has shows the highlighted entry — no second
             // mechanism.
@@ -1990,6 +1974,7 @@ impl Editor {
             .as_ref()
             .and_then(crate::picker::Picker::chosen)
             .is_some_and(|item| matches!(item, Item::File(_) | Item::Changed(..) | Item::Buffer(..)))
+            || self.picker_preview_colours_as().is_some()
     }
 
     /// **`C-s` `C-v`: what the picker stands on, in a new window** below or
@@ -2051,6 +2036,12 @@ impl Editor {
         // pickers centre it wherever it is (`align_view`).
         let jumps = self.picker.as_ref().is_some_and(|p| p.title == say!("picker.jumplist"));
         let since = self.picker.as_ref().and_then(|p| p.since.clone());
+        // How a `:history` row reads is asked while its list is open: the
+        // version before it is found on the list.
+        let reading = chosen
+            .as_ref()
+            .filter(|row| matches!(row, crate::picker::Item::Version(..) | crate::picker::Item::Commit(..)))
+            .map(|row| self.history_reading(row));
         self.close_picker();
         match chosen {
             Some(crate::picker::Item::File(path) | crate::picker::Item::Changed(path, _)) => {
@@ -2109,7 +2100,11 @@ impl Editor {
                     self.status = say!("buffer.cannot-open", path.display(), err);
                 }
             }
-            Some(crate::picker::Item::Version(_, file, secs)) => self.show_version(&file, secs),
+            Some(row @ (crate::picker::Item::Version(..) | crate::picker::Item::Commit(..))) => {
+                if let Some(reading) = reading {
+                    self.open_history_row(row, &reading);
+                }
+            }
             Some(crate::picker::Item::UndoState(_, state, revision)) => self.go_to_undo_state(state, revision),
             None => self.status = say!("picker.nothing-matched"),
         }
@@ -2762,6 +2757,8 @@ impl Editor {
             PlaceCmd::CycleHiddenFiles => self.cycle_what_the_picker_skips(),
             // 只在歷史版本那一扇有意思：別的挑選器裏没有「一版」可以放回去。
             PlaceCmd::RestoreVersion => self.restore_chosen_version(),
+            // 同上：三種讀法只有歷史版本那一扇有。
+            PlaceCmd::CycleHistoryMode => self.cycle_history_mode(),
             PlaceCmd::OpenEntryHsplit => self.choose_into_a_split(crate::window::Split::Below),
             PlaceCmd::OpenEntryVsplit => self.choose_into_a_split(crate::window::Split::Beside),
             PlaceCmd::TogglePreview => picker.preview_hidden = !picker.preview_hidden,

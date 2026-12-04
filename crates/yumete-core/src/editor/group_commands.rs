@@ -215,6 +215,8 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
     (NormalCmd::ConflictMode, |e, _| e.pending = Pending::Conflict, Key::Char('m')),
     (NormalCmd::OpenRecentMode, |e, _| e.pending = Pending::Open, Key::Char('o')),
     (NormalCmd::YumeMode, |e, _| e.pending = Pending::Yume, Key::Char('z')),
+    (NormalCmd::HistoryChanges, |e, _| e.open_history_picker(crate::versions::HistoryMode::Changes), Key::Char('v')),
+    (NormalCmd::HistoryDiff, |e, _| e.open_history_picker(crate::versions::HistoryMode::Diff), Key::Char('V')),
     (NormalCmd::GlobalSearch, |e, _| e.open_search(), Key::Char('/')),
     // helix's `command_palette`: every command and every key's command, each
     // with its key and what it does, searched by description (`::`), not an

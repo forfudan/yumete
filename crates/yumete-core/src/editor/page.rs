@@ -1299,7 +1299,12 @@ impl Editor {
     }
 
     /// Split, the new window `before` (above or to the left) or after.
+    ///
+    /// A text a side-by-side view made is shown in the view's window and
+    /// nowhere else: split from inside one, the view closes and the window
+    /// split is the file's.
     pub(super) fn split_window_on(&mut self, how: crate::window::Split, before: bool) -> bool {
+        self.leave_a_copy();
         // **As many as fit**: a split that
         // would leave a window under a line of text or a few columns is
         // refused, so the keys never go into a window that is not drawn.

@@ -207,13 +207,54 @@ impl Changes {
         let mut arg = std::ffi::OsString::from(commit);
         arg.push(":./");
         arg.push(name);
-        let out = std::process::Command::new("git")
-            .args(["--no-optional-locks", "show"])
-            .arg(&arg)
+        let out = git().arg("show").arg(&arg).current_dir(dir).output().map_err(|e| e.to_string())?;
+        Self::shown(out, path, encoding)
+    }
+
+    /// **The file as one commit of its own history had it**, with the three
+    /// ways there can be no text told apart, since a list of commits shows
+    /// each to the reader differently: the commit does not hold the file
+    /// (it deleted it), what it holds is no text, or git could not answer
+    /// at all.
+    ///
+    /// **What a commit holds is text when it reads as this file's bytes
+    /// read** ([`crate::encoding::read_bytes`]: the file's encoding, then
+    /// UTF-8, then whatever the bytes plainly are) **and holds no NUL** —
+    /// git's own line between a text and a binary. A picture committed
+    /// under the file's name is then never a page of rare characters to
+    /// preview, compare or put back.
+    ///
+    /// 「The commit does not hold the file」 is not read off git's sentence,
+    /// which is written in the reader's language: `git show` failed and the
+    /// commit itself is there.
+    pub fn text_of(
+        path: &Path,
+        commit: &str,
+        encoding: &'static crate::encoding::Encoding,
+    ) -> Result<String, NoText> {
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let Some(name) = path.file_name() else {
+            return Err(NoText::Git(path.display().to_string()));
+        };
+        let mut arg = std::ffi::OsString::from(commit);
+        arg.push(":./");
+        arg.push(name);
+        let out = git().arg("show").arg(&arg).current_dir(dir).output().map_err(|e| NoText::Git(e.to_string()))?;
+        if out.status.success() {
+            return crate::encoding::read_bytes(&out.stdout, encoding)
+                .filter(|text| !text.contains('\0'))
+                .ok_or(NoText::Unreadable);
+        }
+        let there = git()
+            .args(["cat-file", "-e"])
+            .arg(format!("{commit}^{{commit}}"))
             .current_dir(dir)
             .output()
-            .map_err(|e| e.to_string())?;
-        Self::shown(out, path, encoding)
+            .is_ok_and(|found| found.status.success());
+        match there {
+            true => Err(NoText::Missing),
+            false => Err(NoText::Git(String::from_utf8_lossy(&out.stderr).trim().to_string())),
+        }
     }
 
     /// **The same, by the file's path from the repository's top**
@@ -226,8 +267,8 @@ impl Changes {
         commit: &str,
         encoding: &'static crate::encoding::Encoding,
     ) -> Result<String, String> {
-        let out = std::process::Command::new("git")
-            .args(["--no-optional-locks", "show"])
+        let out = git()
+            .arg("show")
             .arg(format!("{commit}:{name}"))
             .current_dir(top)
             .output()
@@ -576,6 +617,108 @@ pub fn changed_since(dir: &Path, commit: &str) -> Result<(PathBuf, String, Vec<F
     Ok((top, base, files))
 }
 
+/// Why a commit gave no text of a file ([`Changes::text_of`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoText {
+    /// The commit does not hold the file.
+    Missing,
+    /// What it holds cannot be read as text in the buffer's encoding.
+    Unreadable,
+    /// Git's own words: no repository, no such commit, no git.
+    Git(String),
+}
+
+/// **git, asked for what a version of a file was**: reading only, a name
+/// taken to the letter and not as a pattern, and no question put to the
+/// terminal — a repository that fetches what it lacks would otherwise stop
+/// the editor at a password prompt drawn over the page.
+fn git() -> std::process::Command {
+    let mut git = std::process::Command::new("git");
+    git.args(["--no-optional-locks", "--literal-pathspecs"]).env("GIT_TERMINAL_PROMPT", "0");
+    git
+}
+
+/// **One commit that changed a file**, as `:history` lists it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Commit {
+    pub hash: String,
+    /// The hash as git abbreviates it.
+    pub short: String,
+    /// **The commits this one is compared with**, the first being the
+    /// version before it. They are the parents as git rewrites them for one
+    /// path: each is the nearest ancestor that changed the file too, so each
+    /// is in the same list. Empty for the commit that first added the file.
+    pub parents: Vec<String>,
+    /// When it was written, in seconds: git's author date, which a rebase
+    /// keeps.
+    pub time: i64,
+    pub author: String,
+    /// The first line of the message.
+    pub subject: String,
+    /// The whole message.
+    pub message: String,
+}
+
+/// The two separators of [`log_of`]'s format: between fields, and after a
+/// commit. A message holds line breaks and tabs, never these.
+const LOG_FIELD: char = '\u{1f}';
+const LOG_END: char = '\u{1e}';
+
+/// **Every commit that changed `path`**, newest first as git lists them, or
+/// git's own words for why it has none to give (no repository, no git).
+///
+/// **The same list on every machine**: the reader's own configuration
+/// could follow the file through renames, print a signature before each
+/// commit, or write messages in another encoding, and each would be a
+/// different list read by the same parser. The name is taken to the letter
+/// ([`git`]), so `a[1].md` is that file and no pattern.
+///
+/// One `git log` for the one path, asked when `:history` opens. `--parents`
+/// with a path makes git name, for each commit, the earlier commits of this
+/// same list it descends from; a history with branches is then walked by
+/// descent, where the row below in the list may be a commit of another
+/// branch. The whole list, since a list cut short cannot be searched. A file
+/// git does not track has an empty list.
+pub fn log_of(path: &Path) -> Result<Vec<Commit>, String> {
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let Some(name) = path.file_name() else {
+        return Err(path.display().to_string());
+    };
+    let out = git()
+        .args(["-c", "log.follow=false", "-c", "log.showSignature=false"])
+        .args(["log", "--parents", "--encoding=UTF-8"])
+        .arg("--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%B%x1e")
+        .arg("--")
+        .arg(name)
+        .current_dir(dir)
+        .output()
+        .map_err(|e| e.to_string())?;
+    match out.status.success() {
+        true => Ok(parse_log(&out.stdout)),
+        false => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+    }
+}
+
+/// [`log_of`]'s output, read: seven fields a commit, a line break between
+/// commits. A record with too few fields is left out.
+pub fn parse_log(raw: &[u8]) -> Vec<Commit> {
+    let text = String::from_utf8_lossy(raw);
+    text.split(LOG_END)
+        .filter_map(|record| {
+            let record = record.trim_start_matches(['\n', '\r']);
+            let mut fields = record.splitn(7, LOG_FIELD);
+            let hash = fields.next().filter(|h| !h.is_empty())?.to_string();
+            let short = fields.next()?.to_string();
+            let parents = fields.next()?.split_whitespace().map(str::to_string).collect();
+            let time = fields.next()?.trim().parse().unwrap_or(0);
+            let author = fields.next()?.to_string();
+            let subject = fields.next()?.to_string();
+            let message = fields.next()?.trim_end().to_string();
+            Some(Commit { hash, short, parents, time, author, subject, message })
+        })
+        .collect()
+}
+
 /// `git diff --name-status -z`, read: `X\0path\0`, or `R100\0old\0new\0`
 /// after a rename or copy. One column, so every change is drawn as one still
 /// to be dealt with, and an unmerged file as in conflict.
@@ -618,6 +761,31 @@ mod tests {
         assert_eq!(changes.hunk_at_the_end(false), Some(2));
         assert_eq!(changes.hunk_at_the_end(true), Some(10));
         assert_eq!(Changes::default().hunk_at_the_end(true), None);
+    }
+
+    /// A log of two commits: the fields, a message of several lines, the
+    /// parents as a list, and the commit that added the file with none.
+    #[test]
+    fn a_log_is_read_into_commits() {
+        let raw = "aaaa1111\u{1f}aaaa\u{1f}bbbb2222 cccc3333\u{1f}1700000100\u{1f}Ann Lee\u{1f}[core] second\u{1f}[core] second\n\nwith a body\n\u{1e}\nbbbb2222\u{1f}bbbb\u{1f}\u{1f}1700000000\u{1f}Ann Lee\u{1f}first\u{1f}first\n\u{1e}\n";
+        let got = parse_log(raw.as_bytes());
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].hash, "aaaa1111");
+        assert_eq!(got[0].short, "aaaa");
+        assert_eq!(got[0].parents, vec!["bbbb2222".to_string(), "cccc3333".to_string()]);
+        assert_eq!(got[0].time, 1_700_000_100);
+        assert_eq!(got[0].author, "Ann Lee");
+        assert_eq!(got[0].subject, "[core] second");
+        assert_eq!(got[0].message, "[core] second\n\nwith a body");
+        assert!(got[1].parents.is_empty(), "the commit that added the file");
+        assert_eq!(got[1].message, "first");
+    }
+
+    /// Nothing printed is no commits, and half a record is left out.
+    #[test]
+    fn an_empty_or_cut_log_is_no_commits() {
+        assert!(parse_log(b"").is_empty());
+        assert!(parse_log("aaaa1111\u{1f}aaaa\u{1f}".as_bytes()).is_empty());
     }
 
     /// `git status -z` read into VS Code's letters, coloured by the index:

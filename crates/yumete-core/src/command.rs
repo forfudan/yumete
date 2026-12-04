@@ -309,10 +309,14 @@ pub enum Command {
     /// 本來就有一格（`d`）。有它就是在「刪掉草稿之前一定看得見那三個選項」這條規矩上
     /// 開一個後門。
     Recover,
-    /// `:history` — **this file's earlier versions**, one per save, in a
-    /// picker: the preview is the word diff against the buffer, `Enter`
-    /// opens one read-only beside it, `A-r` puts it back (local history).
-    History,
+    /// `:history`, `:history-diff`, `:history-changes` — **this file's
+    /// earlier versions** in one picker: the states not yet saved, the
+    /// version each save kept, the commits that changed the file. The three
+    /// commands are three readings of it: the version itself, the version
+    /// against the buffer, the version against the one before it. In each
+    /// the preview shows what `Enter` opens, `A-p` changes the reading and
+    /// `A-r` puts the version back.
+    History(crate::versions::HistoryMode),
     /// `:history-label <name>` — name this file's newest version, which
     /// keeps it through every thinning.
     HistoryLabel(String),
@@ -3989,7 +3993,23 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.history",
         needs: &[],
         params: &[],
-        build: Some(|_| Ok(Command::History)),
+        build: Some(|_| Ok(Command::History(crate::versions::HistoryMode::Open))),
+    },
+    Entry {
+        name: "history-diff",
+        aliases: &[],
+        help: "cmd.commands.history-diff",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::History(crate::versions::HistoryMode::Diff))),
+    },
+    Entry {
+        name: "history-changes",
+        aliases: &[],
+        help: "cmd.commands.history-changes",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::History(crate::versions::HistoryMode::Changes))),
     },
     Entry {
         name: "history-label",
