@@ -7,14 +7,17 @@
 //! picker that takes letters as a query has no letter left to act with.
 //!
 //! On, the picker is **one layer of keys**: the letters walk the list and
-//! act on the entry under the highlight, and typing happens in a search box
-//! that `/` opens. It is not a Normal mode and an Insert mode over one
-//! query. The list is the place; the box is a tool in it, as a file
-//! manager's is.
+//! act on the entry under the highlight, and a filter is typed on the
+//! command row, where a `:` or `/` is typed, once `/` or `c` opens it. It is
+//! not a Normal mode and an Insert mode over one query. The list is the
+//! place; the filter line is a tool beside it, as a file manager's is, and
+//! the caret leaving the picker for that row is what says the letters go
+//! into the filter. A filter kept is a mark on the count row.
 //!
 //! - On the list `Esc` or `q` closes the picker, in one press, with a
 //!   filter in force or not.
-//! - In the box, typing narrows the list as it does with the setting off.
+//! - On the filter line, typing narrows the list as it does with the
+//!   setting off.
 //!   `Enter` keeps the narrowed list and goes back to it; `Esc` gives the
 //!   whole list back and goes back to it. Neither closes the picker, so
 //!   the one press that closes is always pressed on the list.
@@ -26,7 +29,7 @@
 //! before the picker's (`Tab`, `C-n`, `C-s`, `A-Enter`… go on working) and
 //! never the prompt's: nothing is being typed, so a letter no line names
 //! does nothing and goes nowhere. The input method does not compose on the
-//! list, since it would take `j` and `k`; in the box it does.
+//! list, since it would take `j` and `k`; on the filter line it does.
 //!
 //! **A key of the picker that runs a command line hands it the file under
 //! the highlight** ([`Editor::picked_file`]): a command that works on 「this
@@ -47,24 +50,23 @@ impl Editor {
     }
 
     /// **Whether an open picker's list has the keys**: the setting is on
-    /// and the search box is not open.
+    /// and no filter is being typed.
     pub fn picker_lists(&self) -> bool {
         self.picker_browse && self.picker.is_some() && !self.picker_box
     }
 
     /// **Whether the picker's search row is drawn at its top**: always with
     /// the setting off, where the picker is a box being typed into. With the
-    /// keys on the list it never is: typing happens in a box that floats at
-    /// the list's foot while it is open ([`Self::picker_box_is_a_search`]),
-    /// and a filter in force is a mark on the count row
-    /// ([`Self::picker_filter`]), so the list stands in the same rows in
-    /// every state.
+    /// keys on the list it never is: a filter is typed on the command row
+    /// while it is open ([`Self::picker_box_is_a_search`]), and a filter in
+    /// force is a mark on the count row ([`Self::picker_filter`]), so the
+    /// list stands in the same rows in every state.
     pub fn picker_box_shown(&self) -> bool {
         !self.picker_browse || self.picker.is_none()
     }
 
-    /// Whether the picker's search box is open over a list that otherwise
-    /// has the keys: its `Enter` and `Esc` go back to the list.
+    /// Whether a filter is being typed on the filter line of a list that
+    /// otherwise has the keys: its `Enter` and `Esc` go back to the list.
     pub fn picker_box_is_a_search(&self) -> bool {
         self.picker_browse && self.picker.is_some() && self.picker_box
     }
@@ -95,8 +97,8 @@ impl Editor {
             PlaceCmd::MoveLineUp => picker.step(false),
             PlaceCmd::GotoFileStart => picker.go_to_end(false),
             PlaceCmd::GotoLastLine => picker.go_to_end(true),
-            PlaceCmd::FilterEntries => self.open_the_search_box(false),
-            PlaceCmd::NewFilter => self.open_the_search_box(true),
+            PlaceCmd::FilterEntries => self.open_the_filter_line(false),
+            PlaceCmd::NewFilter => self.open_the_filter_line(true),
             // Nothing to clear leaves the highlight where it is.
             PlaceCmd::ClearFilter if !picker.query().is_empty() => picker.clear_query(),
             PlaceCmd::ClearFilter => {}
@@ -116,12 +118,11 @@ impl Editor {
         }
     }
 
-    /// **The search box's `Enter` and `Esc`**, which with the setting on do
+    /// **The filter line's `Enter` and `Esc`**, which with the setting on do
     /// not open and close: `Enter` keeps what the query left of the list,
     /// `Esc` gives the whole list back, and both hand the keys to the list.
-    /// `false` when the box is the picker's only state and the key is its
-    /// own.
-    pub(super) fn leave_the_search_box(&mut self, name: PlaceCmd) -> bool {
+    /// `false` when the picker is only typed into and the key is its own.
+    pub(super) fn leave_the_filter_line(&mut self, name: PlaceCmd) -> bool {
         if !self.picker_box_is_a_search() {
             return false;
         }
@@ -146,11 +147,11 @@ impl Editor {
         true
     }
 
-    /// **`/` and `c`: the search box opens**, keeping the filter in force
+    /// **`/` and `c`: the filter line opens**, keeping the filter in force
     /// to go on with it (`/`, the caret at its end) or empty for a new one
-    /// (`c`). What was in force is kept, for the box's `Esc` to put back:
+    /// (`c`). What was in force is kept, for the line's `Esc` to put back:
     /// the query, and the entry highlighted with the row it stood on.
-    fn open_the_search_box(&mut self, empty: bool) {
+    fn open_the_filter_line(&mut self, empty: bool) {
         let Some(picker) = self.picker.as_mut() else { return };
         let on = picker.chosen().map(|item| (item, picker.selected()));
         self.picker_box_was = (picker.query().to_string(), on);
@@ -162,8 +163,8 @@ impl Editor {
     }
 
     /// **The filter in force on the list** — what the query keeps once the
-    /// search box is closed; `None` when the list is whole or the box is
-    /// open. The front end shows it as a mark on the count row.
+    /// filter line is closed; `None` when the list is whole or a filter is
+    /// being typed. The front end shows it as a mark on the count row.
     pub fn picker_filter(&self) -> Option<&str> {
         match self.picker_lists() {
             true => self.picker.as_ref().map(crate::picker::Picker::query).filter(|q| !q.is_empty()),
@@ -423,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn the_search_box_narrows_and_its_enter_and_esc_go_back_to_the_list() {
+    fn the_filter_line_narrows_and_its_enter_and_esc_go_back_to_the_list() {
         let (_dir, mut ed) = on_a_folder("box");
         files(&mut ed);
         let all = labels(&ed);

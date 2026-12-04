@@ -1599,7 +1599,7 @@ pub enum Place {
     Picker,
     /// A picker's list while it has the keys (`[editor] picker_browse`): the
     /// letters move the highlight and act on the entry under it, `/` opens
-    /// the search box, and the picker's own keys are read after its own.
+    /// the filter line, and the picker's own keys are read after its own.
     /// The prompt's are not: nothing is being typed.
     PickerList,
     Sidebar,
@@ -1834,7 +1834,7 @@ pub const PICKER: &[Action] = &[
 
 /// **A picker's list with the keys on it** (`[editor] picker_browse`): the
 /// highlight is walked by letters, the entry under it is acted on by
-/// letters, and typing happens only in the search box `/` opens.
+/// letters, and typing happens only on the filter line `/` opens.
 pub const PICKER_LIST: &[Action] = &[
     place("action.list-next-entry", PlaceCmd::MoveLineDown),
     place("action.list-prev-entry", PlaceCmd::MoveLineUp),

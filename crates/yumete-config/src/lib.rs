@@ -113,7 +113,7 @@ pub struct EditorConfig {
     /// **Whether a picker's list has the keys.** Off, a picker is typed
     /// into and every letter narrows its list. On, the letters walk the
     /// list and act on the entry under the highlight (`[keys.picker_list]`),
-    /// `/` opens a search box, and `Esc` or `q` closes the picker.
+    /// `/` opens the filter line, and `Esc` or `q` closes the picker.
     pub picker_browse: bool,
     /// **Whether the pointer resting on the interface brings up what its
     /// cell cannot fit**: the status line's file name and language-server

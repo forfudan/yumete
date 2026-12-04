@@ -31,6 +31,28 @@ fn back_to_text_key() -> &'static str {
 }
 
 impl Editor {
+    /// **What `Enter` and `Esc` do while a list's filter is typed**
+    /// (`[editor] picker_browse`): `Enter 保留筛选  Esc 取消`, the keys as
+    /// they are bound now, for the right end of the filter line, which has
+    /// the hint row's place while it is typed. `None` when no filter is
+    /// being typed, or no key does either.
+    pub fn filter_line_keys(&self) -> Option<String> {
+        if !self.picker_box_is_a_search() {
+            return None;
+        }
+        let cell = |spec: &[(Key, PlaceCmd)], says: String| {
+            self.place_hint(Place::Picker, spec).map(|keys| format!("{keys} {says}"))
+        };
+        let cells: Vec<String> = [
+            cell(&[(Key::Enter, PlaceCmd::Confirm)], say!("hint.picker.keep-filter")),
+            cell(&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.picker.cancel-search")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!cells.is_empty()).then(|| cells.join("  "))
+    }
+
     /// **The motions a vim operator may end with, as one line**.
     ///
     /// Warning: **Not a hand-written list inside the message**: a list of keys
@@ -150,9 +172,10 @@ impl Editor {
         if let Some(picker) = self.picker() {
             let title = picker.title.clone();
             // **With the keys on its list a picker's row names the list's
-            // keys**, each where it does something on this entry; in the
-            // search box that list opened, `Enter` and `Esc` are named by
-            // what they do there, which is not opening and closing.
+            // keys**, each where it does something on this entry. While a
+            // filter is typed the terminal front end draws the filter line in
+            // this row's place; the row for that state names `Enter` and
+            // `Esc` by what they do there, which is not opening and closing.
             let listing = self.picker_lists();
             let searching = self.picker_box_is_a_search();
             let place = match listing {
@@ -199,7 +222,7 @@ impl Editor {
             let reading = self.history_list_is_live().then(|| say!("hint.picker.next-reading"));
             // **The way out is never the cell a narrow row cuts.** With the
             // keys on the list, the keys that close it come right after
-            // `Enter`; in the box, `Esc` that gives the list back does. A
+            // `Enter`; while a filter is typed, `Esc` that gives the list back does. A
             // picker that is typed into keeps `Esc` last, as it always had.
             let (leave, says): (&[(Key, PlaceCmd)], String) = match (listing, searching) {
                 (true, _) => (&[(Key::Esc, PlaceCmd::NormalMode), (Key::Char('q'), PlaceCmd::NormalMode)], say!("hint.close")),

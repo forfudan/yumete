@@ -598,13 +598,10 @@ fn measure_for_the_keys(editor: &mut Editor, config: &Config, ime: &ImeSession, 
     // **挑選器的「一頁」也是這裏量的**：那扇窗的高度只有
     // 畫的那一支算得出來，而 `PageUp`/`PageDown` 跑在核心裏。同上一句，
     // 上一幀的答案——窗口沒改大小的話兩幀一樣。
-    {
-        let floor = Rect { height: areas.floor.max(1), ..Rect::new(0, 0, width, height) };
-        let rows = picker_height(floor);
-        let names = picker_box(floor).map_or(0, |(wide, _)| picker_names(wide, editor.picker()));
-        let (boxed, popped) = picker_search_seat(editor, rows, names);
-        editor.note_picker_rows(picker_depth(rows, boxed).saturating_sub(popped_rows(popped)).max(1));
-    }
+    editor.note_picker_rows(picker_depth(
+        picker_height(Rect { height: areas.floor.max(1), ..Rect::new(0, 0, width, height) }),
+        editor.picker_box_shown(),
+    ));
     // **…以及這一頁真畫了哪一段**（#406）：`gw` 的落腳點只算屏幕上的，而
     // 「屏幕上」是畫的那一支上一幀量出來的。同上一句，上一幀的答案。
     if let Some((a, b)) = seats[editor.live_pane()].drawn_span {
@@ -3271,11 +3268,6 @@ struct PickerSeat {
     /// How many whole texts have been parsed, for the tests that say a
     /// frame parses nothing again.
     parses: usize,
-    /// The row a list with the keys (`[editor] picker_browse`) was drawn
-    /// from last frame: such a list scrolls by the least that keeps its
-    /// highlight in sight, so the search box opening over its foot or
-    /// closing again leaves the same entry on its first row.
-    first: usize,
 }
 
 /// The colours of a paged preview's whole text, a row of spans a line.
@@ -6295,9 +6287,9 @@ fn ime_handle(
             ime.backspace();
         }
         KeyCode::Esc if composing => ime.escape(),
-        // **In a picker list's search box `C-c` is `Esc`** (`[editor]
+        // **On a picker list's filter line `C-c` is `Esc`** (`[editor]
         // picker_browse`): it puts the code away first, and only the next
-        // press leaves the box. Passed through, it would leave for the list,
+        // press leaves the line. Passed through, it would leave for the list,
         // where nothing composes, with the code still in the engine.
         KeyCode::Char('c') if composing && mods.contains(KeyModifiers::CONTROL) && editor.picker_box_is_a_search() => {
             ime.escape()
@@ -8048,9 +8040,20 @@ fn draw<'a>(
     // gone it is of nothing.
     if editor.picker().is_none() {
         viewport.picker.inks = None;
-        viewport.picker.first = 0;
     }
-    let picker = draw_picker(frame, editor, config, ime, room, &mut viewport.picker);
+    let prompt_ground = match command_area.height {
+        0 => status_bar_style(config),
+        _ => crate::theme::Palette::of(config).page(),
+    };
+    let picker = draw_picker(
+        frame,
+        editor,
+        config,
+        ime,
+        room,
+        &mut viewport.picker,
+        (Rect { height: 1, ..prompt_area }, prompt_ground),
+    );
     // **The command row names a picker's paging keys from the preview this
     // frame drew**: it is drawn before the picker and reads nothing itself,
     // so when the preview has just shown otherwise the row is drawn again.
@@ -14429,45 +14432,74 @@ fn picker_names(wide: u16, picker: Option<&yumete_core::picker::Picker>) -> u16 
     }
 }
 
-/// **The search box that floats at the foot of a list with the keys**
-/// (`[editor] picker_browse`): a ring of three rows over the list's last
-/// ones, above the count. It is drawn only while it is typed into, so its
-/// being there is what says the letters go into the query, and the list
-/// under it never moves.
-const PICKER_POPUP_ROWS: u16 = 3;
-
-/// **Where the floating search box stands**: in `inside`, the list ring's
-/// own inside, its rows ending on the row above `foot` (the count row), as
-/// wide as `inside` but even with two-cell walls (`wall == 2`), the width a
-/// ring of those strokes closes on.
-fn picker_popup(inside: Rect, foot: u16, wall: u16) -> Rect {
-    Rect::new(
-        inside.x,
-        foot.saturating_sub(PICKER_POPUP_ROWS),
-        inside.width - inside.width % wall.max(1),
-        PICKER_POPUP_ROWS,
-    )
-}
-
-/// The rows the floating search box takes from the list's page, or none.
-fn popped_rows(popped: bool) -> usize {
-    usize::from(popped) * usize::from(PICKER_POPUP_ROWS)
-}
-
-/// **Where a picker's search is drawn**: `(boxed, popped)` — a row at the
-/// top of the list (with the setting off, always; with it on, only while
-/// typed into in a picker too small for the floating box), and the box at
-/// the foot of the list (with the setting on, while typed into). A list
-/// pane under eight rows or twenty columns has no room for the box beside
-/// a row of names, so it falls back to the row.
-fn picker_search_seat(editor: &Editor, rows: u16, names: u16) -> (bool, bool) {
-    let typing = editor.picker_box_is_a_search();
-    let room = rows >= 8 && names >= 20;
-    match (editor.picker_box_shown(), typing && room) {
-        (true, _) => (true, false),
-        (false, true) => (false, true),
-        (false, false) => (typing, false),
+/// **The filter line of a list with the keys** (`[editor] picker_browse`):
+/// while a filter is typed it stands where a `:` or `/` is typed — the
+/// command row, or the status line of the window with the keys where there
+/// is no command row — so the caret leaves the picker and nothing over the
+/// list moves. Its label is gold as `搜索:` is, the query and the code
+/// being composed follow, windowed on the caret as the picker's own row
+/// is; at the right end stand what `Enter` and `Esc` do here and the 中/英
+/// tag. Returns where the caret stands.
+fn draw_filter_line(
+    buf: &mut ratatui::buffer::Buffer,
+    editor: &Editor,
+    ime: &ImeSession,
+    row: Rect,
+    ink: crate::theme::Palette,
+    ground: Style,
+) -> Option<Position> {
+    let picker = editor.picker().filter(|_| editor.picker_box_is_a_search())?;
+    let right = row.x + row.width;
+    for x in row.x..right {
+        if let Some(cell) = buf.cell_mut((x, row.y)) {
+            cell.set_symbol(" ").set_style(ground);
+        }
     }
+    let label = say!("picker.filter-label");
+    let preedit = prompt_preedit(editor, ime);
+    let said = format!("{}{preedit}", picker.query());
+    let caret = picker.caret() + preedit.chars().count();
+    let at = row.x + (yumete_cjk::str_width(&label) as u16).min(row.width);
+    let after = right.saturating_sub(at) as usize;
+    // **The row's right end: the keys of this state, then the 中/英 tag**,
+    // as a `/` line stands its tag. What is typed needs its own width and a
+    // cell for the caret after it; the keys give way to it first, and the
+    // tag only when the row cannot hold it beside a few cells of the query.
+    let need = yumete_cjk::str_width(&said) + 1;
+    let tag = language_tag(editor, ime);
+    let tag_cells = match tag_room(&tag) + need.min(5) <= after {
+        true => tag_room(&tag),
+        false => 0,
+    };
+    let keys = editor.filter_line_keys().unwrap_or_default();
+    let keys_cells = match keys.is_empty() {
+        true => 0,
+        false => yumete_cjk::str_width(&keys) + 2,
+    };
+    let keys_cells = match need + tag_cells + keys_cells <= after {
+        true => keys_cells,
+        false => 0,
+    };
+    let room = after.saturating_sub(tag_cells + keys_cells);
+    // A caret at the end of a line that fills the room stands after the last
+    // character, not on it: keep a cell for it.
+    let room = match caret >= said.chars().count() {
+        true => room.saturating_sub(1),
+        false => room,
+    };
+    let (shown, caret_in) = window_on(&said, caret, room, true);
+    put_text(buf, row.x, row.y, right, &label, ground.fg(ink.gold()).add_modifier(Modifier::BOLD));
+    put_text(buf, at, row.y, right, &shown, ground.fg(ink.text()));
+    if keys_cells > 0 {
+        let x = right.saturating_sub((tag_cells + keys_cells - 2) as u16);
+        put_text(buf, x, row.y, right, &keys, ground.fg(ink.furniture()));
+    }
+    if tag_cells > 0 {
+        let x = right.saturating_sub(yumete_cjk::str_width(&tag) as u16);
+        put_text(buf, x, row.y, right, &drawable(&tag), ground.fg(ink.text()));
+    }
+    let before: String = shown.chars().take(caret_in).collect();
+    Some(Position::new((at + yumete_cjk::str_width(&before) as u16).min(right.saturating_sub(1)), row.y))
 }
 
 /// 名單那一列有幾行：扣掉上下邊框、查詢框、橫線和腳注。
@@ -14475,11 +14507,10 @@ fn picker_search_seat(editor: &Editor, rows: u16, names: u16) -> (bool, bool) {
 /// 矮下去的時候橫線和腳注一樣樣讓（`rows >= 6`／`rows >= 5`），見
 /// [`draw_picker`]——名單一行都不讓。
 ///
-/// `boxed` is whether the search row is drawn at the top
-/// ([`picker_search_seat`]): always with `[editor] picker_browse` off, and
-/// with it on only in a picker too small for the floating box. Without
-/// the row the list takes it and its rule. The floating box takes its rows
-/// off this at the caller ([`popped_rows`]).
+/// `boxed` is whether the search row is drawn at the top: always with
+/// `[editor] picker_browse` off ([`Editor::picker_box_shown`]), never with
+/// it on, where a filter is typed on the command row
+/// ([`draw_filter_line`]) and the list takes the row and its rule.
 fn picker_depth(rows: u16, boxed: bool) -> usize {
     let boxed = usize::from(boxed);
     let ruled = usize::from(rows >= 6) * boxed;
@@ -14522,6 +14553,9 @@ fn draw_picker(
     ime: &ImeSession,
     area: Rect,
     seat: &mut PickerSeat,
+    // Where a `:` or `/` is typed this frame, and its ground: a list with
+    // the keys types its filter there.
+    prompt: (Rect, Style),
 ) -> Option<(Position, Option<Rect>)> {
     let picker = editor.picker()?;
     // No preview pane until one is drawn below: with none, the paging keys
@@ -14656,7 +14690,7 @@ fn draw_picker(
     // **A filter in force on a list with the keys is a mark on the count
     // row**, in reverse video, so it stands out on any theme and in a
     // terminal with no colours, and the reader never wonders where the
-    // missing entries went. The search box is gone by then; the mark is
+    // missing entries went. The filter line is gone by then; the mark is
     // the one place the filter is said.
     let filter = editor.picker_filter().map(str::to_string);
     let at = picker.selected();
@@ -14719,14 +14753,14 @@ fn draw_picker(
     //
     // Warning: **不寫死成 `rows - 5`**：那樣四行的時候腳注畫到橫線上、「沒有符合的」
     // 畫到下邊框上；五行的時候那兩句疊在同一行，短的蓋不住長的的尾巴。
-    // **The search row is drawn while it is typed into, and while a filter
-    // is in force.** With the keys on the list and the list whole
-    // (`[editor] picker_browse`) there is nothing to say on it, and the list
-    // begins under the top border.
-    let (boxed, popped) = picker_search_seat(editor, rows, names);
+    // **With the keys on the list there is no search row** (`[editor]
+    // picker_browse`): a filter is typed on the command row
+    // ([`draw_filter_line`]) and a kept one is a mark on the count row, so
+    // the list begins under the top border in every state.
+    let boxed = editor.picker_box_shown();
     let ruled = rows >= 6 && boxed;
     let footed = rows >= 5;
-    let deep = picker_depth(rows, boxed).saturating_sub(popped_rows(popped)).max(1);
+    let deep = picker_depth(rows, boxed);
     let list_at = left.y + 1 + u16::from(boxed) + u16::from(ruled);
     // **一頁一頁地讓**（helix 的 `Picker::render`：`cursor - cursor % rows`）。
     //
@@ -14760,22 +14794,9 @@ fn draw_picker(
         }
         Some(row - above)
     };
-    // A list with the keys scrolls instead (see [`PickerSeat::first`]):
-    // its foot is where the search box floats, and a page that turned
-    // whenever the box opened or closed would move the list under it.
     let first = {
         let here = row_of(at);
-        match editor.picker_box_shown() {
-            true => here - here % deep.max(1),
-            false => {
-                let mut first = seat.first.min(here);
-                if here >= first + deep {
-                    first = here + 1 - deep;
-                }
-                seat.first = first;
-                first
-            }
-        }
+        here - here % deep.max(1)
     };
     // **選中那一條畫成選中的樣子。**
     //
@@ -14787,23 +14808,7 @@ fn draw_picker(
     // Warning: **沒有 `+ 1`**：冒號和搜索框之間一格就夠。`search.label.query` 這則本身
     // 就帶一個尾空格（`"搜: "`/`"Search: "`），再加一格就是兩格。
     let tag_at = inside.x;
-    // A list with the keys filters, and its row says so in the floating
-    // box's word, for the picker too small for that box.
-    let tag = match editor.picker_box_shown() {
-        true => say!("search.label.query"),
-        false => say!("picker.filter-label"),
-    };
-    let box_at = tag_at + yumete_cjk::str_width(&tag) as u16;
-    // The floating box: in the list ring's own inside, so it never stands
-    // on the ring's walls, its three rows just above the count row, the text
-    // inside its own walls. With two-cell strokes its width is kept even, as
-    // a ring of that kind needs to close on itself (see [`crate::chrome::draw`]).
-    let wall = crate::chrome::wall();
-    let popup = popped.then(|| picker_popup(inside, left.y + rows - 1 - u16::from(footed), wall));
-    let (box_at, limit_typed) = match popup {
-        Some(p) => (p.x + wall, p.x + p.width.saturating_sub(wall)),
-        None => (box_at, limit),
-    };
+    let box_at = tag_at + yumete_cjk::str_width(&say!("search.label.query")) as u16;
     // **框裝得下的那一段，按格數裁**（和搜索面板那三格同一支 [`window_on`]）。
     //
     // Warning: 這一行不能整條畫出去、光標也整條算出去：`put_text` 把越過右牆的那一截
@@ -14811,7 +14816,7 @@ fn draw_picker(
     // 填滿那一列的查詢詞（一列二十四格，十二個漢字就滿了）就看得見。窗口貼着光
     // 標往左展：這一格正在打字，看得見的要是打的那幾個字。
     let said = format!("{}{preedit}", picker.query());
-    let room = limit_typed.saturating_sub(box_at) as usize;
+    let room = limit.saturating_sub(box_at) as usize;
     let (shown, caret_in) =
         window_on(&said, picker.caret() + preedit.chars().count(), room, true);
     {
@@ -14986,6 +14991,7 @@ fn draw_picker(
         // **查詢框，畫在列表上面。** 和搜索面板那一扇同形：名字在
         // 框外面的淡墨裏，打字的時候那一段鋪到梯子的盡頭去，好和「鍵不在這裏」
         // 分得開。
+        let tag = say!("search.label.query");
         if boxed {
             put_text(buf, tag_at, left.y + 1, limit, &tag, ground.fg(ink.quiet()));
         }
@@ -15041,19 +15047,6 @@ fn draw_picker(
             }
         }
     }
-    // The floating search box, over the list's last rows: drawn after
-    // them, and its ring clears what it covers.
-    if let Some(p) = popup {
-        let text = crate::chrome::draw(frame, p, &crate::chrome::Ring {
-            foot: None,
-            rounded: config.panel.rounded,
-            open_sides: false,
-            border: ground.fg(ink.rule()),
-            ground,
-            title: Some((say!("picker.filter-box"), ground.fg(ink.gold()))),
-        });
-        put_text(frame.buffer_mut(), text.x, text.y, text.x + text.width, &shown, ground.fg(ink.text()));
-    }
     // The preview, in the columns the names left: the head of the file, or of
     // the buffer if it is already open and has unsaved writing in it.
     let over = Rect::new(box_.x + names, box_.y, box_.width.saturating_sub(names), rows);
@@ -15066,10 +15059,18 @@ fn draw_picker(
     // on the status line, where a `j` would seem to be typed into the status
     // bar. The picker has only the typing layer, so the box is the caret's
     // only place.
-    let caret = Position::new(
-        box_at + yumete_cjk::str_width(&shown.chars().take(caret_in).collect::<String>()) as u16,
-        popup.map_or(left.y + 1, |p| p.y + 1),
-    );
+    //
+    // A list with the keys is the other way round: its filter is typed where
+    // a `:` or `/` is, so the caret leaving the picker is what says the
+    // letters go into the filter. The line is drawn here as well as by the
+    // command row, so it is there too when the status line takes the prompt.
+    let caret = match draw_filter_line(frame.buffer_mut(), editor, ime, prompt.0, ink, prompt.1) {
+        Some(at) => at,
+        None => Position::new(
+            box_at + yumete_cjk::str_width(&shown.chars().take(caret_in).collect::<String>()) as u16,
+            left.y + 1,
+        ),
+    };
     // **With the keys on the list there is no caret**: nothing is typed,
     // and the highlighted row is what says where the keys are. Nobody sets
     // the cursor this frame, so it is hidden.
@@ -19121,6 +19122,11 @@ fn draw_command(
                 cell.set_symbol(" ").set_style(page);
             }
         }
+    }
+    // **A list's filter, while it is typed, takes the row as a `/` does**
+    // (`[editor] picker_browse`).
+    if draw_filter_line(buf, editor, ime, Rect { height: 1, ..area }, ink, page).is_some() {
+        return;
     }
     // **A `:` or `/` takes the whole row**, and takes it from its left edge
     // rather than one column in: the caret is placed by the same arithmetic in
@@ -37075,12 +37081,11 @@ fn squeezed(text: &str) -> String {
 
     /// **With the keys on its list (`[editor] picker_browse`) a picker draws
     /// no search row and no caret, and the input method does not compose**:
-    /// the list begins under the top border, in every state. `/` floats a
-    /// box titled 「filter」 at the list's foot, over its last rows, with the
-    /// caret in it, and the input method composes there; a filter kept
-    /// with `Enter` is a reverse-video mark on the count row, with no box
-    /// and no caret. In a picker too short for the box, the typing row is
-    /// drawn at the top as with the setting off.
+    /// the list begins under the top border, in every state. `/` puts the
+    /// filter line on the command row, 「Filter: 」 and the caret there, the
+    /// input method composing there and the picker's own hint row gone; a
+    /// filter kept with `Enter` is a reverse-video mark on the count row,
+    /// with no caret. Nothing is drawn over the list in any state.
     #[test]
     fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
         let dir = icon_fixture("list-keys");
@@ -37103,14 +37108,20 @@ fn squeezed(text: &str) -> String {
             (0..buf.area.height).map(|y| cells(buf, 0, buf.area.width, y)).collect()
         };
         let row_of = |buf: &ratatui::buffer::Buffer, what: &str| rows(buf).iter().position(|r| r.contains(what));
-        // The floating box is the ring drawn inside the list's: a corner
-        // just after the list's wall. Found by its shape, so the test reads
-        // the same in every language.
-        let box_row = |buf: &ratatui::buffer::Buffer| rows(buf).iter().position(|r| r.contains("│╭"));
         // The column where `what` begins on row `y`, cell by cell.
         let column_of = |buf: &ratatui::buffer::Buffer, y: usize, what: &str| {
             (0..buf.area.width).find(|&x| cells(buf, x, buf.area.width, y as u16).starts_with(what))
         };
+        // The command row is the frame's last; the filter line's label.
+        let bottom = 23usize;
+        let label = say!("picker.filter-label");
+        // A row as read, without the cells a wide character's second half
+        // and the blanks leave: what the reader sees, letter by letter.
+        let squeezed = |row: &str| row.replace(' ', "");
+        let tag = label.replace(' ', "");
+        // A box drawn inside the list's ring would show as a corner just
+        // after the list's wall: none in any state.
+        let no_box = |buf: &ratatui::buffer::Buffer| !rows(buf).iter().any(|r| r.contains("│╭"));
 
         // On the list: no search row, the first entry under the border.
         // `│../` is the entry in the list, not the preview's title of it.
@@ -37120,49 +37131,53 @@ fn squeezed(text: &str) -> String {
         assert!(rows(&buf)[top].contains('╭'), "the list begins under the top border");
         assert_eq!((at.x, at.y), (0, 0), "nobody set the cursor, so it is hidden");
         assert!(!composes_here(&editor), "the input method would take j and k");
-        assert_eq!(box_row(&buf), None, "no box while the list has the keys");
+        assert!(!squeezed(&rows(&buf)[bottom]).starts_with(&tag), "no filter line on the list");
+        assert!(no_box(&buf));
         let whole = editor.picker().map(|p| p.matches().len()).unwrap();
+        let hints = rows(&buf)[bottom].clone();
 
-        // Typing: the box floats at the foot of the list with the caret in
-        // it; the list has not moved; and 中文.
+        // Typing: the filter line on the command row with the caret on it;
+        // the list has not moved and nothing covers it; and 中文.
         editor.on_key(Key::Char('/'));
         let (buf, at) = frame(&editor);
-        let boxed = box_row(&buf).expect("the box is drawn while it is typed into");
-        assert!(boxed > first + 1, "at the foot of the list, not its top: box {boxed}, list {first}");
-        assert_eq!(usize::from(at.y), boxed + 1, "the caret is inside the box");
+        assert!(squeezed(&rows(&buf)[bottom]).starts_with(&tag), "the filter line: {}", rows(&buf)[bottom]);
+        assert!(
+            rows(&buf)[bottom].starts_with(label.chars().next().unwrap()),
+            "from the row's first cell: {}",
+            rows(&buf)[bottom]
+        );
+        // The hint row begins with the picker's title, a folder here.
+        let named = "yumete-icons-list-keys";
+        assert!(hints.contains(named), "the list's hint row names the picker: {hints}");
+        assert!(!rows(&buf)[bottom].contains(named), "the picker's hint row gives way to it: {}", rows(&buf)[bottom]);
+        assert_eq!(usize::from(at.y), bottom, "the caret left the picker for the command row");
+        assert_eq!(usize::from(at.x), yumete_cjk::str_width(&label), "after the label");
         assert_eq!(row_of(&buf, "│../"), Some(first), "the list stands where it stood");
+        assert!(no_box(&buf));
         assert!(composes_here(&editor));
         for c in "dra".chars() {
             editor.on_key(Key::Char(c));
         }
         let (buf, at) = frame(&editor);
-        assert!(rows(&buf)[boxed + 1].contains("dra"), "what is typed is in the box: {}", rows(&buf)[boxed + 1]);
-        assert_eq!(usize::from(at.y), boxed + 1);
+        assert!(squeezed(&rows(&buf)[bottom]).starts_with(&format!("{tag}dra")), "what is typed: {}", rows(&buf)[bottom]);
+        assert_eq!((usize::from(at.x), usize::from(at.y)), (yumete_cjk::str_width(&label) + 3, bottom));
         assert!(rows(&buf)[first].contains("│dra"), "the narrowed list from the same row: {}", rows(&buf)[first]);
-        // Its three rows end just above the count row, and the highlight on
-        // the first list row is above them.
-        let typing = editor.picker().map(|p| p.matches().len()).unwrap();
-        assert!(
-            rows(&buf)[boxed + 3].contains(&format!("1/{typing}")),
-            "the count row is under the box: {}",
-            rows(&buf)[boxed + 3]
-        );
-        assert!(rows(&buf)[boxed + 2].contains('╰'), "the box's last row");
-        assert!(boxed > first, "the box covers neither the first row nor the highlight on it");
+        assert!(no_box(&buf));
 
-        // A filter kept: the box gone, a reverse-video mark with the count
+        // A filter kept: the line gone, a reverse-video mark with the count
         // on the count row, no caret, and the keys on the list.
         editor.on_key(Key::Enter);
         assert!(editor.picker_lists());
         let narrowed = editor.picker().map(|p| p.matches().len()).unwrap();
         assert!(narrowed > 0 && narrowed < whole);
         let (buf, at) = frame(&editor);
-        assert_eq!(box_row(&buf), None, "the box is gone");
+        assert!(!squeezed(&rows(&buf)[bottom]).starts_with(&tag), "the filter line is gone");
         let count = format!("1/{narrowed}");
         let marked = rows(&buf)
             .iter()
             .position(|r| r.contains("dra") && r.contains(&count))
             .expect("the filter is said on the count row, with its count");
+        assert!(marked < bottom, "inside the picker, not on the command row");
         let x = column_of(&buf, marked, "dra").unwrap();
         assert!(
             buf[(x, marked as u16)].modifier.contains(Modifier::REVERSED),
@@ -37176,26 +37191,25 @@ fn squeezed(text: &str) -> String {
         let (buf, _) = frame(&editor);
         assert!(!rows(&buf)[marked].contains("dra"), "no mark without a filter: {}", rows(&buf)[marked]);
 
-        // The input method's code shows in the box while it is composed.
+        // The input method's code shows on the filter line while it is
+        // composed, where the caret, and so the system's candidates, stand.
         let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴\n");
         editor.on_key(Key::Char('/'));
         assert!(composes_here(&editor) && ime_handle(&mut ime, &mut editor, KeyCode::Char('b'), KeyModifiers::NONE));
         let (buf, at) = frame_of(&editor, &ime, 24);
-        let boxed = box_row(&buf).unwrap();
-        assert!(rows(&buf)[boxed + 1].contains('b'), "the code in the box: {}", rows(&buf)[boxed + 1]);
-        assert_eq!(usize::from(at.y), boxed + 1);
+        assert!(squeezed(&rows(&buf)[bottom]).starts_with(&format!("{tag}b")), "the code on the line: {}", rows(&buf)[bottom]);
+        assert_eq!(usize::from(at.y), bottom);
         assert!(ime_handle(&mut ime, &mut editor, KeyCode::Esc, KeyModifiers::NONE), "the code put away");
         editor.on_key(Key::Esc);
 
-        // Too short for the box: the typing row at the top, as before.
+        // A short picker types its filter on the command row too.
         editor.on_key(Key::Char('/'));
         let (buf, at) = frame_of(&editor, no_ime(), 9);
-        assert_eq!(box_row(&buf), None, "no room for the box");
-        let ring = rows(&buf).iter().position(|r| r.contains('╭')).expect("the picker's top border");
-        assert_eq!(usize::from(at.y), ring + 1, "the caret on the row under the border");
+        assert_eq!(usize::from(at.y), 8, "the command row of a nine-row frame");
+        assert!(squeezed(&rows(&buf)[8]).starts_with(&tag));
         editor.on_key(Key::Esc);
 
-        // The setting off: the row and its caret from the start, no box.
+        // The setting off: the row and its caret from the start, no line.
         editor.on_key(Key::Esc);
         editor.set_picker_browse(false);
         editor.on_key(Key::Char(' '));
@@ -37203,18 +37217,47 @@ fn squeezed(text: &str) -> String {
         let (buf, at) = frame(&editor);
         assert_eq!(usize::from(at.y), top + 1);
         assert_eq!(row_of(&buf, "│../"), Some(top + 3));
-        assert_eq!(box_row(&buf), None);
+        assert!(!squeezed(&rows(&buf)[bottom]).starts_with(&tag));
         assert!(composes_here(&editor));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// **The search box opening over a list with the keys, or closing,
-    /// leaves the same entry on the list's first row**, and `Esc` in it puts
-    /// back the entry that was highlighted: the list scrolls by the least
-    /// that keeps its highlight above the box, never by a page.
+    /// **With no command row (`[editor] command_line = false`) a list's
+    /// filter is typed on the status line**, where a `:` or `/` is then.
     #[test]
-    fn the_search_box_never_moves_the_list_under_it() {
-        let dir = tmp().join(format!("yumete-box-keeps-{}", std::process::id()));
+    fn with_no_command_row_the_filter_line_is_on_the_status_line() {
+        let dir = icon_fixture("list-keys-status");
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.set_picker_browse(true);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        editor.on_key(Key::Char('/'));
+        editor.on_key(Key::Char('d'));
+        let mut config = Config::default();
+        config.editor.command_line = false;
+        crate::theme::settle(&config, None);
+        let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+        let mut viewport = Seats::default();
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut viewport, None)).unwrap();
+        let at = terminal.get_cursor_position().unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let label = say!("picker.filter-label");
+        let line = cells(&buf, 0, buf.area.width, 23);
+        assert!(
+            line.replace(' ', "").starts_with(&format!("{}d", label.replace(' ', ""))),
+            "the status line takes the filter: {line}"
+        );
+        assert_eq!((usize::from(at.x), at.y), (yumete_cjk::str_width(&label) + 1, 23));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The list never moves when the filter line opens or closes**, and
+    /// `Esc` on it puts back the entry that was highlighted: nothing is
+    /// drawn over the list, so its page is the same in every state.
+    #[test]
+    fn the_filter_line_never_moves_the_list() {
+        let dir = tmp().join(format!("yumete-line-keeps-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for n in 1..=42 {
@@ -37229,60 +37272,161 @@ fn squeezed(text: &str) -> String {
         crate::theme::settle(&config, None);
         let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
         let mut viewport = Seats::default();
-        // The entry on the list's first row: the first name under the
-        // picker's top border.
-        let mut first_entry = |editor: &Editor| -> String {
+        // Every row of the list, read off the frame.
+        let mut list = |editor: &Editor| -> Vec<String> {
             terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut viewport, None)).unwrap();
             let buf = terminal.backend().buffer().clone();
             let rows: Vec<String> = (0..buf.area.height).map(|y| cells(&buf, 0, buf.area.width, y)).collect();
             let top = rows.iter().position(|r| r.contains('╭')).expect("the picker's border");
-            let row = &rows[top + 1];
-            let at = row.find('│').expect("the list's wall") + '│'.len_utf8();
-            row[at..].split_whitespace().next().unwrap_or_default().to_string()
+            rows[top + 1..top + 20]
+                .iter()
+                .map(|row| {
+                    let at = row.find('│').map_or(0, |i| i + '│'.len_utf8());
+                    row[at..].split_whitespace().next().unwrap_or_default().to_string()
+                })
+                .collect()
         };
         let chosen = |editor: &Editor| editor.picker().and_then(|p| p.chosen()).map(|i| i.label().to_string());
-        let first = first_entry(&editor);
-        // A highlight well inside the page, then `/`: the list stays.
-        for _ in 0..15 {
+        // A highlight near the foot of the page, where a box would have
+        // covered it, then `/`: the list is row for row the same.
+        for _ in 0..19 {
             editor.on_key(Key::Char('j'));
         }
         let before = chosen(&editor);
-        assert_eq!(first_entry(&editor), first);
+        let shown = list(&editor);
         editor.on_key(Key::Char('/'));
-        assert_eq!(first_entry(&editor), first, "the box opened over the list's foot");
-        // `Esc` gives the highlight back with the query.
+        assert_eq!(list(&editor), shown, "the filter line opened");
         editor.on_key(Key::Esc);
         assert_eq!(chosen(&editor), before, "the entry highlighted before `/`");
-        assert_eq!(first_entry(&editor), first);
-        // Moves in the box keep the highlight above it by scrolling, and
-        // `Enter` closing the box leaves the first row as it was.
-        editor.on_key(Key::Char('/'));
-        for _ in 0..8 {
-            editor.on_key(Key::Ctrl('n'));
-        }
-        let scrolled = first_entry(&editor);
-        assert_ne!(scrolled, first, "scrolled to keep the highlight in sight");
-        let rows_above = |editor: &Editor| editor.picker().map(|p| p.selected()).unwrap();
-        assert!(rows_above(&editor) > 15);
-        editor.on_key(Key::Enter);
-        assert_eq!(first_entry(&editor), scrolled, "closing the box moved nothing");
+        assert_eq!(list(&editor), shown, "the filter line closed");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// **The floating box stands in the list ring's own inside**: with
-    /// two-cell walls its width is even, so it closes on itself and never
-    /// covers the ring's right wall, whichever parity the list has, and its
-    /// text stays inside its own walls.
+    /// **The filter line's right end names what `Enter` and `Esc` do there,
+    /// then the 中/英 tag**, as a `/` line stands its tag, on the command row
+    /// and on the status line where there is none; the keys give way first
+    /// when what is typed needs the room, and a caret at the end of a query
+    /// that fills the row stands after its last character.
     #[test]
-    fn the_floating_box_keeps_inside_the_list_ring() {
-        for (inside, wall) in [(Rect::new(2, 1, 57, 20), 2), (Rect::new(2, 1, 58, 20), 2), (Rect::new(1, 1, 57, 20), 1)] {
-            let p = picker_popup(inside, 20, wall);
-            assert!(p.x >= inside.x && p.x + p.width <= inside.x + inside.width, "{p:?} in {inside:?}");
-            assert_eq!(p.width % wall, 0, "a ring of {wall}-cell strokes closes on an even width");
-            assert_eq!(p.y + p.height, 20, "its rows end above the count row");
-            let (text_from, text_to) = (p.x + wall, p.x + p.width - wall);
-            assert!(text_from < text_to && text_to <= inside.x + inside.width, "the text inside the box's walls");
+    fn the_filter_line_names_its_keys_and_the_language_at_its_right_end() {
+        let dir = icon_fixture("list-keys-right");
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.set_picker_browse(true);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        editor.on_key(Key::Char('/'));
+        let ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧\n");
+        let keep = say!("hint.picker.keep-filter").replace(' ', "");
+        let cancel = say!("hint.picker.cancel-search").replace(' ', "");
+        let line_of = |editor: &Editor, ime: &ImeSession, wide: u16, command_line: bool| {
+            let mut config = Config::default();
+            config.editor.command_line = command_line;
+            crate::theme::settle(&config, None);
+            let mut terminal = Terminal::new(TestBackend::new(wide, 24)).unwrap();
+            let mut viewport = Seats::default();
+            terminal.draw(|frame| draw(frame, editor, &config, ime, &mut viewport, None)).unwrap();
+            let at = terminal.get_cursor_position().unwrap();
+            let buf = terminal.backend().buffer().clone();
+            (cells(&buf, 0, buf.area.width, 23), buf, at)
+        };
+        // The command row, then the status line with no command row.
+        for command_line in [true, false] {
+            let (line, ..) = line_of(&editor, &ime, 100, command_line);
+            let squeezed = line.replace(' ', "");
+            assert!(squeezed.contains(&format!("Enter{keep}")), "Enter's cell: {line}");
+            assert!(squeezed.contains(&format!("Esc{cancel}")), "Esc's cell: {line}");
+            assert!(line.trim_end().ends_with(']') && line.contains("[中"), "the tag at the right end: {line}");
+            let keys_at = squeezed.find(&keep).unwrap();
+            let tag_at = squeezed.find("[中").unwrap();
+            assert!(keys_at < tag_at, "the keys before the tag: {line}");
         }
+        // At 80 columns a long query takes the room: the keys go first, the
+        // tag stays.
+        for c in "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        let (line, ..) = line_of(&editor, &ime, 80, true);
+        assert!(!line.replace(' ', "").contains(&keep), "the keys gave way: {line}");
+        assert!(line.contains("[中"), "the tag stays: {line}");
+        // A query longer than the row: the caret after its last character,
+        // on a blank cell, not on the character.
+        for c in "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        let (line, buf, at) = line_of(&editor, no_ime(), 80, true);
+        assert_eq!(at.y, 23);
+        assert!(at.x < 80, "inside the row: {line}");
+        assert_eq!(buf[(at.x, 23)].symbol(), " ", "after the last character: {line}");
+        assert_eq!(buf[(at.x - 1, 23)].symbol(), "z", "which is drawn just before it: {line}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **With no command row and two windows, the filter is typed on the
+    /// status line of the window with the keys**, and that status line is
+    /// itself again after `Enter` and after `Esc`.
+    #[test]
+    fn with_no_command_row_and_a_split_the_filter_line_is_the_live_windows_status_line() {
+        let dir = icon_fixture("list-keys-split");
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.set_picker_browse(true);
+        editor.on_key(Key::Ctrl('w'));
+        editor.on_key(Key::Char('v'));
+        let mut config = Config::default();
+        config.editor.command_line = false;
+        let label = say!("picker.filter-label").replace(' ', "");
+        let status_of = |editor: &Editor| {
+            crate::theme::settle(&config, None);
+            let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+            let mut viewport = Seats::default();
+            terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut viewport, None)).unwrap();
+            let buf = terminal.backend().buffer().clone();
+            cells(&buf, 0, buf.area.width, 23)
+        };
+        let calm = status_of(&editor);
+        assert!(!calm.replace(' ', "").contains(&label));
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        editor.on_key(Key::Char('/'));
+        editor.on_key(Key::Char('d'));
+        let typing = status_of(&editor);
+        assert!(typing.replace(' ', "").contains(&format!("{label}d")), "the live window's status line: {typing}");
+        editor.on_key(Key::Enter);
+        let kept = status_of(&editor);
+        assert!(!kept.replace(' ', "").contains(&label), "a status line again after Enter: {kept}");
+        editor.on_key(Key::Char('/'));
+        editor.on_key(Key::Esc);
+        let back = status_of(&editor);
+        assert!(!back.replace(' ', "").contains(&label), "and after Esc: {back}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **With `[editor] picker_browse` off the filter line's paths draw
+    /// nothing**: a picker opened, typed into and walked draws the same
+    /// frame whether or not the setting was ever turned on before it.
+    #[test]
+    fn with_the_setting_off_a_picker_draws_the_same_whole_frame() {
+        let dir = icon_fixture("list-keys-off");
+        let config = Config::default();
+        let frame_of = |touched: bool| {
+            let mut editor = Editor::new();
+            editor.set_root(&dir);
+            if touched {
+                editor.set_picker_browse(true);
+                editor.set_picker_browse(false);
+            }
+            editor.on_key(Key::Char(' '));
+            editor.on_key(Key::Char('e'));
+            for c in "/dr".chars() {
+                editor.on_key(Key::Char(c));
+            }
+            editor.on_key(Key::Tab);
+            assert!(editor.filter_line_keys().is_none());
+            render_with(&editor, &config, no_ime(), 100, 24)
+        };
+        assert_eq!(frame_of(false), frame_of(true));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// **The mark of a filter names the key that clears it as bound**, and
@@ -37345,12 +37489,12 @@ fn squeezed(text: &str) -> String {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// **`C-c` in a picker list's search box puts a half-typed code away
-    /// first**, as `Esc` does: the box stays open, and only the next press
+    /// **`C-c` on a picker list's filter line puts a half-typed code away
+    /// first**, as `Esc` does: the line stays open, and only the next press
     /// leaves it, so no code is left in the engine for the list, where
     /// nothing composes, or for Insert later.
     #[test]
-    fn c_c_in_the_search_box_drops_the_code_before_it_leaves() {
+    fn c_c_on_the_filter_line_drops_the_code_before_it_leaves() {
         let dir = icon_fixture("list-keys-cc");
         let mut editor = Editor::new();
         editor.set_root(&dir);

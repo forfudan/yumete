@@ -4469,12 +4469,12 @@ pub struct Editor {
     /// `last_picker`).
     last_picker: Option<crate::picker::Picker>,
     /// `[editor] picker_browse`: a picker's list has the keys, and typing
-    /// happens only in the search box `/` opens (see `picker_browse.rs`).
+    /// happens only on the filter line `/` opens (see `picker_browse.rs`).
     picker_browse: bool,
-    /// Whether that search box has the keys now. Read only with
+    /// Whether that filter line has the keys now. Read only with
     /// `picker_browse` on; off, a picker is always being typed into.
     picker_box: bool,
-    /// The filter in force when the search box was opened, and the entry
+    /// The filter in force when the filter line was opened, and the entry
     /// highlighted with the row it stood on: its `Esc` puts them back.
     picker_box_was: (String, Option<(crate::picker::Item, usize)>),
     /// The file under the highlight while a key of the picker runs a

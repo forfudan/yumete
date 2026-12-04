@@ -1062,7 +1062,7 @@ zhs = "前后各加换行"
 en = "a line break on each side"
 
 [[message]]
-# 挑選器提示行：篩選框裏的 Esc，取消這次修改、恢復打開前的篩選、鍵回到列表（picker_browse 開着時）（草稿）
+# 挑選器提示行：篩選行上的 Esc，取消這次修改、恢復打開前的篩選、鍵回到列表（picker_browse 開着時）（草稿）
 key = "hint.picker.cancel-search"
 zhs = "取消"
 en = "cancel"
@@ -1116,7 +1116,7 @@ zhs = "回到这一步"
 en = "go to this state"
 
 [[message]]
-# 挑選器提示行：搜索框裏的 Enter，留下篩選結果、鍵回到列表（picker_browse 開着時）（草稿）
+# 挑選器篩選行：Enter 留下篩選結果、鍵回到列表（picker_browse 開着時）（草稿）
 key = "hint.picker.keep-filter"
 zhs = "留下筛选结果"
 en = "keep the filter"
@@ -1128,7 +1128,7 @@ zhs = "新建"
 en = "new"
 
 [[message]]
-# 挑選器提示行：列表上有篩選時的 c，打開空的篩選框（草稿）
+# 挑選器提示行：列表上有篩選時的 c，打開空的篩選行（草稿）
 key = "hint.picker.new-filter"
 zhs = "新筛选"
 en = "new filter"
@@ -1164,7 +1164,7 @@ zhs = "换回这一版"
 en = "put back"
 
 [[message]]
-# 挑選器提示行：列表上的 / ，打開篩選框（picker_browse 開着時）（草稿）
+# 挑選器提示行：列表上的 / ，打開篩選行（picker_browse 開着時）（草稿）
 key = "hint.picker.search"
 zhs = "筛选"
 en = "filter"

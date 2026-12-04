@@ -1163,19 +1163,13 @@ zhs = "文件"
 en = "files"
 
 [[message]]
-# 挑選器：picker_browse 開着時，列表底部浮出的篩選框的標題（草稿）
-key = "picker.filter-box"
-zhs = "筛选"
-en = "Filter"
-
-[[message]]
 # 挑選器：篩選標記末尾說怎麼清除，{0} 是清除篩選的鍵（草稿）
 key = "picker.filter-clear"
 zhs = "{0} 清除"
 en = "{0} clears"
 
 [[message]]
-# 挑選器：picker_browse 開着、挑選器太小放不下浮出的篩選框時，頂上那一行的名字（草稿）
+# 挑選器：picker_browse 開着時，在命令行上打篩選的那一行的名字（草稿）
 key = "picker.filter-label"
 zhs = "筛选: "
 en = "Filter: "

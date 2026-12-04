@@ -747,8 +747,8 @@ en = "browse pickers by key"
 [[message]]
 # 設置面板：[editor] picker_browse 那一行底下的說明（草稿）
 key = "settings.editor.picker-browse.hint"
-zhs = "开：选择器停在列表上，j k 移动，/ 打开筛选框，h l 进出文件夹，Esc 或 q 关闭。关：一打字就筛选列表"
-en = "on: a picker opens on its list: j k move, / opens the filter box, h l walk folders, Esc or q closes. off: typing narrows the list at once"
+zhs = "开：选择器停在列表上，j k 移动，/ 打开筛选行，h l 进出文件夹，Esc 或 q 关闭。关：一打字就筛选列表"
+en = "on: a picker opens on its list: j k move, / opens the filter line, h l walk folders, Esc or q closes. off: typing narrows the list at once"
 
 [[message]]
 # 设置面板：页面窗口大小（草稿）

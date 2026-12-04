@@ -2739,7 +2739,7 @@ impl Editor {
     ///
     /// **With `[editor] picker_browse` on, the list has the keys instead**
     /// (`picker_browse.rs`): one layer still, where letters walk and act and
-    /// `/` opens a search box. `Esc` closes in one press from the list,
+    /// `/` opens the filter line. `Esc` closes in one press from the list,
     /// which is where a reader who does not search always is.
     pub(super) fn on_picker_key(&mut self, key: Key) {
         let Some(picker) = self.picker.as_mut() else {
@@ -2780,7 +2780,7 @@ impl Editor {
 
     /// One of a picker's commands, or a prompt's on its query.
     pub(super) fn picker_command(&mut self, name: PlaceCmd) {
-        if self.leave_the_search_box(name) {
+        if self.leave_the_filter_line(name) {
             return;
         }
         let Some(picker) = self.picker.as_mut() else { return };

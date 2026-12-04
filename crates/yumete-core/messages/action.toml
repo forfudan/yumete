@@ -522,10 +522,10 @@ en = "open the file picker"
 find = "打開 打开 文件 檔案 档案 挑 picker open file"
 
 [[message]]
-# [keys.picker_list] 的命令：打開搜索框，打字篩選列表（草稿）
+# [keys.picker_list] 的命令：在命令行上打開篩選行，打字篩選列表（草稿）
 key = "action.filter-entries"
-zhs = "打开筛选框，打字筛选列表；已有筛选时接着改"
-en = "open the filter box, where typing narrows the list; a filter in force is gone on with"
+zhs = "打开筛选行，打字筛选列表；已有筛选时接着改"
+en = "open the filter line, where typing narrows the list; a filter in force is gone on with"
 
 [[message]]
 # 命令說明：find_next_char
@@ -1429,10 +1429,10 @@ zhs = "在选中的文件旁边新建文件或文件夹"
 en = "make a file or folder beside the highlighted one"
 
 [[message]]
-# [keys.picker_list] 的命令：打開空的篩選框，重新篩選（草稿）
+# [keys.picker_list] 的命令：打開空的篩選行，重新篩選（草稿）
 key = "action.new-filter"
-zhs = "打开空的筛选框，重新筛选"
-en = "open the filter box empty, for a new filter"
+zhs = "打开空的筛选行，重新筛选"
+en = "open the filter line empty, for a new filter"
 
 [[message]]
 # C-w n 組：j 在下方新開空白窗口（草稿）
