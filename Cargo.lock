@@ -3537,7 +3537,7 @@ version = "0.1.0"
 
 [[package]]
 name = "yumete"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -3553,7 +3553,7 @@ dependencies = [
 
 [[package]]
 name = "yumete-cjk"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "unicode-segmentation",
  "unicode-width 0.2.0",
@@ -3562,7 +3562,7 @@ dependencies = [
 
 [[package]]
 name = "yumete-config"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3573,7 +3573,7 @@ dependencies = [
 
 [[package]]
 name = "yumete-core"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -3624,7 +3624,7 @@ dependencies = [
 
 [[package]]
 name = "yumete-ime"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "yume-core",
  "yumete-cjk",
@@ -3634,7 +3634,7 @@ dependencies = [
 
 [[package]]
 name = "yumete-mdview"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "fontique",
  "harfrust",
@@ -3652,7 +3652,7 @@ dependencies = [
 
 [[package]]
 name = "yumete-tables"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "zip",
  "zstd",
@@ -3660,7 +3660,7 @@ dependencies = [
 
 [[package]]
 name = "yumete-tui"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "libc",
  "png 0.17.16",
