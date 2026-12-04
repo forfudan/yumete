@@ -14543,27 +14543,33 @@ fn draw_filter_line(
 /// `boxed` is whether the search row is drawn at the top: always with
 /// `[editor] picker_browse` off ([`Editor::picker_box_shown`]), never with
 /// it on, where a filter is typed on the command row
-/// ([`draw_filter_line`]) and the list takes the row and its rule.
+/// ([`draw_filter_line`]) and the list takes the search row. The rule is
+/// drawn either way: under the search row, or, with no search row, over the
+/// count row, where a kept filter is said.
 fn picker_depth(rows: u16, boxed: bool) -> usize {
     let boxed = usize::from(boxed);
-    let ruled = usize::from(rows >= 6) * boxed;
+    let ruled = usize::from(rows >= 6);
     let footed = usize::from(rows >= 5);
     (rows as usize).saturating_sub(2 + boxed + ruled + footed).max(1)
 }
 
-/// **The mark of a filter in force**: ` 筛选: this · 3/340 · x 清除 `, cut
+/// **The mark of a filter in force**: `筛选: this · 3/340 · x 清除`, cut
 /// to `room` cells — the hint goes first, then the filter's text is
 /// shortened with `…`, and the count is never cut. `clear` is the key that
 /// clears it as it is bound now; with none, the mark names no key.
-fn filter_mark(query: &str, count: &str, clear: Option<&str>, room: usize) -> String {
+///
+/// Returns the mark and the filter's text as it stands in it (empty when
+/// only the count fits), so the text can be drawn in a stronger ink than
+/// the words around it.
+fn filter_mark(query: &str, count: &str, clear: Option<&str>, room: usize) -> (String, String) {
     let whole = |text: &str, hint: bool| match (hint, clear) {
         (true, Some(key)) => {
-            format!(" {} · {count} · {} ", say!("picker.filter-mark", text), say!("picker.filter-clear", key))
+            format!("{} · {count} · {}", say!("picker.filter-mark", text), say!("picker.filter-clear", key))
         }
-        _ => format!(" {} · {count} ", say!("picker.filter-mark", text)),
+        _ => format!("{} · {count}", say!("picker.filter-mark", text)),
     };
     if yumete_cjk::str_width(&whole(query, true)) <= room {
-        return whole(query, true);
+        return (whole(query, true), query.to_string());
     }
     let chars: Vec<char> = query.chars().collect();
     for keep in (0..=chars.len()).rev() {
@@ -14573,10 +14579,10 @@ fn filter_mark(query: &str, count: &str, clear: Option<&str>, room: usize) -> St
         };
         let mark = whole(&text, false);
         if yumete_cjk::str_width(&mark) <= room {
-            return mark;
+            return (mark, text);
         }
     }
-    format!(" {count} ")
+    (count.to_string(), String::new())
 }
 
 fn draw_picker(
@@ -14788,13 +14794,14 @@ fn draw_picker(
     // 畫到下邊框上；五行的時候那兩句疊在同一行，短的蓋不住長的的尾巴。
     // **With the keys on the list there is no search row** (`[editor]
     // picker_browse`): a filter is typed on the command row
-    // ([`draw_filter_line`]) and a kept one is a mark on the count row, so
-    // the list begins under the top border in every state.
+    // ([`draw_filter_line`]) and a kept one is said on the count row, under
+    // a rule that is there with or without a filter, so the list begins
+    // under the top border and ends at the same row in every state.
     let boxed = editor.picker_box_shown();
-    let ruled = rows >= 6 && boxed;
+    let ruled = rows >= 6;
     let footed = rows >= 5;
     let deep = picker_depth(rows, boxed);
-    let list_at = left.y + 1 + u16::from(boxed) + u16::from(ruled);
+    let list_at = left.y + 1 + u16::from(boxed) + u16::from(ruled && boxed);
     // **一頁一頁地讓**（helix 的 `Picker::render`：`cursor - cursor % rows`）。
     //
     // Warning: 不是 `at - (deep - 1)`，也就是**高亮釘在最後一行**：那樣往下走過一屏之
@@ -15044,7 +15051,11 @@ fn draw_picker(
         if ruled {
             let rule = ground.fg(ink.rule());
             // 圓角方角共用這一對：圓的只圓在四個角上。
-            crate::chrome::cross_rule(buf, left, left.y + 2, rule);
+            let y = match boxed {
+                true => left.y + 2,
+                false => left.y + rows - 3,
+            };
+            crate::chrome::cross_rule(buf, left, y, rule);
         }
         // Nothing matched is something to say, not an empty box to puzzle over.
         if items.is_empty() {
@@ -15064,15 +15075,17 @@ fn draw_picker(
                         yumete_cjk::actions::Place::PickerList,
                         yumete_cjk::actions::PlaceCmd::ClearFilter,
                     );
-                    let mark = filter_mark(query, &footer, clear.as_deref(), limit.saturating_sub(inside.x) as usize);
-                    put_text(
-                        buf,
-                        inside.x,
-                        left.y + rows - 2,
-                        limit,
-                        &mark,
-                        ground.fg(ink.text()).add_modifier(Modifier::REVERSED),
-                    );
+                    // **Said, not lit**: the rule above sets the row apart, so
+                    // the words around the filter keep the count's quiet ink
+                    // and only the filter's own text is in the text ink.
+                    let (mark, text) =
+                        filter_mark(query, &footer, clear.as_deref(), limit.saturating_sub(inside.x) as usize);
+                    let y = left.y + rows - 2;
+                    put_text(buf, inside.x, y, limit, &mark, ground.fg(ink.quiet()));
+                    if !text.is_empty() {
+                        let x = inside.x + yumete_cjk::str_width(&say!("picker.filter-mark", "")) as u16;
+                        put_text(buf, x, y, limit, &text, ground.fg(ink.text()));
+                    }
                 }
                 None => {
                     put_text(buf, inside.x, left.y + rows - 2, limit, &footer, ground.fg(ink.quiet()));
@@ -37268,8 +37281,8 @@ fn squeezed(text: &str) -> String {
         assert!(rows(&buf)[first].contains("│dra"), "the narrowed list from the same row: {}", rows(&buf)[first]);
         assert!(no_box(&buf));
 
-        // A filter kept: the line gone, a reverse-video mark with the count
-        // on the count row, no caret, and the keys on the list.
+        // A filter kept: the line gone, a mark with the count on the count
+        // row under a rule, no caret, and the keys on the list.
         editor.on_key(Key::Enter);
         assert!(editor.picker_lists());
         let narrowed = editor.picker().map(|p| p.matches().len()).unwrap();
@@ -37283,10 +37296,8 @@ fn squeezed(text: &str) -> String {
             .expect("the filter is said on the count row, with its count");
         assert!(marked < bottom, "inside the picker, not on the command row");
         let x = column_of(&buf, marked, "dra").unwrap();
-        assert!(
-            buf[(x, marked as u16)].modifier.contains(Modifier::REVERSED),
-            "in reverse video, which needs no colour"
-        );
+        assert!(!buf[(x, marked as u16)].modifier.contains(Modifier::REVERSED), "not lit");
+        assert!(rows(&buf)[marked - 1].contains('─'), "a rule over it: {}", rows(&buf)[marked - 1]);
         assert!(rows(&buf)[first].contains("│dra"), "the list still from the same row");
         assert_eq!((at.x, at.y), (0, 0), "and there is no caret");
         assert!(!composes_here(&editor));
