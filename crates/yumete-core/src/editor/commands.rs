@@ -838,8 +838,9 @@ impl Editor {
                 Ok(CommandOutcome::Continue)
             }
             Command::Recover => self.recover(),
-            Command::History(mode) => {
-                self.open_history_picker(mode);
+            Command::History(mode, path) => {
+                let asked = path.as_deref().map(str::trim).filter(|p| !p.is_empty()).map(|p| self.here_path(p));
+                self.history_of_a_file(mode, asked);
                 Ok(CommandOutcome::Continue)
             }
             Command::HistoryLabel(name) => {

@@ -149,8 +149,18 @@ impl Editor {
         // 寫在前面，那兩個更順手。
         if let Some(picker) = self.picker() {
             let title = picker.title.clone();
+            // **With the keys on its list a picker's row names the list's
+            // keys**, each where it does something on this entry; in the
+            // search box that list opened, `Enter` and `Esc` are named by
+            // what they do there, which is not opening and closing.
+            let listing = self.picker_lists();
+            let searching = self.picker_box_is_a_search();
+            let place = match listing {
+                true => Place::PickerList,
+                false => Place::Picker,
+            };
             let picker_keys = |spec: &[(Key, PlaceCmd)], says: String| {
-                self.place_hint(Place::Picker, spec).map(|keys| (keys.into(), says))
+                self.place_hint(place, spec).map(|keys| (keys.into(), says))
             };
             // **`:history`'s rows take `Enter` by what they are and how the
             // list is read**: an unsaved state is walked to, so undo and redo
@@ -171,25 +181,70 @@ impl Editor {
                 (Some(Item::Version(..) | Item::Commit(..)), Some(true), _) => Some(say!("hint.picker.compare-now")),
                 _ => Some(say!("hint.picker.open")),
             };
+            let enter = match searching {
+                true => Some(say!("hint.picker.keep-filter")),
+                false => enter,
+            };
+            let walk: &[(Key, PlaceCmd)] = match listing {
+                true => &[(Key::Char('j'), PlaceCmd::MoveLineDown), (Key::Char('k'), PlaceCmd::MoveLineUp)],
+                false => &[
+                    (Key::Tab, PlaceCmd::NextEntry),
+                    (Key::BackTab, PlaceCmd::PrevEntry),
+                    (Key::Up, PlaceCmd::PrevEntry),
+                    (Key::Down, PlaceCmd::NextEntry),
+                ],
+            };
             // **三種讀法只在歷史版本那一扇寫**：這一格只說 `A-p` 換讀法，眼下是哪一種
             // 寫在挑選器的標題上——標題是每一種寬度都畫得出的那一行。
             let reading = self.history_list_is_live().then(|| say!("hint.picker.next-reading"));
+            // **The way out is never the cell a narrow row cuts.** With the
+            // keys on the list, the keys that close it come right after
+            // `Enter`; in the box, `Esc` that gives the list back does. A
+            // picker that is typed into keeps `Esc` last, as it always had.
+            let (leave, says): (&[(Key, PlaceCmd)], String) = match (listing, searching) {
+                (true, _) => (&[(Key::Esc, PlaceCmd::NormalMode), (Key::Char('q'), PlaceCmd::NormalMode)], say!("hint.close")),
+                (false, true) => (&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.picker.cancel-search")),
+                (false, false) => (&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.close")),
+            };
+            let leave_early = listing || searching;
             let mut keys: KeyRows = [
                 enter.and_then(|says| picker_keys(&[(Key::Enter, PlaceCmd::Confirm)], says)),
+                leave_early.then(|| picker_keys(leave, says.clone())).flatten(),
                 reading.and_then(|says| picker_keys(&[(Key::Alt('p'), PlaceCmd::CycleHistoryMode)], says)),
-                picker_keys(
-                    &[
-                        (Key::Tab, PlaceCmd::NextEntry),
-                        (Key::BackTab, PlaceCmd::PrevEntry),
-                        (Key::Up, PlaceCmd::PrevEntry),
-                        (Key::Down, PlaceCmd::NextEntry),
-                    ],
-                    say!("hint.sidebar.move"),
-                ),
+                listing
+                    .then(|| picker_keys(&[(Key::Char('/'), PlaceCmd::FilterEntries)], say!("hint.picker.search")))
+                    .flatten(),
+                picker_keys(walk, say!("hint.sidebar.move")),
             ]
             .into_iter()
             .flatten()
             .collect();
+            // **`h` is named where there is a folder above, `l` where the
+            // highlight is on a folder to enter**, and `v` and `V` where it
+            // is on one file: elsewhere they do nothing.
+            if listing {
+                let mut folders: Vec<(Key, PlaceCmd)> = Vec::new();
+                if self.picker_can_go_up() {
+                    folders.push((Key::Char('h'), PlaceCmd::ParentFolder));
+                }
+                if self.picker_stands_on_a_folder() {
+                    folders.push((Key::Char('l'), PlaceCmd::EnterFolder));
+                }
+                let says = match folders.len() {
+                    2 => say!("hint.picker.folders"),
+                    _ if self.picker_can_go_up() => say!("hint.picker.folder-up"),
+                    _ => say!("hint.picker.folder-in"),
+                };
+                if !folders.is_empty() {
+                    keys.extend(picker_keys(&folders, says));
+                }
+            }
+            if listing && self.picker_stands_on_a_file() {
+                keys.extend(picker_keys(
+                    &[(Key::Char('v'), PlaceCmd::EntryHistoryChanges), (Key::Char('V'), PlaceCmd::EntryHistoryDiff)],
+                    say!("hint.picker.entry-history"),
+                ));
+            }
             // **跳過哪些，只在走磁碟那幾扇寫**。緩衝區、百科、粘貼那幾扇没有篩子，
             // `A-h` 在那裏什麼都不做——没綁的鍵不許寫進提示行。
             if let Some(sieve) = picker.sieve.as_ref() {
@@ -209,12 +264,15 @@ impl Editor {
             // **The paging keys are named where the preview has a page to
             // turn**: more rows than its pane, or a page already turned.
             if self.picker_preview_pages() {
-                keys.extend(picker_keys(
-                    &[(Key::Ctrl('f'), PlaceCmd::PagePreviewDown), (Key::Ctrl('b'), PlaceCmd::PagePreviewUp)],
-                    say!("hint.picker.page-preview"),
-                ));
+                let paging: &[(Key, PlaceCmd)] = match listing {
+                    true => &[(Key::Char('J'), PlaceCmd::PagePreviewDown), (Key::Char('K'), PlaceCmd::PagePreviewUp)],
+                    false => &[(Key::Ctrl('f'), PlaceCmd::PagePreviewDown), (Key::Ctrl('b'), PlaceCmd::PagePreviewUp)],
+                };
+                keys.extend(picker_keys(paging, say!("hint.picker.page-preview")));
             }
-            keys.extend(picker_keys(&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.close")));
+            if !leave_early {
+                keys.extend(picker_keys(leave, says));
+            }
             return Hint::Keys(title, keys);
         }
         if self.mode == Mode::Field {

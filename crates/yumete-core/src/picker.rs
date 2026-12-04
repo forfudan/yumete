@@ -486,6 +486,14 @@ impl Picker {
         self.query.chars().take(self.caret()).collect()
     }
 
+    /// Take everything typed away: the list is whole again, and the
+    /// highlight goes back to its top.
+    pub fn clear_query(&mut self) {
+        self.query.clear();
+        self.caret = 0;
+        self.selected = 0;
+    }
+
     /// Add a character at the caret. The highlight goes back to the top,
     /// because the list under it is a different list.
     pub fn push(&mut self, c: char) {

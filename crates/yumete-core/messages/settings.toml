@@ -721,6 +721,18 @@ zhs = "竖排时每隔几个字在页边画一个淡刻度，像稿纸一样"
 en = "a faint tick in the margin every few cells, like manuscript paper"
 
 [[message]]
+# 設置面板：[editor] picker_keys 那一行（草稿）
+key = "settings.editor.picker-keys"
+zhs = "选择器先按键"
+en = "picker keys"
+
+[[message]]
+# 設置面板：[editor] picker_keys 那一行底下的說明（草稿）
+key = "settings.editor.picker-keys.hint"
+zhs = "开：选择器的列表接按键，j k 移动，/ 打开搜索框，Esc 或 q 关闭。关：一打字就筛选列表"
+en = "on: a picker's list takes the keys: j k move, / opens the search box, Esc or q closes. off: typing narrows the list at once"
+
+[[message]]
 # 设置面板：页面窗口大小（草稿）
 key = "settings.editor.preview-fit"
 zhs = "页面窗口大小"

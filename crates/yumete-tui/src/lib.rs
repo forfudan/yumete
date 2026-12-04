@@ -597,10 +597,10 @@ fn measure_for_the_keys(editor: &mut Editor, config: &Config, ime: &ImeSession, 
     // **挑選器的「一頁」也是這裏量的**：那扇窗的高度只有
     // 畫的那一支算得出來，而 `PageUp`/`PageDown` 跑在核心裏。同上一句，
     // 上一幀的答案——窗口沒改大小的話兩幀一樣。
-    editor.note_picker_rows(picker_depth(picker_height(Rect {
-        height: areas.floor.max(1),
-        ..Rect::new(0, 0, width, height)
-    })));
+    editor.note_picker_rows(picker_depth(
+        picker_height(Rect { height: areas.floor.max(1), ..Rect::new(0, 0, width, height) }),
+        editor.picker_box_shown(),
+    ));
     // **…以及這一頁真畫了哪一段**（#406）：`gw` 的落腳點只算屏幕上的，而
     // 「屏幕上」是畫的那一支上一幀量出來的。同上一句，上一幀的答案。
     if let Some((a, b)) = seats[editor.live_pane()].drawn_span {
@@ -2952,7 +2952,12 @@ const FRAME_CEILING: std::time::Duration = std::time::Duration::from_millis(500)
 /// finds the file, and `/` takes 中文 and finds the words. Those are the three
 /// places a Chinese name is actually typed.
 fn composes_here(editor: &Editor) -> bool {
-    // `Mode::Picker` 只有打字這一個狀態，`composes()` 本來就說它收中文。
+    // A picker is typed into, and `composes()` says it takes 中文; with the
+    // keys on its list (`[editor] picker_keys`) nothing is typed there, and
+    // the input method would take the `j` and `k` that walk it.
+    if editor.picker_lists() {
+        return false;
+    }
     // The settings panel's `:` line is a command, as the editor's own `:`
     // is: no composing there.
     if editor.value_line_is_plain() {
@@ -6238,6 +6243,7 @@ fn ime_handle(
                 ime.backspace();
             }
             KeyCode::Esc => ime.escape(),
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) && editor.picker_box_is_a_search() => ime.escape(),
             // Nothing here to navigate: the choosing is done with letters.
             KeyCode::Left
             | KeyCode::Right
@@ -6269,6 +6275,13 @@ fn ime_handle(
             ime.backspace();
         }
         KeyCode::Esc if composing => ime.escape(),
+        // **In a picker list's search box `C-c` is `Esc`** (`[editor]
+        // picker_keys`): it puts the code away first, and only the next
+        // press leaves the box. Passed through, it would leave for the list,
+        // where nothing composes, with the code still in the engine.
+        KeyCode::Char('c') if composing && mods.contains(KeyModifiers::CONTROL) && editor.picker_box_is_a_search() => {
+            ime.escape()
+        }
         KeyCode::Char(' ') if composing => ime.space(),
         // A digit only selects when a candidate is actually under it: with a
         // five-candidate page, `7` must not commit the second candidate of the
@@ -14377,10 +14390,15 @@ const PICKER_PREVIEW_MIN_WIDTH: u16 = 72;
 ///
 /// 矮下去的時候橫線和腳注一樣樣讓（`rows >= 6`／`rows >= 5`），見
 /// [`draw_picker`]——名單一行都不讓。
-fn picker_depth(rows: u16) -> usize {
-    let ruled = usize::from(rows >= 6);
+///
+/// `boxed` is whether the search row is drawn. With the keys on the list
+/// and nothing filtering it there is no row to draw, and the list takes
+/// that row and its rule.
+fn picker_depth(rows: u16, boxed: bool) -> usize {
+    let boxed = usize::from(boxed);
+    let ruled = usize::from(rows >= 6) * boxed;
     let footed = usize::from(rows >= 5);
-    (rows as usize).saturating_sub(3 + ruled + footed).max(1)
+    (rows as usize).saturating_sub(2 + boxed + ruled + footed).max(1)
 }
 
 fn draw_picker(
@@ -14584,10 +14602,15 @@ fn draw_picker(
     //
     // Warning: **不寫死成 `rows - 5`**：那樣四行的時候腳注畫到橫線上、「沒有符合的」
     // 畫到下邊框上；五行的時候那兩句疊在同一行，短的蓋不住長的的尾巴。
-    let ruled = rows >= 6;
+    // **The search row is drawn while it is typed into, and while a filter
+    // is in force.** With the keys on the list and the list whole
+    // (`[editor] picker_keys`) there is nothing to say on it, and the list
+    // begins under the top border.
+    let boxed = editor.picker_box_shown();
+    let ruled = rows >= 6 && boxed;
     let footed = rows >= 5;
-    let deep = picker_depth(rows);
-    let list_at = left.y + 2 + u16::from(ruled);
+    let deep = picker_depth(rows, boxed);
+    let list_at = left.y + 1 + u16::from(boxed) + u16::from(ruled);
     // **一頁一頁地讓**（helix 的 `Picker::render`：`cursor - cursor % rows`）。
     //
     // Warning: 不是 `at - (deep - 1)`，也就是**高亮釘在最後一行**：那樣往下走過一屏之
@@ -14818,12 +14841,16 @@ fn draw_picker(
         // 框外面的淡墨裏，打字的時候那一段鋪到梯子的盡頭去，好和「鍵不在這裏」
         // 分得開。
         let tag = say!("search.label.query");
-        put_text(buf, tag_at, left.y + 1, limit, &tag, ground.fg(ink.quiet()));
+        if boxed {
+            put_text(buf, tag_at, left.y + 1, limit, &tag, ground.fg(ink.quiet()));
+        }
         // Warning: **兩種狀態都不改底色**，normal 與 insert 一樣：這一行前面寫着
         // 「搜:」，光標形狀本來就在說模態（豎線＝下一個鍵是字，方塊＝下一個鍵是
         // 命令），底色會是第三重說法。搜索面板那三格的底色是為了「沒有名字的空框
         // 看不出能打字」，這裏沒有那個問題。
-        put_text(buf, box_at, left.y + 1, limit, &shown, ground.fg(ink.text()));
+        if boxed {
+            put_text(buf, box_at, left.y + 1, limit, &shown, ground.fg(ink.text()));
+        }
         // **一道橫線，左右連到邊框上。**
         //
         // Warning: **搜索面板沒有這樣的線，這裏有**，因為情形不同：那一扇
@@ -14873,7 +14900,12 @@ fn draw_picker(
         box_at + yumete_cjk::str_width(&shown.chars().take(caret_in).collect::<String>()) as u16,
         left.y + 1,
     );
-    frame.set_cursor_position(caret);
+    // **With the keys on the list there is no caret**: nothing is typed,
+    // and the highlighted row is what says where the keys are. Nobody sets
+    // the cursor this frame, so it is hidden.
+    if !editor.picker_lists() {
+        frame.set_cursor_position(caret);
+    }
     Some((caret, panels))
 }
 
@@ -36724,6 +36756,118 @@ fn squeezed(text: &str) -> String {
         }
         let short = render_with(&editor, &config, no_ime(), 320, 24);
         assert!(!hint_row(&short).contains("C-f"), "{}", hint_row(&short));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **With the keys on its list (`[editor] picker_keys`) a picker draws
+    /// no search row and no caret, and the input method does not compose**:
+    /// the list begins under the top border. In the search box `/` opens,
+    /// the row and its caret are back and the input method composes; a
+    /// filter kept with `Enter` stays in sight, without a caret.
+    #[test]
+    fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
+        let dir = icon_fixture("list-keys");
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.set_picker_keys(true);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        let config = Config::default();
+        let frame = |editor: &Editor| {
+            crate::theme::settle(&config, None);
+            let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+            let mut viewport = Seats::default();
+            terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut viewport, None)).unwrap();
+            let at = terminal.get_cursor_position().unwrap();
+            (terminal.backend().buffer().clone(), at)
+        };
+        let rows = |buf: &ratatui::buffer::Buffer| -> Vec<String> {
+            (0..buf.area.height).map(|y| cells(buf, 0, buf.area.width, y)).collect()
+        };
+        let row_of = |buf: &ratatui::buffer::Buffer, what: &str| rows(buf).iter().position(|r| r.contains(what));
+
+        // On the list: no search row, the first entry under the border.
+        // `│../` is the entry in the list, not the preview's title of it.
+        let (buf, at) = frame(&editor);
+        let first = row_of(&buf, "│../").expect("the first entry");
+        let top = first - 1;
+        assert!(rows(&buf)[top].contains('╭'), "the list begins under the top border");
+        assert_eq!((at.x, at.y), (0, 0), "nobody set the cursor, so it is hidden");
+        assert!(!composes_here(&editor), "the input method would take j and k");
+        let whole = editor.picker().map(|p| p.matches().len()).unwrap();
+
+        // In the search box: its row under the border with the caret on
+        // it, a rule, then the list; and 中文.
+        editor.on_key(Key::Char('/'));
+        let (buf, at) = frame(&editor);
+        assert_eq!(usize::from(at.y), top + 1, "the caret is in the box, on the row under the border");
+        assert!(rows(&buf)[top + 2].contains('─'), "a rule under it");
+        assert_eq!(row_of(&buf, "│../"), Some(top + 3), "the list gave the row and its rule back");
+        assert!(composes_here(&editor));
+
+        // A filter kept: in sight, no caret, and the keys on the list.
+        for c in "dra".chars() {
+            editor.on_key(Key::Char(c));
+        }
+        editor.on_key(Key::Enter);
+        assert!(editor.picker_lists());
+        let narrowed = editor.picker().map(|p| p.matches().len()).unwrap();
+        assert!(narrowed > 0 && narrowed < whole);
+        let (buf, at) = frame(&editor);
+        assert!(rows(&buf)[top + 1].contains("dra"), "the filter stays in sight: {}", rows(&buf)[top + 1]);
+        assert!(rows(&buf)[top + 3].contains("│dra"), "the list under it: {}", rows(&buf)[top + 3]);
+        assert_eq!((at.x, at.y), (0, 0), "and there is no caret in it");
+        assert!(!composes_here(&editor));
+
+        // The setting off: the box and its caret from the start.
+        editor.on_key(Key::Esc);
+        editor.set_picker_keys(false);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        let (buf, at) = frame(&editor);
+        assert_eq!(usize::from(at.y), top + 1);
+        assert_eq!(row_of(&buf, "│../"), Some(top + 3));
+        assert!(composes_here(&editor));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **`C-c` in a picker list's search box puts a half-typed code away
+    /// first**, as `Esc` does: the box stays open, and only the next press
+    /// leaves it, so no code is left in the engine for the list, where
+    /// nothing composes, or for Insert later.
+    #[test]
+    fn c_c_in_the_search_box_drops_the_code_before_it_leaves() {
+        let dir = icon_fixture("list-keys-cc");
+        let mut editor = Editor::new();
+        editor.set_root(&dir);
+        editor.set_picker_keys(true);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        editor.on_key(Key::Char('/'));
+        let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴\n");
+        let press = |ime: &mut ImeSession, editor: &mut Editor, code: KeyCode, mods: KeyModifiers| {
+            if !(composes_here(editor) && ime_handle(ime, editor, code, mods)) {
+                if let Some(key) = map_key(code, mods) {
+                    editor.on_key(key);
+                }
+            }
+        };
+        press(&mut ime, &mut editor, KeyCode::Char('b'), KeyModifiers::NONE);
+        assert!(ime.is_composing());
+        press(&mut ime, &mut editor, KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert!(!ime.is_composing(), "the code is put away");
+        assert!(editor.picker_box_is_a_search(), "and the box is still open");
+        press(&mut ime, &mut editor, KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert!(editor.picker_lists(), "the next press leaves for the list");
+        assert!(!ime.is_composing());
+        // With the setting off `C-c` is what it was: past the engine, and the
+        // picker closes.
+        editor.on_key(Key::Esc);
+        editor.set_picker_keys(false);
+        editor.on_key(Key::Char(' '));
+        editor.on_key(Key::Char('e'));
+        press(&mut ime, &mut editor, KeyCode::Char('b'), KeyModifiers::NONE);
+        assert!(!ime_handle(&mut ime, &mut editor, KeyCode::Char('c'), KeyModifiers::CONTROL));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

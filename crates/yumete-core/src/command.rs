@@ -315,8 +315,9 @@ pub enum Command {
     /// commands are three readings of it: the version itself, the version
     /// against the buffer, the version against the one before it. In each
     /// the preview shows what `Enter` opens, `A-p` changes the reading and
-    /// `A-r` puts the version back.
-    History(crate::versions::HistoryMode),
+    /// `A-r` puts the version back. With a path it is that file's history:
+    /// the file is opened, and the list is of it.
+    History(crate::versions::HistoryMode, Option<String>),
     /// `:history-label <name>` — name this file's newest version, which
     /// keeps it through every thinning.
     HistoryLabel(String),
@@ -3992,24 +3993,24 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.history",
         needs: &[],
-        params: &[],
-        build: Some(|_| Ok(Command::History(crate::versions::HistoryMode::Open))),
+        params: &[Param::Path],
+        build: Some(|p| Ok(Command::History(crate::versions::HistoryMode::Open, p.arg(0).map(|s| s.to_string())))),
     },
     Entry {
         name: "history-diff",
         aliases: &[],
         help: "cmd.commands.history-diff",
         needs: &[],
-        params: &[],
-        build: Some(|_| Ok(Command::History(crate::versions::HistoryMode::Diff))),
+        params: &[Param::Path],
+        build: Some(|p| Ok(Command::History(crate::versions::HistoryMode::Diff, p.arg(0).map(|s| s.to_string())))),
     },
     Entry {
         name: "history-changes",
         aliases: &[],
         help: "cmd.commands.history-changes",
         needs: &[],
-        params: &[],
-        build: Some(|_| Ok(Command::History(crate::versions::HistoryMode::Changes))),
+        params: &[Param::Path],
+        build: Some(|p| Ok(Command::History(crate::versions::HistoryMode::Changes, p.arg(0).map(|s| s.to_string())))),
     },
     Entry {
         name: "history-label",

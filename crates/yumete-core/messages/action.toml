@@ -291,6 +291,24 @@ zhs = "让每个选区都朝前"
 en = "make every selection face forward"
 
 [[message]]
+# [keys.picker_list] 的命令：進入高亮的目録；高亮在文件上時什麼都不做（草稿）
+key = "action.enter-folder"
+zhs = "进入选中的目录；在文件上什么都不做"
+en = "enter the highlighted folder; nothing on a file"
+
+[[message]]
+# [keys.picker_list] 的命令：高亮那個文件的歷史，每一版自己的改動（草稿）
+key = "action.entry-history-changes"
+zhs = "选中文件的历史：每一版自己的改动"
+en = "the highlighted file's history, each version's own change"
+
+[[message]]
+# [keys.picker_list] 的命令：高亮那個文件的歷史，與現在比（草稿）
+key = "action.entry-history-diff"
+zhs = "选中文件的历史：与现在比"
+en = "the highlighted file's history, against what is being written"
+
+[[message]]
 # 命令說明：expand_entry
 key = "action.expand-entry"
 zhs = "展开，或进入"
@@ -496,6 +514,12 @@ key = "action.file-picker"
 zhs = "打开文件选择器"
 en = "open the file picker"
 find = "打開 打开 文件 檔案 档案 挑 picker open file"
+
+[[message]]
+# [keys.picker_list] 的命令：打開搜索框，打字篩選列表（草稿）
+key = "action.filter-entries"
+zhs = "打开搜索框，打字筛选列表"
+en = "open the search box, where typing narrows the list"
 
 [[message]]
 # 命令說明：find_next_char
@@ -1173,6 +1197,42 @@ zhs = "[ 组：跳到上一个"
 en = "[ group: go to previous"
 
 [[message]]
+# [keys.picker_list] 的命令：關掉挑選器（草稿）
+key = "action.list-close"
+zhs = "关闭选择器"
+en = "close the picker"
+
+[[message]]
+# [keys.picker_list] 的命令：打開高亮的那一項（草稿）
+key = "action.list-confirm"
+zhs = "打开选中的一项"
+en = "open the highlighted entry"
+
+[[message]]
+# [keys.picker_list] 的命令：到第一項（草稿）
+key = "action.list-first-entry"
+zhs = "第一项"
+en = "the first entry"
+
+[[message]]
+# [keys.picker_list] 的命令：到最後一項（草稿）
+key = "action.list-last-entry"
+zhs = "最后一项"
+en = "the last entry"
+
+[[message]]
+# [keys.picker_list] 的命令：高亮往下一項（草稿）
+key = "action.list-next-entry"
+zhs = "下面一项"
+en = "the entry below"
+
+[[message]]
+# [keys.picker_list] 的命令：高亮往上一項（草稿）
+key = "action.list-prev-entry"
+zhs = "上面一项"
+en = "the entry above"
+
+[[message]]
 # 命令說明：match_mode
 key = "action.match-mode"
 zhs = "配对组：括号、引号、对象"
@@ -1608,6 +1668,12 @@ en = "page the preview up"
 key = "action.page-up"
 zhs = "向上翻页"
 en = "a page up"
+
+[[message]]
+# [keys.picker_list] 的命令：文件夾那一扇裏回到上一級目録（草稿）
+key = "action.parent-folder"
+zhs = "回到上一级目录"
+en = "go to the folder above"
 
 [[message]]
 # :keymap-actions 那張表裏這一行寫什麽

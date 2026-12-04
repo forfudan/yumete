@@ -3592,6 +3592,20 @@ mod tests {
         assert_eq!(set(":set tint_past 72").0, "[editor]\ntint_past = 72\n");
     }
 
+    /// **`[editor] picker_keys` is an on/off setting a bare `:set` flips.**
+    #[test]
+    fn set_reaches_the_picker_keys() {
+        let mut ed = Editor::new();
+        let mut seat = Seat::default();
+        ed.execute(":set picker_keys off").unwrap();
+        seat.settle(&mut ed);
+        assert_eq!(seat.session_toml(), "[editor]\npicker_keys = false\n");
+        ed.execute(":set picker_keys").unwrap();
+        seat.settle(&mut ed);
+        assert!(seat.panel.is_none());
+        assert_eq!(seat.session_toml(), "[editor]\npicker_keys = true\n", "a bare :set flips it");
+    }
+
     /// **`[editor] selection_highlight` is an on/off setting a bare `:set`
     /// flips**, and its case rule takes its three words and no other.
     #[test]

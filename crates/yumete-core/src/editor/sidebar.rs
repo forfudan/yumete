@@ -2244,7 +2244,7 @@ impl Editor {
     /// ignored entries included, as helix's file explorer does (its own
     /// `[editor.file-explorer]` filters all default to off, unlike the file
     /// picker's). It lists one directory, so showing more costs nothing.
-    fn explorer_sieve() -> crate::editor::Sieve {
+    pub(super) fn explorer_sieve() -> crate::editor::Sieve {
         crate::editor::Sieve { hidden: true, ignored: true, ..Default::default() }
     }
 
@@ -2729,15 +2729,18 @@ impl Editor {
 
     /// Run one key while a picker is open.
     ///
-    /// **一扇挑選器只有一個狀態**：開門就在打字，`Esc` 一下關掉。
+    /// **A picker is typed into, and `Esc` closes it in one press.** helix,
+    /// VS Code, Zed and nvim's pickers all open ready to type and close on
+    /// one `Esc` (helix's `helix-term/src/ui/picker.rs` matches
+    /// `Tab`/`Down`/`ctrl-n`, `shift-Tab`/`Up`/`ctrl-p` and `Esc | ctrl-c`
+    /// in one place, and every other key falls to the query). A Normal
+    /// layer and an Insert layer over that one query would cost a second
+    /// `Esc` to close, and buy nothing a `Tab` does not do.
     ///
-    /// Warning: **別再分「列表」與「打字」兩層。** helix、VS Code、Zed、nvim
-    /// **一個都没有挑選器裏的模式**，四個都是開門就打字、一下 `Esc` 關掉（helix 的 `helix-term/src/ui/picker.rs:1090-1108` 把
-    /// `Tab`/`Down`/`ctrl-n`、`shift-Tab`/`Up`/`ctrl-p` 和
-    /// `key!(Esc) | ctrl!('c') => return close_fn(self)` 寫在同一個 match 裏，配不
-    /// 上的一律落到那一行輸入框上，`:1160`）。
-    ///
-    /// Warning: **開門就打字，`Esc` 就得一下關掉**，否則關窗要按兩次 `Esc`。
+    /// **With `[editor] picker_keys` on, the list has the keys instead**
+    /// (`picker_keys.rs`): one layer still, where letters walk and act and
+    /// `/` opens a search box. `Esc` closes in one press from the list,
+    /// which is where a reader who does not search always is.
     pub(super) fn on_picker_key(&mut self, key: Key) {
         let Some(picker) = self.picker.as_mut() else {
             self.mode = Mode::Normal;
@@ -2755,6 +2758,11 @@ impl Editor {
     }
 
     fn picker_key(&mut self, key: Key) {
+        if self.picker_lists() {
+            self.picker_list_key(key);
+            self.keep_the_page_of_this_entry();
+            return;
+        }
         if self.register_into_the_line(key) {
             return;
         }
@@ -2771,11 +2779,14 @@ impl Editor {
     }
 
     /// One of a picker's commands, or a prompt's on its query.
-    fn picker_command(&mut self, name: PlaceCmd) {
+    pub(super) fn picker_command(&mut self, name: PlaceCmd) {
+        if self.leave_the_search_box(name) {
+            return;
+        }
         let Some(picker) = self.picker.as_mut() else { return };
         use crate::picker::Caret;
         match name {
-            // **一下就關。** 没有層可退回去了。
+            // **一下就關。**
             PlaceCmd::NormalMode => self.close_picker(),
             // Warning: **框空着的時候退格什麼都不做**。「退格到頭就關窗」是另一回
             // 事——打空了接着打纔是人要的。
@@ -2861,8 +2872,10 @@ impl Editor {
             self.status = self.no_room_said(too_short);
             return false;
         }
+        let over_another = self.picker.is_some();
         self.picker = Some(picker);
         self.mode = Mode::Picker;
+        self.a_picker_is_shown(over_another);
         true
     }
 
@@ -2876,6 +2889,7 @@ impl Editor {
         if let Some(picker) = self.picker.take() {
             self.last_picker = Some(picker);
         }
+        self.picker_box = false;
         self.forget_the_previews();
         self.mode = Mode::Normal;
         // The next file the command line could not tell.

@@ -3028,9 +3028,9 @@ pub struct Editor {
     /// keys of one held while the next key decides (`j` of `jk`).
     insert_aliases: HashMap<String, Vec<String>>,
     insert_held: String,
-    /// A prompt's, a picker's, a sidebar's, a field's and a preview's bindings (`[keys.prompt]`…),
+    /// A prompt's, a picker's, its list's, a sidebar's, a field's and a preview's bindings (`[keys.prompt]`…),
     /// by `yumete_cjk::actions::Place`, internal spelling.
-    place_bindings: [HashMap<String, Vec<String>>; 5],
+    place_bindings: [HashMap<String, Vec<String>>; 6],
     /// `[keys] inherit`: the reader's Normal and Insert lines follow them
     /// into the sidebar and the prompts (see `places.rs`).
     place_inherits: bool,
@@ -4468,6 +4468,16 @@ pub struct Editor {
     /// The picker closed last, as it was: `Space '` opens it again (helix's
     /// `last_picker`).
     last_picker: Option<crate::picker::Picker>,
+    /// `[editor] picker_keys`: a picker's list has the keys, and typing
+    /// happens only in the search box `/` opens (see `picker_keys.rs`).
+    picker_keys: bool,
+    /// Whether that search box has the keys now. Read only with
+    /// `picker_keys` on; off, a picker is always being typed into.
+    picker_box: bool,
+    /// The file under the highlight while a key of the picker runs a
+    /// command line: a command that works on 「this file」 and is given no
+    /// path works on it.
+    picked_for_commands: Option<PathBuf>,
     /// What is known of the preview of the entry the picker is standing on,
     /// kept until it moves ([`preview_paging::Seen`]): the head read, its
     /// file's size, whether it has more rows than the pane.
@@ -5493,6 +5503,9 @@ impl Editor {
             smart_case: true,
             picker: None,
             last_picker: None,
+            picker_keys: false,
+            picker_box: false,
+            picked_for_commands: None,
             preview_seen: RefCell::new(None),
             paged: RefCell::new(None),
             preview_rows: Cell::new(None),
@@ -7442,6 +7455,7 @@ mod books;
 mod page_preview;
 pub use page_preview::{in_the_book, PageStep, PageTarget, PageWindow, PreviewFit, PreviewState};
 mod pairing;
+mod picker_keys;
 mod places;
 pub mod preview_paging;
 pub use pairing::AutoPairs;

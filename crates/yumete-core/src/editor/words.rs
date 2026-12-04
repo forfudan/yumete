@@ -951,6 +951,11 @@ impl Editor {
         // be filtered by the extension and nothing else. `score` is
         // Unicode-clean; this is how the text arrives.
         if self.mode == Mode::Picker {
+            // With the keys on its list nothing is typed into a picker:
+            // text that arrives there goes nowhere, as a letter does.
+            if self.picker_lists() {
+                return;
+            }
             if let Some(picker) = self.picker.as_mut() {
                 for c in text.chars() {
                     picker.push(c);

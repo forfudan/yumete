@@ -110,6 +110,11 @@ pub struct EditorConfig {
     /// Off, the terminal keeps the mouse, so its own click-and-drag
     /// selection works without a modifier, and yumete sees no mouse at all.
     pub mouse: bool,
+    /// **Whether a picker's list has the keys.** Off, a picker is typed
+    /// into and every letter narrows its list. On, the letters walk the
+    /// list and act on the entry under the highlight (`[keys.picker_list]`),
+    /// `/` opens a search box, and `Esc` or `q` closes the picker.
+    pub picker_keys: bool,
     /// **Whether the pointer resting on the interface brings up what its
     /// cell cannot fit**: the status line's file name and language-server
     /// cell, a cut message, a sidebar row cut with `…`, the gutter's problem
@@ -657,6 +662,7 @@ impl Default for EditorConfig {
             scrolloff: 5,
             wheel_step: 3,
             mouse: true,
+            picker_keys: false,
             mouse_hover: true,
             mouse_hover_text: false,
             mouse_hover_delay: 500,
@@ -3211,6 +3217,9 @@ pub struct KeyConfig {
     /// commands from that place's own list (`yumete_cjk::actions::Place`).
     pub prompt: HashMap<String, Vec<String>>,
     pub picker: HashMap<String, Vec<String>>,
+    /// A picker's list while it has the keys (`[keys.picker_list]`,
+    /// `[editor] picker_keys`), read before `[keys.picker]`.
+    pub picker_list: HashMap<String, Vec<String>>,
     pub sidebar: HashMap<String, Vec<String>>,
     /// A panel box's lines (`[keys.field]`), read before `[keys.prompt]`.
     pub field: HashMap<String, Vec<String>>,
@@ -3258,6 +3267,7 @@ impl Default for KeyConfig {
             table: HashMap::new(),
             prompt: HashMap::new(),
             picker: HashMap::new(),
+            picker_list: HashMap::new(),
             sidebar: HashMap::new(),
             field: HashMap::new(),
             preview: HashMap::new(),
@@ -4030,6 +4040,7 @@ impl Config {
                                 || !parsed.keys.table.is_empty()
                                 || !parsed.keys.prompt.is_empty()
                                 || !parsed.keys.picker.is_empty()
+                                || !parsed.keys.picker_list.is_empty()
                                 || !parsed.keys.sidebar.is_empty()
                                 || !parsed.keys.field.is_empty()
                                 || !parsed.keys.preview.is_empty()
@@ -4043,6 +4054,7 @@ impl Config {
                                 // A prompt's `Enter` runs a command line too.
                                 parsed.keys.prompt.clear();
                                 parsed.keys.picker.clear();
+                                parsed.keys.picker_list.clear();
                                 parsed.keys.sidebar.clear();
                                 parsed.keys.field.clear();
                                 parsed.keys.preview.clear();
@@ -5143,6 +5155,7 @@ struct RawEditor {
     scrolloff: Option<usize>,
     wheel_step: Option<usize>,
     mouse: Option<bool>,
+    picker_keys: Option<bool>,
     mouse_hover: Option<bool>,
     mouse_hover_text: Option<bool>,
     mouse_hover_delay: Option<usize>,
@@ -5300,6 +5313,8 @@ struct RawKeys {
     #[serde(default)]
     picker: toml::Table,
     #[serde(default)]
+    picker_list: toml::Table,
+    #[serde(default)]
     sidebar: toml::Table,
     #[serde(default)]
     field: toml::Table,
@@ -5367,6 +5382,9 @@ impl RawConfig {
         }
         if other.editor.mouse.is_some() {
             self.editor.mouse = other.editor.mouse;
+        }
+        if other.editor.picker_keys.is_some() {
+            self.editor.picker_keys = other.editor.picker_keys;
         }
         if other.editor.mouse_hover.is_some() {
             self.editor.mouse_hover = other.editor.mouse_hover;
@@ -5801,6 +5819,7 @@ impl RawConfig {
         merge_key_tables(&mut self.keys.table, other.keys.table);
         merge_key_tables(&mut self.keys.prompt, other.keys.prompt);
         merge_key_tables(&mut self.keys.picker, other.keys.picker);
+        merge_key_tables(&mut self.keys.picker_list, other.keys.picker_list);
         merge_key_tables(&mut self.keys.sidebar, other.keys.sidebar);
         merge_key_tables(&mut self.keys.field, other.keys.field);
         merge_key_tables(&mut self.keys.preview, other.keys.preview);
@@ -5920,6 +5939,9 @@ impl RawConfig {
         }
         if let Some(on) = self.editor.mouse {
             config.editor.mouse = on;
+        }
+        if let Some(on) = self.editor.picker_keys {
+            config.editor.picker_keys = on;
         }
         if let Some(on) = self.editor.mouse_hover {
             config.editor.mouse_hover = on;
@@ -6604,6 +6626,7 @@ impl RawConfig {
         use yumete_cjk::actions::Place;
         config.keys.prompt = read_place_table(Place::Prompt, &self.keys.prompt, problems);
         config.keys.picker = read_place_table(Place::Picker, &self.keys.picker, problems);
+        config.keys.picker_list = read_place_table(Place::PickerList, &self.keys.picker_list, problems);
         config.keys.sidebar = read_place_table(Place::Sidebar, &self.keys.sidebar, problems);
         config.keys.field = read_place_table(Place::Field, &self.keys.field, problems);
         config.keys.preview = read_place_table(Place::Preview, &self.keys.preview, problems);
@@ -6639,11 +6662,11 @@ impl RawConfig {
         }
         for (name, _) in &self.keys.strays {
             problems.push(said(
-                format!("[keys.{name}]：没有这张表，跳过了。有 normal、select、insert、table、prompt、picker、sidebar、field、preview"),
-                format!("[keys.{name}]：沒有這張表，跳過了。有 normal、select、insert、table、prompt、picker、sidebar、field、preview"),
+                format!("[keys.{name}]：没有这张表，跳过了。有 normal、select、insert、table、prompt、picker、picker_list、sidebar、field、preview"),
+                format!("[keys.{name}]：沒有這張表，跳過了。有 normal、select、insert、table、prompt、picker、picker_list、sidebar、field、preview"),
                 format!(
                     "[keys.{name}] is not a table yumete reads, so it was skipped; \
-                     the tables are normal, select, insert, table, prompt, picker, sidebar, field and preview"
+                     the tables are normal, select, insert, table, prompt, picker, picker_list, sidebar, field and preview"
                 ),
             ));
         }
@@ -8341,6 +8364,38 @@ mod key_tables {
         assert!(problems.iter().any(|p| p.contains("[keys.normal.z] q")), "{problems:?}");
         assert!(problems.iter().any(|p| p.contains("[keys.visual]")), "{problems:?}");
         assert_eq!(problems.len(), 2, "{problems:?}");
+    }
+
+    /// **A picker's list has a table of its own** (`[keys.picker_list]`)
+    /// and a switch (`[editor] picker_keys`, off at the factory): the
+    /// list's commands, the picker's, a command line and keys are read; a
+    /// prompt's command is not the list's, where nothing is typed.
+    #[test]
+    fn a_pickers_list_reads_its_own_table() {
+        assert!(!Config::default().editor.picker_keys, "off at the factory");
+        let (c, problems) = Config::from_toml_saying(
+            r#"
+            [editor]
+            picker_keys = true
+
+            [keys.picker_list]
+            n = "move_line_down"
+            s = "filter_entries"
+            H = ":history"
+            x = "@jj"
+            o = "open_entry_keep_picker"
+            b = "move_char_left"
+            "#,
+        );
+        assert!(c.editor.picker_keys);
+        let get = |k: &str| c.keys.picker_list.get(k).cloned().unwrap_or_default();
+        assert_eq!(get("n"), ["move_line_down"]);
+        assert_eq!(get("s"), ["filter_entries"]);
+        assert_eq!(get("H"), [":history"]);
+        assert_eq!(get("x"), ["@jj"]);
+        assert_eq!(get("o"), ["open_entry_keep_picker"], "a picker's command is the list's too");
+        assert!(!c.keys.picker_list.contains_key("b"), "a prompt's command is not");
+        assert_eq!(problems.len(), 1, "{problems:?}");
     }
 
     /// **A prompt's, a picker's and a sidebar's tables** (step 9 of the

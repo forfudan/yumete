@@ -993,6 +993,15 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         table: "editor",
+        key: "picker_keys",
+        group: Group::Interface,
+        kind: Kind::Tick,
+        label: "settings.editor.picker-keys",
+        hint: "settings.editor.picker-keys.hint",
+        factory: "false",
+    },
+    Setting {
+        table: "editor",
         key: "mouse_hover",
         group: Group::Interface,
         kind: Kind::Tick,
@@ -1736,6 +1745,7 @@ pub const NOT_IN_THE_PANEL: &[&str] = &[
     // And for a prompt, a picker and a sidebar.
     "keys.prompt",
     "keys.picker",
+    "keys.picker_list",
     "keys.sidebar",
     "keys.field",
     "keys.preview",

@@ -1062,6 +1062,12 @@ zhs = "前后各加换行"
 en = "a line break on each side"
 
 [[message]]
+# 挑選器提示行：搜索框裏的 Esc，取消搜索、列表恢復完整、鍵回到列表（picker_keys 開着時）（草稿）
+key = "hint.picker.cancel-search"
+zhs = "取消搜索"
+en = "cancel the search"
+
+[[message]]
 # 提示：:history-changes 裏站在保存過的版本或提交上——Enter 與它的前一版並排比較（草稿）
 key = "hint.picker.compare-before"
 zhs = "与前一版并排比较"
@@ -1074,10 +1080,40 @@ zhs = "与现在并排比较"
 en = "compare with now"
 
 [[message]]
+# 挑選器提示行：列表上的 v V，選中文件的歷史（picker_keys 開着時，高亮在一個文件上）（草稿）
+key = "hint.picker.entry-history"
+zhs = "这个文件的历史"
+en = "this file's history"
+
+[[message]]
+# 挑選器提示行：列表上只有 l 有事可做的時候（磁碟的根，没有上一級），進入目録（草稿）
+key = "hint.picker.folder-in"
+zhs = "进目录"
+en = "into the folder"
+
+[[message]]
+# 挑選器提示行：列表上只有 h 有事可做的時候（站在文件或 ../ 上），上一級目録（草稿）
+key = "hint.picker.folder-up"
+zhs = "上一级"
+en = "folder above"
+
+[[message]]
+# 挑選器提示行：列表上的 h l，上一級目録、進入目録（picker_keys 開着時，只在文件夾那一扇）（草稿）
+key = "hint.picker.folders"
+zhs = "上一级 进目录"
+en = "folder above, into a folder"
+
+[[message]]
 # 提示：:history 裏站在未保存的一步上——Enter 沿撤銷記錄走到那一步（草稿）
 key = "hint.picker.go-to-state"
 zhs = "回到这一步"
 en = "go to this state"
+
+[[message]]
+# 挑選器提示行：搜索框裏的 Enter，留下篩選結果、鍵回到列表（picker_keys 開着時）（草稿）
+key = "hint.picker.keep-filter"
+zhs = "留下筛选结果"
+en = "keep the filter"
 
 [[message]]
 # 歷史版本那一扇挑選器的提示行：A-p 換一種讀法（眼下是哪一種寫在標題上）（草稿）
@@ -1108,6 +1144,12 @@ en = "page the preview"
 key = "hint.picker.restore-version"
 zhs = "换回这一版"
 en = "put back"
+
+[[message]]
+# 挑選器提示行：列表上的 / ，打開搜索框（picker_keys 開着時）（草稿）
+key = "hint.picker.search"
+zhs = "搜索"
+en = "search"
 
 [[message]]
 # 提示：挑選器 A-h 轉到第四格——隱藏與忽略的都搜

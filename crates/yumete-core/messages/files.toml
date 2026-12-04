@@ -796,6 +796,12 @@ zhs = "这个缓冲区没有文件名，没有历史版本"
 en = "this buffer has no file, so no history"
 
 [[message]]
+# :history 帶路徑、或挑選器裏 v／V：那個檔既不在磁碟上也没打開（{0} 路徑）（草稿）
+key = "history.no-such-file"
+zhs = "没有 {0} 这个文件，所以没有历史"
+en = "{0} is not a file, so it has no history"
+
+[[message]]
 # :history-changes 裏按 Enter：前一版没有可比的文本（那個提交裏没有這個檔，或讀不成文本），這一版單獨打開了（{0} 這一版的時間，{1} 前一版的時間）（草稿）
 key = "history.no-text-before"
 zhs = "{0} 单独打开了：它的前一版（{1}）没有可比的文本"

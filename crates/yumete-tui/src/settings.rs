@@ -583,6 +583,7 @@ fn apply_to_editor(config: &Config, editor: &mut Editor, layout: Option<yumete_c
     use yumete_core::actions::Place;
     editor.set_place_bindings(Place::Prompt, config.keys.prompt.clone());
     editor.set_place_bindings(Place::Picker, config.keys.picker.clone());
+    editor.set_place_bindings(Place::PickerList, config.keys.picker_list.clone());
     editor.set_place_bindings(Place::Sidebar, config.keys.sidebar.clone());
     editor.set_place_bindings(Place::Field, config.keys.field.clone());
     editor.set_place_bindings(Place::Preview, config.keys.preview.clone());
@@ -643,6 +644,7 @@ fn apply_to_editor(config: &Config, editor: &mut Editor, layout: Option<yumete_c
     editor.set_soft_wrap(config.editor.soft_wrap);
     editor.set_insert_final_newline(config.editor.insert_final_newline);
     editor.set_keeping_history(config.editor.history);
+    editor.set_picker_keys(config.editor.picker_keys);
     // Warning: `--syntax` 是**這一趟**的答案，比配置大——所以 `main.rs` 在這一支之後
     // 再設一次。這裏設的是配置說的那一個，重載纔認得出它改了。
     editor.set_default_syntax(yumete_core::syntax::Syntax::parse(&config.editor.syntax));

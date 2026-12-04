@@ -1597,6 +1597,11 @@ pub const ALL: &[Action] = &[
 pub enum Place {
     Prompt,
     Picker,
+    /// A picker's list while it has the keys (`[editor] picker_keys`): the
+    /// letters move the highlight and act on the entry under it, `/` opens
+    /// the search box, and the picker's own keys are read after its own.
+    /// The prompt's are not: nothing is being typed.
+    PickerList,
     Sidebar,
     /// A box of a panel's form (the search panel's 找什麼, 換成什麼…), which
     /// takes the prompt's keys too, its own winning.
@@ -1609,13 +1614,15 @@ pub enum Place {
 }
 
 impl Place {
-    pub const ALL: [Place; 5] = [Place::Prompt, Place::Picker, Place::Sidebar, Place::Field, Place::Preview];
+    pub const ALL: [Place; 6] =
+        [Place::Prompt, Place::Picker, Place::PickerList, Place::Sidebar, Place::Field, Place::Preview];
 
     /// The table's name in the config: `[keys.prompt]`.
     pub fn name(self) -> &'static str {
         match self {
             Place::Prompt => "prompt",
             Place::Picker => "picker",
+            Place::PickerList => "picker_list",
             Place::Sidebar => "sidebar",
             Place::Field => "field",
             Place::Preview => "preview",
@@ -1632,6 +1639,7 @@ impl Place {
         match self {
             Place::Prompt => PROMPT,
             Place::Picker => PICKER,
+            Place::PickerList => PICKER_LIST,
             Place::Sidebar => SIDEBAR,
             Place::Field => FIELD,
             Place::Preview => PREVIEW,
@@ -1644,6 +1652,7 @@ impl Place {
         match self {
             Place::Prompt => &[Place::Prompt],
             Place::Picker => &[Place::Picker, Place::Prompt],
+            Place::PickerList => &[Place::PickerList, Place::Picker],
             Place::Sidebar => &[Place::Sidebar],
             Place::Field => &[Place::Field, Place::Prompt],
             Place::Preview => &[Place::Preview],
@@ -1732,6 +1741,11 @@ place_commands! {
     TogglePreview = "toggle_preview",
     PagePreviewDown = "page_preview_down",
     PagePreviewUp = "page_preview_up",
+    FilterEntries = "filter_entries",
+    ParentFolder = "parent_folder",
+    EnterFolder = "enter_folder",
+    EntryHistoryChanges = "entry_history_changes",
+    EntryHistoryDiff = "entry_history_diff",
     MoveLineDown = "move_line_down",
     MoveLineUp = "move_line_up",
     GotoFileStart = "goto_file_start",
@@ -1811,6 +1825,23 @@ pub const PICKER: &[Action] = &[
     place("action.toggle-preview", PlaceCmd::TogglePreview),
     place("action.page-preview-down", PlaceCmd::PagePreviewDown),
     place("action.page-preview-up", PlaceCmd::PagePreviewUp),
+];
+
+/// **A picker's list with the keys on it** (`[editor] picker_keys`): the
+/// highlight is walked by letters, the entry under it is acted on by
+/// letters, and typing happens only in the search box `/` opens.
+pub const PICKER_LIST: &[Action] = &[
+    place("action.list-next-entry", PlaceCmd::MoveLineDown),
+    place("action.list-prev-entry", PlaceCmd::MoveLineUp),
+    place("action.list-first-entry", PlaceCmd::GotoFileStart),
+    place("action.list-last-entry", PlaceCmd::GotoLastLine),
+    place("action.filter-entries", PlaceCmd::FilterEntries),
+    place("action.list-confirm", PlaceCmd::Confirm),
+    place("action.list-close", PlaceCmd::NormalMode),
+    place("action.parent-folder", PlaceCmd::ParentFolder),
+    place("action.enter-folder", PlaceCmd::EnterFolder),
+    place("action.entry-history-changes", PlaceCmd::EntryHistoryChanges),
+    place("action.entry-history-diff", PlaceCmd::EntryHistoryDiff),
 ];
 
 /// A panel's box: the next and the previous box of its form.

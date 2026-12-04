@@ -1,8 +1,8 @@
 //! **A prompt's, a picker's, a sidebar's and a preview's keys, each a named
 //! command** (step 9 of the keymap plan). helix hard-codes these keys and
 //! nobody can rebind them; here each place has a default table, and the
-//! reader's own (`[keys.prompt]`, `[keys.picker]`, `[keys.sidebar]`,
-//! `[keys.preview]`) is read before it.
+//! reader's own (`[keys.prompt]`, `[keys.picker]`, `[keys.picker_list]`,
+//! `[keys.sidebar]`, `[keys.preview]`) is read before it.
 //!
 //! A picker takes the prompt's keys too, for its query, and its own win
 //! where both name a key: helix's rule ("Prompt keybinds also work in
@@ -72,6 +72,31 @@ pub(super) const PICKER_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Ctrl('t'), PlaceCmd::TogglePreview),
     (Key::Ctrl('f'), PlaceCmd::PagePreviewDown),
     (Key::Ctrl('b'), PlaceCmd::PagePreviewUp),
+];
+
+/// **A picker's list with the keys on it** (`[editor] picker_keys`), read
+/// before the picker's own tables and never the prompt's: the letters walk
+/// the list and act on the entry under the highlight, `/` opens the search
+/// box, and `Esc` or `q` closes the picker in one press. `l` enters a
+/// folder and `h` leaves for the one above; a file is opened by `Enter`
+/// alone. `v` and `V` are the highlighted file's history, as `Space v` and
+/// `Space V` are the file's being written.
+pub(super) const PICKER_LIST_KEYS: &[(Key, PlaceCmd)] = &[
+    (Key::Char('j'), PlaceCmd::MoveLineDown),
+    (Key::Char('k'), PlaceCmd::MoveLineUp),
+    (Key::Char('g'), PlaceCmd::GotoFileStart),
+    (Key::Char('G'), PlaceCmd::GotoLastLine),
+    (Key::Char('/'), PlaceCmd::FilterEntries),
+    (Key::Enter, PlaceCmd::Confirm),
+    (Key::Esc, PlaceCmd::NormalMode),
+    (Key::Char('q'), PlaceCmd::NormalMode),
+    (Key::Ctrl('c'), PlaceCmd::NormalMode),
+    (Key::Char('h'), PlaceCmd::ParentFolder),
+    (Key::Char('l'), PlaceCmd::EnterFolder),
+    (Key::Char('J'), PlaceCmd::PagePreviewDown),
+    (Key::Char('K'), PlaceCmd::PagePreviewUp),
+    (Key::Char('v'), PlaceCmd::EntryHistoryChanges),
+    (Key::Char('V'), PlaceCmd::EntryHistoryDiff),
 ];
 
 /// **A picker's keys under the helix keymap**, read before
@@ -186,6 +211,7 @@ pub(super) fn place_keys(place: Place) -> &'static [(Key, PlaceCmd)] {
     match place {
         Place::Prompt => PROMPT_KEYS,
         Place::Picker => PICKER_KEYS,
+        Place::PickerList => PICKER_LIST_KEYS,
         Place::Field => FIELD_KEYS,
         Place::Sidebar => SIDEBAR_KEYS,
         Place::Preview => PREVIEW_KEYS,
@@ -217,12 +243,31 @@ impl Editor {
         let order = place.chain();
         let typed = super::keys::key_internal(key);
         let read = !self.expanding_alias && !typed.is_empty();
+        let mine = |one: Place| self.place_bindings[one as usize].get(&typed).cloned();
+        let default = |one: Place| self.place_defaults(one).find(|(k, _)| *k == key).map(|(_, cmd)| vec![cmd.name().to_string()]);
+        if place == Place::PickerList {
+            return read.then(|| self.list_lines(key, &typed)).flatten().or_else(|| order.iter().find_map(|&one| default(one)));
+        }
         order.iter().find_map(|&one| {
-            let mine = || self.place_bindings[one as usize].get(&typed).cloned();
             let inherited = || self.inherited(one, &typed).map(|name| vec![name]);
-            let default = || self.place_defaults(one).find(|(k, _)| *k == key).map(|(_, cmd)| vec![cmd.name().to_string()]);
-            read.then(mine).flatten().or_else(|| read.then(inherited).flatten()).or_else(default)
+            read.then(|| mine(one)).flatten().or_else(|| read.then(inherited).flatten()).or_else(|| default(one))
         })
+    }
+
+    /// **The reader's own line for a key on a picker's list**: what they
+    /// wrote for the list, then for the picker, then a one-key Normal-mode
+    /// line that follows them there — every line of theirs before any
+    /// default. A line that followed from Normal mode never takes the
+    /// list's ways in and out (`Enter`, `Esc`, `C-c`, `q`, `/`): a reader
+    /// whose `Enter` walks down the text keeps an `Enter` that opens, and
+    /// nothing written for another place can leave a list with no way to
+    /// close it.
+    fn list_lines(&self, key: Key, typed: &str) -> Option<Vec<String>> {
+        let mine = |one: Place| self.place_bindings[one as usize].get(typed).cloned();
+        let doors = matches!(key, Key::Enter | Key::Esc | Key::Ctrl('c') | Key::Char('q') | Key::Char('/'));
+        mine(Place::PickerList)
+            .or_else(|| mine(Place::Picker))
+            .or_else(|| (!doors).then(|| self.inherited(Place::PickerList, typed)).flatten().map(|name| vec![name]))
     }
 
     /// **A place's default keys under the keymap in use**: the keymap's own
@@ -256,7 +301,7 @@ impl Editor {
         let normal = self.normal_lines_in_force();
         let from: Vec<(String, &Vec<String>)> = match place {
             _ if !self.place_inherits => return Vec::new(),
-            Place::Sidebar | Place::Preview => normal.iter().map(|(k, v)| (k.clone(), v)).collect(),
+            Place::Sidebar | Place::Preview | Place::PickerList => normal.iter().map(|(k, v)| (k.clone(), v)).collect(),
             Place::Prompt => self.insert_aliases.iter().map(|(k, v)| (k.clone(), v)).collect(),
             Place::Picker | Place::Field => return Vec::new(),
         };
@@ -297,7 +342,17 @@ impl Editor {
     pub(super) fn run_in_place(&mut self, place: Place, commands: &[String], mut run: impl FnMut(&mut Editor, PlaceCmd)) {
         for one in commands {
             match place.bound(one) {
-                Some(yumete_cjk::actions::Bound::Command(line)) => self.run_bound_command(line),
+                // A key of a picker's list hands its command line the file
+                // under the highlight (`picker_keys.rs`). A picker that is
+                // typed into hands nothing: its keys run as they always did.
+                Some(yumete_cjk::actions::Bound::Command(line)) => {
+                    self.picked_for_commands = match place {
+                        Place::PickerList => self.picked_file(),
+                        _ => None,
+                    };
+                    self.run_bound_command(line);
+                    self.picked_for_commands = None;
+                }
                 Some(yumete_cjk::actions::Bound::Keys(keys)) => self.play_in_place(&yumete_cjk::actions::written(keys)),
                 // `no_op` is a name every place has and no command.
                 Some(yumete_cjk::actions::Bound::Named(action)) => {

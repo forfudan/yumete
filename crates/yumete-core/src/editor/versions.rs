@@ -223,6 +223,37 @@ impl Editor {
         }
     }
 
+    /// The file whose history a list opened now would be.
+    pub(super) fn file_of_the_history(&self) -> Option<PathBuf> {
+        self.history_buffer().path().map(Path::to_path_buf)
+    }
+
+    /// **Whether `path` has any history to list**, asked before anything is
+    /// opened for it, or what to say instead: a file that is neither on disk
+    /// nor open has none, and otherwise any of the three blocks will do —
+    /// the unsaved states of the buffer it is open in, the versions kept of
+    /// it, the commits that changed it. The sentence for none is the one
+    /// the list itself would say.
+    pub(super) fn history_to_list(&self, path: &Path) -> Result<(), String> {
+        let open = self.buffers.iter().find(|b| b.path().is_some_and(|p| super::picker_keys::same_file(p, path)));
+        if open.is_none() && !path.is_file() {
+            return Err(say!("history.no-such-file", path.display()));
+        }
+        if open.is_some_and(|b| !self.unsaved_rows_of(b).is_empty()) {
+            return Ok(());
+        }
+        let refused = self.history_refused();
+        let place = refused.is_none().then(|| self.history_place(path)).flatten();
+        if place.is_some_and(|place| !saved_rows(&Shelf::of(&place.store, &place.key), self.history_now()).is_empty()) {
+            return Ok(());
+        }
+        if crate::vcs::log_of(path).is_ok_and(|commits| !commits.is_empty()) {
+            return Ok(());
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        Err(refused.unwrap_or_else(|| say!("history.none", name)))
+    }
+
     /// **Whether the list on the screen is of the file the keys are in.** A
     /// list brought back in another file (`Space '`) still shows the first
     /// file's rows; none of them is read, opened or put back there.
@@ -350,7 +381,11 @@ impl Editor {
     /// row below, what it is — the current state, the text on disk, or
     /// unsaved — and the first line it changed, shortened.
     fn unsaved_rows(&self) -> Vec<crate::picker::Item> {
-        let buffer = self.history_buffer();
+        self.unsaved_rows_of(self.history_buffer())
+    }
+
+    /// [`Self::unsaved_rows`] of any open buffer.
+    fn unsaved_rows_of(&self, buffer: &Buffer) -> Vec<crate::picker::Item> {
         let (line, here) = buffer.undo_line();
         let saves = buffer.saves();
         // The state a save was made in: the newest one begun before it. After
