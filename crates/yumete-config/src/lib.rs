@@ -485,6 +485,13 @@ pub struct EditorConfig {
     /// nothing, `"off"` none — the status line's right end says it either
     /// way. `:view-hud` sets it for the session.
     pub hud: String,
+    /// **How long a half-pressed sequence waits before its key menu is
+    /// drawn**, in milliseconds: the panel after `空格`, `g`, `z` and the
+    /// other groups, and the small box after a count, `f`, `"` or `'`. `0`
+    /// draws it at once; below zero (`-1`) never draws it. A fluent sequence
+    /// is over before the wait is, so only a reader who pauses sees the menu.
+    /// Once up, the next level of the same sequence is drawn at once.
+    pub key_menu_delay: i64,
     /// **The kinds of mark the scrollbar carries**, any of `search` (the
     /// lines a search hit, while its count shows), `listing` (the lines of
     /// this file the last listing points at), `changes` (what
@@ -731,6 +738,7 @@ impl Default for EditorConfig {
             centre_measure: true,
             scrollbar: true,
             hud: "full".to_string(),
+            key_menu_delay: 500,
             scrollbar_marks: vec!["search".to_string(), "listing".to_string()],
             hard_wrap: 0,
             char_info: true,
@@ -5232,6 +5240,7 @@ struct RawEditor {
     centre_measure: Option<bool>,
     scrollbar: Option<bool>,
     hud: Option<String>,
+    key_menu_delay: Option<i64>,
     scrollbar_marks: Option<Vec<String>>,
     hard_wrap: Option<usize>,
     char_info: Option<bool>,
@@ -5601,6 +5610,9 @@ impl RawConfig {
         }
         if other.editor.hud.is_some() {
             self.editor.hud = other.editor.hud.clone();
+        }
+        if other.editor.key_menu_delay.is_some() {
+            self.editor.key_menu_delay = other.editor.key_menu_delay;
         }
         if other.editor.scrollbar_marks.is_some() {
             self.editor.scrollbar_marks = other.editor.scrollbar_marks.clone();
@@ -6246,6 +6258,14 @@ impl RawConfig {
         }
         if let Some(how) = self.editor.hud {
             config.editor.hud = how;
+        }
+        // Below zero is one value, never, however it is written; the rest is
+        // held to the range the row declares, as any count is.
+        if let Some(wait) = self.editor.key_menu_delay {
+            config.editor.key_menu_delay = match usize::try_from(wait) {
+                Ok(ms) => as_declared(problems, "editor", "key_menu_delay", ms, ms) as i64,
+                Err(_) => -1,
+            };
         }
         if let Some(words) = self.editor.scrollbar_marks {
             config.editor.scrollbar_marks =

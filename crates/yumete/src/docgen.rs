@@ -472,7 +472,10 @@ fn settings() -> String {
                     " ({})",
                     ways.iter().map(|c| format!("`{}` {}", c.word, say(c.label, &[]))).collect::<Vec<_>>().join(", ")
                 ),
-                Kind::Count { low, high, zero: Some(zero) } => format!(" ({low}–{high}; {})", say(zero, &[])),
+                Kind::Count { low, high, zero: Some(zero), off: Some(off) } => {
+                    format!(" ({low}–{high}; {}; {})", say(zero, &[]), say(off, &[]))
+                }
+                Kind::Count { low, high, zero: Some(zero), .. } => format!(" ({low}–{high}; {})", say(zero, &[])),
                 Kind::Count { low, high, .. } | Kind::Columns { low, high } => format!(" ({low}–{high})"),
                 _ => String::new(),
             };

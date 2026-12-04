@@ -117,6 +117,12 @@ zhs = "一项都没勾选，/ 会跳过它"
 en = "nothing ticked; / skips it"
 
 [[message]]
+# 設置：負數的意思——不顯示（草稿）
+key = "settings.below-zero.never"
+zhs = "-1 = 不显示"
+en = "-1 = never"
+
+[[message]]
 # 設置面板：存不下去({0} ＝ 為什麽)
 key = "settings.cannot-save"
 zhs = "无法保存：{0}"
@@ -515,6 +521,18 @@ en = "add a final newline"
 key = "settings.editor.insert-final-newline.hint"
 zhs = "保存时在文末补上缺少的换行符，使用该文件自己的行尾(CRLF 文件补 CRLF)。空文件不补"
 en = "on save, add a missing final newline in the file's own line ending; an empty file stays empty"
+
+[[message]]
+# 設置面板：[editor] key_menu_delay 那一行（草稿）
+key = "settings.editor.key-menu-delay"
+zhs = "按键菜单等待"
+en = "key menu delay"
+
+[[message]]
+# 設置面板：[editor] key_menu_delay 那一行底下的說明（草稿）
+key = "settings.editor.key-menu-delay.hint"
+zhs = "按下空格、g、z 等组键后，等多少毫秒再显示列出后续按键的菜单。打得快就看不到，停下来才出现；出现过一次，同一串的下一级立即出现"
+en = "how many milliseconds a group key such as Space, g or z waits before the menu of what comes next is drawn. A quick sequence never sees it; a pause brings it up, and once up, the next level of the same sequence comes at once"
 
 [[message]]
 # 設置：界面语言
@@ -2829,6 +2847,12 @@ en = "0 = as tall as the window"
 key = "settings.zero.as-wide-as-the-window"
 zhs = "0 = 与窗口等宽"
 en = "0 = as wide as the window"
+
+[[message]]
+# 設置：0 的意思——立即（草稿）
+key = "settings.zero.at-once"
+zhs = "0 = 立即"
+en = "0 = at once"
 
 [[message]]
 # 設置面板：hard_wrap 為 0 時的字

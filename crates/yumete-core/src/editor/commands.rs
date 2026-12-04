@@ -1504,6 +1504,15 @@ impl Editor {
                 }
                 let options = sets.join(" ");
                 let read = crate::modeline::scan(&[&format!("vim: set {options}:")]);
+                // **`name=value` that is none of vim's is yumete's to read**:
+                // the front end holds the settings, so the word goes there as
+                // `:set name value` would, and is refused there as vim's
+                // `:set` refuses it when it names no setting either.
+                if read.is_empty() && answers.is_empty() && sets.len() == 1 && sets[0].contains('=') {
+                    self.settings_target = Some(sets[0].to_string());
+                    self.settings_request = true;
+                    return Ok(CommandOutcome::Continue);
+                }
                 if read.is_empty() {
                     self.status = say!("cmd.set-takes", options.trim());
                     return Ok(CommandOutcome::Continue);

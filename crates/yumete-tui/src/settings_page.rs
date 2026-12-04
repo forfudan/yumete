@@ -344,6 +344,20 @@ impl Seat {
             Some(yumete_config::config_dir().join("config.toml")),
             Some(yumete_config::panel::local_sheet_path(&editor.root())),
         );
+        // `name=value` is `name value` for a setting of yumete's own; with a
+        // name that is none of them it came by vim's spelling, and is
+        // answered as vim's `:set` answers a word it does not know.
+        let spaced;
+        let text = match text.trim().split_once('=') {
+            Some((name, value)) if !name.is_empty() && !name.contains(char::is_whitespace) => {
+                if !page.go_to(name, |s| every_name(s.label)) {
+                    return Some(say!("cmd.set-takes", text.trim()));
+                }
+                spaced = format!("{name} {}", value.trim());
+                spaced.as_str()
+            }
+            _ => text,
+        };
         // vim's spellings of one word: `name!` flips, `noname` turns off,
         // `name?` says the value. The name as typed wins over them, so a
         // setting whose own name starts with `no` is still itself.
@@ -2074,13 +2088,13 @@ fn note_lines(panel: &Panel) -> Vec<String> {
     let english = yumete_core::messages::language() == yumete_core::messages::Language::English;
     let about = match setting.kind {
         Kind::Tick => say!("settings.about.tick", factory),
-        Kind::Count { low, high, zero } => {
+        Kind::Count { low, high, zero, off } => {
             let range = match zero.is_some() && low > 0 {
                 true => say!("settings.range-or-zero", low, high),
                 false => say!("settings.range", low, high),
             };
             let mut about = say!("settings.about.count", range, factory);
-            if let Some(tag) = zero {
+            for tag in [zero, off].into_iter().flatten() {
                 match english {
                     true => about.push_str(&format!(" ({})", said(tag))),
                     false => about.push_str(&format!("（{}）", said(tag))),
@@ -3565,6 +3579,16 @@ mod tests {
         let (toml, said, _) = set(":set nosuch 3");
         assert_eq!(toml, "");
         assert_eq!(said, say!("settings.no-such-setting-from-text", "nosuch"));
+        // vim's `name=value` spelling of any of yumete's own settings; vim's
+        // own five as before; any other name refused as vim's `:set` does.
+        assert_eq!(set(":set mouse_hover_delay=300").0, "[editor]\nmouse_hover_delay = 300\n");
+        assert_eq!(set(":set scrolloff=3").0, "[editor]\nscrolloff = 3\n");
+        let (toml, said, _) = set(":set foo=1");
+        assert_eq!(toml, "");
+        assert_eq!(said, say!("cmd.set-takes", "foo=1"));
+        let (toml, said, _) = set(":set ts=4");
+        assert_eq!(toml, "", "vim's tabstop is the buffer's, not a setting");
+        assert_eq!(said, say!("cmd.set-took", "ts=4"));
         // A name alone still opens the panel on its row.
         let mut ed = Editor::new();
         let mut seat = Seat::default();
@@ -3900,6 +3924,43 @@ mod tests {
         assert!(seat.panel.is_none());
         assert!(ed.take_config_reload(), "the config is read again with it");
         assert_eq!(seat.session_toml(), "[editor]\nmouse_hover = false\nmouse_hover_delay = 300\n");
+    }
+
+    /// **`[editor] key_menu_delay`**: 500 ms by default, any number below
+    /// zero is the one value `-1` (never), the rest held to 0–5000, from the
+    /// config and from `:set`, and a row of the settings page.
+    #[test]
+    fn key_menu_delay_is_one_setting_with_never_below_zero() {
+        assert_eq!(Config::default().editor.key_menu_delay, 500);
+        let read = |toml: &str| Config::from_toml(toml).editor.key_menu_delay;
+        assert_eq!(read("[editor]\nkey_menu_delay = 0\n"), 0);
+        assert_eq!(read("[editor]\nkey_menu_delay = 250\n"), 250);
+        assert_eq!(read("[editor]\nkey_menu_delay = -7\n"), -1);
+        assert_eq!(read("[editor]\nkey_menu_delay = 9000\n"), 5000);
+        let (_, problems) = Config::from_toml_saying("[editor]\nkey_menu_delay = 9000\n");
+        assert!(problems.iter().any(|p| p.contains("key_menu_delay")), "a wait past the range is said");
+        let (_, problems) = Config::from_toml_saying("[editor]\nkey_menu_delay = -1\n");
+        assert!(problems.is_empty(), "-1 is a value, not a mistake: {problems:?}");
+        let mut ed = Editor::new();
+        let mut seat = Seat::default();
+        ed.execute(":set key_menu_delay -1").unwrap();
+        seat.settle(&mut ed);
+        assert!(seat.panel.is_none());
+        assert!(ed.take_config_reload(), "the config is read again with it");
+        assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = -1\n");
+        ed.execute(":set key_menu_delay -30").unwrap();
+        seat.settle(&mut ed);
+        assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = -1\n", "any number below zero is -1");
+        ed.execute(":set key_menu_delay 0").unwrap();
+        seat.settle(&mut ed);
+        assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = 0\n");
+        ed.execute(":set key_menu_delay=-1").unwrap();
+        seat.settle(&mut ed);
+        assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = -1\n", "vim's `name=value` spelling too");
+        assert!(
+            yumete_config::settings_ui::SETTINGS.iter().any(|s| s.table == "editor" && s.key == "key_menu_delay"),
+            "a row of the settings page"
+        );
     }
 
     /// **`[editor] mouse_hover_text`**: off by default, from the config and

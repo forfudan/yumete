@@ -836,7 +836,10 @@ impl Panel {
             }
             return value;
         }
-        let Kind::Count { low, high, zero } = setting.kind else { return value };
+        let Kind::Count { low, high, zero, off } = setting.kind else { return value };
+        if off.is_some() && value.trim().parse::<i64>().is_ok_and(|n| n < 0) {
+            return "-1".to_string();
+        }
         let Ok(n) = value.trim().parse::<usize>() else { return value };
         if n == 0 && zero.is_some() {
             return value;
@@ -1139,11 +1142,15 @@ impl Panel {
     pub fn check(&self, setting: &Setting, typed: &str) -> Result<Change, Refusal> {
         let word = typed.trim();
         match setting.kind {
-            Kind::Count { low, high, zero } => {
+            Kind::Count { low, high, zero, off } => {
                 let apart = zero.is_some() && low > 0;
                 let Ok(n) = word.parse::<i64>() else {
                     return Err(Refusal::NotANumber { low, high, zero: apart });
                 };
+                // Below zero is the one value under the range, whatever was typed.
+                if off.is_some() && n < 0 {
+                    return Ok(Change::Count(-1));
+                }
                 let inside = (n >= low as i64 && n <= high as i64) || (apart && n == 0);
                 match inside {
                     true => Ok(Change::Count(n)),
@@ -2247,6 +2254,22 @@ mod tests {
             assert_eq!(p.check(find("editor.zong_length"), typed).is_ok(), ok, "{typed}");
         }
         assert_eq!(p.check(find("editor.zong_length"), "4"), Err(Refusal::OutOfRange { low: 8, high: 64, zero: true }));
+    }
+
+    /// **A number whose below-zero means off** (`key_menu_delay`): any
+    /// number typed under zero is the one value `-1`, `0` is its own value
+    /// (at once), and the top of the range still refuses past it.
+    #[test]
+    fn below_zero_is_one_value_where_it_means_off() {
+        let p = on(panel("", ""), "editor.key_menu_delay");
+        let delay = find("editor.key_menu_delay");
+        assert_eq!(p.check(delay, "-1"), Ok(Change::Count(-1)));
+        assert_eq!(p.check(delay, "-40"), Ok(Change::Count(-1)));
+        assert_eq!(p.check(delay, "0"), Ok(Change::Count(0)));
+        assert_eq!(p.check(delay, "500"), Ok(Change::Count(500)));
+        assert!(matches!(p.check(delay, "5001"), Err(Refusal::OutOfRange { .. })));
+        // Elsewhere below zero is still refused.
+        assert!(p.check(find("editor.pages_vertical"), "-1").is_err());
     }
 
     /// **`rulers` is typed as its numbers and written as a list**: `100 80`

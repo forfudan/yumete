@@ -308,17 +308,21 @@ fn every_value_the_panel_can_set_is_its_own() {
     use yumete_config::settings_ui::{Kind, SETTINGS};
     use yumete_config::Config;
     for setting in SETTINGS {
-        let Kind::Count { low, high, zero } = setting.kind else { continue };
+        let Kind::Count { low, high, zero, off } = setting.kind else { continue };
         // 域：`low..=high`，再加上 0 —— **只有 `low > 0` 的時候**。
         //
         // Warning: **`zero` 有兩種意思，這裏要分開。** `zong_length` 的 0 在域**外面**
         // 另成一檔（域是 4..64）；`indent` 的 0 就在域裏（0..8），`zero` 只是替
         // 它取了個名字（「不縮進」）。判準是 `low`：大於 0 纔說明 0 是另一檔。
-        let mut domain: Vec<usize> = Vec::new();
+        // 負數那一檔（`off`）在域的最下面，`-1` 一個值。
+        let mut domain: Vec<i64> = Vec::new();
+        if off.is_some() {
+            domain.push(-1);
+        }
         if zero.is_some() && low > 0 {
             domain.push(0);
         }
-        domain.extend(low..=high);
+        domain.extend(low as i64..=high as i64);
         for pair in domain.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             assert_ne!(
@@ -426,7 +430,7 @@ fn every_count_the_panel_declares_is_held_coming_in() {
     use yumete_config::settings_ui::{Kind, SETTINGS};
     let mut loose = Vec::new();
     for one in SETTINGS {
-        let Kind::Count { low, high, zero } = one.kind else {
+        let Kind::Count { low, high, zero, .. } = one.kind else {
             continue;
         };
         for (what, value) in [("上界", high + 1), ("下界", low.saturating_sub(1))] {

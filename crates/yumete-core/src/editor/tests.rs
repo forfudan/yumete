@@ -29765,6 +29765,11 @@ fn vims_set_setf_ene_and_tabnew() {
     // says the value or that there is no such setting.
     ed.execute(":set nu?").unwrap();
     assert_eq!(ed.take_settings_target().as_deref(), Some("nu?"));
+    // vim's `name=value` spelling with a name none of vim's goes there as
+    // well, whole, to be read as yumete's own setting or refused there.
+    ed.execute(":set key_menu_delay=-1").unwrap();
+    assert!(ed.take_settings_request());
+    assert_eq!(ed.take_settings_target().as_deref(), Some("key_menu_delay=-1"));
     ed.execute(":se tw=60").unwrap();
     assert_eq!(ed.current_buffer().local().text_width, Some(60));
     // …and `gq` fills to it, as vim's does (nvim gives these three lines on

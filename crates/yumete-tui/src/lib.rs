@@ -13,6 +13,7 @@ pub mod chrome;
 mod completion;
 mod scrollbar;
 mod hover;
+mod key_menu;
 pub mod panel;
 pub mod table;
 pub mod spinner;
@@ -1271,6 +1272,7 @@ pub fn run(
         viewport.hover.configure(hover_on, std::time::Duration::from_millis(config.editor.mouse_hover_delay as u64));
         viewport.hover.configure_text(hover_on && config.editor.mouse_hover_text);
         viewport.hover.composing(ime.is_composing());
+        viewport.key_menu.configure(config.editor.key_menu_delay);
         // 挑選器只有打字這一層，走的是 `is_prompt()` 那條路，豎線是對的。
         // **Typing a value in the settings panel is typing**: the
         // editor stays in Normal behind the panel, so its mode alone would
@@ -1850,6 +1852,8 @@ pub fn run(
                 spinner::due_in(editor.server_busy_since()),
                 // The pointer resting long enough for a hover panel.
                 viewport.hover.due_in(std::time::Instant::now()),
+                // A half-pressed sequence waiting long enough for its key menu.
+                viewport.key_menu.due_in(std::time::Instant::now()),
                 // A pager's input that has arrived and is not shown yet.
                 editor.inflow_due_in(),
             ]
@@ -2015,6 +2019,10 @@ pub fn run(
                 }
                 genda.settle(editor, ime);
                 words.settle(editor, ime);
+                // The key menu's clock hears of every key, not only of the
+                // frames drawn: a sequence ended and begun again between two
+                // frames is a new sequence (`crate::key_menu`).
+                viewport.key_menu.follow(half_pressed(editor), std::time::Instant::now());
                 if answered {
                     continue;
                 }
@@ -3237,6 +3245,9 @@ struct Seats {
     /// **The hover panel's timing** (`crate::hover`): about the pointer
     /// and the screen, so the front end's, beside the scroll.
     hover: crate::hover::Hover,
+    /// **When a half-pressed sequence's key menu is drawn**
+    /// (`crate::key_menu`, `[editor] key_menu_delay`).
+    key_menu: crate::key_menu::KeyMenu,
 }
 
 /// **What the front end keeps of an open picker between frames.**
@@ -7684,6 +7695,12 @@ fn draw<'a>(
     // what it would say there (`crate::hover`). Not over a page that takes
     // the mouse itself.
     let pointed = viewport.hover.showing().filter(|_| settings.is_none() && genda.is_none() && words.is_none());
+    // **Whether a half-pressed sequence's key menu is up this frame**
+    // (`crate::key_menu`): asked once, for the menu and for the command
+    // row, which names the group while the menu is held back.
+    let now = std::time::Instant::now();
+    viewport.key_menu.follow(half_pressed(editor), now);
+    let menu_up = viewport.key_menu.wanted(now, config.editor.key_menu_delay);
     let word = viewport.hover.word_said().map(|(word, said)| (word.clone(), said.clone()));
     crate::hover::begin(pointed, viewport.hover.servers.clone(), word);
     // **Two rows for a table's columns, and only once its own head has gone**
@@ -7976,7 +7993,7 @@ fn draw<'a>(
         if !command_row {
             return;
         }
-        draw_command(frame, editor, config, ime, command_area, crate::theme::Palette::of(config).page());
+        draw_command(frame, editor, config, ime, command_area, crate::theme::Palette::of(config).page(), menu_up);
         if editor.zen() {
             if let Some(word) = editor.mode_label().filter(|w| w != "NOR") {
                 let wide = yumete_cjk::str_width(&word) as u16;
@@ -8064,10 +8081,11 @@ fn draw<'a>(
     viewport.hover.drawn(hover_panel.is_some());
     panels.extend(hover_panel);
     let taken = taken || hover_panel.is_some();
-    let keys_panel = match taken {
+    let keys_panel = match taken || !menu_up {
         true => None,
         false => draw_which_key(frame, editor, config, text_area, footer.y, spot),
     };
+    viewport.key_menu.drawn(keys_panel.is_some());
     // The footnote, the comment, or the 百科 entry the cursor is standing on
     // (#294, #287) — the quietest of the four, and the first to give way.
     //
@@ -8421,7 +8439,7 @@ fn draw<'a>(
         if let Some(foot) = foot {
             let talking = editor.prompt().is_some() || !editor.status().is_empty();
             match talking {
-                true => draw_command(frame, editor, config, ime, foot, ground),
+                true => draw_command(frame, editor, config, ime, foot, ground, menu_up),
                 // Silent, the row is blank: the editor's own key hints are
                 // about the document, which is not what the keys are on.
                 false => {
@@ -8453,7 +8471,7 @@ fn draw<'a>(
         // document, which is not what the keys are on.
         if command_area.height == 1 {
             match editor.prompt().is_some() || !editor.status().is_empty() {
-                true => draw_command(frame, editor, config, ime, command_area, ground),
+                true => draw_command(frame, editor, config, ime, command_area, ground, menu_up),
                 false => {
                     for x in command_area.x..command_area.x + command_area.width {
                         if let Some(cell) = frame.buffer_mut().cell_mut((x, command_area.y)) {
@@ -8480,7 +8498,7 @@ fn draw<'a>(
         let ground = ink.ground(yumete_config::rung::CHROME).fg(ink.text());
         if command_area.height == 1 {
             match editor.prompt().is_some() || !editor.status().is_empty() {
-                true => draw_command(frame, editor, config, ime, command_area, ground),
+                true => draw_command(frame, editor, config, ime, command_area, ground, menu_up),
                 false => {
                     for x in command_area.x..command_area.x + command_area.width {
                         if let Some(cell) = frame.buffer_mut().cell_mut((x, command_area.y)) {
@@ -9614,6 +9632,12 @@ fn draw_hud_panel(
         typed,
         Style::default().bg(ink.paper()).fg(ink.gold()),
     );
+}
+
+/// **What the editor has half-pressed**, as the key menu's clock reads it
+/// (`crate::key_menu`): what has been typed so far, and this step's menu.
+fn half_pressed(editor: &Editor) -> crate::key_menu::Pending {
+    crate::key_menu::Pending { typed: editor.typed_so_far(), menu: editor.pending_menu().map(|(title, _)| title) }
 }
 
 /// The **which-key panel**: what the half-pressed key can be finished with.
@@ -18925,6 +18949,8 @@ fn draw_command(
     ime: &ImeSession,
     area: Rect,
     ground: Style,
+    // The half-pressed sequence's key menu is drawn this frame.
+    menu_up: bool,
 ) {
     use yumete_core::editor::Hint;
     let ink = crate::theme::Palette::of(config);
@@ -19063,7 +19089,19 @@ fn draw_command(
         // **The panel has this.** A row holds four keys and `空格` has
         // fourteen, so a half-pressed sequence is drawn as a list you can read
         // down; the row keeps what it is for — what just happened.
-        Hint::Keys(..) if editor.pending_menu().is_some() => {}
+        Hint::Keys(..) if editor.pending_menu().is_some() && menu_up => {}
+        // **The menu is held back** (`[editor] key_menu_delay`): the row
+        // names the group alone, so a waiting group key is never invisible,
+        // and lists none of its keys — those are what the reader chose not
+        // to be shown while typing quickly. The right end still shows what
+        // has been typed.
+        // A title that is only what was typed (a count, `m`) is already at
+        // the right end, so the left says nothing rather than say it twice.
+        Hint::Keys(name, _) if editor.pending_menu().is_some() => {
+            if name.trim() != editor.typed_so_far().trim() {
+                put(&name, label, &mut x)
+            }
+        }
         Hint::Keys(name, keys) => {
             // A row of keys with no name of its own (the completion panel's)
             // starts at its first key.
@@ -34923,6 +34961,107 @@ fn squeezed(text: &str) -> String {
         assert_eq!(at(&buffer, 18, 0), "那", "the text moved over, not under");
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// **`[editor] key_menu_delay` in the live loop**: a wait not yet run
+    /// out draws no menu and the command row names the group alone; `0`
+    /// draws it; once up, the next level comes at once; below zero never,
+    /// in a still too. The editor's half-pressed state is the same either
+    /// way, so `Esc` ends the sequence whether the menu was up or not. The
+    /// `/` note is not a key menu and does not follow the setting.
+    #[test]
+    fn the_key_menu_waits_its_delay_and_the_row_names_the_group() {
+        let editor_text = "那年冬天";
+        let draw_live = |editor: &Editor, config: &Config, seats: &mut Seats| {
+            crate::theme::settle(config, None);
+            let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            seats.key_menu.configure(config.editor.key_menu_delay);
+            terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+            terminal.backend().buffer().clone()
+        };
+        let open_file: String = say!("hint.space.open-file").chars().take(4).collect();
+        let title = say!("hint.space.title");
+        let mut config = Config::default();
+
+        // A wait that cannot run out inside a test: no menu, the group named.
+        config.editor.key_menu_delay = 5000;
+        let mut editor = editor_with(editor_text);
+        let mut seats = Seats::default();
+        editor.on_key(Key::Char(' '));
+        let held = draw_live(&editor, &config, &mut seats);
+        let text = page_text(&held);
+        assert!(!text.contains(&open_file), "the menu waits: {text:?}");
+        let last = row_text(&held, 23);
+        assert!(last.contains(&title), "the command row names the group: {last:?}");
+        assert!(!last.contains(&open_file), "and lists none of its keys: {last:?}");
+        assert!(seats.key_menu.due_in(std::time::Instant::now()).is_some(), "an alarm is owed");
+        // The keys never wait: Esc ends the sequence the menu never showed.
+        editor.on_key(Key::Esc);
+        assert!(editor.pending_menu().is_none());
+
+        // `0` is at once; once up, the next level needs no second wait.
+        config.editor.key_menu_delay = 0;
+        let mut seats = Seats::default();
+        editor.on_key(Key::Char(' '));
+        assert!(page_text(&draw_live(&editor, &config, &mut seats)).contains(&open_file));
+        config.editor.key_menu_delay = 5000;
+        editor.on_key(Key::Char(','));
+        let deeper = draw_live(&editor, &config, &mut seats);
+        let (deeper_title, _) = editor.pending_menu().expect("空格 , is a menu");
+        assert!(page_text(&deeper).contains(&deeper_title), "the next level at once: {:?}", page_text(&deeper));
+        editor.on_key(Key::Esc);
+        editor.on_key(Key::Esc);
+
+        // Below zero: never, live or in a still; the `/` note stays.
+        config.editor.key_menu_delay = -1;
+        let mut seats = Seats::default();
+        editor.on_key(Key::Char(' '));
+        assert!(!page_text(&draw_live(&editor, &config, &mut seats)).contains(&open_file));
+        assert!(!page_text(&render_with(&editor, &config, no_ime(), 80, 24)).contains(&open_file));
+        editor.on_key(Key::Esc);
+        editor.on_key(Key::Char('/'));
+        let regex: String = say!("ui.search-is-a-regex").chars().take(4).collect();
+        assert!(page_text(&render_with(&editor, &config, no_ime(), 80, 24)).contains(&regex), "the / note is not a key menu");
+    }
+
+    /// **A menu with no room rings the loop once, not forever**: a pending
+    /// `C-r` under the `:` menu, whose corner that menu holds, and `空格` in a
+    /// terminal too small for the panel, owe no alarm once their wait is
+    /// over. And a count, whose menu's title is only what was typed, leaves
+    /// the held-back row's left side empty rather than say it twice.
+    #[test]
+    fn a_key_menu_with_no_room_owes_no_alarm_after_its_wait() {
+        let mut config = Config::default();
+        config.editor.key_menu_delay = 1;
+        let owed_after_the_wait = |editor: &Editor, (w, h): (u16, u16)| {
+            crate::theme::settle(&config, None);
+            let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+            let mut seats = Seats::default();
+            seats.key_menu.configure(config.editor.key_menu_delay);
+            terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None)).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None)).unwrap();
+            seats.key_menu.due_in(std::time::Instant::now())
+        };
+        let mut editor = editor_with("那年冬天");
+        editor.on_key(Key::Char(':'));
+        editor.on_key(Key::Ctrl('r'));
+        assert!(editor.pending_menu().is_some(), "C-r on the : line waits for a register");
+        assert_eq!(owed_after_the_wait(&editor, (100, 30)), None, "under the : menu");
+        let mut editor = editor_with("那年冬天");
+        editor.on_key(Key::Char(' '));
+        assert_eq!(owed_after_the_wait(&editor, (6, 6)), None, "in a terminal too small for it");
+
+        config.editor.key_menu_delay = 5000;
+        crate::theme::settle(&config, None);
+        let mut editor = editor_with("那年冬天");
+        editor.on_key(Key::Char('3'));
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let mut seats = Seats::default();
+        seats.key_menu.configure(config.editor.key_menu_delay);
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        let last = row_text(terminal.backend().buffer(), 23);
+        assert!(last.matches('3').count() <= 1, "a count is not said twice: {last:?}");
     }
 
     #[test]
