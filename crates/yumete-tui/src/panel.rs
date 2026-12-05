@@ -85,16 +85,19 @@ pub enum Stand {
 pub struct Panel {
     /// 站在哪裏——見 [`Stand`]。
     pub stand: Stand,
-    /// **正文裏要加重的那一段**（字符下標，不是字節）。
+    /// **正文裏要加重的那一段**：正文的第幾行，那一行的第幾到第幾個字（字符
+    /// 下標，不是字節）。
     ///
     /// 簽名那一扇用它說「你正在填第幾個參數」——服務器說得出來
-    /// （`lsp::Signature::active`），而「填到哪了」正是這一則存在的理由。
+    /// （`lsp::SignatureShown::accent`），而「填到哪了」正是這一則存在的理由。
     ///
-    /// Warning: **只管橫排、散文、不走 Markdown、正文裏沒有換行的那一種。**
-    /// 算法是「折行不會弄丟字」：一行一行數過去，第 i 行就是原文的第
-    /// `seen..seen+n` 個字。換行符不在任何一行裏（`wrap` 按 `\n` 先分段），
-    /// 所以正文帶換行就不加重——寧可不加重，也不許加重錯的那一段。
-    pub accent: Option<(usize, usize)>,
+    /// 畫成選區那樣：底換成選區的底，字加粗，**字的顏色不動**——語法的顏色
+    /// 照舊看得見，同 helix 的 `ui.selection` 與 Neovim 的 `Visual`。它蓋在一行
+    /// 讀出來的墨上，按那一行原文的字下標找，不按折出來的格子數：折行、藏起來
+    /// 的標記、行內代碼的反引號都不會讓它錯位。
+    ///
+    /// Warning: **只管橫排的散文。** 竪排是一縱一縱折的，這裏的行號在那裏没有意思。
+    pub accent: Option<(usize, usize, usize)>,
     pub title: String,
     /// **The 章節 line**, drawn quietly between the name and the body, with a
     /// blank line (竪排: a blank 縱) under it.
@@ -129,6 +132,14 @@ pub struct Panel {
     /// 「第 11 行」 — where the thing being shown is written. Right-aligned on
     /// the bottom border, out of the reading path.
     pub tag: Option<String>,
+    /// **Which of how many is shown** (`2/10`), at the right end of the
+    /// bottom border where there is no `tag`: the signature float's
+    /// overloads. `None` when there is one, or nothing to count.
+    pub which: Option<(usize, usize)>,
+    /// **Whether it stands by the caret while text is typed**, as the
+    /// signature float does: the keys type into the text, so it is never
+    /// paged and draws no reading position (`11/24`).
+    pub typing: bool,
     /// **這一扇翻得動嗎**（#426）。翻得動的時候底邊右端寫的是「怎麽翻」而不是
     /// `tag`——五種信息都是這一類，而註、`[yumete]` 那一行不是。
     pub pages: bool,
@@ -555,25 +566,31 @@ fn table_width(block: &[&str]) -> usize {
 
 /// Walk an entry block by block: `table` gets the tables, `prose` the rest,
 /// with the number of the line it starts at.
+///
+/// Warning: **A line `verbatim` names is never a table's row**, whatever it
+/// starts with: a signature's `|x| x + 1` or a plain-text doc's `| a | b |` is
+/// drawn as it is written ([`Panel::code`]).
 fn by_block<T>(
     text: &str,
+    verbatim: &dyn Fn(usize) -> bool,
     table: &dyn Fn(&[&str]) -> Vec<T>,
     prose: &dyn Fn(usize, &str) -> Vec<T>,
 ) -> Vec<T> {
     let mut out: Vec<T> = Vec::new();
     let lines: Vec<&str> = text.split('\n').collect();
+    let row = |at: usize| is_table_row(lines[at]) && !verbatim(at);
     let mut at = 0;
     while at < lines.len() {
         let from = at;
-        match is_table_row(lines[at]) {
+        match row(at) {
             true => {
-                while at < lines.len() && is_table_row(lines[at]) {
+                while at < lines.len() && row(at) {
                     at += 1;
                 }
                 out.extend(table(&lines[from..at]));
             }
             false => {
-                while at < lines.len() && !is_table_row(lines[at]) {
+                while at < lines.len() && !row(at) {
                     at += 1;
                 }
                 out.extend(prose(from, &lines[from..at].join("\n")));
@@ -663,12 +680,14 @@ fn wrap_marked(
     ink: crate::theme::Palette,
     code: &[yumete_core::lsp::CodeLine],
     first: usize,
+    accent: Option<(usize, usize, usize)>,
 ) -> Vec<crate::ReadRow> {
     let mut rows: Vec<crate::ReadRow> = Vec::new();
     for (n, paragraph) in text.split('\n').enumerate() {
         let before = rows.len();
         let code = code.iter().find(|c| c.line == first + n);
-        rows.extend(crate::read_rows(paragraph, width, ink, code).into_iter().filter(|row| !row.text.is_empty()));
+        let accent = accent.filter(|(line, _, _)| *line == first + n).map(|(_, from, to)| (from, to));
+        rows.extend(crate::read_rows(paragraph, width, ink, code, accent).into_iter().filter(|row| !row.text.is_empty()));
         // A blank line, or a line that is all marks, still takes its row.
         if rows.len() == before {
             rows.push(crate::ReadRow::default());
@@ -729,9 +748,11 @@ pub fn draw(
     //
     // 這裏先量一個最寬的：翻不翻得動要等下面算完 `cap` 纔知道，而寬度要先定。
     let paged = say!("info.page-it");
+    let which = panel.which.map(|(at, all)| format!("{at}/{all}"));
     let tag_w = panel
         .tag
         .as_deref()
+        .or(which.as_deref())
         .map(yumete_cjk::str_width)
         .unwrap_or(0)
         .max(match panel.pages && !panel.vertical_text {
@@ -745,6 +766,11 @@ pub fn draw(
     if widest == 0 {
         return None;
     }
+
+    // **A body with a part to accent is read as a marked one is**, line by
+    // line, with an unmarked body's lines read as they are written — the
+    // accent is found by a line's own characters ([`Panel::accent`]).
+    let marked = panel.marked || panel.accent.is_some();
 
     // How wide the content wants to be, how deep it is at that width, and —
     // for a key list — how many columns and how wide its keys usually are.
@@ -768,6 +794,8 @@ pub fn draw(
     // 竪排那一支自己算「讀到第幾縱／共幾縱」——它的 `count` 是「一縱幾個字」，
     // 和橫排那一段數的不是同一個維度，所以那一段跳過它（見下面）。
     let mut zong_read: Option<(usize, usize)> = None;
+    // The drawn row the accent starts on ([`Panel::accent`]), once folded.
+    let mut accent_row: Option<usize> = None;
     // A key table's columns, each as wide as its own rows (`key_columns`);
     // written by the sizing below, read by the drawing.
     let mut key_widths: Vec<usize> = Vec::new();
@@ -855,12 +883,31 @@ pub fn draw(
                 Some(lede) => format!("{lede}\n\n{text}"),
                 None => text.to_string(),
             };
+            let verbatim: Vec<yumete_core::lsp::CodeLine> = match panel.marked {
+                true => Vec::new(),
+                false => text
+                    .split('\n')
+                    .enumerate()
+                    .map(|(line, l)| yumete_core::lsp::CodeLine { line, from: 0, to: l.chars().count(), spans: Vec::new() })
+                    .collect(),
+            };
+            let code: &[yumete_core::lsp::CodeLine] = match (panel.marked, marked) {
+                (true, _) => &panel.code,
+                (false, true) => &verbatim,
+                (false, false) => &[],
+            };
+            // The lines of `text` that are drawn as written, and the same in
+            // `body`, where the 章節 line and a blank stand before them.
+            let in_text = |n: usize| code.iter().any(|c| c.line == n);
+            let before = panel.lede.as_ref().map_or(0, |lede| lede.split('\n').count() + 1);
+            let in_body = |n: usize| n >= before && in_text(n - before);
             // How wide the entry wants to be: its longest paragraph, or the
             // width a table needs — whichever asks for more, clamped to the
             // room. A table is never wrapped (below), so its width is a real
             // demand and not a preference.
             let longest = by_block(
                 &body,
+                &in_body,
                 &|block| vec![table_width(block)],
                 &|_, prose| prose.split('\n').map(yumete_cjk::str_width).collect(),
             )
@@ -879,31 +926,35 @@ pub fn draw(
                 }
                 rows
             };
-            let lines = match panel.marked {
-                false => by_block(&body, &|block| table_rows(block, inner), &plain),
+            let lines = match marked {
+                false => by_block(&body, &in_body, &|block| table_rows(block, inner), &plain),
                 // **The 章節 line is the panel's own and keeps its marks**; the
                 // entry under it is read as Markdown before it is folded.
                 true => {
                     let mut rows = match &panel.lede {
-                        Some(lede) => by_block(&format!("{lede}\n"), &|block| table_rows(block, inner), &plain),
+                        Some(lede) => by_block(&format!("{lede}\n"), &|_| false, &|block| table_rows(block, inner), &plain),
                         None => Vec::new(),
                     };
                     inks = vec![None; rows.len()];
                     let read = by_block(
                         text,
-                        &|block| table_rows(block, inner).into_iter().map(|row| (row, None)).collect(),
+                        &in_text,
+                        &|block| table_rows(block, inner).into_iter().map(|row| (row, None, false)).collect(),
                         &|first, prose| {
-                            let mut rows: Vec<_> = wrap_marked(prose, inner, ink, &panel.code, first)
+                            let mut rows: Vec<_> = wrap_marked(prose, inner, ink, code, first, panel.accent)
                                 .into_iter()
-                                .map(|row| (row.text, Some(row.inks)))
+                                .map(|row| (row.text, Some(row.inks), row.accent))
                                 .collect();
                             if prose.ends_with('\n') {
-                                rows.push((String::new(), None));
+                                rows.push((String::new(), None, false));
                             }
                             rows
                         },
                     );
-                    for (row, ink) in read {
+                    for (row, ink, accent) in read {
+                        if accent && accent_row.is_none() {
+                            accent_row = Some(rows.len());
+                        }
                         rows.push(row);
                         inks.push(ink);
                     }
@@ -1094,7 +1145,14 @@ pub fn draw(
         Body::Prose(_) if panel.vertical_text => (count, lines),
         Body::Prose(_) if count > cap && cap > 0 => {
             // 從第幾行起——翻過頁的話（`panel.scroll`），最多翻到「最後一屏」。
-            let from = panel.scroll.min(count.saturating_sub(cap));
+            // **没翻過、加重的那一段又在屏下，就從它的上一行起**：tinymist 的
+            // `text(…)` 一折十幾行，正在填的那個參數與它底下的說明正是要看的，
+            // 而打字的時候這一扇翻不動。
+            let from = match (panel.scroll, accent_row) {
+                (0, Some(row)) if row >= cap => row - 1,
+                (scroll, _) => scroll,
+            };
+            let from = from.min(count.saturating_sub(cap));
             let kept: Vec<String> = lines.into_iter().skip(from).take(cap).collect();
             inks = inks.into_iter().skip(from).take(cap).collect();
             // Warning: **不畫省略號**：浮窗翻得動。把**最後一行換成 `…`** 的話，
@@ -1112,6 +1170,11 @@ pub fn draw(
         }
         _ => (count, lines),
     };
+    // **打字時跟着光標的那一扇不寫讀到第幾行**：它翻不動，那個數字說的「還有，
+    // 翻得到」是空話，而底邊右端還要寫 `2/10`。
+    if panel.typing {
+        read = None;
+    }
     // 竪排的那個數字站在左框上，一格寬，往下讀——它不佔底邊，所以不進這一道。
     let read_w = match panel.vertical_text {
         true => 0,
@@ -1221,41 +1284,17 @@ pub fn draw(
                 }
             }
         }
-        Body::Prose(text) => {
-            // **加重那一段只在最簡單的那一種上做**——見 [`Panel::accent`]。
-            let accent = panel.accent.filter(|_| !panel.marked && !text.contains('\n'));
-            let mut seen = 0usize;
+        Body::Prose(_) => {
             for (i, line) in lines.iter().enumerate() {
                 let x = inside.x + pad as u16;
                 let y = rect.y + 1 + i as u16;
                 let plain = ground.fg(ink_of(i));
-                let here = seen;
-                let wide = line.chars().count();
-                seen += wide;
-                // 這一行落在加重那一段裏的就拆成三截畫：前、中、後。
-                if let Some((from, to)) = accent {
-                    let a = from.saturating_sub(here).min(wide);
-                    let b = to.saturating_sub(here).min(wide);
-                    if a < b {
-                        let cut = |skip: usize, take: usize| {
-                            line.chars().skip(skip).take(take).collect::<String>()
-                        };
-                        let (head, mid, tail) = (cut(0, a), cut(a, b - a), cut(b, wide - b));
-                        let mut at = x;
-                        put_text(buf, at, y, limit, &head, plain);
-                        at += yumete_cjk::str_width(&head) as u16;
-                        put_text(buf, at, y, limit, &mid, ground.fg(ink.gold()));
-                        at += yumete_cjk::str_width(&mid) as u16;
-                        put_text(buf, at, y, limit, &tail, plain);
-                        continue;
-                    }
-                }
                 // Warning: **Only the body, and only when it says it is Markdown.**
                 // The 章節 line and the title above it are the panel's own
                 // furniture and are set in their own inks (`ink_of`); running
                 // them through the markup would let an asterisk in a file name
                 // change the colour of the rest of the line.
-                if !panel.marked || i < gold || quiet.contains(&i) {
+                if !marked || i < gold || quiet.contains(&i) {
                     put_text(buf, x, y, limit, line, plain);
                     continue;
                 }
@@ -1397,7 +1436,7 @@ pub fn draw(
     // 本`，是**按得動的兩個鍵**，不是「還有，翻得動」。
     let right = match panel.pages && read.is_some() && !panel.vertical_text {
         true => Some(paged),
-        false => panel.tag.clone(),
+        false => panel.tag.clone().or(which),
     };
     if let Some(tag) = right {
         // **放不下就截，別讓它跑出左牆**。寬度是由內容算的，上面又被 `room_w`
@@ -1502,6 +1541,8 @@ mod tests {
                     body: Body::Prose(text.into()),
                     vertical_text: true,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });
@@ -1581,6 +1622,8 @@ mod tests {
                     body: Body::Keys(rows),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });
@@ -1657,6 +1700,8 @@ mod tests {
                     body: Body::Prose("短。".into()),
                     vertical_text: true,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });
@@ -1699,6 +1744,8 @@ mod tests {
                     body: Body::Prose("# **甲**\n## 第一章 `碼`\n正文一行。".into()),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     // Warning: 這一格是閘：關着的話整段標記都不畫，也就碰不到那個洞。
                     marked: true,
                     code: Vec::new(),
@@ -1752,6 +1799,8 @@ mod tests {
                     body: Body::Prose("say `alpha beta gamma delta epsilon` then **zeta eta theta iota** end".into()),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: true,
                     code: Vec::new(),
                 });
@@ -1796,6 +1845,8 @@ mod tests {
                     body: Body::Prose("`def f(x: Int) -> Bool`\n\n#### Args:\nx: the **first** one.".into()),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: true,
                     code: Vec::new(),
                 });
@@ -1899,6 +1950,8 @@ mod tests {
                     body: Body::Keys(body),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });
@@ -1943,17 +1996,31 @@ mod tests {
         assert!(!text.contains('…'), "nothing was cut, yet it says so: {text:?}");
     }
 
-    /// **正在填的那一段加重，其餘不動**（簽名提示）。
-    ///
-    /// 量的是墨：`value: T` 那幾格是金的，`fn push(` 與最後那一個 `)` 不是。
+    /// The cells of row `y` inside `rect`, each with whether it stands on the
+    /// selection's ground in bold — the accent ([`Panel::accent`]).
+    fn accented_row(buffer: &ratatui::buffer::Buffer, rect: Rect, y: u16, ink: crate::theme::Palette) -> (String, String) {
+        let row: Vec<(String, bool)> = (1..rect.width - 1)
+            .map(|x| {
+                let cell = &buffer[(rect.x + x, y)];
+                let on = cell.style().bg == Some(ink.selection()) && cell.style().add_modifier.contains(ratatui::style::Modifier::BOLD);
+                (cell.symbol().to_string(), on)
+            })
+            .collect();
+        let on: String = row.iter().filter(|(_, on)| *on).map(|(c, _)| c.as_str()).collect();
+        let rest: String = row.iter().filter(|(_, on)| !*on).map(|(c, _)| c.as_str()).collect();
+        (on, rest)
+    }
+
+    /// **正在填的那一段加重，其餘不動**（簽名提示）：那幾格換成選區的底、加粗，
+    /// 别的格一格都不換。正文不是 Markdown 也一樣。
     #[test]
-    fn the_parameter_being_filled_is_the_only_gold_in_the_line() {
+    fn the_parameter_being_filled_alone_stands_on_the_selection_ground() {
         let config = Config::default();
         crate::theme::settle(&config, None);
         let ink = crate::theme::Palette::of(&config);
         let label = "fn push(&mut self, value: T)";
         let at = label.find("value: T").expect("在");
-        let span = (label[..at].chars().count(), label[..at].chars().count() + "value: T".chars().count());
+        let span = (0, label[..at].chars().count(), label[..at].chars().count() + "value: T".chars().count());
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         let mut got = None;
         terminal
@@ -1970,6 +2037,8 @@ mod tests {
                     body: Body::Prose(label.into()),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });
@@ -1977,19 +2046,149 @@ mod tests {
             .unwrap();
         let rect = got.expect("畫出來了");
         let buffer = terminal.backend().buffer().clone();
-        // 正文那一行：框裏的第一行。每一格的字與墨一起收下來。
-        let row: Vec<(String, bool)> = (1..rect.width - 1)
-            .map(|x| {
-                let cell = &buffer[(rect.x + x, rect.y + 1)];
-                (cell.symbol().to_string(), cell.style().fg == Some(ink.gold()))
-            })
-            .collect();
-        let gold: String = row.iter().filter(|(_, g)| *g).map(|(c, _)| c.as_str()).collect();
-        let rest: String =
-            row.iter().filter(|(_, g)| !*g).map(|(c, _)| c.as_str()).collect::<String>();
-        assert_eq!(gold, "value: T", "金的只該是正在填的那一個參數");
+        let (on, rest) = accented_row(&buffer, rect, rect.y + 1, ink);
+        assert_eq!(on, "value: T", "只有正在填的那一個參數");
         assert!(rest.trim().starts_with("fn push(&mut self,"), "別的段照舊：{rest:?}");
-        assert!(rest.trim().ends_with(')'), "最後那一個括號不該是金的：{rest:?}");
+        assert!(rest.trim().ends_with(')'), "最後那一個括號不加重：{rest:?}");
+    }
+
+    /// **The accent is found by its line's own characters**: on the third
+    /// line of a code body, over the grammar's colours, which it keeps; and
+    /// the overload count stands at the right end of the bottom border.
+    #[test]
+    fn the_accent_finds_its_line_in_a_marked_body_and_the_count_is_on_the_border() {
+        use yumete_core::code::Token;
+        use yumete_core::markdown::{Kind, Span};
+        let config = Config::default();
+        crate::theme::settle(&config, None);
+        let ink = crate::theme::Palette::of(&config);
+        let text = "fn push(\n    &mut self,\n    value: T,\n)\n\nAppends *one*.";
+        let keyword = |line: usize, from: usize, to: usize| yumete_core::lsp::CodeLine {
+            line,
+            from: 0,
+            to: text.split('\n').nth(line).unwrap().chars().count(),
+            spans: vec![Span { start: from, end: to, kind: Kind::Token(Token::Type), construct: 0, depth: 0 }],
+        };
+        let code = vec![keyword(0, 0, 2), keyword(1, 4, 8), keyword(2, 11, 12), keyword(3, 0, 0)];
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let mut got = None;
+        terminal
+            .draw(|frame| {
+                got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
+                    stand: Stand::Corner,
+                    accent: Some((2, 4, 12)),
+                    pages: false,
+                    reading: false,
+                    scroll: 0,
+                    title: "簽名".into(),
+                    lede: None,
+                    entry: false,
+                    body: Body::Prose(text.into()),
+                    vertical_text: false,
+                    tag: None,
+                    which: Some((2, 3)),
+                    typing: false,
+                    marked: true,
+                    code: code.clone(),
+                });
+            })
+            .unwrap();
+        let rect = got.expect("drawn");
+        let buffer = terminal.backend().buffer().clone();
+        for y in [1, 2, 4] {
+            assert_eq!(accented_row(&buffer, rect, rect.y + y, ink).0, "", "row {y}: nothing");
+        }
+        assert_eq!(accented_row(&buffer, rect, rect.y + 3, ink).0, "value: T");
+        let types = crate::markup_style(Kind::Token(Token::Type), ink).fg;
+        let t = (1..rect.width - 1).map(|x| &buffer[(rect.x + x, rect.y + 3)]).find(|c| c.symbol() == "T").expect("the T");
+        assert_eq!(t.fg, types.expect("an ink"), "the grammar's ink under the accent");
+        let prose: String = (1..rect.width - 1).map(|x| buffer[(rect.x + x, rect.y + 6)].symbol()).collect();
+        assert!(prose.contains("Appends one."), "the docs are Markdown: {prose:?}");
+        let floor: String = (0..rect.width).map(|x| buffer[(rect.x + x, rect.y + rect.height - 1)].symbol()).collect();
+        assert!(floor.trim_end().trim_end_matches(['╯', '┘']).trim_end_matches('─').ends_with("2/3"), "{floor:?}");
+    }
+
+    /// A signature float on an 80 × 24 page: `text`, its lines in `code`
+    /// drawn as written, `accent` marked.
+    fn signature_float(text: &str, accent: Option<(usize, usize, usize)>) -> (Rect, ratatui::buffer::Buffer) {
+        let config = Config::default();
+        crate::theme::settle(&config, None);
+        let code: Vec<yumete_core::lsp::CodeLine> = text
+            .split('\n')
+            .enumerate()
+            .map(|(line, l)| yumete_core::lsp::CodeLine { line, from: 0, to: l.chars().count(), spans: Vec::new() })
+            .collect();
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let mut got = None;
+        terminal
+            .draw(|frame| {
+                got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
+                    stand: Stand::UnderCaret,
+                    accent,
+                    pages: false,
+                    reading: false,
+                    scroll: 0,
+                    title: "簽名".into(),
+                    lede: None,
+                    entry: false,
+                    body: Body::Prose(text.into()),
+                    vertical_text: false,
+                    tag: None,
+                    which: Some((1, 2)),
+                    typing: true,
+                    marked: true,
+                    code: code.clone(),
+                });
+            })
+            .unwrap();
+        (got.expect("drawn"), terminal.backend().buffer().clone())
+    }
+
+    fn rows_of(buffer: &ratatui::buffer::Buffer, rect: Rect) -> Vec<String> {
+        (rect.y..rect.y + rect.height).map(|y| (rect.x..rect.x + rect.width).map(|x| buffer[(x, y)].symbol()).collect()).collect()
+    }
+
+    /// **A signature too long for the float shows the parameter being
+    /// filled**: tinymist's `text(…)` folds to more rows than the float
+    /// holds, and with the accent past them the rows shown start just above
+    /// it, the docs under it in sight. The accent holds on a folded row, and
+    /// no reading position is drawn: the float is not paged.
+    #[test]
+    fn a_long_signature_shows_the_parameter_being_filled() {
+        let ink = crate::theme::Palette::of(&Config::default());
+        let params: Vec<String> = (0..40).map(|n| format!("p{n:02}: length")).collect();
+        let label = format!("text({})", params.join(", "));
+        let at = label.find("p37: length").unwrap();
+        let text = format!("{label}\n\nThe size of the glyphs.");
+        let (rect, buffer) = signature_float(&text, Some((0, at, at + "p37: length".len())));
+        let rows = rows_of(&buffer, rect);
+        let accented: String = (rect.y..rect.y + rect.height)
+            .flat_map(|y| (rect.x..rect.x + rect.width).map(move |x| (x, y)))
+            .map(|(x, y)| &buffer[(x, y)])
+            .filter(|c| c.bg == ink.selection() && c.modifier.contains(ratatui::style::Modifier::BOLD))
+            .map(|c| c.symbol())
+            .collect();
+        assert_eq!(accented, "p37: length", "{rows:#?}");
+        assert!(rows.iter().any(|r| r.contains("The size of the glyphs.")), "the docs under it: {rows:#?}");
+        assert!(!rows.iter().any(|r| r.contains("text(p00")), "the rows above are left out: {rows:#?}");
+        let floor = rows.last().unwrap();
+        assert!(floor.contains("1/2"), "{floor:?}");
+        assert_eq!(floor.matches('/').count(), 1, "no reading position beside it: {floor:?}");
+
+        // One that fits starts at its top, as before.
+        let (rect, buffer) = signature_float("text(p00: length, p01: length)", Some((0, 18, 29)));
+        assert!(rows_of(&buffer, rect)[1].contains("text(p00"));
+    }
+
+    /// **A line drawn as written is never a table's row**: a signature's
+    /// `|x| x + 1` and a plain doc's `| a | b |` keep their bars.
+    #[test]
+    fn a_line_drawn_as_written_is_not_a_table() {
+        let (rect, buffer) = signature_float("|x| x + 1\n\n| a | b |\n| --- | --- |", None);
+        let rows = rows_of(&buffer, rect);
+        for line in ["|x| x + 1", "| a | b |", "| --- | --- |"] {
+            assert!(rows.iter().any(|r| r.contains(line)), "{line}: {rows:#?}");
+        }
     }
 
     /// 服務器沒說是哪一段就一格金的都沒有——寧可不加重。
@@ -2014,6 +2213,8 @@ mod tests {
                     body: Body::Prose("fn push(&mut self, value: T)".into()),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });
@@ -2049,6 +2250,8 @@ mod tests {
                     body: Body::Keys(body),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });
@@ -2173,6 +2376,8 @@ mod tests {
                     body: Body::Keys(vec![("j".into(), ":w".into())]),
                     vertical_text: false,
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     code: Vec::new(),
                 });

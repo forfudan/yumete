@@ -310,6 +310,70 @@ fn rust_analyzer_says_what_a_function_is() {
     assert!(told.contains("數一數有幾個字"), "文檔註釋也在：{told:?}");
 }
 
+/// **Typing `(` brings rust-analyzer's signature up, coloured by the Rust
+/// grammar, with the parameter being filled marked**: `v.push(` gives
+/// `fn push(&mut self, value: i32)`, `fn` a keyword, the accent on
+/// `value: i32`.
+#[test]
+#[ignore = "needs rust-analyzer on the machine, and takes seconds"]
+fn rust_analyzer_s_signature_is_coloured_and_marks_the_parameter() {
+    if no_tool("rust-analyzer") {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("yumete-signature-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"signing\"\nversion = \"0.0.0\"\nedition = \"2021\"\n")
+        .unwrap();
+    std::fs::write(dir.join("src/main.rs"), "fn main() {\n    let mut v: Vec<i32> = Vec::new();\n    v.push\n}\n").unwrap();
+
+    let mut editor = yumete_core::editor::Editor::new();
+    editor.open_file(dir.join("src/main.rs")).unwrap();
+    let config = yumete_config::Config { lsp: yumete_config::factory_servers(), ..Default::default() };
+    let mut servers = yumete_tui::server::Servers::default();
+    editor.execute(":3").unwrap();
+    editor.on_key(yumete_core::input::Key::Char('A'));
+
+    // The server answers nothing until it has read the project: type the
+    // bracket again every three seconds until it does.
+    let labelled = |editor: &yumete_core::editor::Editor| {
+        editor.signature_here().is_some_and(|s| s.label_rows > 0 && s.label().contains("push"))
+    };
+    let gave_up = Instant::now() + Duration::from_secs(120);
+    let mut typed = Instant::now() - Duration::from_secs(10);
+    while Instant::now() < gave_up && !labelled(&editor) {
+        if typed.elapsed() >= Duration::from_secs(3) {
+            let rope = editor.current_buffer().rope().line(2).to_string();
+            if rope.contains('(') {
+                editor.on_key(yumete_core::input::Key::Backspace);
+            }
+            editor.on_key(yumete_core::input::Key::Char('('));
+            typed = Instant::now();
+        }
+        servers.follow(&mut editor, &config);
+        servers.ask_signature(&mut editor, &config);
+        servers.collect(&mut editor);
+        servers.ask_signature_doc(&mut editor, &config);
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let shown = editor.signature_here().cloned();
+    servers.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let shown = shown.expect("a signature (120 s)");
+    let label = shown.label();
+    assert!(label.contains("push") && label.contains("value"), "{label:?}");
+    let first: Vec<char> = shown.text.split('\n').next().unwrap_or("").chars().collect();
+    let code = shown.code.iter().find(|c| c.line == 0).expect("the label is a code line");
+    let kinds: Vec<(yumete_core::markdown::Kind, String)> =
+        code.spans.iter().map(|s| (s.kind, first[s.start..s.end].iter().collect())).collect();
+    let keyword = yumete_core::markdown::Kind::Token(yumete_core::code::Token::Keyword);
+    assert!(kinds.contains(&(keyword, "fn".to_string())), "{kinds:?}\n{label}");
+    let (row, from, to) = shown.accent.expect("the parameter being filled");
+    let marked: String = shown.text.split('\n').nth(row).unwrap_or("").chars().skip(from).take(to - from).collect();
+    assert!(marked.starts_with("value"), "{marked:?} in {label:?}");
+}
+
 /// **`C-n` 真的問得出「接下來能打什麽」，而且打進去的是對的那個字串**
 /// （#53 ④）。
 ///

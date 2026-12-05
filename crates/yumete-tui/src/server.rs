@@ -302,7 +302,7 @@ struct Heard {
     place: Option<Vec<lsp::Place>>,
     /// The items, and whether any server said its list is incomplete.
     offers: Option<(Vec<lsp::Offer>, bool)>,
-    signature: Option<Option<lsp::Signature>>,
+    signature: Option<Option<lsp::SignatureHelp>>,
     /// 簽名回空之後那一句補問的 hover。
     signature_doc: Option<Option<lsp::Told>>,
     /// `gr`'s places, the first server's that found any (#54).
@@ -340,7 +340,7 @@ impl Heard {
         self.place = Some(places);
     }
 
-    fn signature(&mut self, one: Option<lsp::Signature>) {
+    fn signature(&mut self, one: Option<lsp::SignatureHelp>) {
         if matches!(self.signature, Some(Some(_))) {
             return;
         }
@@ -443,7 +443,7 @@ impl Heard {
         }
         // **回退那一句**：只取正文第一段，答空就什麼都不畫。
         if let Some(Some(told)) = self.signature_doc {
-            editor.show_signature_from_doc(&told.text);
+            editor.show_signature_from_doc(told);
         }
         match self.refs {
             Some(places) if !places.is_empty() => editor.show_references(places),

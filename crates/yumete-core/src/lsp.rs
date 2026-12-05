@@ -120,7 +120,7 @@ pub fn initialize(id: i64, root: &Path, options: Option<&serde_json::Value>) -> 
     let root = uri_of(root);
     let options = options.map(|o| format!(r#","initializationOptions":{o}"#)).unwrap_or_default();
     format!(
-        r#"{{"jsonrpc":"2.0","id":{id},"method":"initialize","params":{{"processId":{pid},"rootUri":{root}{options},"capabilities":{{"window":{{"workDoneProgress":true}},"workspace":{{"applyEdit":true,"workspaceEdit":{{"documentChanges":true}},"symbol":{{}},"configuration":true,"didChangeConfiguration":{{"dynamicRegistration":false}}}},"textDocument":{{"publishDiagnostics":{{"relatedInformation":false}},"synchronization":{{"didSave":true}},"references":{{}},"documentHighlight":{{}},"rangeFormatting":{{}},"documentSymbol":{{"hierarchicalDocumentSymbolSupport":true}},"rename":{{"prepareSupport":false}},"codeAction":{{"codeActionLiteralSupport":{{"codeActionKind":{{"valueSet":["","quickfix","refactor","refactor.extract","refactor.inline","refactor.rewrite","source","source.organizeImports"]}}}}}},"hover":{{"contentFormat":["markdown","plaintext"]}},"completion":{{"completionItem":{{"snippetSupport":false}}}},"signatureHelp":{{"signatureInformation":{{"documentationFormat":["plaintext"]}}}}}}}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","id":{id},"method":"initialize","params":{{"processId":{pid},"rootUri":{root}{options},"capabilities":{{"window":{{"workDoneProgress":true}},"workspace":{{"applyEdit":true,"workspaceEdit":{{"documentChanges":true}},"symbol":{{}},"configuration":true,"didChangeConfiguration":{{"dynamicRegistration":false}}}},"textDocument":{{"publishDiagnostics":{{"relatedInformation":false}},"synchronization":{{"didSave":true}},"references":{{}},"documentHighlight":{{}},"rangeFormatting":{{}},"documentSymbol":{{"hierarchicalDocumentSymbolSupport":true}},"rename":{{"prepareSupport":false}},"codeAction":{{"codeActionLiteralSupport":{{"codeActionKind":{{"valueSet":["","quickfix","refactor","refactor.extract","refactor.inline","refactor.rewrite","source","source.organizeImports"]}}}}}},"hover":{{"contentFormat":["markdown","plaintext"]}},"completion":{{"completionItem":{{"snippetSupport":false}}}},"signatureHelp":{{"signatureInformation":{{"documentationFormat":["markdown","plaintext"],"parameterInformation":{{"labelOffsetSupport":true}},"activeParameterSupport":true}}}}}}}}}}}}"#,
         pid = std::process::id(),
         root = json_string(&root),
     )
@@ -416,8 +416,8 @@ pub fn hover(id: i64, path: &Path, line: usize, utf16_column: usize) -> String {
 /// 答的是「你正在填的這一次調用，簽名長什麼樣、填到第幾個參數了」——位置一樣，問題
 /// 不一樣。helix 的 `auto-signature-help` 問的就是它。
 ///
-/// `documentationFormat` 只報 `plaintext`：這一則畫在一行上（見
-/// [`Signature`]），Markdown 在那裏没有地方施展。
+/// `documentationFormat` 報 Markdown 在先：簽名底下畫得出說明（見
+/// [`Signature::shown`]），說明裏的代碼塊照它的語法上色。
 pub fn signature_help(id: i64, path: &Path, line: usize, utf16_column: usize) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/signatureHelp","params":{{"textDocument":{{"uri":{uri}}},"position":{{"line":{line},"character":{utf16_column}}}}}}}"#,
@@ -540,7 +540,7 @@ pub enum Notice {
         /// the word grows. A complete list is only narrowed here after that.
         incomplete: bool,
         /// 簽名那一問的答案。同上：讀出來擺着，前端拿它要的那一格。
-        signature: Option<Signature>,
+        signature: Option<SignatureHelp>,
         /// A rename's answer: the edits it makes.
         edits: Vec<TextEdit>,
         /// A code action's answer: what is on offer.
@@ -571,20 +571,210 @@ pub enum Notice {
     Nothing,
 }
 
-/// **正在填的那一次調用，簽名長什麼樣**（`textDocument/signatureHelp`）。
+/// **正在填的那一次調用，簽名長什麼樣**（`textDocument/signatureHelp`）：服務器
+/// 給的每一個重載，與它說正在用的是哪一個。
 ///
-/// Warning: **只留一行。** 服務器可以給好幾個重載（`signatures`），這一頭取它說的那個
-/// 「正在用的」（`activeSignature`，不說就是第一個）——一行浮在光標旁邊，是打字當口
-/// 看得完的全部。別的重載要看，那是 `空格 k` 的事。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Warning: **重載全留着，一次只畫一個。** 一行浮在光標旁邊是打字當口看得完的
+/// 全部；疊起來畫十個重載，正在填的那一個就找不到了。換哪一個由編輯器記着
+/// （`Alt-n`、`Alt-p`、`C-s`），底邊寫 `2/10`。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SignatureHelp {
+    /// 每一個重載，照服務器的次序。不會是空的：一個都没有的答案是 `None`。
+    pub all: Vec<Signature>,
+    /// **服務器說正在用的是第幾個**（`activeSignature`），没說就是 `None`。
+    ///
+    /// 編輯器拿它比上一次的答案：服務器改了主意纔跟着換，否則留着讀者自己
+    /// 換到的那一個（helix 的 `handlers/signature_help.rs`）。
+    pub active: Option<usize>,
+}
+
+impl From<Signature> for SignatureHelp {
+    /// One signature, which is the one in use.
+    fn from(one: Signature) -> Self {
+        Self { all: vec![one], active: None }
+    }
+}
+
+/// **一個重載**：簽名那一行、正在填的參數，以及兩段說明。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Signature {
-    /// 那一行本身，例如 `fn push(&mut self, value: T)`。
+    /// 那一行本身，例如 `fn push(&mut self, value: T)`。空的 ＝ 没有簽名可畫，
+    /// 只有說明（`println!(` 回空之後退到 hover 的那一段，見
+    /// `Editor::show_signature_from_doc`）——說明是散文，不許當代碼上色。
     pub label: String,
     /// **正在填第幾個參數**，以及它在 `label` 裏的哪一段（字符下標，不是字節）。
     ///
-    /// `None` ＝ 服務器没說，或者說的是一個這一頭對不上的形狀。畫的那一頭拿它把
-    /// 那一段加重——「填到哪了」正是這一則存在的理由。
+    /// `None` ＝ 服務器没說、說的那一個不在參數表裏，或者說的是一個這一頭對
+    /// 不上的形狀。畫的那一頭拿它把那一段加重——「填到哪了」正是這一則存在的
+    /// 理由；對不上就寧可不加重。
     pub active: Option<(usize, usize)>,
+    /// 這個重載自己的說明（`SignatureInformation.documentation`）。
+    pub doc: Option<Doc>,
+    /// 正在填的那個參數的說明（`ParameterInformation.documentation`）。
+    pub param_doc: Option<Doc>,
+}
+
+/// **一段說明，與它是不是 Markdown。**
+///
+/// Warning: **裸字串是純文本**，與 hover 的 `MarkedString` 相反：協議裏
+/// `documentation` 是 `string | MarkupContent`，字串那一種没說是 Markdown。
+/// `MarkupContent` 照它自己的 `kind`。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Doc {
+    pub text: String,
+    pub markdown: bool,
+}
+
+/// **簽名那一扇畫的東西**：正文，正文裏哪幾行是代碼、帶什麼顏色，以及正在填
+/// 的那個參數在第幾行的哪一段。
+///
+/// 正文先是簽名（一行或幾行），空一行，然後是那個參數的說明，再空一行，是這個
+/// 重載說明的頭一段。
+///
+/// Warning: **答案來的時候算一次，存着**，同 [`Told::colour`]：浮窗每一幀都畫，
+/// 而裏面的代碼不變。換重載是一次按鍵，那時重算一次。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SignatureShown {
+    /// 整扇的正文。簽名那幾行不是 Markdown：它們全在 [`Self::code`] 裏。
+    pub text: String,
+    /// **哪幾行照字面畫，帶什麼顏色**（[`CodeLine`]）。簽名那幾行帶它的語法的
+    /// 顏色；純文本的說明也在這裏，一行一條、一段顏色都没有——照字面畫，不
+    /// 當 Markdown 讀；Markdown 的說明只有它代碼塊那幾行在這裏。
+    pub code: Vec<CodeLine>,
+    /// 正文的頭幾行是簽名；`0` ＝ 没有簽名，只有說明。
+    pub label_rows: usize,
+    /// **正在填的那個參數**：正文的第幾行，那一行的第幾到第幾個字。
+    pub accent: Option<(usize, usize, usize)>,
+    /// 畫的是第幾個重載（從 0 數），共幾個。
+    pub nth: usize,
+    pub of: usize,
+}
+
+impl SignatureShown {
+    /// 簽名那幾行，不帶說明。
+    pub fn label(&self) -> String {
+        self.text.split('\n').take(self.label_rows).collect::<Vec<_>>().join("\n")
+    }
+}
+
+impl Signature {
+    /// **這一個重載畫成什麼樣**：簽名照 `page` 的語法上色（這一頁的語言；
+    /// `None` 是一頁不是代碼，整行畫成行內代碼的那一種墨），底下是參數的說明，
+    /// 再底下是重載說明的頭一段，還有就單排一個 `…`。全文留給 `空格 k`／`空格 K`。
+    ///
+    /// Warning: **簽名不當 Markdown 讀。** `*mut T`、`_: T` 在 Markdown 眼裏是強調，
+    /// 一渲染就少兩個星號——而它是代碼。所以它不過 [`inline_fenced`]，一行一條
+    /// [`CodeLine`] 照字面畫。
+    pub fn shown(&self, page: Option<crate::code::Language>) -> SignatureShown {
+        let mut rows: Vec<String> = Vec::new();
+        let mut code: Vec<CodeLine> = Vec::new();
+        // The label's lines as the server wrote them, and as they are drawn:
+        // without the `\r` of a `\r\n`, which the server's offsets still count.
+        let raw: Vec<&str> = match self.label.is_empty() {
+            true => Vec::new(),
+            false => self.label.split('\n').collect(),
+        };
+        let lines: Vec<String> = raw.iter().map(|line| line.trim_end_matches('\r').to_string()).collect();
+        for (row, (line, spans)) in lines.iter().zip(label_colours(&lines, page)).enumerate() {
+            code.push(CodeLine { line: row, from: 0, to: line.chars().count(), spans });
+            rows.push(line.clone());
+        }
+        let label_rows = rows.len();
+        // The parameter on the line it starts on, cut at that line's end: a
+        // part that starts on a line break starts on the line after it.
+        let accent = self.active.and_then(|(from, to)| {
+            let (mut from, mut seen) = (from, 0usize);
+            for (row, (raw, line)) in raw.iter().zip(&lines).enumerate() {
+                let (whole, len) = (raw.chars().count(), line.chars().count());
+                if from < seen + len {
+                    let (a, b) = (from - seen, to.saturating_sub(seen).min(len));
+                    return (a < b).then_some((row, a, b));
+                }
+                // The break, and a `\r` before it, are characters of the label.
+                seen += whole + 1;
+                from = from.max(seen);
+            }
+            None
+        });
+        let said = |doc: &Doc, text: &str, rows: &mut Vec<String>, code: &mut Vec<CodeLine>| {
+            if !rows.is_empty() {
+                rows.push(String::new());
+            }
+            let first = rows.len();
+            let (text, fences) = match doc.markdown {
+                true => inline_fenced(text),
+                false => {
+                    let lines: Vec<&str> = text.trim_end().lines().skip_while(|l| l.trim().is_empty()).collect();
+                    (lines.join("\n"), Vec::new())
+                }
+            };
+            for (n, line) in text.split('\n').enumerate() {
+                if !doc.markdown {
+                    code.push(CodeLine { line: first + n, from: 0, to: line.chars().count(), spans: Vec::new() });
+                }
+                rows.push(line.to_string());
+            }
+            code.extend(
+                fences.iter().flat_map(|fence| paint(fence, page)).map(|line| CodeLine { line: line.line + first, ..line }),
+            );
+        };
+        if let Some(doc) = &self.param_doc {
+            said(doc, &doc.text, &mut rows, &mut code);
+        }
+        if let Some(doc) = &self.doc {
+            if let Some(paragraph) = first_paragraph(&doc.text) {
+                said(doc, &paragraph, &mut rows, &mut code);
+            }
+        }
+        SignatureShown { text: rows.join("\n"), code, label_rows, accent, nth: 0, of: 1 }
+    }
+}
+
+/// **簽名那幾行的顏色**，照 `page` 的語法；没有語法就一整行行內代碼的墨。
+///
+/// Warning: **Typst 的簽名是代碼，不是標記**：tinymist 送的 `text(fill: color, …) -> content`
+/// 照 Typst 的語法讀是一句散文。包進一個 `#{…}` 它纔整句是代碼——只墊一個 `#`
+/// 的話，括號一關，後面的 ` -> content` 又回到標記裏。讀完把第一行的顏色往回
+/// 挪兩格，末一行的 `}` 不在任何一行的字裏。
+fn label_colours(lines: &[String], page: Option<crate::code::Language>) -> Vec<Vec<crate::markdown::Span>> {
+    let whole = |line: &String| {
+        let len = line.chars().count();
+        match len {
+            0 => Vec::new(),
+            _ => vec![crate::markdown::Span { start: 0, end: len, kind: crate::markdown::Kind::Code, construct: 0, depth: 0 }],
+        }
+    };
+    let Some(language) = page else { return lines.iter().map(whole).collect() };
+    let typst = language == crate::code::Language::Typst;
+    let mut read: Vec<String> = lines.to_vec();
+    if typst {
+        if let Some(first) = read.first_mut() {
+            first.insert_str(0, "#{");
+        }
+        if let Some(last) = read.last_mut() {
+            last.push('}');
+        }
+    }
+    let mut painted = crate::code::highlight(language, &read);
+    if let (true, Some(first)) = (typst, painted.first_mut()) {
+        *first = first
+            .iter()
+            .filter(|s| s.end > 2)
+            .map(|s| crate::markdown::Span { start: s.start.max(2) - 2, end: s.end - 2, ..*s })
+            .collect();
+    }
+    painted
+        .into_iter()
+        .zip(lines)
+        .map(|(spans, line)| {
+            let len = line.chars().count();
+            spans
+                .into_iter()
+                .filter(|s| s.start < len && s.start < s.end)
+                .map(|s| crate::markdown::Span { end: s.end.min(len), ..s })
+                .collect()
+        })
+        .collect()
 }
 
 /// **One thing the server says could come next** (#53 ④).
@@ -1454,8 +1644,9 @@ fn one_offer(item: &serde_json::Value) -> Option<Offer> {
 /// 之前，這一支是那條「稿子裏不許出現没打過的字」的底線。
 /// **一段 hover 裏的「正文第一段」**。
 ///
-/// 簽名回空時那一句回退用的（見 `Editor::show_signature_from_doc`）。三家都不在
-/// 插入態冒整段文檔，所以最多一段，後面還有就單排一個 `…`。
+/// 簽名底下那一段說明（[`Signature::shown`]）與簽名回空時那一句回退（見
+/// `Editor::show_signature_from_doc`）用的：浮在正在打字的地方，一段就夠，後面
+/// 還有就單排一個 `…`，全文是 `空格 k` 的事——說明一長，浮窗就蓋住了正在寫的代碼。
 ///
 /// 服務器把簽名與說明排在一起：rust-analyzer 的 hover 是「一對圍欄 ＋ `---`
 /// ＋ 正文」。所以跳過圍欄裏的東西與分隔線，第一行真正的散文起算一段。
@@ -1645,49 +1836,97 @@ pub fn narrow(items: &[Offer], word: &str) -> Vec<Offer> {
     kept.into_iter().map(|(_, o)| o.clone()).collect()
 }
 
-/// Read a `SignatureHelp` answer. See [`Signature`].
+/// Read a `SignatureHelp` answer. See [`SignatureHelp`].
 ///
 /// Warning: **`activeParameter` 說的是第幾個參數，不是第幾格字。** 哪一段要加重得自己
 /// 去 `parameters` 那張表上取：那裏的 `label` 可以是一個字串（在簽名裏找它），也可以
-/// 是一對 UTF-16 下標。兩種都認——rust-analyzer 給下標，pylsp 給字串。
+/// 是一對 UTF-16 下標。兩種都認——rust-analyzer 給下標，pylsp 與 tinymist 給字串。
 ///
 /// Warning: **參數那一層也有自己的 `activeParameter`**（協議 3.16 起）：簽名自己說的
-/// 蓋過頂上那一個。頂上那個是「這一組的默認」。
-fn signature(result: Option<&serde_json::Value>) -> Option<Signature> {
+/// 蓋過頂上那一個，寫成 `null` 就是「這一個没有」。頂上那個是每一個重載的默認
+/// ——clangd 只說頂上那一個。
+///
+/// `signatures: []` 與 `null` 是同一句話：没有簽名（mojo 就回前一種）。
+fn signature(result: Option<&serde_json::Value>) -> Option<SignatureHelp> {
     let result = result?;
-    let all = result.get("signatures")?.as_array()?;
-    let which = result.get("activeSignature").and_then(|n| n.as_u64()).unwrap_or(0) as usize;
-    let one = all.get(which).or_else(|| all.first())?;
+    let top = result.get("activeParameter").and_then(|n| n.as_u64()).map(|n| n as usize);
+    let all: Vec<Signature> =
+        result.get("signatures")?.as_array()?.iter().filter_map(|one| one_signature(one, top)).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let active = result.get("activeSignature").and_then(|n| n.as_u64()).map(|n| n as usize);
+    Some(SignatureHelp { all, active })
+}
+
+/// One `SignatureInformation`, with `top` the answer's own
+/// `activeParameter`.
+fn one_signature(one: &serde_json::Value, top: Option<usize>) -> Option<Signature> {
     let label = one.get("label")?.as_str()?.to_string();
-    let active = one
-        .get("activeParameter")
-        .or_else(|| result.get("activeParameter"))
-        .and_then(|n| n.as_u64())
-        .map(|n| n as usize);
-    let span = active.and_then(|nth| {
-        let it = one.get("parameters")?.as_array()?.get(nth)?.get("label")?;
-        match it {
-            // 一對 UTF-16 下標，直接是簽名裏的那一段。
-            serde_json::Value::Array(pair) => {
-                let from = pair.first()?.as_u64()? as usize;
-                let to = pair.get(1)?.as_u64()? as usize;
-                // 服務器數的是 UTF-16 碼元，這一頭數字符。
-                Some((
-                    crate::problem::char_column(&label, from),
-                    crate::problem::char_column(&label, to),
-                ))
+    let nth = match one.get("activeParameter") {
+        Some(serde_json::Value::Null) => None,
+        Some(n) => n.as_u64().map(|n| n as usize),
+        None => top,
+    };
+    let parameters: &[serde_json::Value] = one.get("parameters").and_then(|p| p.as_array()).map_or(&[], Vec::as_slice);
+    let active = nth.and_then(|nth| parameter_spans(&label, parameters).get(nth).copied().flatten());
+    let param_doc = nth.and_then(|nth| parameters.get(nth)).and_then(|p| doc_of(p.get("documentation")));
+    Some(Signature { label, active, doc: doc_of(one.get("documentation")), param_doc })
+}
+
+/// **Where each parameter stands in `label`**, in characters; `None` for one
+/// that cannot be found there.
+///
+/// Warning: **A name is looked for from the opening bracket, each past the
+/// one before it**, as Neovim does: looked for from the start, the `e` of
+/// `def f(self, e)` is found inside `def`, and a name that is also the
+/// function's would be found in the function's name. Not found is not
+/// guessed: rather nothing in gold than the wrong part.
+fn parameter_spans(label: &str, parameters: &[serde_json::Value]) -> Vec<Option<(usize, usize)>> {
+    let units = label.encode_utf16().count();
+    // The byte the next name is looked for from.
+    let mut from = label.find('(').map_or(0, |at| at + 1);
+    let mut spans = Vec::with_capacity(parameters.len());
+    for parameter in parameters {
+        let span = match parameter.get("label") {
+            // 一對 UTF-16 下標，直接是簽名裏的那一段。服務器數的是 UTF-16 碼元，
+            // 這一頭數字符。
+            Some(serde_json::Value::Array(pair)) => {
+                let at = |n: usize| pair.get(n).and_then(|v| v.as_u64()).map(|v| v as usize).filter(|&v| v <= units);
+                match (at(0).map(|a| crate::problem::char_column(label, a)), at(1).map(|b| crate::problem::char_column(label, b))) {
+                    (Some(a), Some(b)) if a < b => {
+                        from = from.max(label.char_indices().nth(b).map_or(label.len(), |(byte, _)| byte));
+                        Some((a, b))
+                    }
+                    _ => None,
+                }
             }
-            // 一個名字：在簽名裏找它。找不到就當没說——寧可不加重，也不許加重錯
-            // 的那一段。
-            serde_json::Value::String(name) => {
-                let at = label.find(name.as_str())?;
-                let from = label[..at].chars().count();
-                Some((from, from + name.chars().count()))
+            Some(serde_json::Value::String(name)) if !name.is_empty() => {
+                label.get(from..).and_then(|rest| rest.find(name.as_str())).map(|at| {
+                    let at = from + at;
+                    from = at + name.len();
+                    let a = label[..at].chars().count();
+                    (a, a + name.chars().count())
+                })
             }
             _ => None,
-        }
-    });
-    Some(Signature { label, active: span })
+        };
+        spans.push(span);
+    }
+    spans
+}
+
+/// A `documentation`: a bare string is plain text, a `MarkupContent` says
+/// which it is. Nothing for an empty one.
+fn doc_of(value: Option<&serde_json::Value>) -> Option<Doc> {
+    let (text, markdown) = match value? {
+        serde_json::Value::String(text) => (text.clone(), false),
+        content => (
+            content.get("value")?.as_str()?.to_string(),
+            content.get("kind").and_then(|k| k.as_str()) == Some("markdown"),
+        ),
+    };
+    (!text.trim().is_empty()).then_some(Doc { text, markdown })
 }
 
 /// The answer that says nothing to a request: `null`, except for
@@ -2414,10 +2653,11 @@ mod tests {
     /// ——rust-analyzer 給下標，pylsp 給名字，兩種都要認。
     #[test]
     fn a_signature_says_which_parameter_is_being_filled() {
-        let answered = |m: &str| match read(m, 1) {
+        let help = |m: &str| match read(m, 1) {
             Notice::Answer { signature, .. } => signature,
             other => panic!("是一條回答：{other:?}"),
         };
+        let answered = |m: &str| help(m).map(|h| h.all[0].clone());
         // 下標那一種：`&mut self` 是第 0 個，`value: T` 是第 1 個。
         let by_index = r#"{"id":4,"result":{"signatures":[{"label":"fn push(&mut self, value: T)","parameters":[{"label":[8,17]},{"label":[19,27]}]}],"activeSignature":0,"activeParameter":1}}"#;
         let one = answered(by_index).expect("有一條");
@@ -2436,8 +2676,222 @@ mod tests {
         assert_eq!(answered(wrong).expect("有一條").active, None);
 
         // 一條都没有：没什麼可畫。
-        assert_eq!(answered(r#"{"id":4,"result":{"signatures":[]}}"#), None);
-        assert_eq!(answered(r#"{"id":4,"result":null}"#), None);
+        assert_eq!(help(r#"{"id":4,"result":{"signatures":[]}}"#), None);
+        assert_eq!(help(r#"{"id":4,"result":null}"#), None);
+    }
+
+    fn signature_help(message: serde_json::Value) -> SignatureHelp {
+        match read(&message.to_string(), 1) {
+            Notice::Answer { signature: Some(help), .. } => help,
+            other => panic!("a signature: {other:?}"),
+        }
+    }
+
+    /// The text of `label` that `active` picks.
+    fn picked(one: &Signature) -> Option<String> {
+        one.active.map(|(a, b)| one.label.chars().skip(a).take(b - a).collect())
+    }
+
+    /// **Every overload is kept**, with the one the server says is in use; the
+    /// answer's `activeParameter` holds for each overload that says none of
+    /// its own, one that says `null` has none, and a number past the
+    /// parameters picks nothing.
+    #[test]
+    fn a_signature_answer_keeps_every_overload() {
+        let help = signature_help(serde_json::json!({"id": 4, "result": {
+            "activeSignature": 1,
+            "activeParameter": 1,
+            "signatures": [
+                {"label": "int clamp(int v, int lo, int hi)", "parameters": [{"label": [10, 15]}, {"label": [17, 23]}, {"label": [25, 31]}]},
+                {"label": "float clamp(float v, float lo)", "parameters": [{"label": [12, 19]}, {"label": [21, 29]}]},
+                {"label": "int clamp(int v)", "parameters": [{"label": [10, 15]}], "activeParameter": 0},
+                {"label": "int clamp()", "parameters": [], "activeParameter": null},
+                {"label": "int clamp(int v)", "parameters": [{"label": [10, 15]}]},
+            ],
+        }}));
+        assert_eq!(help.all.len(), 5);
+        assert_eq!(help.active, Some(1));
+        assert_eq!(picked(&help.all[0]).as_deref(), Some("int lo"), "the answer's own number");
+        assert_eq!(picked(&help.all[1]).as_deref(), Some("float lo"));
+        assert_eq!(picked(&help.all[2]).as_deref(), Some("int v"), "its own number wins");
+        assert_eq!(help.all[3].active, None, "null: none");
+        assert_eq!(help.all[4].active, None, "the second of one parameter: none");
+
+        let without = signature_help(serde_json::json!({"id": 4, "result": {"signatures": [{"label": "f()"}]}}));
+        assert_eq!(without.active, None, "not said");
+        assert_eq!(without.all[0].active, None);
+    }
+
+    /// **A parameter named in the label is looked for from the bracket on,
+    /// each past the last**: `e` is the parameter, not the `e` of `def`; a
+    /// name that is also the function's is found in the brackets.
+    #[test]
+    fn a_parameter_s_name_is_looked_for_in_order() {
+        let one = |label: &str, names: &[&str], nth: usize| {
+            let parameters: Vec<_> = names.iter().map(|n| serde_json::json!({"label": n})).collect();
+            let help = signature_help(serde_json::json!({"id": 4, "result": {
+                "signatures": [{"label": label, "parameters": parameters}], "activeParameter": nth,
+            }}));
+            let one = help.all[0].clone();
+            (one.active, picked(&one))
+        };
+        assert_eq!(one("def f(self, e)", &["self", "e"], 1), (Some((12, 13)), Some("e".to_string())));
+        assert_eq!(one("def size(size, step)", &["size", "step"], 0), (Some((9, 13)), Some("size".to_string())));
+        assert_eq!(one("def pair(a, a)", &["a", "a"], 1), (Some((12, 13)), Some("a".to_string())), "the second `a` is the second");
+        assert_eq!(one("text(fill: color, body: content)", &["fill:", "body:"], 1).1.as_deref(), Some("body:"));
+        // A name before it that is not there does not move the search.
+        assert_eq!(one("def f(x, y)", &["nowhere", "y"], 1).1.as_deref(), Some("y"));
+    }
+
+    /// **The offsets are UTF-16**, and a label with 漢字 and an astral
+    /// character before the parameter is counted in characters here.
+    #[test]
+    fn a_parameter_s_offsets_are_utf16_in_a_label_with_cjk() {
+        // `fn 數字𝑥(` is 3 + 2 + 2 (one astral) + 1 = 8 UTF-16 units.
+        let label = "fn 數字𝑥(值: u8, 名: &str)";
+        let help = signature_help(serde_json::json!({"id": 4, "result": {
+            "signatures": [{"label": label, "parameters": [{"label": [8, 13]}, {"label": [15, 22]}]}], "activeParameter": 1,
+        }}));
+        assert_eq!(picked(&help.all[0]).as_deref(), Some("名: &str"));
+        let past = signature_help(serde_json::json!({"id": 4, "result": {
+            "signatures": [{"label": label, "parameters": [{"label": [8, 90]}]}], "activeParameter": 0,
+        }}));
+        assert_eq!(past.all[0].active, None, "past the end: nothing");
+    }
+
+    /// **A bare string is plain text, a `MarkupContent` says which it is**,
+    /// for the overload's documentation and the parameter's.
+    #[test]
+    fn a_signature_s_documentation_says_its_kind() {
+        let help = signature_help(serde_json::json!({"id": 4, "result": {"activeParameter": 0, "signatures": [{
+            "label": "f(a)",
+            "documentation": "Plain *text*.",
+            "parameters": [{"label": "a", "documentation": {"kind": "markdown", "value": "The **a**."}}],
+        }, {
+            "label": "g(b)",
+            "documentation": {"kind": "plaintext", "value": "Also plain."},
+            "parameters": [{"label": "b", "documentation": "  "}],
+        }]}}));
+        assert_eq!(help.all[0].doc, Some(Doc { text: "Plain *text*.".into(), markdown: false }));
+        assert_eq!(help.all[0].param_doc, Some(Doc { text: "The **a**.".into(), markdown: true }));
+        assert_eq!(help.all[1].doc, Some(Doc { text: "Also plain.".into(), markdown: false }));
+        assert_eq!(help.all[1].param_doc, None, "blank: none");
+    }
+
+    /// The kind of each run of line `row` of what [`Signature::shown`] gives.
+    fn shown_kinds(shown: &SignatureShown, row: usize) -> Vec<(crate::markdown::Kind, String)> {
+        let text: Vec<char> = shown.text.split('\n').nth(row).unwrap_or("").chars().collect();
+        let code = shown.code.iter().find(|c| c.line == row).expect("the row is a code row");
+        code.spans.iter().map(|s| (s.kind, text[s.start..s.end].iter().collect())).collect()
+    }
+
+    /// **The label is coloured by the page's grammar, in every language**,
+    /// read as code and never as Markdown; Typst's is read as code after a
+    /// `#`, and a language with no grammar gets the one ink of inline code.
+    #[test]
+    fn a_signature_is_coloured_by_the_page_s_grammar() {
+        use crate::code::{Language, Token};
+        use crate::markdown::Kind;
+        let cases: &[(Language, &str, Token, &str)] = &[
+            (Language::Rust, "fn push(&mut self, value: *mut T)", Token::Keyword, "fn"),
+            (Language::Python, "def tally(words: list[str], limit: int = 8) -> int", Token::Keyword, "def"),
+            (Language::Mojo, "def tally(words: List[String], limit: Int) raises -> Int", Token::Keyword, "raises"),
+            (Language::Go, "func Tally(words []string) (n int, err error)", Token::Keyword, "func"),
+            (Language::C, "int tally(const char *words, size_t n)", Token::Keyword, "const"),
+            (Language::TypeScript, "function tally(words: string[], limit?: number): number", Token::Keyword, "function"),
+            (Language::Typst, "text(fill: color, size: length) -> content", Token::Function, "text"),
+        ];
+        for &(language, label, token, word) in cases {
+            let one = Signature { label: label.into(), ..Signature::default() };
+            let shown = one.shown(Some(language));
+            assert_eq!(shown.text, label, "{language:?}: the label as written, `*` and all");
+            assert_eq!(shown.label_rows, 1);
+            let kinds = shown_kinds(&shown, 0);
+            assert!(
+                kinds.iter().any(|(k, w)| *k == Kind::Token(token) && w == word),
+                "{language:?}: `{word}` is {token:?} in {kinds:?}"
+            );
+            assert!(!kinds.iter().any(|(k, _)| matches!(k, Kind::Emphasis | Kind::Strong)), "{language:?}: no Markdown");
+        }
+        // Typst: the `#` the grammar read is not in the text, and the runs
+        // stand on the label's own characters.
+        let typst = Signature { label: "text(fill: color)".into(), ..Signature::default() }.shown(Some(Language::Typst));
+        assert!(shown_kinds(&typst, 0).iter().any(|(k, w)| *k == Kind::Token(Token::Function) && w == "text"), "{:?}", shown_kinds(&typst, 0));
+
+        let unknown = Signature { label: "tally(*words, **limit)".into(), ..Signature::default() }.shown(None);
+        assert_eq!(shown_kinds(&unknown, 0), vec![(Kind::Code, "tally(*words, **limit)".to_string())], "inline code's ink");
+    }
+
+    /// **The parameter is found on the line it is drawn on**: one starting on
+    /// a line break starts on the next line, one running over a break stops at
+    /// its line's end, and a `\r\n` label's `\r` is counted by the server's
+    /// offsets and not drawn. Typst's text after the call is code too, and a
+    /// plain doc loses its blank lines at both ends.
+    #[test]
+    fn a_signature_s_parameter_and_lines_hold_at_the_edges() {
+        use crate::code::{Language, Token};
+        let at = |label: &str, active: (usize, usize)| {
+            Signature { label: label.into(), active: Some(active), ..Signature::default() }.shown(Some(Language::Rust))
+        };
+        // `f(\n` is 3 characters: the break is the third.
+        assert_eq!(at("f(\na: u8,\nb: u8)", (2, 7)).accent, Some((1, 0, 4)), "from the break: the next line");
+        assert_eq!(at("f(\na: u8,\nb: u8)", (3, 14)).accent, Some((1, 0, 6)), "over a break: cut at the line's end");
+        let crlf = at("f(\r\na: u8,\r\nb: u8)", (12, 17));
+        assert_eq!(crlf.text, "f(\na: u8,\nb: u8)", "no `\r` drawn");
+        assert_eq!(crlf.accent, Some((2, 0, 5)), "`b: u8`, counted with the `\r`s");
+        assert_eq!(at("f(\r\na: u8)", (2, 8)).accent, Some((1, 0, 4)), "from the `\r`: the next line");
+
+        let typst = Signature { label: "text(fill: color) -> content".into(), ..Signature::default() }.shown(Some(Language::Typst));
+        let kinds = shown_kinds(&typst, 0);
+        assert!(kinds.iter().any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Operator) && w == "->"), "{kinds:?}");
+        assert!(kinds.iter().any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Function) && w == "text"), "{kinds:?}");
+        assert!(kinds.iter().all(|(_, w)| !w.contains('#') && !w.contains('{') && !w.contains('}')), "{kinds:?}");
+
+        let plain = Signature {
+            label: "f()".into(),
+            doc: Some(Doc { text: "\n  \nTakes nothing.\n\n".into(), markdown: false }),
+            ..Signature::default()
+        }
+        .shown(None);
+        assert_eq!(plain.text, "f()\n\nTakes nothing.");
+    }
+
+    /// **Under the label, the parameter's documentation whole, then the first
+    /// paragraph of the overload's**; plain text is drawn as written, code in
+    /// Markdown is coloured, and the parameter being filled is found on its
+    /// line of a label written over several.
+    #[test]
+    fn a_signature_shows_its_docs_under_it() {
+        use crate::code::{Language, Token};
+        let one = Signature {
+            label: "fn push(\n    &mut self,\n    value: T,\n)".into(),
+            active: Some((28, 36)),
+            param_doc: Some(Doc { text: "The value, as in:\n```rust\nlet n: u8 = 1;\n```".into(), markdown: true }),
+            doc: Some(Doc { text: "Appends an element.\n\n# Panics\n\nWhen full.".into(), markdown: true }),
+        };
+        let shown = one.shown(Some(Language::Rust));
+        assert_eq!(shown.label_rows, 4);
+        assert_eq!(shown.label(), "fn push(\n    &mut self,\n    value: T,\n)");
+        assert_eq!(shown.accent, Some((2, 4, 12)), "`value: T` on the third line");
+        let rows: Vec<&str> = shown.text.split('\n').collect();
+        assert_eq!(&rows[4..], &["", "The value, as in:", "`let n: u8 = 1;`", "", "Appends an element.", "…"]);
+        assert!(shown_kinds(&shown, 6).iter().any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Keyword) && w == "let"));
+
+        let plain = Signature {
+            label: "f(a)".into(),
+            doc: Some(Doc { text: "Takes *a*.\nReturns it.".into(), markdown: false }),
+            ..Signature::default()
+        }
+        .shown(None);
+        assert_eq!(plain.text, "f(a)\n\nTakes *a*.\nReturns it.");
+        let verbatim: Vec<usize> = plain.code.iter().filter(|c| c.spans.is_empty()).map(|c| c.line).collect();
+        assert_eq!(verbatim, vec![2, 3], "plain text is drawn as written, not as Markdown");
+
+        // No label: the documentation alone, and nothing of it is code.
+        let prose = Signature { doc: Some(Doc { text: "Prints to the standard output.".into(), markdown: true }), ..Signature::default() }
+            .shown(Some(Language::Rust));
+        assert_eq!((prose.label_rows, prose.text.as_str()), (0, "Prints to the standard output."));
+        assert!(prose.code.is_empty(), "prose is never coloured as code");
     }
 
     /// **補全的兩種回答，以及「顯示的」與「打進去的」不是同一個字串**（#53 ④）。

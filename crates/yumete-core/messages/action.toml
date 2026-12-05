@@ -2228,6 +2228,24 @@ zhs = "让输入法再挂起一次"
 en = "suspend the input method again"
 
 [[message]]
+# 命令說明：signature_help（草稿）
+key = "action.signature-help"
+zhs = "签名提示：此处问一次；已浮出时换下一个重载"
+en = "signature help: ask for it here, or the next overload while it is up"
+
+[[message]]
+# 命令說明：signature_next（草稿）
+key = "action.signature-next"
+zhs = "签名提示：下一个重载"
+en = "signature help: the next overload"
+
+[[message]]
+# 命令說明：signature_prev（草稿）
+key = "action.signature-prev"
+zhs = "签名提示：上一个重载"
+en = "signature help: the overload before"
+
+[[message]]
 # 命令說明：space_mode
 key = "action.space-mode"
 zhs = "空格菜单"

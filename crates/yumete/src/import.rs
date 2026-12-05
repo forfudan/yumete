@@ -1349,6 +1349,7 @@ smart-case = false
 
 [editor.lsp]
 display-messages = true
+display-signature-help-docs = false
 
 [keys.normal]
 C-s = ":w"
@@ -1420,7 +1421,9 @@ j = { k = "normal_mode" }
         assert!(list.contains("[keys.normal] esc: yumete cannot bind esc"), "{list}");
         assert!(!list.contains("mouse"), "{list}");
         assert!(list.contains("[editor.soft-wrap] max-wrap: no counterpart in yumete"), "{list}");
-        assert!(list.contains("[editor.lsp]: no counterpart in yumete"), "{list}");
+        assert!(list.contains("[editor.lsp] display-messages: no counterpart in yumete"), "{list}");
+        assert!(!list.contains("display-signature-help-docs"), "{list}");
+        assert!(out.lines().any(|l| l == "signature_help_docs = false"), "{out}");
         assert!(!list.contains("rulers"), "every ruler comes over: {list}");
         assert!(list.contains("languages.toml [[language]]: not read"), "{list}");
         assert!(list.lines().all(|l| l.starts_with("#   ")), "{list}");
@@ -1461,8 +1464,8 @@ j = { k = "normal_mode" }
     fn a_helix_import_is_a_config_the_editor_takes_without_a_word() {
         let imported = sample();
         assert_eq!(complaints(&imported.text), Vec::<String>::new(), "{}", imported.text);
-        // Eleven settings and nine bindings; the theme is not carried.
-        assert_eq!(imported.carried, 20);
+        // Twelve settings and nine bindings; the theme is not carried.
+        assert_eq!(imported.carried, 21);
         // An empty helix config is still a clean one.
         let empty = helix("", Path::new("x"), "t", false, None).unwrap();
         assert_eq!(complaints(&empty.text), Vec::<String>::new(), "{}", empty.text);

@@ -210,6 +210,13 @@ pub fn editor_table(table: &toml::Table) -> Carried {
                 },
                 _ => false,
             }),
+            "lsp" => sub_table(got, key, value, &mut |got, sub, v| match (sub, v.as_bool()) {
+                ("display-signature-help-docs", Some(on)) => {
+                    set(got, "signature_help_docs", on.to_string());
+                    true
+                }
+                _ => false,
+            }),
             "search" => sub_table(got, key, value, &mut |got, sub, v| match (sub, v.as_bool()) {
                 ("smart-case", Some(on)) => {
                     set(got, "smart_case", on.to_string());

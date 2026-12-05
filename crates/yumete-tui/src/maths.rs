@@ -630,6 +630,8 @@ fn said(
         entry: false,
         body: crate::panel::Body::Prose(text),
         tag: None,
+        which: None,
+        typing: false,
         vertical_text: false,
         marked: false,
         code: Vec::new(),

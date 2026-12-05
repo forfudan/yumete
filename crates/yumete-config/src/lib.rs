@@ -368,6 +368,12 @@ pub struct EditorConfig {
     /// code and shell lists alike. 6, as the input method's candidates.
     /// 1 to 20.
     pub completion_page_size: usize,
+    /// **Whether the signature float in Insert mode carries documentation
+    /// under the signature**: the parameter being filled, whole, then the
+    /// first paragraph of the function's; the rest is `Space k`'s. On by
+    /// default, as helix's `display-signature-help-docs`; off, the float is
+    /// the signature alone.
+    pub signature_help_docs: bool,
     /// Whether readings are laid out at all (Feature #65).
     ///
     /// **Off** by default, like every other kind of markup: what is in the file
@@ -719,6 +725,7 @@ impl Default for EditorConfig {
             zong_gap: DEFAULT_ZONG_GAP,
             word_completion: 7,
             completion_page_size: 6,
+            signature_help_docs: true,
             show_ruby: false,
             usage_groups: Vec::new(),
             tatechuyoko: 0,
@@ -5216,6 +5223,7 @@ struct RawEditor {
     zong_gap: Option<usize>,
     word_completion: Option<usize>,
     completion_page_size: Option<usize>,
+    signature_help_docs: Option<bool>,
     /// Read to be said: `[ime] annotation` is where this is set.
     show_chaifen: Option<toml::Value>,
     show_ruby: Option<bool>,
@@ -5538,6 +5546,9 @@ impl RawConfig {
         }
         if other.editor.completion_page_size.is_some() {
             self.editor.completion_page_size = other.editor.completion_page_size;
+        }
+        if other.editor.signature_help_docs.is_some() {
+            self.editor.signature_help_docs = other.editor.signature_help_docs;
         }
         if other.editor.word_completion.is_some() {
             self.editor.word_completion = other.editor.word_completion;
@@ -6168,6 +6179,9 @@ impl RawConfig {
         if let Some(n) = self.editor.completion_page_size {
             config.editor.completion_page_size =
                 held(problems, "[editor] completion_page_size", n, n.clamp(1, 20), &span(1, 20));
+        }
+        if let Some(on) = self.editor.signature_help_docs {
+            config.editor.signature_help_docs = on;
         }
         if let Some(gap) = self.editor.zong_gap {
             config.editor.zong_gap = held(problems, "[editor] zong_gap", gap, gap.min(4), &span(0, 4));

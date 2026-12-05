@@ -1383,6 +1383,15 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         table: "editor",
+        key: "signature_help_docs",
+        group: Group::Editing,
+        kind: Kind::Tick,
+        label: "settings.editor.signature-help-docs",
+        hint: "settings.editor.signature-help-docs.hint",
+        factory: "true",
+    },
+    Setting {
+        table: "editor",
         key: "auto_pairs",
         group: Group::Editing,
         kind: Kind::Pick(EDITOR_AUTO_PAIRS_WAYS),

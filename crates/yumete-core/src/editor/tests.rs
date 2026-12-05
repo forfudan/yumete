@@ -32187,14 +32187,10 @@ fn typing_an_open_bracket_asks_what_goes_in_it() {
     ed.on_key(Key::Char('('));
     assert!(ed.take_signature_query().is_some(), "`(` 問了一次");
     // 答案回來，插入態裏看得見。
-    ed.show_signature(Some(crate::lsp::Signature {
-        label: "fn push(&mut self, value: T)".into(),
-        active: Some((8, 17)),
-    }));
-    assert_eq!(
-        ed.signature_here().map(|s| s.label.as_str()),
-        Some("fn push(&mut self, value: T)")
-    );
+    ed.show_signature(Some(
+        crate::lsp::Signature { label: "fn push(&mut self, value: T)".into(), active: Some((8, 17)), ..Default::default() }.into(),
+    ));
+    assert_eq!(ed.signature_here().map(|s| s.label()).as_deref(), Some("fn push(&mut self, value: T)"));
     // `,` 再問一次——下一個參數。
     ed.on_key(Key::Char('1'));
     ed.on_key(Key::Char(','));
@@ -32210,10 +32206,9 @@ fn typing_an_open_bracket_asks_what_goes_in_it() {
 
     // 出插入態也收——它是打字當口的東西。
     ed.on_key(Key::Char('('));
-    ed.show_signature(Some(crate::lsp::Signature {
-        label: "fn push(&mut self, value: T)".into(),
-        active: None,
-    }));
+    ed.show_signature(Some(
+        crate::lsp::Signature { label: "fn push(&mut self, value: T)".into(), active: None, ..Default::default() }.into(),
+    ));
     assert!(ed.signature_here().is_some());
     ed.on_key(Key::Esc);
     assert!(ed.signature_here().is_none(), "Esc 之後不畫了");
@@ -32245,10 +32240,9 @@ fn a_signature_goes_away_with_the_bracket_that_asked_for_it() {
         ed.on_key(Key::Char(c));
     }
     assert!(ed.take_signature_query().is_some());
-    ed.show_signature(Some(crate::lsp::Signature {
-        label: "fn first_time_ever() -> bool".into(),
-        active: None,
-    }));
+    ed.show_signature(Some(
+        crate::lsp::Signature { label: "fn first_time_ever() -> bool".into(), active: None, ..Default::default() }.into(),
+    ));
     assert!(ed.signature_here().is_some(), "打完 `(` 就浮著");
     // 裏面再打字，它還在——手正往那一對括號裏填。
     ed.on_key(Key::Char('x'));
@@ -32262,13 +32256,12 @@ fn a_signature_goes_away_with_the_bracket_that_asked_for_it() {
     assert!(
         ed.signature_here().is_none(),
         "新的左括號配不上舊答案：{:?}",
-        ed.signature_here().map(|s| s.label.clone())
+        ed.signature_here().map(|s| s.label())
     );
     // 而同一次調用裏的逗號不該把它弄掉——否則每打一個逗號那一扇就闃一下。
-    ed.show_signature(Some(crate::lsp::Signature {
-        label: "fn println(args: Arguments)".into(),
-        active: None,
-    }));
+    ed.show_signature(Some(
+        crate::lsp::Signature { label: "fn println(args: Arguments)".into(), active: None, ..Default::default() }.into(),
+    ));
     assert!(ed.signature_here().is_some());
     ed.on_key(Key::Char('1'));
     ed.on_key(Key::Char(','));
@@ -32303,9 +32296,8 @@ fn the_signature_follows_the_caret_by_helix_rules() {
     std::fs::write(&file, "fn main() {\n    push(1, 2);\n}\n").unwrap();
     let mut ed = Editor::new();
     ed.open_file(&file).unwrap();
-    let push = |active: Option<(usize, usize)>| crate::lsp::Signature {
-        label: "fn push(a: u8, b: u8)".into(),
-        active,
+    let push = |active: Option<(usize, usize)>| -> crate::lsp::SignatureHelp {
+        crate::lsp::Signature { label: "fn push(a: u8, b: u8)".into(), active, ..Default::default() }.into()
     };
     ed.goto_line(2);
     // Onto the `2`, then Insert: asked at once, with nothing typed.
@@ -32397,21 +32389,223 @@ fn no_signature_falls_back_to_one_paragraph_of_the_doc() {
         "`std::macros`\n\nPrints to the standard output, with a newline.\n\nOn all platforms…",
     );
     assert_eq!(
-        ed.signature_here().map(|s| s.label.as_str()),
+        ed.signature_here().map(|s| s.text.as_str()),
         Some("Prints to the standard output, with a newline.\n…"),
     );
-    // 回退那一段没有「正在填第幾個參數」可說。
-    assert!(ed.signature_here().and_then(|s| s.active).is_none(), "没有參數可加重");
+    // 回退那一段是說明，不是簽名：没有簽名那一行，没有一行當代碼上色，也没有
+    // 「正在填第幾個參數」可說。
+    let shown = ed.signature_here().expect("浮着");
+    assert_eq!(shown.label_rows, 0, "no label line");
+    assert!(shown.code.is_empty(), "prose is not coloured as code");
+    assert!(shown.accent.is_none(), "没有參數可加重");
 
     // 簽名真的有的時候，一句 hover 都不補問。
     ed.on_key(Key::Char(','));
     assert!(ed.take_signature_query().is_some());
-    ed.show_signature(Some(crate::lsp::Signature {
-        label: "fn push(&mut self, value: T)".into(),
-        active: None,
-    }));
+    ed.show_signature(Some(
+        crate::lsp::Signature { label: "fn push(&mut self, value: T)".into(), active: None, ..Default::default() }.into(),
+    ));
     assert!(ed.take_signature_doc_query().is_none(), "有簽名就不再問");
 
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Three overloads of one function, the server saying `active` is in use.
+fn three_overloads(active: Option<usize>) -> crate::lsp::SignatureHelp {
+    let all = (1..=3)
+        .map(|n| crate::lsp::Signature { label: format!("fn clamp{n}(v: u8)"), ..Default::default() })
+        .collect();
+    crate::lsp::SignatureHelp { all, active }
+}
+
+/// A Rust file open with the caret on the argument of `clamp(1)`, in Insert
+/// mode, under `keymap`.
+fn in_a_call(name: &str, keymap: &str) -> (Editor, std::path::PathBuf) {
+    let dir = tmp().join(format!("yumete-sig-{name}-{keymap}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("a.rs");
+    std::fs::write(&file, "fn main() {\n    clamp(1);\n}\n").unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&file).unwrap();
+    ed.execute(&format!(":keymap {keymap}")).unwrap();
+    ed.goto_line(2);
+    press(&mut ed, "f1");
+    press(&mut ed, "i");
+    (ed, dir)
+}
+
+/// **Every overload is kept and `Alt-n` `Alt-p` walk them**, round from
+/// the last to the first, under both keymaps; asked again in the same call,
+/// the one the reader walked to stays, unless the server names another.
+/// They type nothing, and do nothing while no float is up.
+#[test]
+fn alt_n_and_alt_p_walk_the_overloads() {
+    for keymap in ["helix", "vim"] {
+        let (mut ed, dir) = in_a_call("overloads", keymap);
+        assert!(ed.take_signature_query().is_some(), "{keymap}: entering Insert asks");
+        ed.show_signature(Some(three_overloads(Some(0))));
+        let at = |ed: &Editor| ed.signature_here().map(|s| (s.nth, s.of, s.label()));
+        assert_eq!(at(&ed), Some((0, 3, "fn clamp1(v: u8)".to_string())), "{keymap}");
+        ed.on_key(Key::Alt('n'));
+        ed.on_key(Key::Alt('n'));
+        assert_eq!(at(&ed).map(|s| s.0), Some(2), "{keymap}");
+        ed.on_key(Key::Alt('n'));
+        assert_eq!(at(&ed).map(|s| s.0), Some(0), "{keymap}: round to the first");
+        ed.on_key(Key::Alt('p'));
+        assert_eq!(at(&ed), Some((2, 3, "fn clamp3(v: u8)".to_string())), "{keymap}: round to the last");
+
+        // Asked again, the server's choice unchanged: the reader's stays.
+        ed.show_signature(Some(three_overloads(Some(0))));
+        assert_eq!(at(&ed).map(|s| s.0), Some(2), "{keymap}: kept across a re-ask");
+        // The server names another: it knows more.
+        ed.show_signature(Some(three_overloads(Some(1))));
+        assert_eq!(at(&ed).map(|s| s.0), Some(1), "{keymap}: the server's new choice");
+        ed.show_signature(Some(three_overloads(Some(9))));
+        assert_eq!(at(&ed).map(|s| s.0), Some(0), "{keymap}: a number past them is the first");
+
+        // One overload: nothing to walk.
+        ed.show_signature(Some(crate::lsp::Signature { label: "fn one()".into(), ..Default::default() }.into()));
+        ed.on_key(Key::Alt('n'));
+        assert_eq!(at(&ed), Some((0, 1, "fn one()".to_string())), "{keymap}");
+        assert_eq!(ed.current_buffer().text(), "fn main() {\n    clamp(1);\n}\n", "{keymap}: nothing typed");
+
+        // No float: the keys do nothing.
+        ed.on_key(Key::Esc);
+        press(&mut ed, "i");
+        ed.on_key(Key::Alt('n'));
+        ed.on_key(Key::Alt('p'));
+        assert!(ed.signature_here().is_none(), "{keymap}");
+        assert_eq!(ed.current_buffer().text(), "fn main() {\n    clamp(1);\n}\n", "{keymap}: nothing typed");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// **`C-s` asks for the signature by hand, then walks its overloads**, as
+/// Neovim's `i_CTRL-S`, under both keymaps; with the Windows keys on it
+/// saves, and asks nothing.
+#[test]
+fn ctrl_s_asks_for_the_signature_then_walks_it() {
+    for keymap in ["helix", "vim"] {
+        let (mut ed, dir) = in_a_call("ctrl-s", keymap);
+        ed.take_signature_query();
+        // The server, asked on entering Insert, says nothing: closed.
+        ed.show_signature(None);
+        assert!(ed.signature_here().is_none());
+        ed.on_key(Key::Ctrl('s'));
+        assert!(ed.take_signature_query().is_some(), "{keymap}: asked by hand");
+        ed.show_signature(Some(three_overloads(None)));
+        assert_eq!(ed.signature_here().map(|s| s.nth), Some(0), "{keymap}");
+        ed.on_key(Key::Ctrl('s'));
+        assert_eq!(ed.signature_here().map(|s| s.nth), Some(1), "{keymap}: the next overload");
+        assert!(ed.take_signature_query().is_none(), "{keymap}: up, it walks and does not ask");
+        std::fs::remove_dir_all(&dir).ok();
+
+        let (mut ed, dir) = in_a_call("ctrl-s-windows", keymap);
+        ed.take_signature_query();
+        ed.set_flavor(yumete_cjk::Flavor {
+            level: yumete_cjk::FlavorLevel::Basic,
+            items: [(yumete_cjk::FlavorItem::WindowsKeys, true)].into_iter().collect(),
+        });
+        press(&mut ed, "2");
+        ed.on_key(Key::Ctrl('s'));
+        assert!(ed.take_signature_query().is_none(), "{keymap}: the Windows keys' C-s does not ask");
+        let saved = std::fs::read_to_string(dir.join("a.rs")).unwrap();
+        assert!(saved.contains('2') && saved == ed.current_buffer().text(), "{keymap}: saved: {saved:?}");
+        assert_eq!(ed.mode, Mode::Insert);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// **Under an open completion list the signature's keys do nothing**: the
+/// float is hidden, the overload stays, and the list stays open with its
+/// choice written in.
+#[test]
+fn the_signature_keys_wait_under_the_completion_list() {
+    let (mut ed, dir) = in_a_call("under-list", "vim");
+    ed.on_key(Key::Esc);
+    press(&mut ed, "o");
+    ed.on_key(Key::Char('c'));
+    ed.on_key(Key::Char('l'));
+    let offer = |label: &str| crate::lsp::Offer {
+        label: label.into(),
+        insert: label.into(),
+        kind: 3,
+        detail: None,
+        filter: None,
+        replacing: None,
+        deprecated: false,
+    };
+    ed.completion_at = Some(ed.caret());
+    ed.show_offers(vec![offer("clamp"), offer("clamped")], false);
+    ed.on_key(Key::Tab);
+    ed.show_signature(Some(three_overloads(Some(0))));
+    assert!(ed.completion_panel().is_some_and(|p| p.chosen.is_some()), "a list, one chosen");
+    ed.take_signature_query();
+    for key in [Key::Alt('n'), Key::Alt('p'), Key::Ctrl('s')] {
+        ed.on_key(key);
+        assert!(ed.completion_panel().is_some_and(|p| p.chosen.is_some()), "{key:?}: the list stays");
+        assert_eq!(ed.signature_here().map(|s| s.nth), Some(0), "{key:?}: the hidden float stays");
+        assert!(ed.take_signature_query().is_none(), "{key:?}: nothing asked");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`C-s` on one overload asks again**, and inside a macro, whose
+/// signature the server answers with nothing, it falls back to the hover on
+/// the name called, as typing `(` does.
+#[test]
+fn ctrl_s_asks_again_and_falls_back_inside_a_macro() {
+    let dir = tmp().join(format!("yumete-sig-macro-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("a.rs");
+    std::fs::write(&file, "fn main() {\n    println!(\"{}\", 1);\n}\n").unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&file).unwrap();
+    ed.execute(":keymap vim").unwrap();
+    ed.goto_line(2);
+    press(&mut ed, "f1");
+    press(&mut ed, "i");
+    ed.take_signature_query();
+    ed.show_signature(Some(crate::lsp::Signature { label: "fn one()".into(), ..Default::default() }.into()));
+    ed.on_key(Key::Ctrl('s'));
+    assert!(ed.take_signature_query().is_some(), "one overload: asked again");
+    ed.show_signature(None);
+    let asked = ed.take_signature_doc_query();
+    assert_eq!(asked.map(|(_, l, c)| (l, c)), Some((1, 10)), "the hover on `println`");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **Another call is another overload list**: the overload walked to in
+/// `bar(` is not carried into the answer for `foo(` after `bar(b)` closes.
+#[test]
+fn the_overload_walked_to_stays_with_its_call() {
+    let (mut ed, dir) = in_a_call("nested", "vim");
+    ed.take_signature_query();
+    ed.on_key(Key::Esc);
+    press(&mut ed, "A");
+    for c in "foo(a, bar(".chars() {
+        ed.on_key(Key::Char(c));
+    }
+    ed.take_signature_query();
+    ed.show_signature(Some(three_overloads(None)));
+    ed.on_key(Key::Alt('n'));
+    assert_eq!(ed.signature_here().map(|s| s.nth), Some(1), "bar's second");
+    for c in "b), ".chars() {
+        ed.on_key(Key::Char(c));
+    }
+    ed.show_signature(Some(three_overloads(None)));
+    assert_eq!(ed.signature_here().map(|s| s.nth), Some(0), "foo's own first");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **The hover's words, read once**: an entity it wrote as text stays text.
+#[test]
+fn the_fallback_s_words_are_read_once() {
+    let (mut ed, dir) = in_a_call("entities", "vim");
+    ed.show_signature_from_doc("Takes &lt; as written, and `&amp;`.");
+    assert_eq!(ed.signature_here().map(|s| s.text.as_str()), Some("Takes &lt; as written, and `&amp;`."));
     std::fs::remove_dir_all(&dir).ok();
 }
 

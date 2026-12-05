@@ -4,8 +4,14 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ## Unreleased
 
+### Added
+
+- **The signature float shows its documentation under the signature**: the parameter being filled, whole, then the first paragraph of the function's, with `…` when there is more; the rest is still `Space k`. `[editor] signature_help_docs = false` shows the signature alone, and `--import helix` reads helix's `display-signature-help-docs`.
+- **A function with several overloads shows one at a time, with `2/10` on the float's border**: `Alt-n` and `Alt-p` walk them in Insert mode, round from the last to the first, under both keymaps. `C-s` asks for the signature where it is not up, as Neovim's, and walks the overloads where it is; with the flavour's Windows keys on, `C-s` saves as before. The overload walked to stays while the arguments are typed, unless the language server picks another.
+
 ### Changed
 
+- **The signature in Insert mode is coloured by this file's grammar, in every language**, the parameter being filled on the selection's ground in bold rather than in gold, so its colours still show. A signature is read as code, never as Markdown: `*mut T` keeps its asterisk. The parameter is marked on a signature written over several lines too, and a signature longer than the float shows the rows from the parameter being filled down.
 - **The code in a language server's documentation is coloured as on the page**, in the `Space k` float, the `Space K` sidebar and the panel beside the word the pointer rests on: the signature and any example, by the grammar of the language its code block names, or of this file's language when the block names none. A block in a language yumete has no grammar for keeps the one colour of inline code. A signature that is not quite code, such as Mojo's and pyright's `(function) def …`, is coloured too.
 - **A kept filter on a picker's list is said under a rule, not lit up**: with `[editor] picker_browse = true`, the count row has a rule above it, filter or not, and a kept filter reads `filter: this · 3/12 · x clears` with only its own words in the text's ink. The reverse-video mark is gone, and the list ends at the same row whether a filter is kept or not.
 

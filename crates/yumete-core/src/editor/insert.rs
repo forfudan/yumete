@@ -62,6 +62,14 @@ pub(super) const INSERT_KEYS: &[(Key, NormalCmd, InsertWhen)] = &[
     (Key::Tab, NormalCmd::InsertTab, None),
     (Key::BackTab, NormalCmd::InsertOtherTab, Some(|e| e.flavor_on(FlavorItem::ShiftTabOtherIndent))),
     (Key::BackTab, NormalCmd::InsertTab, None),
+    // The signature float's overloads: helix's `A-n` `A-p` in its popup,
+    // Neovim's `i_CTRL-S`, which asks when nothing is up. They do nothing
+    // while the float is down or holds one. With the flavour's Windows keys
+    // on, `C-s` saves: that layer comes before this table, as it does for
+    // vim's `C-y`.
+    (Key::Alt('n'), NormalCmd::SignatureNext, None),
+    (Key::Alt('p'), NormalCmd::SignaturePrev, None),
+    (Key::Ctrl('s'), NormalCmd::SignatureHelp, None),
 ];
 
 /// **The commands only Insert mode's keys run.** Bound in Normal mode they
@@ -118,6 +126,13 @@ pub(super) const INSERT_COMMANDS: &[NormalCommand] = &[
     (NormalCmd::VimInsertUnindent, |e, _| e.shift_line_in_insert(false), Key::Ctrl('d')),
     (NormalCmd::InsertTab, |e, _| e.insert_indent(true), Key::Tab),
     (NormalCmd::InsertOtherTab, |e, _| e.insert_indent(false), Key::BackTab),
+    (NormalCmd::SignatureNext, |e, _| {
+        e.cycle_signature(true);
+    }, Key::Alt('n')),
+    (NormalCmd::SignaturePrev, |e, _| {
+        e.cycle_signature(false);
+    }, Key::Alt('p')),
+    (NormalCmd::SignatureHelp, |e, _| e.signature_by_hand(), Key::Ctrl('s')),
 ];
 
 impl Editor {

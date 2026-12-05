@@ -950,6 +950,18 @@ zhs = "右下角署名"
 en = "name in the corner"
 
 [[message]]
+# 設置面板：[editor] signature_help_docs 那一行（草稿）
+key = "settings.editor.signature-help-docs"
+zhs = "签名提示带说明"
+en = "docs in signature help"
+
+[[message]]
+# 設置面板：[editor] signature_help_docs 那一行底下的說明（草稿）
+key = "settings.editor.signature-help-docs.hint"
+zhs = "插入模式下函数签名底下显示正在填的参数的说明与函数说明的第一段；关掉只显示签名"
+en = "under the signature in Insert mode, the parameter being filled and the first paragraph of the function's docs; off, the signature alone"
+
+[[message]]
 # 設置：右下角的名字——一句話
 key = "settings.editor.signature.hint"
 zhs = "命令行为空时，右端淡色显示 yumete"

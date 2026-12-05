@@ -25,6 +25,7 @@
 //! only has to keep it. Accepting without a line break is `C-y`.
 
 use super::*;
+use yumete_cjk::actions::NormalCmd;
 
 /// One row of the panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,6 +151,12 @@ impl Editor {
         let words = self.offers_here().is_some();
         if !words && !self.reference_open() {
             return false;
+        }
+        // **The signature float's keys do nothing here**: the float is hidden
+        // under the panel, as helix's popup is, and the list stays as it is.
+        let signature = [NormalCmd::SignatureNext, NormalCmd::SignaturePrev, NormalCmd::SignatureHelp];
+        if self.insert_command_for(key).is_some_and(|name| signature.iter().any(|c| c.name() == name)) {
+            return true;
         }
         let step = match key {
             Key::Tab | Key::Ctrl('n') | Key::Down => Step::Next,

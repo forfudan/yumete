@@ -13,6 +13,18 @@ pub type ChangeMarks = Vec<Vec<std::ops::Range<usize>>>;
 /// helix's `TIMEOUT` in `handlers/signature_help.rs`, which it took from VS Code.
 const SIGNATURE_AGAIN: std::time::Duration = std::time::Duration::from_millis(120);
 
+/// **What the signature float holds**: every overload the server gave, the
+/// one drawn, and how it reads ([`crate::lsp::SignatureShown`]), worked out
+/// when the answer came or the overload changed.
+#[derive(Debug, Clone)]
+pub(crate) struct SignatureFloat {
+    help: crate::lsp::SignatureHelp,
+    chosen: usize,
+    shown: crate::lsp::SignatureShown,
+    /// The opening bracket of the call it is about ([`Editor::call_bracket`]).
+    call: Option<usize>,
+}
+
 impl Editor {
     // ---- Layout (Feature #61) ---------------------------------------------
 
@@ -3247,17 +3259,32 @@ impl Editor {
         self.signature_doc_query.take()
     }
 
-    /// **答案回來了**：記在問的那個位置上。
+    /// **答案回來了**。
     ///
     /// `None` ＝ 服務器說不出簽名。**那就在同一處問一句 hover**——量出來的：
     /// rust-analyzer 對**宏**一律回 `null`（`println!(` 就是），可同一處的 hover
     /// 答得好好的。先 signatureHelp，回空就退到 hover（最多正文第一段）。
-    pub fn show_signature(&mut self, one: Option<crate::lsp::Signature>) {
+    ///
+    /// **同一次調用再問一遍，讀者換到的那個重載留着**，除非服務器自己改了它說
+    /// 正在用的那一個（helix 的規矩）：打一個逗號不該把 `Alt-n` 換到的第三個重載
+    /// 換回第一個；而服務器因為參數多了一個而換了重載，那是它知道得更多。
+    /// **換了一次調用就不留**：`foo(a, bar(b), ` 裏答的是 `foo`，`bar` 那裏換到的
+    /// 第幾個與它無關——調用認的是它的左括號。
+    pub fn show_signature(&mut self, help: Option<crate::lsp::SignatureHelp>) {
         let again = std::mem::take(&mut self.signature_again);
-        match one {
-            Some(one) => {
+        match help {
+            Some(help) => {
                 self.signature_asked_at = None;
-                self.signature = Some((self.sel.head(), one));
+                let call = self.call_bracket();
+                let kept = self
+                    .signature
+                    .as_ref()
+                    .filter(|was| was.call == call && was.help.active == help.active)
+                    .map(|was| was.chosen);
+                // A number past the overloads is the first, as the protocol says.
+                let server = help.active.filter(|&at| at < help.all.len());
+                let chosen = kept.or(server).unwrap_or(0).min(help.all.len().saturating_sub(1));
+                self.float_the_signature(help, chosen, call);
             }
             // Asked again (or on entering Insert) and nothing: the caret has
             // left the call. Closed, as helix's.
@@ -3268,6 +3295,89 @@ impl Editor {
             }
             // 没有簽名：回頭問一句 hover，問在**被調用的那個名字**上。
             None => self.signature_doc_query = self.a_hover_on_the_callee(),
+        }
+    }
+
+    /// Float overload `chosen` of `help`, coloured by this page's grammar.
+    fn float_the_signature(&mut self, help: crate::lsp::SignatureHelp, chosen: usize, call: Option<usize>) {
+        let Some(one) = help.all.get(chosen) else { return };
+        let mut shown = one.shown(self.code_language());
+        (shown.nth, shown.of) = (chosen, help.all.len());
+        self.signature = Some(SignatureFloat { help, chosen, shown, call });
+    }
+
+    /// **The opening bracket of the call the caret is in**: the nearest `(`
+    /// before it that no `)` between closes, looked for no further back than
+    /// [`Self::CALL_REACH`] characters. Brackets in strings and comments
+    /// count as any other: a guess, used only to tell one call from the next.
+    pub(super) fn call_bracket(&self) -> Option<usize> {
+        let rope = self.current_buffer().rope();
+        let head = self.sel.head().min(rope.len_chars());
+        let mut depth = 0usize;
+        for at in (head.saturating_sub(Self::CALL_REACH)..head).rev() {
+            match rope.char(at) {
+                ')' => depth += 1,
+                '(' if depth == 0 => return Some(at),
+                '(' => depth -= 1,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// How far back [`Self::call_bracket`] looks.
+    const CALL_REACH: usize = 4096;
+
+    /// Whether the signature float is drawn: up, and not under the
+    /// completion panel, which stands over it while it is open.
+    fn signature_drawn(&self) -> bool {
+        self.signature_here().is_some() && self.completion_panel().is_none()
+    }
+
+    /// **The next overload, or the one before** (`Alt-n`, `Alt-p`, helix's
+    /// keys in its signature popup; `C-s`, Neovim's), round from the last to
+    /// the first. `false` when the float is not drawn or holds one: under
+    /// the completion panel the float is hidden, as helix's popup is, and a
+    /// float nobody sees does not change.
+    pub(super) fn cycle_signature(&mut self, forward: bool) -> bool {
+        if !self.signature_drawn() {
+            return false;
+        }
+        let Some(float) = self.signature.take() else { return false };
+        let n = float.help.all.len();
+        if n < 2 {
+            self.signature = Some(float);
+            return false;
+        }
+        let chosen = match forward {
+            true => (float.chosen + 1) % n,
+            false => (float.chosen + n - 1) % n,
+        };
+        self.float_the_signature(float.help, chosen, float.call);
+        true
+    }
+
+    /// **`C-s`, Neovim's `i_CTRL-S`**: with overloads drawn, the next one;
+    /// otherwise ask for the signature here, by hand — inside a call whose
+    /// bracket was typed before this Insert began, or after the float was
+    /// closed. Nothing while the completion panel is open.
+    ///
+    /// The call's bracket is remembered as a typed `(` is, so an answer of
+    /// nothing falls back to the hover on the name called, as it does after
+    /// `println!(` ([`Self::show_signature`]).
+    pub(super) fn signature_by_hand(&mut self) {
+        if self.completion_panel().is_some() || self.cycle_signature(true) {
+            return;
+        }
+        if self.mode != Mode::Insert || !self.serves_this_file() {
+            return;
+        }
+        if let Some(here) = self.where_the_cursor_is_in_code() {
+            self.signature = None;
+            self.signature_on = self.call_bracket();
+            self.signature_query = Some(here);
+            self.signature_again = false;
+            self.signature_due = None;
         }
     }
 
@@ -3308,16 +3418,28 @@ impl Editor {
         None
     }
 
-    /// **回退那一句 hover 答回來了**：只取正文第一段。
+    /// **回退那一句 hover 答回來了**：浮的是一則只有說明、没有簽名的簽名，
+    /// 說明只取正文第一段（[`crate::lsp::first_paragraph`]），後面還有就單排一個
+    /// `…`。要讀全部是 `空格 k` 的事。
     ///
-    /// 三家都不在插入態冒整段文檔（Neovim 的 `i_CTRL-S` 只給簽名，helix 要先
-    /// `Esc`，VS Code 分兩個鍵），所以這裏最多一段，後面還有就單排一個 `…`。
-    /// 要讀全部是 `空格 k` 的事。
-    pub fn show_signature_from_doc(&mut self, told: &str) {
-        let Some(label) = crate::lsp::first_paragraph(told) else {
+    /// Warning: **它是散文，不是簽名那一行**：放在 `label` 裏就會照這一頁的語法
+    /// 上色，一句英文被讀成一串標識符。
+    pub fn show_signature_from_doc(&mut self, told: impl Into<crate::lsp::Told>) {
+        let told: crate::lsp::Told = told.into();
+        if crate::lsp::first_paragraph(&told.text).is_none() {
             return;
+        }
+        // Warning: **The hover's text is read already**: its entities are
+        // characters. Read again as Markdown, `&amp;lt;` would come out `<`,
+        // so its `&` goes back in as the entity it was.
+        let text = match told.markdown {
+            true => told.text.replace('&', "&amp;"),
+            false => told.text,
         };
-        self.signature = Some((self.sel.head(), crate::lsp::Signature { label, active: None }));
+        let doc = crate::lsp::Doc { text, markdown: told.markdown };
+        let one = crate::lsp::Signature { doc: Some(doc), ..crate::lsp::Signature::default() };
+        let call = self.call_bracket();
+        self.float_the_signature(one.into(), 0, call);
     }
 
     /// **此刻該不該畫那一則簽名**。
@@ -3325,7 +3447,7 @@ impl Editor {
     /// Warning: **出了插入態就不畫。** 它是打字當口的東西——`Esc` 之後還浮在那裏，就是
     /// 一則過期的答案佔着正文。位置不比：手正在往裏填字，光標當然一直在動，那正是
     /// 它要跟着的那次調用。
-    pub fn signature_here(&self) -> Option<&crate::lsp::Signature> {
+    pub fn signature_here(&self) -> Option<&crate::lsp::SignatureShown> {
         if self.mode != Mode::Insert {
             return None;
         }
@@ -3348,7 +3470,7 @@ impl Editor {
                 return None;
             }
         }
-        self.signature.as_ref().map(|(_, one)| one)
+        self.signature.as_ref().map(|float| &float.shown)
     }
 
     /// **字落到頁面上了，要不要順手問一句**（#53 ④，自動那一半）。

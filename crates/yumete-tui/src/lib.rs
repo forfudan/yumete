@@ -9688,6 +9688,8 @@ fn draw_which_key(
         entry: false,
         body: panel::Body::Keys(keys.into_iter().map(|(k, what)| (k.to_string(), what)).collect()),
         tag: None,
+        which: None,
+        typing: false,
         marked: false,
         vertical_text: false,
         code: Vec::new(),
@@ -9863,6 +9865,8 @@ fn draw_note(
             // 讀不完就去邊欄——與字典那一份逐字同形：服務器說的話可以有十幾行，
             // 浮窗又不收鍵。
             tag: None,
+            which: None,
+            typing: false,
             vertical_text: vertical,
             // **服務器自己說了它送的是什麽**，不寫死 `true`
             // ——只會說純文本的服務器不許被 Markdown 的墨誤畫。
@@ -9870,43 +9874,55 @@ fn draw_note(
             code: editor.hover_code().to_vec(),
         });
     }
-    // **簽名提示：插入態打 `(` 之後的那一行。**
+    // **簽名提示：插入態打 `(` 之後的那一則。**
     //
-    // 擺在「文檔」那一扇裏，直接複用 doc 的浮窗/邊欄。它不會搶 instant-info
-    // diagnostics 的浮窗/邊欄：它是在 insert 模式下打 `(` 和 `,` 纔觸發的，而
-    // diagnostics 是在 normal 狀態下移動光標時即時觸發的。
+    // 它不會搶 instant-info diagnostics 的浮窗/邊欄：它是在 insert 模式下打
+    // `(` 和 `,` 纔觸發的，而 diagnostics 是在 normal 狀態下移動光標時即時觸發的。
     //
     // 理由寫在下面那一段裏：診斷那一扇在插入模式下根本不畫（對着 nvim 的
     // `update_in_insert=false` 和 VS Code 量的）。所以兩者不會搶同一格——不是碰巧，
-    // 是那一條規矩保證了。
+    // 是那一條規矩保證了。補全那張單子排在它前面：單子一收，它自己回來。
     //
-    // Warning: **那一行照字面畫（`marked: false`）。** 簽名裏 `*mut T`、`_: T` 這種寫法
-    // 在 Markdown 眼裏是強調，一渲染就少兩個星號——而它是代碼，不是散文。正在填
-    // 第幾個參數**還沒有加重**（服務器說得出來，`Signature::active` 收着了），那要
-    // 一個「這一段換個墨色」的本事，這扇面板現在只收整段文字。
-    if let Some(one) = editor.signature_here() {
-        return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-            // **貼着光標畫，和補全那一扇一樣。** 內容上相同，但行為上不同，它的目的
-            // 在於及時的提示，故而在光標旁邊，不進側欄——它答的是「這個括號裏該填什麼」，
-            // 與補全同一類；`tag: None` 就是「這一扇不進側欄」。
-            stand: panel::Stand::UnderCaret,
-            // **正在填第幾個參數，那一段加重。** 服務器說得出來；
-            // 它說不出來（或者說的是這一頭對不上的形狀）就是 `None`——寧可不加重。
-            accent: one.active,
-            pages: false,
-            reading: false,
-            scroll: 0,
-            // **叫「簽名」，不叫「文檔」**：它們本質不同。同一扇浮窗答兩種問題，
-            // 名字是唯一說得出「剛才答的是哪一個」的地方。
-            title: say!("lsp.signature"),
-            lede: None,
-            entry: false,
-            body: panel::Body::Prose(one.label.clone()),
-            tag: None,
-            vertical_text: vertical,
-            marked: false,
-            code: Vec::new(),
-        });
+    // Warning: **簽名那幾行不當 Markdown 讀。** 簽名裏 `*mut T`、`_: T` 這種寫法在
+    // Markdown 眼裏是強調，一渲染就少兩個星號——而它是代碼。那幾行全在
+    // `shown.code` 裏，照語法的顏色畫；正在填的那個參數換一層選區的底
+    // （`Panel::accent`）。說明照它自己說的：Markdown 照 Markdown 讀，純文本照字面。
+    if let Some(shown) = editor.signature_here() {
+        // `[editor] signature_help_docs` off: the signature alone. An answer
+        // with no signature, only words (`println!(`'s hover), is shown all
+        // the same: it is the only answer, not documentation under one.
+        let (text, code) = match config.editor.signature_help_docs || shown.label_rows == 0 {
+            true => (shown.text.clone(), shown.code.clone()),
+            false => (shown.label(), shown.code.iter().filter(|c| c.line < shown.label_rows).cloned().collect()),
+        };
+        if !text.is_empty() {
+            return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
+                // **貼着光標畫，和補全那一扇一樣。** 它的目的在於及時的提示，故而在
+                // 光標旁邊，不進側欄——它答的是「這個括號裏該填什麼」，與補全同
+                // 一類；`tag: None` 就是「這一扇不進側欄」。
+                stand: panel::Stand::UnderCaret,
+                // **正在填第幾個參數，那一段加重。** 服務器說得出來；
+                // 它說不出來（或者說的是這一頭對不上的形狀）就是 `None`——寧可不加重。
+                accent: shown.accent,
+                pages: false,
+                reading: false,
+                scroll: 0,
+                // **叫「簽名」，不叫「文檔」**：它們本質不同。同一扇浮窗答兩種問題，
+                // 名字是唯一說得出「剛才答的是哪一個」的地方。
+                title: say!("lsp.signature"),
+                lede: None,
+                entry: false,
+                body: panel::Body::Prose(text),
+                tag: None,
+                // 重載不止一個：底邊右端 `2/10`，`Alt-n`／`Alt-p` 換。
+                which: (shown.of > 1).then_some((shown.nth + 1, shown.of)),
+                typing: true,
+                // 代碼是橫着讀的，竪排的頁上也一樣。
+                vertical_text: false,
+                marked: true,
+                code,
+            });
+        }
     }
     // Warning: **插入模式下不畫**：每打幾個字母就出 warning 的浮窗，比自動補全
     // 提示都快，先收到的總是 warning。
@@ -9959,6 +9975,8 @@ fn draw_note(
                     .join("\n\n"),
             ),
             tag: Some(say!("problem.whole-list")),
+            which: None,
+            typing: false,
             marked: false,
             vertical_text: vertical,
             code: Vec::new(),
@@ -10070,6 +10088,8 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
                 entry: false,
                 body: panel::Body::Tinted(lines),
                 tag: Some(say!("hint.change.keys")),
+                which: None,
+                typing: false,
                 marked: false,
                 vertical_text: vertical,
                 code: Vec::new(),
@@ -10115,6 +10135,8 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
                 // 自己的那一個鍵（字典是 `空格 D`、文檔是 `空格 K`），去邊欄的
                 // 通路是那一格的區號，而它跟着配置走。
                 tag: None,
+                which: None,
+                typing: false,
                 vertical_text: false,
                 marked: false,
                 code: Vec::new(),
@@ -10159,6 +10181,8 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             // 讀不完就去邊欄——浮窗不收鍵，那是浮窗的通則；`y` 是正文的鍵，
             // 浮窗開着時它複製這一份答案（同改動那條帶子）。
             tag,
+            which: None,
+            typing: false,
             vertical_text: false,
             marked: false,
             code: Vec::new(),
@@ -10205,6 +10229,8 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             entry: false,
             body: panel::Body::Prose(said),
             tag: Some(say!("wiki.open-it")),
+            which: None,
+            typing: false,
             marked: false,
             vertical_text: false,
             code: Vec::new(),
@@ -10241,6 +10267,8 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             ),
             // 讀不完就去邊欄——五種都有這一行。
             tag: None,
+            which: None,
+            typing: false,
             // **詞條是 Markdown**：`.yumete/wiki.md` 是一份 Markdown 檔，
             // `## 別名` 不許原樣畫出來。
             marked: true,
@@ -10272,6 +10300,8 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             Some(&(_, Some(at))) => Some(say!("detail.on-line", at + 1)),
             _ => None,
         },
+        which: None,
+        typing: false,
         vertical_text: false,
         // 一條腳註/批注是稿子裏的一段話，和它周圍的正文同一種標記。
         marked: true,
@@ -10424,6 +10454,8 @@ fn read_styles(chars: &[char], text: &str, base: Style, ink: crate::theme::Palet
 pub(crate) struct ReadRow {
     pub text: String,
     pub inks: Vec<Style>,
+    /// The row holds the first character of [`read_rows`]' `accent`.
+    pub accent: bool,
 }
 
 /// **A line of Markdown folded to `width` for reading.**
@@ -10433,27 +10465,38 @@ pub(crate) struct ReadRow {
 /// heading is a heading on every row it takes. The marks take no room, so a
 /// row holds as many words as fit, as on the page.
 pub(crate) fn marked_rows(text: &str, width: usize, ink: crate::theme::Palette) -> Vec<ReadRow> {
-    read_rows(text, width, ink, None)
+    read_rows(text, width, ink, None, None)
 }
 
 /// [`marked_rows`] for a line that may be a server's code
 /// ([`yumete_core::lsp::CodeLine`]): such a line is not Markdown — nothing in a
 /// code block is markup — but code in its grammar's colours, the colours the
 /// page gives that language, with the backticks round it not drawn.
+///
+/// `accent` is a part of the line, in its own characters, set on the
+/// selection's ground and in bold over whatever ink it has (the signature's
+/// parameter being filled, [`crate::panel::Panel::accent`]).
 pub(crate) fn read_rows(
     text: &str,
     width: usize,
     ink: crate::theme::Palette,
     code: Option<&yumete_core::lsp::CodeLine>,
+    accent: Option<(usize, usize)>,
 ) -> Vec<ReadRow> {
     let chars: Vec<char> = text.chars().collect();
-    let (styles, shown) = match code {
+    let (mut styles, shown): (Vec<Style>, Vec<bool>) = match code {
         Some(code) => {
             let styles = run_styles(&chars, &code.spans, Style::default(), ink);
             (styles, (0..chars.len()).map(|i| code.from <= i && i < code.to).collect())
         }
         None => read_styles(&chars, text, Style::default(), ink),
     };
+    if let Some((from, to)) = accent {
+        let over = Style::default().bg(ink.selection()).add_modifier(Modifier::BOLD);
+        for style in styles.iter_mut().take(to.min(chars.len())).skip(from) {
+            *style = style.patch(over);
+        }
+    }
     let mut hidden: Vec<(usize, usize)> = Vec::new();
     for (i, _) in shown.iter().enumerate().filter(|(_, shown)| !**shown) {
         match hidden.last_mut() {
@@ -10465,7 +10508,11 @@ pub(crate) fn read_rows(
         .into_iter()
         .map(|(from, to)| {
             let drawn = (from.min(chars.len())..to.min(chars.len())).filter(|&i| shown[i]);
-            ReadRow { text: drawn.clone().map(|i| chars[i]).collect(), inks: drawn.map(|i| styles[i]).collect() }
+            ReadRow {
+                text: drawn.clone().map(|i| chars[i]).collect(),
+                inks: drawn.map(|i| styles[i]).collect(),
+                accent: accent.is_some_and(|(at, _)| from <= at && at < to),
+            }
         })
         .collect()
 }
@@ -14257,7 +14304,7 @@ fn draw_dictionary(
             // are found by the row's number.
             let code = editor.hover_code();
             for (n, row) in rows.into_iter().enumerate() {
-                for read in read_rows(&row.name, width, ink, code.iter().find(|c| c.line == n)) {
+                for read in read_rows(&row.name, width, ink, code.iter().find(|c| c.line == n), None) {
                     inks.push(read.inks);
                     folded.push(yumete_core::sidebar::Row { name: read.text, marks: Vec::new(), ..row.clone() });
                 }
@@ -27616,6 +27663,85 @@ fn squeezed(text: &str) -> String {
         assert_eq!(word_ink(&side, "bortaS"), Some(code.unwrap()), "side panel: inline code");
     }
 
+    /// **The signature float, in every language**: the label in the page's
+    /// grammar's colours (a language with no grammar in inline code's ink),
+    /// read as code — `*mut T` keeps its asterisk; the parameter being filled
+    /// alone on the selection's ground; the docs under it; the overload count
+    /// on the border; and with `[editor] signature_help_docs` off, the label
+    /// alone.
+    #[test]
+    fn a_signature_is_drawn_in_its_grammar_s_colours() {
+        use yumete_core::code::Token;
+        use yumete_core::markdown::Kind;
+        let mut config = Config::default();
+        crate::theme::settle(&config, None);
+        let ink = ink(&config);
+        // The file, its text, the label, the parameter being filled, a word
+        // of the label and its grammar's token (none: no grammar).
+        type Case<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, Option<Token>);
+        let cases: &[Case] = &[
+            ("sig.rs", "let a = 1;\n", "fn push(&mut self, value: *mut T)", "value: *mut T", "fn", Some(Token::Keyword)),
+            ("sig.py", "x = 1\n", "def tally(words, limit=8)", "limit=8", "def", Some(Token::Keyword)),
+            ("sig.typ", "= T\n", "text(fill: color, body: content)", "body: content", "text", Some(Token::Function)),
+            ("sig.txt", "plain\n", "tally(*words, **limit)", "**limit", "tally", None),
+        ];
+        let drawn = |editor: &yumete_core::editor::Editor, config: &Config| {
+            let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+            let mut seats = Seats::default();
+            terminal.draw(|frame| draw(frame, editor, config, no_ime(), &mut seats, None)).unwrap();
+            terminal.backend().buffer().clone()
+        };
+        let row_of = |buffer: &ratatui::buffer::Buffer, word: &str| {
+            (0..buffer.area.height).find(|&y| {
+                (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains(word)
+            })
+        };
+        for &(name, page, label, active, word, token) in cases {
+            let (mut editor, _path) = editor_on_disk(name, page);
+            editor.execute(":keymap vim").unwrap();
+            editor.on_key(yumete_core::input::Key::Char('i'));
+            let at = label.find(active).unwrap();
+            let from = label[..at].chars().count();
+            let one = yumete_core::lsp::Signature {
+                label: label.to_string(),
+                active: Some((from, from + active.chars().count())),
+                param_doc: Some(yumete_core::lsp::Doc { text: "How many at most.".into(), markdown: false }),
+                doc: Some(yumete_core::lsp::Doc { text: "Counts the words.\n\nMore below.".into(), markdown: true }),
+            };
+            let others = yumete_core::lsp::Signature { label: "fn other()".into(), ..Default::default() };
+            editor.show_signature(Some(yumete_core::lsp::SignatureHelp { all: vec![one, others.clone(), others], active: None }));
+            assert!(editor.signature_here().is_some(), "{name}: up");
+            config.editor.signature_help_docs = true;
+            let buffer = drawn(&editor, &config);
+            let want = match token {
+                Some(token) => markup_style(Kind::Token(token), ink).fg,
+                None => markup_style(Kind::Code, ink).fg,
+            };
+            assert_eq!(word_ink(&buffer, word), want, "{name}: `{word}` in the grammar's ink");
+            let y = row_of(&buffer, label).unwrap_or_else(|| panic!("{name}: the label is drawn whole"));
+            let on: String = (0..buffer.area.width)
+                .map(|x| &buffer[(x, y)])
+                .filter(|c| c.bg == ink.selection() && c.modifier.contains(Modifier::BOLD))
+                .map(|c| c.symbol())
+                .collect();
+            assert_eq!(on, active, "{name}: the parameter being filled, alone");
+            assert!(row_of(&buffer, "How many at most.").is_some_and(|d| d > y), "{name}: the parameter's docs under it");
+            assert!(row_of(&buffer, "Counts the words.").is_some(), "{name}: the first paragraph");
+            assert!(row_of(&buffer, "More below.").is_none(), "{name}: only the first paragraph");
+            assert!(row_of(&buffer, "1/3").is_some(), "{name}: which overload, of how many");
+
+            config.editor.signature_help_docs = false;
+            let bare = drawn(&editor, &config);
+            assert!(row_of(&bare, label).is_some(), "{name}: the label");
+            assert!(row_of(&bare, "How many at most.").is_none() && row_of(&bare, "Counts the words.").is_none(), "{name}: no docs");
+
+            // `println!(`'s fallback has no signature, only words: shown
+            // with the docs off too, as it is the only answer.
+            editor.show_signature_from_doc("Prints to the standard output.");
+            assert!(row_of(&drawn(&editor, &config), "Prints to the standard output.").is_some(), "{name}: the fallback");
+        }
+    }
+
     #[test]
     fn vims_half_page_walks_down_a_markdown_table() {
         let mut text = String::from("A line before the table, as on the keymap-actions page.\n\n| name | what |\n| --- | --- |\n");
@@ -38029,6 +38155,8 @@ fn squeezed(text: &str) -> String {
                     entry: false,
                     body: panel::Body::Prose(long.clone()),
                     tag: None,
+                    which: None,
+                    typing: false,
                     marked: false,
                     vertical_text: false,
                     code: Vec::new(),
