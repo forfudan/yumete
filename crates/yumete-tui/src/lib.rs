@@ -1,10 +1,20 @@
 //! `yumete-tui` — the terminal user interface for yumete.
 //!
-//! This is the `Renderer` layer: it drives the interactive loop, translates
-//! terminal key events into `yumete-core`'s backend-agnostic [`Key`]s, and
-//! draws the buffer with a line-number gutter (Feature #20) and a status line
-//! (Feature #19). It is a thin shell over the tested editor core — all editing
-//! logic lives in `yumete-core`.
+//! This is the `Renderer` layer: it translates terminal key events into
+//! `yumete-core`'s backend-agnostic [`Key`]s and draws the editor. All editing
+//! logic lives in `yumete-core`; this crate decides what the screen shows and
+//! what a key or a click on it means.
+//!
+//! `lib.rs` holds the drawing — the page with its line-number gutter
+//! (Feature #20), the status line (Feature #19), the tabs, the sidebar, the
+//! menus, the pickers and the floating panels — and what reads the drawing
+//! back: where a click landed, the IME's candidate panel and its commands, and
+//! the off-screen frames the tests and `--shot` take. Around it, each module
+//! owns one concern: `event_loop.rs` the loop [`run`] drives, `terminal.rs`
+//! the terminal itself (the reader thread, the mouse, hang-ups, the window
+//! title), `shell.rs` the programs a line runs, `browser.rs` the browser
+//! preview, `shot.rs` the screenshot, `clipboard.rs` the system clipboard and
+//! `segmenter.rs` the word list; the pages and panels have files of their own.
 //!
 //! The terminal stack is `ratatui` (the maintained `tui-rs` fork) over its
 //! bundled `crossterm` backend, so no ANSI escapes are hand-written here.
