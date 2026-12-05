@@ -2235,7 +2235,6 @@ impl Buffer {
         }
     }
 
-    /// Give this file-less buffer somewhere to keep a recovery copy.
     /// Where the last recovery copy actually landed, if one did.
     ///
     /// `write_swap` answers `Ok(())` for a buffer with nowhere to keep a copy

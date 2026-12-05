@@ -138,7 +138,6 @@ impl Editor {
         other.map(|other| (found, other))
     }
 
-    /// Select inside (`mi`) or around (`ma`) the pair named by `c`.
     /// The count a pair command was typed with — `2mi(`, `2md(` — or 1.
     pub(super) fn pair_count(&self) -> usize {
         self.operator_count.unwrap_or(1).max(1)

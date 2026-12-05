@@ -210,7 +210,6 @@ impl<'a> Grid<'a> {
         crate::drawn::compose((self.drawn)(line))
     }
 
-    /// The same grid, told which lines are off the page.
     /// Which lines are drawn as rows of a turned table — see the field.
     pub fn with_turned_tables(self, table: &'a dyn Fn(usize) -> bool) -> Grid<'a> {
         Grid { table, ..self }

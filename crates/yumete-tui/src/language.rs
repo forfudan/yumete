@@ -2,8 +2,6 @@ use super::*;
 
 /// Whether the IME may run for what is being typed **right now** (#225).
 ///
-/// Whether the IME may run for what is being typed **right now** (#225).
-///
 /// Warning: **The command line is ASCII from `:` to the end**, arguments
 /// included. Permitting 中文 once the caret has walked past the command's
 /// name — `:e 第三章.md` — would be two things at once: a rule the writer

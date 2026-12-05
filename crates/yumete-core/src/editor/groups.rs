@@ -464,7 +464,6 @@ pub(super) const GROUPS: &[&Group] = &[
 ];
 
 impl Editor {
-    /// What this editor's groups are asked against now.
     /// The context a group's own rows are read in: helix's for its sticky
     /// view, which vim has only from helix (`helix_keys_under_vim`), so
     /// `j` `k` scroll there under both keymaps.

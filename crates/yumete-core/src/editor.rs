@@ -860,7 +860,6 @@ pub enum Hint {
     Keys(String, KeyRows),
 }
 
-/// One menu's worth of rows: the key to press, and what it does or holds.
 /// What parts a key row's meaning from the value it shows beside it.
 pub const MENU_VALUE: char = '\t';
 
@@ -3003,7 +3002,6 @@ pub struct Editor {
     /// `join_selections_space`）。只在那一個鍵按下去的那一瞬間是真。
     pub(crate) select_the_seam: bool,
     page_columns: usize,
-    /// Undo and redo stacks of buffer snapshots (Feature #11).
     /// The last search pattern and direction (Feature #14).
     last_search: String,
     search_forward: bool,
@@ -3556,7 +3554,6 @@ pub struct Editor {
     indent_symbol: String,
     /// A pending count prefix, so `3w` moves three words (Helix counts).
     count: Option<usize>,
-    /// The text typed during the last Insert session, replayed by `.`.
     /// The keys of the command being watched, and the revision it started at.
     ///
     /// `.` repeats the last **change**, and a change here is not one shape: it
@@ -5594,9 +5591,6 @@ impl Editor {
     // Grids — table mode, `|` tables and delimited text — are in
     // `editor/tables.rs` (#296).
 
-    /// A typesetter the front end should start or stop.
-    /// Whether the move that just happened was a jump, so the page can centre
-    /// what it landed on rather than nudge it in from an edge.
     /// **`z` 那一層放在哪一行**。
     ///
     /// Warning: 屏幕上只有三個位置值得一個鍵：頂、中、底。helix 的 `z` 層還有 `zm`（橫向居

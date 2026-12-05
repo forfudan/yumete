@@ -77,6 +77,7 @@ pub(crate) struct Ran {
 
 impl Ran {
     /// The one line worth putting on the status bar.
+    ///
     /// The first line of what the command complained of, without the
     /// terminal colours many commands write even into a pipe: the status
     /// line would show their escapes as text.

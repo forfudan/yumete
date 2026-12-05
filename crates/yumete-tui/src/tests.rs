@@ -4,7 +4,6 @@
 //! the code it tests does; it is a file of its own because none of it is
 //! something you read while looking for how the interface works.
 
-/// **A command's coloured complaint reaches the status line plain**:
 /// **The pointer passing over the screen neither ends a half-typed word
 /// nor costs a frame**; a click still ends the word, and the wheel still
 /// leaves it.
@@ -113,6 +112,7 @@ fn resting_on_the_file_name_shows_the_whole_path() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **A command's coloured complaint reaches the status line plain**:
 /// decimo writes `Error:` in bold red even into a pipe.
 #[test]
 fn a_complaint_loses_its_terminal_colours() {
@@ -181,22 +181,22 @@ fn a_missing_program_run_without_a_shell_is_named_as_by_the_shell() {
 /// `row_text` 逐格取符號，而一個漢字佔兩格——第二格是空的，所以「行 1, 列 1」裏
 /// 每個漢字後面都多一個空格。擠掉連續空格再比，就不必把畫面上的間距寫進斷言裏。
 fn squeezed(text: &str) -> String {
-let mut out = String::new();
-let mut blank = false;
-for c in text.chars() {
-    match c == ' ' {
-        true if blank => {}
-        true => {
-            blank = true;
-            out.push(c);
-        }
-        false => {
-            blank = false;
-            out.push(c);
+    let mut out = String::new();
+    let mut blank = false;
+    for c in text.chars() {
+        match c == ' ' {
+            true if blank => {}
+            true => {
+                blank = true;
+                out.push(c);
+            }
+            false => {
+                blank = false;
+                out.push(c);
+            }
         }
     }
-}
-out
+    out
 }
 
 /// A whole novel goes through `!` without deadlocking.

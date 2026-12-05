@@ -196,7 +196,6 @@ impl Editor {
         hit
     }
 
-    /// Search for [`Self::last_search`] in `forward` direction and move there.
     /// The lines a search may land in: the table's own rows while the grid
     /// holds the pane, and the whole buffer otherwise (#354) — without the
     /// empty line after the last line break where the caret never stands

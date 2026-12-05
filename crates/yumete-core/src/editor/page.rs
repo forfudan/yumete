@@ -4075,7 +4075,6 @@ pub struct DrawnWindow {
     pub rows: usize,
 }
 
-/// Where a keymap's own lines are kept: helix's first, vim's second.
 /// A shipped keymap's own lines, its keys in the internal spelling.
 fn preset_lines(keymap: yumete_cjk::KeyPreset) -> HashMap<String, Vec<String>> {
     keymap.table().iter().map(|(k, v)| (yumete_cjk::actions::written(k), vec![v.to_string()])).collect()

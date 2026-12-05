@@ -2825,7 +2825,6 @@ const AXIS: &[Word] = &[
     },
 ];
 
-/// How much of the result the page shows.
 /// How loudly the editor talks beside the caret (Feature #284).
 const HUD: &[Word] = &[
     Word {
@@ -2890,20 +2889,6 @@ const WRAP_WIDTH: &[Word] = &[Word {
     needs: &[],
 }];
 
-/// The input schemes yume ships with.
-/// The three 上屏方式 — *when* a finished code goes to the page.
-///
-/// The names are yume's own tags (`CommitStrategy::from_str_tag`), so that a
-/// setting written here means the same thing in the input method's own panel
-/// on macOS and Windows. `auto` is taken as 唯一 because that is what the
-/// habit calls it — 自動上屏.
-/// How much of 靈明 is answering — `:yume` on its own means the first of them.
-/// **引擎挂没挂上，兩檔**。
-///
-/// Warning: **没有 `abc`。** 它說的是另一根軸——引擎挂着而打的是字母——而那一根由
-/// Shift 管（`press_modifier`），和「挂没挂上」是兩件事。一句命令同時動兩根軸的話，
-/// `:y abc` 既是「開」又是「別出中文」，說不清它關掉了什麼。兩者解耦，所以 `:yume`
-/// 只有 on、off 兩個選項。
 /// `:yume-annotation`'s words: off, the next, and yume's two modes. A mode
 /// the config adds is typed by name.
 const ANNOTATIONS: &[Word] = &[
@@ -2913,6 +2898,12 @@ const ANNOTATIONS: &[Word] = &[
     Word { name: "double", help: "cmd.annotations.double", needs: &[] },
 ];
 
+/// The three 上屏方式 — *when* a finished code goes to the page.
+///
+/// The names are yume's own tags (`CommitStrategy::from_str_tag`), so that a
+/// setting written here means the same thing in the input method's own panel
+/// on macOS and Windows. `auto` is taken as 唯一 because that is what the
+/// habit calls it — 自動上屏.
 const COMMITS: &[Word] = &[
     // **`default` 是「算了，認方案的」**。没有它，撥過一次上屏方式就回不去了：
     // 別的詞都是一個具體的方式，而「這個方案自己說了算」是配置不寫
@@ -3116,7 +3107,6 @@ const LANES: &[Word] = &[
     },
 ];
 
-/// 候選擺在哪——`:yume-panel` 的三個詞。
 /// How many characters `:genda-top` and its scopes take: the number typed,
 /// or [`crate::genda::DEFAULT_TOP`].
 fn genda_top_count(p: &Parsed) -> Result<usize, CommandError> {
@@ -3168,6 +3158,7 @@ const GENDA_LENGTHS: &[Word] = &[
     Word { name: "all", help: "cmd.genda-lengths.all", needs: &[] },
 ];
 
+/// 候選擺在哪——`:yume-panel` 的三個詞。
 const PANELS: &[Word] = &[
     Word {
         name: "box",
@@ -3205,6 +3196,7 @@ const PREEDITS: &[Word] = &[
     },
 ];
 
+/// The input schemes yume ships with.
 const SCHEMES: &[Word] = &[
     Word {
         name: "lingming",
@@ -3338,10 +3330,6 @@ const SYNTAXES: &[Word] = &[
     },
 ];
 
-/// Which way the page runs.
-/// `:theme` and what may follow it.
-///
-/// What is drawn in a paragraph's opening squares.
 /// How much 首行縮進 is drawn — the same three levels `:render` has.
 const INDENT_LEVELS: &[Word] = &[
     Word { name: "off", help: "cmd.indent.off", needs: &[] },
@@ -3393,9 +3381,9 @@ const HINTS: &[Word] = &[
     },
 ];
 
-/// How a table's columns are told apart.
 /// How much of a `|` table is drawn — the same three levels `:render` has,
 /// in this dimension's own words.
+///
 /// The three levels `:table-render` takes — **and the `空格 t o|b|f` menu's own
 /// three lines**, read from the one entry each, so the wording is written once.
 /// The key and the
@@ -3447,13 +3435,8 @@ const STROKES: &[Word] = &[
     },
 ];
 
-/// Dark, light, or the terminal's answer.
+/// `:theme` and what may follow it.
 ///
-/// **A theme and an appearance are two questions**, and mixing them in one
-/// list would make `:theme` offer 「moxiang、heibai、system、dark、light」 as
-/// though they were five of a kind. They are not: one says which set of inks, the
-/// other says which way round they go. `:theme` asks the second on its
-/// own, and `:theme moxiang dark` still asks both in one line.
 /// The mood words sit at both levels, so `:theme dark` and `:theme moxiang
 /// dark` are both sentences — the theme's name is worth saying and worth
 /// leaving out, and neither should be a special case.
@@ -3593,6 +3576,13 @@ const PREVIEW_FORMATS: &[Word] = &[
     Word { name: "pdf", help: "cmd.export-as-preview.pdf", needs: &[] },
 ];
 
+/// Dark, light, or the terminal's answer.
+///
+/// **A theme and an appearance are two questions**, and mixing them in one
+/// list would make `:theme` offer 「moxiang、heibai、system、dark、light」 as
+/// though they were five of a kind. They are not: one says which set of inks, the
+/// other says which way round they go. `:theme` asks the second on its
+/// own, and `:theme moxiang dark` still asks both in one line.
 const MOODS: &[Word] = &[
     Word {
         name: "system",
@@ -3758,6 +3748,11 @@ const WRAP_WORDS: &[Word] = &[
 ];
 
 /// `:yume`'s two words: 中文 at once, or the keyboard handed back.
+///
+/// Warning: **没有 `abc`。** 它說的是另一根軸——引擎挂着而打的是字母——而那一根由
+/// Shift 管（`press_modifier`），和「挂没挂上」是兩件事。一句命令同時動兩根軸的話，
+/// `:y abc` 既是「開」又是「別出中文」，說不清它關掉了什麼。兩者解耦，所以 `:yume`
+/// 只有 on、off 兩個選項。
 const YUME_WORDS: &[Word] = &[
     Word { name: "on", help: "cmd.yume.on", needs: &[] },
     Word { name: "off", help: "cmd.yume.off", needs: &[] },
@@ -3789,7 +3784,6 @@ const SCROLLBAR_MARKS: &[Word] = &[
     Word { name: "problems", help: "cmd.scrollbar-marks.problems", needs: &[] },
 ];
 
-/// The two words every switch takes — read back by [`switch`].
 /// The four margins, tightest first (`:view-margin`).
 const MARGINS: &[Word] = &[
     Word { name: "never", help: "cmd.margins.never", needs: &[] },

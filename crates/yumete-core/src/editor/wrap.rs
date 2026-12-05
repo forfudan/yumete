@@ -236,7 +236,6 @@ impl Editor {
         self.page_top = line;
     }
 
-    /// Set how many columns `>` adds and `<` removes.
     /// How far a TAB advances — to the next multiple of `stop` (#374).
     pub fn set_tab_stop(&mut self, stop: usize) {
         self.tab_stop_global = stop.max(1);
