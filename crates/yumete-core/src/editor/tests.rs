@@ -30662,7 +30662,7 @@ fn a_keystroke_in_a_big_code_file() {
     // 和一條**鏽掉了**的忽略測試，從輸出上分不出來（見 §5.45、[^297]）。
     let path = std::env::var("YUMETE_BENCH").unwrap_or_else(|_| {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../yumete-tui/src/lib.rs")
+            .join("../yumete-tui/src/tests.rs")
             .to_string_lossy()
             .into_owned()
     });

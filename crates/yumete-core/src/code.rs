@@ -2577,7 +2577,7 @@ struct 三 { 甲: u8 }
         // `NotFound`。帶 `#[ignore]` 的不進閘，所以没人發現。
         let path = std::env::var("YUMETE_BENCH").unwrap_or_else(|_| {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../yumete-tui/src/lib.rs")
+                .join("../yumete-tui/src/tests.rs")
                 .to_string_lossy()
                 .into_owned()
         });
