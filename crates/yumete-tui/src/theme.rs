@@ -42,6 +42,7 @@ use ratatui::style::{Color, Modifier, Style};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::RwLock;
 use yumete_config::{rung, Config, Ground, Ladder, Mode, ThemeConfig};
+use yumete_core::say;
 
 /// The theme `:theme` picked, if it picked one.
 ///
@@ -1348,6 +1349,58 @@ impl Palette {
     pub fn paints(self) -> bool {
         self.paint
     }
+}
+
+/// Answer a `:theme`, and say where things stand afterwards.
+///
+/// A theme is two questions — which one, and dark or light — and either may be
+/// left out, so a bare `:theme` changes nothing and reports. The config's own
+/// `[theme]` is not rewritten: this is for the afternoon the room gets bright,
+/// and the file is for what you want every day.
+pub fn set_theme(
+    config: &Config,
+    name: Option<String>,
+    mood: Option<yumete_core::command::Mood>,
+) -> String {
+    use yumete_core::command::Mood;
+    if let Some(asked) = &name {
+        match yumete_config::ThemeConfig::named(asked) {
+            Some(theme) => crate::theme::choose(theme),
+            // …unless it is the name the reader gave their *own* theme in the
+            // config, which is a theme too.
+            None if asked == &config.theme.name => crate::theme::choose(config.theme.clone()),
+            None => return say!("theme.no-such-theme", asked),
+        }
+    }
+    if let Some(mood) = mood {
+        match mood {
+            Mood::Dark => crate::theme::choose_mood(true),
+            Mood::Light => crate::theme::choose_mood(false),
+            // Back to whatever the terminal said at start-up; a terminal that
+            // never answered keeps what the config settled on.
+            Mood::System => crate::theme::choose_the_terminals_mood(
+                crate::theme::terminal_answer().unwrap_or(crate::theme::dark()),
+            ),
+        }
+    }
+    // Warning: **說出來之前先把明暗定下來。** 這一句問
+    // `dark()`，而那一格在還沒 settle 過的時候交的是預設值——離屏那條路
+    // （`--shot`）正是這樣：`:theme bw` 之後狀態欄會寫「（淺色）」，而 `frame_to` 隨後
+    // settle 出來的是深色，**同一幀裏話和畫對不上**。`settle` 對「有人明說過
+    // 明暗」是空操作（`CHOSEN_MOOD`），所以上面那一段剛選過的不會被它蓋掉。
+    crate::theme::settle(config, crate::theme::terminal_answer());
+    // **A theme with no light half is drawn dark whatever the mood says**,
+    // so that is what the status line says — and a light mood asked for
+    // out loud is answered, not quietly ignored.
+    let dark_only = crate::theme::dark_only(config);
+    if dark_only && matches!(mood, Some(Mood::Light)) {
+        return say!("theme.dark-only", crate::theme::name(config));
+    }
+    let mood = match crate::theme::dark() || dark_only {
+        true => say!("cmd.moods.dark"),
+        false => say!("cmd.moods.light"),
+    };
+    say!("theme.set", crate::theme::name(config), mood)
 }
 
 #[cfg(all(test, unix))]

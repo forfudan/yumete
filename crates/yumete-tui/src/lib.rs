@@ -42,6 +42,7 @@ mod shot;
 mod terminal;
 mod shell;
 mod browser;
+mod segmenter;
 // Only the Windows reader calls into it; the rest of it is tested everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod console_shift;
@@ -98,129 +99,10 @@ use shell::{without_escapes, Ran};
 use browser::{adopt_an_orphan, follow_in_the_browser, forget_the_server, show, Job, MdPage};
 #[cfg(test)]
 use browser::server_addresses;
+pub use segmenter::{choose_words, Deferred};
+use segmenter::{install_detected, Unlatch, DETECT_AGAIN};
+pub use theme::set_theme;
 
-/// The reading a launch puts off until the page is on the screen.
-///
-/// The language data is 14 MB and, read cold, is most of what「開個檔案要幾
-/// 秒」 was: none of it is needed to *draw* the first page — it is needed by
-/// `w`, by the word overlay, and by typing 漢字, all of which are at least one
-/// keystroke away. It cannot be read on another thread (yume's engine holds
-/// `Rc`s and is not `Send`), so it is read here, after the first frame, where
-/// the wait is something the reader watches finish rather than something they
-/// wait through in front of a blank terminal.
-pub type Deferred = Box<dyn FnOnce(&mut ImeSession) -> String>;
-
-/// The dictionary that decides where one word ends and the next begins.
-///
-/// **Best first**, and one copy of the answer: the start-up path and
-/// `:word-list reload` both ask here, so both know about the language model.
-///
-/// 1. Yume's own language model — over a million weighted entries in both
-///    scripts, already loaded with the IME and shared by reference. The
-///    binary carries it, so this is the answer everywhere but in a build
-///    that could not fetch the tables.
-/// 2. A `segmentation.txt` the reader wrote, in the data directory.
-/// 3. One 漢字 at a time (there is no compact bundled list).
-///
-/// `level` is `:word-level`, applied to whichever of the three it settled on.
-pub fn choose_words(ime: &ImeSession, level: yumete_cjk::WordLevel) -> Box<dyn Segmenter> {
-    let yume = ime.segmenter();
-    let mut words: Box<dyn Segmenter> = if yume.is_available() {
-        Box::new(yume)
-    } else if let Some(written) = read_word_list() {
-        Box::new(written)
-    } else {
-        Box::new(yumete_core::DictionarySegmenter::one_character_at_a_time())
-    };
-    words.set_level(level);
-    words
-}
-
-/// Install what a 自動認詞 worker found, or leave what is installed alone.
-///
-/// Its own function because the invariant is one a reader of the loop cannot
-/// see: **a worker sends twice** — the answer, then the empty message
-/// `Unlatch` posts as the thread ends — so this is called a second time, with
-/// nothing, on the turn after every successful scan.
-fn install_detected(
-    editor: &mut yumete_core::Editor,
-    found: &[yumete_core::discover::Found],
-) {
-    // Warning: **Nothing found, nothing touched** (#491). Every worker
-    // sends **twice**: its answer, and then the empty one `Unlatch`
-    // posts as the thread ends. The receiver takes one message per
-    // turn, so the empty one landed on the turn *after* the answer —
-    // and the clear below wiped the two hundred words that had just
-    // gone in, one keystroke after they went in. 自動認詞 installed
-    // nothing that outlived a single key, and 「宇夢」 in `yume.md`
-    // never tinted however often it was scanned for.
-    //
-    // So the clear belongs **inside** the branch that has something to
-    // put back, which is also the shape `discover_words` already uses.
-    if !found.is_empty() {
-        // Warning: **Forget the last scan before judging this one** (#466).
-        // The filter below asks the segmenter in force 「do you already
-        // join this?」 — and the segmenter in force **contains the
-        // previous scan's own answer**. The worker has its own
-        // dictionary and finds 阿寧 every time; the editor then threw it
-        // away because run 1 had taught it, and `set_detected_words`
-        // replaces rather than merges, so run 2 installed almost
-        // nothing. The tint came and went on alternate saves.
-        let had = editor.take_detected_words();
-        let mut list = yumete_cjk::WordList::default();
-        // The worker has already capped the list to a share of what it
-        // read; everything it sends is meant to be used.
-        for word in found.iter() {
-            if !editor.joins_as_one(&word.word) {
-                list.add(&word.word);
-            }
-        }
-        // Warning: **A scan whose every word was already known is not an
-        // answer either** (#466). `:word-discover` ends by *opening*
-        // the listing it wrote, and opening a file asks for a scan —
-        // of the listing, in `.yumete/`, where every word occurs once
-        // and `MIN_COUNT` is five. So the command that had just
-        // installed two hundred words watched them vanish on the next
-        // keystroke. A scan that learns nothing must not unteach.
-        editor.set_detected_words(match list.is_empty() {
-            true => had,
-            false => list,
-        });
-    }
-}
-
-/// Sends an empty answer when a 自動認詞 worker ends, however it ends.
-///
-/// The receiver clears `detecting` on anything it takes and installs nothing
-/// for an empty list, so this costs one channel message and buys the guarantee
-/// that a dead worker cannot switch the feature off for the session.
-struct Unlatch(std::sync::mpsc::Sender<(Vec<yumete_core::discover::Found>, usize)>);
-
-impl Drop for Unlatch {
-    fn drop(&mut self) {
-        let _ = self.0.send((Vec::new(), 0));
-    }
-}
-
-/// How long before 自動認詞 scans a project again (#448).
-///
-/// 「其实我觉得 discover 可以过一段时间触发一次（不用太密集）」 — and a scan
-/// answers a question that changes at the speed of writing, not of typing. Five
-/// minutes of prose is a few hundred characters; the names in it were already
-/// in the chapters the last scan read.
-const DETECT_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-
-
-/// A `word<TAB>weight` list the reader wrote, from the first data directory
-/// that has one.
-fn read_word_list() -> Option<yumete_core::DictionarySegmenter> {
-    for dir in yumete_config::data_search_dirs() {
-        if let Ok(text) = std::fs::read_to_string(dir.join("segmentation.txt")) {
-            return Some(yumete_core::DictionarySegmenter::from_text(&text, 0));
-        }
-    }
-    None
-}
 
 /// **One frame, drawn into a string** — the page as it would appear, with no
 /// terminal involved.
@@ -1484,58 +1366,6 @@ fn normalize_shift(code: KeyCode, mods: KeyModifiers) -> (KeyCode, KeyModifiers)
         }
     }
     (code, mods)
-}
-
-/// Answer a `:theme`, and say where things stand afterwards.
-///
-/// A theme is two questions — which one, and dark or light — and either may be
-/// left out, so a bare `:theme` changes nothing and reports. The config's own
-/// `[theme]` is not rewritten: this is for the afternoon the room gets bright,
-/// and the file is for what you want every day.
-pub fn set_theme(
-    config: &Config,
-    name: Option<String>,
-    mood: Option<yumete_core::command::Mood>,
-) -> String {
-    use yumete_core::command::Mood;
-    if let Some(asked) = &name {
-        match yumete_config::ThemeConfig::named(asked) {
-            Some(theme) => crate::theme::choose(theme),
-            // …unless it is the name the reader gave their *own* theme in the
-            // config, which is a theme too.
-            None if asked == &config.theme.name => crate::theme::choose(config.theme.clone()),
-            None => return say!("theme.no-such-theme", asked),
-        }
-    }
-    if let Some(mood) = mood {
-        match mood {
-            Mood::Dark => crate::theme::choose_mood(true),
-            Mood::Light => crate::theme::choose_mood(false),
-            // Back to whatever the terminal said at start-up; a terminal that
-            // never answered keeps what the config settled on.
-            Mood::System => crate::theme::choose_the_terminals_mood(
-                crate::theme::terminal_answer().unwrap_or(crate::theme::dark()),
-            ),
-        }
-    }
-    // Warning: **說出來之前先把明暗定下來。** 這一句問
-    // `dark()`，而那一格在還沒 settle 過的時候交的是預設值——離屏那條路
-    // （`--shot`）正是這樣：`:theme bw` 之後狀態欄會寫「（淺色）」，而 `frame_to` 隨後
-    // settle 出來的是深色，**同一幀裏話和畫對不上**。`settle` 對「有人明說過
-    // 明暗」是空操作（`CHOSEN_MOOD`），所以上面那一段剛選過的不會被它蓋掉。
-    crate::theme::settle(config, crate::theme::terminal_answer());
-    // **A theme with no light half is drawn dark whatever the mood says**,
-    // so that is what the status line says — and a light mood asked for
-    // out loud is answered, not quietly ignored.
-    let dark_only = crate::theme::dark_only(config);
-    if dark_only && matches!(mood, Some(Mood::Light)) {
-        return say!("theme.dark-only", crate::theme::name(config));
-    }
-    let mood = match crate::theme::dark() || dark_only {
-        true => say!("cmd.moods.dark"),
-        false => say!("cmd.moods.light"),
-    };
-    say!("theme.set", crate::theme::name(config), mood)
 }
 
 /// **The status line's strip**, for the editor and for every page that puts
