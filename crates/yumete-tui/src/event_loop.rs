@@ -25,83 +25,13 @@ pub fn run(
     // The theme a resumed session kept is a request left by the
     // replay, answered here before the first frame rather than at the first key.
     answer_theme_requests(editor, config, false);
-    // `ratatui::init` for the raw mode, the alternate screen and the panic hook
-    // that undoes both — and then a terminal of our own over it, so a wiki
-    // name can be underlined with dots (#287, `backend.rs`).
-    //
-    // **Not `ratatui::init`**: its panic hook restores with
-    // `restore()`, which prints any failure with `eprintln!` — and when the
-    // window has closed, stderr is gone, that print panics inside the hook and
-    // the process aborts before a single recovery copy is written. The same
-    // three steps by hand, with a hook that cannot print.
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        // A panic RaTeX's render catches leaves the screen as it is: it is
-        // said as the formula's error (`tex.rs`).
-        if !crate::tex::panicking_quietly() {
-            let _ = ratatui::try_restore();
-        }
-        previous(info);
-    }));
-    ratatui::crossterm::terminal::enable_raw_mode()?;
-    execute!(stdout(), ratatui::crossterm::terminal::EnterAlternateScreen)?;
-    let mut terminal = ratatui::Terminal::new(crate::backend::Dotted::new(stdout()))?;
-
-    // Enable the Kitty keyboard protocol — the base level, which every session
-    // holds: unambiguous escape codes, and press told from release.
-    //
-    // **`REPORT_ALL_KEYS_AS_ESCAPE_CODES` is not in the base level** (#271).
-    // With it on, a text key is no longer sent as text: it arrives as
-    // `CSI <key> ; <mods> ; <text> u`, and the text is in the third parameter —
-    // which crossterm parses and throws away (`REPORT_ASSOCIATED_TEXT` is a
-    // commented-out line in its `event.rs`, in 0.28 and 0.29 alike, and its
-    // `KeyCode::Char` could not carry a two-character commit anyway). For an
-    // ASCII key that costs nothing, because the key *is* the text. For the
-    // **system** input method it costs everything: 中文 committed with the
-    // space bar arrives as `KeyCode::Char(' ')` — the commit key — and the
-    // sentence is a row of spaces.
-    //
-    // **And it is the only flag that reports a bare Shift** (the protocol
-    // sends events for pressing the modifier keys under that flag and under
-    // no other), so leaving it out
-    // costs the lone-Shift tap, silently (#290). It is pushed and popped in
-    // the loop, held exactly while yume has the keyboard, which is exactly
-    // when the system's input method is not composing anyway.
-    let enhanced = matches!(supports_keyboard_enhancement(), Ok(true));
-    if enhanced {
-        let _ = execute!(
-            stdout(),
-            PushKeyboardEnhancementFlags(
-                KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                    | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
-                    | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
-            )
-        );
-    }
-
-    // Take the mouse, so the wheel can turn the page and text can be selected
-    // by dragging. The cost, which Helix pays too: the terminal's *own*
-    // click-and-drag selection stops working and needs whatever modifier that
-    // terminal reserves for it (Option, on macOS) — which is still the way to
-    // copy something that is not in the buffer, such as the status line.
-    // `[editor] mouse = false` leaves it to the terminal.
-    hold_the_mouse(config.editor.mouse);
-    // Bracketed paste, so text arriving from the system clipboard is *text*.
-    // Without it a paste is a stream of keystrokes: in Normal mode every
-    // character of the pasted paragraph runs as a command, which is not a
-    // paste going wrong so much as an editor running a macro nobody wrote.
-    let _ = execute!(stdout(), EnableBracketedPaste);
+    let mut screen = Screen::enter(config.editor.mouse)?;
+    let enhanced = screen.enhanced;
 
     let mut viewport = Seats::default();
     let mut shift = ShiftTap::default();
     // What the left button is doing between a press and its release.
     let mut pointer = Pointer::default();
-    // Whether the extra enhancement level — the one with
-    // `REPORT_ALL_KEYS_AS_ESCAPE_CODES` in it — is on the terminal's stack.
-    // Pushed and popped as the input method takes and gives back the keyboard,
-    // so it has to be counted: popping one that was never pushed takes the
-    // base level away with it.
-    let mut all_keys = false;
     // What Insert's 中/英 was when a prompt borrowed it (#225). See [`Borrow`].
     let mut borrowed = Borrow::default();
     // **預覽開始之前主題是什麼樣。** 外面那一層是「有沒有預覽在場」，
@@ -358,7 +288,7 @@ pub fn run(
         diag::beat(diag::Stage::Measuring, 0);
         // The 縱 wrap length depends on the terminal height, and the motions
         // that cross 縱 run before the next draw, so settle it up front.
-        if let Ok(size) = terminal.size() {
+        if let Ok(size) = screen.terminal.size() {
             measure_for_the_keys(editor, config, ime, size.width, size.height, &viewport);
         } else {
             settle_inline_candidate(editor, ime);
@@ -428,12 +358,12 @@ pub fn run(
             // expensive before it stopped (#359).
             diag::beat(diag::Stage::Drawing, last_frame.as_millis() as u64);
             // **一頁不許比畫得下的多**（#516）。
-            let size = terminal.size()?;
+            let size = screen.terminal.size()?;
             fit_the_page(ime, editor, config, size.width, size.height);
             // **The whole screen, when asked or when the windows moved** —
             // once for the event, in the frame that shows it.
             if repaint.due(layout_of(editor, config, size), editor.take_redraw()) {
-                redraw_everything(&mut terminal, editor, &mut markdown)?;
+                redraw_everything(&mut screen.terminal, editor, &mut markdown)?;
             }
             name_the_window(editor, &mut window_name);
             // **背景那一趟交回來的，每一幀收一批**（§5.93）。收完就畫，所以名單
@@ -456,7 +386,7 @@ pub fn run(
             // How big a cell is in pixels, for the formula float — asked
             // every frame, so a font made bigger is followed.
             if crate::graphics::support() != crate::graphics::Support::None {
-                if let Ok(window) = ratatui::backend::Backend::window_size(terminal.backend_mut()) {
+                if let Ok(window) = ratatui::backend::Backend::window_size(screen.terminal.backend_mut()) {
                     crate::graphics::note_window(
                         window.columns_rows.width,
                         window.columns_rows.height,
@@ -477,7 +407,7 @@ pub fn run(
             ask_the_text(editor, config, Some(size), &mut viewport, &mut servers);
             tell_the_menus(editor, config, ime);
             let began = std::time::Instant::now();
-            let completed = match terminal
+            let completed = match screen.terminal
                 .draw(|frame| draw(frame, editor, config, ime, &mut viewport, Pages { settings: settings.panel.as_ref(), genda: Some(&genda), words: Some(&words) }))
             {
                 Ok(completed) => completed,
@@ -572,7 +502,7 @@ pub fn run(
             };
             editor.set_status(said);
             if repaint {
-                terminal.clear()?;
+                screen.terminal.clear()?;
             }
             continue;
         }
@@ -617,24 +547,7 @@ pub fn run(
         // be relied on for. `:yume` says it, and the lone-Shift
         // tap — the switch a writer actually reaches for — needs no key of
         // its own at all.
-        if enhanced {
-            let want = ime.holding_the_keys();
-            if want != all_keys {
-                let _ = match want {
-                    true => execute!(
-                        stdout(),
-                        PushKeyboardEnhancementFlags(
-                            KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                                | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
-                                | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
-                                | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES
-                        )
-                    ),
-                    false => execute!(stdout(), PopKeyboardEnhancementFlags),
-                };
-                all_keys = want;
-            }
-        }
+        screen.hold_all_keys(ime.holding_the_keys());
         // **自動認詞, off the front of the loop** (#448). Opening a file
         // asks for a scan; whether one actually runs is decided here,
         // because only this side knows one is already running and how
@@ -946,7 +859,7 @@ pub fn run(
             let before = viewport.hover.on_screen();
             // The page's size is wanted only to tell whether the pointer
             // is still on the word a rest is about.
-            let size = viewport.hover.word().and_then(|_| terminal.size().ok());
+            let size = viewport.hover.word().and_then(|_| screen.terminal.size().ok());
             hear_for_the_hover(editor, config, size, &mut viewport, event, pages, std::time::Instant::now());
             pointer_only = matches!(event, Event::Mouse(m) if m.kind == MouseEventKind::Moved)
                 && !before
@@ -1103,7 +1016,7 @@ pub fn run(
                 // shell as it would on the way out, and comes back on `fg`.
                 if editor.take_suspend_request() {
                     system_ime.release();
-                    match suspend_to_the_shell(&mut terminal, enhanced, all_keys) {
+                    match suspend_to_the_shell(&mut screen.terminal, enhanced, screen.all_keys) {
                         Ok(true) => last_caret = None,
                         Ok(false) => editor.set_status(say!("shell.cannot-suspend")),
                         Err(err) => editor.set_status(say!("shell.cannot-run", err)),
@@ -1120,7 +1033,7 @@ pub fn run(
                             // back first; the next turn of the loop, which is
                             // after that program has finished, takes it again.
                             system_ime.release();
-                            match hand_over(&mut terminal, &want.line, &events, &editor.working_dir(), enhanced, all_keys, &mut system_ime) {
+                            match hand_over(&mut screen.terminal, &want.line, &events, &editor.working_dir(), enhanced, screen.all_keys, &mut system_ime) {
                                 Ok(status) => editor.set_status(
                                     failed_run(&want.line, &status).unwrap_or_else(|| say!("shell.finished", want.line)),
                                 ),
@@ -1134,7 +1047,7 @@ pub fn run(
                         // opened and the disk looked at again.
                         How::Program { dir, chooser } => {
                             system_ime.release();
-                            match hand_over_program(&mut terminal, &want.line, &dir, enhanced, all_keys) {
+                            match hand_over_program(&mut screen.terminal, &want.line, &dir, enhanced, screen.all_keys) {
                                 Ok(status) => {
                                     if let Some(file) = chooser {
                                         if let Ok(chosen) = std::fs::read_to_string(&file) {
@@ -1358,7 +1271,7 @@ pub fn run(
                     if loading_the_table(&tag, ime) {
                         editor.set_status(say!("ime.loading"));
                         if let Err(err) =
-                            terminal.draw(|frame| draw(frame, editor, config, ime, &mut viewport, Pages::default()))
+                            screen.terminal.draw(|frame| draw(frame, editor, config, ime, &mut viewport, Pages::default()))
                         {
                             break Err(err);
                         }
@@ -1474,12 +1387,12 @@ pub fn run(
                     diag::beat(diag::Stage::Wheel, 0);
                     let notches = 1 + drain_the_flick(mouse.kind, &events, &mut inbox);
                     diag::beat(diag::Stage::Scrolling, notches as u64);
-                    wheel_scroll(editor, config, terminal.size().ok(), &mut viewport, mouse, notches, ime.is_composing());
+                    wheel_scroll(editor, config, screen.terminal.size().ok(), &mut viewport, mouse, notches, ime.is_composing());
                 }
                 MouseEventKind::Down(MouseButton::Left)
                 | MouseEventKind::Drag(MouseButton::Left)
                 | MouseEventKind::Up(MouseButton::Left) => {
-                    left_button(editor, config, terminal.size().ok(), &mut viewport, &mut pointer, mouse);
+                    left_button(editor, config, screen.terminal.size().ok(), &mut viewport, &mut pointer, mouse);
                 }
                 _ => {}
             },
@@ -1520,36 +1433,176 @@ pub fn run(
     // 跑起來的 yumete 會撞上它。
     servers.stop();
 
-    let _ = execute!(
-        stdout(),
-        DisableBracketedPaste,
-        DisableMouseCapture,
-        SetCursorStyle::DefaultUserShape
-    );
-    MOUSE_HELD.store(false, std::sync::atomic::Ordering::Relaxed);
-    // **Give the terminal its own three colours back** (#493, #502). They
-    // outlive the process, so a page that set them and did not put them back
-    // leaves the reader's shell wearing yumete's ink and paper.
-    let _ = write!(stdout(), "\x1b]110\x07\x1b]111\x07\x1b]112\x07");
-    // …and the formulas it was shown: a picture stays in the
-    // terminal until it is freed.
-    let _ = stdout().write_all(&crate::graphics::release_all());
-    if enhanced {
-        if all_keys {
+    drop(screen);
+    result
+}
+
+/// **The terminal as the editor holds it**: raw mode, the alternate screen,
+/// the keyboard protocol's levels, the mouse and bracketed paste — taken by
+/// [`Screen::enter`] and given back, in the reverse order, when this is
+/// dropped.
+///
+/// Warning: **Given back on every way out but a panic.** An error that ends the
+/// loop early leaves the reader's shell as it was found, like a quit; a panic
+/// is the hook's to restore (see `enter`), which has already run by the time
+/// anything is dropped.
+struct Screen {
+    /// Never dropped on the way out: its `Drop` shows the cursor and prints
+    /// when it cannot (see `drop`).
+    terminal: std::mem::ManuallyDrop<ratatui::Terminal<crate::backend::Dotted<io::Stdout>>>,
+    /// Whether the terminal speaks the Kitty keyboard protocol, asked once.
+    enhanced: bool,
+    /// Whether the extra enhancement level — the one with
+    /// `REPORT_ALL_KEYS_AS_ESCAPE_CODES` in it — is on the terminal's stack.
+    /// Pushed and popped as the input method takes and gives back the keyboard,
+    /// so it has to be counted: popping one that was never pushed takes the
+    /// base level away with it.
+    all_keys: bool,
+}
+
+impl Screen {
+    /// Take the terminal: the panic hook first, then raw mode, the alternate
+    /// screen, the keyboard protocol's base level, the mouse (when `mouse`)
+    /// and bracketed paste.
+    fn enter(mouse: bool) -> io::Result<Screen> {
+        // `ratatui::init` for the raw mode, the alternate screen and the panic hook
+        // that undoes both — and then a terminal of our own over it, so a wiki
+        // name can be underlined with dots (#287, `backend.rs`).
+        //
+        // **Not `ratatui::init`**: its panic hook restores with
+        // `restore()`, which prints any failure with `eprintln!` — and when the
+        // window has closed, stderr is gone, that print panics inside the hook and
+        // the process aborts before a single recovery copy is written. The same
+        // three steps by hand, with a hook that cannot print.
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            // A panic RaTeX's render catches leaves the screen as it is: it is
+            // said as the formula's error (`tex.rs`).
+            if !crate::tex::panicking_quietly() {
+                let _ = ratatui::try_restore();
+            }
+            previous(info);
+        }));
+        ratatui::crossterm::terminal::enable_raw_mode()?;
+        // Raw mode is on from here, so a step that fails gives it back before
+        // the failure is said.
+        let terminal = match execute!(stdout(), ratatui::crossterm::terminal::EnterAlternateScreen)
+            .and_then(|()| ratatui::Terminal::new(crate::backend::Dotted::new(stdout())))
+        {
+            Ok(terminal) => terminal,
+            Err(err) => {
+                let _ = ratatui::try_restore();
+                return Err(err);
+            }
+        };
+
+        // Enable the Kitty keyboard protocol — the base level, which every session
+        // holds: unambiguous escape codes, and press told from release.
+        //
+        // **`REPORT_ALL_KEYS_AS_ESCAPE_CODES` is not in the base level** (#271).
+        // With it on, a text key is no longer sent as text: it arrives as
+        // `CSI <key> ; <mods> ; <text> u`, and the text is in the third parameter —
+        // which crossterm parses and throws away (`REPORT_ASSOCIATED_TEXT` is a
+        // commented-out line in its `event.rs`, in 0.28 and 0.29 alike, and its
+        // `KeyCode::Char` could not carry a two-character commit anyway). For an
+        // ASCII key that costs nothing, because the key *is* the text. For the
+        // **system** input method it costs everything: 中文 committed with the
+        // space bar arrives as `KeyCode::Char(' ')` — the commit key — and the
+        // sentence is a row of spaces.
+        //
+        // **And it is the only flag that reports a bare Shift** (the protocol
+        // sends events for pressing the modifier keys under that flag and under
+        // no other), so leaving it out
+        // costs the lone-Shift tap, silently (#290). It is pushed and popped in
+        // the loop, held exactly while yume has the keyboard, which is exactly
+        // when the system's input method is not composing anyway.
+        let enhanced = matches!(supports_keyboard_enhancement(), Ok(true));
+        if enhanced {
+            let _ = execute!(
+                stdout(),
+                PushKeyboardEnhancementFlags(
+                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                        | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                        | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+                )
+            );
+        }
+
+        // Take the mouse, so the wheel can turn the page and text can be selected
+        // by dragging. The cost, which Helix pays too: the terminal's *own*
+        // click-and-drag selection stops working and needs whatever modifier that
+        // terminal reserves for it (Option, on macOS) — which is still the way to
+        // copy something that is not in the buffer, such as the status line.
+        // `[editor] mouse = false` leaves it to the terminal.
+        hold_the_mouse(mouse);
+        // Bracketed paste, so text arriving from the system clipboard is *text*.
+        // Without it a paste is a stream of keystrokes: in Normal mode every
+        // character of the pasted paragraph runs as a command, which is not a
+        // paste going wrong so much as an editor running a macro nobody wrote.
+        let _ = execute!(stdout(), EnableBracketedPaste);
+        Ok(Screen { terminal: std::mem::ManuallyDrop::new(terminal), enhanced, all_keys: false })
+    }
+
+    /// Push or pop the level that reports every key, so that it is on the
+    /// stack exactly while `want` — on a terminal that has the protocol.
+    fn hold_all_keys(&mut self, want: bool) {
+        if self.enhanced && want != self.all_keys {
+            let _ = match want {
+                true => execute!(
+                    stdout(),
+                    PushKeyboardEnhancementFlags(
+                        KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                            | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                            | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+                            | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES
+                    )
+                ),
+                false => execute!(stdout(), PopKeyboardEnhancementFlags),
+            };
+            self.all_keys = want;
+        }
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        // **A panic unwinding through here leaves the screen to the hook**,
+        // and the terminal is dropped as any value is.
+        if std::thread::panicking() {
+            // SAFETY: `self.terminal` is not touched again; this is the only
+            // place it is dropped.
+            unsafe { std::mem::ManuallyDrop::drop(&mut self.terminal) };
+            return;
+        }
+        let _ = execute!(
+            stdout(),
+            DisableBracketedPaste,
+            DisableMouseCapture,
+            SetCursorStyle::DefaultUserShape
+        );
+        MOUSE_HELD.store(false, std::sync::atomic::Ordering::Relaxed);
+        // **Give the terminal its own three colours back** (#493, #502). They
+        // outlive the process, so a page that set them and did not put them back
+        // leaves the reader's shell wearing yumete's ink and paper.
+        let _ = write!(stdout(), "\x1b]110\x07\x1b]111\x07\x1b]112\x07");
+        // …and the formulas it was shown: a picture stays in the
+        // terminal until it is freed.
+        let _ = stdout().write_all(&crate::graphics::release_all());
+        if self.enhanced {
+            if self.all_keys {
+                let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
+            }
             let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
         }
-        let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
+        // `try_restore`, not `restore`: the latter prints its failure with
+        // `eprintln!`, which panics when the terminal is gone (the window closed),
+        // and a panic here would run the restore hook again and abort, before any
+        // recovery copy was written. For the same reason the
+        // terminal is not dropped: its `Drop` shows the cursor and prints when it
+        // cannot. The cursor is shown here, quietly.
+        let _ = self.terminal.show_cursor();
+        let _ = ratatui::try_restore();
     }
-    // `try_restore`, not `restore`: the latter prints its failure with
-    // `eprintln!`, which panics when the terminal is gone (the window closed),
-    // and a panic here would run the restore hook again and abort, before any
-    // recovery copy was written. For the same reason the
-    // terminal is not dropped: its `Drop` shows the cursor and prints when it
-    // cannot. The cursor is shown here, quietly.
-    let _ = terminal.show_cursor();
-    std::mem::forget(terminal);
-    let _ = ratatui::try_restore();
-    result
 }
 
 /// **The theme and the fill a command asked for**, or a resumed session's
