@@ -1559,7 +1559,7 @@ fn main() -> ExitCode {
         // Warning: **the names here are names, and they rot.** A command renamed
         // without this list hearing about it leaves the one notice whose whole
         // job is to say 「what you typed did nothing」 naming a command that
-        // does not exist. `tests/inert_notice.rs` holds the printed names to the
+        // does not exist. `tests/suite/inert_notice.rs` holds the printed names to the
         // table.
         if editor.take_annotation_request().is_some() {
             unheard.push(":yume-annotation".into());

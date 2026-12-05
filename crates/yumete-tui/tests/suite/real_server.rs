@@ -15,7 +15,7 @@
 //! takes seconds, so it is not part of a normal run:
 //!
 //! ```text
-//! cargo test -p yumete-tui --test real_server -- --ignored --nocapture
+//! cargo test -p yumete-tui --test suite real_server:: -- --ignored --nocapture
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -562,7 +562,7 @@ fn typing_alone_brings_the_list_up() {
 ///
 /// ```text
 /// PATH="$HOME/Programs/decimo/.pixi/envs/default/bin:$PATH" \
-///   cargo test -p yumete-tui --test real_server -- --ignored mojo
+///   cargo test -p yumete-tui --test suite real_server::the_mojo_server -- --ignored
 /// ```
 #[test]
 #[ignore = "needs mojo-lsp-server on the machine, and takes seconds"]
@@ -614,7 +614,7 @@ fn the_mojo_server_really_answers() {
 ///
 /// ```text
 /// YUMETE_MOJO_PROJECT=~/Programs/decimo \
-///   cargo test -p yumete-tui --test real_server -- --ignored no_false
+///   cargo test -p yumete-tui --test suite real_server::a_real_mojo_file -- --ignored
 /// ```
 #[test]
 #[ignore = "needs a pixi project with mojo in it"]

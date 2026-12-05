@@ -49,7 +49,7 @@ fn without_code(line: &str) -> String {
     out
 }
 
-mod site;
+use crate::site;
 
 #[test]
 fn the_manual_dates_nothing_and_quotes_nobody() {

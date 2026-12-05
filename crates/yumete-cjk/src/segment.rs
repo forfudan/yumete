@@ -291,7 +291,7 @@ impl WordLevel {
     ///
     /// **Measured, not guessed** — on the installed tables, over 「這件事情從頭
     /// 到尾都是他一個人做的。」 (the probe is
-    /// `yumete-ime/tests/real_data.rs::probe_bias_sensitivity`, which takes
+    /// `yumete-ime/tests/suite/real_data.rs::probe_bias_sensitivity`, which takes
     /// `PROBE_LINE` from the environment):
     ///
     /// ```text
@@ -832,7 +832,7 @@ impl Segmenter for Memo {
     }
 }
 
-// Warning: **測試模組一律擺在檔尾。** `yumete-core/tests/messages.rs` 那張「每個標籤都
+// Warning: **測試模組一律擺在檔尾。** `yumete-core/tests/suite/messages.rs` 那張「每個標籤都
 // 有條目」的網把源碼切在**第一個**頂格的 `#[cfg(test)]\nmod ` 處——擺在檔案中間，
 // 它後面的生產代碼就整段從網裏消失，於是那裏加一則文案，面板上直接印標籤而測試
 // 全綠。

@@ -97,7 +97,7 @@ jobs:
           ssh-key: ${{ secrets.YUME_DEPLOY_KEY }}
 
       # The docs site. The tests that hold the documents to the editor read its
-      # pages (`crates/yumete-core/tests/site/mod.rs`), and the step at the end
+      # pages (`crates/yumete-core/tests/suite/site/mod.rs`), and the step at the end
       # checks its generated tables. It is public, so no key.
       - uses: actions/checkout@v4
         with:

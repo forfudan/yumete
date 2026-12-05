@@ -1946,7 +1946,7 @@ mod tests {
 
 // The docs are the site's pages now, beside this repository.
 #[cfg(test)]
-#[path = "../tests/site/mod.rs"]
+#[path = "../tests/suite/site/mod.rs"]
 mod site;
 
 #[cfg(test)]

@@ -6,7 +6,7 @@
 //! carry that question on one machine and not on another. The copy itself is
 //! left where it is, for the next session that does read it.
 //!
-//! Driven through the real binary, like [`inert_notice`](../inert_notice.rs).
+//! Driven through the real binary, like [`inert_notice`](crate::inert_notice).
 
 use std::process::Command;
 

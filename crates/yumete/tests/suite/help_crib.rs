@@ -1,7 +1,7 @@
 //! **Every command `--help` teaches is one the editor has.**
 //!
 //! The docs and the tutor have the same test (#368,
-//! `yumete-core/tests/documented_keys.rs`); `--help` needs its own — it is a
+//! `yumete-core/tests/suite/documented_keys.rs`); `--help` needs its own — it is a
 //! string in this crate, not a document, so the walk over the documents
 //! cannot see it, and it goes stale exactly as the manual would. Four kinds
 //! of stale spelling the table refuses: `:layout [horizontal|vertical]` (two

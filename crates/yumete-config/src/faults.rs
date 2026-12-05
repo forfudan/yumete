@@ -138,7 +138,7 @@ pub fn line_for(text: &str, said: &str) -> usize {
 ///
 /// Warning: **this reads the front of our own sentence**, which is only sound
 /// because every complaint in this crate is written that way — and
-/// `tests/faults.rs` is what keeps it true: it feeds a file with one mistake
+/// `tests/suite/faults.rs` is what keeps it true: it feeds a file with one mistake
 /// per checkable key and asserts every complaint found a line.
 fn addressed(said: &str) -> Option<(String, String)> {
     let (table, rest) = said.strip_prefix('[')?.split_once(']')?;

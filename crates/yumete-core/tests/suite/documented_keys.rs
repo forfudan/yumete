@@ -17,7 +17,7 @@
 use yumete_core::command;
 use yumete_core::editor::Editor;
 
-mod site;
+use crate::site;
 
 /// The documents this net is cast over: the site's pages and the lesson.
 ///

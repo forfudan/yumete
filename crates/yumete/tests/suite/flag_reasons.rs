@@ -6,7 +6,7 @@
 //! word is refused a second time, by the check further down, for the reason
 //! they should have been given first.
 //!
-//! Driven through the real binary, like [`help_crib`](../help_crib.rs): what
+//! Driven through the real binary, like [`help_crib`](crate::help_crib): what
 //! is checked is what a reader sees.
 
 use std::process::Command;

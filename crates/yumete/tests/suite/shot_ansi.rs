@@ -5,7 +5,7 @@
 //! line at the bottom is a row of the preview spent on chrome, and anything
 //! but colour (a cursor move, a screen switch) is drawn by fzf as garbage.
 //!
-//! Driven through the real binary, like [`shot_drafts`](../shot_drafts.rs).
+//! Driven through the real binary, like [`shot_drafts`](crate::shot_drafts).
 
 use std::process::Command;
 

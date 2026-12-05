@@ -2489,7 +2489,7 @@ impl Editor {
                 title: say!("write.oversize-title"),
                 // 名字接在那句話後面，一行一個。Warning: **不許寫進那張表**——它交出
                 // 去的是檔案本身的切片，`\n` 到讀者眼前還是兩個字符
-                // （`tests/messages.rs` 的 `an_escape_is_not_a_thing_this_file_understands`
+                // （`tests/suite/messages.rs` 的 `an_escape_is_not_a_thing_this_file_understands`
                 // 攔的就是這個）。
                 body: format!(
                     "{}\n{}",

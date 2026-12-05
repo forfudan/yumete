@@ -7,7 +7,7 @@
 //! `:preview` for `:view-preview`) points the reader at a command that does
 //! not exist.
 //!
-//! Driven through the real binary, like [`help_crib`](../help_crib.rs): what
+//! Driven through the real binary, like [`help_crib`](crate::help_crib): what
 //! is checked is what a reader sees.
 //!
 //! Warning: **only the names that can be typed are checked**, which is seven of

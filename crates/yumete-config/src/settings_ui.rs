@@ -9,7 +9,7 @@
 //!
 //! Warning: **一張 Rust 常量表，不是一個 toml。** Yume 那頭是 `settings_layout.toml`
 //! ＋ codegen，這個倉没有那一套；而這張表要和 `RawEditor` 的字段名對得上，
-//! **編譯期對得上比運行期對得上好**——`tests/settings_ui.rs` 讀源碼逐條核，少一
+//! **編譯期對得上比運行期對得上好**——`tests/suite/settings_ui.rs` 讀源碼逐條核，少一
 //! 項就紅。
 //!
 //! Warning: **少一項是一個無聲的洞。** 加了新設定而忘了加進這張表，面板上就没有它，
@@ -102,7 +102,7 @@ pub enum Kind {
     /// 域是「0，或者 `low` 到 `high`」——中間没有別的。`zong_length` 是「0，或者
     /// 8 到 64」，`tatechuyoko` 是「0，或者 2 到 8」。把 `low` 寫成 0 的話面板停
     /// 得到域外的數，寫進檔裏而 `into_config` 當場鉗掉——**面板顯示的值不是編輯器
-    /// 用的值**。`tests/settings_ui.rs` 那條
+    /// 用的值**。`tests/suite/settings_ui.rs` 那條
     /// `every_value_the_panel_can_set_is_its_own` 盯着這件事。
     Count {
         low: usize,
@@ -157,7 +157,7 @@ pub struct Setting {
     ///
     /// 面板要說「這一項你没設，出廠是這個」，而那句話得有個地方來。Warning: 它是一個
     /// **抄來的**字面量，所以一定會漂——除非有人盯着。盯着的是
-    /// `tests/settings_ui.rs` 那兩條：把整張表的 `factory` 拼成一份 toml 讀回來，
+    /// `tests/suite/settings_ui.rs` 那兩條：把整張表的 `factory` 拼成一份 toml 讀回來，
     /// 必須和 `Config::default()` 逐位元組相同；再逐項餵一個**不是**出廠的值，
     /// 必須真的改出點什麽來（不然就是鍵名打錯了，而
     /// `#[serde(deny_unknown_fields)]` 會把整份默默丟掉，兩條都綠）。
@@ -174,9 +174,10 @@ impl Setting {
 /// 出廠的主題，**與 `command.rs` 的 `THEMES` 同名同序**。
 ///
 /// Warning: **兩張表要一起改。** 那一張是 `:theme` 的參數，這一張是設置面板撥的
-/// 那一圈；`yumete-config` 看不見 `yumete-core`，所以對不上只能由
-/// `yumete-core/tests/settings_words.rs` 當場說出來。說明用的是同一批 tag，
-/// 所以兩邊的字永遠一樣。
+/// 那一圈；`yumete-config` 看不見 `yumete-core`。這裏寫錯一個名字，由
+/// `tests/suite/settings_ui.rs` 的 `every_theme_the_panel_can_turn_to_is_one_the_editor_knows`
+/// 當場說出來；反方向（`THEMES` 多了一套而這裏沒跟上）沒有閘。說明用的是同一批
+/// tag，所以兩邊的字永遠一樣。
 const THEME_NAMES: &[Choice] = &[
     Choice { word: "ink", label: "cmd.themes.ink" },
     Choice { word: "one-dark", label: "cmd.themes.one-dark" },

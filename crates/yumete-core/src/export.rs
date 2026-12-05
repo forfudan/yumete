@@ -191,7 +191,7 @@ impl Paper {
     ///
     /// Warning: **the same names as `[export] page`**, which yumete-config
     /// reads with its own `parse_page`: that crate cannot see this one, nor
-    /// this one that. `yumete-tui/tests/page_names.rs` holds the two to one
+    /// this one that. `yumete-tui/tests/suite/page_names.rs` holds the two to one
     /// answer.
     pub fn named(value: &str) -> Option<Paper> {
         let name = value.trim().to_ascii_lowercase();

@@ -17,7 +17,7 @@
 //! Measured both ways: the raw form takes the whole file down, and
 //! `"<backspace>" = "@h"` binds and works.
 
-#[path = "../../yumete-core/tests/site/mod.rs"]
+#[path = "../../../yumete-core/tests/suite/site/mod.rs"]
 mod site;
 
 /// Every ```toml fence in the manual, with the line it starts on.

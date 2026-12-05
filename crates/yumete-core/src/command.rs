@@ -2218,7 +2218,7 @@ fn read_params(
 /// argument and lets ` 40 x 10 ` be trimmed at the ends.
 /// **The furthest column `:rulers` takes**, the top of the range
 /// `[editor] rulers` declares for a column (`settings_ui::columns`; this
-/// crate cannot see that one, and `yumete-tui/tests/declared_ranges.rs`
+/// crate cannot see that one, and `yumete-tui/tests/suite/declared_ranges.rs`
 /// holds the two to one number).
 pub const RULER_MOST: usize = 400;
 
@@ -6541,7 +6541,7 @@ pub const COMMANDS: &[Entry] = &[
         // `:wheel 999999` would answer 「滾輪：一格 999999 行」 while the same
         // number written in `config.toml` comes back as 10. The core cannot see
         // `yumete-config`, so the two are held together by a drift test over
-        // there (`tests/settings_ui.rs`) rather than by one constant.
+        // there (`tests/suite/settings_ui.rs`) rather than by one constant.
         name: "wheel",
         aliases: &[],
         help: "cmd.commands.wheel",

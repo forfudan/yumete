@@ -5,7 +5,7 @@
 //! picture of any of the three is otherwise a picture of 「the tables are not
 //! installed」 on a machine that has them.
 //!
-//! Driven through the real binary, like [`shot_drafts`](../shot_drafts.rs),
+//! Driven through the real binary, like [`shot_drafts`](crate::shot_drafts),
 //! with a home of its own so only the tables the binary carries are found.
 //! Skipped, with a note, when the binary was built without them.
 

@@ -1,7 +1,7 @@
 //! `:toc` against a real 700-chapter book, when one is on this machine.
 //!
 //! Skipped automatically when the corpus is not there, the way
-//! `yumete-ime/tests/real_data.rs` skips without the installed tables. The
+//! `yumete-ime/tests/suite/real_data.rs` skips without the installed tables. The
 //! chapter rule is guesswork about how books are actually written, and the only
 //! honest test of a guess is the books themselves.
 

@@ -109,7 +109,7 @@ impl Editor {
     /// sixty-three thousand elements to index one of them — which is what
     /// [`Editor::block_of`] is for, out of the same cache with no copy. The
     /// shape reads so much like what it means that review lets it through, so
-    /// `tests/one_line_one_lookup.rs` reads it out of the source rather than
+    /// `tests/suite/one_line_one_lookup.rs` reads it out of the source rather than
     /// trusting review.
     pub fn blocks_through(&self, last: usize) -> Vec<crate::markdown::Block> {
         let buffer = self.current_buffer();

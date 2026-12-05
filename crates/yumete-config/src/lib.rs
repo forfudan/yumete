@@ -3897,7 +3897,7 @@ impl LanguageKey {
 /// The trim a page name or a `寬x高` names, in millimetres.
 ///
 /// Warning: **`yumete_core::export::Paper::named` reads the same names** for
-/// `:export page=…`, and `yumete-tui/tests/page_names.rs` holds the two
+/// `:export page=…`, and `yumete-tui/tests/suite/page_names.rs` holds the two
 /// to one answer: this crate cannot see that one.
 pub fn parse_page(value: &str) -> Option<(u32, u32)> {
     let name = value.trim().to_ascii_lowercase();
@@ -5895,7 +5895,7 @@ impl RawConfig {
         /// 停。這一支另手寫一遍就會分岔：`indent_width` 這裏只有 `.max(1)` 而
         /// 面板寫着 1–16 的話，配置檔裏 `999` 靜靜收下，一下 `>` 把正文推到第 1008 欄
         /// 推出屏幕——而同一個 `999` 從 `:indent-width` 打進去是拒的。
-        /// `tests/settings_ui.rs::every_count_the_panel_declares_is_held_coming_in`
+        /// `tests/suite/settings_ui.rs::every_count_the_panel_declares_is_held_coming_in`
         /// 盯着「每一行聲明的上界都真的攔得住」。
         fn as_declared(
             problems: &mut Vec<String>,

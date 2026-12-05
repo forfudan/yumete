@@ -4,7 +4,7 @@
 //! 面板上就没有它，而編譯照過、面板照樣顯示別的設定的對的值。記事本裏那條「全局
 //! 設置加一項要動三處，漏掉第三處編譯照過、面板照樣顯示對的值」說的就是這一族。
 //!
-//! 讀源碼是這個倉已有的辦法（`yumete-core/tests/messages.rs` 讀 `say!`）——
+//! 讀源碼是這個倉已有的辦法（`yumete-core/tests/suite/messages.rs` 讀 `say!`）——
 //! Rust 没有反射，而一張**手抄的**字段名單正是這條測試要防的東西。
 
 use std::collections::BTreeSet;

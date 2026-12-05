@@ -6,7 +6,7 @@
 //! is a terminal is refused; that decision is tested beside it, in
 //! `pager.rs`, since a test cannot hand the binary a terminal.
 //!
-//! Driven through the real binary, like [`shot_ansi`](../shot_ansi.rs).
+//! Driven through the real binary, like [`shot_ansi`](crate::shot_ansi).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

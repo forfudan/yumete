@@ -645,7 +645,7 @@ en = "the replacement was undone"
 
 [[message]]
 # 搜索：撤回之後，有幾個檔因為後來又改過而没撤。名字由呼叫方接在後面，一行一個
-# ——這張表交出去的是檔案本身的切片，`\n` 不會解碼(見 tests/messages.rs)
+# ——這張表交出去的是檔案本身的切片，`\n` 不會解碼(見 tests/suite/messages.rs)
 key = "search.undone-but-changed"
 zhs = "下列文件之后有改动，未撤销。其余文件已撤销替换。"
 en = "These files were changed afterwards and were left alone. The rest were undone."
