@@ -552,7 +552,15 @@ impl Editor {
                 continue;
             }
             let mut now: HashMap<u64, u32> = HashMap::new();
+            // **A line past `:view-long-line` gives no words**, as it is not cut
+            // for `w` either: copying, hashing and cutting a one-line minified
+            // file of millions of characters on every key is the whole cost
+            // of typing in it.
+            let long = self.long_line;
             for line in self.buffers[i].rope().lines() {
+                if long.is_some_and(|upto| line.len_chars() > upto) {
+                    continue;
+                }
                 let text = line.to_string();
                 let stamp = super::memo::stamp(&text);
                 if !self.line_words.contains_key(&stamp) {

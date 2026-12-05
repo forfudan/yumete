@@ -28057,6 +28057,22 @@ fn words_typed_now_are_offered_from_the_next_insert() {
     assert_eq!(labels(&ed), ["Straßenbahn"]);
 }
 
+/// **A line past `:view-long-line` gives no words**: it is not cut into
+/// words for `w`, and reading it on every key was the whole cost of typing
+/// into a one-line minified file.
+#[test]
+fn a_line_past_the_limit_gives_no_words() {
+    let labels = |ed: &Editor| -> Vec<String> {
+        ed.offers_here().map(|(items, _)| items.iter().map(|o| o.label.clone()).collect()).unwrap_or_default()
+    };
+    let mut ed = typed("Donaudampfschiff und Straßenbahnhaltestelle\nDonaukanal\n");
+    ed.set_long_line(Some(20));
+    press(&mut ed, "Go");
+    press(&mut ed, "Do");
+    ed.on_key(Key::Ctrl('n'));
+    assert_eq!(labels(&ed), ["Donaukanal"], "a short line still gives its words");
+}
+
 /// Words of the open buffers are offered as you write: after
 /// `word_completion` Latin letters (7, helix's `trigger-length`), matched
 /// fuzzily; 漢字 after ⌈N/2⌉, only words longer than that; `C-n` at any length; Tab takes one.
