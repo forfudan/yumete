@@ -546,12 +546,6 @@ impl Picker {
         self.caret.min(self.query.chars().count())
     }
 
-    /// The query up to the caret — what the front end measures to put the
-    /// terminal's cursor in the right cell.
-    pub fn before_caret(&self) -> String {
-        self.query.chars().take(self.caret()).collect()
-    }
-
     /// Take everything typed away: the list is whole again, and the
     /// highlight goes back to its top.
     pub fn clear_query(&mut self) {

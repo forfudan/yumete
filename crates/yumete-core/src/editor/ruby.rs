@@ -415,7 +415,7 @@ impl Editor {
     /// the cursor is *now*, which is exactly what a person pressing `.` means.
     ///
     /// Warning: **Under the helix keymap it is helix's `.`**, which repeats the
-    /// last *insert* only (`repeat_last_insert`, measured with
+    /// last *insert* only (`EditorView::last_insert`, measured with
     /// `scripts/oracle/hx_keys.py`: `iX Esc d .` writes the `X` again; it does
     /// not delete again). The wide one is vim's: with the selection acting
     /// first a stray `.` would delete whatever is selected now (#413).

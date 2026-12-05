@@ -652,7 +652,7 @@ impl Editor {
             // 命令行上這一對在 vim 和 helix 裏都歸歷史，而這個編輯器一按冒號就把
             // 補全攤開——接在單子上的話，那一對永遠輪不到歷史。
             //
-            // helix 的分法（`helix-term/src/ui/prompt.rs:711`）：
+            // helix 的分法（`Prompt::handle_event`）：
             // `ctrl!('p') | key!(Up)` 和 `ctrl!('n') | key!(Down)` 在**同一個
             // arm** 裏走歷史，`Tab`/`S-Tab` 走補全。所以兩對鍵各管一樣東西，
             // 和命令行上打了什麼無關——「看得見的那張」始終是 ⇥ 走的那張。
@@ -1150,7 +1150,7 @@ impl Editor {
     /// cycles both ways.
     ///
     /// This is helix's `Prompt::change_history` exactly (`helix-term/src/ui/
-    /// prompt.rs:341`) — one index, clamped at both ends:
+    /// prompt.rs`) — one index, clamped at both ends:
     ///
     /// ```text
     /// Forward  => history_pos.map_or(0, |i| i + 1)

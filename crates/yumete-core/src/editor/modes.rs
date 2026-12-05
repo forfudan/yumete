@@ -578,7 +578,7 @@ impl Editor {
     ///
     /// Warning: **問的是前綴，不是命令行現在那一行**。⇥ 把挑中的寫進命令行，而那一行
     /// 一變，猜出來的就換了一套——按一下 ⇥ 模糊匹配就消失了。helix 同一個
-    /// 辦法：它的 ⇥ 改行而不重算那張單子（`ui/prompt.rs:375`）。
+    /// 辦法：它的 ⇥ 改行而不重算那張單子（`Prompt::change_completion_selection`）。
     pub fn command_rows(&self) -> (Vec<command::Choice>, usize) {
         let asked = match &self.completion {
             Some((prefix, _)) => prefix.as_str(),

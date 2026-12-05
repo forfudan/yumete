@@ -593,7 +593,7 @@ impl Editor {
             // 撤銷已經斷了，剩下那個 `u` 吞不吞都行——没什麽要提示的。
             Pending::UndoBreak | Pending::Literal(_) => return None,
             // 範圍寫反了那一問自己把鍵寫在句子裏（「y 對調着改、n 不動」），所以
-            // 這一行不必再畫一張鍵表——同 `ReplaceAll` 的區別就在那一句帶不帶鍵。
+            // 這一行不必再畫一張鍵表。
             Pending::SwapRange => return None,
             Pending::None => {
                 // A count on its own is a sequence too — `10` is waiting for
@@ -643,7 +643,7 @@ impl Editor {
             //
             // 說明——「a–z 哪一個」——回答不了任何人的問題：a 是哪一個？哪一個
             // 什麼？helix 的答案是不解釋，直接把格子裏存着的
-            // 那段字印在右邊（`helix-view/src/info.rs:60`，寬 30），於是「a 是一個
+            // 那段字印在右邊（`Info::from_registers`，寬 30），於是「a 是一個
             // 存東西的格子」不必說，看一眼就知道了。**空的格子不列**，所以一個都
             // 没存過的時候這張表上只有 `#` 一行。
             //

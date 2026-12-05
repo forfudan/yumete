@@ -331,7 +331,7 @@ impl Editor {
                 });
                 // **選區模式裏搜索是延伸，不是跳走**（對齊 helix）。
                 // helix 的 select 下 `n`/`N` 綁的是 `extend_search_next`/`_prev`
-                // （`default.rs:359-360`），而 `/` 的 `search` 在 select 下走
+                // （`keymap/default.rs` 的 select 層），而 `/` 的 `search` 在 select 下走
                 // `Movement::Extend`、**模式不變**（`commands.rs` 的 `search_impl`）。
                 // 所以這裏不許無條件 `self.extend = false`：那樣 `v` 之後按一下 `/`
                 // 就掉回 Normal，選區也没了。錨點留着，頭走到這一處**去的那一頭**：往前是最後一個字，

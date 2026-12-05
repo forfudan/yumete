@@ -3929,12 +3929,9 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Path],
         build: Some(|p| {
-            // **A path, full stop** (#368). `Args::PathOr` existed only so
-            // that `:write-all` could sit beside `:write 第三章.md`, and a
-            // word list that swallowed a path nearly took 中文 file names away
-            // from the one command that most needs them (#225). With `all`
-            // and `as` commands of their own, the ambiguity is gone and so is
-            // the shape that carried it.
+            // **A path, nothing else** (#368): no word list beside it, so a
+            // 中文 name is never read as a word; `all` and `as` are commands
+            // of their own.
             // Warning: `:write all` is not a path — and the guard that says so is
             // [`means_the_hyphenated_one`], which every command passes
             // through: otherwise a copy of the manuscript would appear in the

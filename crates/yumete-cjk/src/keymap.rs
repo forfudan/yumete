@@ -421,16 +421,6 @@ pub const VIM_MOTIONS: &[(&str, VimMotion)] = &[
     ("a", object("ma%")),
 ];
 
-/// The motion `typed` names, if it names one.
-pub fn vim_motion(typed: &str) -> Option<VimMotion> {
-    VIM_MOTIONS.iter().find(|(k, _)| *k == typed).map(|(_, v)| *v)
-}
-
-/// Whether `typed` is the start of a longer motion (`g` before `gg`).
-pub fn vim_motion_ahead(typed: &str) -> bool {
-    VIM_MOTIONS.iter().any(|(k, _)| k.len() > typed.len() && k.starts_with(typed))
-}
-
 /// **vim 的 `whichwrap` 認得的字母**，照它的拼法：`b` 退格、`h`、`l`、`<` `>` 兩個
 /// 方向鍵、`~`。
 ///

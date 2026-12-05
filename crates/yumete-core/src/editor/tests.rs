@@ -6471,7 +6471,7 @@ fn a_count_on_find_is_the_nth_and_a_repeat_moves_on() {
     assert_eq!(col("9f,"), 0, "只有四個逗號，整個動作不動");
 
     // Warning: **重複那一鍵兩套不同**，而這是寫下來的：helix 的 `;` 是「收成一點」，
-    // 重複走 `A-.`；vim 的 `;` 纔是重複（`keys.rs:1394`）。所以這一段分兩邊問。
+    // 重複走 `A-.`；vim 的 `;` 纔是重複（`Editor::cmd_repeat_find`）。所以這一段分兩邊問。
     let mut ed = typed("a,b,c,d,e\n");
     press(&mut ed, "t,");
     ed.on_key(Key::Alt('.'));
@@ -15211,7 +15211,7 @@ fn opening_the_picker_does_not_move_where_gf_looks() {
 /// 個是二進制**（86%），文本只有 7,170；那些二進制檔不許**整個讀進內存（共
 /// 5.26 GB）再因為不是 UTF-8 丟掉**。
 ///
-/// 判準照抄 helix：`BinaryDetection::quit(b'\x00')`（`commands.rs:2649`）。
+/// 判準照抄 helix：`BinaryDetection::quit(b'\x00')`（`global_search`）。
 #[test]
 fn a_file_with_a_nul_in_it_is_not_prose() {
     let dir = tmp().join(format!("yumete-binwalk-{}", std::process::id()));
@@ -26779,7 +26779,7 @@ fn one_insert_is_one_undo_however_many_times_the_ime_committed() {
 
 /// **`mi p`/`ma p` — 段落，helix 也有這一個**（B5）。
 ///
-/// helix 的 `commands.rs:6314` 把 `p` 交給 `textobject_paragraph`，所以這不是
+/// helix 的 `select_textobject` 把 `p` 交給 `textobject_paragraph`，所以這不是
 /// 給 vim 開的後門，是本來就該有的一格。而在稿子裏它比 `miw` 還順手：一「段」
 /// 是寫稿的人搬來搬去的單位，一個詞是他們回頭改的單位。
 #[test]
@@ -27814,7 +27814,7 @@ fn the_word_object_walks_the_segmenter_like_w_does() {
 /// **vim 預設下 `vi(` 選中括號裏那一段，不進插入模式**。
 ///
 /// Warning: **原生鍵位不同，因為 helix 就是這樣**：它的 select 模式整份繼承 normal
-/// （`keymap/default.rs:342`），`i` 没被蓋掉，所以 helix 按 `vi` 也是進插入。原生那一端
+/// （`keymap/default.rs` 的 `select = normal.clone()`），`i` 没被蓋掉，所以 helix 按 `vi` 也是進插入。原生那一端
 /// 取物件的拼法是 `mi(`。
 #[test]
 fn the_vim_preset_takes_an_object_from_visual_mode() {
@@ -29710,7 +29710,7 @@ fn space_k_uses_the_panel_when_it_is_open_and_floats_when_it_is_not() {
 }
 
 /// **浮着的那一則翻得動**——`PageUp`/`PageDown`/`C-u`/`C-d`（同 helix 的
-/// `ui/popup.rs:289-297`）。
+/// `Popup::handle_event`）。
 #[test]
 fn the_floating_docs_take_the_four_paging_keys_and_nothing_else() {
     let dir = tmp().join("yumete-docs-paging");
@@ -30266,9 +30266,9 @@ fn asking_and_showing_are_two_separate_things() {
 ///
 /// 永遠只有一種信息即時顯示，其他的都必須手動觸發。
 ///
-/// Warning: **它是一個值，不是兩個互斥的布爾**（`docs_follow`/`problems_follow`）：
-/// 那樣「兩個都關」是一個說不出名字的第三種狀態，而那一秒裏那一格畫什麽都是錯的。
-/// 一個值說不出第三種。
+/// Warning: **它是一個值**（`:instant-info`，一個 [`crate::sidebar::Info`]），
+/// 不是每種一個布爾：兩個布爾說得出「兩個都關」這種没有名字的狀態，而那一秒裏
+/// 那一格畫什麽都是錯的。一個值說不出第三種。
 #[test]
 fn only_one_kind_is_ever_live() {
     use crate::sidebar::Info;
@@ -30626,7 +30626,7 @@ fn the_slot_opens_showing_whichever_it_ought_to() {
 /// Warning: **不只文檔收這四個鍵**：否則散文裏默認浮的百科被切在「…」上卻翻不動，
 /// `C-u`/`C-d` 去翻了正文——等於没有出路。Warning: **也不是「換一種」**：五種各自
 /// 有自己的鍵（`空格 d`/`空格 k`/`空格 i`/`t i`），再造一個輪換鍵是白花那一對鍵，
-/// 而 helix 拿它們滾浮窗（`ui/popup.rs:289-297`）。
+/// 而 helix 拿它們滾浮窗（`Popup::handle_event`）。
 #[test]
 fn the_four_keys_scroll_whichever_kind_is_showing() {
     let dir = tmp().join("yumete-info-paging");
@@ -33644,16 +33644,15 @@ fn the_window_holds_you_even_when_the_table_was_guessed() {
 /// **挑選器不嫌檔大**。
 ///
 /// `ye --files` 搜得到的檔，挑選器也要搜得到：
-/// `assets/division/yuhao_division_golden_source.csv` 是 7.63 MB，而
-/// `GREP_MAX_BYTES` 是 4 MB。`A-h` 幫不上——那四態管的是隱藏與 `.gitignore`，不管
-/// 大小。
+/// `assets/division/yuhao_division_golden_source.csv` 是 7.63 MB，兩趟都不按大
+/// 小跳檔。`A-h` 那四態管的是隱藏與 `.gitignore`，不管大小。
 #[test]
 fn a_big_file_is_neither_hidden_from_the_picker_nor_from_the_search() {
     let dir = tmp().join(format!("yumete-bigpick-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("small.txt"), "hi\n").unwrap();
-    // 比 `GREP_MAX_BYTES`（4 MB）大一點。
+    // 一個比 4 MB 大的檔。
     std::fs::write(dir.join("big.txt"), "x".repeat(5 * 1024 * 1024)).unwrap();
 
     let sieve = crate::editor::Sieve::default();
@@ -49538,7 +49537,7 @@ fn vims_undo_after_an_operator_on_a_closed_fold_lands_in_column_one() {
     }
 }
 
-/// **vim's `zF` is `zfzf`** (`nv_fold`): the doubled fold operator over
+/// **vim's `zF` is `zfzf`** (`nv_zet`): the doubled fold operator over
 /// `count` lines, beginning at the first non-blank of the last line or at
 /// the cursor when that comes first (measured in nvim).
 #[test]

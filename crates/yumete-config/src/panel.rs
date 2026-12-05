@@ -1490,7 +1490,7 @@ impl Panel {
     }
 
     /// `d` on the page: whether anything was there to drop, as
-    /// [`Panel::drop_here`].
+    /// [`Panel::reset`].
     pub fn page_drop(&mut self) -> Option<bool> {
         let path = match self.subpage()? {
             Subpage::Flavor => match self.flavor_here()? {
@@ -1889,7 +1889,7 @@ impl Panel {
 fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     // Warning: **穿過鏈接，不是蓋在它上面。** 同 `yumete-core` 存稿子那一支
-    // （`buffer.rs:1324`，那裏的註釋寫着同一句）。`~/.config/yumete/config.toml`
+    // （`yumete_core::buffer::write_bytes_with_model`，那裏的註釋寫着同一句）。`~/.config/yumete/config.toml`
     // 常常是一條指向 dotfiles 的軟鏈（chezmoi/stow/yadm），而 `rename` 換的是
     // **目録項**——不穿過去的話，存一次就把那條鏈接換成一個普通檔，dotfiles 裏
     // 那一份從此原封不動地被甩掉，而 `git status` 裏什麽都看不見。
@@ -1904,7 +1904,7 @@ fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = dir.join(format!(".{}.{}-{}.yumete-tmp", name.trim_start_matches('.'), std::process::id(), nanos));
     let written = (|| -> std::io::Result<()> {
-        // Warning: **只讀的檔就不動它。** 同 `buffer.rs:1337`：`rename` 換的是目録項，
+        // Warning: **只讀的檔就不動它。** 同 `yumete_core::buffer::write_bytes_with_model`：`rename` 換的是目録項，
         // 檔自己的權限攔不住——`chmod 444 config.toml` 是有人說「這份別動」。
         if let Ok(from) = std::fs::metadata(path) {
             if from.permissions().readonly() {

@@ -1269,8 +1269,8 @@ pub(super) static MATCH: Group = Group {
     after: None,
 };
 
-/// **`C-w` / `Space w` — the regions** (helix's `keymap/default.rs:193` and
-/// `:260`, one group behind two doors).
+/// **`C-w` / `Space w` — the regions** (helix's `keymap/default.rs`, `C-w` and
+/// `space w`: one group behind two doors).
 ///
 /// `Space w` is the parent of the region operations (helix's 「window」).
 /// `e`/`i`/`E`/`I` are this editor's own: helix has no

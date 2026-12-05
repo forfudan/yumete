@@ -112,11 +112,6 @@ impl Editor {
         self.owed_seek = Some(reading);
     }
 
-    /// 欠着没有——問一句，不取走（`--shot` 那條路用它）。
-    pub fn owes_a_seek(&self) -> bool {
-        self.owed_seek.is_some()
-    }
-
     /// 前端畫完一幀、交了範圍之後，回頭取走。
     pub fn take_owed_seek(&mut self) -> Option<bool> {
         self.owed_seek.take()

@@ -445,7 +445,7 @@ fn whole_graphemes(text: &str, words: Vec<(usize, usize)>) -> Vec<(usize, usize)
 /// 上，`e` 每一下 287 ms、`w` 272 ms、`b` 379 ms，而 `l` 只要 5.7 ms——
 /// [`line_words`] 把整行抄成一個 37 MB 的 `String`，分完一千兩百萬字的詞，然後
 /// 用掉其中一條。helix 那一邊是 `slice.chars_at(head)` 往前走、碰上第一個邊界就
-/// `break`（`helix-core/src/movement.rs:255` 與 `:468-480`），代價跟着**走了多遠**
+/// `break`（`helix-core/src/movement.rs` 的 `word_move` 與 `range_to_target`），代價跟着**走了多遠**
 /// 算，不跟着行長算。這一節要的是同一件事，差別只在漢語的分詞器要的是一段上下
 /// 文，不是一個遊標。
 ///
@@ -690,7 +690,7 @@ pub fn word_forward(rope: &Rope, from: usize, grain: Grain, seg: &dyn Segmenter)
     // 跨過去的話，行末按 `w` 選中的是「本行剩下的字 ＋ 換行 ＋ 下一行的縮進」，一個
     // `d` 就把兩行焊成一行（§5.11 B3）。
     //
-    // helix 的 `range_to_target` 把換行當成一個**目標**（`movement.rs:470`）：`w`
+    // helix 的 `range_to_target` 把換行當成一個**目標**：`w`
     // 停在行末，再按一下纔過去；真跨過去的時候 `anchor = head`，所以選中的裏面
     // 永遠没有那個換行。實測（`helix-core` 079a789e8，`alpha beta gamma` 那一行）：
     // 第 14 格按 `w` 選的是 `ma`，第 15 格按 `w` 選的是下一行的縮進 `  `。
@@ -1128,10 +1128,9 @@ pub fn find_char(
 
 /// **`e`, as a span** (B1) — and it sets **both** ends.
 ///
-/// Warning: `select_to` would leave the anchor where the caret was, so standing on a
-/// word's last character gave 「that character ＋ the next word」, the
-/// punctuation between them riding along. The editor has set both ends since
-/// #304; this is that, as a value.
+/// Warning: the anchor moves too (#304), so standing on a word's last
+/// character selects the next word, not 「that character ＋ the next word」
+/// with the punctuation between them riding along.
 ///
 /// The grain is the caller's: the editor passes [`Grain::Coarse`] for `e`, so
 /// it runs to the next 標點 — `w` takes a word, `e` takes a clause.
@@ -1151,8 +1150,8 @@ pub fn word_end(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> S
 /// `alpha␣b` 而不是 `alpha␣`，`bd` 於是把 `beta` 咬掉一個頭。而 `b` 正常就是停在
 /// 詞首按的——「把前面那個詞拿過來」——所以分歧落在最常見的那一下。
 ///
-/// helix 的 `range_to_target` 在第一步就已經跨過邊界的時候 `anchor = head`
-/// （`movement.rs:477`）。神諭量出來的（`helix-core` 079a789e8，`alpha beta gamma`）：
+/// helix 的 `range_to_target` 在第一步就已經跨過邊界的時候 `anchor = head`。
+/// 神諭量出來的（`helix-core` 079a789e8，`alpha beta gamma`）：
 ///
 /// | 光標在 | helix 選中 |
 /// | --- | --- |

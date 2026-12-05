@@ -1320,12 +1320,6 @@ impl ImeSession {
         self.learn
     }
 
-    /// Whether the word lists have been read for this scheme — a 碼表 loaded
-    /// and the front end having said where they are.
-    pub fn word_lists_read(&self) -> bool {
-        self.user_words.is_some()
-    }
-
     /// The lists the words page shows for this scheme.
     pub fn word_lists(&self) -> Vec<WordList> {
         self.user_words.as_ref().map_or_else(Vec::new, |w| w.lists())
@@ -1334,11 +1328,6 @@ impl ImeSession {
     /// Every row of a list, yumete's and the Yume app's.
     pub fn word_rows(&self, list: WordList) -> Vec<WordRow> {
         self.user_words.as_ref().map_or_else(Vec::new, |w| w.rows(list))
-    }
-
-    /// yumete's own file for a list.
-    pub fn own_word_file(&self, list: WordList) -> Option<PathBuf> {
-        self.user_words.as_ref().and_then(|w| w.own_file(list))
     }
 
     /// **Delete yumete's copy of a row**, in its file and in the engine at

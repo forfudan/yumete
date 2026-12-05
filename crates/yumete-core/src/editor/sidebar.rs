@@ -2706,12 +2706,6 @@ impl Editor {
         self.exit_code
     }
 
-    /// Whether `Space` is waiting for the key that says what to do — which is
-    /// when the which-key menu is drawn.
-    pub fn space_pending(&self) -> bool {
-        matches!(self.pending, Pending::Space)
-    }
-
     /// The open picker, for the front end to draw.
     pub fn picker(&self) -> Option<&crate::picker::Picker> {
         self.picker.as_ref()

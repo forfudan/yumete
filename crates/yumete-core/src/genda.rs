@@ -16,9 +16,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::say;
 
-/// The segment lengths offered, in characters; `None` beside them is 全文.
-pub const LENGTHS: [usize; 7] = [10, 15, 25, 50, 100, 200, 500];
-
 /// The length a page opens with.
 pub const DEFAULT_LENGTH: usize = 25;
 

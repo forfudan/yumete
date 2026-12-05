@@ -623,7 +623,7 @@ fn signal_group(child: &std::process::Child, signal: Signal) {
 ///
 /// A process inherits its parent's environment and directory, so one or the
 /// other is on everything the editor started, at any remove: the mark unless
-/// it was started with its environment cleared (`clear_env`), the directory
+/// it was started with its environment cleared (`Command::env_clear`), the directory
 /// unless it moved out. Warning: **macOS hides the environment of its own
 /// programs** (`/bin/sh`, `/bin/sleep`: signed by Apple, they show only their
 /// arguments), so there such a one is known by its directory alone.

@@ -240,9 +240,6 @@ impl Editor {
                 self.search.guess(remembered);
             }
         }
-        // **那一格裏先寫着此刻的範圍**，這樣 `k` 上去 `i` 進去，改的是看得見的
-        // 那一份，而不是一個空框。
-        self.search.scope_text = self.scope_as_typed();
         self.show_sidebar(crate::sidebar::View::Search);
         // The form is entered where a reader would start typing.
         self.mode = Mode::Field;
@@ -455,7 +452,7 @@ impl Editor {
     /// **正在寫的那一份裏的命中**，連同它真正有幾處。
     ///
     /// `search_now` 的第一段，抽出來是因為「只重搜被改過的那一份」走的也是它
-    /// （[`Editor::rescan_the_open_one`]）。Warning: **它從內存讀**：屏幕上是什麼就搜
+    /// （[`Editor::rescan_the_edited_one`]）。Warning: **它從內存讀**：屏幕上是什麼就搜
     /// 什麼，存没存盤不算數。
     ///
     /// `room` 是還能往名單裏放幾處；超出的只數不放，所以第二個回值纔是真數。
@@ -852,9 +849,6 @@ impl Editor {
             PlaceCmd::MoveLineDown => self.leave_field(false),
             PlaceCmd::MoveLineUp => self.leave_field(true),
             // **`Esc` 出框，打的字留着**：`Esc` 是「退回 Normal」，不是放棄編輯。
-            //
-            // Warning: **離開格子就落地**——`scope_text` 只在打字態纔畫的話，出框就退回
-            // 按真實範圍算出來的名字，看着像還原了。落地之後屏幕上寫着什麼就是什麼。
             // **`Esc` 在結果名單上是「退一步」**：vi 用戶最確定的那一個鍵，在這一格
             // 不許什麼都不做。退到搜索框上，再按一次就没有別的可退了，那時它是下面那
             // 一支。
@@ -884,7 +878,6 @@ impl Editor {
     /// 搜哪些」一組，號碼就接着往下排。
     fn step_the_scope(&mut self) {
         self.search.scope = self.search.scope.next();
-        self.search.scope_text = self.scope_as_typed();
         self.search.field = crate::search_panel::Field::Scope;
         self.look_again();
     }
@@ -1424,24 +1417,6 @@ impl Editor {
         self.run_search();
     }
 
-    /// **此刻的範圍，寫成 `:search` 後面那個詞。**
-    ///
-    /// Warning: 三個用命令開的範圍（`-cd`/`-wd`/`-gd`）**没有**對應的 `:search` 參
-    /// 數，所以寫的是它們算出來的那個目錄——那是誠實的，而且改得動。
-    fn scope_as_typed(&self) -> String {
-        use crate::search_panel::Where;
-        match &self.search.scope {
-            Where::Buffer => String::new(),
-            Where::Named(path) => path.display().to_string(),
-            other => self
-                .search_root_of(other)
-                .map(|p| p.display().to_string())
-                .unwrap_or_default(),
-        }
-    }
-
-    /// **把那一格裏寫着的路徑變成真的範圍** —— 和 `:search` 的參數完全一致：
-    /// 空着是本文件，別的都當路徑（`Where::Named`）。
     /// **框裏改完一個字之後**：邊打邊搜的那一格照樣邊改邊搜。
     ///
     /// 和 `on_field_key` 裏打字那一支同一條規矩——「位置」那一格是按了纔算，別的
@@ -1569,8 +1544,8 @@ impl Editor {
     /// Warning: **那一段不一定在開頭**：從結果裏跳進另一個檔改字，要換的是它自己那
     /// 一段。
     fn rescan_the_edited_one(&mut self) {
-        // Warning: **緩衝區那一檔不走這條快路**。這一支拿 `my_label()` 給新命中貼
-        // 名字，而那一支開頭就是 `search.root.as_ref()?`——緩衝區那一檔没有根
+        // Warning: **緩衝區那一檔不走這條快路**。這一支拿 `the_open_one_in_scope()` 給
+        // 新命中貼名字，而那一支先問 `search_root()`——緩衝區那一檔没有根
         // （`scan_every_buffer` 有意設成 `None`），走這條快路的話整段換上去的命中 `file` 和 `buffer` 全是 `None`：自己那幾處的檔頭變成
         // 一個空名字，而要是只剩自己那幾處，名單還會從樹悄悄塌成平的。
         //
@@ -1652,7 +1627,7 @@ impl Editor {
     /// **眼前這一份在這一趟裏算不算**，以及它在名單上叫什麼。
     ///
     /// 兩條路都要問這一句：整趟重搜（[`Editor::search_now`]）和只重搜這一份
-    /// （[`Editor::rescan_the_open_one`]）。Warning: **問成兩份就會留洞**——整趟那一邊
+    /// （[`Editor::rescan_the_edited_one`]）。Warning: **問成兩份就會留洞**——整趟那一邊
     /// 「不在那個根底下就不搜」而快路不的話，`:search 一個空文件夾` 報「無結果」，回
     /// 正文打一個字，它又報出兩處來。
     ///

@@ -355,19 +355,11 @@ pub fn ask_the_terminal() -> Option<bool> {
     None
 }
 
-/// Read `…rgb:RRRR/GGGG/BBBB…` out of a terminal's reply, and weigh it.
-///
-/// The components are hexadecimal and may be one to four digits wide, which is
-/// a scale and not a number: `f` and `ffff` are both full. Each is read as a
-/// fraction of its own width.
-///
-/// Only the probe above calls it, and the probe is the unix one — so on a
-/// platform without it this parser is dead code rather than a warning.
-#[cfg(unix)]
 /// Where the `\x1b]11;…rgb:…` answer sits inside everything that was read.
 ///
 /// Everything outside it was typed by a person — see [`crate::typed_ahead`].
 /// An answer with no terminator yet runs to the end of what has arrived.
+#[cfg(unix)]
 fn osc_span(reply: &[u8]) -> std::ops::Range<usize> {
     let Some(rgb) = find(reply, b"rgb:") else {
         return 0..0;
@@ -389,13 +381,21 @@ fn osc_span(reply: &[u8]) -> std::ops::Range<usize> {
 
 /// The first index at which `needle` appears in `hay`.
 ///
-/// Gated like [`reply_span`], and for the same reason: only the unix probe
+/// Gated like [`osc_span`], and for the same reason: only the unix probe
 /// reads a reply, so elsewhere this is dead code rather than a warning.
 #[cfg(unix)]
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
+/// Read `…rgb:RRRR/GGGG/BBBB…` out of a terminal's reply, and weigh it.
+///
+/// The components are hexadecimal and may be one to four digits wide, which is
+/// a scale and not a number: `f` and `ffff` are both full. Each is read as a
+/// fraction of its own width.
+///
+/// Only the probe above calls it, and the probe is the unix one — so on a
+/// platform without it this parser is dead code rather than a warning.
 #[cfg(unix)]
 fn ground_is_dark(reply: &[u8]) -> Option<bool> {
     let text = std::str::from_utf8(reply).ok()?;
@@ -879,7 +879,7 @@ impl Palette {
     /// **反顯自己算出來，別交給終端**。
     ///
     /// Warning: **一個漢字兩格，而第二格 ratatui 從來不發**——`Buffer::diff` 碰上一個
-    /// 寬符號就 `to_skip = 1`（`buffer.rs:502`）。那半格長什麽樣由終端自己說，而兩
+    /// 寬符號就 `to_skip = 1`。那半格長什麽樣由終端自己說，而兩
     /// 家說法不同：Windows 上**顏色跟着頭一格走，屬性不跟**。交給終端的話，同一頁上
     /// 選區（`bg(…)`，顏色）滿格，而光標（`Modifier::REVERSED`，屬性）只亮左半格。
     /// macOS 那幾個終端兩樣都跟，所以那一端看不見。

@@ -246,34 +246,8 @@ pub fn frame_to_text_with(editor: &mut Editor, config: &Config, ime: &ImeSession
     frame_to(editor, config, ime, width, height, Form::Text, pages)
 }
 
-/// [`frame_to_html`] with every page `--keys` may have opened over the text.
-pub fn frame_to_html_with(editor: &mut Editor, config: &Config, ime: &ImeSession, width: u16, height: u16, pages: Pages) -> String {
-    frame_to(editor, config, ime, width, height, Form::Html, pages)
-}
-
-/// **The window's writing alone, coloured with terminal escapes** — for a
-/// preview pane such as fzf's `--preview`, which reads SGR colours and
-/// nothing else.
-///
-/// `width × height` is the writing asked for, not the frame: the status
-/// line, the command row, the tab bar, the sidebars and the scrollbar are
-/// drawn around it and left out, so every row printed is the file. The
-/// frame is grown by what they take ([`room_for_the_page`]), which keeps the
-/// wrap at the width asked for.
-///
-/// Laid out the way `bat --color=always --style=plain` lays a file out: the
-/// page's own ground is left to the terminal and only the cells that differ
-/// from it carry one, trailing blanks and the blank rows past the end of the
-/// file are dropped, and every styled row ends in a reset, so fzf can cut a
-/// row anywhere without the colour running on. No cursor, no screen
-/// switching, no build footer.
-pub fn frame_to_ansi_with(editor: &mut Editor, config: &Config, ime: &ImeSession, width: u16, height: u16, pages: Pages) -> String {
-    let (frame_width, frame_height) = room_for_the_page(editor, config, width, height);
-    frame_to(editor, config, ime, frame_width, frame_height, Form::Ansi { width, height }, pages)
-}
-
 /// **The frame whose window has `width × height` of writing**: the size to
-/// draw, fit and press keys at for [`frame_to_ansi_with`].
+/// draw, fit and press keys at for [`Form::Ansi`].
 ///
 /// What surrounds the writing depends on the frame (the command row comes in
 /// above four rows, the scrollbar with two columns of text, a sidebar takes a
@@ -304,7 +278,17 @@ thread_local! {
 pub enum Form {
     Text,
     Html,
-    /// The live window's writing only, at most this much of it.
+    /// **The live window's writing only, at most this much of it, coloured
+    /// with terminal escapes** — for a preview pane such as fzf's
+    /// `--preview`, which reads SGR colours and nothing else.
+    ///
+    /// The status line, command row, tab bar, sidebars and scrollbar are left
+    /// out, so every row printed is the file; the frame is drawn at
+    /// [`room_for_the_page`] so the wrap stays at `width`. Laid out the way
+    /// `bat --color=always --style=plain` lays a file out: the page's own
+    /// ground is left to the terminal, trailing blanks and the blank rows past
+    /// the end are dropped, and every styled row ends in a reset, so fzf can
+    /// cut a row anywhere. No cursor, no screen switching, no build footer.
     Ansi { width: u16, height: u16 },
 }
 
@@ -856,7 +840,7 @@ pub(crate) fn buffer_to_text(buffer: &ratatui::buffer::Buffer) -> String {
 
 /// One rectangle of a drawn frame as text with SGR colours: truecolor for
 /// the theme's own colours, the 256 and 16 colour codes for a cell that
-/// names one of those. See [`frame_to_ansi_with`] for what is left out.
+/// names one of those. See [`Form::Ansi`] for what is left out.
 fn buffer_to_ansi(buffer: &ratatui::buffer::Buffer, area: Rect) -> String {
     use ratatui::style::{Color, Modifier, Style};
     let right = area.x + area.width;
@@ -6569,7 +6553,7 @@ const GUTTER_AIR: usize = 2;
 
 /// 語言服務器那一欄：記號一格，再一格空氣（#53/#54）。
 ///
-/// **次序照 helix**（`helix-view/src/editor.rs:100`，25.07.1 的出廠值是
+/// **次序照 helix**（`GutterConfig::default`，25.07.1 的出廠值是
 /// `[Diagnostics, Spacer, LineNumbers, Spacer, Diff]`）——診斷在**最左**，號碼在
 /// 它右邊。
 ///
@@ -6685,7 +6669,7 @@ const CUT_BELOW: &str = "▁";
 /// 改動條本身的字形：`▍`（U+258D，左五八分塊）。
 ///
 /// **畫一個字，不塗滿一格**（同 helix：更細，而且和正文中間還有一些距離）。helix
-/// 畫的就是這個字（`helix-view/src/gutter.rs:125`），用前景色——字形只佔格子的
+/// 畫的就是這個字（`helix-view/src/gutter.rs` 的 `diff`），用前景色——字形只佔格子的
 /// 八分之五又靠左，所以右邊自己留出一條縫，離正文遠一點。塗滿底色又粗又貼着字。
 ///
 /// Warning: 和剪口同一個毛病：整個方塊區是 East Asian Ambiguous，CJK 字體下佔兩格。
@@ -6769,7 +6753,7 @@ fn diff_cell(change: yumete_core::vcs::Change, ink: crate::theme::Palette, band:
 /// Warning: **為什麼錯那一檔不能也畫個記號。** 在 CJK 等寬字體（LXGW 文楷 Mono GB）裏
 /// 量過：一格 7.5px，而 `●`/`⬤`/`■`/`▮`/`◉` **全是 15px，整整兩格**；一格寬
 /// 的只有 `•` `·` `@` `#` `0` `O` `o` `Q` `*`，**沒有一個是大的實心圓**。
-/// helix 四檔都寫 `●` 只換顏色（`helix-view/src/gutter.rs:80`），它在拉丁字體裏
+/// helix 四檔都寫 `●` 只換顏色（`helix-view/src/gutter.rs` 的 `diagnostic`），它在拉丁字體裏
 /// 剛好一格又大又圓——**那個辦法在中文字體下不存在**。鋪滿繞開了整件事：一格就
 /// 是一格，不可能溢出，也不可能被裁掉半邊。
 fn problem_cell(
@@ -9934,7 +9918,7 @@ fn draw_note(
     // | --- | --- |
     // | Neovim | **默認不更新**（`vim.diagnostic` 的 `update_in_insert` 出廠 `false`），離開插入模式纔刷 |
     // | VSCode | 消息**從不自動彈**：只有波浪綫與邊欄格子，要看消息得懸停或按 `F8` |
-    // | helix | 畫，但畫在**視口右上角**（`ui/editor.rs:838`），不蓋在正在打的字上 |
+    // | helix | 畫，但畫在**視口右上角**（`render_diagnostics`），不蓋在正在打的字上 |
     //
     // 貼着光標畫、插入模式也畫、每次停頓就刷——三樣去掉中間那一條最省：行號左邊
     // 那一格照舊亮着（那是「這裏有問題」，不打斷），退出插入模式，浮窗自己回來。
@@ -12319,7 +12303,7 @@ fn block_style(block: yumete_core::markdown::Block, ink: crate::theme::Palette) 
         //
         // Grounds, not hues: this has to survive a 16-colour terminal and a
         // light page, and it must not spend one of the four 品色 on a shape.
-        // The ground is [`table_row_rung`]'s, for every renderer; the header's
+        // The ground is [`table_row_depth`]'s, for every renderer; the header's
         // ink is 金, which is what this palette has always called a table's
         // header row — the same colour the panels label a column with.
         Block::Table { nth, inside } => {
@@ -16591,7 +16575,7 @@ fn draw_horizontal(
                 (_, true) => band.fg(ink.text()),
                 _ => band.fg(ink.furniture()),
             };
-            // **helix 的五欄，照它的次序**（`helix-view/src/editor.rs:100`）：
+            // **helix 的五欄，照它的次序**（`GutterConfig::default`）：
             // 診斷、空、號碼、空、改動條。頭尾兩欄各一格，中間兩格空氣就是
             // `GUTTER_AIR` 本來留着的——所以散文稿一格都没多。
             //
@@ -17843,7 +17827,7 @@ fn draw_status(
     // 一、行首空一格，和下面的命令行對齊。
     // 二、那八個點在 `NOR` 後面，不在前面：`NOR X lib.rs`
     // ——helix 的次序就是 `Mode → Spinner → FileName`
-    // （`helix-view/src/editor.rs:694`）。
+    // （`StatusLineConfig::default`）。
     //
     // Warning: **那一格不轉的時候也佔着**（同 helix：「reserve its space to
     // avoid elements frequently shifting」），所以這一行永遠是「一格空白 ＋
@@ -22119,7 +22103,7 @@ fn squeezed(text: &str) -> String {
     ///
     /// Warning: **量的是「我們有沒有去設它」，不是「終端有沒有畫它」**：`TestBackend`
     /// 的那個 `cursor: bool` 沒有公開的讀法。可 ratatui 的合同就在那裏——
-    /// `Terminal::draw` 收到 `None` 就 `hide_cursor()`（`terminal.rs:401`），
+    /// `Terminal::draw` 收到 `None` 就 `hide_cursor()`，
     /// 所以「這一幀沒人設過」就是「這一幀它是藏着的」。**先把它擺到一個古怪的
     /// 地方**，畫完還在那裏，就說明沒人動過它。
     #[test]
@@ -22306,8 +22290,9 @@ fn squeezed(text: &str) -> String {
     /// An unavailable IME (no data), for tests that don't exercise composing.
     ///
     /// Warning: **一份，不是一幀一份**。名字裏的「no data」是錯的，
-    /// 而且貴：沒有數據目錄的時候 `ImeSession::new` 退到 `load_builtin`，把編進
-    /// 二進制的靈明碼表（3.9 MB ＋ 符號表 0.12 MB）整個抄一份再建一遍索引。這
+    /// 而且貴：沒有數據目錄的時候 `ImeSession::new` 退到二進制帶着的表
+    /// （`build_engine`），把編進去的靈明碼表（3.9 MB ＋ 符號表 0.12 MB）整個抄一
+    /// 份再建一遍索引。這
     /// 一支在 `render`/`render_wrapped`/`render_vertical`/`render_caret`/
     /// `keep_drawing` 裏頭，一幀一份的話 `"j".repeat(30)` 那幾條一條就是
     /// 三十份，而量的是碼表，不是畫面（同 `what_a_frame_costs` 那一條的註釋）。
@@ -27064,7 +27049,7 @@ fn squeezed(text: &str) -> String {
     }
 
     /// 診斷那一格在第幾欄：**最左**，號碼前面——helix 的次序
-    /// （`helix-view/src/editor.rs:100`）。
+    /// （`GutterConfig::default`）。
     ///
     /// Warning: **這是期望值，不是算出來的。** 寫成一支兩個參數都不看的
     /// `fn(&Editor, &Config)`，`assert_eq!(cell, 0, "診斷在最左")` 就成了
@@ -27099,7 +27084,7 @@ fn squeezed(text: &str) -> String {
     }
 
     /// 次序照 helix：**診斷｜空｜號碼｜空｜改動條**
-    /// （`helix-view/src/editor.rs:100`，25.07.1 的出廠值）。
+    /// （`GutterConfig::default`，25.07.1 的出廠值）。
     #[test]
     fn a_servers_complaint_takes_the_leftmost_column_the_way_helix_orders_them() {
         use yumete_core::problem::Severity;

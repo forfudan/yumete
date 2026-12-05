@@ -273,7 +273,7 @@ impl Selections {
 
     /// **排好序、併掉疊在一起的。** 回傳併掉了幾段。
     ///
-    /// 照 helix 的 `normalize`（`helix-core/src/selection.rs:557`）：按起點排序、合併重疊、
+    /// 照 helix 的 `normalize`（`helix-core/src/selection.rs`）：按起點排序、合併重疊、
     /// 重新找到主選區的新下標。
     ///
     /// Warning: **兩段「相鄰」不算重疊。** 區間是左閉右開的，所以 `[0,5)` 和 `[5,9)` 各歸各的；

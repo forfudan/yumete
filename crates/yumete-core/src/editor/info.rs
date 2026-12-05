@@ -308,11 +308,6 @@ impl Editor {
         self.refresh_sidebar();
     }
 
-    /// 即時顯示的那一種是不是 `:info` 指定的（狀態欄與 `:info` 自己要問）。
-    pub fn info_live_chosen(&self) -> Option<Info> {
-        self.info_live
-    }
-
     /// **「把這一則送進邊欄」按哪一個鍵**（#426）。
     ///
     /// 這句話不是要緊的信息，所以寫在命令行空着的時候，不在浮窗的底邊上；底邊

@@ -95,11 +95,6 @@ impl Editor {
         }
     }
 
-    /// Whether the panel is waiting on a thread.
-    pub fn links_reading(&self) -> bool {
-        self.links_building.is_some() && self.links.is_none()
-    }
-
     /// **The one resolver**: the file `[[target]]` names, from the current
     /// buffer. `gd`, the panel and completion all ask here, so they agree.
     pub(super) fn resolve_link(&mut self, target: &str) -> Option<PathBuf> {

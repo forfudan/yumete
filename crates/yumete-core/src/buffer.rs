@@ -724,7 +724,7 @@ impl Cut {
 ///   of text over lines); whole lines put before a line take it down.
 /// - Inside what was taken it stays on its column (vim keeps the column of
 ///   a mark whose line goes): on the edit's first line when that line is
-///   kept or whole lines went (vim's `ONE_ADJUST_NODEL` puts it on the first
+///   kept or whole lines went (vim's `one_adjust_nodel()` puts it on the first
 ///   line deleted, which the next line now is); on the line after when the
 ///   edit took lines from a line's start to another's end and left the first
 ///   one empty (a linewise `c`, which deletes the lines below the first);

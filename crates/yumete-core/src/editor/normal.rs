@@ -1159,7 +1159,7 @@ impl Editor {
     // vim 的 `j` 走**文件的行**（一段是一行，所以是下一段），`gj` 纔走屏幕的行；
     // helix 正好反過來——它的 `j` 綁的是 `move_visual_line_down`。兩個參考實現都
     // 實測過（nvim `--clean`：`j` 到第 2 行、`gj` 到第 1 行第 41 欄；helix 的
-    // `default.rs:10` 是 `"j" | "down" => move_visual_line_down`、`:59` 的 `g` 層纔
+    // `keymap/default.rs` 是 `"j" | "down" => move_visual_line_down`、`g` 層纔
     // 是 `move_line_down`）。So they are two commands, and each preset binds its own.
     pub(super) fn cmd_move_visual_line_up(&mut self, cx: Cx) {
         self.repeat(cx.count, |e| e.move_vertical(true))
@@ -1529,7 +1529,7 @@ impl Editor {
     //
     // Warning: **`t`/`T` are till-keys, not the table group.** The vim
     // preset puts the verb **first** (`dt,`), and **helix's own `t` is
-    // `find_till_char`** (`helix-term/src/keymap/default.rs:14`) — taking
+    // `find_till_char`** (`helix-term/src/keymap/default.rs`) — taking
     // the key would cost *both* hands their muscle memory to save one
     // keystroke in a group that is not pressed often and can afford to be a
     // keystroke longer. The table group is `空格 t`.
@@ -1835,7 +1835,7 @@ impl Editor {
     // **`(` `)` 換主選區，`_` 去兩端空白**（#405 Phase 3）。Warning: 前兩個一段都不
     // 動，動的只是「哪一段是主的」——選了二十處要一處一處看過去靠的就是它。
     // 帶數字走幾格——helix 的 `rotate_selections` 吃計數
-    // （`helix-term/src/commands.rs:5649`），`3)` 走三格。
+    // （`helix-term/src/commands.rs`），`3)` 走三格。
     #[allow(unused_variables)]
     pub(super) fn cmd_rotate_selections_forward(&mut self, cx: Cx) {
         let Cx { key, count, operator_count, continuing_zong } = cx;
@@ -2167,7 +2167,7 @@ impl Editor {
     // **vim 預設下，可視模式裏的 `i`/`a` 是物件前綴**：`vi*` 選中，不進插入模式。
     //
     // Warning: **只改 vim 那一端。** helix 的 select 模式是整份繼承 normal 的
-    // （`keymap/default.rs:342` 的 `select = normal.clone()`，`i` 没有被蓋掉），
+    // （`keymap/default.rs` 的 `select = normal.clone()`，`i` 没有被蓋掉），
     // 所以 helix 按 `vi` 也是進插入——原生鍵位的行為就是 helix 的行為，
     // 原生那一端要取物件是 `mi(`。vim 的 `vi(` 纔是選中括號裏那一段。
     //
@@ -2542,7 +2542,7 @@ impl Editor {
     // they sit on the screen. vi spells window motions `C-w`, and this
     // is the one it spells `C-w w` (#293).
     // **`C-w` 是那一組的另一扇門**（同 helix：
-    // `default.rs:193` 是 `C-w`，`:260` 是 `空格 w`，兩處同一組）。
+    // `keymap/default.rs` 裏 `C-w` 與 `空格 w` 兩處同一組）。
     // 走下一區因此是 `C-w w`——vi 本來就是這麽拼的。
     #[allow(unused_variables)]
     pub(super) fn cmd_window_mode(&mut self, cx: Cx) {
@@ -2672,7 +2672,7 @@ impl Editor {
     }
 
     // **`J` 合併行、`K` 按式子篩選區**——helix 出廠就是這兩個
-    // （`default.rs:166`/`:168`）。
+    // （`keymap/default.rs`）。
     //
     // Warning: **這一格不是「前進/後退半頁」**：對齊就對齊到底。`J` `K` 本來也是
     // 和弦（上檔），`C-n`/`C-p` 並不比它們難按——翻頁走 `C-n`/`C-p`（⅔）、
@@ -2825,7 +2825,7 @@ impl Editor {
     // **`*` 只記下要找什麼，光標不動**（對齊 helix）。
     //
     // Warning: 真 helix 的 `search_selection_impl`
-    // （`helix-term/src/commands.rs:2463`）唯一的副作用是 `registers.push`——它
+    // （`helix-term/src/commands.rs`）唯一的副作用是 `registers.push`——它
     // 不移動，也不開命中列表。跳到下一處是 vim 的 `*`。
     //
     // `*` 補 `\b`，`A-*` 不補——helix 那兩個鍵正是這麼分的

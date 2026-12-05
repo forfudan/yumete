@@ -194,7 +194,7 @@ impl Editor {
         // Warning: **不只文檔收這四個鍵**，不然散文稿子裏默認浮的百科被切在
         // 「…」上卻翻不動，`C-u`/`C-d` 去翻了正文——等於没有出路。
         //
-        // Warning: **和 helix 逐鍵相同**（`ui/popup.rs:289-297`）：浮窗開着的時候
+        // Warning: **和 helix 逐鍵相同**（`Popup::handle_event`）：浮窗開着的時候
         // 這四個鍵歸浮窗，没開就照舊翻正文，別的鍵一按浮窗就走。所以這裏**不
         // 攔**——翻不動就讓路，正文那一支自己接住。
         if self.mode == Mode::Normal && self.pending == Pending::None {
@@ -1741,7 +1741,7 @@ impl Editor {
         MOTION_STEPS.iter().find(|(name, _)| name.name() == one).map(|(_, spelled)| *spelled)
     }
 
-    /// **vim's `zF`**: 「like `zfzf`」 (`nv_fold`), the fold operator
+    /// **vim's `zF`**: 「like `zfzf`」 (`nv_zet`), the fold operator
     /// doubled over `count` lines, so it begins at the first non-blank as
     /// `zf_` does.
     pub(super) fn fold_count_lines(&mut self, count: usize) {
@@ -2504,7 +2504,7 @@ impl Editor {
         self.do_vim_span(op, span, Shape::Lines);
     }
 
-    /// Do the verb, and say what the old `play_vim_motion` said about each.
+    /// Do the verb over `span`.
     fn do_vim(&mut self, op: char, span: motion::Span) {
         self.do_vim_span(op, span, Shape::Chars)
     }

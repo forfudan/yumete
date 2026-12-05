@@ -251,14 +251,6 @@ impl Block {
             Block::Code { .. } | Block::FrontMatter | Block::Conflict(None)
         )
     }
-
-    /// Which side of a merge conflict this line is on, if it is in one.
-    pub fn conflict_side(self) -> Option<crate::conflict::Side> {
-        match self {
-            Block::Conflict(side) => side,
-            _ => None,
-        }
-    }
 }
 
 /// Walks a document in order, saying which block each line belongs to.
@@ -3069,7 +3061,7 @@ pub mod typst {
 
     /// Where the run closing the delimiter opened at `from` is.
     ///
-    /// **Typst 官方那條「詞內不算分隔符」**（`typst-syntax/src/lexer.rs:628` 的
+    /// **Typst 官方那條「詞內不算分隔符」**（`typst-syntax/src/lexer.rs` 的
     /// `in_word`，照抄）。
     ///
     /// 一個 `*` 或 `_` 前後都貼着**西文**字母或數字的時候，它是那個詞的一部分，不是分隔
@@ -3273,7 +3265,7 @@ mod typst_tests {
         assert_eq!(maths_at("文 $x$", &spans("文 $x$"), 3, true), Some(Maths { source: "x".into(), latex: false, display: false }));
     }
 
-    /// **Typst 官方那條「詞內不算分隔符」**（`typst-syntax/src/lexer.rs:628` 的
+    /// **Typst 官方那條「詞內不算分隔符」**（`typst-syntax/src/lexer.rs` 的
     /// `in_word`，照抄）。
     #[test]
     fn a_delimiter_inside_a_latin_word_is_not_a_delimiter() {

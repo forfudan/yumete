@@ -573,7 +573,7 @@ pub struct Slot {
     ///
     /// It shares the column with a reading, and wins it: the mark belongs
     /// against the character it follows, so the reading is the one that gives
-    /// way (see [`line_slots`]).
+    /// way (see [`line_slots_in`]).
     pub mark: Option<char>,
     /// The ink this row is drawn in, when it is not the file's own text
     /// ([`crate::drawn`]) — `None` for every character the file holds, and for
@@ -593,14 +593,7 @@ impl Slot {
     }
 }
 
-/// Split a line into the rows a 縱 draws it as.
-///
-/// With `ruby` off this is just the slot run: one grapheme per row, half-width
-/// alphanumerics paired 緃中横. With it on, a `<ruby>` group is *laid out*: the
-/// markup disappears, the reading is dealt out down the ruby column, and the
-/// base is centred over however many rows the reading needs. That spacing is
-/// what real typesetting does and is why two adjacent readings never collide.
-/// …with **nothing off the page**, whatever the grid was told.
+/// [`line_slots_in`] with **nothing off the page**, whatever the grid was told.
 ///
 /// The name says so: it takes a `Grid` and ignores the hidden runs, and a
 /// public API must not contradict the value it is handed. Everything that
@@ -609,9 +602,15 @@ pub fn line_slots_plain(text: &str, grid: Grid) -> Vec<Slot> {
     line_slots_in(text, grid, &[])
 }
 
-/// [`line_slots`], told which characters of this line are off the page.
+/// Split a line into the rows a 縱 draws it as.
 ///
-/// The ranges are columns within the line and come from the editor — the same
+/// With `ruby` off this is just the slot run: one grapheme per row, half-width
+/// alphanumerics paired 緃中横. With it on, a `<ruby>` group is *laid out*: the
+/// markup disappears, the reading is dealt out down the ruby column, and the
+/// base is centred over however many rows the reading needs. That spacing is
+/// what real typesetting does and is why two adjacent readings never collide.
+///
+/// `hidden` says which characters of this line are off the page. The ranges are columns within the line and come from the editor — the same
 /// answer the horizontal page is given. This function does not work them out
 /// itself; see [`Grid::hidden`] for the three ways that goes wrong.
 pub fn line_slots_in(text: &str, grid: Grid, hidden: &[(usize, usize)]) -> Vec<Slot> {

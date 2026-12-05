@@ -155,7 +155,7 @@ impl Editor {
         let what = match c {
             'w' => motion::Object::Word { big: false },
             'W' => motion::Object::Word { big: true },
-            // helix has this one too (`mi p`, `commands.rs:6314`), and in a
+            // helix has this one too (`mi p`, `select_textobject`), and in a
             // manuscript it is the handier of the two: a 段 is the unit a
             // writer moves around, a word is the unit they fix.
             'p' => motion::Object::Paragraph,
@@ -174,7 +174,7 @@ impl Editor {
             // 在這裏是同一段：一個定義没有「連着外面那層」可言。
             //
             // Warning: **類是 `t` 不是 `c`**：helix 的 `c` 是**註釋**、`t` 纔是類
-            // （`commands.rs:6307-6310`：`'t' => "class"`、`'c' => "comment"`）。
+            // （`select_textobject`：`'t' => "class"`、`'c' => "comment"`）。
             // 照抄參考實現，不照記憶。
             'f' | 't' => return self.select_definition(c == 'f'),
             // **`mi a` 參數、`mi c` 註釋**（helix 的同兩個字母）。用的
@@ -582,7 +582,7 @@ impl Editor {
     }
 
     /// **跳到下一個/上一個診斷**（`]d`/`[d`，`]D`/`[D` 是第一個/最後一個，
-    /// 照 helix `default.rs:112-113`）。
+    /// 照 helix 的 `keymap/default.rs`）。
     ///
     /// 只看**這一份**的診斷：`空格 d` 那張單子是整個項目的，而這一對是「在這一頁
     /// 上走」，同 `]g`、`]f`。
@@ -2768,7 +2768,7 @@ impl Editor {
     /// 開不開折行一樣貴。
     ///
     /// 不必算：`j`／`k` 那一支本來就寫着「没記過就現算一次」，而算完它自己記回去
-    /// （[`Editor::step_row`] 那一段註釋說的正是這件事）。「忘掉」和就地算答案
+    /// （[`Editor::move_row`] 那一段註釋說的正是這件事）。「忘掉」和就地算答案
     /// 一個字不變——中間没有別的東西動過光標，所以現算出來的就是這裏本來要算
     /// 的那一個——而那筆 O(行長) 挪到了**真按 `j` 的那一下**，付一次。
     ///

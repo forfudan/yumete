@@ -5,8 +5,8 @@
 //! top-left, and — the part nobody remembers — the 漢字 half-cell rule. Eight
 //! things draw it: the 浮框 (`panel.rs`), the 鍵表 and 命令選單
 //! (`draw_list`), the 問句 (`draw_query`), the 挑選器 and its preview, and the
-//! 候選欄's two (`vertical.rs`, `draw_candidates`). Eight copies of a rule would
-//! be seven places for it to be forgotten, and 「竪排提示框缺一角」 is what being
+//! 候選欄's two (`draw_candidate_panel` in `vertical.rs` and in `lib.rs`).
+//! Eight copies of a rule would be seven places for it to be forgotten, and 「竪排提示框缺一角」 is what being
 //! forgotten looks like.
 //!
 //! The colours come in as [`Style`]s rather than as a palette, because the two

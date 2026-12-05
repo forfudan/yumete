@@ -1417,7 +1417,7 @@ impl Servers {
 
     /// **「這個括號裏該填什麼」**（`textDocument/signatureHelp`）。
     ///
-    /// 插入態打 `(` 或 `,` 就問一次（`Editor::signature_owed`）。同 `ask_what`：
+    /// 插入態打 `(` 或 `,` 就問一次（`Editor::take_signature_query`）。同 `ask_what`：
     /// 服務器得先收到這一份的新正文，不然它照着上一版答。
     pub fn ask_signature(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
         let Some(language) = self.language_of(editor) else { return };
@@ -2237,7 +2237,7 @@ const NESTED: &[&str] = &[".pixi/envs", ".direnv"];
 /// **上一級**的 `yuhao-ime`，停在第一個正好把答案關在門外。嵌套的倉全穿過去，停在
 /// 最外面那一層倉上：再往上就真是別人的項目了。
 ///
-/// Warning: **helix 不做這件事。** 它只 `which`（`helix-lsp/src/client.rs:228`），
+/// Warning: **helix 不做這件事。** 它只 `which`（`Client::start`），
 /// 文檔明說「Binaries must be in `$PATH`」；vim 根本沒有內建 LSP。這一條是我們自
 /// 己加的，理由是包管理器把工具裝在項目裏已經是常態。代價是起服務器那一次多幾十
 /// 個 `stat`——只在啓動那一次，不是每一幀。
@@ -2787,7 +2787,7 @@ mod tests {
     /// 包管理器把工具裝在項目文件夾裏（pixi、uv、`.env` 這一類）是常事。從檔所在
     /// 的目錄起往上一級一級找，直到找到合適的；都沒有纔用 `PATH` 上的。
     ///
-    /// Warning: **helix 不做這件事**（只 `which`，`helix-lsp/src/client.rs:228`），
+    /// Warning: **helix 不做這件事**（只 `which`，`Client::start`），
     /// vim 沒有內建 LSP。這一條是我們自己加的。
     #[test]
     fn a_server_that_lives_in_the_project_is_found_before_the_one_on_the_path() {

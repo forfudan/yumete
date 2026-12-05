@@ -70,29 +70,6 @@ impl Editor {
         self.status = say!("ui.detail-panel-on");
     }
 
-    /// Show or hide the 記錄 panel (`t i`).
-    ///
-    /// Warning: **同時記一句「這一種是手動叫出來的」**（#426）：五種信息共用一
-    /// 格，不記的話這一格下一幀就被即時的那一種頂掉了。
-    pub fn toggle_detail(&mut self) {
-        let want = !self.detail_visible();
-        self.show_detail = Some(want);
-        match want {
-            // Warning: **走不收起的那一支**。`ask_for_info`
-            // 的判準是「此刻擺的就是它，而且畫在這一鍵要的地方」——`q` 關掉之後
-            // `info_asked` 還記着記錄，走另一支的話這一下會被當成「又按了一次」
-            // 當場關回去，要按兩下纔出得來。同 `look_up_here` 那一個。
-            true => {
-                self.put_this_info_here(crate::sidebar::Info::Record, true);
-                self.status = say!("ui.detail-panel-on");
-            }
-            false => {
-                self.info_asked = None;
-                self.status = say!("ui.detail-panel-off");
-            }
-        }
-    }
-
     /// What the detail panel should show, if anything.
     ///
     /// One panel, one question — "what is here?" — asked of whatever the

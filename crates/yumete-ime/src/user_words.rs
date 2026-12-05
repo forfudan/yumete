@@ -753,17 +753,6 @@ impl UserWords {
         out
     }
 
-    /// yumete's own file for a list (for 用户詞庫, the scheme's own one).
-    pub(crate) fn own_file(&self, list: WordList) -> Option<PathBuf> {
-        let paths = self.own_paths();
-        match list {
-            WordList::Words => paths.dict,
-            WordList::Freq => paths.freq,
-            WordList::PinyinFreq => paths.shared_freq,
-            WordList::Pins => paths.pins,
-        }
-    }
-
     /// **Every row of a list**, both layers: yumete's first (a word both have
     /// says so), then the app's alone.
     pub(crate) fn rows(&self, list: WordList) -> Vec<WordRow> {

@@ -87,7 +87,7 @@ impl super::Editor {
             // Warning: **主選區那一段的複製件排在最後推**。`push` 把剛推進去的那一段當主選
             // 區，而 `normalize` 是按**值**把主選區認回來的，所以「最後推的是誰」就決定
             // 了新的主選區是誰。helix 同樣把主選區交給它自己那一段的最後一個複製件
-            // （`commands.rs:2156`），而不是交給頁面上最下面那一個。
+            // （`copy_selection_on_line`），而不是交給頁面上最下面那一個。
             let primary = self.sel.primary();
             let mut made: Vec<Range> = Vec::new();
             let mut mine: Vec<Range> = Vec::new();
@@ -1174,7 +1174,7 @@ pub(super) fn edits_every_selection(pending: &super::Pending, key: crate::input:
 /// 開着的時候）是一張浮在上面的單子，`C-g u` 是撤銷斷點。這些都是整個編輯器做一次的事。
 ///
 /// Warning: **輸入法的 preedit 不在這裏。** 中文碼串還在 IME 手裏的時候一個鍵都不進
-/// `on_insert_key`（`prompt.rs:26` 記着這個模型），上屏的那一下纔進來，那時它就是一串
+/// `on_insert_key`，上屏的那一下纔進來，那時它就是一串
 /// 字符，和打拉丁字母走同一條路。**N 個光標同時畫出自己的拼音串**是另一件事，排在
 /// Phase 4（§5.13.8 一）。
 pub(super) fn types_at_every_selection(key: crate::input::Key) -> bool {

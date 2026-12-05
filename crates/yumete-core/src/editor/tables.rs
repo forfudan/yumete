@@ -4917,8 +4917,8 @@ impl Editor {
     /// exactly when [`Layer::selects_the_cell`] says so — asked once, here,
     /// rather than by each of them.
     ///
-    /// Warning: **`T` is till in a grid too**：換層是 `␣t T`。換層那一下掛在表格那一組上
-    /// （[`Self::toggle_table_layer`]），而 `Enter` / `Esc` 是正路。
+    /// Warning: **`T` is till in a grid too**：換層是 `Enter`（進格子）與 `Esc`
+    /// （退一層）。
     pub(super) fn table_motion(&mut self, key: Key, count: usize) -> bool {
         // **The rule row is not a line anybody types into** — a guard, not a
         // cell operator. Inside `edit_cell`, which only the top layer reaches,
@@ -7070,13 +7070,6 @@ impl Editor {
     pub fn current_hit(&self) -> Option<(usize, usize)> {
         let hits = self.live_hits()?;
         hits.spans.get(hits.at).copied()
-    }
-
-    /// Which line the other work area is showing, for tests and for the
-    /// status line.
-    pub fn peeked_line(&self) -> Option<usize> {
-        let pane = self.other_pane()?;
-        Some(self.current_buffer().rope().char_to_line(pane.cursor()))
     }
 
     /// Whether the cursor sits at the first character of its cell.

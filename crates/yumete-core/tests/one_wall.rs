@@ -67,7 +67,7 @@ fn last_wall_column(ed: &Editor, rows: usize) -> Vec<usize> {
 fn four_punctuations_one_table() {
     // A space is not sniffed as a separator and must not be — prose would
     // become a table. `Wall::Between(' ')` costs nothing and is ready for the
-    // day a view says so; see `a_space_is_a_wall_like_any_other`.
+    // day a view says so.
     let said = [
         ("csv", "ch,錐\nlongcode,蜘\nbk,裘\n"),
         ("tsv", "ch\t錐\nlongcode\t蜘\nbk\t裘\n"),

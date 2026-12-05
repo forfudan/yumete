@@ -246,9 +246,9 @@ fn vote(
         // **Measured as drawn**: the quotes are off and a line break shows
         // as `␊`, so the column is as wide as what is on the page.
         let cell = editor.cell_shown(&text, span);
-        // **The cell being typed in is not folded** — the prose page's own
-        // rule (`folds_open_at`), kept the same way here: measure that one
-        // cell against the window instead of the cap.
+        // **The cell being typed in is not folded** — the rule the prose
+        // page keeps for the text under the caret, kept the same way here:
+        // measure that one cell against the window instead of the cap.
         //
         // Only in Insert, as `t f` does: opening for the caret in Normal
         // too would make every `l` across a row of long cells a new width

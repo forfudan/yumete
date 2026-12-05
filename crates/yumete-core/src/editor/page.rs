@@ -217,12 +217,6 @@ impl Editor {
         self.zong_motion = false;
     }
 
-    /// Switch to the other layout, returning the new one.
-    pub fn toggle_layout(&mut self) -> Layout {
-        self.set_layout(self.layout().toggled());
-        self.layout()
-    }
-
     /// How many graphemes fit in one 縱.
     pub fn zong_length(&self) -> usize {
         self.zong_length

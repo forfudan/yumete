@@ -487,7 +487,7 @@ enum Pending {
     /// `空格 m` — what to keep of the merge conflict under the cursor.
     Conflict,
     /// **`C-w`/`空格 w` 之後那一層：區域**（照 helix 的
-    /// `keymap/default.rs:193` 與 `:260`——那兩處是同一組，兩扇門）。
+    /// `keymap/default.rs` 裏 `C-w` 與 `space w`——那兩處是同一組，兩扇門）。
     ///
     /// `空格 w` 是「區域」那一類操作的前綴（helix 叫「window」）。Warning:
     /// **一組要有好幾個成員纔值一個前綴**：走到哪一區、開關哪一欄、切一刀、
@@ -2371,7 +2371,7 @@ pub(crate) fn walk_until_told(
 /// reasonable thing to do; searching inside it is not.
 ///
 /// 判準照抄 helix：`BinaryDetection::quit(b'\x00')`
-/// （`helix-term/src/commands.rs:2649`，符號搜索那一支 `syntax.rs:235` 同樣一行）。
+/// （`global_search`，符號搜索那一支 `syntax_workspace_symbol_picker` 同樣一行）。
 /// 没有這一道，開着「搜索隱藏和忽略」搜 yumete 自己的倉要**從盤上讀 5.26 GB 的
 /// `.o` 與 `.rlib` 進內存，再一個個因為不是 UTF-8 丟掉**；探頭 1 KB 只要 44 MB。
 pub(crate) fn walk_prose(root: &Path, sieve: &Sieve, f: &mut impl FnMut(&Path)) -> Walked {
@@ -3407,7 +3407,7 @@ pub struct Editor {
     /// 光標最後一次動是什麽時候，跟着走的那一問等它停穩（`DOCS_SETTLE`）。
     docs_moved: Option<std::time::Instant>,
     /// **浮着的那一則從第幾行畫起**——`PageUp`/`PageDown`/
-    /// `C-u`/`C-d` 翻它，同 helix（`ui/popup.rs:289-297`：那四個鍵滾浮窗，
+    /// `C-u`/`C-d` 翻它，同 helix（`Popup::handle_event`：那四個鍵滾浮窗，
     /// 別的鍵一按就關）。五種裏畫成散文的三種都收這四個鍵（#426）。
     info_scroll: usize,
     /// **`:diagnostics-all` 頂上那一行**：哪個語言服務器、在哪、什麽狀態。
@@ -3594,7 +3594,7 @@ pub struct Editor {
     edit_was_insert: bool,
     /// The last change that was a typing session — the key that went into
     /// Insert and what was typed. helix's `.` repeats this and only this
-    /// (`repeat_last_insert`); vim's repeats [`Self::last_edit_keys`].
+    /// (`EditorView::last_insert`); vim's repeats [`Self::last_edit_keys`].
     last_insert_keys: Vec<Key>,
     /// What the IME last committed into a `r` (§5.2.3 ②), so `.` can repeat it.
     ///
@@ -3642,7 +3642,7 @@ pub struct Editor {
     /// **出插入態的時候光標要往回退一格嗎**（照 helix 的 `restore_cursor`）。
     ///
     /// `a` 記這一格，`A`／`i`／`o` 不記——這不是我們定的，是量出來的：真的 helix 裏
-    /// `append_mode` 置 `doc.restore_cursor = true`（`helix-term/src/commands.rs:3142`）
+    /// `append_mode` 置 `doc.restore_cursor = true`（`helix-term/src/commands.rs`）
     /// 而 `insert_at_line_end` 不置，於是 `a` `Esc` 回到最後一個字上、`A` `Esc` 停在
     /// 行尾那一格。vim 不看這一格：它的 `Esc` 無條件往左退一格。
     restore_caret: bool,
@@ -3683,7 +3683,7 @@ pub struct Editor {
     /// half-open span the insert-mode page draws is exactly the selection;
     /// [`Editor::step_back_out_of_insert`] turns it back into the last
     /// character. Typing in front shifts it ([`Editor::insert_str`]); a
-    /// deletion or a move is carried by [`Editor::carry_the_tail`].
+    /// deletion or a move is carried by [`Editor::insert_key_carrying_the_tail`].
     insert_keeps_tail: bool,
     /// **The selection in Insert mode is one the Windows keys made**
     /// (`windows_keys.rs`): what is typed replaces it. It holds only while

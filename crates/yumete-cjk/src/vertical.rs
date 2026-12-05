@@ -193,14 +193,6 @@ pub enum Layout {
 }
 
 impl Layout {
-    /// The other layout.
-    pub fn toggled(self) -> Layout {
-        match self {
-            Layout::Horizontal => Layout::Vertical,
-            Layout::Vertical => Layout::Horizontal,
-        }
-    }
-
     /// The names the config writes, in the order a complaint lists them.
     pub const NAMES: &'static [&'static str] = &["vertical", "horizontal"];
 
@@ -415,7 +407,6 @@ mod tests {
         }
         assert_eq!(Layout::parse("sideways"), None);
         assert_eq!(Layout::default(), Layout::Horizontal);
-        assert_eq!(Layout::Horizontal.toggled(), Layout::Vertical);
     }
 
     #[test]

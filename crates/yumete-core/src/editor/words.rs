@@ -737,12 +737,6 @@ impl Editor {
         self.hud = how;
     }
 
-    /// Toggle the segmentation overlay, returning the new state.
-    pub fn toggle_segmentation(&mut self) -> bool {
-        self.show_segmentation = !self.show_segmentation;
-        self.show_segmentation
-    }
-
     /// The word ranges within line `line`, as character columns `(start, end)`
     /// relative to the line start — **only the ones a reader cannot already
     /// see**.

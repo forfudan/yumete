@@ -10,7 +10,9 @@
 //! **冪等** —— 叫兩遍和叫一遍一樣。
 //!
 //! Warning: **這裏少一項就是一個無聲的洞。** 加了新設定而忘了加進來，`:reload-config`
-//! 之後它會**退回舊值**——而屏幕上什麼都不說。`the_apply_pass_covers_every_setting` 釘着這件事。
+//! 之後它會**退回舊值**——而屏幕上什麼都不說。没有一條測試掃遍所有設定：各項有
+//! 自己那一條「從配置來」的測試，`the_startup_path_pushes_nothing_this_one_does_not`
+//! 釘着啓動那一段不在這裏之外另推。
 
 use yumete_config::Config;
 use yumete_core::editor::Editor;

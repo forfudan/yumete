@@ -1436,8 +1436,7 @@ impl Editor {
         let last = motion::last_line(rope);
         let (start, end) = self.selection();
         let anchor_line = rope.char_to_line(start);
-        // **算末行之前先退一個字簇**（照 helix 的 `Range::line_range`，
-        // `selection.rs:110-114`）。
+        // **算末行之前先退一個字簇**（照 helix 的 `Range::line_range`）。
         //
         // 選區的末端是**開區間**，所以光標停在行尾那個換行上的時候它已經落在下
         // 一行的開頭了——照它算行號就多算一行，`x` 會選上兩行。helix 在那裏只選
@@ -1452,7 +1451,7 @@ impl Editor {
         // `covers_whole_lines` 另外答——它答是，就往下再吃一行，這就是 helix 連按
         // `x` 一次多一行的那條路。
         // **末端是開區間，所以算行號之前退一格**（照 helix 的
-        // `Range::line_range`，`selection.rs:110-114`）。
+        // `Range::line_range`）。
         //
         // `selection()` 回的 `end` 在光標站的那一格**後面**：光標停在行尾那個換行
         // 上時 `end` 已經落在下一行的第一個字上，照它算行號就多算一行，`x` 會
@@ -1758,7 +1757,7 @@ impl Editor {
     /// ```
     ///
     /// helix 的 `scroll()` 是**先把視窗挪半頁、再把光標同步過去**
-    /// （`commands.rs:1931`，`page_cursor_half_down`），vim 的 `CTRL-D` 一樣：
+    /// （`page_cursor_half_down`），vim 的 `CTRL-D` 一樣：
     /// 「the cursor stays in the same screen line」。這裏没有「視窗位置」這個
     /// 概念（§5.98），同一件事的說法是**光標坐在第幾行不變**。
     pub(super) fn move_page(&mut self, count: usize, back: bool, fraction: f64) {

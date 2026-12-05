@@ -366,9 +366,6 @@ pub static BLOCKS: &[(u32, u32, &str)] = &[
     (0x100000, 0x10FFFF, "Supplementary Private Use Area-B"),
 ];
 
-/// The Unicode version this table was transcribed from.
-pub const UNICODE_VERSION: &str = "17.0.0";
-
 /// The block `c` belongs to, or `None` where Unicode has assigned no block.
 ///
 /// Most of the code space *is* assigned to a block even where no character is,

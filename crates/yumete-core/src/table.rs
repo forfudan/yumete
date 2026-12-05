@@ -335,19 +335,15 @@ impl Schema {
     pub fn shows(&self, i: usize) -> bool {
         self.columns.get(i).is_none_or(|c| !c.hidden)
     }
-
-    /// Whether any column is hidden at all, so the common case costs nothing.
-    pub fn hides_anything(&self) -> bool {
-        self.columns.iter().any(|c| c.hidden)
-    }
 }
 
-/// `codepoint(char)`, `block(char)`, `range_label(char, cjk_blocks)`.
+/// The schema the `datapackage.json` beside `path` gives it, with the file
+/// that holds it; problems with a schema that did not parse are dropped.
 pub fn schema_for(path: &Path) -> Option<(PathBuf, Schema)> {
     schema_for_reporting(path).0
 }
 
-/// The same, and what went wrong with the schemas that did not work.
+/// [`schema_for`], and what went wrong with the schemas that did not work.
 ///
 /// A schema with a typo in it must not be dropped on the floor: the file would
 /// open with its labels, computed fields and links silently missing, and the

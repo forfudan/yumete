@@ -2222,8 +2222,8 @@ mod tests {
         let got = highlight(Language::Python, &lines("def (\n# 註\nreturn"));
         assert_eq!(at(&got, 1, 0), Some(Token::Comment), "{:?}", got);
     }
-    /// **掐頭去尾不許切進一個字裏**（按 `d` 删到「名」當場崩的那一
-    /// 下，`code.rs:451` 的 `&text[..byte]`）。
+    /// **掐頭去尾不許切進一個字裏**：[`what_changed`] 裏的 `point` 拿這個字節
+    /// 數切 `&text[..byte]`。
     ///
     /// 漢字在 UTF-8 裏三個字節，開頭常常一樣：名 `E5 90 8D`、字 `E5 AD 97`。
     /// 所以「相同的字節數」會停在一個字的中間，而那不是一個位置。

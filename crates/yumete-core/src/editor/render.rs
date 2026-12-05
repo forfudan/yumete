@@ -550,7 +550,7 @@ impl Editor {
         // Warning: **A `:diff` listing hides its markers whatever `:render` says**
         // (#499). Everywhere else the choice is real: `**` is the writer's own
         // text and `:render off` means 「show me what the file holds」. These
-        // four characters are not in any file — `line_changes` wrote them a
+        // four characters are not in any file — `crate::diff::marked` wrote them a
         // moment ago to say 「this run changed」, and the colour now says the
         // same thing better. Leaving them on would be showing the report's
         // scaffolding, and the reader would be back to counting brackets.

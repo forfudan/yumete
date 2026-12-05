@@ -465,11 +465,6 @@ pub struct Search {
     pub reshape: bool,
     /// Where to look.
     pub scope: Where,
-    /// **那一格裏寫着的字** —— [`Field::Scope`] 的正文。
-    ///
-    /// 與 [`Self::scope`] 分開存，因為它們不是同一個東西：這是**打了一半的**，
-    /// 那是**已經在找的**。Enter 纔把這個變成那個（`Editor::take_scope`）。
-    pub scope_text: String,
     /// **只搜哪些文件** —— 逗號隔開的幾條 glob，見 [`Field::Include`]。
     pub include: String,
     /// **哪些文件不搜** —— 同上，見 [`Field::Exclude`]。
