@@ -4587,12 +4587,16 @@ impl Config {
     /// `from_toml` throws the complaints away (it is a test helper and two
     /// callers want only the values). This is the entry the domain test uses:
     /// 「每一項聲明的域，配置那一頭真的攔得住嗎」。
+    ///
+    /// **Both halves of the loader's checking**, as at start-up: what
+    /// `complain_about` reads off the values as written, then what
+    /// building the `Config` had to clamp or drop.
     #[doc(hidden)]
     pub fn from_toml_saying(source: &str) -> (Config, Vec<String>) {
         let mut problems = Vec::new();
-        let config = toml::from_str::<RawConfig>(source)
-            .unwrap_or_default()
-            .into_config_saying(&mut problems);
+        let raw = toml::from_str::<RawConfig>(source).unwrap_or_default();
+        Self::complain_about(&raw, &mut problems);
+        let config = raw.into_config_saying(&mut problems);
         (config, problems)
     }
 
