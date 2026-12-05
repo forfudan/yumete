@@ -1864,14 +1864,41 @@ mod tests {
     // 一版逐位相同**。所以整行分詞的參照實現就擺在這裏——它們是「整行的答案」這句話
     // 的本體，別為了「更好寫」去改它們。
 
+    /// 整行分詞的參照實現讀的那一份詞：每行、每種粒度只分一次。
+    ///
+    /// 參照實現每問一格都要整行的詞，而對照那一支要在一條兩萬字的行上問幾千格。
+    /// 分出來的詞只看行的文字、粒度和分詞器，所以同一行分一次就是那一行的答案；
+    /// 這裏只是不再重複地分。
+    struct Whole<'a> {
+        r: &'a Rope,
+        grain: Grain,
+        seg: &'a dyn Segmenter,
+        lines: std::cell::RefCell<std::collections::HashMap<usize, Words>>,
+    }
+
+    /// 一行整行分出來的詞，分一次、問很多次。
+    type Words = std::rc::Rc<Vec<(usize, usize)>>;
+
+    impl<'a> Whole<'a> {
+        fn new(r: &'a Rope, grain: Grain, seg: &'a dyn Segmenter) -> Self {
+            Whole { r, grain, seg, lines: Default::default() }
+        }
+
+        /// 第 `line` 行整行分出來的詞，即 [`line_words`]。
+        fn words(&self, line: usize) -> Words {
+            self.lines
+                .borrow_mut()
+                .entry(line)
+                .or_insert_with(|| std::rc::Rc::new(line_words(self.r, line, self.grain, self.seg)))
+                .clone()
+        }
+    }
+
     /// 整行分詞的 `next_word_start`。
-    fn whole_next_word_start(r: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> usize {
+    fn whole_next_word_start(w: &Whole, pos: usize) -> usize {
+        let r = w.r;
         for line in line_of(r, pos)..r.len_lines() {
-            if let Some(start) = line_words(r, line, grain, seg)
-                .into_iter()
-                .map(|(start, _)| start)
-                .find(|&start| start > pos)
-            {
+            if let Some(start) = w.words(line).iter().map(|&(start, _)| start).find(|&start| start > pos) {
                 return start;
             }
         }
@@ -1879,15 +1906,10 @@ mod tests {
     }
 
     /// 整行分詞的 `prev_word_start`。
-    fn whole_prev_word_start(r: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> usize {
-        let mut line = line_of(r, pos);
+    fn whole_prev_word_start(w: &Whole, pos: usize) -> usize {
+        let mut line = line_of(w.r, pos);
         loop {
-            if let Some(start) = line_words(r, line, grain, seg)
-                .into_iter()
-                .rev()
-                .map(|(start, _)| start)
-                .find(|&start| start < pos)
-            {
+            if let Some(start) = w.words(line).iter().rev().map(|&(start, _)| start).find(|&start| start < pos) {
                 return start;
             }
             if line == 0 {
@@ -1898,14 +1920,10 @@ mod tests {
     }
 
     /// 整行分詞的 `next_word_end`。
-    fn whole_next_word_end(
-        r: &Rope,
-        pos: usize,
-        grain: Grain,
-        seg: &dyn Segmenter,
-    ) -> (usize, usize) {
+    fn whole_next_word_end(w: &Whole, pos: usize) -> (usize, usize) {
+        let r = w.r;
         for line in line_of(r, pos)..r.len_lines() {
-            let words = line_words(r, line, grain, seg);
+            let words = w.words(line);
             for (k, &(_, end)) in words.iter().enumerate() {
                 let last = end.saturating_sub(1);
                 if last <= pos {
@@ -1927,14 +1945,16 @@ mod tests {
     /// 不帶的話參照實現自己是行長的平方（`prev_grapheme` 在長行上是 O(行長)），一
     /// 個兩萬字的靶行要跑一分多鐘。它比的仍舊是**整行**的詞，而這幾支要驗的正是窗
     /// 口交出來的答案和整行的一樣。
-    fn whole_prev_word_end(r: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> usize {
+    fn whole_prev_word_end(w: &Whole, pos: usize) -> usize {
+        let r = w.r;
         let mut line = line_of(r, pos);
         loop {
-            if let Some(end) = line_words(r, line, grain, seg)
-                .into_iter()
+            if let Some(end) = w
+                .words(line)
+                .iter()
                 .rev()
-                .filter(|&(start, _)| start < pos)
-                .map(|(_, end)| prev_grapheme(r, end))
+                .filter(|&&(start, _)| start < pos)
+                .map(|&(_, end)| prev_grapheme(r, end))
                 .find(|&last| last < pos)
             {
                 return end;
@@ -1947,31 +1967,28 @@ mod tests {
     }
 
     /// 整行分詞的 `word_end_here`。
-    fn whole_word_end_here(r: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> usize {
-        line_words(r, line_of(r, pos), grain, seg)
-            .into_iter()
-            .find(|&(start, end)| (start..end).contains(&pos))
-            .map(|(_, end)| prev_grapheme(r, end))
-            .unwrap_or_else(|| whole_next_word_end(r, pos, grain, seg).1)
+    fn whole_word_end_here(w: &Whole, pos: usize) -> usize {
+        w.words(line_of(w.r, pos))
+            .iter()
+            .find(|&&(start, end)| (start..end).contains(&pos))
+            .map(|&(_, end)| prev_grapheme(w.r, end))
+            .unwrap_or_else(|| whole_next_word_end(w, pos).1)
     }
 
     /// 整行分詞的 `word_forward` 停在哪：`stop_at_line_end` 餵給 [`unit_forward`]。
-    fn whole_word_forward(r: &Rope, from: usize, grain: Grain, seg: &dyn Segmenter) -> Span {
+    fn whole_word_forward(w: &Whole, from: usize) -> Span {
         let stop = |r: &Rope, p: usize| -> usize {
             let line = line_of(r, p);
-            if let Some(start) = line_words(r, line, grain, seg)
-                .into_iter()
-                .map(|(start, _)| start)
-                .find(|&start| start > p)
-            {
+            if let Some(start) = w.words(line).iter().map(|&(start, _)| start).find(|&start| start > p) {
                 return start;
             }
             let end = line_end(r, r.line_to_char(line));
             match end > p {
                 true => end,
-                false => whole_next_word_start(r, p, grain, seg),
+                false => whole_next_word_start(w, p),
             }
         };
+        let r = w.r;
         match unit_forward(r, from, stop) {
             Span::Over { anchor, head } if r.char_to_line(anchor) != r.char_to_line(head) => {
                 Span::Over { anchor: line_start(r, head), head }
@@ -2054,36 +2071,37 @@ mod tests {
         let seg = CategorySegmenter;
 
         for grain in [Grain::Coarse, Grain::Big] {
+            let whole = Whole::new(&r, grain, &seg);
             // 行首按 `e`：走到行尾那個字，和整行分詞那一版同一格。
             assert_eq!(
                 next_word_end(&r, 0, grain, &seg),
-                whole_next_word_end(&r, 0, grain, &seg),
+                whole_next_word_end(&whole, 0),
                 "{grain:?}：`e` 要走過好幾扇窗"
             );
             assert_eq!(next_word_end(&r, 0, grain, &seg), (0, n - 1), "{grain:?}");
             // 行尾按 `b`：退回行首。
             assert_eq!(
                 prev_word_start(&r, n - 1, grain, &seg),
-                whole_prev_word_start(&r, n - 1, grain, &seg),
+                whole_prev_word_start(&whole, n - 1),
                 "{grain:?}：`b` 要往回走過好幾扇窗"
             );
             assert_eq!(prev_word_start(&r, n - 1, grain, &seg), 0, "{grain:?}");
             // `ge` 與 `cw` 同理：一個往回推，一個往前推。
             assert_eq!(
                 prev_word_end(&r, n / 2, grain, &seg),
-                whole_prev_word_end(&r, n / 2, grain, &seg),
+                whole_prev_word_end(&whole, n / 2),
                 "{grain:?}：`ge`"
             );
             assert_eq!(
                 word_end_here(&r, n / 2, grain, &seg),
-                whole_word_end_here(&r, n / 2, grain, &seg),
+                whole_word_end_here(&whole, n / 2),
                 "{grain:?}：`cw` 的本詞詞尾"
             );
             assert_eq!(word_end_here(&r, n / 2, grain, &seg), n - 1, "{grain:?}");
             // 整行一個詞，所以 `w` 停在行末（`word_forward` 自己那一條）。
             assert_eq!(
                 word_forward(&r, 0, grain, &seg),
-                whole_word_forward(&r, 0, grain, &seg),
+                whole_word_forward(&whole, 0),
                 "{grain:?}：`w`"
             );
         }
@@ -2110,35 +2128,36 @@ mod tests {
         spots.extend(0..24);
         spots.extend(len.saturating_sub(24)..=len);
         for grain in [Grain::Coarse, Grain::Big, Grain::Word] {
+            let whole = Whole::new(&r, grain, &seg);
             for &at in &spots {
                 assert_eq!(
                     next_word_start(&r, at, grain, &seg),
-                    whole_next_word_start(&r, at, grain, &seg),
+                    whole_next_word_start(&whole, at),
                     "{grain:?} 第 {at} 格的 `w`"
                 );
                 assert_eq!(
                     prev_word_start(&r, at, grain, &seg),
-                    whole_prev_word_start(&r, at, grain, &seg),
+                    whole_prev_word_start(&whole, at),
                     "{grain:?} 第 {at} 格的 `b`"
                 );
                 assert_eq!(
                     next_word_end(&r, at, grain, &seg),
-                    whole_next_word_end(&r, at, grain, &seg),
+                    whole_next_word_end(&whole, at),
                     "{grain:?} 第 {at} 格的 `e`"
                 );
                 assert_eq!(
                     prev_word_end(&r, at, grain, &seg),
-                    whole_prev_word_end(&r, at, grain, &seg),
+                    whole_prev_word_end(&whole, at),
                     "{grain:?} 第 {at} 格的 `ge`"
                 );
                 assert_eq!(
                     word_end_here(&r, at, grain, &seg),
-                    whole_word_end_here(&r, at, grain, &seg),
+                    whole_word_end_here(&whole, at),
                     "{grain:?} 第 {at} 格的 `cw`"
                 );
                 assert_eq!(
                     word_forward(&r, at, grain, &seg),
-                    whole_word_forward(&r, at, grain, &seg),
+                    whole_word_forward(&whole, at),
                     "{grain:?} 第 {at} 格的 `w`（整段）"
                 );
                 // `b` 的那一段：頭是「行內上一個詞首」，錨點退不退看「站的那一格是
@@ -2147,9 +2166,9 @@ mod tests {
                     assert_eq!(at, 0, "只有檔首纔是 Missed");
                     continue;
                 };
-                let back = whole_prev_word_start(&r, at, grain, &seg);
+                let back = whole_prev_word_start(&whole, at);
                 assert_eq!(head, back, "{grain:?} 第 {at} 格的 `b` 落點");
-                let starts = line_words(&r, 0, grain, &seg).iter().any(|&(s, _)| s == at);
+                let starts = whole.words(0).iter().any(|&(s, _)| s == at);
                 let drop = starts || at == 0 || at >= len;
                 assert_eq!(
                     anchor,
@@ -2182,9 +2201,10 @@ mod tests {
         let r = rope(&text);
         let seg = CategorySegmenter;
         for grain in [Grain::Coarse, Grain::Big, Grain::Word] {
+            let whole = Whole::new(&r, grain, &seg);
             assert_eq!(
                 next_word_end(&r, 1, grain, &seg),
-                whole_next_word_end(&r, 1, grain, &seg),
+                whole_next_word_end(&whole, 1),
                 "{grain:?}：`b` 上的 `e`"
             );
             assert_eq!(next_word_end(&r, 1, grain, &seg), (2, len - 1), "{grain:?}");

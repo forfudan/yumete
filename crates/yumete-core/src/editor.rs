@@ -2588,10 +2588,20 @@ pub fn detect_words_in(
     root: &Path,
     joins: &dyn Fn(&str) -> bool,
 ) -> (Vec<crate::discover::Found>, usize, usize) {
+    detect_words_within(root, joins, DISCOVER_MAX_BYTES)
+}
+
+/// [`detect_words_in`], reading at most `budget` bytes in all — the one place
+/// the budget is spent, so a test can reach it with a small file.
+fn detect_words_within(
+    root: &Path,
+    joins: &dyn Fn(&str) -> bool,
+    budget: usize,
+) -> (Vec<crate::discover::Found>, usize, usize) {
     let mut text = String::new();
     let mut files = 0usize;
     walk(root, &mut |path| {
-        if text.len() >= DISCOVER_MAX_BYTES {
+        if text.len() >= budget {
             return;
         }
         // 二進制不認詞，而且讀它是白讀（`read_to_string` 會把整個扔進內存再因為
@@ -2599,7 +2609,7 @@ pub fn detect_words_in(
         if looks_binary(path) {
             return;
         }
-        let Some(more) = read_some(path, DISCOVER_MAX_BYTES.saturating_sub(text.len())) else {
+        let Some(more) = read_some(path, budget.saturating_sub(text.len())) else {
             return;
         };
         files += 1;

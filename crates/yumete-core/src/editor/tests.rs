@@ -41,6 +41,27 @@ fn typed(text: &str) -> Editor {
     ed
 }
 
+/// [`typed`] for a fixture too big to type: the text goes into the buffer in
+/// one edit instead of one key at a time, which for a few hundred lines is
+/// the difference between milliseconds and tens of seconds.
+///
+/// It leaves what `typed` leaves in the buffer: the same text, Markdown
+/// chosen by hand, the caret at the top in Normal, default auto-pairs, the
+/// text as one undo step and the buffer modified. **What it does not leave
+/// behind is the editor's memory of an Insert session**: no last insert for
+/// `".`, `.`, `gi` or `'^`, no jump recorded by `gg`, and fewer revisions.
+/// A test about any of those types its fixture.
+fn loaded(text: &str) -> Editor {
+    let mut ed = Editor::new();
+    let b = ed.current_buffer_mut();
+    b.set_syntax_by_hand(crate::syntax::Syntax::Markdown);
+    if !text.is_empty() {
+        b.snapshot(0);
+        b.insert(0, text).expect("a fresh scratch takes text");
+    }
+    ed
+}
+
 /// Feature #210. The core holds the runs and hands them to whatever asks
 /// where a character is; it does not decide what they say.
 /// **`$TMPDIR`，照編輯器的說法拼**。
@@ -6057,7 +6078,7 @@ fn a_torn_table_is_left_alone_by_every_key_that_rewrites_it() {
 
     // 跑飛的那一種同理：一欄五百格寬，排序不許把整張表撐開。
     let wide = format!("| a | b |\n| --- | --- |\n| 3 | {} |\n| 1 | y |\n", "X".repeat(500));
-    let mut ed = typed(&wide);
+    let mut ed = loaded(&wide);
     press(&mut ed, " t1s");
     assert_eq!(ed.current_buffer().rope().to_string(), wide, "跑飛的表也不許動");
 
@@ -7907,7 +7928,7 @@ fn the_keys_a_keyboard_has_are_not_swallowed() {
     // keys into the editor's has a line for them, or they fall off the end in
     // every mode. `C-a`/`C-e` are the `:` line's there, and Insert does not
     // swallow them.
-    let mut ed = typed(&"一行\n".repeat(200));
+    let mut ed = loaded(&"一行\n".repeat(200));
     ed.set_page(20, 80);
     ed.execute("1").unwrap();
     ed.on_key(Key::PageDown);
@@ -11195,7 +11216,7 @@ fn check_usage_lists_the_slips_and_says_when_it_stopped_listing() {
     // status line names no number the screen cannot reach.
     let mut text = "那裏。\n".repeat(LISTING_LIMIT + 200);
     text.push_str(&"那裡。\n".repeat(LISTING_LIMIT + 1));
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     assert!(ed.execute("check-usage").is_ok());
     let lines = ed.current_buffer().text().lines().count();
     assert_eq!(lines, LISTING_LIMIT, "the listing stops at the limit");
@@ -12654,7 +12675,7 @@ fn turning_the_page_reads_onward_whichever_way_the_page_is_set() {
     // take a *sentence*, and this editor's text units never flip — `w` `e` `b`
     // and their capitals read onward in both layouts. The second half of this
     // test is that distinction (#404).
-    let mut ed = typed(&"字\n".repeat(400));
+    let mut ed = loaded(&"字\n".repeat(400));
     ed.set_layout(Layout::Vertical);
     ed.set_page(20, 30);
     ed.execute("200").unwrap();
@@ -20888,18 +20909,22 @@ fn n_and_shift_n_cost_the_same() {
             _ => text.push_str("這一行没有要找的東西，只是把檔案撐開。\n"),
         }
     }
-    let press = |key: char| -> Duration {
-        // Warning: **不要拿 `typed` 搭這個台。** 它一個字一個字按進去，而這裏是一百二
-        // 十萬個字（兩萬行 × 三遍）——量出來六十三秒裏，被測的那幾十次 `n` 只佔
-        // 幾十毫秒，其餘全是搭台，整個 `--lib` 會被這一條從幾秒拖到一分多鐘。
+    // Warning: **不要拿 `typed` 搭這個台。** 它一個字一個字按進去，而這裏是兩萬行、
+    // 近四十萬字——搭台的時間會淹掉被測的那幾十次 `n`。
+    let built = || -> Editor {
         let mut ed = Editor::new();
         ed.current_buffer_mut().insert(0, &text).expect("新緩衝寫得進去");
-        ed.execute(":10000").unwrap();
         ed.on_key(Key::Char('/'));
         for c in "阿寧".chars() {
             ed.on_key(Key::Char(c));
         }
         ed.on_key(Key::Enter);
+        ed
+    };
+    // 每個鍵各搭一個台、只搭一次，每一趟從同一行出發：`n` 的台上沒有 `N` 留下的
+    // 東西，反之亦然；計時只包着那四十下鍵，所以每一趟重搭只是白花時間。
+    let press = |ed: &mut Editor, key: char| -> Duration {
+        ed.execute(":10000").unwrap();
         let n = 40;
         // The first press pays for compiling the pattern and for whatever the
         // rope has not touched yet.
@@ -20910,12 +20935,12 @@ fn n_and_shift_n_cost_the_same() {
         }
         began.elapsed() / n
     };
-    press('n');
+    let (mut ahead, mut behind) = (built(), built());
     // Warning: **best of three, not one each.** Measured once each, this goes
     // red under a loaded `cargo test --workspace` and green on its own — see
     // [`best_of`].
-    let forward = best_of(3, || press('n'));
-    let backward = best_of(3, || press('N'));
+    let forward = best_of(3, || press(&mut ahead, 'n'));
+    let backward = best_of(3, || press(&mut behind, 'N'));
     // Measured unloaded: the ratio is 0.99–1.15, so six is five times the headroom.
     // The threshold was never the trouble here — one unlucky sample was, and [`best_of`]
     // is the answer to that.
@@ -21259,7 +21284,7 @@ fn the_c_flag_asks_at_each_match_before_writing() {
 #[test]
 fn answering_a_replaces_the_rest_in_one_pass() {
     let line = "那年冬天，山路已經看不見了。\n";
-    let mut ed = typed(&line.repeat(4_000));
+    let mut ed = loaded(&line.repeat(4_000));
     let was = ed.current_buffer().text().matches('雪').count();
     assert_eq!(was, 0);
     assert!(ed.execute("%s/看不見/看不到/gc").is_ok(), "{}", ed.status());
@@ -23086,7 +23111,7 @@ fn a_line_memo_does_not_grow_with_the_document() {
     let lines: Vec<String> = (0..2_000)
         .map(|i| format!("*第{i}章* 讀<ruby>漢<rt>hàn</rt></ruby>字"))
         .collect();
-    let mut ed = typed(&lines.join("\n"));
+    let mut ed = loaded(&lines.join("\n"));
     ed.set_syntax(crate::syntax::Syntax::Markdown);
     for line in 0..lines.len() {
         ed.markup_line(line);
@@ -23885,7 +23910,7 @@ fn a_block_past_the_cap_keeps_one_colour_and_view_code_says_why() {
     };
 
     // **整份是代碼的檔：没有閘了，照樣染。**
-    let mut whole = typed(&long);
+    let mut whole = loaded(&long);
     whole.execute(":syntax python").unwrap();
     assert!(
         tokens(&whole, 0).iter().any(|k| matches!(k, Kind::Token(_))),
@@ -23901,7 +23926,7 @@ fn a_block_past_the_cap_keeps_one_colour_and_view_code_says_why() {
 
     // **稿子裏貼的那一段：閘還在。** 那一種是整份解析的，而一份貼進來的數據檔
     // 没人靠顏色讀。
-    let mut ed = typed(&format!("# 註\n\n```python\n{long}```\n"));
+    let mut ed = loaded(&format!("# 註\n\n```python\n{long}```\n"));
     assert!(tokens(&ed, 3).is_empty(), "past the cap nothing is coloured");
 
     ed.on_key(Key::Char('j'));
@@ -29247,7 +29272,7 @@ fn a_label_jump_is_remembered_without_moving_the_page() {
 /// 對照：跳到**看不見的地方**那一族照舊居中。
 #[test]
 fn a_jump_into_the_unseen_still_lands_in_the_middle() {
-    let mut ed = typed(&"一行\n".repeat(200));
+    let mut ed = loaded(&"一行\n".repeat(200));
     ed.note_window(80, 24);
     press(&mut ed, "150gg");
     assert!(ed.jumped(), "`150gg` 落在看不見的地方，該居中");
@@ -30630,7 +30655,7 @@ fn the_four_keys_scroll_whichever_kind_is_showing() {
     // Warning: **浮窗没了就讓路**（同 helix）：那四個鍵照舊翻正文。
     ed.on_key(Key::Char('l'));
     assert_eq!(ed.hover_afloat(), None, "挪了光標浮窗就没了");
-    let mut plain = typed(&"一行\n".repeat(200));
+    let mut plain = loaded(&"一行\n".repeat(200));
     plain.set_page(20, 80);
     plain.execute("1").unwrap();
     plain.on_key(Key::PageDown);
@@ -30815,17 +30840,17 @@ fn the_z_layer_answers_what_helix_binds_there() {
     let line = |ed: &Editor| ed.current_buffer().rope().char_to_line(ed.sel.head());
 
     // 半頁：`z C-d` 和裸 `C-d` 落在同一行。
-    let mut a = typed(&text);
+    let mut a = loaded(&text);
     a.goto_line(1);
     a.on_key(Key::Ctrl('d'));
-    let mut b = typed(&text);
+    let mut b = loaded(&text);
     b.goto_line(1);
     b.on_key(Key::Char('z'));
     b.on_key(Key::Ctrl('d'));
     assert_eq!(line(&a), line(&b), "z C-d 就是 C-d");
 
     // `z空格` 是半頁的另一個拼法，`z退格` 往回。
-    let mut c = typed(&text);
+    let mut c = loaded(&text);
     c.goto_line(1);
     c.on_key(Key::Char('z'));
     c.on_key(Key::Char(' '));
@@ -30835,17 +30860,17 @@ fn the_z_layer_answers_what_helix_binds_there() {
     assert_eq!(line(&c), 0, "z退格 往回半頁");
 
     // 整頁。
-    let mut d = typed(&text);
+    let mut d = loaded(&text);
     d.goto_line(1);
     d.on_key(Key::Ctrl('f'));
-    let mut e = typed(&text);
+    let mut e = loaded(&text);
     e.goto_line(1);
     e.on_key(Key::Char('z'));
     e.on_key(Key::Ctrl('f'));
     assert_eq!(line(&d), line(&e), "z C-f 就是 C-f");
 
     // `z/` 開的是搜索行，同裸 `/`。
-    let mut f = typed(&text);
+    let mut f = loaded(&text);
     f.on_key(Key::Char('z'));
     f.on_key(Key::Char('/'));
     assert_eq!(f.mode, Mode::Search, "z/ 開搜索");
@@ -30855,7 +30880,7 @@ fn the_z_layer_answers_what_helix_binds_there() {
     assert_eq!(f.mode, Mode::Search, "z? 也是");
 
     // **`zj`/`zk` 只滾視窗**：光標那一行的文字不動，它在屏幕上換一行坐。
-    let mut h = typed(&text);
+    let mut h = loaded(&text);
     let rope = h.current_buffer().rope().clone();
     h.set_page_span(rope.line_to_char(10), rope.line_to_char(30));
     h.goto_line(20);
@@ -30865,7 +30890,7 @@ fn the_z_layer_answers_what_helix_binds_there() {
     assert_eq!(line(&h), was, "光標的文字没動");
 
     // 擠到邊上纔把光標一起帶走：光標就坐在最上面那一行，視窗再往下只能帶着它走。
-    let mut i = typed(&text);
+    let mut i = loaded(&text);
     let rope = i.current_buffer().rope().clone();
     i.set_page_span(rope.line_to_char(10), rope.line_to_char(30));
     i.goto_line(11);
@@ -30874,7 +30899,7 @@ fn the_z_layer_answers_what_helix_binds_there() {
     assert_eq!(line(&i), 11, "光標被擠得跟着走一行");
 
     // `Z` 是同一層，按完不收：一路 `jjj` 都歸它，`Esc` 纔收。
-    let mut j = typed(&text);
+    let mut j = loaded(&text);
     let rope = j.current_buffer().rope().clone();
     j.set_page_span(rope.line_to_char(0), rope.line_to_char(20));
     j.goto_line(1);
@@ -30891,7 +30916,7 @@ fn the_z_layer_answers_what_helix_binds_there() {
 
     // **認不得的鍵報的是手指真按出來的那一串**（「`ze` 爲無效按鍵組合，請重試」）。
     // 不是每一層自己寫一句——那種句子一加鍵就得重寫。
-    let mut g = typed(&text);
+    let mut g = loaded(&text);
     g.on_key(Key::Char('z'));
     g.on_key(Key::Char('e'));
     assert!(g.status().contains("ze"), "報的是 ze，不是光禿禿一個 e：{}", g.status());
@@ -32844,7 +32869,7 @@ fn the_caret_is_counted_in_graphemes_not_codepoints() {
 
     // 長行：過了 `BLOCK` 纔有索引，兩枝的答案要一樣。
     let long = format!("{}{ivs}甲\n", "文".repeat(crate::wrap::BLOCK + 500));
-    let mut ed = typed(&long);
+    let mut ed = loaded(&long);
     press(&mut ed, "gg");
     press(&mut ed, "gl");
     // 一行是 BLOCK+500 個「文」、一個異體字組、一個「甲」；`gl` 停在最後一個字上。
@@ -33661,25 +33686,25 @@ fn word_discovery_reads_a_budget_not_a_whole_file() {
     let dir = tmp().join(format!("yumete-discover-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // 預算是個參數：同一條「讀滿預算就停」的路，拿一個小預算和一個比它大一半的
+    // 檔就走得到，不必真寫一個比 `DISCOVER_MAX_BYTES` 還大的檔。
+    let budget = 64 * 1024;
     // 比預算大得多的一個檔：只讀預算那么多。
     let line = "春天裏的風很暖。\n";
-    let big = line.repeat(24 * 1024 * 1024 / line.len());
-    assert!(big.len() > crate::editor::DISCOVER_MAX_BYTES, "靶子要比預算大");
+    let big = line.repeat(budget * 3 / 2 / line.len());
+    assert!(big.len() > budget, "靶子要比預算大");
     std::fs::write(dir.join("大.md"), &big).unwrap();
     // 一個二進制：連讀都不該讀。
     std::fs::write(dir.join("b.bin"), [0u8; 4096]).unwrap();
 
-    let (_, files, han) = crate::editor::detect_words_in(&dir, &|_| false);
+    let (_, files, han) = crate::editor::detect_words_within(&dir, &|_| false, budget);
     assert_eq!(files, 1, "二進制那個不算");
     // 讀進來的漢字數要對得上預算，而不是整個檔。
     let whole = crate::discover::han_count(&big);
     assert!(han < whole, "讀了 {han} 個漢字，整個檔有 {whole} 個——没停");
     assert!(han > 0, "也不該一個都没讀");
     // 每個漢字三個字節，所以讀進來的字節數不該超過預算。
-    assert!(
-        han * 3 <= crate::editor::DISCOVER_MAX_BYTES + 64,
-        "讀了 {han} 個漢字，比預算還多"
-    );
+    assert!(han * 3 <= budget + 64, "讀了 {han} 個漢字，比預算還多");
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -34451,7 +34476,7 @@ fn append_leaves_what_you_typed_selected_in_helix_but_not_in_vim() {
 #[test]
 fn a_half_page_keeps_the_cursor_on_the_same_screen_row() {
     let text: String = (1..=200).map(|n| format!("line {n}\n")).collect();
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     ed.set_page(66, 10);
     ed.goto_line(33);
     // 跳轉那一格是一次性的，按一下清掉——不清的話下面問到的是「跳轉落在正中」。
@@ -34479,7 +34504,7 @@ fn a_half_page_keeps_the_cursor_on_the_same_screen_row() {
 #[test]
 fn a_half_page_that_cannot_move_does_not_pin_the_page() {
     let text: String = (1..=200).map(|n| format!("line {n}\n")).collect();
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     ed.set_page(66, 10);
     ed.goto_line(1);
     ed.on_key(Key::Char('l'));
@@ -34620,7 +34645,7 @@ fn every_motion_lands_in_the_same_place_in_either_layout() {
         // 行（橫排）／那一縱（竪排），`gj` 纔是檔案的行——helix 的分法，兩種排
         // 版逐鍵相同。段落一旦折了，兩邊折的寬度不同，差出來的是折行不是鍵。
         let text: String = (1..=60).map(|n| format!("第{n}行天地玄黃。\n")).collect();
-        let mut ed = typed(&text);
+        let mut ed = loaded(&text);
         ed.set_key_preset(preset);
         ed.set_layout(layout);
         // Warning: **要驗的那一套要自己釘住**：這一張網問的是「行文那一套下兩種排版
@@ -39040,7 +39065,7 @@ fn a_page_scrolls_the_view_and_pushes_the_cursor_by_scrolloff() {
     ed.on_key(Key::Ctrl('b'));
     assert_eq!(at(&ed).0, 85, "nvim: top 70, cursor 86");
 
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     press(&mut ed, "ggll");
     view(&mut ed, 0);
     ed.on_key(Key::Ctrl('f'));
@@ -39237,7 +39262,7 @@ fn helix_keeps_one_row_more_below_on_an_even_page() {
 fn helix_centres_a_search_and_the_jump_list_and_nothing_else() {
     let text: String = (1..=200).map(|n| format!("line {n}\n")).collect();
     let (last, so) = (21, 5);
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     press(&mut ed, "ge");
     assert_eq!(ed.page_inset(None, false, last, so), Some(last - so), "ge: top 184");
     press(&mut ed, "gg");
@@ -39673,7 +39698,7 @@ fn the_view_goes_sideways_with_wrapping_off() {
     assert_eq!(run(&mut ed, 0, "gg0z5j"), None, "z5j is not a key");
     assert!(ed.pending == Pending::None);
 
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     ed.execute(":view-wrap").unwrap();
     ed.note_sideways(0, 80);
     press(&mut ed, "gg99lzm");
@@ -39751,7 +39776,7 @@ fn a_sidebar_has_no_file_and_close_and_only_are_vims() {
 fn a_page_is_rows_so_wrapped_paragraphs_and_folds_are_not_skipped() {
     let long = "字".repeat(300);
     let text = format!("短。\n{long}\n後。\n");
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     ed.set_wrap_width(20);
     press(&mut ed, "gg");
     // Ten rows on the page: the short line and nine of the long one.
@@ -39763,7 +39788,7 @@ fn a_page_is_rows_so_wrapped_paragraphs_and_folds_are_not_skipped() {
     assert_eq!(line, 1, "the page turned into the paragraph, not past it");
 
     let text: String = (1..=40).map(|n| format!("line {n}\n")).collect();
-    let mut ed = typed(&text);
+    let mut ed = loaded(&text);
     press(&mut ed, "gg");
     ed.execute(":2").unwrap();
     press(&mut ed, "xxxxxxxxx");
@@ -42568,8 +42593,22 @@ fn typst_lines_unlike_the_whole(ed: &Editor, rows: std::ops::Range<usize>) -> Ve
     let source = ed.current_buffer().rope().to_string();
     let tree = crate::code::parse(crate::code::Language::Typst, &source, None).unwrap();
     let starts = crate::code::line_starts(&source);
+    typst_lines_unlike(ed, &source, &tree, &starts, rows)
+}
+
+/// [`typst_lines_unlike_the_whole`] against a parse already made of the
+/// buffer's text as it stands — `source`, its `tree` and its line `starts` —
+/// for a caller that asks of several stretches of the same text.
+#[cfg(test)]
+fn typst_lines_unlike(
+    ed: &Editor,
+    source: &str,
+    tree: &tree_sitter::Tree,
+    starts: &[usize],
+    rows: std::ops::Range<usize>,
+) -> Vec<String> {
     let rows = rows.start..rows.end.min(starts.len());
-    let want = crate::code::paint_typst(&source, &tree, &starts, rows.clone());
+    let want = crate::code::paint_typst(source, tree, starts, rows.clone());
     let runs = |spans: &[crate::markdown::Span]| -> Vec<(usize, usize, crate::markdown::Kind)> {
         spans.iter().map(|s| (s.start, s.end, s.kind)).collect()
     };
@@ -42824,9 +42863,11 @@ fn typst_pieces_are_coloured_as_the_whole_file() {
                     done.push("undo".into());
                 }
             }
+            // One parse a step: the three stretches below are of the same text.
             let source = ed.current_buffer().rope().to_string();
             let tree = crate::code::parse(crate::code::Language::Typst, &source, None).unwrap();
-            let total = crate::code::line_starts(&source).len();
+            let starts = crate::code::line_starts(&source);
+            let total = starts.len();
             let valid = !tree.root_node().has_error();
             for _ in 0..3 {
                 let top = (next() as usize) % total;
@@ -42837,7 +42878,7 @@ fn typst_pieces_are_coloured_as_the_whole_file() {
                     rows.for_each(|row| drop(ed.typst_colours(row)));
                     continue;
                 }
-                if let Some(line) = typst_lines_unlike_the_whole(&ed, rows).first() {
+                if let Some(line) = typst_lines_unlike(&ed, &source, &tree, &starts, rows).first() {
                     failed.push(format!("seed {seed} step {step} {line}, after {:?}", &done[done.len().saturating_sub(4)..]));
                     break 'steps;
                 }
@@ -51208,4 +51249,34 @@ fn the_windows_keys_are_off_unless_named_and_never_normal_modes() {
     ed.on_key(Key::Ctrl('z'));
     assert!(ed.take_suspend_request(), "Normal mode's C-z is the keymap's");
     assert_eq!(ed.current_buffer().text(), "abc def");
+}
+
+/// **[`loaded`] leaves what [`typed`] leaves**, as far as the tests that use
+/// it can see: the text, the caret and selection, the mode, the syntax, the
+/// auto-pairs, one undo step, the modified flag and a quiet status line —
+/// and the same again after `u`.
+#[test]
+fn loaded_leaves_what_typed_leaves() {
+    let show = |ed: &Editor| {
+        format!(
+            "{:?} caret {} selection {:?} {:?} {:?} {:?} undo {} modified {} status {:?}",
+            ed.current_buffer().rope().to_string(),
+            ed.cursor(),
+            ed.selection(),
+            ed.mode(),
+            ed.syntax(),
+            ed.auto_pairs(),
+            ed.current_buffer().undo_depth(),
+            ed.current_buffer().is_modified(),
+            ed.status(),
+        )
+    };
+    for text in ["", "abc", "春夏\n秋冬\n", "- a\n- b (c\n\n  x  \n", "one two three\nfour"] {
+        let mut by_key = typed(text);
+        let mut at_once = loaded(text);
+        assert_eq!(show(&by_key), show(&at_once), "{text:?}");
+        by_key.on_key(Key::Char('u'));
+        at_once.on_key(Key::Char('u'));
+        assert_eq!(show(&by_key), show(&at_once), "{text:?} after u");
+    }
 }
