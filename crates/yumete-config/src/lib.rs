@@ -864,12 +864,14 @@ pub struct ImeConfig {
     /// `riyue`, `pinyin`. Only 靈明 ships with yumete; the others need their
     /// tables installed in the data directory.
     pub scheme: String,
-    /// Whether that scheme's 碼表 is loaded at startup.
+    /// **Whether yumete starts with the input method on**, in Chinese.
     ///
-    /// Off by default. The 碼表 is a hundred milliseconds and is of use only to
-    /// somebody who came to type 宇浩; the *language model* behind `w` and `b`
-    /// is loaded either way, because that is about the words and not about how
-    /// they are typed. `:yume-scheme` starts typing whenever you want it.
+    /// On loads that scheme's 碼表 at startup, and a session holds the keys
+    /// from the moment it has a table (`ImeSession::holding_the_keys` in yumete-ime),
+    /// so the first `i` types 漢字: for somebody who mostly writes Chinese.
+    /// Off by default: the table waits for `:yume` or `Space z z`, and the
+    /// *language model* behind `w` and `b` is loaded either way, because that
+    /// is about the words and not about how they are typed.
     pub start: bool,
     /// 上屏方式 — **when** a finished code goes to the page: `"delayed"`
     /// (延遲/頂字), `"unique"` (唯一, also written `auto`), `"fluency"` (整句).

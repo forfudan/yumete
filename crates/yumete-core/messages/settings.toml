@@ -1575,16 +1575,16 @@ zhs = "延迟上屏与唯一上屏时，候选中出不出词"
 en = "whether the candidates offer words when committing character by character"
 
 [[message]]
-# 設置：启动就载入码表
+# 設置：启动时打开输入法（草稿）
 key = "settings.ime.start"
-zhs = "启动时加载码表"
-en = "load the code table at start"
+zhs = "启动时打开输入法"
+en = "turn the input method on at launch"
 
 [[message]]
-# 設置：启动就载入码表——一句話
+# 設置：启动时打开输入法——一句話（草稿）
 key = "settings.ime.start.hint"
-zhs = "默认关闭：分词模型照常加载，码表在第一次输入中文时加载"
-en = "off by default: the word model loads as usual, and the code table waits for the first Chinese you type"
+zhs = "默认关闭：要打中文时用 :yume 或 空格 z z 打开。开：启动就是中文，适合主要写中文的人。"
+en = "off by default: turn it on with :yume or Space z z when you need it. On: yumete starts in Chinese, for those who mostly write Chinese."
 
 [[message]]
 # settings: suppress the system-level Yume IME in normal mode

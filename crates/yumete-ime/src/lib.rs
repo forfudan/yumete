@@ -3447,6 +3447,17 @@ mod annotation_modes {
 
     /// The hint's code: the fewest keys, a pick off the first counting one.
     #[test]
+    fn a_session_with_a_table_holds_the_keys_in_chinese_from_the_start() {
+        // `[ime] start = true` loads a table at launch and needs nothing more
+        // to come up in Chinese: a session holds the keys once it has one.
+        let ime = ImeSession::from_table_text(Scheme::LINGMING, "ab 天\n");
+        assert!(ime.holding_the_keys(), "a table: the keys are yume's");
+        assert!(ime.is_chinese(), "and in Chinese, not English");
+        // Without a table, the keys stay the terminal's until `:yume`.
+        assert!(!ImeSession::language_only(Scheme::LINGMING).holding_the_keys());
+    }
+
+    #[test]
     fn the_quickest_code_counts_a_pick_as_a_key() {
         let ime = ImeSession::from_table_text(Scheme::LINGMING, "xj 相\nxj 想\nxjk 想\nxjkl 相\nab 天\nabc 地\nab 地\n");
         assert_eq!(ime.quickest_code("相"), Some(("xj".into(), 0)));
