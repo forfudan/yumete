@@ -15,28 +15,14 @@ use yumete_core::search_panel::{Case, Where};
 use yumete_core::{Editor, TextStore};
 use yumete_ime::{CommitStrategy, ImeSession, Scheme};
 
+use cli::{Cli, FOR_GREP_ONLY};
+
 /// What this binary is, exactly — stamped by `build.rs` at compile time.
 ///
 /// `0.1.0-dev.20260905123000+bbc1485.dirty`: the version, when it was built,
 /// the commit it was built from, and whether that commit was the whole truth.
 /// A release build (`YUMETE_RELEASE=1`) is the bare `0.1.0`.
 const VERSION: &str = env!("YUMETE_VERSION");
-
-/// Warning: **`--files` 只認得走檔那幾個。** 別的是給式子用的，而檔名那一邊用的是
-/// 挑選器的模糊匹配，根本沒有式子。給了就要說，不許**悄悄不生效**：`--help` 說
-/// 「下面每一個都還管用」，說了假話比少一個功能壞。
-///
-/// 讀兩處：`--files` 還欠着詞的時候（那一句話要說對原因），與參數讀完之後。
-const FOR_GREP_ONLY: [&str; 8] = [
-    "--ignore-case",
-    "--case-sensitive",
-    "--word",
-    "--regex",
-    "--fixed",
-    "--fuzzy",
-    "--chinese",
-    "--heading",
-];
 
 /// **這台機器以前用過 yumete 沒有。**
 ///
@@ -107,6 +93,7 @@ fn reopen_in(there: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
+mod cli;
 mod docgen;
 mod health;
 mod import;
@@ -135,515 +122,192 @@ fn main() -> ExitCode {
     });
     // **第一次打開就問一次**，在任何東西碰數據目錄之前（見 `first_time_ever`）。
     let brand_new = first_time_ever();
-    let mut files: Vec<String> = Vec::new();
-    let mut force_preview = false;
-    let mut force_layout: Option<Layout> = None;
-    let mut force_table = false;
-    // `--timing` answers why a launch is slow without guessing: it runs the
-    // whole of a launch and prints what each part of it cost.
-    let mut timing = false;
-    // Which markup the files named on this line are written in. The config's
-    // `[syntax]` says it for a project and the extension says it for a file;
-    // this says it for one run, which is what you want when the file is
-    // called `.txt` and you know what is in it.
-    let mut force_syntax: Option<String> = None;
-    // `--encoding=big5`: what the files named are written in, for files that
-    // cannot be told, as `:open ++enc=big5` says it inside.
-    let mut force_encoding: Option<String> = None;
-    // `--export FMT`: write the files named out as html, typst, epub, docx,
-    // csv, tsv or pdf and exit — the editor's own `:export`, with `typst compile` for the
-    // last. `--out` is where; one file only, then.
-    let mut export: Option<String> = None;
-    let mut out: Option<String> = None;
-    // `--shot` prints one frame — the page as it would be drawn — and exits.
-    // `:shot` needs a window, a GUI session and a person; this is the same
-    // picture for a headless machine, a bug report, or a reviewer who has to
-    // *see* the layout rather than read an assertion about it.
-    let mut shot: Option<(u16, u16)> = None;
-    // Text, or the same frame with its colours as HTML — a theme is judged on
-    // what it looks like, and a terminal is not always there to look at.
-    let mut shot_html = false;
-    // …or the window's writing alone with terminal colours, for a preview
-    // pane: `fzf --preview 'ye --ansi --shot=${FZF_PREVIEW_COLUMNS}x${FZF_PREVIEW_LINES} {}'`.
-    let mut shot_ansi = false;
-    // `--readonly` opens the session locked (Feature #213): a reference 碼表,
-    // somebody else's manuscript, a file you came to read. Every buffer this
-    // run opens is locked, not only the ones named here — `:open` opens them
-    // too, and a session started to read should not go writable at the second
-    // file.
-    let mut readonly = false;
-    // `-`: standard input, read to its end before anything is drawn, opened
-    // as one nameless buffer (`vim -`). `--pager`: a read-only viewer of what
-    // is piped in or of the files named, which `q` leaves. See `pager.rs`.
-    let mut dash = false;
-    let mut pager = false;
-    // `--new` says no to picking up where you left off. Opening the editor to
-    // jot one thing down and getting five chapters back is the same annoyance
-    // as the reverse, in the other direction.
-    let mut fresh = false;
-    // `--private`: this run neither reads nor writes where you have been —
-    // the line each file was left on, the recent lists, the session
-    // (vim's `-i NONE`). `[editor] remember = false` is the
-    // standing answer.
-    let mut private = false;
-    // `-c`: reopen last time's files even though `session` is off (the default).
-    let mut resume = false;
-    let mut tutor = false;
-    // `--health [what]` (helix's flag): what this machine has of what the
-    // editor reaches for, printed, and the editor never opens. The word
-    // after it lands among the files and is read from there.
-    let mut health = false;
-    // Keys to press before the picture is taken. A panel that only opens after
-    // three keystrokes — the `:` menu, `::`, which-key, the候選 list — could
-    // not be looked at without a terminal and a pair of hands, and a picture
-    // of every front-end change catches what no assertion does.
-    let mut keys: Option<String> = None;
-    // **The language the editor says things in, for one run** (#494). The
-    // config's `[editor] language` is the standing answer; this is the flag,
-    // because 「打開編輯器，然後去找哪個設定能改語言」 is exactly the loop a
-    // reader who cannot read the current language is stuck in.
-    let mut force_language: Option<yumete_core::messages::Language> = None;
-    // **管道那一邊**。`ye --grep 霜` 把
-    // `檔:行:列:文字` 印到 stdout 就退出——找到回 0，一處都沒有回 1，所以
-    // `if ye --grep …` 在腳本裏是一句話。
-    let mut grep: Option<String> = None;
-    // `ye --files jia` 列出名字配得上的檔——走檔是 fd 那一半，配名字是 fzf 那一半，
-    // 而它也認拼音。
-    let mut listing: Option<String> = None;
-    // `--import helix`, `lazyvim`, `vim` or `nvim`: another editor's config
-    // turned into ours, opened unsaved for `:w`. See `import.rs`.
-    let mut import: Option<String> = None;
-    // `--import-word`: the Word files and folders named, each a `.md` beside
-    // it or under `--out`, then exit. See `yumete_core::word`.
-    let mut import_word = false;
-    let mut overwrite = false;
-    let mut original = false;
-    let mut g = Grep::default();
-    // **還欠着一個值的那個旗標**。
+    let mut cli = match cli::parse_args(args.get(1..).unwrap_or_default()) {
+        Ok(cli) => cli,
+        Err(code) => return code,
+    };
+    // Asked once: what standard output is cannot change while this runs.
+    let stdout_tty = std::io::stdout().is_terminal();
+    let mut inputs = match before_the_editor(&cli, stdout_tty) {
+        Ok(inputs) => inputs,
+        Err(code) => return code,
+    };
+    // A pager is a look: `--readonly`'s lock, the one there is.
+    if cli.pager {
+        cli.readonly = true;
+    }
+    let Built { mut editor, mut config, config_problems, config_root, named_syntax, guess, mut marks } = match build_editor(&cli) {
+        Ok(built) => built,
+        Err(code) => return code,
+    };
+    if let Err(code) = open_what_was_asked(&mut editor, &cli, &mut inputs, named_syntax, guess, stdout_tty) {
+        return code;
+    }
+    marks.mark("open");
+    // **What opening the file said, kept out of the wipe's way** (#388 again).
+    // `set_status(String::new())` below clears the installation chatter so
+    // none of it reaches the first frame, and it cannot tell that apart from
+    // the one thing the open itself had to say — 「本檔案格式似乎是 Tab 分欄」
+    // for a `.txt` that turned out to be a grid (#380). Captured here, put
+    // back after the wipe, and still outranked by everything that speaks
+    // later: `-t`, a broken config, a recovered draft.
+    let opening_said = editor.take_open_notice();
+    let printing = cli.force_preview || !stdout_tty;
+    let restored = pick_up_where_you_left_off(&mut editor, &cli, &config, &inputs, printing);
+    // **空手打開的那一屏**：沒給檔名、也沒從會話裏撈回什麼東西的時候畫（第 11 條）。
     //
-    // Warning: **值收不到要當場死**。只在下一輪循環裏看一眼的閂，走完就沒人問了：
-    // `ye --grep` 會悄悄落空，退出碼 0，而且**開起了編輯器**。這一格記着「誰在
-    // 等」，循環走完還在等就是
-    // 使用者少打了一個詞。
-    let mut owed: Option<&'static str> = None;
-    // **這幾個開關只有配上 `--grep`/`--files` 纔有意義。** 單獨給是打錯了，不是
-    // 「沒關係」——`ye --hidden` 不許悄悄開起編輯器。
-    let mut modifiers: Vec<&'static str> = Vec::new();
-    // **`-u` 是一把梯子，不是一個勾**（照 rg 原樣）。數的是它一共出
-    // 現幾次，所以 `-u -u` 和 `-uu` 是同一句話，同 rg。一級＝連被忽略的一起搜，
-    // 二級＝再加上點文件。rg 還有三級（連二進制一起搜），我們沒有那一檔。
-    let mut unrestricted = 0usize;
-
-    for arg in std::env::args().skip(1) {
-        if let Some(which) = owed.take() {
-            // Warning: **值不許長得像旗標。** 否則 `ye --grep --hidden alpha` 會把
-            // `--hidden` 當成要找的詞，再把 `alpha` 當成目錄——然後說
-            // 「alpha 不是一個目錄」。少打一個詞的人看不懂那句話。
-            if arg.starts_with('-') && arg != "-" {
-                // Warning: **先說真正的毛病。** `ye --files --heading` 的問題不是少打
-                // 了一個詞——`--heading` 給 `--files` 用本來就不成立，補上一個詞
-                // 之後它還會再撞一次（底下 `FOR_GREP_ONLY` 那一關）。少打一個詞
-                // 是 `ye --grep --hidden alpha` 那一種，那裏這句話是對的。
-                if which == "--files" && FOR_GREP_ONLY.contains(&arg.as_str()) {
-                    eprintln!("yumete: {arg} shapes a pattern, and --files matches names by feel");
-                    eprintln!("it belongs to --grep");
-                    return ExitCode::from(2);
-                }
-                eprintln!("yumete: {which} wants a word, not another option ({arg:?})");
-                eprintln!("try 'yumete --help'");
-                return ExitCode::from(2);
-            }
-            match which {
-                "--syntax" => force_syntax = Some(arg),
-                "--encoding" => force_encoding = Some(arg),
-                "--grep" => grep = Some(arg),
-                "--files" => listing = Some(arg),
-                "--export" => export = Some(arg),
-                "--out" => out = Some(arg),
-                "--import" => import = Some(arg),
-                _ => unreachable!("every owed flag is named here"),
-            }
-            continue;
-        }
-        match arg.as_str() {
-            "-h" | "--help" => {
-                print_help();
-                return ExitCode::SUCCESS;
-            }
-            "-V" | "--version" => {
-                println!("yumete {VERSION}");
-                return ExitCode::SUCCESS;
-            }
-            // **The site's generated tables**: `ye --docgen=<dir>`.
-            s if s.starts_with("--docgen=") => {
-                let dir = &s["--docgen=".len()..];
-                return match docgen::write(std::path::Path::new(dir)) {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(err) => {
-                        eprintln!("yumete: --docgen: {err}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
-            // **These long options have no short names.** A short name follows
-            // vim and helix, not rg, and they are added one at a time. `-G`
-            // (`--grep`) and `-O` (`--open`) string together (see the branch
-            // below), and `-h` and `-V` are every command line's.
-            "--preview" => force_preview = true,
-            "--table" => force_table = true,
-            "--pager" => pager = true,
-            "--new" => fresh = true,
-            "--private" => private = true,
-            // **`-r` 是 `--resume` 的短名**，好讓 `ye -r` 一下就接着上次做。
-            //
-            // Warning: **它排在那一簇串得起來的短名前面**，否則 `-r` 長度大於一，會被
-            // 讀成「第一個字母帶值、後面貼着要找的詞」。
-            //
-            // 選它而不選 `-R`（按下面那一簇的規矩，入口該用大寫）是因為 `-R`
-            // 讀起來是 `--readonly`（vim 的 `-R` 正是只讀）：讓它當「接着做」是把
-            // 一個「只讀」默默變成「可寫」，而 `-r` 在這個倉裏沒有別的意思。
-            //
-            // rg's `-r` is `--replace`, which is no reason against it: short
-            // names follow vim and helix, not rg.
-            "-r" | "--resume" => resume = true,
-            // **`-R` is `--readonly`**, vim's letter for it (`vim -R file`,
-            // `vim -R -`). It stands alone, as `-r` does, ahead of the bundle
-            // below; inside a bundle it is refused there, by name.
-            "-R" | "--readonly" => readonly = true,
-            // **管道那一邊。** 開關的名字照 rg，因為那是肌肉記憶所在。
-            "--grep" => owed = Some("--grep"),
-            s if s.starts_with("--grep=") => grep = Some(s["--grep=".len()..].to_string()),
-            "--export" => owed = Some("--export"),
-            s if s.starts_with("--export=") => export = Some(s["--export=".len()..].to_string()),
-            "--out" => owed = Some("--out"),
-            s if s.starts_with("--out=") => out = Some(s["--out=".len()..].to_string()),
-            "--import" => owed = Some("--import"),
-            s if s.starts_with("--import=") => import = Some(s["--import=".len()..].to_string()),
-            "--import-word" => import_word = true,
-            "--overwrite" => overwrite = true,
-            "--original" => original = true,
-            "--files" => owed = Some("--files"),
-            s if s.starts_with("--files=") => listing = Some(s["--files=".len()..].to_string()),
-            "--ignore-case" => {
-                g.case = Some(Case::Insensitive);
-                modifiers.push("--ignore-case");
-            }
-            "--case-sensitive" => {
-                g.case = Some(Case::Sensitive);
-                modifiers.push("--case-sensitive");
-            }
-            "--word" => {
-                g.word = true;
-                modifiers.push("--word");
-            }
-            "--regex" => {
-                g.regex = true;
-                modifiers.push("--regex");
-            }
-            "--fixed" => {
-                g.regex = false;
-                modifiers.push("--fixed");
-            }
-            "--fuzzy" => {
-                g.fuzzy = true;
-                modifiers.push("--fuzzy");
-            }
-            // **兩件事，兩個開關**，字母與語意都同 rg：想搜 `.gitignore` 裏那幾個
-            // 目錄的人，不必去撥一個名叫 `--hidden` 的旗標。
-            "--hidden" => {
-                g.hidden = true;
-                modifiers.push("--hidden");
-            }
-            "--no-ignore" => {
-                g.ignored = true;
-                modifiers.push("--no-ignore");
-            }
-            s if s.starts_with("--glob=") => {
-                g.include = s["--glob=".len()..].to_string();
-                modifiers.push("--glob");
-            }
-            s if s.starts_with("--exclude=") => {
-                g.exclude = s["--exclude=".len()..].to_string();
-                modifiers.push("--exclude");
-            }
-            s if s.starts_with("--chinese=") => match s["--chinese=".len()..].as_ref() {
-                "off" => {
-                    g.chinese = (false, false);
-                    modifiers.push("--chinese");
-                }
-                "glyphs" => {
-                    g.chinese = (true, false);
-                    modifiers.push("--chinese");
-                }
-                "pinyin" => {
-                    g.chinese = (false, true);
-                    modifiers.push("--chinese");
-                }
-                "both" => {
-                    g.chinese = (true, true);
-                    modifiers.push("--chinese");
-                }
-                other => {
-                    eprintln!("yumete: --chinese: no such setting {other:?}");
-                    eprintln!("try off, glyphs, pinyin or both");
-                    return ExitCode::from(2);
-                }
-            },
-            // **缺省搜當前目錄**，和 rg 一樣；這一個往上搜到項目的根。
-            "--project" => {
-                g.project = true;
-                modifiers.push("--project");
-            }
-            "--open" => {
-                g.open = true;
-                modifiers.push("--open");
-            }
-            "--heading" => {
-                g.heading = Some(true);
-                modifiers.push("--heading");
-            }
-            "--no-heading" => {
-                g.heading = Some(false);
-                modifiers.push("--heading");
-            }
-            s if s.starts_with("--color=") => match s["--color=".len()..].as_ref() {
-                "always" => {
-                    g.colour = Some(true);
-                    modifiers.push("--color");
-                }
-                "never" => {
-                    g.colour = Some(false);
-                    modifiers.push("--color");
-                }
-                "auto" => {
-                    g.colour = None;
-                    modifiers.push("--color");
-                }
-                other => {
-                    eprintln!("yumete: --color: no such setting {other:?}");
-                    eprintln!("try auto, always or never");
-                    return ExitCode::from(2);
-                }
-            },
-            // **`-t` is already the table**, so this one is long only. Worth a
-            // flag at all because the lesson is what a first run wants, and
-            // 「open the editor, then find out how to ask for the lesson」 is
-            // the loop it exists to break.
-            "--tutor" => tutor = true,
-            "--health" => health = true,
-            "--timing" => timing = true,
-            "--shot" => shot = Some((100, 30)),
-            s if s.starts_with("--shot=") => match parse_size(&s["--shot=".len()..]) {
-                Ok(size) => shot = Some(size),
-                Err(why) => {
-                    eprintln!("yumete: {why}");
-                    eprintln!("try 'yumete --help'");
-                    return ExitCode::from(2);
-                }
-            },
-            "--html" => shot_html = true,
-            "--ansi" => shot_ansi = true,
-            s if s.starts_with("--keys=") => keys = Some(s["--keys=".len()..].to_string()),
-            "--syntax" => owed = Some("--syntax"),
-            "--encoding" => owed = Some("--encoding"),
-            s if s.starts_with("--encoding=") => {
-                force_encoding = Some(s["--encoding=".len()..].to_string())
-            }
-            s if s.starts_with("--syntax=") => {
-                force_syntax = Some(s["--syntax=".len()..].to_string())
-            }
-            s if s.starts_with("--lang=") => {
-                let want = &s["--lang=".len()..];
-                match yumete_core::messages::Language::parse(want) {
-                    Some(language) => force_language = Some(language),
-                    None => {
-                        eprintln!("yumete: --lang: no language called {want:?}");
-                        eprintln!("try zht (繁體), zhs (简体) or en");
-                        return ExitCode::from(2);
-                    }
-                }
-            }
-            "--vertical" => force_layout = Some(Layout::Vertical),
-            "--horizontal" => force_layout = Some(Layout::Horizontal),
-            // Warning: **「要一個值」和「不認得」是兩句話**。`ye --grep 霜 --chinese off`
-            // 不許答「unknown option '--chinese'」——那個旗標認得，不認得的是這個
-            // 寫法，而 `--chinese off` 是很自然的一種寫法。
-            "--chinese" | "--glob" | "--exclude" | "--color" | "--lang" | "--keys" => {
-                eprintln!("yumete: {arg} is written with an equals sign, as in {arg}=…");
-                eprintln!("try 'yumete --help'");
-                return ExitCode::from(2);
-            }
-            // 這七個短名只有長名——說出它的長名，別只說「不認得」。
-            "-t" | "-v" | "-c" | "-n" | "-p" | "-s" | "-H" => {
-                let long = match arg.as_str() {
-                    "-t" => "--table",
-                    "-v" => "--vertical",
-                    "-c" => "--resume",
-                    "-n" => "--new",
-                    "-p" => "--preview",
-                    "-s" => "--syntax",
-                    _ => "--horizontal",
-                };
-                eprintln!("yumete: '{arg}' is gone; it is spelt '{long}' now");
-                return ExitCode::from(2);
-            }
-            // **短名串得起來，帶值的那個把值留給下一個詞**。
-            //
-            // `-G zhongguo` 找詞、`-GO zhongguo` 找完直接開編輯器。能這麼串，靠的
-            // 正是那條「參數必須空一格」：getopt 的規矩裏值可以貼在字母後面，於
-            // 是 `-GO x` 只能讀成「`-G`，值是 `O`」；**貼寫這條路一堵死，`O` 就
-            // 只可能是另一個字母**，`-GO` 再沒有第二種讀法。代價兩個，都在下面
-            // 當場報錯：貼着寫（`-Gzhongguo`），以及一串裏兩個帶值的。
-            //
-            // **The two entry letters are upper case.** They are not switches:
-            // they decide which question the whole program asks, and the
-            // capital shows it. `--files` has no letter.
-            s if s.len() > 1 && s.starts_with('-') && !s.starts_with("--") => {
-                let letters: Vec<char> = s[1..].chars().collect();
-                let mut wants: Option<&'static str> = None;
-                for (i, c) in letters.iter().enumerate() {
-                    let long = match c {
-                        'G' => "--grep",
-                        'O' => "--open",
-                        // 兩個不帶值的開關，字母與語意都照 rg：`-u` 那把梯子，
-                        // 和 `-.`（rg 用一個點，不是字母）。
-                        'u' => {
-                            unrestricted += 1;
-                            continue;
-                        }
-                        '.' => {
-                            g.hidden = true;
-                            modifiers.push("--hidden");
-                            continue;
-                        }
-                        _ => {
-                            // **第一個字母帶值、後面卻不是認得的字母**——那多半不是
-                            // 「不認得的開關」，而是把要找的詞貼在了後面。說清楚是
-                            // 哪一件事，別讓人對着 `unknown option '-z'` 發愣。
-                            // `-R` and `-r` say how the editor opens; the
-                            // bundle is the search's letters. A bundle made only
-                            // of known letters (`-GOR`) is that mistake; one with
-                            // other letters after `G` (`-Gread`) is a glued word.
-                            let only_flags = letters.iter().all(|l| "GOu.Rr".contains(*l));
-                            if matches!(c, 'R' | 'r') && only_flags {
-                                eprintln!("yumete: '-{c}' stands alone, not in a bundle like '{s}'");
-                                eprintln!("try 'yumete --help'");
-                            } else if i > 0 && letters[0] == 'G' {
-                                let word = &s[2..];
-                                eprintln!(
-                                    "yumete: -G wants its word in the next argument: -G {word}"
-                                );
-                            } else if matches!(c, 'R' | 'r') {
-                                eprintln!("yumete: '-{c}' stands alone, not in a bundle like '{s}'");
-                                eprintln!("try 'yumete --help'");
-                            } else if matches!(c, 'g' | 'o') {
-                                let up = c.to_ascii_uppercase();
-                                eprintln!("yumete: '-{c}' is spelt '-{up}' here");
-                            } else if *c == 'f' {
-                                eprintln!("yumete: --files has no short name yet");
-                                eprintln!("try 'yumete --help'");
-                            } else {
-                                eprintln!("yumete: unknown option '-{c}' (in '{s}')");
-                                eprintln!("try 'yumete --help'");
-                            }
-                            return ExitCode::from(2);
-                        }
-                    };
-                    match long {
-                        "--open" => {
-                            g.open = true;
-                            modifiers.push("--open");
-                        }
-                        _ => match wants {
-                            Some(already) if already == long => {}
-                            Some(already) => {
-                                eprintln!(
-                                    "yumete: {already} and {long} each want a word; one to a bundle"
-                                );
-                                eprintln!("try 'yumete --help'");
-                                return ExitCode::from(2);
-                            }
-                            None => wants = Some(long),
-                        },
-                    }
-                }
-                if let Some(long) = wants {
-                    owed = Some(long);
-                }
-            }
-            // **A lone `-` is standard input**, as it is to vim; a file truly
-            // named `-` is `./-`.
-            "-" => dash = true,
-            s if s.starts_with('-') => {
-                eprintln!("yumete: unknown option '{s}'");
-                eprintln!("try 'yumete --help'");
-                return ExitCode::from(2);
-            }
-            s => files.push(s.to_string()),
-        }
+    // Warning: **`--shot` 算「要畫」，不算「印出去」**——它畫的就是編輯器此刻的樣子，
+    // 開場屏是那個樣子的一部分。`printing` 那一格把 `--shot` 也算成印（它只問
+    // stdout 是不是終端），所以這裏照 752 行 `printing_now` 的判準，多問一句
+    // `shot.is_none()`。
+    let drawing = !(cli.force_preview || (!stdout_tty && cli.shot.is_none()));
+    let nothing_named = cli.files.is_empty() && inputs.imported.is_none() && inputs.piped.is_none();
+    if nothing_named && drawing && restored == 0 {
+        editor.opened_with_nothing();
+    }
+    let configured = yumete_config::config_dir().join("config.toml").exists();
+    if brand_new && drawing && !configured && inputs.imported.is_none() {
+        greet_a_first_run(&mut editor);
+    }
+    marks.mark("session");
+    let Ime { session: mut ime, deferred, start } = set_up_the_ime(&mut editor, &cli, &config, stdout_tty, &mut marks);
+    // Warning: **`-v` on a program file is not an error, and not silent either.**
+    // The setting is kept — the next buffer may well be a manuscript — but the
+    // page in front of the reader is across, and a flag that appears to do
+    // nothing is worse than one that says why.
+    if cli.force_layout == Some(Layout::Vertical) && editor.writes_code() {
+        editor.set_status(yumete_core::say!("layout.code-is-horizontal"));
+    } else if cli.pager {
+        editor.set_status(yumete_core::say!("cli.pager-q-quits"));
+    } else {
+        editor.set_status(opening_said.unwrap_or_default());
+    }
+    marks.mark("words");
+    if cli.timing {
+        marks.print();
+        return ExitCode::SUCCESS;
     }
 
-    // **`-u` 那把梯子只有兩級。** 第三級在 rg 是「連二進制一起搜」，而我們根本不讀
-    // 二進制檔（頭一千零二十四個字節裏有 NUL 就當它不是散文）——說清楚有幾級，
-    // 比把 `-uuu` 當成 `-uu` 悄悄收下好。
-    match unrestricted {
-        0 => {}
-        1 => {
-            g.ignored = true;
-            modifiers.push("--no-ignore");
-        }
-        2 => {
-            g.ignored = true;
-            g.hidden = true;
-            modifiers.push("--no-ignore");
-        }
-        many => {
-            eprintln!("yumete: -u has two levels, not {many}");
-            eprintln!("-u searches what .gitignore names; -uu adds the dot-files");
-            return ExitCode::from(2);
-        }
+    // `-t` is the writer saying "this is a table" about a file no schema names.
+    //
+    // **Here, not up with the other setup.** `enter_table` answers on the
+    // status line, which `set_status(String::new())` above wipes on the way
+    // out of setup so none of the installation chatter reaches the first
+    // frame. Run right after the files were opened, a file `-t` refused
+    // («「x.csv」不像表格——每行要有同樣多的欄») would have its refusal wiped
+    // before anything was drawn: `-t` would look like it had simply ignored
+    // you, while `t t` on the same file explained itself (#388).
+    if cli.force_table {
+        editor.enter_table();
     }
 
-    // **參數層的四道閘**，四條都真按得出來。
-    if let Some(which) = owed {
-        eprintln!("yumete: {which} wants a word after it");
-        eprintln!("try 'yumete --help'");
-        return ExitCode::from(2);
+    report_config_problems(&mut editor, &config, config_problems, config_root.as_deref());
+    // **恢復那一問要在按鍵之前擺出來**，因為它就是開檔那一刻的事。
+    //
+    // Warning: **而且要在 `--shot` 那一支之前**：開檔時的通知若排在出圖之後，
+    // 離屏就永遠拍不到它們。§5.55：拍照的工具看不見人看得見的東西，比 bug 還糟。
+    // `--shot` 自己不讀會話也不讀草稿（`set_remembering`、`set_reading_drafts`），
+    // 所以這兩句在它的圖上不出現——同一串鍵在哪台機器上都畫同一幀。
+    if restored > 0 {
+        editor.set_status(yumete_core::say!("cli.picked-up-where-you-left-off", restored));
     }
+    // Recovered work outranks a config typo for the one status line there is.
+    // Only the editor has one; the preview prints its own notice instead.
+    editor.announce_recovery();
+    // Every picture from here on — `--shot`, `--html`, and `:shot` inside the
+    // editor — carries the build under it, so a shot in a bug report says what
+    // it is a picture of.
+    yumete_tui::set_build(VERSION);
+    // **`--ansi` asks for the writing to be WxH**, not the frame: the frame
+    // is drawn larger by the status line and the rest it leaves out, and the
+    // keys are pressed at that size, so `j` walks the page that is printed.
+    let page_asked = cli.shot;
+    let shot = match cli.shot_ansi {
+        true => cli.shot.map(|(w, h)| yumete_tui::room_for_the_page(&editor, &config, w, h)),
+        false => cli.shot,
+    };
+    let mut settings_page = None;
+    let mut genda_page = yumete_tui::genda_page::Seat::default();
+    let mut words_page = yumete_tui::words_page::Seat::default();
+    // **The screen the keys are pressed in front of**, kept from the first key
+    // to the picture: the view a key leaves is the view the next key scrolls.
+    let mut screen = shot.map(|(width, height)| yumete_tui::Offscreen::new(width, height));
+    if let Some(pressed) = &cli.keys {
+        (settings_page, genda_page, words_page) = press_the_keys(&mut editor, &config, &mut ime, &start, pressed, screen.as_mut());
+    }
+    // Asked for on the command line, and run the same way `:tutor` runs it.
+    if cli.tutor {
+        let _ = editor.execute(":tutor");
+    }
+    open_the_search(&mut editor, &cli);
+    if let Some(size) = shot {
+        // The layout the flags asked for, before the picture is taken.
+        let form = match (cli.shot_ansi, page_asked) {
+            (true, Some((width, height))) => yumete_tui::Form::Ansi { width, height },
+            _ if cli.shot_html => yumete_tui::Form::Html,
+            _ => yumete_tui::Form::Text,
+        };
+        let pages = yumete_tui::Pages { settings: settings_page.as_ref(), genda: Some(&genda_page), words: Some(&words_page) };
+        return take_the_shot(&mut editor, &config, &mut ime, form, size, screen, pages);
+    }
+    if printing {
+        preview(&editor, &config);
+        return ExitCode::SUCCESS;
+    }
+    run_interactive(&mut editor, &mut config, &mut ime, deferred)
+}
+
+/// **What came in before the editor was built**: the text piped in, the
+/// rest of a pager's input still arriving, and the config `--import` worked
+/// out.
+struct Inputs {
+    piped: Option<(String, yumete_core::ink::InkLines)>,
+    inflow: Option<pager::Stream>,
+    imported: Option<import::Ready>,
+}
+
+/// **The flags checked against each other, and the runs that never build an
+/// editor**: `Err` with the exit code when the run ends here, refused or
+/// done — `--import-word`, `--grep` and `--files` without `--open`,
+/// `--health`, and standard input passed through.
+fn before_the_editor(cli: &Cli, stdout_tty: bool) -> Result<Inputs, ExitCode> {
+    let (dash, pager, shot, import_word, health) = (cli.dash, cli.pager, cli.shot, cli.import_word, cli.health);
+    let (files, import, grep, listing, export, g) = (&cli.files, &cli.import, &cli.grep, &cli.listing, &cli.export, &cli.g);
+    let (out, overwrite, original, force_language, modifiers) = (&cli.out, cli.overwrite, cli.original, cli.force_language, &cli.modifiers);
     // **`-` and `--pager` open text to read**: beside a search, an export or
     // an import, one of the two would be dropped without a word.
     if dash || pager {
         let flag = if pager { "--pager" } else { "'-'" };
         if import.is_some() || import_word || grep.is_some() || listing.is_some() || export.is_some() || health {
             eprintln!("yumete: {flag} opens text to read; it takes no search, export, import or --health");
-            return ExitCode::from(2);
+            return Err(ExitCode::from(2));
         }
     }
     // **Standard input is read here**, to its end, before the terminal is
     // asked anything: the questions about its background and its widths are
     // answered on standard input, which then has to be the terminal again.
-    let drawing_a_frame = shot.is_some() || std::io::stdout().is_terminal();
+    let drawing_a_frame = shot.is_some() || stdout_tty;
     let stdin_is_terminal = std::io::stdin().is_terminal();
     // The rest of a pager's input, still arriving.
     let mut inflow: Option<pager::Stream> = None;
     // The editor alone, on a terminal: what is piped into it is its text.
     let alone = files.is_empty()
         && shot.is_none()
-        && std::io::stdout().is_terminal()
+        && stdout_tty
         && import.is_none()
         && !import_word
         && grep.is_none()
         && listing.is_none()
         && export.is_none()
         && !health;
-    let mut piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame, alone) {
+    let piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame, alone) {
         pager::Plan::Editor | pager::Plan::Files => None,
         pager::Plan::Piped => {
             let bytes = match pager::read_stdin() {
                 Ok(bytes) => bytes,
                 Err(err) => {
                     eprintln!("yumete: standard input: {err}");
-                    return ExitCode::FAILURE;
+                    return Err(ExitCode::FAILURE);
                 }
             };
             pager::take_keys_from_the_terminal();
@@ -656,25 +320,25 @@ fn main() -> ExitCode {
             for line in lines {
                 eprintln!("{line}");
             }
-            return ExitCode::from(2);
+            return Err(ExitCode::from(2));
         }
         pager::Plan::PassStdin => {
-            return match pager::pass_stdin() {
+            return Err(match pager::pass_stdin() {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(err) => {
                     eprintln!("yumete: standard input: {err}");
                     ExitCode::FAILURE
                 }
-            };
+            });
         }
         pager::Plan::PassFiles => {
-            return match pager::pass_files(&files) {
+            return Err(match pager::pass_files(files) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err((name, err)) => {
                     eprintln!("yumete: cannot read '{name}': {err}");
                     ExitCode::FAILURE
                 }
-            };
+            });
         }
         // **A pager on the screen opens before its input ends**, on what has
         // come in a moment, and takes the rest as it arrives. A picture
@@ -685,7 +349,7 @@ fn main() -> ExitCode {
                 Ok(stream) => stream,
                 Err(err) => {
                     eprintln!("yumete: standard input: {err}");
-                    return ExitCode::FAILURE;
+                    return Err(ExitCode::FAILURE);
                 }
             };
             pager::take_keys_from_the_terminal();
@@ -700,7 +364,7 @@ fn main() -> ExitCode {
                 Ok(bytes) => bytes,
                 Err(err) => {
                     eprintln!("yumete: standard input: {err}");
-                    return ExitCode::FAILURE;
+                    return Err(ExitCode::FAILURE);
                 }
             };
             pager::take_keys_from_the_terminal();
@@ -711,10 +375,6 @@ fn main() -> ExitCode {
             })
         }
     };
-    // A pager is a look: `--readonly`'s lock, the one there is.
-    if pager {
-        readonly = true;
-    }
     // **`--import` opens one thing**: the config it worked out, unsaved.
     // Files or a search beside it would be quietly dropped, so they are
     // refused.
@@ -722,18 +382,18 @@ fn main() -> ExitCode {
         Some(which) => {
             if !files.is_empty() || grep.is_some() || listing.is_some() || export.is_some() {
                 eprintln!("yumete: --import opens the imported config and nothing else; it takes no files, search or export");
-                return ExitCode::from(2);
+                return Err(ExitCode::from(2));
             }
-            match import::run(&which) {
+            match import::run(which) {
                 // No terminal to open it in: the config is printed, for the
                 // reader to put where they want, and nothing is written.
-                Ok(ready) if !std::io::stdout().is_terminal() && shot.is_none() => {
+                Ok(ready) if !stdout_tty && shot.is_none() => {
                     print!("{}", ready.text);
                     eprintln!("yumete: not a terminal, so the imported config is printed and nothing is written; run ye --import in a terminal to open it");
-                    return ExitCode::SUCCESS;
+                    return Err(ExitCode::SUCCESS);
                 }
                 Ok(ready) => Some(ready),
-                Err(code) => return code,
+                Err(code) => return Err(code),
             }
         }
         None => None,
@@ -741,37 +401,37 @@ fn main() -> ExitCode {
     if import_word {
         if grep.is_some() || listing.is_some() || export.is_some() {
             eprintln!("yumete: --import-word converts Word files and exits; it takes no search or export");
-            return ExitCode::from(2);
+            return Err(ExitCode::from(2));
         }
-        return run_import_word(&files, out.as_deref(), overwrite, original);
+        return Err(run_import_word(files, out.as_deref(), overwrite, original));
     }
     for (given, flag) in [(overwrite, "--overwrite"), (original, "--original")] {
         if given {
             eprintln!("yumete: {flag} only means something with --import-word");
-            return ExitCode::from(2);
+            return Err(ExitCode::from(2));
         }
     }
     if grep.is_some() && listing.is_some() {
         eprintln!("yumete: --grep and --files ask two different questions; pick one");
-        return ExitCode::from(2);
+        return Err(ExitCode::from(2));
     }
     if grep.as_ref().or(listing.as_ref()).is_some_and(|p| p.trim().is_empty()) {
         // 空的詞一邊會回「什麼都沒有」、一邊會回「每一個檔」——兩種答案，都不是答案。
         eprintln!("yumete: the pattern is empty");
-        return ExitCode::from(2);
+        return Err(ExitCode::from(2));
     }
     if grep.is_none() && listing.is_none() {
         if let Some(stray) = modifiers.first() {
             eprintln!("yumete: {stray} only means something with --grep or --files");
             eprintln!("try 'yumete --help'");
-            return ExitCode::from(2);
+            return Err(ExitCode::from(2));
         }
     }
     if listing.is_some() {
         if let Some(stray) = modifiers.iter().find(|m| FOR_GREP_ONLY.contains(m)) {
             eprintln!("yumete: {stray} shapes a pattern, and --files matches names by feel");
             eprintln!("it belongs to --grep");
-            return ExitCode::from(2);
+            return Err(ExitCode::from(2));
         }
     }
 
@@ -787,30 +447,71 @@ fn main() -> ExitCode {
             force_language.unwrap_or(yumete_core::messages::Language::English),
         );
         if let Some(pattern) = &grep {
-            return run_grep(pattern, &files, &g);
+            return Err(run_grep(pattern, files, g));
         }
         if let Some(pattern) = &listing {
-            return run_files(pattern, &files, &g);
+            return Err(run_files(pattern, files, g));
         }
     }
 
     if health {
-        return health::run(files.first().map(String::as_str), force_language);
+        return Err(health::run(files.first().map(String::as_str), force_language));
+    }
+    Ok(Inputs { piped, inflow, imported })
+}
+
+/// **What the editor is built with**, ready for the files to be opened.
+struct Built {
+    editor: Editor,
+    config: yumete_config::Config,
+    config_problems: Vec<String>,
+    config_root: Option<std::path::PathBuf>,
+    named_syntax: Option<yumete_core::syntax::Syntax>,
+    guess: Option<&'static yumete_core::encoding::Encoding>,
+    marks: Marks,
+}
+
+/// **What each part of a launch cost** (`--timing`).
+struct Marks {
+    launch: std::time::Instant,
+    marks: Vec<(&'static str, std::time::Duration)>,
+}
+
+impl Marks {
+    fn new() -> Marks {
+        Marks { launch: std::time::Instant::now(), marks: Vec::new() }
     }
 
+    /// Each mark is the time *since the launch*; the deltas are worked out
+    /// when they are printed, so a mark cannot drift.
+    fn mark(&mut self, what: &'static str) {
+        self.marks.push((what, self.launch.elapsed()));
+    }
+
+    fn print(&self) {
+        let mut last = std::time::Duration::default();
+        for (what, at) in &self.marks {
+            println!("{what:>8}  {:.1?}", *at - last);
+            last = *at;
+        }
+        println!("{:>8}  {last:.1?}", "total");
+    }
+}
+
+/// **The editor, built and configured**: the config loaded and applied, the
+/// flags that outrank it, and where it keeps what it keeps. `Err` with the
+/// exit code when the run ends here: a flag the config cannot take, or
+/// `--export` done.
+fn build_editor(cli: &Cli) -> Result<Built, ExitCode> {
+    let (files, export, out) = (&cli.files, &cli.export, &cli.out);
+    let (force_layout, force_language, force_syntax, force_encoding) = (cli.force_layout, cli.force_language, &cli.force_syntax, &cli.force_encoding);
+    let (private, shot, readonly, pager) = (cli.private, cli.shot, cli.readonly, cli.pager);
     let mut editor = Editor::new();
     // **Formulas in an HTML export are drawn by RaTeX**, which
     // lives in the front end: `:export html`, `ye --export html` and the
     // browser preview all go through the editor's export.
     editor.set_formula_painter(yumete_tui::tex::for_export);
-    let launch = std::time::Instant::now();
-    let mut marks: Vec<(&str, std::time::Duration)> = Vec::new();
-    // Each mark is the time *since the launch*; the deltas are worked out
-    // when they are printed, so a mark cannot drift.
-    let mark = |what: &'static str, marks: &mut Vec<(&str, std::time::Duration)>| {
-        marks.push((what, launch.elapsed()));
-    };
-
+    let mut marks = Marks::new();
     // Load global + per-project config and apply the keymap.
     //
     // Warning: **從命令行說的那個地方往上找項目配置，不從 shell 站的地方**。
@@ -836,7 +537,7 @@ fn main() -> ExitCode {
         .clone()
         .or_else(|| std::env::current_dir().ok())
         .map(|from| yumete_core::editor::book_root_of(&from));
-    let (mut config, config_problems) = match &config_root {
+    let (config, config_problems) = match &config_root {
         Some(root) => yumete_config::Config::load_reporting_from(root),
         None => yumete_config::Config::load_reporting(),
     };
@@ -888,7 +589,7 @@ fn main() -> ExitCode {
         .and_then(yumete_core::syntax::Syntax::parse);
     if let (Some(name), None) = (&force_syntax, named_syntax) {
         eprintln!("yumete: unknown syntax '{name}' — markdown, typst or text");
-        return ExitCode::from(2);
+        return Err(ExitCode::from(2));
     }
     editor.set_default_syntax(
         named_syntax.or_else(|| yumete_core::syntax::Syntax::parse(&config.editor.syntax)),
@@ -910,16 +611,16 @@ fn main() -> ExitCode {
                 eprintln!(
                     "yumete: no encoding called {word:?}; utf-8, gb18030, big5, shift-jis, euc-jp, euc-kr, utf-16le or utf-16be"
                 );
-                return ExitCode::from(2);
+                return Err(ExitCode::from(2));
             }
         },
     };
     if let Some(format) = &export {
-        return run_export(&mut editor, format, &files, out.as_deref(), guess);
+        return Err(run_export(&mut editor, format, files, out.as_deref(), guess));
     }
     if out.is_some() {
         eprintln!("yumete: --out only means something with --export");
-        return ExitCode::from(2);
+        return Err(ExitCode::from(2));
     }
     let drafts = yumete_config::data_dir().join("drafts");
     if std::fs::create_dir_all(&drafts).is_ok() {
@@ -959,8 +660,22 @@ fn main() -> ExitCode {
         editor.set_readonly_default(true);
     }
     editor.set_pager(pager);
-    mark("config", &mut marks);
+    marks.mark("config");
+    Ok(Built { editor, config, config_problems, config_root, named_syntax, guess, marks })
+}
 
+/// **The files named, the text piped in and the imported config, opened**,
+/// the first of them shown. `Err` with the exit code when one cannot be.
+fn open_what_was_asked(
+    editor: &mut Editor,
+    cli: &Cli,
+    inputs: &mut Inputs,
+    named_syntax: Option<yumete_core::syntax::Syntax>,
+    guess: Option<&'static yumete_core::encoding::Encoding>,
+    stdout_tty: bool,
+) -> Result<(), ExitCode> {
+    let (files, shot) = (&cli.files, cli.shot);
+    let Inputs { piped, inflow, imported } = inputs;
     // The files, *after* the session's settings. Opening one may turn the page
     // horizontal — a file a schema calls a table is read across — and a setting
     // applied afterwards would be silently refused, so which layout you got
@@ -990,7 +705,7 @@ fn main() -> ExitCode {
     // **The first file named is the one shown**, as helix and vim open it:
     // `ye a.md b.md` opens on a.md, not b.md.
     let mut first_opened: Option<usize> = None;
-    for file in &files {
+    for file in files {
         // **`ye 稿/` 開的是那本書，不是一個檔**：不走到 `Buffer::open` 上報「不是
         // 一個檔案」，「打開一本書」正是這個編輯器最常做的事。文件夾只定根，不開緩衝——文件樹會把它攤開。
         if std::path::Path::new(&yumete_config::expand_tilde(file)).is_dir() {
@@ -1002,11 +717,11 @@ fn main() -> ExitCode {
             let asked = err
                 .get_ref()
                 .is_some_and(|e| e.is::<yumete_core::encoding::Undecided>());
-            if asked && (shot.is_some() || std::io::stdout().is_terminal()) {
+            if asked && (shot.is_some() || stdout_tty) {
                 continue;
             }
             eprintln!("yumete: cannot open '{file}': {err}");
-            return ExitCode::FAILURE;
+            return Err(ExitCode::FAILURE);
         }
         first_opened.get_or_insert(editor.buffer_position().0.saturating_sub(1));
         // **`--syntax` outranks the extension**, as `--help` says: the default
@@ -1026,7 +741,7 @@ fn main() -> ExitCode {
         editor.open_report(&yumete_core::say!("ui.import-report"), &ready.report);
         if let Err(err) = editor.open_unsaved(&ready.path, &ready.text) {
             eprintln!("yumete: cannot open '{}': {err}", ready.path.display());
-            return ExitCode::FAILURE;
+            return Err(ExitCode::FAILURE);
         }
         first_opened.get_or_insert(editor.buffer_position().0.saturating_sub(1));
     }
@@ -1049,23 +764,20 @@ fn main() -> ExitCode {
     if let Some(root) = &opened_a_folder {
         editor.open_sidebar_at(root);
     }
-    mark("open", &mut marks);
-    // **What opening the file said, kept out of the wipe's way** (#388 again).
-    // `set_status(String::new())` below clears the installation chatter so
-    // none of it reaches the first frame, and it cannot tell that apart from
-    // the one thing the open itself had to say — 「本檔案格式似乎是 Tab 分欄」
-    // for a `.txt` that turned out to be a grid (#380). Captured here, put
-    // back after the wipe, and still outranked by everything that speaks
-    // later: `-t`, a broken config, a recovered draft.
-    let opening_said = editor.take_open_notice();
+    Ok(())
+}
+
+/// **Last time's files, reopened** when nothing was named and the session
+/// is wanted; how many came back.
+fn pick_up_where_you_left_off(editor: &mut Editor, cli: &Cli, config: &yumete_config::Config, inputs: &Inputs, printing: bool) -> usize {
     // With no file named, open what was open last time — five `:open`s every
     // morning is five too many. Only then: somebody who said which file they
     // wanted gets that file, and nothing else.
     // …and not when printing: `yumete --preview` and `yumete | cat` are a look at one
     // thing, not a return to work.
-    let printing = force_preview || !std::io::stdout().is_terminal();
-    let wants_last_time = config.editor.session || resume;
-    let restored = if files.is_empty() && imported.is_none() && piped.is_none() && !printing && !fresh && wants_last_time {
+    let wants_last_time = config.editor.session || cli.resume;
+    let nothing_named = cli.files.is_empty() && inputs.imported.is_none() && inputs.piped.is_none();
+    let restored = if nothing_named && !printing && !cli.fresh && wants_last_time {
         let opened = editor.restore_session();
         // The windows come back only with the files they show.
         if opened > 0 {
@@ -1077,61 +789,125 @@ fn main() -> ExitCode {
     };
     // **`-v` / `--horizontal` win over the layout a session kept**: the
     // session's view is replayed first, so the flag is applied after it.
-    if let (true, Some(layout)) = (restored > 0, force_layout) {
+    if let (true, Some(layout)) = (restored > 0, cli.force_layout) {
         editor.set_layout(layout);
     }
-    // **空手打開的那一屏**：沒給檔名、也沒從會話裏撈回什麼東西的時候畫（第 11 條）。
-    //
-    // Warning: **`--shot` 算「要畫」，不算「印出去」**——它畫的就是編輯器此刻的樣子，
-    // 開場屏是那個樣子的一部分。`printing` 那一格把 `--shot` 也算成印（它只問
-    // stdout 是不是終端），所以這裏照 752 行 `printing_now` 的判準，多問一句
-    // `shot.is_none()`。
-    let drawing = !(force_preview || (!std::io::stdout().is_terminal() && shot.is_none()));
-    if files.is_empty() && imported.is_none() && piped.is_none() && drawing && restored == 0 {
-        editor.opened_with_nothing();
-    }
-    // **第一次打開，機器上有 vim 的痕跡就直接換成 vim 鍵位**。
-    //
-    // 出廠是 helix 鍵位，而用 vim 的人遠多於用 helix 的。⚠ **一個 vim 讀者會以為
-    // `ZZ`、`*` 壞了**，其實在 vim 鍵位下都是好的——只是他沒切過去，也沒人告訴他
-    // 可以切。
-    //
-    // Warning: **只在第一次，而且只在偵測到的時候寫檔。** 沒偵測到就一個字都不動
-    // 他的硬盤——yumete 平時**不寫配置文件**，建一個得有由頭。
-    //
-    // **A config already there says the keymap itself**: one
-    // synced from another machine, or written by `--import` before the first
-    // start. Switching this session to vim over it would contradict the file.
-    //
-    // **The note names `--import` when it would help**: LazyVim
-    // or a helix config seen, read only to know they are there.
-    let configured = yumete_config::config_dir().join("config.toml").exists();
-    if brand_new && drawing && !configured && imported.is_none() {
-        let env = |name: &str| std::env::var(name).ok();
-        let lazyvim = import::nvim_dir(&env).and_then(|dir| import::lazyvim_sign(&dir)).is_some();
-        let helix = import::helix_config_path(&env).is_some_and(|path| path.is_file());
-        // Warning: **鍵名要寫成字面量。** 那條「文案網」測試掃的是 `say!("…")` 的寫
-        // 法；把鍵名存進變量再傳給 `messages::say`，它就掃不到，於是報「在
-        // messages.toml 裏可沒人說它」。
-        let note = match (looks_like_a_vim_reader() || lazyvim, lazyvim, helix) {
-            (true, lazyvim, _) => {
-                editor.set_key_preset(yumete_core::KeyPreset::Vim);
-                write_the_first_config();
-                match lazyvim {
-                    true => yumete_core::say!("start.now-vim-lazyvim"),
-                    false => yumete_core::say!("start.now-vim"),
-                }
+    restored
+}
+
+/// **第一次打開，機器上有 vim 的痕跡就直接換成 vim 鍵位**。
+///
+/// 出廠是 helix 鍵位，而用 vim 的人遠多於用 helix 的。⚠ **一個 vim 讀者會以為
+/// `ZZ`、`*` 壞了**，其實在 vim 鍵位下都是好的——只是他沒切過去，也沒人告訴他
+/// 可以切。
+///
+/// Warning: **只在第一次，而且只在偵測到的時候寫檔。** 沒偵測到就一個字都不動
+/// 他的硬盤——yumete 平時**不寫配置文件**，建一個得有由頭。
+///
+/// **A config already there says the keymap itself**: one
+/// synced from another machine, or written by `--import` before the first
+/// start. Switching this session to vim over it would contradict the file.
+///
+/// **The note names `--import` when it would help**: LazyVim
+/// or a helix config seen, read only to know they are there.
+fn greet_a_first_run(editor: &mut Editor) {
+    let env = |name: &str| std::env::var(name).ok();
+    let lazyvim = import::nvim_dir(&env).and_then(|dir| import::lazyvim_sign(&dir)).is_some();
+    let helix = import::helix_config_path(&env).is_some_and(|path| path.is_file());
+    // Warning: **鍵名要寫成字面量。** 那條「文案網」測試掃的是 `say!("…")` 的寫
+    // 法；把鍵名存進變量再傳給 `messages::say`，它就掃不到，於是報「在
+    // messages.toml 裏可沒人說它」。
+    let note = match (looks_like_a_vim_reader() || lazyvim, lazyvim, helix) {
+        (true, lazyvim, _) => {
+            editor.set_key_preset(yumete_core::KeyPreset::Vim);
+            write_the_first_config();
+            match lazyvim {
+                true => yumete_core::say!("start.now-vim-lazyvim"),
+                false => yumete_core::say!("start.now-vim"),
             }
-            (false, _, true) => yumete_core::say!("start.now-helix-config"),
-            (false, _, false) => yumete_core::say!("start.now-helix"),
-        };
-        // **有開場屏就寫在屏上，沒有就寫命令行**。一句話只出一次。
-        match editor.intro() {
-            true => editor.says_at_the_start(note),
-            false => editor.set_status(note),
         }
+        (false, _, true) => yumete_core::say!("start.now-helix-config"),
+        (false, _, false) => yumete_core::say!("start.now-helix"),
+    };
+    // **有開場屏就寫在屏上，沒有就寫命令行**。一句話只出一次。
+    match editor.intro() {
+        true => editor.says_at_the_start(note),
+        false => editor.set_status(note),
     }
-    mark("session", &mut marks);
+}
+
+/// **What the input method needs past its scheme**: 字集, 單字派, 上屏方式,
+/// the panel and where the composition is written. Applied after a scheme is
+/// loaded, since loading one replaces the session wholesale.
+#[derive(Clone)]
+struct ImeSetup {
+    charsets: yumete_ime::Charsets,
+    single_chars: yumete_ime::SingleChars,
+    commit: Option<CommitStrategy>,
+    panel: yumete_config::PanelDisplay,
+    preedit: yumete_config::InlinePreedit,
+}
+
+impl ImeSetup {
+    fn of(config: &yumete_config::Config) -> ImeSetup {
+        // 上屏方式 (Feature #209). `None` is 「whatever the scheme's own default is」
+        // and has to stay a `None` all the way down, or a config that says nothing
+        // would pin 拼音's 整句 onto every 形碼 scheme.
+        let commit = config
+            .ime
+            .commit
+            .as_deref()
+            .and_then(CommitStrategy::from_str_tag);
+        // 候選面板 (Feature #211) — the other axis, and a plain value: `full` is a
+        // real answer, not「ask the scheme」.
+        let panel = config.panel.display;
+        // 正在打的那一段寫在哪——面板畫不畫之外的另一格。
+        let preedit = config.panel.inline_preedit;
+        // 字集過濾、排序與整句字集軌, Yume's defaults unless said.
+        let charsets = yumete_ime::Charsets::from_words(
+            &config.ime.charset,
+            &config.ime.charset_sort,
+            &config.ime.lanes,
+        );
+        // 單字派, both copies, Yume's defaults unless said.
+        let single_chars = yumete_ime::SingleChars::from_words(
+            &config.ime.single_char,
+            &config.ime.sentence_single_char,
+            &config.ime.word_show,
+        );
+        ImeSetup { charsets, single_chars, commit, panel, preedit }
+    }
+
+    fn apply(&self, ime: &mut ImeSession) {
+        ime.set_charsets(self.charsets.clone());
+        ime.set_single_chars(self.single_chars);
+        ime.set_commit_strategy(self.commit);
+        ime.set_panel_display(self.panel);
+        ime.set_inline_preedit(self.preedit);
+    }
+}
+
+/// **What loading a scheme's 碼表 at startup takes**, kept for `--keys`,
+/// which loads one past the language layer the launch read.
+struct ImeStart {
+    wanted: Scheme,
+    page_size: usize,
+    annotation: (Vec<yumete_ime::AnnotationMode>, String),
+    setup: ImeSetup,
+}
+
+/// The input method as the launch left it.
+struct Ime {
+    session: ImeSession,
+    /// What is read after the first frame rather than before it.
+    deferred: Option<yumete_tui::Deferred>,
+    start: ImeStart,
+}
+
+/// **The input method, the schemes it offers and the words the editor walks
+/// by**: read now when the run prints and exits, else after the first frame.
+fn set_up_the_ime(editor: &mut Editor, cli: &Cli, config: &yumete_config::Config, stdout_tty: bool, marks: &mut Marks) -> Ime {
+    let (shot, force_preview, timing) = (cli.shot, cli.force_preview, cli.timing);
     // Which ruby dialect to lay out: whatever the config names, else the one
     // the file's extension implies.
     // The reader's own 用字 groups (#233) — a novel's names, which no built-in
@@ -1155,7 +931,7 @@ fn main() -> ExitCode {
     // somebody who came here to type 宇浩. Loading it for everyone means every
     // launch pays for an input method most of them did not ask for. So it
     // waits for `:yume-scheme`.
-    mark("ruby", &mut marks);
+    marks.mark("ruby");
     // **What is installed is what the editor offers** (#169). A directory scan,
     // not a compiled-in list: `schemes/*.toml` under any of the data
     // directories names a scheme, and yume-core sorts what it is given into
@@ -1176,44 +952,20 @@ fn main() -> ExitCode {
     let settings: Vec<(String, &'static str)> =
         yumete_config::panel::all_rows().iter().map(|s| (s.path(), s.label)).collect();
     yumete_core::command::set_setting_names(&settings.iter().map(|(p, l)| (p.as_str(), *l)).collect::<Vec<_>>());
-    mark("schemes", &mut marks);
+    marks.mark("schemes");
     let wanted = Scheme::from_tag(&config.ime.scheme).unwrap_or_else(Scheme::first);
     let page_size = config.panel.page_size;
     let annotation = (config.ime.annotation_modes.clone(), config.ime.annotation.clone());
     let start_scheme = config.ime.start;
-    // 上屏方式 (Feature #209). `None` is 「whatever the scheme's own default is」
-    // and has to stay a `None` all the way down, or a config that says nothing
-    // would pin 拼音's 整句 onto every 形碼 scheme.
-    let commit = config
-        .ime
-        .commit
-        .as_deref()
-        .and_then(CommitStrategy::from_str_tag);
-    // 候選面板 (Feature #211) — the other axis, and a plain value: `full` is a
-    // real answer, not「ask the scheme」.
-    let panel = config.panel.display;
-    // 正在打的那一段寫在哪——面板畫不畫之外的另一格。
-    let preedit = config.panel.inline_preedit;
-    // 字集過濾、排序與整句字集軌, Yume's defaults unless said.
-    let charsets = yumete_ime::Charsets::from_words(
-        &config.ime.charset,
-        &config.ime.charset_sort,
-        &config.ime.lanes,
-    );
-    let charsets_at_load = charsets.clone();
-    // 單字派, both copies, Yume's defaults unless said.
-    let single_chars = yumete_ime::SingleChars::from_words(
-        &config.ime.single_char,
-        &config.ime.sentence_single_char,
-        &config.ime.word_show,
-    );
+    let setup = ImeSetup::of(config);
     // **The app's word lists and yumete's own** are read and written only by a
     // session somebody types in: a picture or a preview reads nobody's words.
-    let keeps_words = shot.is_none() && !force_preview && !timing && std::io::stdout().is_terminal();
+    let keeps_words = shot.is_none() && !force_preview && !timing && stdout_tty;
     let learn = config.ime.learn;
     // Read after the first frame rather than before it — see `yumete_tui::
     // Deferred`. Everything it loads is a keystroke away; the page is not.
     let annotation_at_load = annotation.clone();
+    let setup_at_load = setup.clone();
     let load = move |ime: &mut ImeSession| -> String {
         *ime = ImeSession::language_only(wanted);
         yumete_tui::want_page_size(page_size);
@@ -1231,11 +983,7 @@ fn main() -> ExitCode {
         };
         // After, not before: the line above may have replaced the session
         // wholesale with one built from the installed tables.
-        ime.set_charsets(charsets_at_load.clone());
-        ime.set_single_chars(single_chars);
-        ime.set_commit_strategy(commit);
-        ime.set_panel_display(panel);
-        ime.set_inline_preedit(preedit);
+        setup_at_load.apply(ime);
         if keeps_words {
             ime.set_learn(learn);
             ime.set_user_word_roots(yumete_ime::UserWordRoots::of_this_machine());
@@ -1244,7 +992,7 @@ fn main() -> ExitCode {
     };
     // A preview prints and exits: there is no frame to be after, so it is read
     // now. So does `--timing`, which is measuring exactly this.
-    let printing_now = force_preview || (!std::io::stdout().is_terminal() && shot.is_none()) || timing;
+    let printing_now = force_preview || (!stdout_tty && shot.is_none()) || timing;
     let mut ime = ImeSession::empty(wanted);
     let deferred: Option<yumete_tui::Deferred> = match printing_now {
         true => {
@@ -1261,7 +1009,7 @@ fn main() -> ExitCode {
     // 答得出——所以這一格撥在這裏，不跟着 `set_ime_available` 走：那一支只在
     // 真去載方案的那幾條路上叫得到，而 `空格 n` 一開始就按得動。
     editor.set_chaifen_available(ime.chaifen_available());
-    mark("ime", &mut marks);
+    marks.mark("ime");
     // Word segmentation, driving `w`/`b`/`e` and the overlay. Best first:
     //
     // 1. Yume's own language model (Feature #63) — 1.25M weighted entries plus
@@ -1297,41 +1045,13 @@ fn main() -> ExitCode {
     // …and the book's own words on top of whichever of the three it was. The
     // name on every page is the one word no dictionary has.
     editor.reload_project_words();
-    // Warning: **`-v` on a program file is not an error, and not silent either.**
-    // The setting is kept — the next buffer may well be a manuscript — but the
-    // page in front of the reader is across, and a flag that appears to do
-    // nothing is worse than one that says why.
-    if force_layout == Some(Layout::Vertical) && editor.writes_code() {
-        editor.set_status(yumete_core::say!("layout.code-is-horizontal"));
-    } else if pager {
-        editor.set_status(yumete_core::say!("cli.pager-q-quits"));
-    } else {
-        editor.set_status(opening_said.unwrap_or_default());
-    }
-    mark("words", &mut marks);
-    if timing {
-        let mut last = std::time::Duration::default();
-        for (what, at) in &marks {
-            println!("{what:>8}  {:.1?}", *at - last);
-            last = *at;
-        }
-        println!("{:>8}  {last:.1?}", "total");
-        return ExitCode::SUCCESS;
-    }
+    Ime { session: ime, deferred, start: ImeStart { wanted, page_size, annotation, setup } }
+}
 
-    // `-t` is the writer saying "this is a table" about a file no schema names.
-    //
-    // **Here, not up with the other setup.** `enter_table` answers on the
-    // status line, which `set_status(String::new())` above wipes on the way
-    // out of setup so none of the installation chatter reaches the first
-    // frame. Run right after the files were opened, a file `-t` refused
-    // («「x.csv」不像表格——每行要有同樣多的欄») would have its refusal wiped
-    // before anything was drawn: `-t` would look like it had simply ignored
-    // you, while `t t` on the same file explained itself (#388).
-    if force_table {
-        editor.enter_table();
-    }
-
+/// **The config's problems, said**: on standard error and on the status
+/// line, with what is wrong in the key tables and, once, the keys a table
+/// took from a command.
+fn report_config_problems(editor: &mut Editor, config: &yumete_config::Config, config_problems: Vec<String>, config_root: Option<&std::path::Path>) {
     // A config file that does not parse is worth one line: silence is how a
     // typo comes to look like a setting that does not work. **After `-t`**,
     // because a broken config outranks a file that is not a grid.
@@ -1339,7 +1059,7 @@ fn main() -> ExitCode {
     // `indent_hint`／`[sidebar]` 的判準在 `yumete-core` 裏，而 `yumete-config` 是
     // 它的兄弟、看不見它。見 [`yumete_tui::settings::complaints`]。
     let mut config_problems = config_problems;
-    config_problems.extend(yumete_tui::settings::complaints(&config));
+    config_problems.extend(yumete_tui::settings::complaints(config));
     // What is wrong in the key tables, at every start-up; the keys a table
     // took from a command, at the first start-up after they change.
     let mistakes = editor.key_mistakes();
@@ -1348,7 +1068,7 @@ fn main() -> ExitCode {
     }
     // Remembered for each project config: two projects can take different
     // keys with the same tables, and switching between them is no news.
-    let project_config = config_root.as_deref().and_then(yumete_config::local_config_path);
+    let project_config = config_root.and_then(yumete_config::local_config_path);
     if yumete_tui::settings::taken_keys_are_news(&editor.taken_keys(), &yumete_config::data_dir(), project_config.as_deref()) {
         config_problems.extend(editor.taken_keys_note());
     }
@@ -1358,105 +1078,84 @@ fn main() -> ExitCode {
         }
         editor.set_status(config_problems.join(&yumete_core::say!("label.comma")));
     }
-    // **恢復那一問要在按鍵之前擺出來**，因為它就是開檔那一刻的事。
+}
+
+/// **`--keys`, pressed** before the picture is taken: through the input
+/// method after `\{ime}`, its tables loaded first. Answers the pages the
+/// keys left open.
+fn press_the_keys(
+    editor: &mut Editor,
+    config: &yumete_config::Config,
+    ime: &mut ImeSession,
+    start: &ImeStart,
+    pressed: &str,
+    screen: Option<&mut yumete_tui::Offscreen>,
+) -> (Option<yumete_config::panel::Panel>, yumete_tui::genda_page::Seat, yumete_tui::words_page::Seat) {
+    let ImeStart { wanted, page_size, annotation, setup } = start;
+    // Warning: **`\{ime}` 之後那幾個鍵走輸入法**。`--keys` 一律直接叫
+    // `editor.on_key` 的話，**離屏拍不到任何 preedit**——而輸入法是這個編輯器最不一樣
+    // 的那一塊，這個倉的審查方法又是截圖。同一個形狀的坑：離屏繞開控制器，
+    // 「前端在把鍵交給引擎之前派掉的那幾個鍵」那一整族 bug 一個都拍不到。
     //
-    // Warning: **而且要在 `--shot` 那一支之前**：開檔時的通知若排在出圖之後，
-    // 離屏就永遠拍不到它們。§5.55：拍照的工具看不見人看得見的東西，比 bug 還糟。
-    // `--shot` 自己不讀會話也不讀草稿（`set_remembering`、`set_reading_drafts`），
-    // 所以這兩句在它的圖上不出現——同一串鍵在哪台機器上都畫同一幀。
-    if restored > 0 {
-        editor.set_status(yumete_core::say!("cli.picked-up-where-you-left-off", restored));
-    }
-    // Recovered work outranks a config typo for the one status line there is.
-    // Only the editor has one; the preview prints its own notice instead.
-    editor.announce_recovery();
-    // Every picture from here on — `--shot`, `--html`, and `:shot` inside the
-    // editor — carries the build under it, so a shot in a bug report says what
-    // it is a picture of.
-    yumete_tui::set_build(VERSION);
-    // **`--ansi` asks for the writing to be WxH**, not the frame: the frame
-    // is drawn larger by the status line and the rest it leaves out, and the
-    // keys are pressed at that size, so `j` walks the page that is printed.
-    let page_asked = shot;
-    let shot = match shot_ansi {
-        true => shot.map(|(w, h)| yumete_tui::room_for_the_page(&editor, &config, w, h)),
-        false => shot,
-    };
-    let mut settings_page = None;
-    let mut genda_page = yumete_tui::genda_page::Seat::default();
-    let mut words_page = yumete_tui::words_page::Seat::default();
-    // **The screen the keys are pressed in front of**, kept from the first key
-    // to the picture: the view a key leaves is the view the next key scrolls.
-    let mut screen = shot.map(|(width, height)| yumete_tui::Offscreen::new(width, height));
-    if let Some(pressed) = &keys {
-        // Warning: **`\{ime}` 之後那幾個鍵走輸入法**。`--keys` 一律直接叫
-        // `editor.on_key` 的話，**離屏拍不到任何 preedit**——而輸入法是這個編輯器最不一樣
-        // 的那一塊，這個倉的審查方法又是截圖。同一個形狀的坑：離屏繞開控制器，
-        // 「前端在把鍵交給引擎之前派掉的那幾個鍵」那一整族 bug 一個都拍不到。
-        //
-        // Warning: **數據要先載進來。** `--shot` 下它本來是推遲到第一幀之後的（見
-        // `yumete_tui::Deferred`），而 `--keys` 跑在那之前。只有真的要用輸入法的時候纔
-        // 載，不然每一張圖都要多等那幾百毫秒。
-        if pressed.contains("\\{ime}") {
-            // Warning: **要的是碼表，不只是語言層。** `load` 那一支建的是
-            // `ImeSession::language_only`，只有在配置說「這一趟是寫漢字的」的時候纔往下
-            // 載碼表；不載的話 `input()` 只是把字母堆起來，空格一按原樣上屏（實測打
-            // `wo` 空格出來的就是 `wo`）。
-            let said = switch_scheme_at_startup(&mut ime, wanted, (page_size, &annotation));
-            if !said.is_empty() {
-                editor.set_status(said);
-            }
-            // Warning: **讀音表要跟着換過來**。
-            // `switch_scheme_at_startup` 是整個 `*ime = full` 換掉的，而
-            // `Editor` 手上那份 reader 是**上一個會話的快照**（`ime.reader()`
-            // 拷的是注解表）。不補這一句，`available()` 永遠是 false：狀態欄寫着
-            // `[中 靈明]`、十四兆也真的載進來了，而 `:view-meter` 旁邊永遠空着、
-            // `:ruby-auto` 永遠說「拆分表沒裝」——**於是平仄和注音這兩塊離屏根本
-            // 審不了**，而這個倉審前端就是靠拍照。
-            //
-            // 互動那一支在它自己那次延遲載入之後緊跟着就補了（`yumete-tui`
-            // 的 `editor.set_reader(Box::new(ime.reader()))`），這裏照抄。
-            editor.set_reader(Box::new(ime.reader()));
-            // Warning: **那三個配置也要補上**。`load` 那一支
-            // 在換完方案之後緊跟着撥這三格，而這裏是另一條路——不撥的話
-            // `[ime] commit`、`[panel] display`、`[panel] inline_preedit` 離屏整
-            // 個不生效：六種 `inline_preedit × display` 的組合畫出來**逐字節相
-            // 同**，而真機各
-            // 畫各的。配置那一族的畫面就離屏審不了。
-            ime.set_charsets(charsets.clone());
-            ime.set_single_chars(single_chars);
-            ime.set_commit_strategy(commit);
-            ime.set_panel_display(panel);
-            ime.set_inline_preedit(preedit);
-            // Warning: **還要告訴編輯器輸入法在不在。** 這一格是 `Need::Scheme` 那一道閘
-            // 問的（`words.rs`），不補的話離屏下 `:yume-panel`/`:yume-inline-preedit`/
-            // `:chaifen` 一律答「還不行，需要：載入碼表」，而同一幀的狀態欄已經
-            // 寫着 `[中 靈明]`。互動那一支每一輪都撥一次。
-            editor.set_ime_available(ime.available());
+    // Warning: **數據要先載進來。** `--shot` 下它本來是推遲到第一幀之後的（見
+    // `yumete_tui::Deferred`），而 `--keys` 跑在那之前。只有真的要用輸入法的時候纔
+    // 載，不然每一張圖都要多等那幾百毫秒。
+    if pressed.contains("\\{ime}") {
+        // Warning: **要的是碼表，不只是語言層。** `load` 那一支建的是
+        // `ImeSession::language_only`，只有在配置說「這一趟是寫漢字的」的時候纔往下
+        // 載碼表；不載的話 `input()` 只是把字母堆起來，空格一按原樣上屏（實測打
+        // `wo` 空格出來的就是 `wo`）。
+        let said = switch_scheme_at_startup(ime, *wanted, (*page_size, annotation));
+        if !said.is_empty() {
+            editor.set_status(said);
         }
-        // **設定檔的毛病，離屏也要看得見**。它不開進程、不碰磁碟、
-        // 不等人，算一遍就答得出——所以它歸這一支，同 `settings_request` 那一族；
-        // 真的語言服務器留給循環，那一種要等一個程序回話。
+        // Warning: **讀音表要跟着換過來**。
+        // `switch_scheme_at_startup` 是整個 `*ime = full` 換掉的，而
+        // `Editor` 手上那份 reader 是**上一個會話的快照**（`ime.reader()`
+        // 拷的是注解表）。不補這一句，`available()` 永遠是 false：狀態欄寫着
+        // `[中 靈明]`、十四兆也真的載進來了，而 `:view-meter` 旁邊永遠空着、
+        // `:ruby-auto` 永遠說「拆分表沒裝」——**於是平仄和注音這兩塊離屏根本
+        // 審不了**，而這個倉審前端就是靠拍照。
         //
-        // Warning: **按鍵之前一次，之後一次**，而互動那一支只要後面那一次。
-        // 之前：`空格 d`「這一行說了什麼」是一個**鍵**，擺在後面離屏永遠答「這
-        // 一行没有診斷」，而同一幀的槽邊已經畫着那個標記。之後：按鍵自己開得出
-        // 一個配置檔來（`:settings` 再按 `e`），那一份還没人看過。第二趟碰上同
-        // 一個緩衝區自己收攤——`ConfigWatch` 記着版本號。
-        let mut watch = yumete_tui::settings::ConfigWatch::default();
-        watch.follow(&mut editor);
-        (settings_page, genda_page, words_page) = press(&mut editor, pressed, &config, &mut ime, screen.as_mut());
-        watch.follow(&mut editor);
-        // …and `:check-config` is answered **after** the keys, because it is a
-        // key that asks. Reading two small files is not 「needs the loop」.
-        yumete_tui::settings::answer_config_check(&mut editor);
+        // 互動那一支在它自己那次延遲載入之後緊跟着就補了（`yumete-tui`
+        // 的 `editor.set_reader(Box::new(ime.reader()))`），這裏照抄。
+        editor.set_reader(Box::new(ime.reader()));
+        // Warning: **那三個配置也要補上**。`load` 那一支
+        // 在換完方案之後緊跟着撥這三格，而這裏是另一條路——不撥的話
+        // `[ime] commit`、`[panel] display`、`[panel] inline_preedit` 離屏整
+        // 個不生效：六種 `inline_preedit × display` 的組合畫出來**逐字節相
+        // 同**，而真機各
+        // 畫各的。配置那一族的畫面就離屏審不了。
+        setup.apply(ime);
+        // Warning: **還要告訴編輯器輸入法在不在。** 這一格是 `Need::Scheme` 那一道閘
+        // 問的（`words.rs`），不補的話離屏下 `:yume-panel`/`:yume-inline-preedit`/
+        // `:chaifen` 一律答「還不行，需要：載入碼表」，而同一幀的狀態欄已經
+        // 寫着 `[中 靈明]`。互動那一支每一輪都撥一次。
+        editor.set_ime_available(ime.available());
     }
-    // Asked for on the command line, and run the same way `:tutor` runs it.
-    if tutor {
-        let _ = editor.execute(":tutor");
-    }
-    // **`--grep … --open` / `--files … --open`**：詞在命令行上已經打過了，進去就
-    // 該是「已經找完」的那個樣子。
+    // **設定檔的毛病，離屏也要看得見**。它不開進程、不碰磁碟、
+    // 不等人，算一遍就答得出——所以它歸這一支，同 `settings_request` 那一族；
+    // 真的語言服務器留給循環，那一種要等一個程序回話。
+    //
+    // Warning: **按鍵之前一次，之後一次**，而互動那一支只要後面那一次。
+    // 之前：`空格 d`「這一行說了什麼」是一個**鍵**，擺在後面離屏永遠答「這
+    // 一行没有診斷」，而同一幀的槽邊已經畫着那個標記。之後：按鍵自己開得出
+    // 一個配置檔來（`:settings` 再按 `e`），那一份還没人看過。第二趟碰上同
+    // 一個緩衝區自己收攤——`ConfigWatch` 記着版本號。
+    let mut watch = yumete_tui::settings::ConfigWatch::default();
+    watch.follow(editor);
+    let pages = press(editor, pressed, config, ime, screen);
+    watch.follow(editor);
+    // …and `:check-config` is answered **after** the keys, because it is a
+    // key that asks. Reading two small files is not 「needs the loop」.
+    yumete_tui::settings::answer_config_check(editor);
+    pages
+}
+
+/// **`--grep … --open` / `--files … --open`**：詞在命令行上已經打過了，進去就
+/// 該是「已經找完」的那個樣子。
+fn open_the_search(editor: &mut Editor, cli: &Cli) {
+    let (g, grep, listing) = (&cli.g, &cli.grep, &cli.listing);
     if g.open {
         let scope = match g.project {
             true => Where::Project,
@@ -1499,160 +1198,165 @@ fn main() -> ExitCode {
             editor.open_file_picker_with(pattern, root, sieve);
         }
     }
-    if let Some((width, height)) = shot {
-        // **一幀也要算一次改動條。** 互動的循環是停手 300 毫秒纔算，離屏出圖没有
-        // 那個循環——不補這一句，`--keys` 打進去的改動在圖上永遠看不見，而所有
-        // 的驗證都是看圖。
-        editor.vcs_tick();
-        // **Say what this picture cannot show.** `--keys` presses into the core
-        // (`press` calls `editor.on_key`), and the IME lives one crate up in
-        // the front end: composing, the candidate panel, and every `:yume`
-        // command are handled by the interactive loop, which `--shot` never
-        // enters. A `:yume …` leaves its request on the editor for that loop to
-        // pick up — so a request still sitting here is one nobody will ever
-        // act on, and the frame below is of a session where the command did
-        // nothing at all. Drawn without a word, it leaves a reviewer certain the
-        // input method is simply blank (#385).
-        //
-        // Standard error, not standard out: the picture itself stays a picture.
-        //
-        // And it is a **family**, not one case: the core answers nine kinds of
-        // request by leaving them on the editor for the front end, and this
-        // path picks up none of them. Naming the ones actually left is cheap
-        // and does not go stale — a tenth added tomorrow shows up here the day
-        // somebody uses it.
-        // Warning: **Two of them this path can honour, and should** (#470). The
-        // colours are globals settled before anything is drawn, not state the
-        // loop owns — so `:theme`, `:theme-mode` and `:theme-fill` work here
-        // exactly as they do in the editor, and a reviewer asking 「what does
-        // `:theme-fill` (on) look like」 gets the answer instead of a warning.
-        // The ones below genuinely need the loop: they hold an input method, a
-        // child process, the clipboard or the window system.
-        take_the_colours(&mut editor, &config);
-        let mut unheard: Vec<String> = Vec::new();
-        if let Some(asked) = editor.take_scheme_request() {
-            // Warning: **印出去的要是打得出來的那一行**。`asked` 是核心和前端之間的
-            // 暗號，不是命令：`:yume-which` 傳的是 `?`，照印就成了「`:yume ?` did
-            // nothing」，而 `:yume ?` 這一行輸進去是被拒的。這一族的命令帶連字符
-            // （`:yume-which`、`:yume-installed`……），暗號不帶。
-            //
-            // 認得出的就還原成真名字，認不出的（方案標籤）本來就是 `:yume-scheme`
-            // 的參數。
-            let line = match asked.as_str() {
-                "?" => ":yume-which".to_string(),
-                "~" => ":yume-installed".to_string(),
-                "!" => ":yume-builtin".to_string(),
-                "where" => ":yume-where".to_string(),
-                rest if rest.starts_with("lang:") => ":yume".to_string(),
-                rest if rest.starts_with("commit:") => ":yume-commit".to_string(),
-                rest if rest.starts_with("panel:") => ":yume-panel".to_string(),
-                rest if rest.starts_with("inline-preedit:") => {
-                    ":yume-inline-preedit".to_string()
-                }
-                rest => match rest.strip_prefix('=') {
-                    Some(path) => format!(":yume-table {path}"),
-                    None => format!(":yume-scheme {rest}"),
-                },
-            };
-            unheard.push(line);
-        }
-        // Warning: **the names here are names, and they rot.** A command renamed
-        // without this list hearing about it leaves the one notice whose whole
-        // job is to say 「what you typed did nothing」 naming a command that
-        // does not exist. `tests/suite/inert_notice.rs` holds the printed names to the
-        // table.
-        if editor.take_annotation_request().is_some() {
-            unheard.push(":yume-annotation".into());
-        }
-        if editor.take_preview_request().is_some() {
-            unheard.push(":preview".into());
-        }
-        if editor.take_open_request().is_some() {
-            unheard.push("gx".into());
-        }
-        if editor.take_shell_request().is_some() {
-            unheard.push("a shell command".into());
-        }
-        if editor.take_clipboard_request().is_some() {
-            unheard.push("the system clipboard".into());
-        }
-        if editor.take_screenshot_request().is_some() {
-            unheard.push(":shot".into());
-        }
-        // 語言服務器是循環裏的一個進程，一幀畫不出它來。不在名單上的話 `空格 k`
-        // 拍出來永遠是「問問這是什麽……」，看着像功能壞了。字典不在這裏——它是
-        // `frame_to` 自己答得了的。
-        if editor.take_hover_query().is_some() {
-            unheard.push("Space k / Space K".into());
-        }
-        if editor.take_definition_query().is_some() {
-            unheard.push("gd".into());
-        }
-        if editor.take_completion_query().is_some() {
-            unheard.push("C-n".into());
-        }
-        // Warning: **底下四個也要在名單上**，不會自己冒出來：漏了就悄悄做了無事可
-        // 做的事。看得最清楚的是剪貼板：`␣y`（寫）印那句提示而 `␣p`（讀）什麼都
-        // 不印，就是同一塊板子兩種待遇。
-        if editor.take_language_run().is_some() {
-            unheard.push(":format / :run".into());
-        }
-        if editor.take_config_reload() {
-            unheard.push(":reload-config".into());
-        }
-        if editor.take_clipboard_read().is_some() {
-            unheard.push("␣p / ␣P".into());
-        }
-        if editor.take_words_request() {
-            unheard.push(":word-list-reload".into());
-        }
-        if !unheard.is_empty() {
-            eprintln!(
-                "yumete: --shot draws one frame and never enters the editor's loop, so {} did nothing here.",
-                unheard.join(", ")
-            );
-            eprintln!(
-                "        The input method in particular is the front end's: composing and the"
-            );
-            eprintln!(
-                "        candidate panel need a real terminal (a pty), not this."
-            );
-        }
-        // The layout the flags asked for, before the picture is taken.
-        let form = match (shot_ansi, page_asked) {
-            (true, Some((width, height))) => yumete_tui::Form::Ansi { width, height },
-            _ if shot_html => yumete_tui::Form::Html,
-            _ => yumete_tui::Form::Text,
-        };
-        let mut screen = screen.unwrap_or_else(|| yumete_tui::Offscreen::new(width, height));
-        let picture = screen.shot(
-            &mut editor,
-            &config,
-            &mut ime,
-            form,
-            yumete_tui::Pages { settings: settings_page.as_ref(), genda: Some(&genda_page), words: Some(&words_page) },
-        );
-        // **A reader that walks away is not an error.** `--shot | head -5`, or a
-        // `| grep -q`, closes the pipe as soon as it has what it came for, and
-        // `print!` *panics* on that — a Rust backtrace printed where the frame
-        // should be. `--grep` and `--files` have always answered a closed pipe
-        // with a quiet success; the frame answers the same way.
-        let mut sink = io::stdout();
-        match write!(sink, "{picture}").and_then(|()| sink.flush()) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("yumete: --shot: {e}");
-                return ExitCode::from(2);
-            }
-        }
-        return ExitCode::SUCCESS;
-    }
-    if printing {
-        preview(&editor, &config);
-        return ExitCode::SUCCESS;
-    }
+}
 
+/// **`--shot`**: one frame, printed, of what the keys left.
+fn take_the_shot(
+    editor: &mut Editor,
+    config: &yumete_config::Config,
+    ime: &mut ImeSession,
+    form: yumete_tui::Form,
+    (width, height): (u16, u16),
+    screen: Option<yumete_tui::Offscreen>,
+    pages: yumete_tui::Pages,
+) -> ExitCode {
+    // **一幀也要算一次改動條。** 互動的循環是停手 300 毫秒纔算，離屏出圖没有
+    // 那個循環——不補這一句，`--keys` 打進去的改動在圖上永遠看不見，而所有
+    // 的驗證都是看圖。
+    editor.vcs_tick();
+    // **Say what this picture cannot show.** `--keys` presses into the core
+    // (`press` calls `editor.on_key`), and the IME lives one crate up in
+    // the front end: composing, the candidate panel, and every `:yume`
+    // command are handled by the interactive loop, which `--shot` never
+    // enters. A `:yume …` leaves its request on the editor for that loop to
+    // pick up — so a request still sitting here is one nobody will ever
+    // act on, and the frame below is of a session where the command did
+    // nothing at all. Drawn without a word, it leaves a reviewer certain the
+    // input method is simply blank (#385).
+    //
+    // Standard error, not standard out: the picture itself stays a picture.
+    //
+    // And it is a **family**, not one case: the core answers nine kinds of
+    // request by leaving them on the editor for the front end, and this
+    // path picks up none of them. Naming the ones actually left is cheap
+    // and does not go stale — a tenth added tomorrow shows up here the day
+    // somebody uses it.
+    // Warning: **Two of them this path can honour, and should** (#470). The
+    // colours are globals settled before anything is drawn, not state the
+    // loop owns — so `:theme`, `:theme-mode` and `:theme-fill` work here
+    // exactly as they do in the editor, and a reviewer asking 「what does
+    // `:theme-fill` (on) look like」 gets the answer instead of a warning.
+    // The ones below genuinely need the loop: they hold an input method, a
+    // child process, the clipboard or the window system.
+    take_the_colours(editor, config);
+    let unheard = unheard_requests(editor);
+    if !unheard.is_empty() {
+        eprintln!(
+            "yumete: --shot draws one frame and never enters the editor's loop, so {} did nothing here.",
+            unheard.join(", ")
+        );
+        eprintln!(
+            "        The input method in particular is the front end's: composing and the"
+        );
+        eprintln!(
+            "        candidate panel need a real terminal (a pty), not this."
+        );
+    }
+    let mut screen = screen.unwrap_or_else(|| yumete_tui::Offscreen::new(width, height));
+    let picture = screen.shot(editor, config, ime, form, pages);
+    // **A reader that walks away is not an error.** `--shot | head -5`, or a
+    // `| grep -q`, closes the pipe as soon as it has what it came for, and
+    // `print!` *panics* on that — a Rust backtrace printed where the frame
+    // should be. `--grep` and `--files` have always answered a closed pipe
+    // with a quiet success; the frame answers the same way.
+    let mut sink = io::stdout();
+    match write!(sink, "{picture}").and_then(|()| sink.flush()) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("yumete: --shot: {e}");
+            return ExitCode::from(2);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// **What the keys asked of the loop**, which `--shot` never enters: each
+/// named as it is typed.
+fn unheard_requests(editor: &mut Editor) -> Vec<String> {
+    let mut unheard: Vec<String> = Vec::new();
+    if let Some(asked) = editor.take_scheme_request() {
+        // Warning: **印出去的要是打得出來的那一行**。`asked` 是核心和前端之間的
+        // 暗號，不是命令：`:yume-which` 傳的是 `?`，照印就成了「`:yume ?` did
+        // nothing」，而 `:yume ?` 這一行輸進去是被拒的。這一族的命令帶連字符
+        // （`:yume-which`、`:yume-installed`……），暗號不帶。
+        //
+        // 認得出的就還原成真名字，認不出的（方案標籤）本來就是 `:yume-scheme`
+        // 的參數。
+        let line = match asked.as_str() {
+            "?" => ":yume-which".to_string(),
+            "~" => ":yume-installed".to_string(),
+            "!" => ":yume-builtin".to_string(),
+            "where" => ":yume-where".to_string(),
+            rest if rest.starts_with("lang:") => ":yume".to_string(),
+            rest if rest.starts_with("commit:") => ":yume-commit".to_string(),
+            rest if rest.starts_with("panel:") => ":yume-panel".to_string(),
+            rest if rest.starts_with("inline-preedit:") => {
+                ":yume-inline-preedit".to_string()
+            }
+            rest => match rest.strip_prefix('=') {
+                Some(path) => format!(":yume-table {path}"),
+                None => format!(":yume-scheme {rest}"),
+            },
+        };
+        unheard.push(line);
+    }
+    // Warning: **the names here are names, and they rot.** A command renamed
+    // without this list hearing about it leaves the one notice whose whole
+    // job is to say 「what you typed did nothing」 naming a command that
+    // does not exist. `tests/suite/inert_notice.rs` holds the printed names to the
+    // table.
+    if editor.take_annotation_request().is_some() {
+        unheard.push(":yume-annotation".into());
+    }
+    if editor.take_preview_request().is_some() {
+        unheard.push(":preview".into());
+    }
+    if editor.take_open_request().is_some() {
+        unheard.push("gx".into());
+    }
+    if editor.take_shell_request().is_some() {
+        unheard.push("a shell command".into());
+    }
+    if editor.take_clipboard_request().is_some() {
+        unheard.push("the system clipboard".into());
+    }
+    if editor.take_screenshot_request().is_some() {
+        unheard.push(":shot".into());
+    }
+    // 語言服務器是循環裏的一個進程，一幀畫不出它來。不在名單上的話 `空格 k`
+    // 拍出來永遠是「問問這是什麽……」，看着像功能壞了。字典不在這裏——它是
+    // `frame_to` 自己答得了的。
+    if editor.take_hover_query().is_some() {
+        unheard.push("Space k / Space K".into());
+    }
+    if editor.take_definition_query().is_some() {
+        unheard.push("gd".into());
+    }
+    if editor.take_completion_query().is_some() {
+        unheard.push("C-n".into());
+    }
+    // Warning: **底下四個也要在名單上**，不會自己冒出來：漏了就悄悄做了無事可
+    // 做的事。看得最清楚的是剪貼板：`␣y`（寫）印那句提示而 `␣p`（讀）什麼都
+    // 不印，就是同一塊板子兩種待遇。
+    if editor.take_language_run().is_some() {
+        unheard.push(":format / :run".into());
+    }
+    if editor.take_config_reload() {
+        unheard.push(":reload-config".into());
+    }
+    if editor.take_clipboard_read().is_some() {
+        unheard.push("␣p / ␣P".into());
+    }
+    if editor.take_words_request() {
+        unheard.push(":word-list-reload".into());
+    }
+    unheard
+}
+
+/// **The editor, on the terminal**, until it is left: then the session kept
+/// and the exit code it asked for.
+fn run_interactive(editor: &mut Editor, config: &mut yumete_config::Config, ime: &mut ImeSession, deferred: Option<yumete_tui::Deferred>) -> ExitCode {
     // **Somewhere to say what went wrong** (#300). The log lives beside the
     // drafts and the sessions in the data directory, not in `~/.config`: that
     // one holds what the reader writes for the program, this is what the
@@ -1670,7 +1374,7 @@ fn main() -> ExitCode {
     // instead of watching a backtrace scroll through an alternate screen that
     // is being torn down under it.
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        yumete_tui::run(&mut editor, &mut config, &mut ime, deferred)
+        yumete_tui::run(editor, config, ime, deferred)
     }));
     let outcome = match outcome {
         Ok(outcome) => outcome,
@@ -1700,7 +1404,7 @@ fn main() -> ExitCode {
     // remembered a clean exit would forget the session you most wanted back.
     // The view only on a clean one: after a panic the state it would be read
     // from is not to be trusted, and the last kept view stays.
-    editor.keep_view(yumete_tui::settings::view_to_keep(&editor, &config));
+    editor.keep_view(yumete_tui::settings::view_to_keep(editor, config));
     editor.save_session();
     // **`空格 o p` — 換個項目接着幹**。
     //
