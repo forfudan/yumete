@@ -1969,6 +1969,9 @@ mod tests {
             ("article".into(), vec![row("length", "whole  segment 1/1")]),
             ("session".into(), vec![row("segments", "0"), row("today", "0 chars 0:00:00")]),
         ];
+        // The palette is read after the mood is settled, as the editor
+        // does at start-up, not left to whichever test ran first.
+        crate::theme::settle(&Config::default(), None);
         let width = left_width(&boxes);
         let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 12)).unwrap();
         terminal
