@@ -35,6 +35,14 @@
 
 use std::time::{Duration, Instant};
 
+use ratatui::layout::Rect;
+use ratatui::Frame;
+use yumete_config::Config;
+use yumete_core::zong::Layout as WritingLayout;
+use yumete_core::Editor;
+
+use crate::panel;
+
 /// The setting as the clock reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wait {
@@ -148,6 +156,55 @@ impl KeyMenu {
         }
         Some(wait.saturating_sub(now.saturating_duration_since(self.since?))).filter(|left| !left.is_zero())
     }
+}
+
+/// **What the editor has half-pressed**, as the key menu's clock reads it
+/// (`crate::key_menu`): what has been typed so far, and this step's menu.
+pub(crate) fn half_pressed(editor: &Editor) -> crate::key_menu::Pending {
+    crate::key_menu::Pending { typed: editor.typed_so_far(), menu: editor.pending_menu().map(|(title, _)| title) }
+}
+
+/// The **which-key panel**: what the half-pressed key can be finished with.
+///
+/// A bordered list, titled in its own top border, in the corner the writing
+/// ends at — bottom right in 橫排, bottom left in 縱書, because that is where
+/// the eye already is when a line runs out. It replaces the command row for the
+/// sequence it is about: two surfaces saying the same thing is the thing this
+/// editor keeps taking apart.
+///
+/// One column while it fits, more when it does not, and taller than half the
+/// page only while that saves its meanings from being cut — never over the
+/// caret's line (`panel::draw`). Not scrolling: a menu you have to
+/// scroll is one you cannot answer at a glance, which is the whole of what it
+/// is for.
+/// The panel for a half-pressed key sequence — `空格` and every other prefix.
+pub(crate) fn draw_which_key(
+    frame: &mut Frame,
+    editor: &Editor,
+    config: &Config,
+    area: Rect,
+    bottom: u16,
+    caret: crate::chrome::Spot,
+) -> Option<Rect> {
+    let (title, keys) = editor.pending_menu()?;
+    let vertical = editor.layout() == WritingLayout::Vertical;
+    panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
+        stand: panel::Stand::Corner,
+        accent: None,
+            pages: false,
+            reading: false,
+            scroll: 0,
+        title,
+        lede: None,
+        entry: false,
+        body: panel::Body::Keys(keys.into_iter().map(|(k, what)| (k.to_string(), what)).collect()),
+        tag: None,
+        which: None,
+        typing: false,
+        marked: false,
+        vertical_text: false,
+        code: Vec::new(),
+    })
 }
 
 #[cfg(test)]
