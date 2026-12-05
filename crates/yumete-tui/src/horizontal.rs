@@ -971,6 +971,121 @@ pub(crate) fn draw_diff(
     caret.unwrap_or((keyed.x, keyed.y))
 }
 
+/// **標籤，蓋在那個字上。** 一個漢字兩格、兩個字母也兩格，所以蓋掉的正好是那
+/// 一個字，整行一格都沒挪——Warning: 而那是這個功能成立的前提：按 `gw` 之前眼睛已經
+/// 鎖定了要去的地方，版面一動那個地方就跑了。
+///
+/// Warning: **和 helix 有意不同**：它在頭**兩個**字素上各放一個 overlay，西文剛好，
+/// 中文就是拿兩格蓋掉四格、那一行當場縮短。見 `editor/labels.rs` 的開頭。
+fn draw_labels(frame: &mut Frame, label_cells: Vec<(u16, u16, String)>, ink: crate::theme::Palette, text_area: Rect) {
+    // Warning: **金，不是朱。** 金是這個倉裏「編輯器在說話」的顏色
+    // ——鍵位行、模式詞、檔名都是它——而標籤正是編輯器在說話。朱是**搜索命中**
+    // 的顏色，兩件事共用一個色，一屏六十個標籤下去就分不出哪個是命中、哪個是
+    // 落腳點。
+    let mark = ink.page().fg(ink.paper()).bg(ink.gold()).add_modifier(Modifier::BOLD);
+    let buf = frame.buffer_mut();
+    for (x, y, label) in label_cells {
+        // **標籤蓋住那一個字，整行一格都沒挪**：兩個字母正好兩格，也就是一個
+        // 漢字的寬度。落腳點窄過兩格的（英文的 `a`）根本不給標籤，見
+        // `editor/labels.rs` 的 `LABEL`。
+        //
+        // Warning: **標籤可以比那個字窄**（單字母標籤那一檔）：一個
+        // 字母一格，而它底下那個漢字兩格。底下那一格 ratatui 存的是
+        // `Cell::reset()` ——一個**默認樣式**的空格，所以行不會錯位，可它會在
+        // 一串金底標籤中間露出一格頁面底色的缺口。所以寬度不夠的補上去。
+        let under = buf
+            .cell((x, y))
+            .map_or(1, |c| yumete_cjk::str_width(c.symbol()).max(1));
+        let mut wide = 0usize;
+        for g in yumete_cjk::graphemes(&label) {
+            let at = x + wide as u16;
+            if at >= text_area.x + text_area.width {
+                break;
+            }
+            if let Some(cell) = buf.cell_mut((at, y)) {
+                cell.set_symbol(g).set_style(mark);
+            }
+            wide += yumete_cjk::grapheme_width(g).max(1);
+        }
+        for n in wide..under {
+            let at = x + n as u16;
+            if at >= text_area.x + text_area.width {
+                break;
+            }
+            if let Some(cell) = buf.cell_mut((at, y)) {
+                cell.set_symbol(" ").set_style(mark);
+            }
+        }
+    }
+}
+
+/// **The bar, into its own region** (#379): two rows reserved at the top
+/// (列號 ＋ 列名), standing apart, so it never intrudes on the text. A row
+/// drawn *over* the text would be a screen row that does not belong to the
+/// line it sits on, and the wrap, the caret and the click map would each
+/// have to learn what that means. A region is just a region: the page
+/// is two rows shorter, which is arithmetic this file already does twice.
+fn draw_table_header(
+    frame: &mut Frame,
+    bar: Rect,
+    bar_lines: Option<(Option<Line<'static>>, Option<Line<'static>>)>,
+    ink: crate::theme::Palette,
+    gutter: usize,
+    left: usize,
+) {
+    let head_bar = match table_row_depth(0) {
+        Some(depth) => Style::default().bg(ink.over(ink.paper(), depth)),
+        None => ink.page(),
+    };
+    let (numbers, names) = bar_lines.unwrap_or((None, None));
+    let blank = || Line::from(Span::styled("", ink.page()));
+    // **The order the table's own top has**: the 列號標尺 above the head
+    // row, and the head row's names under it. The bar is those two rows
+    // brought up the page, so seeing it and seeing the table's real top
+    // are the same sight. Warning: compare the bar to the ruler *and* what
+    // the ruler sits above, or the numbers end up under the names.
+    let rows = vec![
+        scrolled(numbers.unwrap_or_else(blank), gutter, left),
+        scrolled(names.unwrap_or_else(blank), gutter, left),
+    ];
+    frame.render_widget(
+        Paragraph::new(with_room_for_wide_glyphs(rows)).style(head_bar),
+        bar,
+    );
+}
+
+/// The margin: everything past the measure, whether or not there is writing
+/// in it. Tinting only the characters that run past says nothing at all
+/// when nothing does — which is exactly the case under `:view-wrap-width 50`, where
+/// the rows are folded before they can reach it. A region is what a writer
+/// means by a measure: this is the paper, that is the edge of it.
+///
+/// Only cells nothing else has coloured, so a selection reaching into the
+/// margin still reads as selected.
+fn tint_the_margin(
+    frame: &mut Frame,
+    text_area: Rect,
+    gutter: usize,
+    tint_past: usize,
+    left: usize,
+    past: PastThePage,
+    ink: crate::theme::Palette,
+) {
+    let edge = text_area.x + (gutter + tint_past.saturating_sub(left)) as u16;
+    // The scrollbar's column ends the margin it stands in.
+    let past = u16::from(past == PastThePage::Bar && edge <= text_area.x + text_area.width);
+    let buf = frame.buffer_mut();
+    for y in text_area.y..text_area.y + text_area.height {
+        for x in edge..text_area.x + text_area.width + past {
+            if let Some(cell) = buf.cell_mut((x, y)) {
+                if cell.bg == Color::Reset || cell.bg == ink.paper() {
+                    cell.set_bg(ink.at(yumete_config::rung::BAND));
+                }
+            }
+        }
+    }
+}
+
 /// **The page's offset sideways that keeps the caret on it**: the caret at
 /// `at`, in `column`, on a page `page` columns wide that was scrolled `left`
 /// columns. Scrolled by the single column that is needed and no more,
@@ -2678,104 +2793,16 @@ pub(crate) fn draw_horizontal(
         draw_the_intro(frame, editor, config, text_area);
     }
 
-    // **標籤，蓋在那個字上。** 一個漢字兩格、兩個字母也兩格，所以蓋掉的正好是那
-    // 一個字，整行一格都沒挪——Warning: 而那是這個功能成立的前提：按 `gw` 之前眼睛已經
-    // 鎖定了要去的地方，版面一動那個地方就跑了。
-    //
-    // Warning: **和 helix 有意不同**：它在頭**兩個**字素上各放一個 overlay，西文剛好，
-    // 中文就是拿兩格蓋掉四格、那一行當場縮短。見 `editor/labels.rs` 的開頭。
     if !label_cells.is_empty() {
-        // Warning: **金，不是朱。** 金是這個倉裏「編輯器在說話」的顏色
-        // ——鍵位行、模式詞、檔名都是它——而標籤正是編輯器在說話。朱是**搜索命中**
-        // 的顏色，兩件事共用一個色，一屏六十個標籤下去就分不出哪個是命中、哪個是
-        // 落腳點。
-        let mark = ink.page().fg(ink.paper()).bg(ink.gold()).add_modifier(Modifier::BOLD);
-        let buf = frame.buffer_mut();
-        for (x, y, label) in label_cells {
-            // **標籤蓋住那一個字，整行一格都沒挪**：兩個字母正好兩格，也就是一個
-            // 漢字的寬度。落腳點窄過兩格的（英文的 `a`）根本不給標籤，見
-            // `editor/labels.rs` 的 `LABEL`。
-            //
-            // Warning: **標籤可以比那個字窄**（單字母標籤那一檔）：一個
-            // 字母一格，而它底下那個漢字兩格。底下那一格 ratatui 存的是
-            // `Cell::reset()` ——一個**默認樣式**的空格，所以行不會錯位，可它會在
-            // 一串金底標籤中間露出一格頁面底色的缺口。所以寬度不夠的補上去。
-            let under = buf
-                .cell((x, y))
-                .map_or(1, |c| yumete_cjk::str_width(c.symbol()).max(1));
-            let mut wide = 0usize;
-            for g in yumete_cjk::graphemes(&label) {
-                let at = x + wide as u16;
-                if at >= text_area.x + text_area.width {
-                    break;
-                }
-                if let Some(cell) = buf.cell_mut((at, y)) {
-                    cell.set_symbol(g).set_style(mark);
-                }
-                wide += yumete_cjk::grapheme_width(g).max(1);
-            }
-            for n in wide..under {
-                let at = x + n as u16;
-                if at >= text_area.x + text_area.width {
-                    break;
-                }
-                if let Some(cell) = buf.cell_mut((at, y)) {
-                    cell.set_symbol(" ").set_style(mark);
-                }
-            }
-        }
+        draw_labels(frame, label_cells, ink, text_area);
     }
 
-    // **The bar, into its own region** (#379): two rows reserved at the top
-    // (列號 ＋ 列名), standing apart, so it never intrudes on the text. A row
-    // drawn *over* the text would be a screen row that does not belong to the
-    // line it sits on, and the wrap, the caret and the click map would each
-    // have to learn what that means. A region is just a region: the page
-    // is two rows shorter, which is arithmetic this file already does twice.
     if let Some(bar) = head.filter(|bar| bar.height > 0) {
-        let head_bar = match table_row_depth(0) {
-            Some(depth) => Style::default().bg(ink.over(ink.paper(), depth)),
-            None => ink.page(),
-        };
-        let (numbers, names) = bar_lines.unwrap_or((None, None));
-        let blank = || Line::from(Span::styled("", ink.page()));
-        // **The order the table's own top has**: the 列號標尺 above the head
-        // row, and the head row's names under it. The bar is those two rows
-        // brought up the page, so seeing it and seeing the table's real top
-        // are the same sight. Warning: compare the bar to the ruler *and* what
-        // the ruler sits above, or the numbers end up under the names.
-        let rows = vec![
-            scrolled(numbers.unwrap_or_else(blank), gutter, left),
-            scrolled(names.unwrap_or_else(blank), gutter, left),
-        ];
-        frame.render_widget(
-            Paragraph::new(with_room_for_wide_glyphs(rows)).style(head_bar),
-            bar,
-        );
+        draw_table_header(frame, bar, bar_lines, ink, gutter, left);
     }
 
-    // The margin: everything past the measure, whether or not there is writing
-    // in it. Tinting only the characters that run past says nothing at all
-    // when nothing does — which is exactly the case under `:view-wrap-width 50`, where
-    // the rows are folded before they can reach it. A region is what a writer
-    // means by a measure: this is the paper, that is the edge of it.
-    //
-    // Only cells nothing else has coloured, so a selection reaching into the
-    // margin still reads as selected.
     if tint_past > 0 {
-        let edge = text_area.x + (gutter + tint_past.saturating_sub(left)) as u16;
-        // The scrollbar's column ends the margin it stands in.
-        let past = u16::from(past == PastThePage::Bar && edge <= text_area.x + text_area.width);
-        let buf = frame.buffer_mut();
-        for y in text_area.y..text_area.y + text_area.height {
-            for x in edge..text_area.x + text_area.width + past {
-                if let Some(cell) = buf.cell_mut((x, y)) {
-                    if cell.bg == Color::Reset || cell.bg == ink.paper() {
-                        cell.set_bg(ink.at(yumete_config::rung::BAND));
-                    }
-                }
-            }
-        }
+        tint_the_margin(frame, text_area, gutter, tint_past, left, past, ink);
     }
 
     if !guide_rows.is_empty() {
