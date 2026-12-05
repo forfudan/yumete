@@ -71,18 +71,6 @@ use yumete_ime::{
     ModifierTap, PanelDisplay, Scheme,
 };
 
-/// Run the interactive editor until the user quits.
-///
-/// Sets up the alternate screen and raw mode (via `ratatui::init`), runs the
-/// draw/read loop, and always restores the terminal on the way out. In Insert
-/// mode the built-in Yume IME (`ime`) intercepts keystrokes when it is available
-/// and engaged; otherwise keys go straight to the editor.
-///
-/// When the terminal supports the Kitty keyboard protocol it is enabled so a
-/// lone-Shift tap toggles 中/英 (mirroring the GUI frontends). Terminals without
-/// that support (e.g. Apple Terminal) cannot report a bare Shift, so the toggle
-/// is unavailable there — use a Kitty-protocol terminal (kitty, WezTerm, foot,
-/// Ghostty, Alacritty, Konsole, …).
 /// How wide the terminal is, or `None` when there is no terminal to ask — a
 /// pipe into `less`, or output redirected to a file.
 ///
@@ -956,6 +944,18 @@ fn buffer_to_ansi(buffer: &ratatui::buffer::Buffer, area: Rect) -> String {
     out
 }
 
+/// Run the interactive editor until the user quits.
+///
+/// Sets up the alternate screen and raw mode (via `ratatui::init`), runs the
+/// draw/read loop, and always restores the terminal on the way out. In Insert
+/// mode the built-in Yume IME (`ime`) intercepts keystrokes when it is available
+/// and engaged; otherwise keys go straight to the editor.
+///
+/// When the terminal supports the Kitty keyboard protocol it is enabled so a
+/// lone-Shift tap toggles 中/英 (mirroring the GUI frontends). Terminals without
+/// that support (e.g. Apple Terminal) cannot report a bare Shift, so the toggle
+/// is unavailable there — use a Kitty-protocol terminal (kitty, WezTerm, foot,
+/// Ghostty, Alacritty, Konsole, …).
 pub fn run(
     editor: &mut Editor,
     config: &mut Config,
@@ -2829,7 +2829,6 @@ fn catch_hang_ups() {
     }
 }
 
-/// Move everything the reader has ready into the inbox, without waiting.
 /// **把隊列裏的一個 `Esc` 挑走**，有就回 `true`。
 ///
 /// 替換那一趟每做完一批就 `continue`，鍵全排在收件箱裏等着——而「停」這一件
@@ -2847,6 +2846,7 @@ fn take_an_escape(inbox: &mut std::collections::VecDeque<Event>) -> bool {
     }
 }
 
+/// Move everything the reader has ready into the inbox, without waiting.
 fn take_what_arrived(
     events: &std::sync::mpsc::Receiver<Arrival>,
     inbox: &mut std::collections::VecDeque<Event>,
@@ -6033,9 +6033,6 @@ fn annotation_said(ime: &ImeSession) -> String {
     }
 }
 
-/// Route one Insert-mode key press to the IME. Returns `true` when the IME
-/// consumed it (so the editor must not also see it). Committed text is inserted
-/// into the editor at the cursor.
 /// End a half-typed composition before something that is not a key moves the
 /// caret (#336).
 ///
@@ -6179,6 +6176,9 @@ fn end_the_composition(ime: &mut ImeSession, editor: &mut Editor) {
     }
 }
 
+/// Route one Insert-mode key press to the IME. Returns `true` when the IME
+/// consumed it (so the editor must not also see it). Committed text is inserted
+/// into the editor at the cursor.
 fn ime_handle(
     ime: &mut ImeSession,
     editor: &mut Editor,
@@ -6541,22 +6541,6 @@ const GUTTER_AIR: usize = 2;
 /// 器起來了沒有」：後者會讓版心隨一個子進程的生死伸縮。
 const PROBLEM_GUTTER: usize = 2;
 
-/// The width of the line-number gutter for a given mode (digits + the air),
-/// plus the diagnostics column when this buffer is code.
-/// The gutter, or nothing when the frame cannot afford it **and** two cells of
-/// writing.
-///
-/// Warning: **A 漢字 needs two cells, and one cell draws nothing at all.** At a frame
-/// width of 4 a 3-cell gutter would leave 1, and ratatui cannot put a two-cell
-/// glyph in one cell — so 春夏秋冬 would come out as four blank rows with the
-/// manuscript untouched underneath, while Latin stays readable and hides it.
-///
-/// Helix 25.07.1, measured in a pty at every width from 4 to 12: it drops its
-/// gutter below 8 columns and gives the writing the whole frame (at 4 it draws
-/// 春夏), and from 8 it draws the gutter — where **its** text column is 1 cell
-/// and 春夏秋冬天氣好 draws blank, which is this same bug one window wider.
-/// So the rule here is the one it is reaching for rather than the width it
-/// reaches for it at: the writing never gets fewer than two cells.
 /// How lines are numbered: what `:line-numbers` chose this session, else
 /// the config.
 pub(crate) fn numbers(editor: &Editor, config: &Config) -> LineNumbers {
@@ -6572,6 +6556,20 @@ pub(crate) fn numbers(editor: &Editor, config: &Config) -> LineNumbers {
     }
 }
 
+/// The gutter, or nothing when the frame cannot afford it **and** two cells of
+/// writing.
+///
+/// Warning: **A 漢字 needs two cells, and one cell draws nothing at all.** At a frame
+/// width of 4 a 3-cell gutter would leave 1, and ratatui cannot put a two-cell
+/// glyph in one cell — so 春夏秋冬 would come out as four blank rows with the
+/// manuscript untouched underneath, while Latin stays readable and hides it.
+///
+/// Helix 25.07.1, measured in a pty at every width from 4 to 12: it drops its
+/// gutter below 8 columns and gives the writing the whole frame (at 4 it draws
+/// 春夏), and from 8 it draws the gutter — where **its** text column is 1 cell
+/// and 春夏秋冬天氣好 draws blank, which is this same bug one window wider.
+/// So the rule here is the one it is reaching for rather than the width it
+/// reaches for it at: the writing never gets fewer than two cells.
 fn gutter_in(width: usize, total_lines: usize, mode: LineNumbers, code: bool) -> usize {
     let want = gutter_width(total_lines, mode, code);
     match width >= want + 2 {
@@ -6580,6 +6578,8 @@ fn gutter_in(width: usize, total_lines: usize, mode: LineNumbers, code: bool) ->
     }
 }
 
+/// The width of the line-number gutter for a given mode (digits + the air),
+/// plus the diagnostics column when this buffer is code.
 fn gutter_width(total_lines: usize, mode: LineNumbers, code: bool) -> usize {
     match mode {
         LineNumbers::None => 0,
@@ -8870,11 +8870,6 @@ pub fn elide_head(line: &str, width: usize) -> String {
     out
 }
 
-/// Draw a compact list just above `bottom`, scrolled so `selected` is on it.
-///
-/// One column, capped, with a footer naming where you are in the list and what
-/// the highlighted row means. Both the `:` menu and the pickers use it, so they
-/// look like one idea rather than two.
 struct List<'a> {
     items: &'a [Row],
     /// Which entry has to stay on screen.
@@ -8961,13 +8956,6 @@ impl Row {
 /// The air between a row's name and its note.
 const NOTE_GAP: usize = 2;
 
-/// Returns the rectangle it covered, so a pinned HUD can keep off it (#284).
-///
-/// Reading the drawn buffer back answers 「is anything there」 for every kind
-/// of thing at once — writing, this menu, the picker, a panel's ring — and
-/// that is not enough for the HUD's collision avoidance: `:view-hud full`
-/// covers writing on purpose, so 「有字」 and 「有面板」 stop reading alike and
-/// every panel has to say where it put itself.
 /// **一段話折成幾行，按顯示寬度**（說明塊用）。
 ///
 /// Warning: **折的是格子，不是字節**：一個漢字兩格。拉丁詞之間有空格的在空格上折，
@@ -9011,6 +8999,19 @@ fn fold_to_width(text: &str, room: usize) -> Vec<String> {
     out
 }
 
+/// Draw a compact list just above `bottom`, scrolled so `selected` is on it.
+///
+/// One column, capped, with a footer naming where you are in the list and what
+/// the highlighted row means. Both the `:` menu and the pickers use it, so they
+/// look like one idea rather than two.
+///
+/// Returns the rectangle it covered, so a pinned HUD can keep off it (#284).
+///
+/// Reading the drawn buffer back answers 「is anything there」 for every kind
+/// of thing at once — writing, this menu, the picker, a panel's ring — and
+/// that is not enough for the HUD's collision avoidance: `:view-hud full`
+/// covers writing on purpose, so 「有字」 and 「有面板」 stop reading alike and
+/// every panel has to say where it put itself.
 fn draw_list(
     frame: &mut Frame,
     ink: crate::theme::Palette,
@@ -9950,46 +9951,6 @@ fn draw_note(
             code: Vec::new(),
         });
     }
-/// **帶子裏一條過長的改動，折成幾條。**
-///
-/// 軟折行開着的時候 `空格 x` 的 diff 也跟着折。一條一行、到邊就切的話，而且
-/// **一聲不吭**——一個長段落只看得見開頭那半句。
-///
-/// 折的是正文那一截，不是整行：`533+ ` 那個前綴只在第一條上，後面幾條縮同樣
-/// 寬的空格，所以字從同一欄起。折行照頁面自己那一套（`panel::wrap` → 禁則），
-/// 所以帶子裏的斷點和它底下那一段稿子的斷點是同一種。
-///
-/// 改過的那幾段跟着切：一段跨兩條就在兩條上各畫一半。
-fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Vec<panel::Tint> {
-    let wash = Some(match row.gone {
-        true => crate::theme::Accent::Mark,
-        false => crate::theme::Accent::Green,
-    });
-    let indent = yumete_cjk::str_width(&head);
-    let pieces = panel::wrap(&row.text, room.saturating_sub(indent).max(1));
-    let mut out = Vec::with_capacity(pieces.len());
-    let mut at = 0usize;
-    for (i, piece) in pieces.iter().enumerate() {
-        let lead = match i {
-            0 => head.clone(),
-            _ => " ".repeat(indent),
-        };
-        let shift = lead.len();
-        let (from, to) = (at, at + piece.len());
-        let marks = row
-            .marks
-            .iter()
-            .filter(|span| span.start < to && span.end > from)
-            .map(|span| {
-                span.start.max(from) - from + shift..span.end.min(to) - from + shift
-            })
-            .collect();
-        out.push(panel::Tint { text: format!("{lead}{piece}"), wash, marks });
-        at = to;
-    }
-    out
-}
-
     // **這一塊改之前寫的是什麼，浮在旁邊**（`空格 x`）。
     //
     // 記號借 diff 自己的：`-` 是 `HEAD` 說的，`+` 是現在寫的。一條一行，所以走
@@ -10277,6 +10238,46 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
     })
 }
 
+/// **帶子裏一條過長的改動，折成幾條。**
+///
+/// 軟折行開着的時候 `空格 x` 的 diff 也跟着折。一條一行、到邊就切的話，而且
+/// **一聲不吭**——一個長段落只看得見開頭那半句。
+///
+/// 折的是正文那一截，不是整行：`533+ ` 那個前綴只在第一條上，後面幾條縮同樣
+/// 寬的空格，所以字從同一欄起。折行照頁面自己那一套（`panel::wrap` → 禁則），
+/// 所以帶子裏的斷點和它底下那一段稿子的斷點是同一種。
+///
+/// 改過的那幾段跟着切：一段跨兩條就在兩條上各畫一半。
+fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Vec<panel::Tint> {
+    let wash = Some(match row.gone {
+        true => crate::theme::Accent::Mark,
+        false => crate::theme::Accent::Green,
+    });
+    let indent = yumete_cjk::str_width(&head);
+    let pieces = panel::wrap(&row.text, room.saturating_sub(indent).max(1));
+    let mut out = Vec::with_capacity(pieces.len());
+    let mut at = 0usize;
+    for (i, piece) in pieces.iter().enumerate() {
+        let lead = match i {
+            0 => head.clone(),
+            _ => " ".repeat(indent),
+        };
+        let shift = lead.len();
+        let (from, to) = (at, at + piece.len());
+        let marks = row
+            .marks
+            .iter()
+            .filter(|span| span.start < to && span.end > from)
+            .map(|span| {
+                span.start.max(from) - from + shift..span.end.min(to) - from + shift
+            })
+            .collect();
+        out.push(panel::Tint { text: format!("{lead}{piece}"), wash, marks });
+        at = to;
+    }
+    out
+}
+
 /// A drawn buffer as HTML that keeps the terminal's grid, with the sheet
 /// that draws it: see [`shot_html`].
 fn buffer_to_html(buffer: &ratatui::buffer::Buffer) -> String {
@@ -10321,22 +10322,6 @@ fn name_the_window(editor: &Editor, was: &mut String) {
     *was = now;
 }
 
-/// `text` with the characters a terminal would *obey* taken out.
-///
-/// **A manuscript is data, not instructions.** A file can contain `\x1b]0;…\x07`
-/// as easily as it can contain 「他抬頭」, and every one of those bytes handed
-/// to the terminal verbatim would mean a title bar rewritten by opening a
-/// file, text hidden behind an SGR run, and on a terminal with a permissive
-/// OSC 52 handler, a clipboard written by a page that was only ever
-/// *displayed*.
-///
-/// Removing them costs nothing on the page, which is why this is the whole fix:
-/// a control character measures zero cells ([`yumete_cjk::char_width`]), so
-/// every column, caret, wrap and click map already places the row as though it
-/// were not there. Newlines never reach a row, and tabs are expanded upstream.
-///
-/// Borrowed when the text is clean, which is every row of every real
-/// manuscript.
 /// `note.md [+] — proj — yumete`: the file first, as every editor's title has
 /// it, the project's folder when there is one, and the name the window is
 /// found by in a list of tabs. Not the whole path: nvim's gets cut to
@@ -10354,6 +10339,22 @@ fn window_title(name: &str, modified: bool, project: Option<&str>) -> String {
     out
 }
 
+/// `text` with the characters a terminal would *obey* taken out.
+///
+/// **A manuscript is data, not instructions.** A file can contain `\x1b]0;…\x07`
+/// as easily as it can contain 「他抬頭」, and every one of those bytes handed
+/// to the terminal verbatim would mean a title bar rewritten by opening a
+/// file, text hidden behind an SGR run, and on a terminal with a permissive
+/// OSC 52 handler, a clipboard written by a page that was only ever
+/// *displayed*.
+///
+/// Removing them costs nothing on the page, which is why this is the whole fix:
+/// a control character measures zero cells ([`yumete_cjk::char_width`]), so
+/// every column, caret, wrap and click map already places the row as though it
+/// were not there. Newlines never reach a row, and tabs are expanded upstream.
+///
+/// Borrowed when the text is clean, which is every row of every real
+/// manuscript.
 fn drawable(text: &str) -> std::borrow::Cow<'_, str> {
     match text.contains(|c: char| c.is_control()) {
         false => std::borrow::Cow::Borrowed(text),
@@ -10680,7 +10681,6 @@ pub(crate) fn put_text(
     at
 }
 
-/// The `:` command menu — Helix's completion popup, not a wall.
 /// **`/` 與 `?` 那一扇：收的是什麼，大小寫怎麼算。**
 ///
 /// `/` 放寬了智能大小寫，必須說明。替換是正則、默認嚴格
@@ -10774,6 +10774,7 @@ fn draw_shell_offers(
     )
 }
 
+/// The `:` command menu — Helix's completion popup, not a wall.
 fn draw_command_menu(
     frame: &mut Frame,
     editor: &Editor,
@@ -11408,11 +11409,6 @@ fn text_hit(
     }
 }
 
-/// Which tab a click landed on, if it landed on the bar at all.
-///
-/// The bar's rectangle is worked out the same way `draw` works it out — below
-/// nothing, to the right of the sidebar — rather than remembered, so a click
-/// cannot be answered from a layout that is a frame out of date.
 /// **How much of the tab line a sidebar's block answers a click on**: as
 /// wide as one 字, an easy target. Only the outer cell of it is drawn
 /// ([`drawn_block`]); the inner one is the tab line's air, so the first
@@ -11487,6 +11483,11 @@ fn sidebar_block_at(
     })
 }
 
+/// Which tab a click landed on, if it landed on the bar at all.
+///
+/// The bar's rectangle is worked out the same way `draw` works it out — below
+/// nothing, to the right of the sidebar — rather than remembered, so a click
+/// cannot be answered from a layout that is a frame out of date.
 fn tab_at(
     editor: &Editor,
     config: &Config,
@@ -13303,15 +13304,15 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
     }
 }
 
+/// A screen row of the 百科 panel: which row, its words, its ink, and for a
+/// line read as Markdown the ink of each character over that.
+type WikiRow = (usize, String, Style, Option<Vec<Style>>);
+
 /// **百科那一條攤成屏幕行**，把落在 `[scroll, scroll + deep)` 裏的收進 `rows`。
 ///
 /// 回 `Some(總行數)` 當這一條走完了——也就是底已經在眼前；回 `None` 當它在夠了
 /// 一頁的地方停下，那時候下面還有，總數既不知道也用不着。上限與畫的那一趟同一
 /// 個，所以數一遍不比畫一遍貴。
-/// A screen row of the 百科 panel: which row, its words, its ink, and for a
-/// line read as Markdown the ink of each character over that.
-type WikiRow = (usize, String, Style, Option<Vec<Style>>);
-
 #[allow(clippy::too_many_arguments)]
 fn walk_wiki(
     view: &yumete_core::editor::WikiView<'_>,
@@ -14387,7 +14388,8 @@ fn draw_dictionary(
     }
 }
 
-/// The `Space f` / `Space b` picker.
+const STAND_BACK: u16 = 62;
+
 /// **把整屏往紙的方向推一截**，好讓浮在上面的那扇窗跳出來。
 ///
 /// Warning: **後期處理，不是重畫一遍。** 「淡」是每一個格子的事——正文、邊欄、狀態行、
@@ -14397,8 +14399,6 @@ fn draw_dictionary(
 ///
 /// Warning: **只動 `Color::Rgb`。** `Reset` 與調色板序號混不了——混了也不知道混向哪裏，
 /// 因為那時顏色是終端說了算。原樣留着：一個沒退後的格子比一個算錯的顏色好。
-const STAND_BACK: u16 = 62;
-
 fn stand_back(frame: &mut Frame, ink: crate::theme::Palette, area: Rect) {
     // **往紙色靠**，不往梯子中央靠。兩種都畫出來比過：
     //
@@ -14600,6 +14600,7 @@ fn filter_mark(query: &str, count: &str, clear: Option<&str>, room: usize) -> (S
     (count.to_string(), String::new())
 }
 
+/// The `Space f` / `Space b` picker.
 fn draw_picker(
     frame: &mut Frame,
     editor: &Editor,
@@ -15395,16 +15396,6 @@ fn prompt_preedit(editor: &Editor, ime: &ImeSession) -> String {
     }
 }
 
-/// A drawn row with `left` columns of **writing** taken off its left edge.
-///
-/// The gutter is furniture and does not scroll: line numbers that slid away
-/// with the text would leave the reader with no way to say where they are. So
-/// the cut is made between the two — the first `gutter` columns are kept, the
-/// next `left` are dropped, and the rest moves over.
-///
-/// A 漢字 the cut lands in the middle of becomes air: half a 字 is not a
-/// character the terminal can draw, and drawing the whole one would put a
-/// column of writing where the reader is owed none.
 /// Give every character the second cell this editor counts for it.
 ///
 /// [`yumete_cjk::needs_a_second_cell`] names the characters this is for, and
@@ -15468,6 +15459,16 @@ fn room_for_wide_glyphs(line: Line<'static>) -> Line<'static> {
     Line::from(spans).style(style)
 }
 
+/// A drawn row with `left` columns of **writing** taken off its left edge.
+///
+/// The gutter is furniture and does not scroll: line numbers that slid away
+/// with the text would leave the reader with no way to say where they are. So
+/// the cut is made between the two — the first `gutter` columns are kept, the
+/// next `left` are dropped, and the rest moves over.
+///
+/// A 漢字 the cut lands in the middle of becomes air: half a 字 is not a
+/// character the terminal can draw, and drawing the whole one would put a
+/// column of writing where the reader is owed none.
 fn scrolled(line: Line<'static>, gutter: usize, left: usize) -> Line<'static> {
     if left == 0 {
         return line;
@@ -15501,14 +15502,6 @@ fn scrolled(line: Line<'static>, gutter: usize, left: usize) -> Line<'static> {
     Line::from(out).style(style)
 }
 
-/// Draw the buffer as horizontal rows with a line-number gutter, returning the
-/// cell the cursor sits on.
-///
-/// A row is a *wrapped piece* of a paragraph, not a paragraph (Feature #77).
-/// The two coincide when soft wrap is off, and then a long paragraph runs off
-/// the right edge — which is why wrapping is on by default for
-/// prose, where a paragraph is routinely one line of several hundred
-/// characters.
 /// **空手打開 `ye` 看見的那一屏。**
 ///
 /// 不畫它的話是一片空白加一個 `[scratch]`——一個新來的人不知道可以按什麼。vim
@@ -15905,6 +15898,15 @@ fn left_margin(rect: Rect, strips: &[Rect]) -> Rect {
     Rect::new(rect.x, rect.y, to.saturating_sub(rect.x), rect.height)
 }
 
+/// Draw the buffer as horizontal rows with a line-number gutter, returning the
+/// cell the cursor sits on.
+///
+/// A row is a *wrapped piece* of a paragraph, not a paragraph (Feature #77).
+/// The two coincide when soft wrap is off, and then a long paragraph runs off
+/// the right edge — which is why wrapping is on by default for
+/// prose, where a paragraph is routinely one line of several hundred
+/// characters.
+///
 /// One page of the horizontal layout — the whole of it, or one of the pages
 /// `:view-pages-horizontal` sets side by side.
 ///
@@ -19634,13 +19636,6 @@ fn box_in(
 }
 
 
-/// Where the cursor is, in the terms the layout is read in.
-///
-/// Vertically the coordinates are named for the directions they run in:
-/// paragraphs stack across the page, so a paragraph number is a 橫 position;
-/// the 縱 is which run of it; 字 is how far down that run. "Ln" and "Col"
-/// would each mean two things here. In a grid the useful pair is the row and
-/// *which column* — "column 143" of a line of 拆分 means nothing to anybody.
 /// **The live count**, as the status line writes it: empty where
 /// `[editor] status_count` says not to show it — by default, in a code file.
 fn status_count_of(editor: &Editor, config: &Config) -> String {
@@ -19659,6 +19654,13 @@ fn status_count_of(editor: &Editor, config: &Config) -> String {
     }
 }
 
+/// Where the cursor is, in the terms the layout is read in.
+///
+/// Vertically the coordinates are named for the directions they run in:
+/// paragraphs stack across the page, so a paragraph number is a 橫 position;
+/// the 縱 is which run of it; 字 is how far down that run. "Ln" and "Col"
+/// would each mean two things here. In a grid the useful pair is the row and
+/// *which column* — "column 143" of a line of 拆分 means nothing to anybody.
 fn position_of(editor: &Editor) -> String {
     position_in(editor, true)
 }
