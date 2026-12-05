@@ -32,6 +32,8 @@
 
 use std::path::Path;
 
+use crate::lsp::json_string;
+
 /// **The opening request**, ready to write to a freshly connected socket.
 ///
 /// Warning: **`Origin` is not optional here.** The server logs 「websocket connection
@@ -157,27 +159,6 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
             }
         }
     }
-    out
-}
-
-/// A JSON string, escaped — the same rule [`crate::lsp`] writes by, for the
-/// same reason: the payload is a whole manuscript and a stray control
-/// character in it must not be able to make the message unparseable.
-fn json_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
     out
 }
 

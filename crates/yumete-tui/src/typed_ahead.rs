@@ -52,6 +52,99 @@ pub fn keep(seen: &[u8], reply: std::ops::Range<usize>) {
     }
 }
 
+/// Write `query` to the terminal and read its reply straight off the
+/// descriptor, handing every byte that was not the reply to [`keep`].
+///
+/// `answer` looks at everything read so far and, once it recognises a whole
+/// reply, returns what it means and the byte range the reply took up. The
+/// terminal gets 120 ms; a silent one, a closed descriptor, or 256 bytes with
+/// no answer among them is `None`, and everything read is taken to be typing.
+/// `after` is written once the question is over, answered or not, while the
+/// terminal is still in raw mode. `None` straight away if stdin or stdout is
+/// not a terminal.
+///
+/// Warning: **還原原來那個狀態，不是無條件關掉**。`enable_raw_mode()` 開、結束
+/// `disable_raw_mode()` 關只在啓動時對（那會兒編輯器還沒進 raw mode），而這一支
+/// **在循環跑起來之後還會被叫**：`settings.rs` 的「每一項設定，推一遍」在
+/// `ambiguous_width = auto`／`theme mode = auto` 底下就走到這裏——無條件關的話，
+/// `:settings` 裏改一項再 `:w`，探針問完就把正在用的 raw mode 關了。症狀是
+/// **終端開始回顯，而 Kitty 鍵盤協議那一層還挂着**，於是每一鍵顯示成 `^[[104u`、鼠標點擊顯示成一
+/// 串報告，看着像輸入法壞了。`enable_raw_mode` 不計數，所以配對只能靠自己先問一句。
+#[cfg(unix)]
+pub(crate) fn ask<T>(
+    query: &[u8],
+    after: &[u8],
+    answer: impl Fn(&[u8]) -> Option<(T, std::ops::Range<usize>)>,
+) -> Option<T> {
+    use std::io::{IsTerminal, Read, Write};
+    use std::os::fd::AsRawFd;
+    use std::time::{Duration, Instant};
+
+    let mut out = std::io::stdout();
+    if !out.is_terminal() || !std::io::stdin().is_terminal() {
+        return None;
+    }
+    // Raw, or the terminal echoes the reply onto the screen and hands it over a
+    // line at a time — which is to say, never.
+    let was_raw = ratatui::crossterm::terminal::is_raw_mode_enabled().unwrap_or(false);
+    let raw = was_raw || ratatui::crossterm::terminal::enable_raw_mode().is_ok();
+    let answered = (|| {
+        out.write_all(query).ok()?;
+        out.flush().ok()?;
+        let deadline = Instant::now() + Duration::from_millis(120);
+        let fd = std::io::stdin().as_raw_fd();
+        let mut reply = Vec::new();
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                // Nothing came that was an answer, so all of it was a person.
+                keep(&reply, 0..0);
+                return None;
+            }
+            let mut watch = libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: one initialised `pollfd` describing a descriptor this
+            // process owns, and a timeout in milliseconds.
+            if unsafe { libc::poll(&mut watch, 1, left.as_millis() as libc::c_int) } <= 0 {
+                // Warning: **The common path, and the one that drops keystrokes.**
+                // A terminal that does not answer times out here, and
+                // everything read on the way — which is the reader typing —
+                // would be thrown away with the buffer.
+                keep(&reply, 0..0);
+                return None;
+            }
+            let mut chunk = [0u8; 64];
+            match std::io::stdin().read(&mut chunk) {
+                Ok(0) | Err(_) => {
+                    keep(&reply, 0..0);
+                    return None;
+                }
+                Ok(n) => reply.extend_from_slice(&chunk[..n]),
+            }
+            if let Some((value, span)) = answer(&reply) {
+                keep(&reply, span);
+                return Some(value);
+            }
+            // A terminal that is answering something else entirely.
+            if reply.len() > 256 {
+                keep(&reply, 0..0);
+                return None;
+            }
+        }
+    })();
+    if !after.is_empty() {
+        let _ = out.write_all(after);
+        let _ = out.flush();
+    }
+    if raw && !was_raw {
+        let _ = ratatui::crossterm::terminal::disable_raw_mode();
+    }
+    answered
+}
+
 /// Everything kept so far, and the buffer is empty afterwards.
 pub fn take() -> Vec<char> {
     match PENDING.lock() {

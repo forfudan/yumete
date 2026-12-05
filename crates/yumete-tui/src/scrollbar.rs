@@ -282,8 +282,9 @@ pub(crate) fn rows_above_and_total(rows: &Rows, folds: &[(usize, usize)], top: A
 /// a cell — and never the whole bar, which would say the file fits when the
 /// caller has seen it does not. Placed by the rows above the window over the
 /// rows that can be: at the top when the window is, at the bottom when the
-/// page has reached the end and only then.
-pub(crate) fn thumb(bar: usize, window: usize, above: usize, total: usize, at_end: bool) -> Option<(usize, usize)> {
+/// page has reached the end and only then. A span known exactly, as a list's
+/// is, goes to [`crate::span_thumb`] instead.
+pub(crate) fn window_thumb(bar: usize, window: usize, above: usize, total: usize, at_end: bool) -> Option<(usize, usize)> {
     if bar == 0 || total == 0 {
         return None;
     }
@@ -303,16 +304,16 @@ fn thumb_cells(bar: usize, window: usize, total: usize) -> usize {
     ((bar * window + total / 2) / total.max(1)).clamp(1, bar.saturating_sub(1).max(1))
 }
 
-/// **The window's thumb and the document's rows**, as [`thumb`] and
+/// **The window's thumb and the document's rows**, as [`window_thumb`] and
 /// [`rows_above_and_total`] answer them for a window whose top row is `top`,
 /// `bar` cells tall and `chain` pages to the spread.
 pub(crate) fn place(rows: &Rows, folds: &[(usize, usize)], top: Anchor, bar: usize, chain: usize, at_end: bool) -> (Option<(usize, usize)>, usize) {
     let (above, total) = rows_above_and_total(rows, folds, top);
-    (thumb(bar, bar * chain.max(1), above, total, at_end), total)
+    (window_thumb(bar, bar * chain.max(1), above, total, at_end), total)
 }
 
 /// **Where the thumb's first cell put at `at` puts the window's top**, in
-/// rows less what folds hide — what [`thumb`] places, turned round — or
+/// rows less what folds hide — what [`window_thumb`] places, turned round — or
 /// `None` at the foot of the bar, which is the document's end: the
 /// estimate cannot say which row that is, the page can. The top of the bar
 /// is the first row, and a cell between stands for the row whose thumb is
@@ -579,16 +580,16 @@ mod tests {
     #[test]
     fn the_thumb_is_the_window_over_the_document() {
         // Ten cells, ten rows of a hundred: a cell.
-        assert_eq!(thumb(10, 10, 0, 100, false), Some((0, 1)), "at the top");
-        assert_eq!(thumb(10, 10, 45, 100, false), Some((5, 1)), "half way");
-        assert_eq!(thumb(10, 10, 90, 100, true), Some((9, 1)), "at the end");
-        assert_eq!(thumb(10, 10, 90, 100, false), Some((8, 1)), "an estimate past the end is not the end");
+        assert_eq!(window_thumb(10, 10, 0, 100, false), Some((0, 1)), "at the top");
+        assert_eq!(window_thumb(10, 10, 45, 100, false), Some((5, 1)), "half way");
+        assert_eq!(window_thumb(10, 10, 90, 100, true), Some((9, 1)), "at the end");
+        assert_eq!(window_thumb(10, 10, 90, 100, false), Some((8, 1)), "an estimate past the end is not the end");
         // Ten of forty: two and a half cells, rounded to three.
-        assert_eq!(thumb(10, 10, 0, 40, false).map(|(_, n)| n), Some(3));
-        assert_eq!(thumb(10, 10, 0, 10_000, false), Some((0, 1)), "never less than a cell");
-        assert_eq!(thumb(10, 10, 0, 10, false), Some((0, 9)), "never the whole bar");
-        assert_eq!(thumb(10, 20, 0, 40, false).map(|(_, n)| n), Some(5), "two pages are twice the window");
-        assert_eq!(thumb(0, 10, 0, 100, false), None, "no bar to put it in");
+        assert_eq!(window_thumb(10, 10, 0, 40, false).map(|(_, n)| n), Some(3));
+        assert_eq!(window_thumb(10, 10, 0, 10_000, false), Some((0, 1)), "never less than a cell");
+        assert_eq!(window_thumb(10, 10, 0, 10, false), Some((0, 9)), "never the whole bar");
+        assert_eq!(window_thumb(10, 20, 0, 40, false).map(|(_, n)| n), Some(5), "two pages are twice the window");
+        assert_eq!(window_thumb(0, 10, 0, 100, false), None, "no bar to put it in");
     }
 
     /// **A closed fold is one row**, and the rows it hides are neither in
@@ -618,12 +619,12 @@ mod tests {
     #[test]
     fn a_dragged_thumb_lands_where_it_was_put() {
         for (bar, window, total) in [(9, 9, 41), (20, 20, 1000), (10, 10, 12), (5, 10, 51)] {
-            let (_, cells) = thumb(bar, window, 0, total, false).unwrap();
+            let (_, cells) = window_thumb(bar, window, 0, total, false).unwrap();
             let room = bar - cells;
             for at in 0..=room {
                 match row_at(bar, window, total, at) {
                     None => assert_eq!(at, room, "{bar} {window} {total}: only the foot is the end"),
-                    Some(row) => assert_eq!(thumb(bar, window, row, total, false).unwrap().0, at, "{bar} {window} {total}"),
+                    Some(row) => assert_eq!(window_thumb(bar, window, row, total, false).unwrap().0, at, "{bar} {window} {total}"),
                 }
             }
         }

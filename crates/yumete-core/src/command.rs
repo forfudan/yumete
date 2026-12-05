@@ -3819,6 +3819,42 @@ const CHECK_SCOPES: &[Word] = &[
     Word { name: "book", help: "label.check.book", needs: &[] },
 ];
 
+/// Whether a `:check-…` reads the whole book. The parser has already held
+/// the word to [`CHECK_SCOPES`] and put in `file` when none was given.
+fn book_scope(p: &Parsed) -> bool {
+    p.arg(0) == Some("book")
+}
+
+/// The table formats a `:paste-table` or `:convert-table` names, the target
+/// and then the source: the last word is always the target, so one word is
+/// that alone and two are 「from … to …」.
+fn table_shapes(
+    p: &Parsed,
+    command: &'static str,
+) -> Result<(crate::table::Shape, Option<crate::table::Shape>), CommandError> {
+    let shape = |word: &str| {
+        crate::table::Shape::named(word).ok_or(CommandError::Wants {
+            command,
+            value: word.to_string(),
+            wants: Wants::Said("cmd.takes.table-formats"),
+        })
+    };
+    let words: Vec<&str> = p.arg(0).unwrap_or("").split_whitespace().collect();
+    match words.as_slice() {
+        [] => Err(CommandError::MissingArgument(command)),
+        [one] => Ok((shape(one)?, None)),
+        [from, to] => {
+            let to = shape(to)?;
+            Ok((to, Some(shape(from)?)))
+        }
+        _ => Err(CommandError::Wants {
+            command,
+            value: p.arg(0).unwrap_or("").to_string(),
+            wants: Wants::Said("cmd.takes.table-formats"),
+        }),
+    }
+}
+
 const LINKS_LOOKS: &[Word] = &[
     Word { name: "list", help: "label.links.list", needs: &[] },
     Word { name: "graph", help: "label.links.graph", needs: &[] },
@@ -4215,17 +4251,7 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.check.names",
         needs: &[],
         params: &[Param::Words { of: CHECK_SCOPES, default: Some("file") }],
-        build: Some(|p| {
-            Ok(Command::CheckNames {
-                book: match p.arg(0) {
-                    None | Some("file") => false,
-                    Some("book") => true,
-                    Some(other) => {
-                        return Err(CommandError::InvalidArgument { command: "check-names", value: other.to_string() })
-                    }
-                },
-            })
-        }),
+        build: Some(|p| Ok(Command::CheckNames { book: book_scope(p) })),
     },
     Entry {
         name: "check-spelling",
@@ -4233,17 +4259,7 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.check.spelling",
         needs: &[],
         params: &[Param::Words { of: CHECK_SCOPES, default: Some("file") }],
-        build: Some(|p| {
-            Ok(Command::CheckSpelling {
-                book: match p.arg(0) {
-                    None | Some("file") => false,
-                    Some("book") => true,
-                    Some(other) => {
-                        return Err(CommandError::InvalidArgument { command: "check-spelling", value: other.to_string() })
-                    }
-                },
-            })
-        }),
+        build: Some(|p| Ok(Command::CheckSpelling { book: book_scope(p) })),
     },
     Entry {
         name: "check-typo",
@@ -4251,17 +4267,7 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.check.typo",
         needs: &[],
         params: &[Param::Words { of: CHECK_SCOPES, default: Some("file") }],
-        build: Some(|p| {
-            Ok(Command::CheckTypo {
-                book: match p.arg(0) {
-                    None | Some("file") => false,
-                    Some("book") => true,
-                    Some(other) => {
-                        return Err(CommandError::InvalidArgument { command: "check-typo", value: other.to_string() })
-                    }
-                },
-            })
-        }),
+        build: Some(|p| Ok(Command::CheckTypo { book: book_scope(p) })),
     },
     Entry {
         // `diagnostics-all`：它和 `:diagnostics`（即時開關）是一件事的兩半，跟那一家
@@ -6475,27 +6481,8 @@ pub const COMMANDS: &[Entry] = &[
         // 和 `convert-table` 同一張參數表——一格 `Free`，詞在裏面自己分。
         params: &[Param::Free("cmd.arg.formats")],
         build: Some(|p| {
-            let shape = |word: &str| {
-                crate::table::Shape::named(word).ok_or(CommandError::Wants {
-                    command: "paste-table",
-                    value: word.to_string(),
-                    wants: Wants::Said("cmd.takes.table-formats"),
-                })
-            };
-            let words: Vec<&str> = p.arg(0).unwrap_or("").split_whitespace().collect();
-            match words.as_slice() {
-                [] => Err(CommandError::MissingArgument("paste-table")),
-                [one] => Ok(Command::PasteTable { to: shape(one)?, from: None }),
-                [from, to] => Ok(Command::PasteTable {
-                    to: shape(to)?,
-                    from: Some(shape(from)?),
-                }),
-                _ => Err(CommandError::Wants {
-                    command: "paste-table",
-                    value: p.arg(0).unwrap_or("").to_string(),
-                    wants: Wants::Said("cmd.takes.table-formats"),
-                }),
-            }
+            let (to, from) = table_shapes(p, "paste-table")?;
+            Ok(Command::PasteTable { to, from })
         }),
     },
     Entry {
@@ -6509,28 +6496,8 @@ pub const COMMANDS: &[Entry] = &[
         // 去認。詞在這裏自己分。
         params: &[Param::Free("cmd.arg.formats")],
         build: Some(|p| {
-            let shape = |word: &str| {
-                crate::table::Shape::named(word).ok_or(CommandError::Wants {
-                    command: "convert-table",
-                    value: word.to_string(),
-                    wants: Wants::Said("cmd.takes.table-formats"),
-                })
-            };
-            let words: Vec<&str> = p.arg(0).unwrap_or("").split_whitespace().collect();
-            // 最後那個詞永遠是目標：一個詞就是它，兩個詞是「從…到…」。
-            match words.as_slice() {
-                [] => Err(CommandError::MissingArgument("convert-table")),
-                [one] => Ok(Command::ConvertTable { to: shape(one)?, from: None }),
-                [from, to] => Ok(Command::ConvertTable {
-                    to: shape(to)?,
-                    from: Some(shape(from)?),
-                }),
-                _ => Err(CommandError::Wants {
-                    command: "convert-table",
-                    value: p.arg(0).unwrap_or("").to_string(),
-                    wants: Wants::Said("cmd.takes.table-formats"),
-                }),
-            }
+            let (to, from) = table_shapes(p, "convert-table")?;
+            Ok(Command::ConvertTable { to, from })
         }),
     },
     Entry {

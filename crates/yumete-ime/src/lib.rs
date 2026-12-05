@@ -744,6 +744,33 @@ impl SingleChars {
 }
 
 impl ImeSession {
+    /// A session over `engine` for `scheme` with nothing else said: no data
+    /// directories, no problems, not available, every display and learning
+    /// setting at its start. Each constructor names only what it knows.
+    fn over(engine: Engine, scheme: Scheme) -> Self {
+        ImeSession {
+            engine,
+            scheme,
+            data_dirs: Vec::new(),
+            available: false,
+            annotation_modes: yumete_config::factory_annotation_modes(),
+            annotation_wanted: None,
+            builtin: false,
+            table_file: None,
+            table_skipped: 0,
+            problems: Vec::new(),
+            display: PanelDisplay::default(),
+            preedit: InlinePreedit::default(),
+            panel_room: true,
+            engaged: true,
+            charsets: Charsets::default(),
+            single_chars: SingleChars::default(),
+            user_roots: None,
+            user_words: None,
+            learn: false,
+        }
+    }
+
     /// Build a session for `scheme`, loading its data tables from `data_dirs`
     /// (the first directory containing a given file wins). [`available`] is
     /// `false` when the scheme's essential table could not be loaded, but the
@@ -755,25 +782,11 @@ impl ImeSession {
         // file (`locate`), so `builtin` says the essential one came from there.
         let (engine, available, problems, builtin) = build_engine(scheme, &data_dirs);
         ImeSession {
-            engine,
-            scheme,
             data_dirs,
             available,
-            annotation_modes: yumete_config::factory_annotation_modes(),
-            annotation_wanted: None,
             builtin,
-            table_file: None,
-            table_skipped: 0,
             problems,
-            display: PanelDisplay::default(),
-            preedit: InlinePreedit::default(),
-            panel_room: true,
-            engaged: true,
-            charsets: Charsets::default(),
-            single_chars: SingleChars::default(),
-            user_roots: None,
-            user_words: None,
-            learn: false,
+            ..ImeSession::over(engine, scheme)
         }
     }
 
@@ -818,25 +831,12 @@ impl ImeSession {
         engine.set_scheme_by_tag(Scheme::LINGMING.tag());
         SingleChars::default().apply(&mut engine);
         Ok(ImeSession {
-            engine,
-            scheme: Scheme::LINGMING,
             data_dirs: dirs,
             available: true,
-            annotation_modes: yumete_config::factory_annotation_modes(),
-            annotation_wanted: None,
-            builtin: false,
             table_file: Some(path.to_path_buf()),
             table_skipped: skipped,
             problems,
-            display: PanelDisplay::default(),
-            preedit: InlinePreedit::default(),
-            panel_room: true,
-            engaged: true,
-            charsets: Charsets::default(),
-            single_chars: SingleChars::default(),
-            user_roots: None,
-            user_words: None,
-            learn: false,
+            ..ImeSession::over(engine, Scheme::LINGMING)
         })
     }
 
@@ -857,27 +857,13 @@ impl ImeSession {
     fn builtin_made(scheme: Scheme) -> Self {
         let (engine, available, problems, _) = build_engine(scheme, &[]);
         ImeSession {
-            engine,
-            scheme,
             // This scheme only: the next one switched to is found as usual,
             // installed first.
             data_dirs: yumete_config::data_search_dirs(),
             available,
-            annotation_modes: yumete_config::factory_annotation_modes(),
-            annotation_wanted: None,
             builtin: true,
-            table_file: None,
-            table_skipped: 0,
             problems,
-            display: PanelDisplay::default(),
-            preedit: InlinePreedit::default(),
-            panel_room: true,
-            engaged: true,
-            charsets: Charsets::default(),
-            single_chars: SingleChars::default(),
-            user_roots: None,
-            user_words: None,
-            learn: false,
+            ..ImeSession::over(engine, scheme)
         }
     }
 
@@ -1036,25 +1022,9 @@ impl ImeSession {
             }
         }
         ImeSession {
-            engine,
-            scheme,
             data_dirs: dirs,
-            available: false,
-            annotation_modes: yumete_config::factory_annotation_modes(),
-            annotation_wanted: None,
-            builtin: false,
-            table_file: None,
-            table_skipped: 0,
             problems,
-            display: PanelDisplay::default(),
-            preedit: InlinePreedit::default(),
-            panel_room: true,
-            engaged: true,
-            charsets: Charsets::default(),
-            single_chars: SingleChars::default(),
-            user_roots: None,
-            user_words: None,
-            learn: false,
+            ..ImeSession::over(engine, scheme)
         }
     }
 
@@ -1065,27 +1035,7 @@ impl ImeSession {
     /// available — so nothing downstream needs a third state to think about:
     /// Insert mode types plain ASCII, and that is all.
     pub fn empty(scheme: Scheme) -> Self {
-        ImeSession {
-            engine: Engine::new(CodeTable::new()),
-            scheme,
-            data_dirs: Vec::new(),
-            available: false,
-            annotation_modes: yumete_config::factory_annotation_modes(),
-            annotation_wanted: None,
-            builtin: false,
-            table_file: None,
-            table_skipped: 0,
-            problems: Vec::new(),
-            display: PanelDisplay::default(),
-            preedit: InlinePreedit::default(),
-            panel_room: true,
-            engaged: true,
-            charsets: Charsets::default(),
-            single_chars: SingleChars::default(),
-            user_roots: None,
-            user_words: None,
-            learn: false,
-        }
+        ImeSession::over(Engine::new(CodeTable::new()), scheme)
     }
 
     /// Wrap a pre-built engine. The session is marked available.
@@ -1093,25 +1043,9 @@ impl ImeSession {
     pub fn from_engine(engine: Engine, scheme: Scheme) -> Self {
         let single_chars = SingleChars::of(&engine);
         ImeSession {
-            engine,
-            scheme,
-            data_dirs: Vec::new(),
             available: true,
-            annotation_modes: yumete_config::factory_annotation_modes(),
-            annotation_wanted: None,
-            builtin: false,
-            table_file: None,
-            table_skipped: 0,
-            problems: Vec::new(),
-            display: PanelDisplay::default(),
-            preedit: InlinePreedit::default(),
-            panel_room: true,
-            engaged: true,
-            charsets: Charsets::default(),
             single_chars,
-            user_roots: None,
-            user_words: None,
-            learn: false,
+            ..ImeSession::over(engine, scheme)
         }
     }
 
@@ -1125,25 +1059,8 @@ impl ImeSession {
         engine.set_scheme_by_tag(scheme.tag());
         SingleChars::default().apply(&mut engine);
         ImeSession {
-            engine,
-            scheme,
-            data_dirs: Vec::new(),
             available: true,
-            annotation_modes: yumete_config::factory_annotation_modes(),
-            annotation_wanted: None,
-            builtin: false,
-            table_file: None,
-            table_skipped: 0,
-            problems: Vec::new(),
-            display: PanelDisplay::default(),
-            preedit: InlinePreedit::default(),
-            panel_room: true,
-            engaged: true,
-            charsets: Charsets::default(),
-            single_chars: SingleChars::default(),
-            user_roots: None,
-            user_words: None,
-            learn: false,
+            ..ImeSession::over(engine, scheme)
         }
     }
 

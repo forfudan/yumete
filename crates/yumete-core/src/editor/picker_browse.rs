@@ -277,36 +277,14 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
+    use crate::vcs::git_at;
+
     /// A scratch folder, emptied.
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("yumete-picker-browse-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::canonicalize(&dir).unwrap()
-    }
-
-    /// Git with nobody's configuration but what is written here.
-    fn git(dir: &Path, at: i64, args: &[&str]) {
-        let date = format!("@{at} +0000");
-        let nobodys = std::env::temp_dir().join("yumete-picker-browse-git-no-config");
-        if !nobodys.exists() {
-            std::fs::write(&nobodys, "").unwrap();
-        }
-        let out = std::process::Command::new("git")
-            .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
-            .args(args)
-            .current_dir(dir)
-            .env("GIT_CONFIG_GLOBAL", &nobodys)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_AUTHOR_NAME", "Ann Writer")
-            .env("GIT_AUTHOR_EMAIL", "ann@example.org")
-            .env("GIT_COMMITTER_NAME", "Ann Writer")
-            .env("GIT_COMMITTER_EMAIL", "ann@example.org")
-            .env("GIT_AUTHOR_DATE", &date)
-            .env("GIT_COMMITTER_DATE", &date)
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     }
 
     /// Three files and a folder with one more, the first of them open, and
@@ -536,12 +514,12 @@ mod tests {
     #[test]
     fn v_and_capital_v_are_the_highlighted_files_history() {
         let (dir, mut ed) = on_a_folder("history");
-        git(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
-        git(&dir, 1_700_000_000, &["add", "-A"]);
-        git(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
+        git_at(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
+        git_at(&dir, 1_700_000_000, &["add", "-A"]);
+        git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         std::fs::write(dir.join("beta.txt"), "beta, again\n").unwrap();
-        git(&dir, 1_700_000_600, &["add", "-A"]);
-        git(&dir, 1_700_000_600, &["commit", "-qm", "Beta again"]);
+        git_at(&dir, 1_700_000_600, &["add", "-A"]);
+        git_at(&dir, 1_700_000_600, &["commit", "-qm", "Beta again"]);
 
         for (key, mode) in [('v', HistoryMode::Changes), ('V', HistoryMode::Diff)] {
             ed.open_file(dir.join("alpha.txt")).unwrap();
@@ -569,9 +547,9 @@ mod tests {
     #[test]
     fn the_history_commands_take_a_path() {
         let (dir, mut ed) = on_a_folder("path");
-        git(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
-        git(&dir, 1_700_000_000, &["add", "-A"]);
-        git(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
+        git_at(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
+        git_at(&dir, 1_700_000_000, &["add", "-A"]);
+        git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         ed.execute(":history-diff gamma.txt").unwrap();
         assert_eq!(ed.current_buffer().path(), Some(dir.join("gamma.txt").as_path()), "a path from the working folder");
         assert_eq!(ed.history_mode(), HistoryMode::Diff);
@@ -590,9 +568,9 @@ mod tests {
     #[test]
     fn a_reader_binds_the_lists_keys() {
         let (dir, mut ed) = on_a_folder("bind");
-        git(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
-        git(&dir, 1_700_000_000, &["add", "-A"]);
-        git(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
+        git_at(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
+        git_at(&dir, 1_700_000_000, &["add", "-A"]);
+        git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         ed.set_place_bindings(
             Place::PickerList,
             lines(&[("n", "move_line_down"), ("j", "no_op"), ("x", "@jj"), ("H", ":history"), ("C-o", "open_entry_keep_picker")]),
@@ -643,9 +621,9 @@ mod tests {
     fn with_the_setting_off_a_bound_history_line_is_the_current_files() {
         let (dir, mut ed) = on_a_folder("typed");
         ed.set_picker_browse(false);
-        git(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
-        git(&dir, 1_700_000_000, &["add", "-A"]);
-        git(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
+        git_at(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
+        git_at(&dir, 1_700_000_000, &["add", "-A"]);
+        git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         ed.set_place_bindings(Place::Picker, lines(&[("C-y", ":history-changes"), ("C-h", ":history")]));
         files(&mut ed);
         press(&mut ed, "gam");
@@ -880,9 +858,9 @@ mod tests {
         // A private run with commits: the commits are history enough.
         ed.set_keeping_history(true);
         ed.set_remembering(false);
-        git(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
-        git(&dir, 1_700_000_000, &["add", "-A"]);
-        git(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
+        git_at(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
+        git_at(&dir, 1_700_000_000, &["add", "-A"]);
+        git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         files(&mut ed);
         stand_on(&mut ed, "beta.txt");
         ed.on_key(Key::Char('v'));
@@ -895,9 +873,9 @@ mod tests {
     #[test]
     fn a_file_deleted_from_the_disk_is_not_made_again() {
         let (dir, mut ed) = on_a_folder("deleted");
-        git(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
-        git(&dir, 1_700_000_000, &["add", "-A"]);
-        git(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
+        git_at(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
+        git_at(&dir, 1_700_000_000, &["add", "-A"]);
+        git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         std::fs::remove_file(dir.join("gamma.txt")).unwrap();
         let buffers = ed.buffer_count();
         press(&mut ed, " g");

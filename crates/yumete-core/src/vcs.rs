@@ -638,6 +638,35 @@ fn git() -> std::process::Command {
     git
 }
 
+/// **Git as the tests set a repository up**, at time `at` (seconds since
+/// the epoch): with nobody's configuration but what is written here, so what
+/// is committed is the same on every machine. Fails the test when git does;
+/// gives what git printed, trimmed.
+#[cfg(test)]
+pub(crate) fn git_at(dir: &Path, at: i64, args: &[&str]) -> String {
+    let date = format!("@{at} +0000");
+    let nobodys = std::env::temp_dir().join("yumete-git-no-config");
+    if !nobodys.exists() {
+        std::fs::write(&nobodys, "").unwrap();
+    }
+    let out = std::process::Command::new("git")
+        .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", &nobodys)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "Ann Writer")
+        .env("GIT_AUTHOR_EMAIL", "ann@example.org")
+        .env("GIT_COMMITTER_NAME", "Ann Writer")
+        .env("GIT_COMMITTER_EMAIL", "ann@example.org")
+        .env("GIT_AUTHOR_DATE", &date)
+        .env("GIT_COMMITTER_DATE", &date)
+        .output()
+        .expect("git runs");
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 /// **One commit that changed a file**, as `:history` lists it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Commit {

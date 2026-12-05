@@ -128,40 +128,31 @@ pub fn tint(c: Rgba, ground: Rgba, alpha: f32) -> Rgba {
     [mix(c[0], ground[0]), mix(c[1], ground[1]), mix(c[2], ground[2]), 0xff]
 }
 
-impl Colours {
-    /// **GitHub's light Markdown colours** (`github-markdown-css`), with
-    /// GitHub's light code colours: the preview's own light palette
-    /// (`yumete_mdview::Theme::light`), and the colours `:export html` and
-    /// `:export epub` print callouts and code in.
-    pub fn github_light() -> Colours {
-        let text = [0x1f, 0x23, 0x28, 0xff];
-        let muted = [0x59, 0x63, 0x6e, 0xff];
-        let background = [0xff, 0xff, 0xff, 0xff];
-        let callouts = [[0x09, 0x69, 0xda, 0xff], [0x1a, 0x7f, 0x37, 0xff], [0x82, 0x50, 0xdf, 0xff], [0x9a, 0x67, 0x00, 0xff], [0xd1, 0x24, 0x2f, 0xff]];
-        let [keyword, function, kind, string, constant, tag] = [
-            [0xcf, 0x22, 0x2e, 0xff],
-            [0x82, 0x50, 0xdf, 0xff],
-            [0x95, 0x38, 0x00, 0xff],
-            [0x0a, 0x30, 0x69, 0xff],
-            [0x05, 0x50, 0xae, 0xff],
-            [0x11, 0x63, 0x29, 0xff],
-        ];
-        let syntax = TOKENS
-            .iter()
-            .map(|&t| {
-                let colour = match t {
-                    Token::Plain | Token::Parameter | Token::Punctuation => text,
-                    Token::Keyword | Token::Operator => keyword,
-                    Token::Function | Token::BuiltinFunction => function,
-                    Token::Type | Token::Builtin => kind,
-                    Token::String => string,
-                    Token::Escape | Token::Constant | Token::Number | Token::Property | Token::Attribute => constant,
-                    Token::Comment => muted,
-                    Token::Tag => tag,
-                };
-                (t, colour)
-            })
-            .collect();
+/// **One of GitHub's two Markdown palettes**, as `github-markdown-css` and
+/// GitHub's code colours give it; everything else is drawn from these.
+struct Github {
+    text: Rgba,
+    muted: Rgba,
+    background: Rgba,
+    link: Rgba,
+    code_inline: Rgba,
+    /// A fenced block's ground and every other table row's.
+    code_block: Rgba,
+    /// A quotation's bar and a table's lines.
+    border: Rgba,
+    highlight: Rgba,
+    caret: Rgba,
+    callouts: [Rgba; 5],
+    /// How strongly a callout's colour tints its container's ground.
+    ground: f32,
+    error: Rgba,
+    /// Keyword, function, type, string, constant, tag; comments are muted.
+    code: [Rgba; 6],
+}
+
+impl Github {
+    fn colours(self) -> Colours {
+        let Github { text, muted, background, link, code_inline, code_block, border, highlight, caret, callouts, ground, error, code } = self;
         Colours {
             background,
             text,
@@ -169,24 +160,105 @@ impl Colours {
             headings: [text, text, text, text, text, muted],
             strong: None,
             emphasis: None,
-            link: [0x09, 0x69, 0xda, 0xff],
-            footnote: [0x09, 0x69, 0xda, 0xff],
+            link,
+            footnote: link,
             code_text: text,
-            code_inline: [0xef, 0xf1, 0xf3, 0xff],
-            code_block: [0xf6, 0xf8, 0xfa, 0xff],
+            code_inline,
+            code_block,
             quote: muted,
-            quote_bar: [0xd1, 0xd9, 0xe0, 0xff],
-            border: [0xd1, 0xd9, 0xe0, 0xff],
-            stripe: [0xf6, 0xf8, 0xfa, 0xff],
+            quote_bar: border,
+            border,
+            stripe: code_block,
             table_head: text,
-            highlight: [0xff, 0xf8, 0xc5, 0xff],
-            caret: [0x9a, 0x67, 0x00, 0xff],
+            highlight,
+            caret,
             list_marker: text,
             callouts,
-            callout_grounds: callouts.map(|c| tint(c, background, 0.10)),
-            error: [0xd1, 0x24, 0x2f, 0xff],
-            syntax,
+            callout_grounds: callouts.map(|c| tint(c, background, ground)),
+            error,
+            syntax: github_syntax(text, muted, code),
         }
+    }
+}
+
+/// GitHub's code colours, by token: plain text in the writing's ink and
+/// comments set back.
+fn github_syntax(text: Rgba, muted: Rgba, [keyword, function, kind, string, constant, tag]: [Rgba; 6]) -> Vec<(Token, Rgba)> {
+    TOKENS
+        .iter()
+        .map(|&t| {
+            let colour = match t {
+                Token::Plain | Token::Parameter | Token::Punctuation => text,
+                Token::Keyword | Token::Operator => keyword,
+                Token::Function | Token::BuiltinFunction => function,
+                Token::Type | Token::Builtin => kind,
+                Token::String => string,
+                Token::Escape | Token::Constant | Token::Number | Token::Property | Token::Attribute => constant,
+                Token::Comment => muted,
+                Token::Tag => tag,
+            };
+            (t, colour)
+        })
+        .collect()
+}
+
+impl Colours {
+    /// **GitHub's light Markdown colours** (`github-markdown-css`), with
+    /// GitHub's light code colours: the preview's own light palette
+    /// (`yumete_mdview::Theme::light`), and the colours `:export html` and
+    /// `:export epub` print callouts and code in.
+    pub fn github_light() -> Colours {
+        Github {
+            text: [0x1f, 0x23, 0x28, 0xff],
+            muted: [0x59, 0x63, 0x6e, 0xff],
+            background: [0xff, 0xff, 0xff, 0xff],
+            link: [0x09, 0x69, 0xda, 0xff],
+            code_inline: [0xef, 0xf1, 0xf3, 0xff],
+            code_block: [0xf6, 0xf8, 0xfa, 0xff],
+            border: [0xd1, 0xd9, 0xe0, 0xff],
+            highlight: [0xff, 0xf8, 0xc5, 0xff],
+            caret: [0x9a, 0x67, 0x00, 0xff],
+            callouts: [[0x09, 0x69, 0xda, 0xff], [0x1a, 0x7f, 0x37, 0xff], [0x82, 0x50, 0xdf, 0xff], [0x9a, 0x67, 0x00, 0xff], [0xd1, 0x24, 0x2f, 0xff]],
+            ground: 0.10,
+            error: [0xd1, 0x24, 0x2f, 0xff],
+            code: [
+                [0xcf, 0x22, 0x2e, 0xff],
+                [0x82, 0x50, 0xdf, 0xff],
+                [0x95, 0x38, 0x00, 0xff],
+                [0x0a, 0x30, 0x69, 0xff],
+                [0x05, 0x50, 0xae, 0xff],
+                [0x11, 0x63, 0x29, 0xff],
+            ],
+        }
+        .colours()
+    }
+
+    /// **GitHub's dark Markdown colours**, with GitHub's dark code colours:
+    /// the preview's own dark palette (`yumete_mdview::Theme::dark`).
+    pub fn github_dark() -> Colours {
+        Github {
+            text: [0xf0, 0xf6, 0xfc, 0xff],
+            muted: [0x91, 0x98, 0xa1, 0xff],
+            background: [0x0d, 0x11, 0x17, 0xff],
+            link: [0x44, 0x93, 0xf8, 0xff],
+            code_inline: [0x26, 0x2c, 0x36, 0xff],
+            code_block: [0x15, 0x1b, 0x23, 0xff],
+            border: [0x3d, 0x44, 0x4d, 0xff],
+            highlight: [0x5c, 0x4a, 0x14, 0xff],
+            caret: [0xdc, 0xaa, 0x4c, 0xff],
+            callouts: [[0x44, 0x93, 0xf8, 0xff], [0x3f, 0xb9, 0x50, 0xff], [0xab, 0x7d, 0xf8, 0xff], [0xd2, 0x99, 0x22, 0xff], [0xf8, 0x51, 0x49, 0xff]],
+            ground: 0.16,
+            error: [0xf8, 0x51, 0x49, 0xff],
+            code: [
+                [0xff, 0x7b, 0x72, 0xff],
+                [0xd2, 0xa8, 0xff, 0xff],
+                [0xff, 0xa6, 0x57, 0xff],
+                [0xa5, 0xd6, 0xff, 0xff],
+                [0x79, 0xc0, 0xff, 0xff],
+                [0x7e, 0xe7, 0x87, 0xff],
+            ],
+        }
+        .colours()
     }
 }
 

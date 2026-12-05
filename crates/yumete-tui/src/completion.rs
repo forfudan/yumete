@@ -146,7 +146,7 @@ pub(crate) fn draw_rows_in(
     // terminal gives an ambiguous block or rule.
     if scrolled {
         let bar = Rect { x: right - 1, width: 1, ..rect };
-        crate::tint_the_thumb(buf, bar, crate::thumb(shown, (from, from + shown), all), ink.scrollbar());
+        crate::tint_the_thumb(buf, bar, crate::span_thumb(shown, (from, from + shown), all), ink.scrollbar());
     }
     Some(rect)
 }

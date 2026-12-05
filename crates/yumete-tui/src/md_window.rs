@@ -638,7 +638,7 @@ fn bar_on_the_wall(
     let span = (top.round() as usize, (top + shown).round() as usize);
     let wall = Rect { x: area.x + area.width, width: 1, ..area };
     crate::paint_the_track(buf, wall, track);
-    crate::tint_the_thumb(buf, wall, crate::thumb(area.height as usize, span, shot.page.max(0.0).round() as usize), tint);
+    crate::tint_the_thumb(buf, wall, crate::span_thumb(area.height as usize, span, shot.page.max(0.0).round() as usize), tint);
 }
 
 /// **The way to the cursor's line, marked on the frame** while it is out

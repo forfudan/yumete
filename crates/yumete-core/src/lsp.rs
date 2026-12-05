@@ -2073,8 +2073,9 @@ pub fn path_of(uri: &str) -> Option<PathBuf> {
 ///
 /// Hand-written rather than `serde_json::to_string`, because every call here
 /// is building one field of a message whose shape is a literal — and a literal
-/// is the clearest possible statement of what goes on the wire.
-fn json_string(text: &str) -> String {
+/// is the clearest possible statement of what goes on the wire. The preview
+/// and the link graph's page write their strings by it too.
+pub(crate) fn json_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
     for c in text.chars() {

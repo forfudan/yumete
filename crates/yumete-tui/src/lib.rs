@@ -2030,7 +2030,7 @@ pub fn run(
                 }
 
                 if let Some(text) = editor.take_clipboard_request() {
-                    let _ = write!(io::stdout(), "\x1b]52;c;{}\x07", base64(text.as_bytes()));
+                    let _ = write!(io::stdout(), "\x1b]52;c;{}\x07", graphics::base64(text.as_bytes()));
                     let _ = io::stdout().flush();
                 }
                 // …and reading it needs the platform, because almost every
@@ -5025,29 +5025,6 @@ fn clipboard_unreadable() -> String {
     "cannot read the system clipboard here — ⌘V pastes into the terminal".to_string()
 }
 
-/// Base64, for OSC 52. Twenty lines against a dependency for one escape
-/// sequence, and the alphabet has not changed since 1987.
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            *chunk.get(1).unwrap_or(&0),
-            *chunk.get(2).unwrap_or(&0),
-        ];
-        let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(ALPHABET[(n >> (18 - i * 6)) as usize & 63] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 /// 上屏方式, in the words the input method's own panel uses.
 fn commit_name(cs: CommitStrategy) -> String {
     match cs {
@@ -7286,7 +7263,7 @@ fn held_bar(
         let top = WrapAnchor { line: top.line, index_in_line: top.index_in_line };
         let rows = seats.rows.zongs(editor, zong_len);
         let (above, total) = scrollbar::rows_above_and_total(rows, &folds, top);
-        let thumb = scrollbar::thumb(bar.width as usize, window, above, total, b >= len)?;
+        let thumb = scrollbar::window_thumb(bar.width as usize, window, above, total, b >= len)?;
         return Some(Held { bar, thumb, window, total, zongs: Some(zong_len) });
     }
     settle_the_pages(editor, config, page);
@@ -7626,7 +7603,7 @@ pub(crate) fn paint_the_track(buf: &mut ratatui::buffer::Buffer, bar: Rect, tint
 }
 
 /// **Paint a scrollbar's thumb** into the column `bar`: `thumb` as
-/// [`thumb`] answers it, as a ground of `tint` under whatever the column
+/// [`span_thumb`] answers it, as a ground of `tint` under whatever the column
 /// already holds, so a `␊` drawn there stays on top of it. The cells
 /// outside the thumb keep the ground they have, the track where the bar
 /// has one ([`paint_the_track`]).
@@ -7646,7 +7623,12 @@ pub(crate) fn tint_the_thumb(buf: &mut ratatui::buffer::Buffer, bar: Rect, thumb
 /// long as the view is of the whole, at least a cell; placed so the thumb
 /// touches the top only at the start and the bottom only at the end —
 /// helix's completion menu does the same, and so does every bar here.
-pub(crate) fn thumb(h: usize, (a, b): (usize, usize), len: usize) -> Option<(usize, usize)> {
+///
+/// For a list or a page whose span in view is known exactly. A window over
+/// a document knows its rows only by estimate and asks
+/// [`scrollbar::window_thumb`], which rounds the length, never fills the
+/// bar, and is told when the end is reached.
+pub(crate) fn span_thumb(h: usize, (a, b): (usize, usize), len: usize) -> Option<(usize, usize)> {
     let b = b.min(len);
     if h == 0 || len == 0 || (a == 0 && b >= len) {
         return None;
@@ -25123,17 +25105,17 @@ fn squeezed(text: &str) -> String {
     #[test]
     fn the_thumb_is_as_long_as_the_view_and_where_it_is() {
         // Ten cells over a hundred units, twenty in view: two cells.
-        assert_eq!(thumb(10, (0, 20), 100), Some((0, 2)), "at the top");
-        assert_eq!(thumb(10, (40, 60), 100), Some((4, 2)), "in the middle");
-        assert_eq!(thumb(10, (80, 100), 100), Some((8, 2)), "at the end");
-        assert_eq!(thumb(10, (1, 21), 100), Some((0, 2)), "one unit down is not yet a cell");
-        assert_eq!(thumb(10, (79, 99), 100), Some((8, 2)), "the last cell only at the very end, rounded");
-        assert_eq!(thumb(10, (0, 1), 10_000), Some((0, 1)), "never less than a cell");
-        assert_eq!(thumb(10, (5, 99), 100), Some((0, 10)), "never more than the bar");
-        assert_eq!(thumb(10, (0, 100), 100), None, "the whole in view: no thumb");
-        assert_eq!(thumb(10, (0, 120), 100), None, "past the end too");
-        assert_eq!(thumb(0, (0, 20), 100), None, "no bar to put it in");
-        assert_eq!(thumb(10, (0, 0), 0), None, "nothing to scroll");
+        assert_eq!(span_thumb(10, (0, 20), 100), Some((0, 2)), "at the top");
+        assert_eq!(span_thumb(10, (40, 60), 100), Some((4, 2)), "in the middle");
+        assert_eq!(span_thumb(10, (80, 100), 100), Some((8, 2)), "at the end");
+        assert_eq!(span_thumb(10, (1, 21), 100), Some((0, 2)), "one unit down is not yet a cell");
+        assert_eq!(span_thumb(10, (79, 99), 100), Some((8, 2)), "the last cell only at the very end, rounded");
+        assert_eq!(span_thumb(10, (0, 1), 10_000), Some((0, 1)), "never less than a cell");
+        assert_eq!(span_thumb(10, (5, 99), 100), Some((0, 10)), "never more than the bar");
+        assert_eq!(span_thumb(10, (0, 100), 100), None, "the whole in view: no thumb");
+        assert_eq!(span_thumb(10, (0, 120), 100), None, "past the end too");
+        assert_eq!(span_thumb(0, (0, 20), 100), None, "no bar to put it in");
+        assert_eq!(span_thumb(10, (0, 0), 0), None, "nothing to scroll");
     }
 
     /// Where the scrollbar of a frame's window `which` is, and which of its

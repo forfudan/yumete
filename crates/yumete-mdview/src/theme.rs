@@ -60,24 +60,6 @@ pub struct Theme {
 /// Every token kind, in the order [`Theme::syntax`] holds their colours.
 pub const TOKENS: [Token; 17] = yumete_core::as_preview::TOKENS;
 
-/// GitHub's code colours, keyword to punctuation, as [`TOKENS`] orders them.
-fn github_syntax(text: Rgba, [keyword, function, kind, string, constant, comment, tag]: [Rgba; 7]) -> [Rgba; 17] {
-    let mut s = [text; 17];
-    for (k, t) in TOKENS.iter().enumerate() {
-        s[k] = match t {
-            Token::Plain | Token::Parameter | Token::Punctuation => text,
-            Token::Keyword | Token::Operator => keyword,
-            Token::Function | Token::BuiltinFunction => function,
-            Token::Type | Token::Builtin => kind,
-            Token::String => string,
-            Token::Escape | Token::Constant | Token::Number | Token::Property | Token::Attribute => constant,
-            Token::Comment => comment,
-            Token::Tag => tag,
-        };
-    }
-    s
-}
-
 impl Theme {
     /// GitHub's light colours (`github-markdown-css`), with GitHub's light
     /// code colours: [`yumete_core::as_preview::Colours::github_light`], the
@@ -86,48 +68,10 @@ impl Theme {
         crate::look::theme_of(&yumete_core::as_preview::Colours::github_light())
     }
 
-    /// GitHub's dark colours.
+    /// GitHub's dark colours, with GitHub's dark code colours:
+    /// [`yumete_core::as_preview::Colours::github_dark`].
     pub fn dark() -> Theme {
-        let text = [0xf0, 0xf6, 0xfc, 0xff];
-        let muted = [0x91, 0x98, 0xa1, 0xff];
-        let background = [0x0d, 0x11, 0x17, 0xff];
-        let callouts = [[0x44, 0x93, 0xf8, 0xff], [0x3f, 0xb9, 0x50, 0xff], [0xab, 0x7d, 0xf8, 0xff], [0xd2, 0x99, 0x22, 0xff], [0xf8, 0x51, 0x49, 0xff]];
-        Theme {
-            background,
-            text,
-            muted,
-            headings: [text, text, text, text, text, muted],
-            strong: None,
-            emphasis: None,
-            link: [0x44, 0x93, 0xf8, 0xff],
-            footnote: [0x44, 0x93, 0xf8, 0xff],
-            code_text: text,
-            code_inline: [0x26, 0x2c, 0x36, 0xff],
-            code_block: [0x15, 0x1b, 0x23, 0xff],
-            quote: muted,
-            quote_bar: [0x3d, 0x44, 0x4d, 0xff],
-            border: [0x3d, 0x44, 0x4d, 0xff],
-            stripe: [0x15, 0x1b, 0x23, 0xff],
-            table_head: text,
-            highlight: [0x5c, 0x4a, 0x14, 0xff],
-            caret: [0xdc, 0xaa, 0x4c, 0xff],
-            list_marker: text,
-            callouts,
-            callout_grounds: callouts.map(|c| tint(c, background, 0.16)),
-            error: [0xf8, 0x51, 0x49, 0xff],
-            syntax: github_syntax(
-                text,
-                [
-                    [0xff, 0x7b, 0x72, 0xff],
-                    [0xd2, 0xa8, 0xff, 0xff],
-                    [0xff, 0xa6, 0x57, 0xff],
-                    [0xa5, 0xd6, 0xff, 0xff],
-                    [0x79, 0xc0, 0xff, 0xff],
-                    muted,
-                    [0x7e, 0xe7, 0x87, 0xff],
-                ],
-            ),
-        }
+        crate::look::theme_of(&yumete_core::as_preview::Colours::github_dark())
     }
 
     fn callout_index(kind: Callout) -> Option<usize> {

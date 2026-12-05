@@ -881,91 +881,14 @@ impl Buffer {
         self.cursor = at;
     }
 
-    /// Create a new, empty, unnamed buffer (a "scratch" buffer).
-    pub fn scratch() -> Self {
+    /// A buffer holding `rope` with every per-session field at its start:
+    /// no file, UTF-8 without a mark, the ending its own text uses, no history,
+    /// no draft, Markdown until something says otherwise. Each constructor
+    /// names only what it knows better.
+    fn blank(rope: Rope) -> Buffer {
         Buffer {
             id: next_id(),
-            rope: Rope::new(),
-            path: None,
-            cursor: 0,
-            label: None,
-            marked: false,
-            encoding: crate::encoding::UTF_8,
-            on_disk: crate::encoding::UTF_8,
-            ending: "\n",
-            history: History::default(),
-            revision: 0,
-            edited: 0,
-            pristine: Fingerprint::default(),
-            saves: 0,
-            edit: None,
-            journal: None,
-            edit_log: std::collections::VecDeque::new(),
-            last_edit: None,
-            dot: None,
-            changes: Vec::new(),
-            changes_at: 0,
-            insert_stop: None,
-            change_span: None,
-            change_span_open: false,
-            last_selection: None,
-            held_selections: Vec::new(),
-            named_marks: std::collections::BTreeMap::new(),
-            splitting: false,
-            folds: crate::fold::FoldMap::new(),
-            line_edits: Vec::new(),
-            local: Local::default(),
-            guessed: Guessed::default(),
-            // Nothing in it yet says anything (see `syntax::sniff`).
-            syntax: crate::syntax::Syntax::Text,
-            syntax_guessed: true,
-            syntax_by_hand: false,
-            from_nothing: true,
-            sniffed_at: 0,
-            pending_draft: None,
-            pending_swap: None,
-            wrote_at: None,
-            swapped_at: None,
-            draft_tag: std::process::id().to_string(),
-            draft_left_alone: false,
-            owns_swap: false,
-            seen: None,
-            read_as: None,
-            clean_at: std::cell::Cell::new(None),
-            uniform_at: std::cell::Cell::new(None),
-            history_seen: None,
-            beyond_the_file: false,
-            scratch_swap: None,
-            copies_dir: None,
-            version_due: None,
-            input_ink: None,
-            readonly: false,
-            computed: false,
-            preview: None,
-        }
-    }
-
-    /// Say this buffer holds text that is nowhere on disk.
-    ///
-    /// For a recovered draft: it has no file, its draft file has been taken
-    /// away, and nothing else in the editor would defend it — `:q` let it go
-    /// without a word, which is the whole of a crashed session's work.
-    pub fn mark_modified(&mut self) {
-        self.beyond_the_file = true;
-    }
-
-    /// Create a buffer holding `text`, not yet associated with any file.
-    ///
-    /// **The ending is read off the text, the way [`Buffer::open`] reads it off
-    /// the file**. A hard `"\n"` here would make a buffer built from CRLF text
-    /// report LF and every line the editor adds to it come out LF — and almost
-    /// every test fixture in the crate is built this way, so no test could
-    /// express a CRLF file at all except through a real file.
-    pub fn from_text(text: &str) -> Self {
-        let rope = Rope::from_str(text);
-        let ending = dominant_ending(&rope);
-        let mut buffer = Buffer {
-            id: next_id(),
+            ending: dominant_ending(&rope),
             rope,
             path: None,
             cursor: 0,
@@ -973,7 +896,6 @@ impl Buffer {
             marked: false,
             encoding: crate::encoding::UTF_8,
             on_disk: crate::encoding::UTF_8,
-            ending,
             history: History::default(),
             revision: 0,
             edited: 0,
@@ -1022,7 +944,37 @@ impl Buffer {
             readonly: false,
             computed: false,
             preview: None,
-        };
+        }
+    }
+
+    /// Create a new, empty, unnamed buffer (a "scratch" buffer).
+    pub fn scratch() -> Self {
+        Buffer {
+            // Nothing in it yet says anything (see `syntax::sniff`).
+            syntax: crate::syntax::Syntax::Text,
+            from_nothing: true,
+            ..Buffer::blank(Rope::new())
+        }
+    }
+
+    /// Say this buffer holds text that is nowhere on disk.
+    ///
+    /// For a recovered draft: it has no file, its draft file has been taken
+    /// away, and nothing else in the editor would defend it — `:q` let it go
+    /// without a word, which is the whole of a crashed session's work.
+    pub fn mark_modified(&mut self) {
+        self.beyond_the_file = true;
+    }
+
+    /// Create a buffer holding `text`, not yet associated with any file.
+    ///
+    /// **The ending is read off the text, the way [`Buffer::open`] reads it off
+    /// the file**. A hard `"\n"` here would make a buffer built from CRLF text
+    /// report LF and every line the editor adds to it come out LF — and almost
+    /// every test fixture in the crate is built this way, so no test could
+    /// express a CRLF file at all except through a real file.
+    pub fn from_text(text: &str) -> Self {
+        let mut buffer = Buffer::blank(Rope::from_str(text));
         buffer.take_pristine(None);
         buffer
     }
@@ -1158,60 +1110,18 @@ impl Buffer {
         // `auto_detect_indent_style`), under a modeline read after this.
         let guessed = guess_indent(&rope).into();
         let mut buffer = Buffer {
-            id: next_id(),
-            ending: dominant_ending(&rope),
-            rope,
             path: Some(path.to_path_buf()),
-            cursor: 0,
-            label: None,
             marked,
             encoding,
             on_disk: encoding,
-            history: History::default(),
-            revision: 0,
-            edited: 0,
-            pristine: Fingerprint::default(),
-            saves: 0,
-            edit: None,
-            journal: None,
-            edit_log: std::collections::VecDeque::new(),
-            last_edit: None,
-            dot: None,
-            changes: Vec::new(),
-            changes_at: 0,
-            insert_stop: None,
             change_span: read_span,
-            change_span_open: false,
-            last_selection: None,
-            held_selections: Vec::new(),
-            named_marks: std::collections::BTreeMap::new(),
-            splitting: false,
-            folds: crate::fold::FoldMap::new(),
-            line_edits: Vec::new(),
-            local: Local::default(),
             guessed,
             pending_draft,
             pending_swap,
-            wrote_at: None,
-            swapped_at: None,
-            draft_tag: std::process::id().to_string(),
-            draft_left_alone: false,
-            owns_swap: false,
             syntax,
             syntax_guessed: named.is_none(),
-            syntax_by_hand: false,
-            from_nothing: false,
-            sniffed_at: 0,
             seen,
             read_as,
-            clean_at: std::cell::Cell::new(None),
-            uniform_at: std::cell::Cell::new(None),
-            history_seen: None,
-            beyond_the_file: false,
-            scratch_swap: None,
-            copies_dir: None,
-            version_due: None,
-            input_ink: None,
             // **What the disk says, asked now rather than at `:w`.** A file
             // somebody `chmod 444`-ed is one they meant nobody to change, and
             // finding that out after an afternoon of typing is the whole
@@ -1223,8 +1133,7 @@ impl Buffer {
             // this user cannot write either — still opens unlocked, and still
             // says so at `:w`.
             readonly: fs::metadata(path).is_ok_and(|m| m.permissions().readonly()),
-            computed: false,
-            preview: None,
+            ..Buffer::blank(rope)
         };
         buffer.take_pristine(read_as);
         Ok(buffer)

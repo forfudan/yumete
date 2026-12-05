@@ -888,7 +888,7 @@ fn bar_on_the_wall(
     let wall = Rect { x: area.x + area.width, width: 1, ..area };
     crate::paint_the_track(buf, wall, track);
     let Some((a, b, len)) = span else { return };
-    crate::tint_the_thumb(buf, wall, crate::thumb(area.height as usize, (a, b), len), tint);
+    crate::tint_the_thumb(buf, wall, crate::span_thumb(area.height as usize, (a, b), len), tint);
 }
 
 /// **Where the cursor's line is drawn from**, against a picture `height`

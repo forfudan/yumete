@@ -55,83 +55,13 @@ pub fn ask_the_terminal_about_width() -> Option<bool> {
 /// alternate screen is entered, while that line is still scratch.
 #[cfg(unix)]
 fn probe() -> Option<bool> {
-    use std::io::{IsTerminal, Read, Write};
-    use std::os::fd::AsRawFd;
-    use std::time::{Duration, Instant};
-
-    let mut out = std::io::stdout();
-    if !out.is_terminal() || !std::io::stdin().is_terminal() {
-        return None;
-    }
-    // Raw, or the terminal echoes the reply onto the screen and hands it over a
-    // line at a time — which is to say, never.
-    // Warning: **還原原來那個狀態，不是無條件關掉**。`enable_raw_mode()` 開、結束
-    // `disable_raw_mode()` 關只在啓動時對（那會兒編輯器還沒進 raw mode），而這一支
-    // **在循環跑起來之後還會被叫**：`settings.rs` 的「每一項設定，推一遍」在
-    // `ambiguous_width = auto`／`theme mode = auto` 底下就走到這裏——無條件關的話， `:settings` 裏改
-    // 一項再 `:w`，探針問完就把正在用的 raw mode 關了。症狀是**終端開始回顯，而 Kitty 鍵盤協議那一
-    // 層還挂着**，於是每一鍵顯示成 `^[[104u`、鼠標點擊顯示成一串報告，看着像輸入法壞了。
-    // `enable_raw_mode` 不計數，所以配對只能靠自己先問一句。
-    let was_raw = ratatui::crossterm::terminal::is_raw_mode_enabled().unwrap_or(false);
-    let raw = was_raw || ratatui::crossterm::terminal::enable_raw_mode().is_ok();
-    let answer = (|| {
-        // Column 1, a clean line, the character, and then: where are you?
-        out.write_all(b"\r\x1b[2K").ok()?;
-        out.write_all(ASK_WITH.as_bytes()).ok()?;
-        out.write_all(b"\x1b[6n").ok()?;
-        out.flush().ok()?;
-        let deadline = Instant::now() + Duration::from_millis(120);
-        let fd = std::io::stdin().as_raw_fd();
-        let mut reply = Vec::new();
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                // Nothing came that was an answer, so all of it was a person.
-                crate::typed_ahead::keep(&reply, 0..0);
-                return None;
-            }
-            let mut watch = libc::pollfd {
-                fd,
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            // SAFETY: one initialised `pollfd` describing a descriptor this
-            // process owns, and a timeout in milliseconds.
-            if unsafe { libc::poll(&mut watch, 1, left.as_millis() as libc::c_int) } <= 0 {
-                // Warning: **The common path, and the one that drops keystrokes.**
-                // A terminal that does not answer times out here, and
-                // everything read on the way — which is the reader typing —
-                // was thrown away with the buffer.
-                crate::typed_ahead::keep(&reply, 0..0);
-                return None;
-            }
-            let mut chunk = [0u8; 64];
-            match std::io::stdin().read(&mut chunk) {
-                Ok(0) | Err(_) => {
-                    crate::typed_ahead::keep(&reply, 0..0);
-                    return None;
-                }
-                Ok(n) => reply.extend_from_slice(&chunk[..n]),
-            }
-            if let Some(wide) = cursor_moved_two(&reply) {
-                crate::typed_ahead::keep(&reply, cpr_span(&reply));
-                return Some(wide);
-            }
-            // A terminal that is answering something else entirely.
-            if reply.len() > 256 {
-                crate::typed_ahead::keep(&reply, 0..0);
-                return None;
-            }
-        }
-    })();
+    // Column 1, a clean line, the character, and then: where are you?
+    let query = [b"\r\x1b[2K", ASK_WITH.as_bytes(), b"\x1b[6n"].concat();
     // Whatever happened, take the line back: a probe that leaves its own `—`
     // on the screen is a probe the writer can see.
-    let _ = out.write_all(b"\r\x1b[2K");
-    let _ = out.flush();
-    if raw && !was_raw {
-        let _ = ratatui::crossterm::terminal::disable_raw_mode();
-    }
-    answer
+    crate::typed_ahead::ask(&query, b"\r\x1b[2K", |reply| {
+        cursor_moved_two(reply).map(|wide| (wide, cpr_span(reply)))
+    })
 }
 
 /// The same question on Windows, asked of the console rather than of a reply.

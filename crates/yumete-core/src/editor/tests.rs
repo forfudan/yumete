@@ -5755,17 +5755,7 @@ fn mig_selects_the_change_around_the_caret() {
     let dir = tmp().join(format!("yumete-mig-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .args(args)
-            .current_dir(&dir)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .output()
-            .expect("git")
-    };
+    let git = |args: &[&str]| crate::vcs::git_at(&dir, 1_700_000_000, args);
     git(&["init", "-q", "."]);
     let file = dir.join("a.md");
     std::fs::write(&file, "一\n二\n三\n四\n").unwrap();
@@ -15929,17 +15919,7 @@ fn committing_moves_head_so_the_gutter_catches_up() {
     let dir = tmp().join(format!("yumete-head-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .args(args)
-            .current_dir(&dir)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .output()
-            .expect("git")
-    };
+    let git = |args: &[&str]| crate::vcs::git_at(&dir, 1_700_000_000, args);
     git(&["init", "-q", "."]);
     let file = dir.join("a.md");
     std::fs::write(&file, "一\n二\n三\n").unwrap();
@@ -15983,16 +15963,7 @@ fn changed_files_since_a_commit_lists_and_compares_against_it() {
     let dir = tmp().join(format!("yumete-changed-since-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("gone")).unwrap();
-    let git = |args: &[&str]| {
-        let ok = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&dir)
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(args)
-            .output()
-            .is_ok_and(|o| o.status.success());
-        assert!(ok, "git {args:?}");
-    };
+    let git = |args: &[&str]| crate::vcs::git_at(&dir, 1_700_000_000, args);
     std::fs::write(dir.join("kept.md"), "first draft\n").unwrap();
     std::fs::write(dir.join("old-name.md"), "a line that moves house\nand its neighbour\n").unwrap();
     std::fs::write(dir.join("gone/away.md"), "soon to be deleted\n").unwrap();
@@ -16078,16 +16049,7 @@ fn changed_files_since_a_branch_split_leaves_out_what_the_branch_did_later() {
     let dir = tmp().join(format!("yumete-changed-split-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let git = |args: &[&str]| {
-        let ok = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&dir)
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(args)
-            .output()
-            .is_ok_and(|o| o.status.success());
-        assert!(ok, "git {args:?}");
-    };
+    let git = |args: &[&str]| crate::vcs::git_at(&dir, 1_700_000_000, args);
     std::fs::write(dir.join("mine.md"), "the first draft\n").unwrap();
     git(&["init", "-q"]);
     git(&["add", "."]);
@@ -33273,17 +33235,7 @@ fn git_show_opens_the_committed_draft_in_the_other_work_area() {
     let dir = tmp().join(format!("yumete-git-show-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .args(args)
-            .current_dir(&dir)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .output()
-            .expect("git")
-    };
+    let git = |args: &[&str]| crate::vcs::git_at(&dir, 1_700_000_000, args);
     git(&["init", "-q", "."]);
     let file = dir.join("a.md");
     std::fs::write(&file, "一\n二\n").unwrap();
@@ -50694,17 +50646,7 @@ fn blame_follows_the_cursor_line_and_the_edits() {
     let dir = tmp().join(format!("yumete-blame-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .args(args)
-            .current_dir(&dir)
-            .env("GIT_AUTHOR_NAME", "Lin Qiu")
-            .env("GIT_AUTHOR_EMAIL", "qiu@example.org")
-            .env("GIT_COMMITTER_NAME", "Lin Qiu")
-            .env("GIT_COMMITTER_EMAIL", "qiu@example.org")
-            .output()
-            .expect("git")
-    };
+    let git = |args: &[&str]| crate::vcs::git_at(&dir, 1_700_000_000, args);
     git(&["init", "-q", "."]);
     let file = dir.join("orchard.md");
     std::fs::write(&file, "apples by the wall\n\npears in the shade\n").unwrap();
@@ -50718,7 +50660,7 @@ fn blame_follows_the_cursor_line_and_the_edits() {
     assert!(ed.blame_on(), "{}", ed.status());
     let committed =
         |ed: &Editor, line: usize| ed.blame_at_end_of(line).map(|c| (c.author.clone(), c.summary.clone()));
-    let planted = Some(("Lin Qiu".to_string(), "Plant the orchard".to_string()));
+    let planted = Some(("Ann Writer".to_string(), "Plant the orchard".to_string()));
     assert_eq!(committed(&ed, 0), planted);
     // Only the cursor's line says it.
     assert!(ed.blame_at_end_of(2).is_none());

@@ -276,7 +276,8 @@ pub fn put_picture_from(buf: &mut Buffer, area: Rect, id: u32, first_row: u16, f
     }
 }
 
-/// Standard base64, padded — what the protocol's payload is written in.
+/// Standard base64, padded — what the protocol's payload is written in, and
+/// what OSC 52 hands the clipboard over in.
 pub fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

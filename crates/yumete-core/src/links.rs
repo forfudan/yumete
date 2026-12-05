@@ -367,21 +367,10 @@ pub fn scan(text: &str) -> Vec<Link> {
     out
 }
 
+/// A JSON string for the page's script: [`crate::lsp::json_string`], and
+/// `<` escaped as well, so that no name can write `</script>`.
 fn json_string(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '<' => out.push_str("\\u003c"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
+    crate::lsp::json_string(s).replace('<', "\\u003c")
 }
 
 /// The exported page. Plain script: a spring layout over the nodes, drag to

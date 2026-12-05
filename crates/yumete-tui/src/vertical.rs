@@ -2169,7 +2169,7 @@ fn draw_the_bar(
     let rows = estimates.zongs(editor, zong_len);
     let top = yumete_core::wrap::Anchor { line: top.line, index_in_line: top.index_in_line };
     let (above, total) = scrollbar::rows_above_and_total(rows, &folds, top);
-    let Some((at, cells)) = scrollbar::thumb(length, held, above, total, b >= len) else { return };
+    let Some((at, cells)) = scrollbar::window_thumb(length, held, above, total, b >= len) else { return };
     for n in at..(at + cells).min(length) {
         if let Some(cell) = buf.cell_mut((along_x(rect, n), rect.y)) {
             cell.set_bg(ink.scrollbar());

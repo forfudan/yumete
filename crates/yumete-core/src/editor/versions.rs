@@ -1120,6 +1120,7 @@ fn row_of(version: &Version, time: &str, time_wide: usize, delta: &str, wide: us
 mod tests {
     use super::*;
     use crate::input::Key;
+    use crate::vcs::git_at;
 
     /// A book: a folder with `.yumete/` in it, and one chapter.
     fn book(name: &str) -> (PathBuf, PathBuf) {
@@ -1659,43 +1660,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let dir = std::fs::canonicalize(&dir).unwrap();
-        git(&dir, T0, &["init", "-q", "-b", "main", "."]);
+        git_at(&dir, T0, &["init", "-q", "-b", "main", "."]);
         dir
-    }
-
-    /// Git as these tests set a repository up: with nobody's configuration
-    /// but what is written here, so what is committed is the same on every
-    /// machine.
-    fn git(dir: &Path, at: i64, args: &[&str]) -> String {
-        let date = format!("@{at} +0000");
-        let nobodys = std::env::temp_dir().join("yumete-history-git-no-config");
-        if !nobodys.exists() {
-            std::fs::write(&nobodys, "").unwrap();
-        }
-        let out = std::process::Command::new("git")
-            .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
-            .args(args)
-            .current_dir(dir)
-            .env("GIT_CONFIG_GLOBAL", &nobodys)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_AUTHOR_NAME", "Ann Writer")
-            .env("GIT_AUTHOR_EMAIL", "ann@example.org")
-            .env("GIT_COMMITTER_NAME", "Ann Writer")
-            .env("GIT_COMMITTER_EMAIL", "ann@example.org")
-            .env("GIT_AUTHOR_DATE", &date)
-            .env("GIT_COMMITTER_DATE", &date)
-            .output()
-            .expect("git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
     /// Write `text` to the file and commit it at `at`; the commit's hash.
     fn commit(dir: &Path, file: &Path, text: &str, at: i64, message: &str) -> String {
         std::fs::write(file, text).unwrap();
-        git(dir, at, &["add", "-A"]);
-        git(dir, at, &["commit", "-qm", message]);
-        git(dir, at, &["rev-parse", "HEAD"])
+        git_at(dir, at, &["add", "-A"]);
+        git_at(dir, at, &["commit", "-qm", message]);
+        git_at(dir, at, &["rev-parse", "HEAD"])
     }
 
     /// A commit's short hash as the list writes it, asked of the list's own
@@ -1892,11 +1866,11 @@ mod tests {
         let dir = repo("branch");
         let file = dir.join("a.md");
         let base = commit(&dir, &file, "top\nmiddle\nbottom\n", T0, "base");
-        git(&dir, T0, &["checkout", "-q", "-b", "side"]);
+        git_at(&dir, T0, &["checkout", "-q", "-b", "side"]);
         let side = commit(&dir, &file, "TOP on the side\nmiddle\nbottom\n", T0 + 100, "side: the top");
-        git(&dir, T0, &["checkout", "-q", "main"]);
+        git_at(&dir, T0, &["checkout", "-q", "main"]);
         let main = commit(&dir, &file, "top\nmiddle\nBOTTOM on main\n", T0 + 200, "main: the bottom");
-        git(&dir, T0 + 300, &["merge", "-q", "--no-ff", "-m", "merge the side", "side"]);
+        git_at(&dir, T0 + 300, &["merge", "-q", "--no-ff", "-m", "merge the side", "side"]);
         let mut ed = Editor::new();
         ed.set_history_clock(Some(T0 + 400));
         ed.open_file(&file).unwrap();
@@ -2176,9 +2150,9 @@ mod tests {
         let file = dir.join("a.md");
         commit(&dir, &file, "one\n", T0, "first");
         std::fs::remove_file(&file).unwrap();
-        git(&dir, T0 + 60, &["add", "-A"]);
-        git(&dir, T0 + 60, &["commit", "-qm", "gone"]);
-        let gone = git(&dir, T0 + 60, &["rev-parse", "HEAD"]);
+        git_at(&dir, T0 + 60, &["add", "-A"]);
+        git_at(&dir, T0 + 60, &["commit", "-qm", "gone"]);
+        let gone = git_at(&dir, T0 + 60, &["rev-parse", "HEAD"]);
         let back = commit(&dir, &file, "one again\n", T0 + 120, "back");
         let mut ed = Editor::new();
         ed.set_history_clock(Some(T0 + 180));
@@ -2230,9 +2204,9 @@ mod tests {
         let dir = repo("binary");
         let file = dir.join("a.md");
         std::fs::write(&file, b"one\0two\n").unwrap();
-        git(&dir, T0, &["add", "-A"]);
-        git(&dir, T0, &["commit", "-qm", "a picture"]);
-        let binary = git(&dir, T0, &["rev-parse", "HEAD"]);
+        git_at(&dir, T0, &["add", "-A"]);
+        git_at(&dir, T0, &["commit", "-qm", "a picture"]);
+        let binary = git_at(&dir, T0, &["rev-parse", "HEAD"]);
         commit(&dir, &file, "words\n", T0 + 60, "words");
         let mut ed = Editor::new();
         ed.set_history_clock(Some(T0 + 120));
@@ -2272,11 +2246,11 @@ mod tests {
         assert_eq!(listed(&plain), vec![only_plain]);
         // Told to follow renames, git would list the commits of the name
         // the file had before; the list is of this name.
-        git(&dir, T0 + 120, &["config", "log.follow", "true"]);
-        git(&dir, T0 + 120, &["config", "log.showSignature", "true"]);
-        git(&dir, T0 + 120, &["mv", "a[1].md", "b.md"]);
-        git(&dir, T0 + 120, &["commit", "-qm", "renamed"]);
-        let renamed = git(&dir, T0 + 120, &["rev-parse", "HEAD"]);
+        git_at(&dir, T0 + 120, &["config", "log.follow", "true"]);
+        git_at(&dir, T0 + 120, &["config", "log.showSignature", "true"]);
+        git_at(&dir, T0 + 120, &["mv", "a[1].md", "b.md"]);
+        git_at(&dir, T0 + 120, &["commit", "-qm", "renamed"]);
+        let renamed = git_at(&dir, T0 + 120, &["rev-parse", "HEAD"]);
         assert_eq!(listed(&dir.join("b.md")), vec![renamed]);
         std::fs::remove_dir_all(&dir).ok();
     }
