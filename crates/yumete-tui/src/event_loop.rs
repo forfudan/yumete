@@ -976,364 +976,23 @@ pub fn run(
                 if answered {
                     continue;
                 }
-                // `:scheme` and `:chaifen` configure the IME, which the core
-                // cannot reach; each leaves a request here and the answer goes
-                // back, so the next toggle starts from what the engine did.
-                // `Space y` reaches the system clipboard through the terminal
-                // itself (OSC 52) — no library, and the only route that
-                // survives ssh and tmux, which is where this editor is often
-                // run. A terminal may refuse it; nothing here can tell.
-                // `:word-list reload` — the dictionary is the front end's to
-                // build (it holds the IME and knows the data directory), and
-                // the level the reader chose survives the rebuild.
-                if editor.take_words_request() {
-                    let level = editor.word_level();
-                    editor.set_segmenter(choose_words(ime, level));
-                    editor.set_status(say!("word.lists-reread", editor.words_in_force()));
-                }
-
-                if let Some(text) = editor.take_clipboard_request() {
-                    let _ = write!(io::stdout(), "\x1b]52;c;{}\x07", graphics::base64(text.as_bytes()));
-                    let _ = io::stdout().flush();
-                }
-                // …and reading it needs the platform, because almost every
-                // terminal refuses an OSC 52 read.
-                // **粘貼面板開了：讀一次剪貼板給它畫。**
-                // 讀不着就交 `None`，那一格照舊空着——一句「讀不了」擺在狀態欄上
-                // 是錯的，開那扇面板的人問的不是剪貼板。
-                if editor.take_clipboard_peek() {
-                    editor.set_clipboard_seen(read_clipboard());
-                }
-                if let Some(how) = editor.take_clipboard_read() {
-                    match read_clipboard() {
-                        Some(text) => editor.provide_clipboard(&text, how),
-                        None => editor.set_status(clipboard_unreadable()),
-                    }
-                }
-                        // `:preview` — the real typesetter, in the background. Its
-                // address arrives on a later turn of the loop.
-                // `C-z` (helix's `suspend`): the terminal goes back to the
-                // shell as it would on the way out, and comes back on `fg`.
-                if editor.take_suspend_request() {
-                    system_ime.release();
-                    match suspend_to_the_shell(&mut screen.terminal, enhanced, screen.all_keys) {
-                        Ok(true) => last_caret = None,
-                        Ok(false) => editor.set_status(say!("shell.cannot-suspend")),
-                        Err(err) => editor.set_status(say!("shell.cannot-run", err)),
-                    }
-                }
-                // `:sh` brings the answer back; `:!` hands over the screen.
-                if let Some(want) = editor.take_shell_request() {
-                    use yumete_core::editor::How;
-                    match want.how {
-                        How::Terminal => {
-                            // The screen is about to belong to somebody
-                            // else's program, which may well want a person to
-                            // type into it. Give the system's input method
-                            // back first; the next turn of the loop, which is
-                            // after that program has finished, takes it again.
-                            system_ime.release();
-                            match hand_over(&mut screen.terminal, &want.line, &events, &editor.working_dir(), enhanced, screen.all_keys, &mut system_ime) {
-                                Ok(status) => editor.set_status(
-                                    failed_run(&want.line, &status).unwrap_or_else(|| say!("shell.finished", want.line)),
-                                ),
-                                Err(err) => editor.set_status(say!("shell.cannot-run", err)),
-                            }
-                            editor.check_the_disk_now();
-                            last_caret = None;
-                        }
-                        // A program that draws the whole screen: back to the
-                        // editor the moment it ends, the files it chose
-                        // opened and the disk looked at again.
-                        How::Program { dir, chooser } => {
-                            system_ime.release();
-                            match hand_over_program(&mut screen.terminal, &want.line, &dir, enhanced, screen.all_keys) {
-                                Ok(status) => {
-                                    if let Some(file) = chooser {
-                                        if let Ok(chosen) = std::fs::read_to_string(&file) {
-                                            editor.open_chosen(&chosen);
-                                        }
-                                        let _ = std::fs::remove_file(&file);
-                                        if let Some(dir) = file.parent() {
-                                            let _ = std::fs::remove_dir(dir);
-                                        }
-                                    } else if let Some(said) = failed_run(&want.line, &status) {
-                                        editor.set_status(said);
-                                    }
-                                }
-                                Err(err) => editor.set_status(say!("shell.cannot-run", err)),
-                            }
-                            editor.check_the_disk_now();
-                            last_caret = None;
-                        }
-                        // Showing you the run: the complaints belong with the
-                        // answer, since between them they are what happened.
-                        How::Capture => match run_capturing(
-                            &want.line,
-                            None,
-                            &editor.working_dir(),
-                        ) {
-                            Ok(ran) => {
-                                let mut text = ran.said;
-                                text.push_str(&ran.complained);
-                                editor.provide_shell_output(&want.line, &text);
-                            }
-                            Err(err) => editor.set_status(say!("shell.cannot-run", err)),
-                        },
-                        // Editing your text: a command that failed does not get
-                        // to touch it. `tr -D ' '` is a typo, and its answer is
-                        // an error message — replacing a paragraph with that is
-                        // an edit nobody asked for, undoable or not.
-                        How::Pipe(input, put) => match run_capturing(&want.line, Some(&input), &editor.working_dir()) {
-                            Ok(ran) if ran.ok => {
-                                // `A-|`（`Put::Nowhere`）是「送出去就算了」：命令
-                                // 跑過了，稿子一個字不動。
-                                if put != yumete_core::editor::Put::Nowhere {
-                                    editor.provide_pipe_output(&ran.said, put);
-                                }
-                                if !ran.complained.trim().is_empty() {
-                                    editor.set_status(say!("shell.replaced-with-complaints", ran.why()));
-                                }
-                            }
-                            Ok(ran) => editor.set_status(say!("shell.left-alone", ran.why())),
-                            Err(err) => editor.set_status(say!("shell.cannot-run", err)),
-                        },
-                        // Same rule as `Pipe`, for the same reason and with
-                        // more riding on it: opencc exiting non-zero means the
-                        // conversion did not happen, and a manuscript is not
-                        // overwritten with an error message. Judged by the
-                        // **exit code alone** — a converter that complains on
-                        // stderr while succeeding is still a converter that
-                        // succeeded.
-                        // helix's `$`: one run for each selection, judged by
-                        // its exit code alone.
-                        How::Keep(inputs) => {
-                            let mut kept = Vec::new();
-                            for input in &inputs {
-                                match run_capturing(&want.line, Some(input), &editor.working_dir()) {
-                                    Ok(ran) => kept.push(ran.ok),
-                                    Err(err) => {
-                                        editor.set_status(say!("shell.cannot-run", err));
-                                        break;
-                                    }
-                                }
-                            }
-                            if kept.len() == inputs.len() {
-                                editor.provide_kept(&kept);
-                            }
-                        }
-                    }
-                }
-                // **What a language was told to run** (Feature #197): the
-                // editor says which verb and which file, the config says what
-                // to run, and the front end is the only one that can run it.
-                if let Some(want) = editor.take_language_run() {
-                    let said = run_for_language(editor, config, &want);
-                    editor.set_status(said);
-                }
-                // **A link the reader followed** (Feature #285). The editor
-                // has already decided this is `http` or `https` and refused
-                // everything else; all that is left is handing it over, as one
-                // argument, with no shell anywhere in the path.
-                if let Some(url) = editor.take_open_request() {
-                    show(&url);
-                }
-                if let Some(want) = editor.take_preview_request() {
-                    use yumete_core::editor::Preview;
-                    match want {
-                        // **The page window**: opened when this terminal
-                        // draws pictures and tinymist is new enough;
-                        // otherwise said why, or, from `:preview`, the
-                        // preview shown in the browser instead.
-                        Preview::Window { path, syntax, fallback, locked } => {
-                            // A Markdown file's own preview: drawn here, so
-                            // only the terminal can refuse it.
-                            let markdown = syntax == yumete_core::syntax::Syntax::Markdown;
-                            let why = match markdown {
-                                true => crate::md_window::why_not(),
-                                false => crate::page_window::why_not(syntax, &servers, config, editor),
-                            };
-                            let main = crate::page_window::absolute(&path);
-                            let kind = yumete_core::buffer::PreviewKind::for_syntax(syntax);
-                            match why {
-                                None => {
-                                    if editor.open_page_window_of(main.clone(), kind, locked).is_some() && !markdown {
-                                        if let Some(id) = editor.preview_of(&main) {
-                                            pages.opened(id, fallback);
-                                        }
-                                    }
-                                }
-                                Some(why) if fallback => {
-                                    editor.show_in_the_browser(main, kind, locked);
-                                    browser_why = Some(why);
-                                }
-                                Some(why) => editor.set_status(say!("preview.or-the-browser", why)),
-                            }
-                        }
-                        // Already in the browser: hand back the address and
-                        // open the page again. Starting it afresh is a fresh
-                        // compile of the whole book to answer 「where was that
-                        // page?」.
-                        Preview::Show => {
-                            if let Some(url) = editor.preview_at().map(str::to_string) {
-                                show(&url);
-                                editor.set_status(say!("preview.running", url));
-                            }
-                        }
-                    }
-                }
-                // **The browser shows what the editor says it shows**: the
-                // following preview moved, another preview put there, or
-                // none — what serves it is started, moved or stopped to match.
-                follow_in_the_browser(editor, config, &mut job, &mut md_page, &mut browser_why);
-                if let Some(running) = job.as_mut() {
-                    if let Ok(said) = running.said.try_recv() {
-                        if let Some(url) = said.page {
-                            // A page already open at this address
-                            // reconnects by itself: tinymist's page dials
-                            // its server again every second.
-                            if running.shown.as_deref() != Some(url.as_str()) {
-                                show(&url);
-                            }
-                            // Remembered, not just said: a line on the status
-                            // bar is gone by the next keystroke, and the
-                            // address is what a writer comes back to ask for.
-                            editor.set_preview_at(Some(url.clone()));
-                            editor.set_status(say!("preview.running", url));
-                        }
-                        // **這一下之後，正文就不必存盤也看得見了。**
-                        // 見 `Job::listen_in`。
-                        if let Some(at) = said.control {
-                            running.listen_in(&at);
-                        }
-                    }
-                    // **正文一變就推過去**，節流交給服務器自己的 `refresh_style`
-                    // ——它每收一條就重編一次，而重編是增量的（量過：68 µs）。
-                    //
-                    // Warning: **推的是眼前這一個緩衝區，不一定是被預覽的那一個。** 一
-                    // 本書是一份主文件 `include` 幾十章，而寫的人整天待在**章**裏
-                    // ——只推主文件就等於這個功能對長篇一次都不生效。`updateMemory
-                    // Files` 認的是路徑，主文件也好一章也好都收得下。
-                    //
-                    // Warning: **但只推這本書裏的檔**：判準是它在被預覽那個檔的目錄底下。
-                    // 開着預覽去改隔壁項目的一個 `.md`，把它塞進這個排版器的虛擬
-                    // 檔案系統裏是沒有道理的。
-                    let buffer = editor.current_buffer();
-                    if let Some(path) = buffer.path() {
-                        let book = running.named.parent().map(std::path::Path::to_path_buf);
-                        let here = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-                        if book.is_some_and(|root| here.starts_with(root)) {
-                            let version = (buffer.id(), buffer.revision());
-                            // Warning: **問在造字串之前。** `rope().to_string()` 把整
-                            // 份稿子複製一遍，而九成九的幀正文沒動——無條件跑的話，
-                            // 一章三百 KB 就是每一幀三百 KB。
-                            if running.wants(version) {
-                                let text = buffer.rope().to_string();
-                                running.push(&here, &text, version);
-                            }
-                            // 光標也告訴它，預覽就跟着走（`preview::panel_scroll_to`）。
-                            let rope = buffer.rope();
-                            let at = editor.cursor().min(rope.len_chars());
-                            let line = rope.char_to_line(at);
-                            let character = at - rope.line_to_char(line);
-                            running.look_at(&here, (buffer.id(), line, character));
-                        }
-                    }
-                }
-                // **`:reload-config`：重讀設定檔，推一遍**：設置在下次啓動時生效，
-                // 或者用這一個命令當場生效。
-                //
-                // Warning: **同一支 `apply`，啓動叫的那一支。** 換一份 `Config` 只讓
-                // 前端**畫**得不一樣（配色、邊欄寬、行號那一族是每一幀直接讀它
-                // 的）；推進 `Editor` 的那一批要再推一遍，而那正是把它抽出來的
-                // 理由——否則這裏要把一百多行再抄一遍，抄漏的那一項就是一個
-                // 「重載之後悄悄退回舊值」的洞。
-                //
-                // Warning: **`layout` 傳 `None`**：`-v` 是這一趟啓動的答案，重載說了
-                // 不算——這時候配置說什麼就是什麼。
-                reload_and_settle(editor, config, ime, &mut system_ime, &mut settings, &mut was_themed);
-                if let Some(tag) = editor.take_scheme_request() {
-                    // `:yume` **is** an answer
-                    // about the language, typed on the command line that
-                    // borrowed it. Putting the borrow back afterwards would
-                    // undo the command the writer had just run, silently, one
-                    // keystroke later.
-                    //
-                    // **Spelled the way the request is spelled** (#412): not
-                    // `+` and `-`, which nothing sends since there are three
-                    // answers to give (#290) — asking for those would let the
-                    // undoing this line exists to prevent quietly come back.
-                    if answers_the_language(&tag) {
-                        borrowed.settled();
-                    }
-                    // The page says what it is doing before it stops answering
-                    // for a tenth of a second (#341).
-                    if loading_the_table(&tag, ime) {
-                        editor.set_status(say!("ime.loading"));
-                        if let Err(err) =
-                            screen.terminal.draw(|frame| draw(frame, editor, config, ime, &mut viewport, Pages::default()))
-                        {
-                            break Err(err);
-                        }
-                    }
-                    // `:yume-where` answers with a page, not a line — see
-                    // `where_report`. Everything else rides `switch_scheme`.
-                    if tag == "where" {
-                        let report = where_report(ime);
-                        editor.open_report(&say!("yume.where.name"), &report);
-                        editor.set_status(say!("yume.where.opened"));
-                    } else {
-                        editor.set_status(switch_scheme(ime, &tag, config));
-                    }
-                    editor.set_ime_available(ime.available());
-                    editor.set_chaifen_available(ime.chaifen_available());
-                    // The scheme's own language data may be better than what
-                    // was loaded before it.
-                    let words = ime.segmenter();
-                    if words.is_available() {
-                        editor.set_segmenter(Box::new(words));
-                    }
-                    // A 自定義方案 may bring its own 拆分表, so the readings
-                    // are re-read with the scheme.
-                    editor.set_reader(Box::new(ime.reader()));
-                }
-                // `:chaifen` configures the IME, which the core cannot reach;
-                // it leaves the request here and the answer goes back, so the
-                // next toggle starts from what the engine actually did.
-                // Keep a recovery copy of anything unsaved (Feature #79).
-                // Throttled inside, so this is a clock check on most keys.
-                editor.autosave_tick();
-                // …and ask the disk whether the file moved under us
-                // (Feature #214). Throttled inside too, and **on by default**.
-                // Also asked on the idle path above, which is where it
-                // matters.
-                editor.disk_tick();
-                // **預覽：打到一半就照它畫**（helix 的三個 prompt 事件）。
-                //
-                // 記下的舊樣子歸這裏管，不歸命令管——命令只說「照這個畫」，
-                // 放回去是命令行的事（`prompt.rs` 的 `end_a_trial`）。
-                if let Some(trial) = editor.take_trial() {
-                    use yumete_core::editor::{Shown, Trial};
-                    match trial {
-                        Trial::Show(Shown::Theme(name)) => {
-                            // 頭一次纔記：一路打下去中間那幾個樣子都不是原樣。
-                            if was_themed.is_none() {
-                                was_themed = Some(crate::theme::snapshot());
-                            }
-                            // 不報話：預覽不是一件做完的事。
-                            let _ = set_theme(config, Some(name), None);
-                        }
-                        Trial::Undo => {
-                            if let Some(was) = was_themed.take() {
-                                crate::theme::put_back(was);
-                            }
-                        }
-                        Trial::Keep => was_themed = None,
-                    }
-                }
-                answer_theme_requests(editor, config, true);
-                if let Some(word) = editor.take_annotation_request() {
-                    editor.set_status(annotate(ime, word.as_deref()));
+                let with = Answering {
+                    screen: &mut screen,
+                    system_ime: &mut system_ime,
+                    last_caret: &mut last_caret,
+                    events: &events,
+                    servers: &mut servers,
+                    pages: &mut pages,
+                    job: &mut job,
+                    md_page: &mut md_page,
+                    browser_why: &mut browser_why,
+                    settings: &mut settings,
+                    was_themed: &mut was_themed,
+                    borrowed: &mut borrowed,
+                    viewport: &mut viewport,
+                };
+                if let Err(err) = answer_requests(editor, config, ime, with) {
+                    break Err(err);
                 }
             }
             // Text arriving whole, from the system clipboard by way of the
@@ -1603,6 +1262,402 @@ impl Drop for Screen {
         let _ = self.terminal.show_cursor();
         let _ = ratatui::try_restore();
     }
+}
+
+/// The loop's own state that answering the editor's requests reaches: the
+/// terminal, the system's input method, the previews and the panels.
+struct Answering<'a> {
+    screen: &'a mut Screen,
+    system_ime: &'a mut crate::system_ime::SystemIme,
+    last_caret: &'a mut Option<(theme::Rgb, theme::Rgb)>,
+    events: &'a std::sync::mpsc::Receiver<Arrival>,
+    servers: &'a mut crate::server::Servers,
+    pages: &'a mut crate::page_window::PagePreview,
+    job: &'a mut Option<Job>,
+    md_page: &'a mut Option<MdPage>,
+    browser_why: &'a mut Option<String>,
+    settings: &'a mut crate::settings_page::Seat,
+    was_themed: &'a mut Option<Option<yumete_config::ThemeConfig>>,
+    borrowed: &'a mut Borrow,
+    viewport: &'a mut Seats,
+}
+
+/// **What the key asked the front end for**: the requests the editor leaves
+/// in its mailbox for what only this side can do — the clipboard, a shell,
+/// a preview, the input method's scheme, a theme — answered after each key.
+/// An error is the terminal failing to draw, and ends the loop.
+fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSession, with: Answering) -> io::Result<()> {
+    let Answering {
+        screen,
+        system_ime,
+        last_caret,
+        events,
+        servers,
+        pages,
+        job,
+        md_page,
+        browser_why,
+        settings,
+        was_themed,
+        borrowed,
+        viewport,
+    } = with;
+    // `:scheme` and `:chaifen` configure the IME, which the core
+    // cannot reach; each leaves a request here and the answer goes
+    // back, so the next toggle starts from what the engine did.
+    // `Space y` reaches the system clipboard through the terminal
+    // itself (OSC 52) — no library, and the only route that
+    // survives ssh and tmux, which is where this editor is often
+    // run. A terminal may refuse it; nothing here can tell.
+    // `:word-list reload` — the dictionary is the front end's to
+    // build (it holds the IME and knows the data directory), and
+    // the level the reader chose survives the rebuild.
+    if editor.take_words_request() {
+        let level = editor.word_level();
+        editor.set_segmenter(choose_words(ime, level));
+        editor.set_status(say!("word.lists-reread", editor.words_in_force()));
+    }
+
+    if let Some(text) = editor.take_clipboard_request() {
+        let _ = write!(io::stdout(), "\x1b]52;c;{}\x07", graphics::base64(text.as_bytes()));
+        let _ = io::stdout().flush();
+    }
+    // …and reading it needs the platform, because almost every
+    // terminal refuses an OSC 52 read.
+    // **粘貼面板開了：讀一次剪貼板給它畫。**
+    // 讀不着就交 `None`，那一格照舊空着——一句「讀不了」擺在狀態欄上
+    // 是錯的，開那扇面板的人問的不是剪貼板。
+    if editor.take_clipboard_peek() {
+        editor.set_clipboard_seen(read_clipboard());
+    }
+    if let Some(how) = editor.take_clipboard_read() {
+        match read_clipboard() {
+            Some(text) => editor.provide_clipboard(&text, how),
+            None => editor.set_status(clipboard_unreadable()),
+        }
+    }
+    // `:preview` — the real typesetter, in the background. Its
+    // address arrives on a later turn of the loop.
+    // `C-z` (helix's `suspend`): the terminal goes back to the
+    // shell as it would on the way out, and comes back on `fg`.
+    if editor.take_suspend_request() {
+        system_ime.release();
+        match suspend_to_the_shell(&mut screen.terminal, screen.enhanced, screen.all_keys) {
+            Ok(true) => *last_caret = None,
+            Ok(false) => editor.set_status(say!("shell.cannot-suspend")),
+            Err(err) => editor.set_status(say!("shell.cannot-run", err)),
+        }
+    }
+    // `:sh` brings the answer back; `:!` hands over the screen.
+    if let Some(want) = editor.take_shell_request() {
+        use yumete_core::editor::How;
+        match want.how {
+            How::Terminal => {
+                // The screen is about to belong to somebody
+                // else's program, which may well want a person to
+                // type into it. Give the system's input method
+                // back first; the next turn of the loop, which is
+                // after that program has finished, takes it again.
+                system_ime.release();
+                match hand_over(&mut screen.terminal, &want.line, events, &editor.working_dir(), screen.enhanced, screen.all_keys, system_ime) {
+                    Ok(status) => editor.set_status(
+                        failed_run(&want.line, &status).unwrap_or_else(|| say!("shell.finished", want.line)),
+                    ),
+                    Err(err) => editor.set_status(say!("shell.cannot-run", err)),
+                }
+                editor.check_the_disk_now();
+                *last_caret = None;
+            }
+            // A program that draws the whole screen: back to the
+            // editor the moment it ends, the files it chose
+            // opened and the disk looked at again.
+            How::Program { dir, chooser } => {
+                system_ime.release();
+                match hand_over_program(&mut screen.terminal, &want.line, &dir, screen.enhanced, screen.all_keys) {
+                    Ok(status) => {
+                        if let Some(file) = chooser {
+                            if let Ok(chosen) = std::fs::read_to_string(&file) {
+                                editor.open_chosen(&chosen);
+                            }
+                            let _ = std::fs::remove_file(&file);
+                            if let Some(dir) = file.parent() {
+                                let _ = std::fs::remove_dir(dir);
+                            }
+                        } else if let Some(said) = failed_run(&want.line, &status) {
+                            editor.set_status(said);
+                        }
+                    }
+                    Err(err) => editor.set_status(say!("shell.cannot-run", err)),
+                }
+                editor.check_the_disk_now();
+                *last_caret = None;
+            }
+            // Showing you the run: the complaints belong with the
+            // answer, since between them they are what happened.
+            How::Capture => match run_capturing(
+                &want.line,
+                None,
+                &editor.working_dir(),
+            ) {
+                Ok(ran) => {
+                    let mut text = ran.said;
+                    text.push_str(&ran.complained);
+                    editor.provide_shell_output(&want.line, &text);
+                }
+                Err(err) => editor.set_status(say!("shell.cannot-run", err)),
+            },
+            // Editing your text: a command that failed does not get
+            // to touch it. `tr -D ' '` is a typo, and its answer is
+            // an error message — replacing a paragraph with that is
+            // an edit nobody asked for, undoable or not.
+            How::Pipe(input, put) => match run_capturing(&want.line, Some(&input), &editor.working_dir()) {
+                Ok(ran) if ran.ok => {
+                    // `A-|`（`Put::Nowhere`）是「送出去就算了」：命令
+                    // 跑過了，稿子一個字不動。
+                    if put != yumete_core::editor::Put::Nowhere {
+                        editor.provide_pipe_output(&ran.said, put);
+                    }
+                    if !ran.complained.trim().is_empty() {
+                        editor.set_status(say!("shell.replaced-with-complaints", ran.why()));
+                    }
+                }
+                Ok(ran) => editor.set_status(say!("shell.left-alone", ran.why())),
+                Err(err) => editor.set_status(say!("shell.cannot-run", err)),
+            },
+            // Same rule as `Pipe`, for the same reason and with
+            // more riding on it: opencc exiting non-zero means the
+            // conversion did not happen, and a manuscript is not
+            // overwritten with an error message. Judged by the
+            // **exit code alone** — a converter that complains on
+            // stderr while succeeding is still a converter that
+            // succeeded.
+            // helix's `$`: one run for each selection, judged by
+            // its exit code alone.
+            How::Keep(inputs) => {
+                let mut kept = Vec::new();
+                for input in &inputs {
+                    match run_capturing(&want.line, Some(input), &editor.working_dir()) {
+                        Ok(ran) => kept.push(ran.ok),
+                        Err(err) => {
+                            editor.set_status(say!("shell.cannot-run", err));
+                            break;
+                        }
+                    }
+                }
+                if kept.len() == inputs.len() {
+                    editor.provide_kept(&kept);
+                }
+            }
+        }
+    }
+    // **What a language was told to run** (Feature #197): the
+    // editor says which verb and which file, the config says what
+    // to run, and the front end is the only one that can run it.
+    if let Some(want) = editor.take_language_run() {
+        let said = run_for_language(editor, config, &want);
+        editor.set_status(said);
+    }
+    // **A link the reader followed** (Feature #285). The editor
+    // has already decided this is `http` or `https` and refused
+    // everything else; all that is left is handing it over, as one
+    // argument, with no shell anywhere in the path.
+    if let Some(url) = editor.take_open_request() {
+        show(&url);
+    }
+    if let Some(want) = editor.take_preview_request() {
+        use yumete_core::editor::Preview;
+        match want {
+            // **The page window**: opened when this terminal
+            // draws pictures and tinymist is new enough;
+            // otherwise said why, or, from `:preview`, the
+            // preview shown in the browser instead.
+            Preview::Window { path, syntax, fallback, locked } => {
+                // A Markdown file's own preview: drawn here, so
+                // only the terminal can refuse it.
+                let markdown = syntax == yumete_core::syntax::Syntax::Markdown;
+                let why = match markdown {
+                    true => crate::md_window::why_not(),
+                    false => crate::page_window::why_not(syntax, servers, config, editor),
+                };
+                let main = crate::page_window::absolute(&path);
+                let kind = yumete_core::buffer::PreviewKind::for_syntax(syntax);
+                match why {
+                    None => {
+                        if editor.open_page_window_of(main.clone(), kind, locked).is_some() && !markdown {
+                            if let Some(id) = editor.preview_of(&main) {
+                                pages.opened(id, fallback);
+                            }
+                        }
+                    }
+                    Some(why) if fallback => {
+                        editor.show_in_the_browser(main, kind, locked);
+                        *browser_why = Some(why);
+                    }
+                    Some(why) => editor.set_status(say!("preview.or-the-browser", why)),
+                }
+            }
+            // Already in the browser: hand back the address and
+            // open the page again. Starting it afresh is a fresh
+            // compile of the whole book to answer 「where was that
+            // page?」.
+            Preview::Show => {
+                if let Some(url) = editor.preview_at().map(str::to_string) {
+                    show(&url);
+                    editor.set_status(say!("preview.running", url));
+                }
+            }
+        }
+    }
+    // **The browser shows what the editor says it shows**: the
+    // following preview moved, another preview put there, or
+    // none — what serves it is started, moved or stopped to match.
+    follow_in_the_browser(editor, config, job, md_page, browser_why);
+    if let Some(running) = job.as_mut() {
+        if let Ok(said) = running.said.try_recv() {
+            if let Some(url) = said.page {
+                // A page already open at this address
+                // reconnects by itself: tinymist's page dials
+                // its server again every second.
+                if running.shown.as_deref() != Some(url.as_str()) {
+                    show(&url);
+                }
+                // Remembered, not just said: a line on the status
+                // bar is gone by the next keystroke, and the
+                // address is what a writer comes back to ask for.
+                editor.set_preview_at(Some(url.clone()));
+                editor.set_status(say!("preview.running", url));
+            }
+            // **這一下之後，正文就不必存盤也看得見了。**
+            // 見 `Job::listen_in`。
+            if let Some(at) = said.control {
+                running.listen_in(&at);
+            }
+        }
+        // **正文一變就推過去**，節流交給服務器自己的 `refresh_style`
+        // ——它每收一條就重編一次，而重編是增量的（量過：68 µs）。
+        //
+        // Warning: **推的是眼前這一個緩衝區，不一定是被預覽的那一個。** 一
+        // 本書是一份主文件 `include` 幾十章，而寫的人整天待在**章**裏
+        // ——只推主文件就等於這個功能對長篇一次都不生效。`updateMemory
+        // Files` 認的是路徑，主文件也好一章也好都收得下。
+        //
+        // Warning: **但只推這本書裏的檔**：判準是它在被預覽那個檔的目錄底下。
+        // 開着預覽去改隔壁項目的一個 `.md`，把它塞進這個排版器的虛擬
+        // 檔案系統裏是沒有道理的。
+        let buffer = editor.current_buffer();
+        if let Some(path) = buffer.path() {
+            let book = running.named.parent().map(std::path::Path::to_path_buf);
+            let here = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+            if book.is_some_and(|root| here.starts_with(root)) {
+                let version = (buffer.id(), buffer.revision());
+                // Warning: **問在造字串之前。** `rope().to_string()` 把整
+                // 份稿子複製一遍，而九成九的幀正文沒動——無條件跑的話，
+                // 一章三百 KB 就是每一幀三百 KB。
+                if running.wants(version) {
+                    let text = buffer.rope().to_string();
+                    running.push(&here, &text, version);
+                }
+                // 光標也告訴它，預覽就跟着走（`preview::panel_scroll_to`）。
+                let rope = buffer.rope();
+                let at = editor.cursor().min(rope.len_chars());
+                let line = rope.char_to_line(at);
+                let character = at - rope.line_to_char(line);
+                running.look_at(&here, (buffer.id(), line, character));
+            }
+        }
+    }
+    // **`:reload-config`：重讀設定檔，推一遍**：設置在下次啓動時生效，
+    // 或者用這一個命令當場生效。
+    //
+    // Warning: **同一支 `apply`，啓動叫的那一支。** 換一份 `Config` 只讓
+    // 前端**畫**得不一樣（配色、邊欄寬、行號那一族是每一幀直接讀它
+    // 的）；推進 `Editor` 的那一批要再推一遍，而那正是把它抽出來的
+    // 理由——否則這裏要把一百多行再抄一遍，抄漏的那一項就是一個
+    // 「重載之後悄悄退回舊值」的洞。
+    //
+    // Warning: **`layout` 傳 `None`**：`-v` 是這一趟啓動的答案，重載說了
+    // 不算——這時候配置說什麼就是什麼。
+    reload_and_settle(editor, config, ime, system_ime, settings, was_themed);
+    if let Some(tag) = editor.take_scheme_request() {
+        // `:yume` **is** an answer
+        // about the language, typed on the command line that
+        // borrowed it. Putting the borrow back afterwards would
+        // undo the command the writer had just run, silently, one
+        // keystroke later.
+        //
+        // **Spelled the way the request is spelled** (#412): not
+        // `+` and `-`, which nothing sends since there are three
+        // answers to give (#290) — asking for those would let the
+        // undoing this line exists to prevent quietly come back.
+        if answers_the_language(&tag) {
+            borrowed.settled();
+        }
+        // The page says what it is doing before it stops answering
+        // for a tenth of a second (#341).
+        if loading_the_table(&tag, ime) {
+            editor.set_status(say!("ime.loading"));
+            screen.terminal.draw(|frame| draw(frame, editor, config, ime, viewport, Pages::default()))?;
+        }
+        // `:yume-where` answers with a page, not a line — see
+        // `where_report`. Everything else rides `switch_scheme`.
+        if tag == "where" {
+            let report = where_report(ime);
+            editor.open_report(&say!("yume.where.name"), &report);
+            editor.set_status(say!("yume.where.opened"));
+        } else {
+            editor.set_status(switch_scheme(ime, &tag, config));
+        }
+        editor.set_ime_available(ime.available());
+        editor.set_chaifen_available(ime.chaifen_available());
+        // The scheme's own language data may be better than what
+        // was loaded before it.
+        let words = ime.segmenter();
+        if words.is_available() {
+            editor.set_segmenter(Box::new(words));
+        }
+        // A 自定義方案 may bring its own 拆分表, so the readings
+        // are re-read with the scheme.
+        editor.set_reader(Box::new(ime.reader()));
+    }
+    // `:chaifen` configures the IME, which the core cannot reach;
+    // it leaves the request here and the answer goes back, so the
+    // next toggle starts from what the engine actually did.
+    // Keep a recovery copy of anything unsaved (Feature #79).
+    // Throttled inside, so this is a clock check on most keys.
+    editor.autosave_tick();
+    // …and ask the disk whether the file moved under us
+    // (Feature #214). Throttled inside too, and **on by default**.
+    // Also asked on the idle path above, which is where it
+    // matters.
+    editor.disk_tick();
+    // **預覽：打到一半就照它畫**（helix 的三個 prompt 事件）。
+    //
+    // 記下的舊樣子歸這裏管，不歸命令管——命令只說「照這個畫」，
+    // 放回去是命令行的事（`prompt.rs` 的 `end_a_trial`）。
+    if let Some(trial) = editor.take_trial() {
+        use yumete_core::editor::{Shown, Trial};
+        match trial {
+            Trial::Show(Shown::Theme(name)) => {
+                // 頭一次纔記：一路打下去中間那幾個樣子都不是原樣。
+                if was_themed.is_none() {
+                    *was_themed = Some(crate::theme::snapshot());
+                }
+                // 不報話：預覽不是一件做完的事。
+                let _ = set_theme(config, Some(name), None);
+            }
+            Trial::Undo => {
+                if let Some(was) = was_themed.take() {
+                    crate::theme::put_back(was);
+                }
+            }
+            Trial::Keep => *was_themed = None,
+        }
+    }
+    answer_theme_requests(editor, config, true);
+    if let Some(word) = editor.take_annotation_request() {
+        editor.set_status(annotate(ime, word.as_deref()));
+    }
+    Ok(())
 }
 
 /// **The theme and the fill a command asked for**, or a resumed session's
