@@ -37,6 +37,7 @@ pub mod system_ime;
 pub mod terminal_window;
 pub mod typed_ahead;
 mod event_loop;
+mod clipboard;
 // Only the Windows reader calls into it; the rest of it is tested everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod console_shift;
@@ -75,6 +76,8 @@ use yumete_ime::{
 };
 
 pub use event_loop::run;
+pub use clipboard::CLIPBOARD_READERS;
+use clipboard::{clipboard_unreadable, read_clipboard};
 
 /// How wide the terminal is, or `None` when there is no terminal to ask — a
 /// pipe into `less`, or output redirected to a file.
@@ -3341,38 +3344,6 @@ fn show(target: &str) {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
-}
-
-/// **The programs the system clipboard is read with**, tried in this order;
-/// `ye --health` names the first one installed.
-pub const CLIPBOARD_READERS: &[(&str, &[&str])] = &[
-    ("pbpaste", &[]),
-    ("wl-paste", &["--no-newline"]),
-    ("xclip", &["-selection", "clipboard", "-o"]),
-    ("xsel", &["--clipboard", "--output"]),
-];
-
-/// What the system clipboard holds, asked of the platform.
-///
-/// Writing goes out through the terminal itself (OSC 52), which works over ssh
-/// and inside tmux. Reading cannot: almost every terminal refuses an OSC 52
-/// read, and rightly — it would let any program on the far end of a pipe empty
-/// your clipboard into a file. So this asks the machine the editor is running
-/// on, and says so plainly when there is nothing to ask.
-pub(crate) fn read_clipboard() -> Option<String> {
-    for &(program, args) in CLIPBOARD_READERS {
-        if let Ok(out) = std::process::Command::new(program).args(args).output() {
-            if out.status.success() {
-                return String::from_utf8(out.stdout).ok();
-            }
-        }
-    }
-    None
-}
-
-/// What is said when [`read_clipboard`] finds nothing to ask.
-fn clipboard_unreadable() -> String {
-    "cannot read the system clipboard here — ⌘V pastes into the terminal".to_string()
 }
 
 /// 上屏方式, in the words the input method's own panel uses.
