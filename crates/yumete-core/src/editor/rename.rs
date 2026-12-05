@@ -34,7 +34,7 @@ impl Editor {
             return;
         };
         let target = self.rename_target(&old, typed);
-        self.rename_held(old, Some(self.current), target, force);
+        self.rename_held(&old, Some(self.current), &target, force);
     }
 
     /// **Rename the entry at `from` to `typed`**, read from its folder: the
@@ -72,7 +72,7 @@ impl Editor {
             true => self.rename_folder(from, &target, &shown),
             false => {
                 let holder = self.buffer_holding(from);
-                self.rename_held(from.to_path_buf(), holder, target.clone(), false)
+                self.rename_held(from, holder, &target, false)
             }
         };
         renamed.then_some(target)
@@ -110,17 +110,17 @@ impl Editor {
 
     /// The rename itself, of a file `holder` (if any) is the buffer of, to
     /// `target`.
-    fn rename_held(&mut self, old: PathBuf, holder: Option<usize>, target: PathBuf, force: bool) -> bool {
+    fn rename_held(&mut self, old: &Path, holder: Option<usize>, target: &Path, force: bool) -> bool {
         if holder.is_some_and(|i| self.buffers[i].is_readonly()) {
             self.status = say!("readonly.refused");
             return false;
         }
-        let shown = Self::shown_beside(&old, &target);
+        let shown = Self::shown_beside(old, target);
         if target == old {
             self.status = say!("file.rename-same");
             return false;
         }
-        if let Some(which) = self.buffer_holding(&target) {
+        if let Some(which) = self.buffer_holding(target) {
             if Some(which) != holder {
                 self.status = say!("file.rename-open-elsewhere", self.buffers[which].display_name());
                 return false;
@@ -132,21 +132,21 @@ impl Editor {
         }
         // The same file under another spelling — `a.md` to `A.md` on a disk
         // that ignores case — is a rename of itself, not an overwrite.
-        let itself = crate::buffer::same_file(&old, &target);
+        let itself = crate::buffer::same_file(old, target);
         if !force && !itself && target.exists() {
             self.status = say!("file.rename-exists", shown);
             return false;
         }
         // Asked before the move: the history's place is worked out from the
         // file's real path, which the old name no longer has afterwards.
-        let old_real = self.real(&old);
-        let shelf_from = self.history_refused().is_none().then(|| self.history_place(&old)).flatten();
+        let old_real = self.real(old);
+        let shelf_from = self.history_refused().is_none().then(|| self.history_place(old)).flatten();
         let moved = target
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty() && !parent.is_dir())
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| match old.exists() {
-                true => move_file(&old, &target),
+                true => move_file(old, target),
                 false => Ok(()),
             });
         if let Err(why) = moved {
@@ -155,22 +155,22 @@ impl Editor {
         }
         {
             let mut known = self.canonical.borrow_mut();
-            known.remove(&old);
-            known.remove(&target);
+            known.remove(old);
+            known.remove(target);
         }
         self.forget_missing_paths();
         if let Some(i) = holder {
-            self.buffers[i].moved_to(target.clone());
+            self.buffers[i].moved_to(target.to_path_buf());
         }
-        self.carry_remembered(&old, &target);
-        self.carry_previews(&old_real, &target);
+        self.carry_remembered(old, target);
+        self.carry_previews(&old_real, target);
         self.refresh_vcs(true);
         self.refresh_blame(true);
         self.refresh_sidebar();
         self.status = say!("file.renamed", shown);
         // The file is renamed either way; a history left behind is said
         // instead, since the next save starts a new one.
-        if let (Some(from), Some(to)) = (shelf_from, self.history_place(&target)) {
+        if let (Some(from), Some(to)) = (shelf_from, self.history_place(target)) {
             if let Err(why) = crate::versions::carry(&from.store, &from.key, &to.store, &to.key) {
                 self.status = say!("file.renamed-history-left", shown, why);
             }

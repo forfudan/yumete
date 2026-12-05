@@ -211,7 +211,7 @@ pub fn run(args: &[String]) -> ExitCode {
 
     if bench {
         // A full layout with the fonts warm but nothing kept.
-        let mut fresh = Preview::new(options.clone(), Box::new(Tex));
+        let mut fresh = Preview::new(options, Box::new(Tex));
         if vertical {
             fresh.set_height(height);
             fresh.set_vertical(Some(shape));

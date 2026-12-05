@@ -208,7 +208,7 @@ impl Changes {
         arg.push(":./");
         arg.push(name);
         let out = git().arg("show").arg(&arg).current_dir(dir).output().map_err(|e| e.to_string())?;
-        Self::shown(out, path, encoding)
+        Self::shown(&out, path, encoding)
     }
 
     /// **The file as one commit of its own history had it**, with the three
@@ -273,12 +273,12 @@ impl Changes {
             .current_dir(top)
             .output()
             .map_err(|e| e.to_string())?;
-        Self::shown(out, &top.join(name), encoding)
+        Self::shown(&out, &top.join(name), encoding)
     }
 
     /// What `git show` printed, read in `encoding`, or what git said instead.
     fn shown(
-        out: std::process::Output,
+        out: &std::process::Output,
         path: &Path,
         encoding: &'static crate::encoding::Encoding,
     ) -> Result<String, String> {

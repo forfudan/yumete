@@ -452,7 +452,7 @@ impl PagePreview {
 
 impl Talk {
     /// **One turn for preview `id`**, on the screen.
-    fn follow(&mut self, id: u64, editor: &mut Editor, servers: &mut Servers, config: &yumete_config::Config) -> Outcome {
+    fn follow(&mut self, id: u64, editor: &Editor, servers: &mut Servers, config: &yumete_config::Config) -> Outcome {
         let now = Instant::now();
         let mut redraw = false;
         // **Whether tinymist can draw it.** A server that went takes its

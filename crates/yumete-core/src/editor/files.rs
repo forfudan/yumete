@@ -572,8 +572,8 @@ impl Editor {
     /// 錄，`-` 回上一個。改的是[工作路徑][`Editor::working_dir`]這一格，
     /// **不是進程的 cwd**——真去 `chdir` 會悄悄改掉別處七八個讀
     /// `current_dir()` 的地方。
-    pub(super) fn change_dir(&mut self, where_to: Option<String>) -> Result<CommandOutcome, EditorError> {
-        let asked = match where_to.as_deref() {
+    pub(super) fn change_dir(&mut self, where_to: Option<&str>) -> Result<CommandOutcome, EditorError> {
+        let asked = match where_to {
             Some("-") => match self.working_dir_back() {
                 Some(back) => back,
                 None => {
@@ -1018,7 +1018,7 @@ impl Editor {
         self.forget_the_document();
         // The `[n/total]` indicator is already on the status line; repeating it
         // here would print it twice on every switch.
-        self.status = self.current_buffer().display_name().to_string();
+        self.status = self.current_buffer().display_name();
         // The buffer list and the outline are both about *this* file.
         self.refresh_sidebar();
         self.mark_visited();

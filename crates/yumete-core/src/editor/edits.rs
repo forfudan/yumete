@@ -3353,7 +3353,7 @@ impl Editor {
                 };
                 let spans = self.comment_selections(&rope);
                 if wrapped_all(&spans, marks) {
-                    return self.rewrite_comment_spans(&spans, crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1), None);
+                    return self.rewrite_comment_spans(&spans, &crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1), None);
                 }
                 // **Whole lines in prose: one pair on lines of their own**
                 // (`[editor] block_comment_lines`).
@@ -3373,15 +3373,15 @@ impl Editor {
                         return;
                     }
                     let ending = self.current_buffer().ending().to_string();
-                    let rebuilt = texts.iter().map(|t| crate::comment::stand_off(t, marks.0, marks.1, &ending)).collect();
-                    return self.rewrite_comment_spans(&whole, rebuilt, None);
+                    let rebuilt: Vec<String> = texts.iter().map(|t| crate::comment::stand_off(t, marks.0, marks.1, &ending)).collect();
+                    return self.rewrite_comment_spans(&whole, &rebuilt, None);
                 }
                 let texts = text_of(&spans);
                 if crate::comment::would_nest(&texts, marks.0, marks.1) {
                     self.status = say!("comment.would-nest");
                     return;
                 }
-                self.rewrite_comment_spans(&spans, crate::comment::toggle_spans(&texts, marks.0, marks.1), None)
+                self.rewrite_comment_spans(&spans, &crate::comment::toggle_spans(&texts, marks.0, marks.1), None)
             }
             CommentKey::Lines => match (line, block) {
                 (Some(mark), _) => self.comment_lines(&whole, mark),
@@ -3398,7 +3398,7 @@ impl Editor {
                     }
                     let spans = self.comment_selections(&rope);
                     if wrapped_all(&spans, marks) {
-                        return self.rewrite_comment_spans(&spans, crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1), None);
+                        return self.rewrite_comment_spans(&spans, &crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1), None);
                     }
                     if line.is_none() {
                         return self.comment_each_line_in_blocks(&whole, &lines, marks);
@@ -3455,11 +3455,11 @@ impl Editor {
         let pieces: Vec<Vec<&str>> = texts.iter().map(|t| t.split('\n').collect()).collect();
         let every: Vec<&str> = pieces.iter().flatten().copied().collect();
         let mut toggled = crate::comment::toggle_line(&every, mark).into_iter();
-        let rebuilt = pieces
+        let rebuilt: Vec<String> = pieces
             .iter()
             .map(|lines| toggled.by_ref().take(lines.len()).collect::<Vec<_>>().join("\n"))
             .collect();
-        self.rewrite_comment_spans(whole, rebuilt, None);
+        self.rewrite_comment_spans(whole, &rebuilt, None);
     }
 
     /// A block comment on each line of these runs, or off each (helix's way
@@ -3478,7 +3478,7 @@ impl Editor {
             return;
         }
         let rebuilt = crate::comment::toggle_spans(&texts, open, close);
-        self.rewrite_comment_spans(lines, rebuilt, Some(whole));
+        self.rewrite_comment_spans(lines, &rebuilt, Some(whole));
     }
 
     /// **Write the rebuilt spans in one undo step**, from the last up so the
@@ -3488,7 +3488,7 @@ impl Editor {
     fn rewrite_comment_spans(
         &mut self,
         spans: &[(usize, usize, bool)],
-        rebuilt: Vec<String>,
+        rebuilt: &[String],
         groups: Option<&[(usize, usize, bool)]>,
     ) {
         let rope = self.current_buffer().rope().clone();
@@ -3498,7 +3498,7 @@ impl Editor {
         }
         self.snapshot();
         let grouping = self.current_buffer_mut().begin_undo_group();
-        for (&(start, end, _), text) in spans.iter().zip(&rebuilt).rev() {
+        for (&(start, end, _), text) in spans.iter().zip(rebuilt).rev() {
             if !self.overwrite(start, end, text) {
                 self.current_buffer_mut().end_undo_group(grouping);
                 return;
@@ -3509,7 +3509,7 @@ impl Editor {
         // (a start), or by every span that begins before it (an end).
         let grown: Vec<(usize, usize, isize)> = spans
             .iter()
-            .zip(&rebuilt)
+            .zip(rebuilt)
             .map(|(&(a, b, _), text)| (a, b, text.chars().count() as isize - (b - a) as isize))
             .collect();
         let place = |at: usize, closing: bool| -> usize {

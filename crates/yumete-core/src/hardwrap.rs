@@ -711,7 +711,7 @@ fn fill(leader: &Leader, parts: &[(String, Option<String>)], width: usize, synta
     let mut first_line = true;
     let flush_line = |line: &mut String, out: &mut Vec<String>, leader: &Leader| {
         out.push(line.trim_end().to_string());
-        *line = leader.rest.clone();
+        line.clone_from(&leader.rest);
     };
     // Segments between hard breaks fill separately; the break is put back
     // on the segment's last line.
@@ -792,7 +792,7 @@ fn fill(leader: &Leader, parts: &[(String, Option<String>)], width: usize, synta
         if let Some(hard) = hard {
             // The break is kept byte for byte — trailing spaces included.
             out.push(format!("{}{hard}", line.trim_end()));
-            line = leader.rest.clone();
+            line.clone_from(&leader.rest);
             first_line = false;
             has_word = false;
             last_char = None;

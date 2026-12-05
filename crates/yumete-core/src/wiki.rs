@@ -289,7 +289,7 @@ struct Reader {
 impl Reader {
     fn read(&mut self, path: &Path, depth: usize) {
         let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        if !self.seen.insert(canonical.clone()) {
+        if !self.seen.insert(canonical) {
             self.sources.push(Source::Again { path: path.to_path_buf() });
             return;
         }

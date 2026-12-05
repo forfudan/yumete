@@ -366,7 +366,7 @@ impl Editor {
         }
         debug_assert_eq!(blocks.len(), lines);
         *self.block_cache.borrow_mut() = Some((key, blocks, conflicts));
-        *self.typst_frames.borrow_mut() = scan.frames.clone();
+        self.typst_frames.borrow_mut().clone_from(&scan.frames);
         *self.typst_cuts.borrow_mut() = std::rc::Rc::new(cuts);
         *self.typst_scan.borrow_mut() = Some(scan);
     }

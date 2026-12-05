@@ -1868,7 +1868,7 @@ fn lay_out(
     // land in a 縱 of its own, beside the next row, and the grid would be
     // gone. Its bands are laid out instead — see [`turned_row`].
     if let (true, Some(bands)) = (turned, bands) {
-        return turned_row(&text, &chars, slots, bands, grid, &groups, hidden);
+        return turned_row(&text, &chars, &slots, bands, grid, &groups, hidden);
     }
     // A turned row with no table measured for it is one 縱, however long.
     //
@@ -1913,13 +1913,13 @@ fn lay_out(
 fn turned_row(
     text: &str,
     chars: &[char],
-    slots: Vec<Slot>,
+    slots: &[Slot],
     bands: &TableBands,
     grid: Grid,
     groups: &[crate::ruby::Ruby],
     hidden: &[(usize, usize)],
 ) -> Laid {
-    let walls = walls_of(text, &slots, grid.forms);
+    let walls = walls_of(text, slots, grid.forms);
     let stretches = stretches(&walls, slots.len());
     let depth = |s: usize| bands.depths.get(s).copied().unwrap_or(0);
     let cuts: Vec<Vec<std::ops::Range<usize>>> = stretches

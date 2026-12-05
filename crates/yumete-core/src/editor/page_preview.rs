@@ -263,7 +263,7 @@ impl Editor {
         let (text, title, source) = match self.buffer_of_file(path) {
             Some(i) => {
                 let b = &self.buffers[i];
-                (b.text().to_string(), b.display_name(), b.syntax())
+                (b.text(), b.display_name(), b.syntax())
             }
             None => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -340,7 +340,7 @@ impl Editor {
         self.buffers[i].repoint_preview(main, locked, &label);
         let id = self.buffers[i].id();
         for pane in self.panes.values_mut().filter(|pane| pane.buffer == id) {
-            pane.caption = label.clone();
+            pane.caption.clone_from(&label);
         }
         self.refresh_sidebar();
     }

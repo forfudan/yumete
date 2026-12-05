@@ -10750,7 +10750,7 @@ fn draw_shell_offers(
     let rows: Vec<yumete_core::editor::completion::CompletionRow> = items
         .iter()
         .map(|item| yumete_core::editor::completion::CompletionRow {
-            label: item.to_string(),
+            label: item.clone(),
             note: None,
             folder: item.ends_with('/'),
             deprecated: false,
@@ -10851,9 +10851,9 @@ fn draw_command_menu(
         Err(Some(name)) => vec![say!("cmd.no-such-command", &name)],
         Ok(what) => {
             // 一支函數，它的一個參數，哪裏不對——三句話，由上而下。
-            let mut lines = vec![yumete_core::messages::say(what.help, &[]).to_string()];
+            let mut lines = vec![yumete_core::messages::say(what.help, &[])];
             if let Some(word) = what.word {
-                lines.push(yumete_core::messages::say(word, &[]).to_string());
+                lines.push(yumete_core::messages::say(word, &[]));
             }
             if let Some(wrong) = &what.wrong {
                 lines.push(wrong.clone());
@@ -11030,7 +11030,7 @@ fn draw_lookfor_menu(
     // **挑中的那一條，說明寫全**（和 `:` 那一扇同一個形狀）。行裏那
     // 一截是截過的——`…` 收尾的正是最值得讀完的那幾條，所以塊裏寫整句。
     let about: Vec<String> =
-        vec![yumete_core::messages::say(found[focus].help(), &[]).to_string()];
+        vec![yumete_core::messages::say(found[focus].help(), &[])];
     let title = say!("ui.lookfor");
     draw_list(
         frame,

@@ -53,7 +53,7 @@ impl Editor {
     /// E16), and the rest of the line does not run.
     pub(super) fn range_jump(
         &mut self,
-        first: Option<crate::command::LineAddress>,
+        first: Option<&crate::command::LineAddress>,
         address: &crate::command::LineAddress,
         before_bar: bool,
         typed: String,
@@ -67,7 +67,7 @@ impl Editor {
             crate::command::Bound::Mark(name) => e.mark_line(name).map(|at| at as isize + 1 + one.offset),
             _ => Ok(e.address_line(one)),
         };
-        let ends: Result<Vec<isize>, String> = first.iter().chain([address]).map(|one| marked(self, one)).collect();
+        let ends: Result<Vec<isize>, String> = first.into_iter().chain([address]).map(|one| marked(self, one)).collect();
         let ends = match ends {
             Ok(ends) => ends,
             Err(why) => {

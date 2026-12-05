@@ -502,7 +502,7 @@ fn draw_word(frame: &mut Frame, config: &Config, area: Rect, at: (u16, u16), wor
 }
 
 /// `name：value`, a row of a panel.
-fn field(name: String, value: impl std::fmt::Display) -> String {
+fn field(name: impl std::fmt::Display, value: impl std::fmt::Display) -> String {
     say!("hover.field", name, value)
 }
 

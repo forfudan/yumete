@@ -455,10 +455,10 @@ impl Editor {
         let line = rope.char_to_line(self.sel.head().min(rope.len_chars()));
         let mut done = 0usize;
         loop {
-            let was = self.current_buffer().text().to_string();
+            let was = self.current_buffer().text();
             let at = self.sel.head();
             let Some(cursor) = self.current_buffer_mut().undo(at) else { break };
-            let now = self.current_buffer().text().to_string();
+            let now = self.current_buffer().text();
             // 這一步動了哪幾行——越界就退回去，`U` 到此為止。
             let touched = crate::code::what_changed(&was, &now).map(|edit| {
                 (edit.start_position.row, edit.old_end_position.row.max(edit.new_end_position.row))

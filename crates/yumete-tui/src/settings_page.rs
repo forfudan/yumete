@@ -465,7 +465,7 @@ impl Seat {
         // The key that found a file changed outside does not take the news
         // away again by moving.
         if !(noticed && said.is_none()) {
-            self.say(editor, before, said);
+            self.say(editor, &before, said);
         }
         true
     }
@@ -501,7 +501,7 @@ impl Seat {
     /// **What a key said, or the stale line taken away**: 「本層没有設這一項」
     /// must not stay after the row is set. A line
     /// the panel said about a row lasts until the cursor or a value moves.
-    fn say(&mut self, editor: &mut Editor, before: yumete_config::panel::Spot, said: Option<String>) {
+    fn say(&mut self, editor: &mut Editor, before: &yumete_config::panel::Spot, said: Option<String>) {
         let Some(page) = self.panel.as_ref() else {
             self.row_said = false;
             return;
@@ -511,7 +511,7 @@ impl Seat {
                 editor.set_status(said);
                 self.row_said = true;
             }
-            None if self.row_said && page.spot() != before => {
+            None if self.row_said && page.spot() != *before => {
                 editor.set_status(String::new());
                 self.row_said = false;
             }
@@ -568,7 +568,7 @@ impl Seat {
             // to a table's cell.
             Key::Char('c') if page.types_here() => {
                 let text = page.typing_from();
-                self.open_cell(editor, text, true);
+                self.open_cell(editor, &text, true);
             }
             Key::Enter => {
                 page.change();
@@ -684,13 +684,13 @@ impl Seat {
     fn edit(&mut self, editor: &mut Editor, text: Option<String>) {
         let Some(page) = self.panel.as_mut() else { return };
         let text = text.unwrap_or_else(|| page.typing_from());
-        self.open_cell(editor, text, false);
+        self.open_cell(editor, &text, false);
     }
 
     /// **Into the cell** (`CEL.NOR`, or `CEL.INS` emptied for `c`): a fresh editor
     /// on the value with the keys the config lays, and the unnamed register
     /// of the text, so a `p` there puts what was copied.
-    fn open_cell(&mut self, editor: &mut Editor, text: String, change: bool) {
+    fn open_cell(&mut self, editor: &mut Editor, text: &str, change: bool) {
         let Some(page) = self.panel.as_mut() else { return };
         if page.here().is_none() {
             return;
@@ -705,7 +705,7 @@ impl Seat {
         if !copied.is_empty() {
             cell.yank_text(&copied);
         }
-        cell.open_field(&text, change);
+        cell.open_field(text, change);
         page.refusal = None;
         page.cell = Some(view_of(&cell));
         self.cell = Some(cell);
@@ -733,7 +733,7 @@ impl Seat {
         let Some(page) = self.panel.as_ref() else { return true };
         let before = page.spot();
         let said = self.leave_cell(editor);
-        self.say(editor, before, said);
+        self.say(editor, &before, said);
         true
     }
 
@@ -906,7 +906,7 @@ impl Seat {
             }
             false => Some(say!("settings.paste-nowhere")),
         };
-        self.say(editor, before, said);
+        self.say(editor, &before, said);
         true
     }
 
@@ -984,7 +984,7 @@ impl Seat {
         }
         self.register = None;
         if !(noticed && said.is_none()) {
-            self.say(editor, before, said);
+            self.say(editor, &before, said);
         }
         true
     }

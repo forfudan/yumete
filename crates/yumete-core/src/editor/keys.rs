@@ -678,7 +678,7 @@ impl Editor {
             return;
         }
         let rope = self.current_buffer().rope().clone();
-        let floor = self.last_real_line(&rope);
+        let floor = Self::last_real_line(&rope);
         // **Visual may stand on the line break** (measured against
         // nvim): vim's `coladvance` allows one past the
         // last character while Visual is active, so `v$` reaches the break
@@ -707,14 +707,14 @@ impl Editor {
     pub(super) fn vim_cannot_reach(&self, rope: &crate::Rope, pos: usize) -> bool {
         self.keymap_rules().caret_off_newline
             && self.mode == Mode::Normal
-            && rope.char_to_line(pos) > self.last_real_line(rope)
+            && rope.char_to_line(pos) > Self::last_real_line(rope)
     }
 
     /// 檔尾那條虛行之前的最後一條真行。
     ///
     /// Rope 把 `abc\n` 數成兩行——第二條是空的，在那個換行符後面。vim 没有它。
     /// 檔案不以換行結尾（或者整個是空的）時没有虛行，最後一條就是最後一條。
-    fn last_real_line(&self, rope: &crate::Rope) -> usize {
+    fn last_real_line(rope: &crate::Rope) -> usize {
         let lines = rope.len_lines();
         let phantom = lines > 1
             && rope.line_to_char(lines - 1) == rope.len_chars()

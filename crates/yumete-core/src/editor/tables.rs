@@ -360,7 +360,7 @@ impl Editor {
                 let declared = self
                     .current_buffer()
                     .path()
-                    .is_some_and(|p| self.names_itself_a_grid(p));
+                    .is_some_and(Self::names_itself_a_grid);
                 if schema.columns.len() < 2
                     || (!declared && !self.looks_delimited(delimiter, schema.columns.len()))
                 {
@@ -913,7 +913,7 @@ impl Editor {
         //
         // 上面那扇門（schema 旁置）已經給過全窗表格；這一扇管的是**没有 schema
         // 的 `.csv`**：不只把列對齊，也不必人自己再按一次 `空格 t t`。
-        if self.table().is_none() && problems.is_empty() && self.names_itself_a_grid(&path) {
+        if self.table().is_none() && problems.is_empty() && Self::names_itself_a_grid(&path) {
             self.enter_table();
         }
         // **And where its records start.** The schema
@@ -963,7 +963,7 @@ impl Editor {
     ///
     /// 同一張單子在 [`Self::delimited_text_file`] 裏擋着「猜」那一扇門——名字說
     /// 了的不必猜——這裏拿它開「直接進表格」那一扇。一處算，兩處用。
-    fn names_itself_a_grid(&self, path: &Path) -> bool {
+    fn names_itself_a_grid(path: &Path) -> bool {
         let extension = path
             .extension()
             .and_then(|e| e.to_str())
@@ -1049,7 +1049,7 @@ impl Editor {
     /// file has a grammar; a delimiter named in one of them is about the
     /// block under the cursor, and the chapter around it stays prose.
     fn whole_file_may_be_a_grid(&self, path: &Path) -> bool {
-        self.syntax() == crate::syntax::Syntax::Text || self.names_itself_a_grid(path)
+        self.syntax() == crate::syntax::Syntax::Text || Self::names_itself_a_grid(path)
     }
 
     /// The delimiter `:table-delimiter` chose for this file, if the file is
@@ -1077,7 +1077,7 @@ impl Editor {
         let agrees = || {
             let head = self.current_buffer().rope().line(0).to_string();
             let columns = crate::table::Schema::from_header(&head, delimiter).columns.len();
-            path.as_deref().is_some_and(|p| self.names_itself_a_grid(p))
+            path.as_deref().is_some_and(Self::names_itself_a_grid)
                 || (columns >= 2 && self.looks_delimited(delimiter, columns))
         };
         let a_part = || {
@@ -1137,7 +1137,7 @@ impl Editor {
             .is_some_and(|v| v.bounds == Bounds::WholeFile && v.from.as_os_str().is_empty());
         if built_by_the_choice {
             self.leave_table_quietly();
-            if self.names_itself_a_grid(&path) {
+            if Self::names_itself_a_grid(&path) {
                 self.enter_table();
             } else if !self.wants_source_mode(&path) {
                 if let Some(delimiter) = self.delimited_text_file() {
@@ -2731,7 +2731,7 @@ impl Editor {
     }
 
     /// The line a row of `parts` is written on.
-    fn md_line_of(&self, region: &crate::mdtable::Region, row: usize) -> usize {
+    fn md_line_of(region: &crate::mdtable::Region, row: usize) -> usize {
         region.first + row + usize::from(region.rule.is_some() && row > 0)
     }
 
@@ -2773,7 +2773,7 @@ impl Editor {
         self.replace_md_region(region, &lines);
         // The region moved if the edit added or removed a row, so it is found
         // again rather than reused.
-        let line = self.md_line_of(region, row.min(parts.rows.len().saturating_sub(1)));
+        let line = Self::md_line_of(region, row.min(parts.rows.len().saturating_sub(1)));
         self.go_to_cell(line, cell);
         if let Some(view) = self.table.as_mut() {
             view.goal = cell;
@@ -3619,7 +3619,7 @@ impl Editor {
         for pane in self.panes.values_mut().filter(|p| p.buffer == id) {
             if let super::PaneTable::Kept { view: Some(view), .. } = &mut pane.table {
                 if view.separator == Separator::Delimiter(delimiter) && usize::from(view.schema.header) == first {
-                    view.record_starts = starts.clone();
+                    view.record_starts.clone_from(&starts);
                 }
             }
         }
@@ -4007,7 +4007,7 @@ impl Editor {
     /// line up on screen and an 8 MB file is still walkable. It is only
     /// *writing* that cannot be done from the pieces `cells` cut, so only the
     /// five operations that write go through this door.
-    fn cell_span_to_edit(&mut self, line: usize, cell: usize) -> Option<(usize, usize)> {
+    fn cell_span_to_edit(&self, line: usize, cell: usize) -> Option<(usize, usize)> {
         // No guard here (#311): `cells` reads the quotes, so the pieces a row
         // comes apart into are the right ones and writing it back from them
         // says what it said. What still guards the row is what guards every other
@@ -4329,7 +4329,6 @@ impl Editor {
     /// the second again and the caret would stop there. The
     /// cell's own far end has no row after it, and belongs to the last.
     pub(super) fn row_of_the_cell(
-        &self,
         rows: &[(usize, usize)],
         at: usize,
     ) -> Option<(usize, usize)> {
@@ -4649,7 +4648,7 @@ impl Editor {
     /// shape is the document's and the document is the writer's. A delimited
     /// file's columns are its schema's, so a block too wide for it is refused
     /// rather than silently shifting every row.
-    pub(super) fn paste_grid(&mut self, grid: Vec<Vec<String>>) {
+    pub(super) fn paste_grid(&mut self, grid: &[Vec<String>]) {
         if self.refuse_readonly() {
             return;
         }
@@ -5543,7 +5542,7 @@ impl Editor {
             return;
         }
         if let Some(view) = self.table.as_mut() {
-            view.from = file.clone();
+            view.from.clone_from(&file);
         }
         self.status = say!("table.schema-written", file.display());
     }
@@ -6539,7 +6538,7 @@ impl Editor {
         // is what every grid does with a pasted block and what a writer means
         // by it.
         if let Some(grid) = sniff_grid(&body) {
-            return self.paste_grid(grid);
+            return self.paste_grid(&grid);
         }
         // **Text that comes apart into cells is a run of them** — a register
         // filled from outside this grid (the system clipboard, `:let`, a
@@ -7185,7 +7184,7 @@ impl Editor {
         // A line break would cut the row in two; a tab is not a thing a cell of
         // this kind holds, and it is the one other character that a paste from
         // a spreadsheet brings along.
-        self.cell_refuses_shape(c)
+        Self::cell_refuses_shape(c)
     }
 
     /// Whether the cursor is standing on a table's `|---|` line.
@@ -7237,7 +7236,7 @@ impl Editor {
             if walls {
                 return Some(say!("cell.refuses-pipe", "\\|"));
             }
-            return text.chars().find_map(|c| self.cell_refuses_shape(c));
+            return text.chars().find_map(Self::cell_refuses_shape);
         }
         text.chars().find_map(|c| self.cell_refuses(c))
     }
@@ -7272,7 +7271,7 @@ impl Editor {
 
     /// The reasons that hold whatever the delimiter is: a row is one line, and
     /// a tab is not a thing a cell of any of these kinds holds.
-    fn cell_refuses_shape(&self, c: char) -> Option<String> {
+    fn cell_refuses_shape(c: char) -> Option<String> {
         match c {
             '\n' | '\r' => Some(say!("cell.refuses-newline")),
             '\t' => Some(say!("cell.refuses-tab")),

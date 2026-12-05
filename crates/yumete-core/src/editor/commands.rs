@@ -238,7 +238,7 @@ impl Editor {
                 self.open_file_picker();
                 Ok(CommandOutcome::Continue)
             }
-            Command::ChangeDir(where_to) => self.change_dir(where_to),
+            Command::ChangeDir(where_to) => self.change_dir(where_to.as_deref()),
             Command::ShowDir => {
                 self.status = say!("cd.working-dir", self.working_dir().display().to_string());
                 Ok(CommandOutcome::Continue)
@@ -480,11 +480,11 @@ impl Editor {
                 self.format_ruby(dialect);
                 Ok(CommandOutcome::Continue)
             }
-            Command::WriteQuit { path, force } => self.write_then_quit(path, false, force),
+            Command::WriteQuit { path, force } => self.write_then_quit(path.as_deref(), false, force),
             Command::WriteQuitAll { force } => self.write_quit_all(force),
             // `:x` and `:xit`: the same, and the save is skipped when nothing
             // was changed. A path is an instruction, so it is always written.
-            Command::Exit { path, force } => self.write_then_quit(path, true, force),
+            Command::Exit { path, force } => self.write_then_quit(path.as_deref(), true, force),
             Command::Update => {
                 if !self.current_buffer().is_modified() {
                     self.status = say!("buffer.unchanged-not-written");
@@ -833,7 +833,7 @@ impl Editor {
             }
             Command::GotoAddress(address) => self.goto_address(address),
             Command::RangeThen { first, line: address, then, typed } => {
-                if !self.range_jump(first, &address, then.is_some(), typed)? {
+                if !self.range_jump(first.as_ref(), &address, then.is_some(), typed)? {
                     return Ok(CommandOutcome::Continue);
                 }
                 match then {
@@ -1223,7 +1223,7 @@ impl Editor {
             }
             Command::Lazygit { force } => self.run_lazygit(force),
             Command::Yazi => self.run_yazi(),
-            Command::Decimo { args, put } => self.decimo(args, put),
+            Command::Decimo { args, put } => self.decimo(&args, put),
             Command::Read { what, shell, after } => self.read_into(what, shell, after, line),
             Command::SubstituteAgain { bare: true, rows: None, .. } if !self.as_vim() => {
                 self.execute_now("search")
@@ -1745,7 +1745,7 @@ impl Editor {
         // the key that asked is a letter a reader may press twice, and
         // `Enter` is pressed by reflex, so nothing but `y` may trash.
         if let Asking::TrashFile { path } = asked.what {
-            return self.answer_the_trash(path, key == Key::Char('y'));
+            return self.answer_the_trash(&path, key == Key::Char('y'));
         }
         let answer = match key {
             Key::Esc => 'n',
@@ -1804,7 +1804,7 @@ impl Editor {
                         return;
                     }
                 };
-                match self.answer_unencodable(how, force, references) {
+                match self.answer_unencodable(&how, force, references) {
                     Ok(Wrote::Asked) => {}
                     Ok(_) => {
                         let went = match then {
@@ -1898,8 +1898,8 @@ impl Editor {
     /// or with references and the buffer is left alone; the buffer's own
     /// file changes the buffer first, so the screen says what the disk will,
     /// and the change is taken back when the save then fails.
-    fn answer_unencodable(&mut self, how: Saving, force: bool, references: bool) -> Result<Wrote, EditorError> {
-        if let Saving::Copy(path) = &how {
+    fn answer_unencodable(&mut self, how: &Saving, force: bool, references: bool) -> Result<Wrote, EditorError> {
+        if let Saving::Copy(path) = how {
             let target = self.here_path(path);
             let finish = self.insert_final_newline();
             self.current_buffer()
@@ -1919,7 +1919,7 @@ impl Editor {
             }
             false => self.current_buffer_mut().set_encoding(crate::encoding::UTF_8),
         }
-        let saved = match &how {
+        let saved = match how {
             Saving::As(path) => self.write_as(path, force).map(|_| Wrote::Saved),
             _ => self.write_forcing(None, force),
         };
@@ -2040,7 +2040,7 @@ impl Editor {
     /// **A path overrides it** — naming a file is an instruction to write it.
     fn write_then_quit(
         &mut self,
-        path: Option<String>,
+        path: Option<&str>,
         only_if_changed: bool,
         force: bool,
     ) -> Result<CommandOutcome, EditorError> {
@@ -2064,7 +2064,7 @@ impl Editor {
             self.status = say!("preview.nothing-to-write");
             return Ok(CommandOutcome::Continue);
         }
-        match path.as_deref() {
+        match path {
             Some(path) => {
                 let target = self.here_path(path);
                 if let Some(which) = self.buffer_holding(&target) {

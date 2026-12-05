@@ -59,7 +59,7 @@ fn number_in(value: &toml::Value, low: i64, high: i64) -> Result<i64, String> {
 }
 
 /// One `[editor]` line carried over.
-fn set(got: &mut Carried, key: &str, value: String) {
+fn set(got: &mut Carried, key: &str, value: impl std::fmt::Display) {
     got.editor.push(format!("{key} = {value}"));
 }
 
@@ -105,11 +105,11 @@ pub fn editor_table(table: &toml::Table) -> Carried {
         let skip = |got: &mut Carried, why: &str| got.skipped.push(format!("[editor] {key}: {why}"));
         match key.as_str() {
             "scrolloff" => match number_in(value, 0, 20) {
-                Ok(n) => set(got, "scrolloff", n.to_string()),
+                Ok(n) => set(got, "scrolloff", n),
                 Err(why) => skip(got, &why),
             },
             "scroll-lines" => match number_in(value, 1, 10) {
-                Ok(n) => set(got, "wheel_step", n.to_string()),
+                Ok(n) => set(got, "wheel_step", n),
                 Err(why) => skip(got, &why),
             },
             "line-number" => match value.as_str() {
@@ -127,7 +127,7 @@ pub fn editor_table(table: &toml::Table) -> Carried {
                         let has = |name: &str| layout.iter().any(|v| v.as_str() == Some(name));
                         gutters_hide_numbers = !has("line-numbers");
                         if !has("diff") {
-                            set(got, "diff_gutter", "false".to_string());
+                            set(got, "diff_gutter", false);
                         }
                     }
                     None => skip(got, "no layout yumete can read"),
@@ -160,11 +160,11 @@ pub fn editor_table(table: &toml::Table) -> Carried {
                 _ => skip(got, "not always, never or multiple"),
             },
             "text-width" => match number_in(value, 1, 400) {
-                Ok(n) => set(got, "hard_wrap", n.to_string()),
+                Ok(n) => set(got, "hard_wrap", n),
                 Err(why) => skip(got, &why),
             },
             "mouse" => match value.as_bool() {
-                Some(on) => set(got, "mouse", on.to_string()),
+                Some(on) => set(got, "mouse", on),
                 None => skip(got, "not true or false"),
             },
             "insert-final-newline" => match value.as_bool() {

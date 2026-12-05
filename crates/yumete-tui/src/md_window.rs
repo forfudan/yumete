@@ -234,7 +234,7 @@ fn work(inbox: mpsc::Receiver<Job>, out: mpsc::Sender<Shot>) {
         let scale = want.scale();
         let fresh = preview.as_ref().is_none_or(|(bits, _)| *bits != scale.to_bits()) || job.base_dir != base_dir;
         if fresh {
-            base_dir = job.base_dir.clone();
+            base_dir.clone_from(&job.base_dir);
             let options = Options { width: w, scale, theme: want.theme.clone(), base_dir: base_dir.clone() };
             preview = Some((scale.to_bits(), Preview::new(options, Box::new(crate::tex::Ratex))));
             theme = Some(want.theme.clone());

@@ -225,7 +225,7 @@ impl Editor {
             .iter()
             .filter(|tag| tag.starts_with(typed))
             .take(MOST)
-            .map(|tag| Candidate::new(tag.clone(), &close, bodies.get(tag).cloned().map(first_words)))
+            .map(|tag| Candidate::new(tag.clone(), &close, bodies.get(tag).map(|body| first_words(body))))
             .collect();
         let fresh = (1..).find(|n| !taken.contains(n)).unwrap_or(1).to_string();
         if fresh.starts_with(typed) {
@@ -478,7 +478,7 @@ impl Editor {
         }
         for (key, title) in self.bibliography_entries(&text, typst) {
             if key.to_lowercase().starts_with(&want) && !out.iter().any(|c| c.label == key) {
-                out.push(Candidate::new(key, &close, (!title.is_empty()).then(|| first_words(title))));
+                out.push(Candidate::new(key, &close, (!title.is_empty()).then(|| first_words(&title))));
             }
         }
         out.truncate(MOST);
@@ -788,7 +788,7 @@ fn heading_notes(headings: &[(usize, String)]) -> Vec<String> {
 }
 
 /// A note's opening words, for the column beside the tag.
-fn first_words(body: String) -> String {
+fn first_words(body: &str) -> String {
     const KEEP: usize = 24;
     let body = body.trim().replace(['\n', '\r', '\t'], " ");
     match body.chars().count() > KEEP {

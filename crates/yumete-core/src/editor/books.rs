@@ -112,7 +112,7 @@ impl Books {
         let mut here = file.to_path_buf();
         let mut seen = HashSet::from([here.clone()]);
         while let Some(up) = namers.get(&here).and_then(|ups| ups.iter().find(|up| !seen.contains(*up))) {
-            here = up.clone();
+            here.clone_from(up);
             seen.insert(here.clone());
         }
         self.top.insert(file.to_path_buf(), here.clone());

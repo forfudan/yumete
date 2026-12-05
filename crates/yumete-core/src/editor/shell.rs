@@ -511,12 +511,12 @@ impl Editor {
 
     /// **`:decimo`** and its two others: `args` evaluated, or the selection,
     /// the answer put where `put` says.
-    pub(super) fn decimo(&mut self, args: String, put: crate::editor::Put) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn decimo(&mut self, args: &str, put: crate::editor::Put) -> Result<CommandOutcome, EditorError> {
         use crate::editor::Put;
         if self.refuses_readonly() {
             return Ok(CommandOutcome::Continue);
         }
-        let (written, options) = crate::editor::shell::decimo_words(&args);
+        let (written, options) = crate::editor::shell::decimo_words(args);
         let name = match put {
             Put::Replace => "decimo-replace",
             Put::Equation => "decimo-append",

@@ -748,11 +748,11 @@ impl Editor {
     ///
     /// Asked with the keys in a text an open view made, the view closes
     /// first: what opens, opens over the file.
-    pub(super) fn open_history_row(&mut self, row: Item, reading: &Reading) {
+    pub(super) fn open_history_row(&mut self, row: &Item, reading: &Reading) {
         let text = match &reading.text {
             Ok(text) => text.clone(),
             Err(why) => {
-                self.status = why.clone();
+                self.status.clone_from(why);
                 return;
             }
         };
@@ -761,14 +761,14 @@ impl Editor {
             self.status = say!("history.no-file");
             return;
         };
-        let when = self.history_when(&row);
+        let when = self.history_when(row);
         let name = self.current_buffer().display_name();
         let named = |editor: &Editor, row: &Item| match row {
             Item::Commit(_, hash) => format!("{name} @ {}", editor.commit_of(hash).map_or(short_of(hash), |c| c.short.as_str())),
             _ => format!("{name} @ {}", editor.history_when(row)),
         };
-        let copy = named(self, &row);
-        self.remember_the_version(&row);
+        let copy = named(self, row);
+        self.remember_the_version(row);
         match (self.history_mode, &reading.before) {
             (HistoryMode::Diff, _) => {
                 self.open_diff(super::diff_view::Base::Copy { text, name: copy }, (when, say!("history.now")));

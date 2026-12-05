@@ -328,7 +328,7 @@ impl Seat {
     }
 
     /// `y` the row, `Y` the list as shown, as TSV.
-    fn copy(&mut self, editor: &mut Editor, ime: &ImeSession, whole: bool) {
+    fn copy(&self, editor: &mut Editor, ime: &ImeSession, whole: bool) {
         let Some(page) = self.page.as_ref() else { return };
         let (Some(list), rows) = page.shown(ime) else {
             editor.set_status(say!("yume.words.no-row"));

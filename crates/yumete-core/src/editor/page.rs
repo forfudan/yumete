@@ -1339,7 +1339,7 @@ impl Editor {
             goal_slot: self.sel.goal_slot(),
             extend: self.extend,
             highlight: None,
-            caption: self.current_buffer().display_name().to_string(),
+            caption: self.current_buffer().display_name(),
             // A new window starts with the list of the one it was split
             // from, as vim's does.
             jumps: self.jumps.clone(),
@@ -1552,7 +1552,7 @@ impl Editor {
             // **離開的那一半帶着自己的名字走**。分隔線上寫的是**正在讀**的那一半
             // 叫什麼（站着的那一半由狀態行說），所以一換過去，剛纔那一半就成了要
             // 具名的那一個；空字串的話 `空格 2` 換過去之後分隔線上什麼都没有。
-            caption: self.current_buffer().display_name().to_string(),
+            caption: self.current_buffer().display_name(),
             jumps: Vec::new(),
             jump_at: 0,
             seen: Vec::new(),
@@ -1673,7 +1673,7 @@ impl Editor {
             };
             let Some(index) = self.buffer_with(id) else { continue };
             let at = self.buffers[index].saved_cursor().min(self.buffers[index].rope().len_chars());
-            let caption = self.buffers[index].display_name().to_string();
+            let caption = self.buffers[index].display_name();
             if let Some(pane) = self.panes.get_mut(&window) {
                 pane.buffer = id;
                 pane.cursor = at;
@@ -3232,7 +3232,7 @@ impl Editor {
     pub fn take_signature_query(&mut self) -> Option<(std::path::PathBuf, usize, usize)> {
         let asked = self.signature_query.take();
         if asked.is_some() {
-            self.signature_asked_at = asked.clone();
+            self.signature_asked_at.clone_from(&asked);
         }
         asked
     }

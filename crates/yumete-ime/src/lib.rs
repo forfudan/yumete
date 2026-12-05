@@ -480,7 +480,7 @@ pub fn fit_fields(fields: &[&str], room: usize, width: impl Fn(&str) -> usize) -
                 if width(&more) + width(ellipsis) > room {
                     break;
                 }
-                cut = more.clone();
+                cut.clone_from(&more);
             }
             more.push(ch);
         }
@@ -1308,7 +1308,7 @@ impl ImeSession {
         self.engine
             .active_fluency_lanes()
             .iter()
-            .map(|l| l.id.to_string())
+            .map(|l| l.id.clone())
             .collect()
     }
 

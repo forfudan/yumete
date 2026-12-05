@@ -1120,7 +1120,7 @@ impl Panel {
             // colour is back.
             Ok(Change::Drop) => {
                 self.refusal = None;
-                self.drop_path(setting.path());
+                self.drop_path(&setting.path());
                 true
             }
             Ok(change) => {
@@ -1229,19 +1229,19 @@ impl Panel {
             return self.page_drop();
         }
         let setting = self.here().filter(|s| s.kind != Kind::Page)?;
-        Some(self.drop_path(setting.path()))
+        Some(self.drop_path(&setting.path()))
     }
 
     /// Drop `path` from the file switched to: whether that changed anything.
-    fn drop_path(&mut self, path: String) -> bool {
+    fn drop_path(&mut self, path: &str) -> bool {
         let sheet = self.sheet_mut();
-        let was = sheet.edits.get(&path).cloned();
+        let was = sheet.edits.get(path).cloned();
         // Warning: **問的是「檔裏寫了没有」，不是「這一份此刻說什麽」**：没寫的鍵拿不掉。
-        match sheet.declared.contains_key(&path) {
-            true => sheet.edits.insert(path.clone(), Change::Drop),
-            false => sheet.edits.remove(&path),
+        match sheet.declared.contains_key(path) {
+            true => sheet.edits.insert(path.to_string(), Change::Drop),
+            false => sheet.edits.remove(path),
         };
-        was != sheet.edits.get(&path).cloned()
+        was != sheet.edits.get(path).cloned()
     }
 
     /// The value of the row as the editor takes it, for `y`.
@@ -1499,7 +1499,7 @@ impl Panel {
             },
             Subpage::Annotation => Self::field_path(&self.annotation_here()?),
         };
-        Some(self.drop_path(path))
+        Some(self.drop_path(&path))
     }
 
     /// **A tick on a page flips.** Flipped to what the layers below give,

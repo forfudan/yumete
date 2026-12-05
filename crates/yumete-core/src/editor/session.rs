@@ -1160,7 +1160,7 @@ impl Editor {
                         goal_slot: None,
                         extend: false,
                         highlight: None,
-                        caption: buffer.display_name().to_string(),
+                        caption: buffer.display_name(),
                         jumps: Vec::new(),
                         jump_at: 0,
                         seen: vec![buffer.id()],
@@ -1735,7 +1735,7 @@ impl Editor {
         }
         let rope = self.current_buffer().rope();
         let at = rope.line_to_char(line.min(rope.len_lines().saturating_sub(1)));
-        self.show_in_split(at, None, name.clone());
+        self.show_in_split(at, None, name);
         let here = self.buffers.iter().position(|b| b.path() == Some(path)).unwrap_or(here);
         self.show_buffer(here);
     }
@@ -1768,7 +1768,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let n = crate::diff::changed_lines(&rows);
         // **號碼靠右對齊**，所以每一行的字都從同一欄起；寬度照最大的那個號。
         let digits = rows.iter().map(|r| r.line).max().unwrap_or(1).to_string().len();

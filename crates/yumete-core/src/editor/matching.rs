@@ -2833,7 +2833,7 @@ impl Editor {
             true => self.cell_rows(from, to, cell, !textual),
             false => vec![(from, to)],
         };
-        let into = match self.row_of_the_cell(&rows, self.caret()) {
+        let into = match Self::row_of_the_cell(&rows, self.caret()) {
             Some((nth, column)) => {
                 let next = match up {
                     true => nth.checked_sub(1),

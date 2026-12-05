@@ -287,14 +287,14 @@ impl Editor {
 
     /// The answer to `d`'s question: `y` trashes, and anything else, the
     /// question's own `n` and `Esc` among them, keeps the file.
-    pub(super) fn answer_the_trash(&mut self, path: PathBuf, yes: bool) {
+    pub(super) fn answer_the_trash(&mut self, path: &Path, yes: bool) {
         if !yes {
             self.status = say!("file.trash-kept");
             return;
         }
-        if self.trash_path(&path) {
+        if self.trash_path(path) {
             let status = std::mem::take(&mut self.status);
-            self.list_after(Some(&path), None);
+            self.list_after(Some(path), None);
             self.status = status;
         }
     }
@@ -908,7 +908,7 @@ mod tests {
         ed.file_asking = Some(FileAsk::Rename(dir.join("notes")));
         assert!(ed.answer_the_file_line(Some("papers")));
         assert_eq!(labels(&ed), vec!["alpha.txt", "b2.txt", "papers/delta.txt"], "a folder's rows move with it");
-        ed.answer_the_trash(dir.join("b2.txt"), true);
+        ed.answer_the_trash(&dir.join("b2.txt"), true);
         assert_eq!(in_the_trash(&trash), vec!["b2.txt"]);
         assert_eq!(labels(&ed), vec!["alpha.txt", "papers/delta.txt"], "a trashed row goes");
     }

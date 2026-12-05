@@ -726,7 +726,7 @@ impl Seat {
             return;
         }
         page.name = name;
-        page.order = chars.clone();
+        page.order.clone_from(&chars);
         page.chars = chars;
         page.shuffled = false;
         page.index = 0;
@@ -974,7 +974,7 @@ impl Seat {
     }
 
     /// The record `y` copies: the one picked in the history, or the latest.
-    fn copy(&mut self, editor: &mut Editor) {
+    fn copy(&self, editor: &mut Editor) {
         let Some(page) = self.page.as_ref() else { return };
         let record = match page.view {
             View::History => page.history.iter().rev().nth(page.picked),
@@ -989,7 +989,7 @@ impl Seat {
         }
     }
 
-    fn copy_history(&mut self, editor: &mut Editor) {
+    fn copy_history(&self, editor: &mut Editor) {
         let Some(page) = self.page.as_ref() else { return };
         match page.history.is_empty() {
             true => editor.set_status(say!("genda.no-record")),

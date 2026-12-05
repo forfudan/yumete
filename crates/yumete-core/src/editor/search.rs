@@ -560,7 +560,7 @@ impl Editor {
         // when both were written: it says change nothing, which is the safer
         // of the two readings of a line that asks for both.
         if confirm && !count_only {
-            self.start_confirming(look, replacement, global, chosen, reshape, across);
+            self.start_confirming(&look, &replacement, global, &chosen, reshape, across);
             return;
         }
         let mut count = 0usize;
@@ -817,18 +817,18 @@ impl Editor {
     /// Open the walk and put the first question.
     fn start_confirming(
         &mut self,
-        look: super::find::Look,
-        replacement: String,
+        look: &super::find::Look,
+        replacement: &str,
         global: bool,
-        chosen: Chosen,
+        chosen: &Chosen,
         reshape: bool,
         across: bool,
     ) {
         let text = self.current_buffer().text();
         let ending = self.current_buffer().ending();
         let hits = match across {
-            true => hits_across_lines(&text, &look, &replacement, global, &chosen),
-            false => hits_in_lines(&text, &look, &replacement, global, &chosen, ending, self.as_vim()),
+            true => hits_across_lines(&text, look, replacement, global, chosen),
+            false => hits_in_lines(&text, look, replacement, global, chosen, ending, self.as_vim()),
         };
         self.command_failed = hits.is_empty();
         self.ask_or_finish(Confirming {
@@ -843,13 +843,6 @@ impl Editor {
             rest: None,
             land: None,
         });
-    }
-
-    /// The next match still to be decided, where it stands now.
-    fn next_hit(&self, walk: &Confirming) -> Option<Hit> {
-        let hit = walk.hits.get(walk.next)?;
-        let at = |n: usize| n.checked_add_signed(walk.shift).unwrap_or(0);
-        Some(Hit { start: at(hit.start), end: at(hit.end), found: hit.found.clone(), text: hit.text.clone() })
     }
 
     /// Write every match still undecided, in **one** pass.
@@ -940,7 +933,7 @@ impl Editor {
         }
         // `if`, not `while`: with `a` handled above, the body always either
         // puts the question and returns or falls through to the close.
-        if let Some(hit) = self.next_hit(&walk) {
+        if let Some(hit) = walk.next_hit() {
             // **The match is the selection**, so the writer is looking at the
             // thing the question is about — and at the sentence around it,
             // which is what they are actually judging.
@@ -1052,7 +1045,7 @@ impl Editor {
         };
         // The match on screen is the next undecided one — nothing can have
         // touched the buffer since, because this pending eats every key.
-        let Some(hit) = self.next_hit(&walk) else {
+        let Some(hit) = walk.next_hit() else {
             self.close_confirming(&walk, None);
             return;
         };
@@ -1085,6 +1078,15 @@ impl Editor {
             _ => {}
         }
         self.ask_or_finish(walk);
+    }
+}
+
+impl Confirming {
+    /// The next match still to be decided, where it stands now.
+    fn next_hit(&self) -> Option<Hit> {
+        let hit = self.hits.get(self.next)?;
+        let at = |n: usize| n.checked_add_signed(self.shift).unwrap_or(0);
+        Some(Hit { start: at(hit.start), end: at(hit.end), found: hit.found.clone(), text: hit.text.clone() })
     }
 }
 

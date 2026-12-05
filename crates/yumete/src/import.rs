@@ -737,7 +737,7 @@ fn lazyvim(nvim: &Path, sign: &Path, when: &str, beside: bool, own: Result<&vim:
                 Some(at) => {
                     overlap += 1;
                     if value_of(&editor[at]) != value_of(line) {
-                        editor[at] = line.clone();
+                        editor[at].clone_from(line);
                     }
                 }
                 None => editor.push(line.clone()),

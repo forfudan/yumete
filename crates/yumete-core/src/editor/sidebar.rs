@@ -1995,7 +1995,7 @@ impl Editor {
                     .filter(|l| !l.trim().is_empty())
                     .take(rows)
                     .collect();
-                Some((view.name.clone(), lines))
+                Some((view.name, lines))
             }
         }
     }
@@ -2137,7 +2137,7 @@ impl Editor {
             }
             Some(row @ (crate::picker::Item::Version(..) | crate::picker::Item::Commit(..))) => {
                 if let Some(reading) = reading {
-                    self.open_history_row(row, &reading);
+                    self.open_history_row(&row, &reading);
                 }
             }
             Some(crate::picker::Item::UndoState(_, state, revision)) => self.go_to_undo_state(state, revision),
@@ -2926,7 +2926,7 @@ impl Editor {
         // it lands the same way.
         if (self.mode == Mode::Insert || self.mode == Mode::Normal) && self.table_here() {
             if let Some(grid) = sniff_grid(text.trim_end_matches(['\n', '\r'])) {
-                self.paste_grid(grid);
+                self.paste_grid(&grid);
                 return;
             }
         }

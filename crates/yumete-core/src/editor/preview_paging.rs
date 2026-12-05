@@ -320,7 +320,7 @@ impl Tail {
                 self.row += 1;
                 self.line += 1;
                 self.inside = false;
-                return Some(Self::as_a_row(row));
+                return Some(Self::as_a_row(&row));
             }
             let mut ends = None;
             for (at, c) in self.text[self.used..].char_indices() {
@@ -344,7 +344,7 @@ impl Tail {
                     self.row += 1;
                     self.line += usize::from(line_ends);
                     self.inside = !line_ends;
-                    return Some(Self::as_a_row(row));
+                    return Some(Self::as_a_row(&row));
                 }
                 None => self.used = self.text.len(),
             }
@@ -353,8 +353,8 @@ impl Tail {
 
     /// A line as a row of the preview: without the carriage return of a
     /// CRLF file, a TAB as four spaces.
-    fn as_a_row(line: String) -> String {
-        line.strip_suffix('\r').unwrap_or(&line).replace('\t', "    ")
+    fn as_a_row(line: &str) -> String {
+        line.strip_suffix('\r').unwrap_or(line).replace('\t', "    ")
     }
 }
 

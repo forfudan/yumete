@@ -1773,7 +1773,7 @@ impl Servers {
         );
         // （那句「分析中」不必單獨收——下面這一句無論如何都要蓋上去。）
         if why == Gone::Mute {
-            self.failed.insert(language.to_string());
+            self.failed.insert(language.clone());
             self.says = Some(say!("lsp.no-answer", language, Self::HANDSHAKE_GRACE.as_secs()));
             return;
         }
@@ -1790,7 +1790,7 @@ impl Servers {
             // exactly like a working server that has just stopped, and a retry
             // would make it a fork bomb in slow motion.
             false => {
-                self.failed.insert(language.to_string());
+                self.failed.insert(language.clone());
                 say!("lsp.never-started", language)
             }
         });

@@ -881,7 +881,7 @@ pub fn draw(
             // 線已經是那一道界。
             let body = match &panel.lede {
                 Some(lede) => format!("{lede}\n\n{text}"),
-                None => text.to_string(),
+                None => text.clone(),
             };
             let verbatim: Vec<yumete_core::lsp::CodeLine> = match panel.marked {
                 true => Vec::new(),

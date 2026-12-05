@@ -534,7 +534,6 @@ fn build_editor(cli: &Cli) -> Result<Built, ExitCode> {
     // 遞進去的是**項目根**，不是工作路徑——同 helix 的
     // `find_workspace().0.join(".helix")`。
     let config_root = said_where
-        .clone()
         .or_else(|| std::env::current_dir().ok())
         .map(|from| yumete_core::editor::book_root_of(&from));
     let (config, config_problems) = match &config_root {
@@ -1170,8 +1169,8 @@ fn open_the_search(editor: &mut Editor, cli: &Cli) {
                 s.fuzzy = g.fuzzy;
                 s.hidden = g.hidden;
                 s.ignored = g.ignored;
-                s.include = g.include.clone();
-                s.exclude = g.exclude.clone();
+                s.include.clone_from(&g.include);
+                s.exclude.clone_from(&g.exclude);
                 (s.glyphs, s.pinyin) = g.chinese;
             }
             editor.open_search_with(pattern, scope);
@@ -2278,7 +2277,7 @@ fn run_grep(pattern: &str, where_: &[String], g: &Grep) -> ExitCode {
                 Some(name) => name.clone(),
                 None => g.include.clone(),
             };
-            s.exclude = g.exclude.clone();
+            s.exclude.clone_from(&g.exclude);
             (s.glyphs, s.pinyin) = g.chinese;
         }
         // **印出來的路徑照你給的那個拼法**。搜索的
@@ -2633,7 +2632,7 @@ fn print_help() {
     // somewhere only the config knows about is still installed.
     let (config, _) = yumete_config::Config::load_reporting();
     if !config.ime.data_dirs.is_empty() {
-        yumete_config::set_data_dirs(config.ime.data_dirs.clone());
+        yumete_config::set_data_dirs(config.ime.data_dirs);
     }
     yumete_ime::discover(&yumete_config::data_search_dirs());
     let schemes: String = yumete_ime::Scheme::all()

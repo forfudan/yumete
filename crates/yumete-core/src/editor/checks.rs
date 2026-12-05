@@ -51,7 +51,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let key_at = schema.key.as_deref().and_then(|k| schema.index_of(k));
         let want = schema.columns.len();
         let rope = self.current_buffer().rope();
@@ -175,7 +175,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let text = self.current_buffer().rope().to_string();
         let slips = crate::usage::check(&text, &self.usage_groups);
         if slips.is_empty() {
@@ -229,7 +229,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let mut listed: Vec<String> = self.wiki.by_name.keys().cloned().collect();
         listed.extend(self.own_words.iter().map(str::to_string));
         let names = crate::names::Names::new(&listed);
@@ -348,7 +348,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let Some(dict) = crate::spell::dictionary() else {
             self.status = say!("check.spelling-no-dictionary");
             return;
@@ -414,7 +414,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let root = self.root();
         let texts: Vec<(Option<String>, String)> = match book {
             false => vec![(None, self.current_buffer().rope().to_string())],
@@ -622,7 +622,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let text = self.current_buffer().rope().to_string();
         let segment = |line: &str| self.segmenter.segment(line);
         let log_prob = |word: &str| self.segmenter.log_prob(word);
@@ -781,7 +781,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         let text = self.current_buffer().rope().to_string();
         let slips = crate::punct::check(&text);
         if slips.is_empty() {
@@ -838,7 +838,7 @@ impl Editor {
             .path()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.current_buffer().display_name().to_string());
+            .unwrap_or_else(|| self.current_buffer().display_name());
         if !self.reader.available() {
             self.status = say!("check.charset-no-data");
             return;

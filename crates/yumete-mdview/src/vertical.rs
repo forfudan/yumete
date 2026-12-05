@@ -1912,7 +1912,7 @@ impl Engine {
         let short = |n: f32| n <= 6.0 * em + 2.0 * pad;
         let total: f32 = natural.iter().sum();
         let bands: Vec<f32> = if total <= room {
-            natural.clone()
+            natural
         } else {
             let kept: f32 = natural.iter().filter(|n| short(**n)).sum();
             let long: f32 = natural.iter().filter(|n| !short(**n)).sum::<f32>().max(1.0);

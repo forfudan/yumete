@@ -622,7 +622,7 @@ impl Editor {
             false => (Vec::new(), 0),
         };
         if total > 0 {
-            self.search.files.push((mine.clone(), None));
+            self.search.files.push((mine, None));
         }
         // **正在編輯的那一份排在最前**，所以它的命中也先交出去。
         let keep = sink.is_none();
@@ -717,7 +717,7 @@ impl Editor {
                     let walked = walk_and_search(&hunt, &sieve, &mut stop, &mut take);
                     self.search.files.extend(files);
                     self.search.cut = walked.cut;
-                    self.search.own_output = walked.own_output.clone();
+                    self.search.own_output = walked.own_output;
                 }
                 false if self.in_the_background => {
                     self.search_in_the_background(root.clone(), sieve, look, unsaved, here, going)
@@ -734,7 +734,7 @@ impl Editor {
                     let walked = walk_and_search(&hunt, &sieve, &mut stop, &mut take);
                     self.search.files.extend(files);
                     self.search.cut = walked.cut;
-                    self.search.own_output = walked.own_output.clone();
+                    self.search.own_output = walked.own_output;
                 }
             }
             self.search.root = Some(root);
@@ -1594,7 +1594,7 @@ impl Editor {
         // 在正文裏打出第一個「霜」來，這一份就該進那張表；刪掉最後一個，就該出
         // 去。不跟的話 `R` 要麼漏掉眼前這一份，要麼為一個早就没有命中的檔白開一
         // 趟——而問句數的也是那張表。
-        let me = (mine.clone(), None);
+        let me = (mine, None);
         let had = self.search.files.iter().position(|one| one == &me);
         match (had, total > 0) {
             // 本來就在表上：原來第幾個，現在還是第幾個。
@@ -2031,7 +2031,7 @@ impl Editor {
         let mut rebuilt = rope.to_string();
         let here = rope.char_to_byte(at);
         rebuilt.replace_range(here + b0..here + b1, &grown);
-        self.write_whole(rebuilt)
+        self.write_whole(&rebuilt)
     }
 
     /// Change **every match** in the buffer being worked on; how many.
@@ -2077,19 +2077,19 @@ impl Editor {
         if done == 0 {
             return 0;
         }
-        match self.write_whole(rebuilt) {
+        match self.write_whole(&rebuilt) {
             true => done,
             false => 0,
         }
     }
 
     /// Put a rewritten document back, with the guards a `:s` gets.
-    fn write_whole(&mut self, rebuilt: String) -> bool {
+    fn write_whole(&mut self, rebuilt: &str) -> bool {
         // Warning: The grid guard, for the same reason `:s` has it: a substitution
         // that changes how many cells a row has turns a 拆分表 into rubbish,
         // and it cannot be seen happening in a file nobody is looking at.
         if !self.search.reshape {
-            if let Some(why) = self.replace_breaks_the_grid(&rebuilt) {
+            if let Some(why) = self.replace_breaks_the_grid(rebuilt) {
                 self.status = why;
                 return false;
             }
@@ -2098,7 +2098,7 @@ impl Editor {
         // back — not one match at a time.
         self.snapshot();
         let len = self.current_buffer().char_count();
-        let done = self.without_cell_guard(|e| e.current_buffer_mut().rewrite(0..len, &rebuilt));
+        let done = self.without_cell_guard(|e| e.current_buffer_mut().rewrite(0..len, rebuilt));
         if !self.applied(done) {
             return false;
         }
@@ -2713,7 +2713,7 @@ impl Editor {
             });
             let _ = say.send((
                 generation,
-                Found::Done { cut: walked.cut, own_output: walked.own_output.clone() },
+                Found::Done { cut: walked.cut, own_output: walked.own_output },
             ));
         });
         self.searching = Some(crate::editor::Searching {
@@ -3074,7 +3074,7 @@ fn walk_and_search(
     *stop = quit.load(std::sync::atomic::Ordering::Relaxed);
     crate::editor::Walked {
         cut: walked.cut || *stop,
-        own_output: walked.own_output.clone(),
+        own_output: walked.own_output,
     }
 }
 
