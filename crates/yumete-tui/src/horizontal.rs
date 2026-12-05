@@ -1991,36 +1991,9 @@ pub(crate) fn draw_horizontal(
             },
             _ => ground.fg(ink.quiet()),
         };
-        // **真表格顯示** (#275): 「完全画成表格」. The `|` the writer typed *is*
-        // the wall between two cells, so in this mode it is drawn as one, and
-        // the `| --- |` row as the line under the head. Every glyph is one cell
-        // wide and replaces one character, so nothing else on this page — the
-        // caret, the wrap, the click map, #212's padding — has to know.
-        let grid = editor.grid_on_line(row.line);
-        // #212's padding writes the rule row's own dashes, so a rule being
-        // *drawn* has to draw those too — otherwise the line stops where the
-        // file's dashes stop and the rest of the row is bare.
-        let runs: Vec<yumete_core::drawn::Run> = match editor.grid_rule_row(row.line) {
-            false => runs,
-            true => runs
-                .into_iter()
-                .map(|run| match run.ink {
-                    yumete_core::drawn::Ink::Padding => yumete_core::drawn::Run {
-                        text: run.text.chars().map(|_| '┄').collect(),
-                        ..run
-                    },
-                    _ => run,
-                })
-                .collect(),
-        };
         // What the *measure* was told, which is one answer per anchor: the
         // widths have to be the ones the wrap and the click map counted.
         let flat: Vec<(usize, String)> = yumete_core::drawn::flat(&runs);
-        for &(at, glyph) in &grid {
-            if let Some(ch) = at.checked_sub(start_in_line).and_then(|i| chars.get_mut(i)) {
-                *ch = glyph;
-            }
-        }
 
         let mut styles = vec![ground; chars.len()];
         // Warning: **A table's ground starts at its first `|` as well** (#472). The
@@ -2162,18 +2135,6 @@ pub(crate) fn draw_horizontal(
                 for style in styles.iter_mut().take(b).skip(a.min(b)) {
                     *style = input_ink_style(&run.ink, *style, ink.page());
                 }
-            }
-        }
-
-        // Furniture, not writing: a rule is the same rung as the gutter it
-        // lines up under. Set after the markup so a table inside a `::: note`
-        // keeps the container's ground and still draws its own shell.
-        for &(at, _) in &grid {
-            if let Some(style) = at
-                .checked_sub(start_in_line)
-                .and_then(|i| styles.get_mut(i))
-            {
-                *style = style.fg(ink.furniture()).remove_modifier(Modifier::BOLD);
             }
         }
 

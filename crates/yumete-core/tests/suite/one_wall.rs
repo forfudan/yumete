@@ -97,10 +97,9 @@ fn the_levels_mean_the_same_thing_whatever_the_punctuation() {
             (0..3).map(|l| ed.drawn_on_line(l)).collect::<Vec<_>>()
         );
 
-        // **One level squares the columns up**, since `t f` was folded into
-        // `t b`. 全窗 lines them up too, but it draws its own
-        // grid out of the schema rather than padding the page — which is a
-        // different question, asked by `nothing_drawn_into_a_page_replaces_what_you_typed`.
+        // **One level squares the columns up**: `t b`. 全窗 lines them up too,
+        // but it draws its own grid out of the schema rather than padding the
+        // page, which is a different question.
         press(&mut ed, " tb");
         let at = last_wall_column(&ed, 3);
         assert_eq!(at[0], at[1], "`t b` squares it up: {at:?}");

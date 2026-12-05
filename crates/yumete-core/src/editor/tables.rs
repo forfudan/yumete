@@ -1894,35 +1894,6 @@ impl Editor {
             .is_some_and(|region| self.md_table_parses(&region))
     }
 
-    /// Where `line`'s cells are told apart, when it belongs to a table that is
-    /// being **drawn** as a grid among the prose (#275).
-    ///
-    /// `(first line, last line, the character indices the separators sit at)`.
-    /// Empty in the other two modes, and empty when the table has a pane of its
-    /// own — there the grid is drawn by `crate::table` out of the schema rather
-    /// than out of the writer's own punctuation.
-    fn grid_walls(&self, _line: usize) -> Option<(usize, usize, Vec<usize>)> {
-        // **Nothing draws walls into a page of prose.** `t f` is folded into
-        // `t b`: an inline table shows the `|` you typed, and a table you want
-        // drawn as a grid is `t t`'s, which draws its own.
-        None
-    }
-
-    /// Where the table's own separator stands on `line`, as character indices.
-    ///
-    /// **One question, every kind of table.** A `|` in Markdown, a `,` in a
-    /// CSV, a `;` in what Excel writes and a TAB in a 碼表 are the same thing
-    /// wearing different punctuation, so they are found the same way and the
-    /// separator is a value the view carries — never a branch per file type.
-    ///
-    /// A wall is the table's punctuation and not the line's content, which is
-    /// what makes it worth asking: 全 draws a rule over it
-    /// ([`Self::grid_on_line`]) and 基本 leaves it as the writer typed it, and
-    /// either way it is *one cell* of separator. That is why a TAB standing
-    /// here is not advanced to its stop (#374): a separator is not
-    /// indentation, and expanding one would push every column right of it out
-    /// of line with the rows above — which is exactly what a table view is
-    /// for. In 源碼 there is no table, so a tab there is a tab.
     /// Which punctuation the table being read is told apart by (#378).
     ///
     /// The one place that turns a view's [`Separator`] into a
@@ -1935,6 +1906,20 @@ impl Editor {
         }
     }
 
+    /// Where the table's own separator stands on `line`, as character indices.
+    ///
+    /// **One question, every kind of table.** A `|` in Markdown, a `,` in a
+    /// CSV, a `;` in what Excel writes and a TAB in a 碼表 are the same thing
+    /// wearing different punctuation, so they are found the same way and the
+    /// separator is a value the view carries — never a branch per file type.
+    ///
+    /// A wall is the table's punctuation and not the line's content, which is
+    /// what makes it worth asking: every level leaves it as the writer typed
+    /// it, and it is *one cell* of separator. That is why a TAB standing
+    /// here is not advanced to its stop (#374): a separator is not
+    /// indentation, and expanding one would push every column right of it out
+    /// of line with the rows above — which is exactly what a table view is
+    /// for. In 源碼 there is no table, so a tab there is a tab.
     pub fn wall_columns(&self, line: usize) -> Vec<usize> {
         let Some(view) = self.table() else {
             return Vec::new();
@@ -1968,60 +1953,6 @@ impl Editor {
         }
     }
 
-    /// The grid drawn over `line`, as `(character, glyph)` (#275).
-    ///
-    /// **真表格顯示 among the prose.** 「完全画成表格」 — so the `|` the writer
-    /// typed is drawn as a rule, and the `| --- |` row as the line between the
-    /// head and the body. A character is *replaced*, never taken off the page:
-    /// every glyph here is one cell wide, so the file's columns and the page's
-    /// columns stay the same columns, and the caret, `j`, the mouse and #212's
-    /// padding need to know nothing about any of this.
-    pub fn grid_on_line(&self, line: usize) -> Vec<(usize, char)> {
-        let Some((_, _, at)) = self.grid_walls(line) else {
-            return Vec::new();
-        };
-        let text = self.line_text(line).unwrap_or_default();
-        // The rule row is not a row of the table — it is the drawing of the
-        // line under the head, written in `-` because Markdown has no other way
-        // to say it. Drawn, it is that line.
-        if self.grid_rule_row(line) {
-            let (opens, closes) = (at.first().copied(), at.last().copied());
-            let len = text.trim_end_matches(['\n', '\r']).chars().count();
-            // **Every** character *of the table*, the spaces around the dashes
-            // included: a rule with the file's own spacing left in it is a
-            // dashed line with four gaps chewed out of it — but the two spaces
-            // that indent a table inside a list item, and any space left after
-            // the closing wall, are not the table, and drawing them made the
-            // rule stick out past the rows above and below it.
-            let (from, upto) = match (opens, closes) {
-                (Some(a), Some(b)) => (a, b + 1),
-                _ => (0, len),
-            };
-            return (from..upto)
-                .map(|i| match at.contains(&i) {
-                    false => (i, '┄'),
-                    true => match (Some(i) == opens, Some(i) == closes) {
-                        (true, _) => (i, '├'),
-                        (_, true) => (i, '┤'),
-                        _ => (i, '┼'),
-                    },
-                })
-                .collect();
-        }
-        at.into_iter().map(|i| (i, '┆')).collect()
-    }
-
-    /// Whether `line` is the `| --- |` row of a table drawn as a grid (#275).
-    ///
-    /// Asked by the page as well as by [`Self::grid_on_line`]: the padding that
-    /// squares a table up writes that row's own dashes (#212), and on a rule
-    /// being *drawn* those have to be drawn too, or the line stops wherever the
-    /// file's dashes stopped.
-    pub fn grid_rule_row(&self, line: usize) -> bool {
-        self.grid_walls(line).is_some()
-            && crate::mdtable::rule_of(&self.line_text(line).unwrap_or_default()).is_some()
-    }
-
     /// The cells of `line`, when it is the **first** line of a table drawn as a
     /// grid among the prose (#275) — otherwise empty.
     ///
@@ -2032,10 +1963,8 @@ impl Editor {
     /// the markup that came off it and the padding that squared it up have both
     /// moved it.
     pub fn table_ruler_on_line(&self, line: usize) -> Vec<(usize, usize)> {
-        // **基本 gets it too** (#379). Not `grid_walls`, which
-        // answers only at 全: the numbers are wanted at 基本 as
-        // well — which its own law allows: 「tb 的原则是只能多字（标注）不能
-        // 少字」, and a strip above the table adds a row of annotation without
+        // **基本 gets it too** (#379), which its own law allows:
+        // 「tb 的原则是只能多字（标注）不能少字」, and a strip above the table adds a row of annotation without
         // hiding, folding or replacing a single character. 源碼 keeps none:
         // there the file is drawn as it is written.
         if self.table_level == TableLevel::Off {

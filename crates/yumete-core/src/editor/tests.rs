@@ -2955,8 +2955,7 @@ fn a_quoted_comma_is_not_a_wall() {
     ed.open_file(&csv).unwrap();
 
     // **三格，中間那個逗號是欄位裏的字**。問的是格子本身，不是畫出來的牆有幾
-    // 道——没有哪一層往頁面上畫牆（見
-    // `nothing_drawn_into_a_page_replaces_what_you_typed`）。
+    // 道——没有哪一層往頁面上畫牆。
     assert_eq!(ed.row_cells(1).len(), 3, "三格：{:?}", ed.row_cells(1));
     // ⚠ 引號是檔案的語法，`cell_text` 交的是檔案裏那一段原文。
     assert_eq!(ed.cell_text(1, 1), "\"one, two\"", "引號裏的逗號不是牆");
@@ -11817,54 +11816,27 @@ fn the_window_comes_back_when_the_cursor_walks_out_of_the_grid() {
     assert!(ed.grid_has_the_pane(), "{}", ed.status());
 }
 
-/// **No level drawn into a page replaces a character you typed.**
+/// **The ruler numbers the columns at 基本, over the first line only.**
 ///
-/// A table inside a document shows the punctuation its writer put there —
-/// no level re-glyphs the `|` as the wall `┆` it means — and a grid drawn out
-/// of a schema is `t t`'s, which draws its own rules rather than re-glyphing
-/// the file's.
-///
-/// So: **nothing drawn into a page draws the grid at all.**
+/// No level drawn into a page replaces a character you typed, and the ruler
+/// does not either: 「tb 的原則是只能多字（標注）不能少字」, and a strip above
+/// the table adds a row of annotation without hiding, folding or replacing one
+/// character of what the writer typed (#379).
 #[test]
-fn nothing_drawn_into_a_page_replaces_what_you_typed() {
+fn the_ruler_numbers_the_columns_over_the_first_line_at_basic() {
     let mut ed = with_md_table();
     press(&mut ed, " tb");
-    assert!(ed.grid_on_line(1).is_empty(), "the pipes stay pipes");
-    // **The ruler is not part of the drawing** (#379): it does not come
-    // through `grid_walls`, which answers only at 全, because the column
-    // numbers are wanted at 基本 too. Which 基本's own law allows: 「tb 的原則
-    // 是只能多字（標注）不能少字」, and a strip above the table adds a row of
-    // annotation without hiding, folding or replacing one character of what
-    // the writer typed.
     assert!(
         !ed.table_ruler_on_line(1).is_empty(),
         "基本 numbers the columns: {}",
         ed.status()
     );
 
-    // **And the window does not re-glyph the file either** — it draws a grid
-    // of its own out of the schema, which is a different thing from painting
-    // over the writer's punctuation. `grid_on_line` answers for the page, so
-    // in the window it answers for nothing.
-    press(&mut ed, " tt");
-    for line in 0..6 {
-        assert!(
-            ed.grid_on_line(line).is_empty(),
-            "line {line} is drawn by the pane, not painted over: {}",
-            ed.status()
-        );
-        assert!(!ed.grid_rule_row(line), "line {line}");
-    }
-    press(&mut ed, " tq");
-
     // 「畫，貼在表格上緣」: one ruler, over the first line and no other.
     assert_eq!(ed.table_ruler_on_line(1).len(), 2, "two columns, two numbers");
     for line in [0, 2, 3, 4, 5] {
         assert!(ed.table_ruler_on_line(line).is_empty(), "line {line}");
     }
-    // The prose around it is prose.
-    assert!(ed.grid_on_line(0).is_empty());
-    assert!(ed.grid_on_line(5).is_empty());
 }
 
 #[test]
@@ -11878,12 +11850,6 @@ fn every_table_in_a_markdown_file_is_drawn_at_once() {
     assert_eq!(ed.table_ruler_on_line(0).len(), 2, "{}", ed.status());
     assert_eq!(ed.table_ruler_on_line(6).len(), 3, "the second table");
     // The paragraph between them is still a paragraph: no ruler over it.
-    //
-    // **Not `grid_on_line`**: it answers 「which characters of this line the
-    // page draws over」, and the page draws over none of them — see
-    // `nothing_drawn_into_a_page_replaces_what_you_typed`. What is left to say
-    // 「this line belongs to a table」 is the ruler, which is what this test is
-    // about anyway.
     assert!(ed.table_ruler_on_line(4).is_empty(), "中間");
     assert!(ed.table_ruler_on_line(8).is_empty(), "a data row carries no ruler");
 }

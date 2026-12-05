@@ -115,10 +115,9 @@ fn a_tab_a_table_has_taken_over_is_a_separator_and_not_a_stop() {
     // And the table knows that very character as its wall, which is only
     // possible because the character still has a cell of its own.
     //
-    // **Asked of the table, not of the page**: no level drawn
-    // into a document paints over the punctuation you typed any more — `t f`
-    // did, and it is folded into `t b` — so where the walls *are* is the
-    // question, and `grid_on_line` answered where they were *drawn*.
+    // **Asked of the table, not of the page**: no level drawn into a document
+    // paints over the punctuation you typed, so where the walls *are* is the
+    // question.
     assert_eq!(ed.wall_columns(0), vec![2], "the wall stands on the tab: {}", ed.status());
 }
 
