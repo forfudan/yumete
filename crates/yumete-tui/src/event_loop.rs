@@ -102,16 +102,7 @@ pub fn run(
     // The frame `:shot` will photograph, kept only when one was asked for.
     let mut drawn: Option<ratatui::buffer::Buffer> = None;
     // **自動認詞** (#448): the book's own names, found without being asked.
-    // The counting runs on a thread and the answer arrives here; nothing waits
-    // for it, and until it lands the page is segmented by the language model
-    // alone. **This file only** (#452) — the wider reads are the three
-    // `:word-discover-*` spellings, asked for by hand.
-    // The words, and how many 漢字 were read to find them — the cap is a share
-    // of the second, not a constant (`discover::cap`).
-    let (found_tx, found_rx) =
-        std::sync::mpsc::channel::<(Vec<yumete_core::discover::Found>, usize)>();
-    let mut detecting = false;
-    let mut detected: Option<(String, std::time::Instant)> = None;
+    let mut detection = Detection::new();
     // **語言服務器**（#53/#54）: nothing is started until a file of a language
     // that has one is really opened, and everything it says arrives through
     // `collect` below without anything here ever waiting on it.
@@ -548,95 +539,7 @@ pub fn run(
         // tap — the switch a writer actually reaches for — needs no key of
         // its own at all.
         screen.hold_all_keys(ime.holding_the_keys());
-        // **自動認詞, off the front of the loop** (#448). Opening a file
-        // asks for a scan; whether one actually runs is decided here,
-        // because only this side knows one is already running and how
-        // long ago the last one finished.
-        //
-        // Warning: **Nothing is said and nothing is opened.** The whole point
-        // is that the writer's own words work without being asked for,
-        // and a scan nobody asked for must not take the screen, the
-        // status line or a tab. `:word-discover` is the one that talks.
-        if let Some(ask) = editor.take_detect_request() {
-            // Warning: **The path, not the name** (#466). `display_name()` is the
-            // file name alone, so a novel laid out as `卷一/ch01.md` and
-            // `卷二/ch01.md` gave both volumes one key: opening the second
-            // within five minutes of the first counted as 「already scanned」
-            // and kept the first volume's words. Every unnamed buffer shared
-            // `[scratch]` too.
-            let name = editor
-                .current_buffer()
-                .path()
-                .map(|p| p.display().to_string())
-                .unwrap_or_else(|| editor.current_buffer().display_name());
-            let due = match &detected {
-                // Another file is always due: its words are not the ones in
-                // hand, and 自動認詞 reads the file being written.
-                Some((was, _)) if *was != name => true,
-                Some((_, when)) => when.elapsed() >= DETECT_AGAIN,
-                None => true,
-            };
-            if !detecting && due {
-                detecting = true;
-                detected = Some((name, std::time::Instant::now()));
-                let tx = found_tx.clone();
-                // 宇浩's own word list, shared by reference: the thread reads
-                // it and touches nothing else the editor owns.
-                let seg = ime.segmenter();
-                std::thread::spawn(move || {
-                    // Warning: **The flag is cleared by this guard, not by the
-                    // send** (#476). `found_tx` is held by the main loop, so a
-                    // worker that panicked would never disconnect the channel:
-                    // `try_recv` would answer `Empty` for ever and 自動認詞
-                    // would be off for the rest of the session with nothing
-                    // said. Dropping this sends an empty answer, which the
-                    // receiver ignores and which unlatches the flag.
-                    let _guard = Unlatch(tx.clone());
-                    let joins =
-                        |w: &str| yumete_cjk::Segmenter::segment(&seg, w).len() == 1;
-                    // **This file first, and it keeps its half whatever the
-                    // folder says** (#453). Two passes rather than one corpus:
-                    // read together, a folder's commonest strings take the cap
-                    // and its longer ones absorb this file's — measured, 「宇夢」
-                    // goes from 8th of 60 to gone. The words of the chapter
-                    // being written are the ones the writer is looking at.
-                    // **物化在這條執行緒上，而且只在真的要掃的時候。**
-                    // 請求裏帶的是一棵 `Rope`（共享，近乎免費）；帶 `String`
-                    // 的話，開一個檔就複製一份整本書，不管這一趟掃不掃。
-                    let text = ask.text.to_string();
-                    let mine = yumete_core::discover::han_count(&text);
-                    let mut out = yumete_core::discover::words(&text, &joins);
-                    // **Half the list is this file's, and the list is a share
-                    // of what was read** — 200 for a chapter, a thousand for a
-                    // novel (`discover::cap`).
-                    let mut han = mine;
-                    out.truncate(yumete_core::discover::cap(mine));
-                    if let Some(folder) = &ask.folder {
-                        let (near, _, near_han) =
-                            yumete_core::editor::detect_words_in(folder, &joins);
-                        han += near_han;
-                        let room = yumete_core::discover::cap(han);
-                        for found in near {
-                            if out.len() >= room {
-                                break;
-                            }
-                            if !out.iter().any(|f| f.word == found.word) {
-                                out.push(found);
-                            }
-                        }
-                    }
-                    let _ = tx.send((out, han));
-                });
-            }
-        }
-        // …and the answer, whenever it turns up. **Not waited for**: the loop
-        // blocks on the terminal, so a scan that finishes while nobody is
-        // typing lands on the next turn — the next key, click or resize — and
-        // that is the first moment it could have mattered anyway.
-        if let Ok((found, _han)) = found_rx.try_recv() {
-            detecting = false;
-            install_detected(editor, &found);
-        }
+        detect_words(editor, ime, &mut detection);
         // **語言服務器**（#53/#54）: start what this file needs, tell it what
         // changed, and take whatever has come back. Both halves are
         // non-blocking; what is not here yet lands on the next turn round.
@@ -651,78 +554,7 @@ pub fn run(
         // 查的規矩本來就在手上，畫的地方（槽邊的標記、診斷面板）也是現成的。
         config_watch.follow(editor);
         crate::settings::answer_config_check(editor);
-        // **`:info`：這份檔案是什麼。** 核心把那張表排好，這一頭只填
-        // 「哪幾個服務器在看着它」那一行——同 `:yume-where`，答案是一頁，而那一
-        // 行只有前端知道。擺在 `follow` 後面：剛打開的那一份要先起得了服務器，
-        // 這一行纔不是空的。
-        if editor.take_file_info_request() {
-            let standing = servers.standing(editor, config);
-            let checking = matches!(standing, crate::server::Standing::Serving(_));
-            let report = editor.file_report(standing_in_words(&standing), checking);
-            editor.open_report(&say!("file.title"), &report);
-            editor.set_status(say!("file.opened"));
-        }
-        // `gd` 的問題跟在 `follow` 後面——服務器得先知道這個檔（見 `ask`）。
-        servers.ask(editor, config);
-        servers.ask_what(editor, config);
-        // The signature's 120 ms re-ask, if it has come round (helix's rule).
-        editor.signature_tick();
-        servers.ask_signature(editor, config);
-        servers.ask_next(editor, config);
-        let mut server_said_something = servers.collect(editor);
-        // What a server said of the word the pointer rests on; dropped when
-        // the pointer has left that word.
-        if let Some(told) = servers.take_pointed() {
-            // A code block that names no language is written in the page's.
-            viewport.hover.text_answered(told.map(|told| told.coloured(editor.code_language())));
-        }
-        // **回退那一句要在同一趡發出去。** `collect` 才是「服務器說沒有
-        // 簽名」落地的地方（`show_signature(None)`），而排在它前面的話那一句要等下一輪
-        // 循環——下一輪往往是下一次按鍵，而那時候正文已經改了。
-        servers.ask_signature_doc(editor, config);
-        // **The page window**: after `collect`, where tinymist's
-        // answers land. A window that cannot be drawn after all, opened by
-        // `:preview`, becomes the browser's preview.
-        // The previews moved to where they belong first: the following
-        // ones to the document the keys are in, those of a document closed
-        // to another, or closed.
-        editor.steer_previews();
-        if markdown.follow(editor, config) {
-            server_said_something = true;
-        }
-        match pages.follow(editor, &mut servers, config) {
-            crate::page_window::Outcome::Nothing => {}
-            crate::page_window::Outcome::Redraw => server_said_something = true,
-            crate::page_window::Outcome::Browser { preview, path, why } => {
-                let locked = editor.preview_is_locked(preview);
-                editor.close_preview(preview);
-                editor.show_in_the_browser(path, yumete_core::buffer::PreviewKind::Typst, locked);
-                browser_why = Some(why);
-                server_said_something = true;
-            }
-        }
-        // **在等回話就讓那八個點轉起來**（#426）。`Servers` 住在前端這一側，核心
-        // 看不見它，所以每一輪說一聲——同 `note_the_server` 那一條。
-        let spinning = editor.server_busy_since().is_some();
-        let missing = editor.server_is_missing();
-        editor.note_the_server_is_busy(servers.busy_since(editor));
-        editor.note_the_server_is_missing(servers.standing(editor, config).is_missing());
-        if spinning != editor.server_busy_since().is_some() || missing != editor.server_is_missing() {
-            server_said_something = true;
-        }
-        if std::mem::take(&mut servers.filled) {
-            server_said_something = true;
-        }
-        if let Some(word) = servers.says.take() {
-            editor.set_status(word);
-            // **這一句也要當場畫出來**：打開 `.py` 就要收到那句「找不到 ty、ruff…」，
-            // 不必按一下鍵纔冒出來。
-            //
-            // Warning: **同一族。** `follow`/`ask_*`/`collect` 全排在
-            // 畫之後，所以它們寫進狀態欄的任何一句都要等下一次按鍵。`says` 是
-            // **另一條路**——它由 `follow` 寫，`collect` 回 `false` 的那些輪次照樣有話說。
-            server_said_something = true;
-        }
+        let server_said_something = take_the_answers(editor, config, &mut servers, &mut viewport.hover, &mut markdown, &mut pages, &mut browser_why);
         // **服務器說了話就回頭再畫一幀。**
         //
         // Warning: **這一輪的畫早就畫完了**：畫在上面（`Stage::Drawing`），問答在這
@@ -1262,6 +1094,210 @@ impl Drop for Screen {
         let _ = self.terminal.show_cursor();
         let _ = ratatui::try_restore();
     }
+}
+
+/// **自動認詞** (#448): the book's own names, found without being asked.
+/// The counting runs on a thread and the answer arrives here; nothing waits
+/// for it, and until it lands the page is segmented by the language model
+/// alone. **This file only** (#452) — the wider reads are the three
+/// `:word-discover-*` spellings, asked for by hand.
+struct Detection {
+    /// The words, and how many 漢字 were read to find them — the cap is a
+    /// share of the second, not a constant (`discover::cap`).
+    found_tx: std::sync::mpsc::Sender<(Vec<yumete_core::discover::Found>, usize)>,
+    found_rx: std::sync::mpsc::Receiver<(Vec<yumete_core::discover::Found>, usize)>,
+    /// Whether a scan is running.
+    detecting: bool,
+    /// The file the last scan read, and when it started.
+    detected: Option<(String, std::time::Instant)>,
+}
+
+impl Detection {
+    fn new() -> Detection {
+        let (found_tx, found_rx) = std::sync::mpsc::channel();
+        Detection { found_tx, found_rx, detecting: false, detected: None }
+    }
+}
+
+/// **自動認詞, off the front of the loop** (#448). Opening a file
+/// asks for a scan; whether one actually runs is decided here,
+/// because only this side knows one is already running and how
+/// long ago the last one finished.
+///
+/// Warning: **Nothing is said and nothing is opened.** The whole point
+/// is that the writer's own words work without being asked for,
+/// and a scan nobody asked for must not take the screen, the
+/// status line or a tab. `:word-discover` is the one that talks.
+fn detect_words(editor: &mut Editor, ime: &ImeSession, detection: &mut Detection) {
+    let Detection { found_tx, found_rx, detecting, detected } = detection;
+    if let Some(ask) = editor.take_detect_request() {
+        // Warning: **The path, not the name** (#466). `display_name()` is the
+        // file name alone, so a novel laid out as `卷一/ch01.md` and
+        // `卷二/ch01.md` gave both volumes one key: opening the second
+        // within five minutes of the first counted as 「already scanned」
+        // and kept the first volume's words. Every unnamed buffer shared
+        // `[scratch]` too.
+        let name = editor
+            .current_buffer()
+            .path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| editor.current_buffer().display_name());
+        let due = match &*detected {
+            // Another file is always due: its words are not the ones in
+            // hand, and 自動認詞 reads the file being written.
+            Some((was, _)) if *was != name => true,
+            Some((_, when)) => when.elapsed() >= DETECT_AGAIN,
+            None => true,
+        };
+        if !*detecting && due {
+            *detecting = true;
+            *detected = Some((name, std::time::Instant::now()));
+            let tx = found_tx.clone();
+            // 宇浩's own word list, shared by reference: the thread reads
+            // it and touches nothing else the editor owns.
+            let seg = ime.segmenter();
+            std::thread::spawn(move || {
+                // Warning: **The flag is cleared by this guard, not by the
+                // send** (#476). `found_tx` is held by the main loop, so a
+                // worker that panicked would never disconnect the channel:
+                // `try_recv` would answer `Empty` for ever and 自動認詞
+                // would be off for the rest of the session with nothing
+                // said. Dropping this sends an empty answer, which the
+                // receiver ignores and which unlatches the flag.
+                let _guard = Unlatch(tx.clone());
+                let joins =
+                    |w: &str| yumete_cjk::Segmenter::segment(&seg, w).len() == 1;
+                // **This file first, and it keeps its half whatever the
+                // folder says** (#453). Two passes rather than one corpus:
+                // read together, a folder's commonest strings take the cap
+                // and its longer ones absorb this file's — measured, 「宇夢」
+                // goes from 8th of 60 to gone. The words of the chapter
+                // being written are the ones the writer is looking at.
+                // **物化在這條執行緒上，而且只在真的要掃的時候。**
+                // 請求裏帶的是一棵 `Rope`（共享，近乎免費）；帶 `String`
+                // 的話，開一個檔就複製一份整本書，不管這一趟掃不掃。
+                let text = ask.text.to_string();
+                let mine = yumete_core::discover::han_count(&text);
+                let mut out = yumete_core::discover::words(&text, &joins);
+                // **Half the list is this file's, and the list is a share
+                // of what was read** — 200 for a chapter, a thousand for a
+                // novel (`discover::cap`).
+                let mut han = mine;
+                out.truncate(yumete_core::discover::cap(mine));
+                if let Some(folder) = &ask.folder {
+                    let (near, _, near_han) =
+                        yumete_core::editor::detect_words_in(folder, &joins);
+                    han += near_han;
+                    let room = yumete_core::discover::cap(han);
+                    for found in near {
+                        if out.len() >= room {
+                            break;
+                        }
+                        if !out.iter().any(|f| f.word == found.word) {
+                            out.push(found);
+                        }
+                    }
+                }
+                let _ = tx.send((out, han));
+            });
+        }
+    }
+    // …and the answer, whenever it turns up. **Not waited for**: the loop
+    // blocks on the terminal, so a scan that finishes while nobody is
+    // typing lands on the next turn — the next key, click or resize — and
+    // that is the first moment it could have mattered anyway.
+    if let Ok((found, _han)) = found_rx.try_recv() {
+        *detecting = false;
+        install_detected(editor, &found);
+    }
+}
+
+/// **What the servers and the previews have to say this turn**, after
+/// `follow` has started what this file needs: the questions put, the answers
+/// taken, the previews moved along. Whether anything arrived that the frame
+/// should show, since this turn's frame is already drawn.
+fn take_the_answers(
+    editor: &mut Editor,
+    config: &Config,
+    servers: &mut crate::server::Servers,
+    hover: &mut crate::hover::Hover,
+    markdown: &mut crate::md_window::MdPreviews,
+    pages: &mut crate::page_window::PagePreview,
+    browser_why: &mut Option<String>,
+) -> bool {
+    // **`:info`：這份檔案是什麼。** 核心把那張表排好，這一頭只填
+    // 「哪幾個服務器在看着它」那一行——同 `:yume-where`，答案是一頁，而那一
+    // 行只有前端知道。擺在 `follow` 後面：剛打開的那一份要先起得了服務器，
+    // 這一行纔不是空的。
+    if editor.take_file_info_request() {
+        let standing = servers.standing(editor, config);
+        let checking = matches!(standing, crate::server::Standing::Serving(_));
+        let report = editor.file_report(standing_in_words(&standing), checking);
+        editor.open_report(&say!("file.title"), &report);
+        editor.set_status(say!("file.opened"));
+    }
+    // `gd` 的問題跟在 `follow` 後面——服務器得先知道這個檔（見 `ask`）。
+    servers.ask(editor, config);
+    servers.ask_what(editor, config);
+    // The signature's 120 ms re-ask, if it has come round (helix's rule).
+    editor.signature_tick();
+    servers.ask_signature(editor, config);
+    servers.ask_next(editor, config);
+    let mut server_said_something = servers.collect(editor);
+    // What a server said of the word the pointer rests on; dropped when
+    // the pointer has left that word.
+    if let Some(told) = servers.take_pointed() {
+        // A code block that names no language is written in the page's.
+        hover.text_answered(told.map(|told| told.coloured(editor.code_language())));
+    }
+    // **回退那一句要在同一趡發出去。** `collect` 才是「服務器說沒有
+    // 簽名」落地的地方（`show_signature(None)`），而排在它前面的話那一句要等下一輪
+    // 循環——下一輪往往是下一次按鍵，而那時候正文已經改了。
+    servers.ask_signature_doc(editor, config);
+    // **The page window**: after `collect`, where tinymist's
+    // answers land. A window that cannot be drawn after all, opened by
+    // `:preview`, becomes the browser's preview.
+    // The previews moved to where they belong first: the following
+    // ones to the document the keys are in, those of a document closed
+    // to another, or closed.
+    editor.steer_previews();
+    if markdown.follow(editor, config) {
+        server_said_something = true;
+    }
+    match pages.follow(editor, servers, config) {
+        crate::page_window::Outcome::Nothing => {}
+        crate::page_window::Outcome::Redraw => server_said_something = true,
+        crate::page_window::Outcome::Browser { preview, path, why } => {
+            let locked = editor.preview_is_locked(preview);
+            editor.close_preview(preview);
+            editor.show_in_the_browser(path, yumete_core::buffer::PreviewKind::Typst, locked);
+            *browser_why = Some(why);
+            server_said_something = true;
+        }
+    }
+    // **在等回話就讓那八個點轉起來**（#426）。`Servers` 住在前端這一側，核心
+    // 看不見它，所以每一輪說一聲——同 `note_the_server` 那一條。
+    let spinning = editor.server_busy_since().is_some();
+    let missing = editor.server_is_missing();
+    editor.note_the_server_is_busy(servers.busy_since(editor));
+    editor.note_the_server_is_missing(servers.standing(editor, config).is_missing());
+    if spinning != editor.server_busy_since().is_some() || missing != editor.server_is_missing() {
+        server_said_something = true;
+    }
+    if std::mem::take(&mut servers.filled) {
+        server_said_something = true;
+    }
+    if let Some(word) = servers.says.take() {
+        editor.set_status(word);
+        // **這一句也要當場畫出來**：打開 `.py` 就要收到那句「找不到 ty、ruff…」，
+        // 不必按一下鍵纔冒出來。
+        //
+        // Warning: **同一族。** `follow`/`ask_*`/`collect` 全排在
+        // 畫之後，所以它們寫進狀態欄的任何一句都要等下一次按鍵。`says` 是
+        // **另一條路**——它由 `follow` 寫，`collect` 回 `false` 的那些輪次照樣有話說。
+        server_said_something = true;
+    }
+    server_said_something
 }
 
 /// The loop's own state that answering the editor's requests reaches: the
