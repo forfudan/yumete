@@ -971,146 +971,74 @@ pub(crate) fn draw_diff(
     caret.unwrap_or((keyed.x, keyed.y))
 }
 
-/// Draw the buffer as horizontal rows with a line-number gutter, returning the
-/// cell the cursor sits on.
+/// **The page's offset sideways that keeps the caret on it**: the caret at
+/// `at`, in `column`, on a page `page` columns wide that was scrolled `left`
+/// columns. Scrolled by the single column that is needed and no more,
+/// except vim's far jump.
+fn scroll_sideways(
+    rope: &yumete_core::Rope,
+    at: usize,
+    column: usize,
+    left: usize,
+    page: usize,
+    past: PastThePage,
+    vim: bool,
+) -> usize {
+    // The caret's whole character has to be in view, not its first cell:
+    // a 漢字 at the edge would otherwise leave its right half off the page
+    // and the caret on a blank cell.
+    let wide = match at < rope.len_chars() {
+        true => yumete_cjk::char_width(rope.char(at)).max(1),
+        false => 1,
+    };
+    // vim puts a caret half a page or more off the side in the middle
+    // (`curs_columns`, measured in nvim: `300|`); helix and a
+    // nearer caret scroll just enough.
+    // A caret after the end of its line may stand in the cell past
+    // the page, where it stands after a row that fills it.
+    let at_a_break = at >= rope.len_chars() || matches!(rope.char(at), '\n' | '\r');
+    let room = page + usize::from(past != PastThePage::Nothing && at_a_break);
+    let off = match column < left {
+        true => left - column,
+        false => (column + wide).saturating_sub(left + room),
+    };
+    if off > 0 && off >= page / 2 && vim {
+        column.saturating_sub(page / 2)
+    } else if column < left {
+        column
+    } else if column + wide > left + room {
+        (column + wide).saturating_sub(room)
+    } else {
+        left
+    }
+}
+
+/// **Scroll so the cursor's row stays on the page** with `scrolloff` rows of
+/// context above and below, and answer which page of the chain of `chain`
+/// pages, each `height` rows, the caret is then on. Counted from the page's
+/// own anchor rather than from a global row number, which cannot be found
+/// without walking the document from the top on every keystroke.
 ///
-/// A row is a *wrapped piece* of a paragraph, not a paragraph (Feature #77).
-/// The two coincide when soft wrap is off, and then a long paragraph runs off
-/// the right edge — which is why wrapping is on by default for
-/// prose, where a paragraph is routinely one line of several hundred
-/// characters.
-///
-/// One page of the horizontal layout — the whole of it, or one of the pages
-/// `:view-pages-horizontal` sets side by side.
-///
-/// `chain` is how many pages the text runs through, and `scrolls` whether this
-/// is the first of them: the first decides where the chain starts, treating
-/// the pages as one page `chain` times as tall, and the others start where the
-/// page before them ended. The caret comes back only from the page it is on;
-/// the second value is where the next page starts, `None` past the end.
-///
-/// Warning: **Eleven parameters, and `too_many_arguments` allowed.** `viewport`,
-/// `left` and `span` are three fields of one
-/// [`Viewport`], but that struct also holds the vertical and grid positions,
-/// and passing it whole would let this function reach them; as it is, the
-/// compiler keeps horizontal drawing away from where 縱書 is scrolled to.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_horizontal(
-    frame: &mut Frame,
+/// **Where the cursor sits on a page is the editor's answer** — one rule,
+/// asked by this page, by 縱書 and by the grid. Off the page, helix's
+/// searches and jump list land in the middle and its other moves come in
+/// by `scrolloff` from the edge they crossed (see `Centring`); vim's are
+/// below. Typewriter mode keeps the row being written in the middle
+/// whatever it was.
+fn scroll_down_to_caret(
     editor: &Editor,
     config: &Config,
-    text_area: Rect,
+    measure: wrap::Measure,
     viewport: &mut WrapAnchor,
-    left: &mut usize,
-    span: &mut Option<(usize, usize)>,
-    peek: Option<&yumete_core::editor::Pane>,
-    head: Option<Rect>,
+    cursor_anchor: WrapAnchor,
+    height: usize,
     chain: usize,
-    scrolls: bool,
-    past: PastThePage,
-) -> (Option<(u16, u16)>, Option<WrapAnchor>) {
-    let buffer = editor.current_buffer();
-    let total_lines = editor.gutter_lines();
-    let height = text_area.height as usize;
+) -> usize {
+    let rope = editor.current_buffer().rope();
     // The height the scrolling rules measure: every page of the chain.
     let reach = height * chain.max(1);
-    let mode = numbers(editor, config);
-    let gutter = gutter_in(
-        text_area.width as usize,
-        total_lines,
-        mode,
-        editor.has_a_problem_lane(),
-    );
-    // Dropped with the gutter it lives in: there is no lane for a diagnostic
-    // mark when there is no lane.
-    let problem_gutter = match gutter > 0 && editor.has_a_problem_lane() && mode != LineNumbers::None {
-        true => PROBLEM_GUTTER,
-        false => 0,
-    };
-    let rope = buffer.rope();
-    // The half that is only being read is drawn a rung back, all of it — that
-    // is how you can see which half the keys are in without looking for the
-    // cursor.
-    let ink = match peek {
-        None => crate::theme::Palette::of(config),
-        Some(_) => crate::theme::Palette::of(config).reading(editor.focus()),
-    };
-
-    // Unwrapped, every paragraph is one row and anything past the right edge is
-    // simply clipped, which is what the row model produces at an unreachable
-    // width.
-    let width = editor.wrap_width().unwrap_or(usize::MAX / 2).max(1);
-    // A closed fold's line fills the row it is drawn on.
-    editor.note_fold_width((text_area.width as usize).saturating_sub(gutter).min(width).max(1));
-
-    // The measure is the width *and* what is off the page: a row holds what
-    // fits on the screen, so markup taken off it takes no room.
-    let hide = |line: usize| editor.hidden_on_line(line);
-    // 首行縮進 is part of the measure, not of this function: it changes where a
-    // row breaks, so the cursor and the page have to be asking about the same
-    // one. Here it is only *drawn*.
-    let fold = |line: usize| editor.line_is_folded(line);
-    let drawn = |line: usize| editor.drawn_on_line(line);
-    let typed = |line: usize| editor.typed_on_line(line);
-    // **表格所在的行不再 soft wrap** (#275): a cell folded onto the next screen
-    // row is not in its column any more, so a table row is one row however long
-    // it is and what runs off the right edge is reached by scrolling sideways.
-    let flat = |line: usize| editor.table_row_at(line);
-    // 一行的前綴寬度索引：不折行的長行上，光標的列
-    // 不必每動一下就把前面那一整段逐字素走一遍。
-    let widths =
-        |rope: &yumete_core::Rope, line: usize, span: usize| editor.line_widths(rope, line, span);
-    // The filler rows of a side-by-side diff (#518): none outside one.
-    let pads = |line: usize| editor.diff_pads(width, line);
-    let measure = wrap::Measure::new(width, &hide)
-        .with_indent(editor.paragraph_indent())
-        .with_folds(&fold)
-        .with_drawn(&drawn)
-        .with_typed_drawn(&typed)
-        .with_unwrapped(&flat)
-        .with_widths(&widths)
-        .with_version(editor.current_buffer().id(), editor.current_buffer().revision())
-        .with_edit(editor.current_buffer().edit())
-        .with_open_line(editor.open_line())
-        .with_caret(editor.caret_for_the_wrap())
-        .with_pads(&pads, editor.diff_lead(width));
-
-    // A pane that is only being read has no cursor: it is drawn from the
-    // place it was left at, and *that* is what the page is scrolled around.
-    let at = peek.map_or_else(|| editor.cursor(), |pane| pane.cursor());
-    let cursor_line = rope.char_to_line(at.min(rope.len_chars()));
-    let cursor_pos = wrap::position(rope, at, measure);
-    let cursor_anchor = WrapAnchor::from(cursor_pos);
-
-    // …and sideways, by the same promise: **the caret is on the page**. With
-    // soft wrap on this never moves — a row is folded before it can reach the
-    // right edge, so the column is always inside the window and `left` settles
-    // back to zero. With `:view-wrap` (off) a paragraph is one row of whatever length
-    // it happens to be, and until this was here the window showed its first
-    // screenful and nothing else: `gl` walked the cursor off the right edge and
-    // the writing it landed in was never drawn (Feature #221).
-    //
-    // Scrolled by the single column that is needed and no more — no
-    // half-screen jump — because a caret walking one 字 at a time along a long
-    // line should not make the whole page slide out from under the reader.
-    let page = (text_area.width as usize).saturating_sub(gutter).max(1);
-
-    // Scroll so the cursor's row stays on the page with `scrolloff` rows of
-    // context above and below. Counted from the page's own anchor rather than
-    // from a global row number, which cannot be found without walking the
-    // document from the top on every keystroke.
     let scrolloff = config.editor.scrolloff.min(reach.saturating_sub(1) / 2);
-    let last_row = height.saturating_sub(1);
     let last_reach = reach.saturating_sub(1);
-    // **Where the cursor sits on a page is the editor's answer** — one rule,
-    // asked by this page, by 縱書 and by the grid. Off the page, helix's
-    // searches and jump list land in the middle and its other moves come in
-    // by `scrolloff` from the edge they crossed (see `Centring`); vim's are
-    // below. Typewriter mode keeps the row being written in the middle
-    // whatever it was.
-    // The page of the chain the caret is on, once the page has been scrolled.
-    let mut caret_page: Option<usize> = None;
-    if scrolls {
     let found = wrap::distance(rope, *viewport, cursor_anchor, measure, last_reach);
     let vim = editor.key_preset() == yumete_core::KeyPreset::Vim;
     editor.note_scrolloff(config.editor.scrolloff);
@@ -1233,7 +1161,7 @@ pub(crate) fn draw_horizontal(
     // Which page the caret is on, packed as the pages pack their rows: a row
     // with a reading takes two screen rows (counted as one, a caret on page
     // two would read as on page one).
-    caret_page = Some({
+    {
         let rows = wrap::rows_from(rope, *viewport, measure, cursor_row + 1);
         let (mut page_of, mut used) = (0usize, 0usize);
         for row in &rows {
@@ -1245,8 +1173,134 @@ pub(crate) fn draw_horizontal(
             used += need;
         }
         page_of
-    });
     }
+}
+
+/// Draw the buffer as horizontal rows with a line-number gutter, returning the
+/// cell the cursor sits on.
+///
+/// A row is a *wrapped piece* of a paragraph, not a paragraph (Feature #77).
+/// The two coincide when soft wrap is off, and then a long paragraph runs off
+/// the right edge — which is why wrapping is on by default for
+/// prose, where a paragraph is routinely one line of several hundred
+/// characters.
+///
+/// One page of the horizontal layout — the whole of it, or one of the pages
+/// `:view-pages-horizontal` sets side by side.
+///
+/// `chain` is how many pages the text runs through, and `scrolls` whether this
+/// is the first of them: the first decides where the chain starts, treating
+/// the pages as one page `chain` times as tall, and the others start where the
+/// page before them ended. The caret comes back only from the page it is on;
+/// the second value is where the next page starts, `None` past the end.
+///
+/// Warning: **Eleven parameters, and `too_many_arguments` allowed.** `viewport`,
+/// `left` and `span` are three fields of one
+/// [`Viewport`], but that struct also holds the vertical and grid positions,
+/// and passing it whole would let this function reach them; as it is, the
+/// compiler keeps horizontal drawing away from where 縱書 is scrolled to.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_horizontal(
+    frame: &mut Frame,
+    editor: &Editor,
+    config: &Config,
+    text_area: Rect,
+    viewport: &mut WrapAnchor,
+    left: &mut usize,
+    span: &mut Option<(usize, usize)>,
+    peek: Option<&yumete_core::editor::Pane>,
+    head: Option<Rect>,
+    chain: usize,
+    scrolls: bool,
+    past: PastThePage,
+) -> (Option<(u16, u16)>, Option<WrapAnchor>) {
+    let buffer = editor.current_buffer();
+    let total_lines = editor.gutter_lines();
+    let height = text_area.height as usize;
+    let mode = numbers(editor, config);
+    let gutter = gutter_in(
+        text_area.width as usize,
+        total_lines,
+        mode,
+        editor.has_a_problem_lane(),
+    );
+    // Dropped with the gutter it lives in: there is no lane for a diagnostic
+    // mark when there is no lane.
+    let problem_gutter = match gutter > 0 && editor.has_a_problem_lane() && mode != LineNumbers::None {
+        true => PROBLEM_GUTTER,
+        false => 0,
+    };
+    let rope = buffer.rope();
+    // The half that is only being read is drawn a rung back, all of it — that
+    // is how you can see which half the keys are in without looking for the
+    // cursor.
+    let ink = match peek {
+        None => crate::theme::Palette::of(config),
+        Some(_) => crate::theme::Palette::of(config).reading(editor.focus()),
+    };
+
+    // Unwrapped, every paragraph is one row and anything past the right edge is
+    // simply clipped, which is what the row model produces at an unreachable
+    // width.
+    let width = editor.wrap_width().unwrap_or(usize::MAX / 2).max(1);
+    // A closed fold's line fills the row it is drawn on.
+    editor.note_fold_width((text_area.width as usize).saturating_sub(gutter).min(width).max(1));
+
+    // The measure is the width *and* what is off the page: a row holds what
+    // fits on the screen, so markup taken off it takes no room.
+    let hide = |line: usize| editor.hidden_on_line(line);
+    // 首行縮進 is part of the measure, not of this function: it changes where a
+    // row breaks, so the cursor and the page have to be asking about the same
+    // one. Here it is only *drawn*.
+    let fold = |line: usize| editor.line_is_folded(line);
+    let drawn = |line: usize| editor.drawn_on_line(line);
+    let typed = |line: usize| editor.typed_on_line(line);
+    // **表格所在的行不再 soft wrap** (#275): a cell folded onto the next screen
+    // row is not in its column any more, so a table row is one row however long
+    // it is and what runs off the right edge is reached by scrolling sideways.
+    let flat = |line: usize| editor.table_row_at(line);
+    // 一行的前綴寬度索引：不折行的長行上，光標的列
+    // 不必每動一下就把前面那一整段逐字素走一遍。
+    let widths =
+        |rope: &yumete_core::Rope, line: usize, span: usize| editor.line_widths(rope, line, span);
+    // The filler rows of a side-by-side diff (#518): none outside one.
+    let pads = |line: usize| editor.diff_pads(width, line);
+    let measure = wrap::Measure::new(width, &hide)
+        .with_indent(editor.paragraph_indent())
+        .with_folds(&fold)
+        .with_drawn(&drawn)
+        .with_typed_drawn(&typed)
+        .with_unwrapped(&flat)
+        .with_widths(&widths)
+        .with_version(editor.current_buffer().id(), editor.current_buffer().revision())
+        .with_edit(editor.current_buffer().edit())
+        .with_open_line(editor.open_line())
+        .with_caret(editor.caret_for_the_wrap())
+        .with_pads(&pads, editor.diff_lead(width));
+
+    // A pane that is only being read has no cursor: it is drawn from the
+    // place it was left at, and *that* is what the page is scrolled around.
+    let at = peek.map_or_else(|| editor.cursor(), |pane| pane.cursor());
+    let cursor_line = rope.char_to_line(at.min(rope.len_chars()));
+    let cursor_pos = wrap::position(rope, at, measure);
+    let cursor_anchor = WrapAnchor::from(cursor_pos);
+
+    // …and sideways, by the same promise: **the caret is on the page**. With
+    // soft wrap on this never moves — a row is folded before it can reach the
+    // right edge, so the column is always inside the window and `left` settles
+    // back to zero. With `:view-wrap` (off) a paragraph is one row of whatever length
+    // it happens to be, and until this was here the window showed its first
+    // screenful and nothing else: `gl` walked the cursor off the right edge and
+    // the writing it landed in was never drawn (Feature #221).
+    //
+    // Scrolled by the single column that is needed and no more — no
+    // half-screen jump — because a caret walking one 字 at a time along a long
+    // line should not make the whole page slide out from under the reader.
+    let page = (text_area.width as usize).saturating_sub(gutter).max(1);
+
+    let last_row = height.saturating_sub(1);
+    // The page of the chain the caret is on, once the page has been scrolled.
+    let caret_page = scrolls.then(|| scroll_down_to_caret(editor, config, measure, viewport, cursor_anchor, height, chain));
 
     // …and sideways, **by the page the caret is on**: with a table row on the
     // second page, the first page must not slide to the caret's column (its
@@ -1262,35 +1316,11 @@ pub(crate) fn draw_horizontal(
     if let Some(asked) = peek.is_none().then(|| editor.take_side_aim()).flatten() {
         *left = asked;
     }
-    if caret_on_this_page {
-        // The caret's whole character has to be in view, not its first cell:
-        // a 漢字 at the edge would otherwise leave its right half off the page
-        // and the caret on a blank cell.
-        let wide = match at < rope.len_chars() {
-            true => yumete_cjk::char_width(rope.char(at)).max(1),
-            false => 1,
-        };
-        // vim puts a caret half a page or more off the side in the middle
-        // (`curs_columns`, measured in nvim: `300|`); helix and a
-        // nearer caret scroll just enough.
-        // A caret after the end of its line may stand in the cell past
-        // the page, where it stands after a row that fills it.
-        let at_a_break = at >= rope.len_chars() || matches!(rope.char(at), '\n' | '\r');
-        let room = page + usize::from(past != PastThePage::Nothing && at_a_break);
-        let off = match cursor_pos.column < *left {
-            true => *left - cursor_pos.column,
-            false => (cursor_pos.column + wide).saturating_sub(*left + room),
-        };
-        if off > 0 && off >= page / 2 && editor.key_preset() == yumete_core::KeyPreset::Vim {
-            *left = cursor_pos.column.saturating_sub(page / 2);
-        } else if cursor_pos.column < *left {
-            *left = cursor_pos.column;
-        } else if cursor_pos.column + wide > *left + room {
-            *left = (cursor_pos.column + wide).saturating_sub(room);
-        }
-    } else {
-        *left = 0;
-    }
+    let vim = editor.key_preset() == yumete_core::KeyPreset::Vim;
+    *left = match caret_on_this_page {
+        true => scroll_sideways(rope, at, cursor_pos.column, *left, page, past, vim),
+        false => 0,
+    };
     let left = *left;
     if peek.is_none() {
         editor.note_sideways(left, page);
