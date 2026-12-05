@@ -255,7 +255,7 @@ pub fn settings_request(ime: &mut ImeSession, tag: &str) -> Option<String> {
 }
 
 /// 單字派's value in the interface's language: Yume's own names.
-pub fn single_char_label(mode: yumete_ime::SingleCharMode) -> String {
+fn single_char_label(mode: yumete_ime::SingleCharMode) -> String {
     use yumete_ime::SingleCharMode as M;
     match mode {
         M::Both => say!("ime.single-char.both"),
@@ -292,7 +292,7 @@ pub(crate) fn single_char_method(ime: &mut ImeSession, word: &str) -> String {
 }
 
 /// 字集過濾's value in the interface's language: Yume's own names.
-pub fn charset_label(filter: yumete_ime::CharsetFilterMode) -> String {
+fn charset_label(filter: yumete_ime::CharsetFilterMode) -> String {
     use yumete_ime::CharsetFilterMode as F;
     match filter {
         F::All => say!("ime.charset.all"),
@@ -304,7 +304,7 @@ pub fn charset_label(filter: yumete_ime::CharsetFilterMode) -> String {
 }
 
 /// 字集排序's value in the interface's language.
-pub fn charset_sort_label(sort: yumete_ime::CharsetSortMode) -> String {
+fn charset_sort_label(sort: yumete_ime::CharsetSortMode) -> String {
     use yumete_ime::CharsetSortMode as S;
     match sort {
         S::Original => say!("ime.sort.original"),
@@ -316,7 +316,7 @@ pub fn charset_sort_label(sort: yumete_ime::CharsetSortMode) -> String {
 }
 
 /// One lane's name, Yume's own, or its id when it has none.
-pub fn lane_label(id: &str) -> String {
+fn lane_label(id: &str) -> String {
     match id {
         "tonggui" => say!("ime.lane.tonggui"),
         "tongfan" => say!("ime.lane.tongfan"),
@@ -382,7 +382,7 @@ pub(crate) fn lanes_method(ime: &mut ImeSession, word: &str) -> String {
 }
 
 /// The lanes in order, the first one marked.
-pub fn lanes_said(lanes: &[String]) -> String {
+fn lanes_said(lanes: &[String]) -> String {
     lanes
         .iter()
         .enumerate()
@@ -863,7 +863,7 @@ pub(crate) fn switch_scheme(ime: &mut ImeSession, tag: &str, config: &Config) ->
 
 /// **A mode's name as the reader sees it**: yume's two and
 /// `off` in the interface's language, a mode the config adds as written.
-pub fn annotation_label(mode: Option<&str>) -> String {
+pub(crate) fn annotation_label(mode: Option<&str>) -> String {
     match mode {
         None | Some("off") => say!("annotation.mode.off"),
         Some("multi") => say!("annotation.mode.multi"),

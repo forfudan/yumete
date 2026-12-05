@@ -215,12 +215,10 @@ use candidates::{
 };
 #[cfg(test)]
 use candidates::{candidate_rows, shortcut_lines};
-pub use ime_commands::{
-    annotation_label, charset_label, charset_sort_label, lane_label, lanes_said, settings_request,
-    single_char_label,
-};
+pub use ime_commands::settings_request;
 use ime_commands::{
-    annotate, annotation_said, loading_the_table, switch_scheme, tell_the_menus, where_report,
+    annotate, annotation_label, annotation_said, loading_the_table, switch_scheme, tell_the_menus,
+    where_report,
 };
 #[cfg(test)]
 use ime_commands::{
