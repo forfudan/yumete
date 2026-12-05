@@ -99,7 +99,8 @@ fn layout(
     caret: (usize, usize),
     left: &mut usize,
 ) -> Vec<usize> {
-    let Some((mut capped, ceiling)) = heading_widths(editor, anchor, room, editor.cell_folds()) else {
+    let Some((mut capped, ceiling)) = heading_widths(editor, anchor, room, editor.cell_folds())
+    else {
         return Vec::new();
     };
     // **What each column would take with no cap at all**, kept beside the
@@ -110,7 +111,9 @@ fn layout(
     // with the breaker the grid draws with.
     let grow = editor.cell_folds();
     let mut natural = match grow {
-        true => heading_widths(editor, anchor, room, false).map(|(w, _)| w).unwrap_or_default(),
+        true => heading_widths(editor, anchor, room, false)
+            .map(|(w, _)| w)
+            .unwrap_or_default(),
         false => Vec::new(),
     };
     let mut widths = capped.clone();
@@ -124,7 +127,14 @@ fn layout(
         vote(editor, line, &mut capped, ceiling, room, caret);
         widths = match grow {
             true => {
-                vote(editor, line, &mut natural, room.max(MIN_COLUMN), room, caret);
+                vote(
+                    editor,
+                    line,
+                    &mut natural,
+                    room.max(MIN_COLUMN),
+                    room,
+                    caret,
+                );
                 share_spare(&capped, &natural, room)
             }
             false => capped.clone(),
@@ -138,7 +148,10 @@ fn layout(
                 *tall = row_height(editor, *l, caret.0, &widths, *left, room);
             }
         }
-        drawn.push((line, row_height(editor, line, caret.0, &widths, *left, room)));
+        drawn.push((
+            line,
+            row_height(editor, line, caret.0, &widths, *left, room),
+        ));
         let used: usize = drawn.iter().map(|&(_, tall)| tall).sum();
         if used >= rows {
             break;
@@ -187,7 +200,12 @@ fn share_spare(capped: &[usize], natural: &[usize], room: usize) -> Vec<usize> {
 /// The width each column starts from before a row is measured: its heading,
 /// or nothing for a hidden one — and the cap a cell is measured against:
 /// [`MAX_COLUMN`] when `folds`, the window otherwise.
-fn heading_widths(editor: &Editor, anchor: usize, room: usize, folds: bool) -> Option<(Vec<usize>, usize)> {
+fn heading_widths(
+    editor: &Editor,
+    anchor: usize,
+    room: usize,
+    folds: bool,
+) -> Option<(Vec<usize>, usize)> {
     let view = editor.table()?;
     // How wide a column may be drawn. Folding on, that is the cap; folding
     // off, it is the window — a column wider than the window buys nothing,
@@ -204,14 +222,16 @@ fn heading_widths(editor: &Editor, anchor: usize, room: usize, folds: bool) -> O
     // **This** table's columns, not the schema's: `t ]` into the next table of
     // a document lands in one with a different number of them.
     let widths = (0..editor.table_column_count_at(anchor))
-        .map(|i| match view.schema.columns.get(i).is_some_and(|c| c.hidden) {
-            true => 0,
-            false => {
-                let named = view.schema.columns.get(i).map(|c| c.heading());
-                let text = headings.get(i).map(String::as_str).or(named).unwrap_or("");
-                yumete_cjk::str_width(text).clamp(MIN_COLUMN, ceiling)
-            }
-        })
+        .map(
+            |i| match view.schema.columns.get(i).is_some_and(|c| c.hidden) {
+                true => 0,
+                false => {
+                    let named = view.schema.columns.get(i).map(|c| c.heading());
+                    let text = headings.get(i).map(String::as_str).or(named).unwrap_or("");
+                    yumete_cjk::str_width(text).clamp(MIN_COLUMN, ceiling)
+                }
+            },
+        )
         .collect();
     Some((widths, ceiling))
 }
@@ -274,9 +294,7 @@ fn vote(
         let wide = lines
             .iter()
             .enumerate()
-            .map(|(k, line)| {
-                yumete_cjk::str_width(line) + tail * usize::from(k + 1 < lines.len())
-            })
+            .map(|(k, line)| yumete_cjk::str_width(line) + tail * usize::from(k + 1 < lines.len()))
             .max()
             .unwrap_or(0);
         *want = (*want).max(wide.min(ceiling));
@@ -290,7 +308,14 @@ fn vote(
 /// The same rule as `tall_of` in the click map: a hard break counts whether
 /// `t a` is on or not, so the two surfaces agree about how many rows a record
 /// takes.
-fn row_height(editor: &Editor, line: usize, open: usize, widths: &[usize], left: usize, room: usize) -> usize {
+fn row_height(
+    editor: &Editor,
+    line: usize,
+    open: usize,
+    widths: &[usize],
+    left: usize,
+    room: usize,
+) -> usize {
     let source = editor.row_source(line);
     let wrap = editor.cell_wrap();
     let mut x = 0;
@@ -300,7 +325,17 @@ fn row_height(editor: &Editor, line: usize, open: usize, widths: &[usize], left:
             break;
         }
         let w = widths.get(i).copied().unwrap_or(MIN_COLUMN);
-        tall = tall.max(row_cell_lines(editor, line, open, &editor.cell_shown(&source, *span), w, wrap).len());
+        tall = tall.max(
+            row_cell_lines(
+                editor,
+                line,
+                open,
+                &editor.cell_shown(&source, *span),
+                w,
+                wrap,
+            )
+            .len(),
+        );
         x += w + if w == 0 { 0 } else { GAP };
     }
     tall
@@ -402,7 +437,8 @@ fn cell_fits(
         .max(1);
     // What is under the cell: the rest of its own record first, then the
     // records after it, counted only as far as `scrolloff` asks.
-    let mut under = row_height(editor, cursor_row, cursor_row, widths, left, room).saturating_sub(cell);
+    let mut under =
+        row_height(editor, cursor_row, cursor_row, widths, left, room).saturating_sub(cell);
     let mut next = cursor_row + editor.record_height(cursor_row).max(1);
     while under < scrolloff && next <= last {
         under += row_height(editor, next, cursor_row, widths, left, room);
@@ -443,7 +479,14 @@ pub(crate) fn cell_lines(shown: &str, width: usize, wrap: bool) -> Vec<String> {
 /// kept ends in `…`, so one cell of forty lines does not take the window. The
 /// row `open` — the cursor's — is drawn whole: the caret walks every line of
 /// its cell, and a line it could stand on must be on the page.
-fn row_cell_lines(editor: &Editor, line: usize, open: usize, shown: &str, width: usize, wrap: bool) -> Vec<String> {
+fn row_cell_lines(
+    editor: &Editor,
+    line: usize,
+    open: usize,
+    shown: &str,
+    width: usize,
+    wrap: bool,
+) -> Vec<String> {
     let mut lines = cell_lines(shown, width, wrap);
     let cap = editor.table_row_lines();
     if cap == 0 || line == open || lines.len() <= cap {
@@ -454,7 +497,9 @@ fn row_cell_lines(editor: &Editor, line: usize, open: usize, shown: &str, width:
         let mark = yumete_cjk::char_width(ROW_CUT).max(1);
         let kept = last.trim_end().to_string();
         let mut chars: Vec<char> = kept.chars().collect();
-        while !chars.is_empty() && yumete_cjk::str_width(&chars.iter().collect::<String>()) + mark > width.max(mark) {
+        while !chars.is_empty()
+            && yumete_cjk::str_width(&chars.iter().collect::<String>()) + mark > width.max(mark)
+        {
             chars.pop();
         }
         *last = chars.into_iter().chain([ROW_CUT]).collect();
@@ -581,7 +626,14 @@ pub fn char_at(
             .enumerate()
             .map(|(i, span)| {
                 let w = widths.get(i).copied().unwrap_or(MIN_COLUMN);
-                row_cell_lines(editor, line, open, &editor.cell_shown(&source, *span), w, wrap)
+                row_cell_lines(
+                    editor,
+                    line,
+                    open,
+                    &editor.cell_shown(&source, *span),
+                    w,
+                    wrap,
+                )
             })
             .collect()
     };
@@ -788,8 +840,11 @@ fn settle(
     // window is bounded (`Editor::hold_the_pane`), so inside it every number
     // — the gutter's, the status line's, `t20g`'s — means the same thing.
     let base = editor.table_row_base();
-    let gutter =
-        gutter_width(bottom_row.saturating_sub(base) + 1, crate::numbers(editor, config), false) as u16;
+    let gutter = gutter_width(
+        bottom_row.saturating_sub(base) + 1,
+        crate::numbers(editor, config),
+        false,
+    ) as u16;
     let room = area.width.saturating_sub(gutter) as usize;
     let mut widths = layout(
         editor,
@@ -824,7 +879,12 @@ fn settle(
     );
     // Asked once per drawn frame: the editor records where the page put the
     // cursor each time it answers.
-    let inset = editor.page_inset(distance, cursor_row < viewport.top, rows.saturating_sub(1), scrolloff);
+    let inset = editor.page_inset(
+        distance,
+        cursor_row < viewport.top,
+        rows.saturating_sub(1),
+        scrolloff,
+    );
     if !rowless {
         let from = viewport.top;
         if let Some(inset) = inset {
@@ -840,8 +900,16 @@ fn settle(
             // the page was; every other answer is the cursor's alone.
             let up = distance.is_some_and(|d| d < scrolloff);
             let mut seen = Vec::new();
-            let mut top =
-                top_for(editor, cursor_row, inset, first_data, &widths, viewport.left, room, up);
+            let mut top = top_for(
+                editor,
+                cursor_row,
+                inset,
+                first_data,
+                &widths,
+                viewport.left,
+                room,
+                up,
+            );
             // **Settled here, not over the next frames.** The widths are the
             // drawn rows', so a new top can lay the page out differently and
             // want another top. Asked again until it holds; a pair that keeps
@@ -859,7 +927,16 @@ fn settle(
                     (cursor_row, cursor_cell),
                     &mut viewport.left,
                 );
-                top = top_for(editor, cursor_row, inset, first_data, &widths, viewport.left, room, up);
+                top = top_for(
+                    editor,
+                    cursor_row,
+                    inset,
+                    first_data,
+                    &widths,
+                    viewport.left,
+                    room,
+                    up,
+                );
             }
             if seen.last() != Some(&top) {
                 top = seen.iter().copied().min().unwrap_or(top);
@@ -1156,7 +1233,9 @@ pub fn draw(
                 let wide = n.chars().count() as u16;
                 // Right-aligned in the column, or at the edge of what is left
                 // of it: a number past the window is no number at all.
-                let at = (x + w.saturating_sub(wide)).min(right.saturating_sub(wide)).max(x);
+                let at = (x + w.saturating_sub(wide))
+                    .min(right.saturating_sub(wide))
+                    .max(x);
                 let style = match i == cursor_cell {
                     true => quiet.fg(ink.gold()),
                     false => quiet,
@@ -1219,7 +1298,14 @@ pub fn draw(
                 // padding, so `短` plus thirty spaces is thirty-three cells
                 // wide and wrapped to a second line holding nothing. Handled
                 // inside `cell_lines`, per line the writer wrote.
-                row_cell_lines(editor, line, cursor_row, &editor.cell_shown(&source, *span), w, wrap)
+                row_cell_lines(
+                    editor,
+                    line,
+                    cursor_row,
+                    &editor.cell_shown(&source, *span),
+                    w,
+                    wrap,
+                )
             })
             .collect();
         (cells, parts)
@@ -1283,9 +1369,7 @@ pub fn draw(
                     (true, ..) => gutter_style.patch(torn),
                     // The row the hit is on, so 「在哪一行」 is answered before
                     // the eye has found the cell.
-                    (false, true, true) => {
-                        gutter_style.fg(ink.mark()).add_modifier(Modifier::BOLD)
-                    }
+                    (false, true, true) => gutter_style.fg(ink.mark()).add_modifier(Modifier::BOLD),
                     // **哪一行，和哪一欄同一種說法**：它的號和它的標題都點成
                     // 金的。底色是選中的那一塊的（見 `band` 那一段的註釋）。
                     (false, false, true) => head_style,
@@ -1476,8 +1560,7 @@ pub fn draw(
                         // the end of it」 — see `runs_on`.
                         let past = b > to;
                         (a <= to && from <= b).then(|| (from, to, a.max(from), b.min(to), past))
-                    },
-                );
+                    });
                 if let Some((from, to, a, b, past)) = lit {
                     // **The selection, over the cell's own ground.** Only the
                     // background is touched: a heading inside a selection is
@@ -1585,7 +1668,9 @@ pub fn draw(
                 for cx in (x + w)..(x + w + seam).min(right) {
                     if let Some(cell) = buf.cell_mut((cx, y)) {
                         match stroke {
-                            Some((glyph, rule)) => cell.set_symbol(glyph).set_style(ground.fg(rule)),
+                            Some((glyph, rule)) => {
+                                cell.set_symbol(glyph).set_style(ground.fg(rule))
+                            }
                             None => cell.set_symbol(" ").set_style(ground),
                         };
                     }
@@ -1646,7 +1731,14 @@ pub fn draw(
                         wall(x + w, yumete_core::table::layer::EDGE_AFTER);
                     }
                     if unit {
-                        tint_the_cell(buf, &ink, config, x.saturating_sub(1), (x + w + 1).min(right), y);
+                        tint_the_cell(
+                            buf,
+                            &ink,
+                            config,
+                            x.saturating_sub(1),
+                            (x + w + 1).min(right),
+                            y,
+                        );
                     }
                 }
                 // A hidden column takes no gap either — a column of
@@ -1661,7 +1753,14 @@ pub fn draw(
                 }
             }
             if ragged && cells.len() < columns && k == 0 {
-                put_text(buf, x.min(right), y, right, &yumete_core::say!("table.missing-cell"), quiet.patch(torn));
+                put_text(
+                    buf,
+                    x.min(right),
+                    y,
+                    right,
+                    &yumete_core::say!("table.missing-cell"),
+                    quiet.patch(torn),
+                );
             }
         }
         y += tall as u16;
@@ -1676,13 +1775,7 @@ pub fn draw(
 /// of a twenty-eight-column row goes, along with the fields that are worked
 /// out rather than stored. It is a *reading* surface — nothing here is edited,
 /// and nothing here scrolls out from under you as you move along the row.
-pub fn draw_detail(
-    frame: &mut Frame,
-    editor: &Editor,
-    config: &Config,
-    side: Side,
-    area: Rect,
-) {
+pub fn draw_detail(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, area: Rect) {
     let Some(detail) = editor.detail() else {
         return;
     };
@@ -1710,7 +1803,14 @@ pub fn draw_detail(
     // Warning: **用 `shell.head`，別自己調一個**，不然標題裏的行號底色不對。有焦點的時候那一行
     // 整條是金底，而自己調的那一個帶着 CHROME 的底色——寫上去就是金條上一塊
     // 別的顏色。框交出 `head` 正是為了這件事，文件樹那一支用的也是它。
-    put_fit(buf, shell.head_at + 2, area.y, right, &detail.title, shell.head);
+    put_fit(
+        buf,
+        shell.head_at + 2,
+        area.y,
+        right,
+        &detail.title,
+        shell.head,
+    );
     let mut y = area.y + 2;
     // The 部件 list first, because it is what the panel is *read for* — drawn
     // last, under twenty-eight mostly-blank fields, it would on any real
@@ -1789,7 +1889,11 @@ pub fn draw_detail(
     // holds, counted in drawn rows rather than in fields.
     // A field takes at least its own row, even when there is no room beside
     // the name to draw a value in.
-    let height = |i: usize| drawn.get(i).map_or(1, |rows: &Vec<String>| rows.len().max(1));
+    let height = |i: usize| {
+        drawn
+            .get(i)
+            .map_or(1, |rows: &Vec<String>| rows.len().max(1))
+    };
     let mut first = at;
     let mut used = height(at);
     while first > 0 && used + height(first - 1) <= room {
@@ -1858,7 +1962,6 @@ pub fn draw_detail(
     }
 }
 
-
 /// **The run of `line` to draw when the caret has been carried past `room`**,
 /// where the caret then stands, and whether a head was left behind.
 ///
@@ -1926,7 +2029,14 @@ fn caret_step_in(editor: &Editor, line: usize, cell: usize, parts: &[String]) ->
 ///
 /// Zero everywhere else: a cell nobody is typing in keeps its head, which is
 /// what a reader recognises the row by.
-fn slid_by(editor: &Editor, line: usize, cell: usize, on: usize, parts: &[String], room: usize) -> usize {
+fn slid_by(
+    editor: &Editor,
+    line: usize,
+    cell: usize,
+    on: usize,
+    parts: &[String],
+    room: usize,
+) -> usize {
     if editor.cell_position() != Some((line, cell)) {
         return 0;
     }
@@ -2028,7 +2138,9 @@ pub(crate) fn tint_the_cell(
     y: u16,
 ) {
     let style = match config.editor.table_cell.trim() == "fill" {
-        true => ratatui::style::Style::default().bg(ink.gold()).fg(ink.on_gold()),
+        true => ratatui::style::Style::default()
+            .bg(ink.gold())
+            .fg(ink.on_gold()),
         false => ratatui::style::Style::default().bg(ink.faint_wash()),
     };
     for cx in from..upto {
@@ -2043,8 +2155,18 @@ mod tests {
     use super::{share_spare, tint_the_cell, GAP, MAX_COLUMN};
     use yumete_config::Config;
 
-    const THEMES: &[&str] =
-        &["ink", "bw", "morandi", "one-dark", "github", "monokai", "dracula", "tokyo-night", "catppuccin", "gruvbox"];
+    const THEMES: &[&str] = &[
+        "ink",
+        "bw",
+        "morandi",
+        "one-dark",
+        "github",
+        "monokai",
+        "dracula",
+        "tokyo-night",
+        "catppuccin",
+        "gruvbox",
+    ];
 
     /// **The current cell, either way it is marked**: `"wash"` grounds the
     /// cell and leaves the rules their 金; `"fill"` grounds it in 金 and
@@ -2057,7 +2179,10 @@ mod tests {
         use ratatui::style::Style;
         for theme in THEMES {
             for dark in [true, false] {
-                let mut config = Config { theme: yumete_config::ThemeConfig::named(theme).expect(theme), ..Config::default() };
+                let mut config = Config {
+                    theme: yumete_config::ThemeConfig::named(theme).expect(theme),
+                    ..Config::default()
+                };
                 let ink = crate::theme::Palette::in_mood(&config, dark);
                 // `┆甲乙┆`: two rules in 金 around the cell's text.
                 let drawn = || {
@@ -2070,9 +2195,17 @@ mod tests {
                 let mut washed = drawn();
                 tint_the_cell(&mut washed, &ink, &config, 0, 6, 0);
                 for x in 0..6 {
-                    assert_eq!(washed[(x, 0)].bg, ink.faint_wash(), "{theme} {dark}: washed at {x}");
+                    assert_eq!(
+                        washed[(x, 0)].bg,
+                        ink.faint_wash(),
+                        "{theme} {dark}: washed at {x}"
+                    );
                 }
-                assert_eq!((washed[(0, 0)].fg, washed[(5, 0)].fg), (ink.gold(), ink.gold()), "{theme} {dark}: rules keep 金");
+                assert_eq!(
+                    (washed[(0, 0)].fg, washed[(5, 0)].fg),
+                    (ink.gold(), ink.gold()),
+                    "{theme} {dark}: rules keep 金"
+                );
                 assert_eq!(washed[(1, 0)].fg, ink.text());
 
                 config.editor.table_cell = "fill".to_string();
@@ -2080,14 +2213,25 @@ mod tests {
                 tint_the_cell(&mut filled, &ink, &config, 0, 6, 0);
                 for x in 0..6 {
                     let cell = &filled[(x, 0)];
-                    assert_eq!((cell.bg, cell.fg), (ink.gold(), ink.on_gold()), "{theme} {dark}: filled at {x}");
+                    assert_eq!(
+                        (cell.bg, cell.fg),
+                        (ink.gold(), ink.on_gold()),
+                        "{theme} {dark}: filled at {x}"
+                    );
                 }
-                assert_eq!(filled[(6, 0)].bg, Buffer::empty(Rect::new(0, 0, 1, 1))[(0, 0)].bg, "past the cell");
+                assert_eq!(
+                    filled[(6, 0)].bg,
+                    Buffer::empty(Rect::new(0, 0, 1, 1))[(0, 0)].bg,
+                    "past the cell"
+                );
                 let apart = crate::theme::contrast(ink.on_gold(), ink.gold());
                 // 3:1, WCAG's floor for large text and marks: the light
                 // catppuccin and gruvbox put 金 in the middle of the ladder,
                 // where neither end of it reaches 4.5.
-                assert!(apart >= 3.0, "{theme} {dark}: text on the 金 fill is {apart:.2}:1");
+                assert!(
+                    apart >= 3.0,
+                    "{theme} {dark}: text on the 金 fill is {apart:.2}:1"
+                );
             }
         }
     }
@@ -2119,7 +2263,11 @@ mod tests {
         let capped = [3, MAX_COLUMN, MAX_COLUMN, 4];
         let natural = [3, 70, 45, 4];
         for room in [20, 60, used(&capped)] {
-            assert_eq!(share_spare(&capped, &natural, room), capped.to_vec(), "room {room}");
+            assert_eq!(
+                share_spare(&capped, &natural, room),
+                capped.to_vec(),
+                "room {room}"
+            );
         }
     }
 

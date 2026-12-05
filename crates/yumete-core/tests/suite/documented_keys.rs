@@ -26,7 +26,10 @@ use crate::site;
 fn documents() -> Vec<(String, String)> {
     let mut out = site::pages();
     out.push(("tutor.rs".into(), yumete_core::tutor::LESSON.to_string()));
-    out.push(("tutor.rs (English)".into(), yumete_core::tutor::LESSON_EN.to_string()));
+    out.push((
+        "tutor.rs (English)".into(),
+        yumete_core::tutor::LESSON_EN.to_string(),
+    ));
     out
 }
 
@@ -90,7 +93,12 @@ fn ours_cells(header: &str) -> Option<std::ops::Range<usize>> {
     let cells: Vec<&str> = header.split('|').collect();
     let name = |cell: &str| cell.trim().trim_matches('*').to_ascii_lowercase();
     let at = cells.iter().position(|cell| name(cell) == "yumete")?;
-    let other = |cell: &&str| matches!(name(cell).as_str(), "helix" | "vim" | "vi" | "nvim" | "neovim");
+    let other = |cell: &&str| {
+        matches!(
+            name(cell).as_str(),
+            "helix" | "vim" | "vi" | "nvim" | "neovim"
+        )
+    };
     match cells[..at].iter().any(other) {
         true => Some(at..at + 1),
         false => (cells.len() > at + 2).then_some(0..at + 1),
@@ -258,7 +266,9 @@ fn every_command_the_documents_print_is_a_command_the_editor_has() {
     let mut wrong = Vec::new();
     for (doc, text) in documents() {
         for (line, quote) in quoted(&text) {
-            let Some(rest) = quote.strip_prefix(':') else { continue };
+            let Some(rest) = quote.strip_prefix(':') else {
+                continue;
+            };
             let mut words = rest.split_whitespace();
             let Some(head) = words.next() else { continue };
             // `:view-` is a family being named, not a command (`:view- +17`
@@ -280,12 +290,22 @@ fn every_command_the_documents_print_is_a_command_the_editor_has() {
             }
             asked += 1;
             if let Err(word) = command::names_something(&line_to_ask) {
-                wrong.push(format!("  {doc}:{line} teaches `{quote}`, and `{word}` is not a word it has"));
+                wrong.push(format!(
+                    "  {doc}:{line} teaches `{quote}`, and `{word}` is not a word it has"
+                ));
             }
         }
     }
-    assert!(wrong.is_empty(), "{} command(s) the editor has not got:\n{}", wrong.len(), wrong.join("\n"));
-    assert!(asked > 400, "only {asked} commands read out of the documents");
+    assert!(
+        wrong.is_empty(),
+        "{} command(s) the editor has not got:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    assert!(
+        asked > 400,
+        "only {asked} commands read out of the documents"
+    );
 }
 
 /// A leader and the key that follows it, as the documents write the pair.
@@ -379,7 +399,9 @@ fn leader_and_key(quote: &str) -> Option<(char, String)> {
 // `](` is **the middle of a Markdown link**, where a path is completed,
 // not `]` followed by `(`. `[@` opens a citation,
 // typed into the page as `[^` is. `]]` closes a `[[wiki link]]`.
-const NOT_A_SEQUENCE: &[&str] = &["md", "tw", "go", "[]", "[ ]", "[x]", "[^", "[[", "]]", "](", "[@"];
+const NOT_A_SEQUENCE: &[&str] = &[
+    "md", "tw", "go", "[]", "[ ]", "[x]", "[^", "[[", "]]", "](", "[@",
+];
 
 /// Sequences the documents print **in order to say the editor has not got them**.
 ///
@@ -420,7 +442,10 @@ fn every_key_sequence_the_documents_print_is_one_the_editor_offers() {
     for (doc, text) in documents() {
         // Forward slashes on every system: on Windows the path comes
         // with backslashes.
-        if YOUR_OWN_KEYS.iter().any(|page| doc.replace('\\', "/").ends_with(page)) {
+        if YOUR_OWN_KEYS
+            .iter()
+            .any(|page| doc.replace('\\', "/").ends_with(page))
+        {
             continue;
         }
         for (line, quote) in quoted(&text) {
@@ -431,29 +456,49 @@ fn every_key_sequence_the_documents_print_is_one_the_editor_offers() {
             {
                 continue;
             }
-            let Some((lead, key)) = leader_and_key(&quote) else { continue };
+            let Some((lead, key)) = leader_and_key(&quote) else {
+                continue;
+            };
             // A leader with no list is one that takes any character — `f`, `r`,
             // `"`, `M` — and every two-letter word in the manual would be one
             // of those if this did not stop here.
-            let Some(offers) = Editor::keys_after(lead) else { continue };
+            let Some(offers) = Editor::keys_after(lead) else {
+                continue;
+            };
             // A vim motion after an operator (`dgE`) is not in the `g` menu;
             // vim's own motion table answers for it.
-            let a_vim_motion = yumete_core::vim::step_for(&quote, yumete_core::motion::Grain::Word, None).is_some();
+            let a_vim_motion =
+                yumete_core::vim::step_for(&quote, yumete_core::motion::Grain::Word, None)
+                    .is_some();
             if !offers.contains(&key) && !a_vim_motion {
-                wrong.push(format!("  {doc}:{line} teaches `{quote}`, and the {lead} menu does not offer `{key}`"));
+                wrong.push(format!(
+                    "  {doc}:{line} teaches `{quote}`, and the {lead} menu does not offer `{key}`"
+                ));
             }
             asked += 1;
         }
     }
-    assert!(wrong.is_empty(), "{} key(s) the editor does not offer:\n{}", wrong.len(), wrong.join("\n"));
-    assert!(asked >= 150, "only {asked} key sequences read out of the documents");
+    assert!(
+        wrong.is_empty(),
+        "{} key(s) the editor does not offer:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    assert!(
+        asked >= 150,
+        "only {asked} key sequences read out of the documents"
+    );
 }
 
 #[test]
 fn each_key_the_documents_disown_really_is_missing() {
     for quote in DISOWNED_KEYS {
-        let Some((lead, key)) = leader_and_key(quote) else { continue };
-        let Some(offers) = Editor::keys_after(lead) else { continue };
+        let Some((lead, key)) = leader_and_key(quote) else {
+            continue;
+        };
+        let Some(offers) = Editor::keys_after(lead) else {
+            continue;
+        };
         assert!(
             !offers.contains(&key),
             "`{quote}` is a key sequence the editor offers — it does not belong on \
@@ -479,7 +524,10 @@ fn the_comparison_table_hides_the_other_editors_and_no_more() {
                | --- | --- |\n\
                | `gj` | 隔壁的 |\n";
     let said: Vec<String> = quoted(doc).into_iter().map(|(_, q)| q).collect();
-    assert!(said.contains(&"j".to_string()), "our column is read: {said:?}");
+    assert!(
+        said.contains(&"j".to_string()),
+        "our column is read: {said:?}"
+    );
     assert_eq!(
         said.iter().filter(|q| *q == "gj").count(),
         1,
@@ -496,7 +544,11 @@ fn the_comparison_table_hides_the_other_editors_and_no_more() {
                | `gy` | type definition | not bound |\n\
                | `H` | not bound | previous sentence, `L` the next |\n";
     let said: Vec<String> = quoted(doc).into_iter().map(|(_, q)| q).collect();
-    assert_eq!(said, ["L"], "with helix before it, only the yumete column is read");
+    assert_eq!(
+        said,
+        ["L"],
+        "with helix before it, only the yumete column is read"
+    );
 }
 
 /// **And every key the `空格` menu offers is a key the manual teaches.**

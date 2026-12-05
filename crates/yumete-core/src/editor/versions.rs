@@ -126,7 +126,11 @@ impl Editor {
             }
         }
         let store = self.where_data.as_ref()?.join("history");
-        (!real.starts_with(&store)).then(|| Place { store, key: real.display().to_string(), base: None })
+        (!real.starts_with(&store)).then(|| Place {
+            store,
+            key: real.display().to_string(),
+            base: None,
+        })
     }
 
     /// **Keep a version of every file saved since the last call.**
@@ -180,16 +184,21 @@ impl Editor {
                 // out, so that spelling is asked too.
                 let is_it = |old: &str| {
                     !old.is_empty()
-                        && ["", "\n", "\r\n"]
-                            .iter()
-                            .any(|tail| crate::buffer::digest_of_text(&format!("{old}{tail}")) == wrote_over)
+                        && ["", "\n", "\r\n"].iter().any(|tail| {
+                            crate::buffer::digest_of_text(&format!("{old}{tail}")) == wrote_over
+                        })
                 };
                 if let Some(found) = versions::find_moved(&place.store, Some(base), &is_it) {
                     shelf = versions::adopt(&place.store, &found, &place.key)?;
                 }
             }
         }
-        shelf.keep(text, &place.key, self.history_now(), &crate::clock::local_day_hour)
+        shelf.keep(
+            text,
+            &place.key,
+            self.history_now(),
+            &crate::clock::local_day_hour,
+        )
     }
 
     /// This buffer's shelf, or what to say instead.
@@ -235,7 +244,10 @@ impl Editor {
     /// it, the commits that changed it. The sentence for none is the one
     /// the list itself would say.
     pub(super) fn history_to_list(&self, path: &Path) -> Result<(), String> {
-        let open = self.buffers.iter().find(|b| b.path().is_some_and(|p| super::picker_browse::same_file(p, path)));
+        let open = self.buffers.iter().find(|b| {
+            b.path()
+                .is_some_and(|p| super::picker_browse::same_file(p, path))
+        });
         if open.is_none() && !path.is_file() {
             return Err(say!("history.no-such-file", path.display()));
         }
@@ -243,14 +255,22 @@ impl Editor {
             return Ok(());
         }
         let refused = self.history_refused();
-        let place = refused.is_none().then(|| self.history_place(path)).flatten();
-        if place.is_some_and(|place| !saved_rows(&Shelf::of(&place.store, &place.key), self.history_now()).is_empty()) {
+        let place = refused
+            .is_none()
+            .then(|| self.history_place(path))
+            .flatten();
+        if place.is_some_and(|place| {
+            !saved_rows(&Shelf::of(&place.store, &place.key), self.history_now()).is_empty()
+        }) {
             return Ok(());
         }
         if crate::vcs::log_of(path).is_ok_and(|commits| !commits.is_empty()) {
             return Ok(());
         }
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
         Err(refused.unwrap_or_else(|| say!("history.none", name)))
     }
 
@@ -297,7 +317,10 @@ impl Editor {
         };
         // Git's own refusals — no repository here, no git on this machine —
         // are a file with no commits.
-        let commits = path.as_deref().and_then(|p| crate::vcs::log_of(p).ok()).unwrap_or_default();
+        let commits = path
+            .as_deref()
+            .and_then(|p| crate::vcs::log_of(p).ok())
+            .unwrap_or_default();
         let name = path
             .as_deref()
             .and_then(Path::file_name)
@@ -308,7 +331,11 @@ impl Editor {
             return;
         }
         let blocks = vec![unsaved.len(), unsaved.len() + saved.len()];
-        let items = unsaved.into_iter().chain(saved).chain(commit_rows(&commits, now)).collect();
+        let items = unsaved
+            .into_iter()
+            .chain(saved)
+            .chain(commit_rows(&commits, now))
+            .collect();
         let title = match mode {
             HistoryMode::Open => say!("history.picker-title", name),
             HistoryMode::Diff => say!("history.picker-title-diff", name),
@@ -349,7 +376,11 @@ impl Editor {
     /// has one reading, and the key does nothing there; neither does it in
     /// a list that is of another file than the one the keys are in.
     pub(super) fn cycle_history_mode(&mut self) {
-        let Some(picker) = self.picker.as_ref().filter(|p| p.items().first().is_some_and(is_a_version)) else {
+        let Some(picker) = self
+            .picker
+            .as_ref()
+            .filter(|p| p.items().first().is_some_and(is_a_version))
+        else {
             return;
         };
         if !self.history_is_of_this_file() {
@@ -391,14 +422,20 @@ impl Editor {
         // The state a save was made in: the newest one begun before it. After
         // an undo past the save and a new edit, the saved state is gone from
         // the line and this is where the line forked from it.
-        let saved = line.iter().rposition(|state| state.saves < saves).unwrap_or(0);
+        let saved = line
+            .iter()
+            .rposition(|state| state.saves < saves)
+            .unwrap_or(0);
         let low = saved.min(here);
         if line.len() - low < 2 {
             return Vec::new();
         }
         let minute = |i: usize| line[i].at.map(|at| secs_of(at).div_euclid(60));
         let mut shown = vec![low];
-        shown.extend((low + 1..line.len()).filter(|&i| i + 1 == line.len() || i == here || minute(i + 1) != minute(i)));
+        shown.extend(
+            (low + 1..line.len())
+                .filter(|&i| i + 1 == line.len() || i == here || minute(i + 1) != minute(i)),
+        );
         let opened = say!("history.opened");
         let rows: Vec<(usize, String, String, String, String)> = shown
             .iter()
@@ -406,10 +443,15 @@ impl Editor {
             .rev()
             .map(|(n, &i)| {
                 let state = &line[i];
-                let when = state.at.map(|at| when_of(secs_of(at))).unwrap_or_else(|| opened.clone());
+                let when = state
+                    .at
+                    .map(|at| when_of(secs_of(at)))
+                    .unwrap_or_else(|| opened.clone());
                 let below = n.checked_sub(1).map(|m| &line[shown[m]].rope);
                 let chars = state.rope.len_chars();
-                let delta = below.map(|b| delta(chars, b.len_chars())).unwrap_or_default();
+                let delta = below
+                    .map(|b| delta(chars, b.len_chars()))
+                    .unwrap_or_default();
                 let what = match (i == here, buffer.is_the_file(&state.rope)) {
                     (true, _) => say!("history.current"),
                     (false, true) => say!("history.saved-state"),
@@ -447,10 +489,12 @@ impl Editor {
             return Err(say!("history.another-file"));
         }
         match row {
-            Item::Version(_, file, _) => versions::read_text(file).map_err(|why| say!("history.cannot-read", why)),
-            Item::UndoState(_, state, revision) => {
-                self.undo_state_text(*state, *revision).ok_or_else(|| say!("history.undo-moved"))
+            Item::Version(_, file, _) => {
+                versions::read_text(file).map_err(|why| say!("history.cannot-read", why))
             }
+            Item::UndoState(_, state, revision) => self
+                .undo_state_text(*state, *revision)
+                .ok_or_else(|| say!("history.undo-moved")),
             Item::Commit(_, hash) => self.commit_text(hash),
             _ => Err(say!("picker.nothing-matched")),
         }
@@ -514,8 +558,14 @@ impl Editor {
                 None => short_of(hash).to_string(),
             },
             Item::UndoState(_, state, _) => {
-                let at = self.history_buffer().undo_line().0.get(*state).and_then(|s| s.at);
-                at.map(|at| when_of(secs_of(at))).unwrap_or_else(|| say!("history.opened"))
+                let at = self
+                    .history_buffer()
+                    .undo_line()
+                    .0
+                    .get(*state)
+                    .and_then(|s| s.at);
+                at.map(|at| when_of(secs_of(at)))
+                    .unwrap_or_else(|| say!("history.opened"))
             }
             _ => String::new(),
         }
@@ -561,19 +611,27 @@ impl Editor {
             },
             _ => Before::Unasked,
         };
-        let plain = |text: &str| -> Vec<String> { text.lines().map(|l| l.replace('\t', "    ")).collect() };
+        let plain =
+            |text: &str| -> Vec<String> { text.lines().map(|l| l.replace('\t', "    ")).collect() };
         let (lines, rows) = match (&text, &before, self.history_mode) {
             (Err(why), ..) => (vec![why.clone()], Rows::Notice),
             (Ok(text), _, HistoryMode::Diff) => {
                 let now = self.history_buffer().rope().to_string();
                 self.word_diff_rows(text, &now, (say!("history.too-far"), say!("history.same")))
             }
-            (Ok(text), Before::Read(_, old), _) => {
-                self.word_diff_rows(old, text, (say!("history.too-far-before"), say!("history.same-before")))
-            }
+            (Ok(text), Before::Read(_, old), _) => self.word_diff_rows(
+                old,
+                text,
+                (say!("history.too-far-before"), say!("history.same-before")),
+            ),
             (Ok(text), ..) => (plain(text), Rows::Text),
         };
-        Reading { text, before, lines, rows }
+        Reading {
+            text,
+            before,
+            lines,
+            rows,
+        }
     }
 
     /// **The preview of a `:history` row**: its heading and its rows, `rows`
@@ -584,7 +642,12 @@ impl Editor {
     /// first, and one whose version before has no text is shown as its text
     /// and headed so.
     /// The rows start at `from`, which is 0 until the preview is paged.
-    pub(super) fn history_preview(&self, row: &Item, from: usize, rows: usize) -> (String, Vec<String>) {
+    pub(super) fn history_preview(
+        &self,
+        row: &Item,
+        from: usize,
+        rows: usize,
+    ) -> (String, Vec<String>) {
         let reading = self.history_reading(row);
         let when = self.history_when(row);
         let heading = match (&reading.text, &reading.before, self.history_mode) {
@@ -595,7 +658,16 @@ impl Editor {
             (_, Before::Unasked, HistoryMode::Diff) => format!("{when} → {}", say!("history.now")),
             (_, Before::Unasked, _) => when,
         };
-        (heading, reading.lines.iter().skip(from).take(rows).cloned().collect())
+        (
+            heading,
+            reading
+                .lines
+                .iter()
+                .skip(from)
+                .take(rows)
+                .cloned()
+                .collect(),
+        )
     }
 
     /// How many rows a `:history` row's preview has in all, which is where
@@ -607,13 +679,20 @@ impl Editor {
     /// **A `:history` row's preview whole, when it is the version's text**,
     /// with what tells one such text from another: the front end parses it
     /// once for its colours and keeps the answer by that.
-    pub(super) fn history_text_rows<R>(&self, row: &Item, read: impl FnOnce(&str, &[String]) -> R) -> Option<R> {
+    pub(super) fn history_text_rows<R>(
+        &self,
+        row: &Item,
+        read: impl FnOnce(&str, &[String]) -> R,
+    ) -> Option<R> {
         let reading = self.history_reading(row);
         if reading.rows != Rows::Text {
             return None;
         }
         let kept = self.history_read.borrow();
-        let key = kept.as_ref().map(|(key, _)| key.as_str()).unwrap_or_default();
+        let key = kept
+            .as_ref()
+            .map(|(key, _)| key.as_str())
+            .unwrap_or_default();
         Some(read(key, &reading.lines))
     }
 
@@ -621,7 +700,11 @@ impl Editor {
     /// preview is coloured up to.
     pub(super) fn history_text_is_long(&self, row: &Item) -> bool {
         let reading = self.history_reading(row);
-        reading.rows == Rows::Text && reading.text.as_ref().is_ok_and(|t| t.len() > super::preview_paging::PREVIEW_PLAIN_PAST)
+        reading.rows == Rows::Text
+            && reading
+                .text
+                .as_ref()
+                .is_ok_and(|t| t.len() > super::preview_paging::PREVIEW_PLAIN_PAST)
     }
 
     /// The word diff from `old` to `new`, as `:diff-report` lists it, or
@@ -629,19 +712,41 @@ impl Editor {
     /// Lines are compared without a carriage return at their end, so a text
     /// git keeps with other line endings is not a text where every line
     /// changed.
-    fn word_diff_rows(&self, old: &str, new: &str, (too_far, same): (String, String)) -> (Vec<String>, Rows) {
+    fn word_diff_rows(
+        &self,
+        old: &str,
+        new: &str,
+        (too_far, same): (String, String),
+    ) -> (Vec<String>, Rows) {
         let segment = |line: &str| self.segmenter.segment(line);
         let lines = |text: &'_ str| -> Vec<String> {
-            text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_string()).collect()
+            text.split('\n')
+                .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
+                .collect()
         };
         let (a, b) = (lines(old), lines(new));
-        let (a, b): (Vec<&str>, Vec<&str>) = (a.iter().map(String::as_str).collect(), b.iter().map(String::as_str).collect());
+        let (a, b): (Vec<&str>, Vec<&str>) = (
+            a.iter().map(String::as_str).collect(),
+            b.iter().map(String::as_str).collect(),
+        );
         match crate::diff::drafts(&a, 1, &b, 1, &segment) {
             None => (vec![too_far], Rows::Notice),
             Some(changed) if changed.is_empty() => (vec![same], Rows::Notice),
             Some(changed) => {
-                let digits = changed.iter().map(|r| r.line).max().unwrap_or(1).to_string().len();
-                (changed.iter().map(|row| super::session::diff_row(row, digits)).collect(), Rows::Diff)
+                let digits = changed
+                    .iter()
+                    .map(|r| r.line)
+                    .max()
+                    .unwrap_or(1)
+                    .to_string()
+                    .len();
+                (
+                    changed
+                        .iter()
+                        .map(|row| super::session::diff_row(row, digits))
+                        .collect(),
+                    Rows::Diff,
+                )
             }
         }
     }
@@ -658,7 +763,10 @@ impl Editor {
 
     /// The `:history` row the picker stands on, when it is one.
     fn history_row(&self) -> Option<Item> {
-        self.picker.as_ref().and_then(crate::picker::Picker::chosen).filter(is_a_version)
+        self.picker
+            .as_ref()
+            .and_then(crate::picker::Picker::chosen)
+            .filter(is_a_version)
     }
 
     /// Whether the picker's preview is a word diff, which the front end
@@ -666,26 +774,32 @@ impl Editor {
     /// `:history` row read against now, or against the version before it
     /// when that one has a text.
     pub fn picker_preview_is_diff(&self) -> bool {
-        self.history_row().is_some_and(|row| self.history_reading(&row).rows == Rows::Diff)
+        self.history_row()
+            .is_some_and(|row| self.history_reading(&row).rows == Rows::Diff)
     }
 
     /// Whether the picker's preview is a sentence said in a text's place —
     /// this version has no text here, the two are the same — which the
     /// front end wraps to the pane rather than cutting at its edge.
     pub fn picker_preview_is_a_notice(&self) -> bool {
-        self.history_row().is_some_and(|row| self.history_reading(&row).rows == Rows::Notice)
+        self.history_row()
+            .is_some_and(|row| self.history_reading(&row).rows == Rows::Notice)
     }
 
     /// Whether the highlighted `:history` row has a text, which is what
     /// `A-r` puts back: the hint names the key only where it does something.
     pub fn history_row_has_text(&self) -> bool {
-        self.history_row().is_some_and(|row| self.history_reading(&row).text.is_ok())
+        self.history_row()
+            .is_some_and(|row| self.history_reading(&row).text.is_ok())
     }
 
     /// Whether the picker is a `:history` list of the file the keys are in,
     /// the only list `A-p` reads another way.
     pub fn history_list_is_live(&self) -> bool {
-        self.picker.as_ref().is_some_and(|p| p.items().first().is_some_and(is_a_version)) && self.history_is_of_this_file()
+        self.picker
+            .as_ref()
+            .is_some_and(|p| p.items().first().is_some_and(is_a_version))
+            && self.history_is_of_this_file()
     }
 
     /// **Whether `Enter` on the highlighted version opens a comparison**,
@@ -693,7 +807,9 @@ impl Editor {
     /// view, `Some(false)` for the version alone, `None` for a row that is
     /// no saved version or commit, or has no text to open.
     pub fn history_enter_compares(&self) -> Option<bool> {
-        let row = self.history_row().filter(|row| !matches!(row, Item::UndoState(..)))?;
+        let row = self
+            .history_row()
+            .filter(|row| !matches!(row, Item::UndoState(..)))?;
         let reading = self.history_reading(&row);
         reading.text.as_ref().ok()?;
         Some(match self.history_mode {
@@ -707,7 +823,8 @@ impl Editor {
     /// preview's heading is not its name: a `:history` row read as its text
     /// is this file at another time.
     pub fn picker_preview_colours_as(&self) -> Option<String> {
-        self.history_row().filter(|row| self.history_reading(row).rows == Rows::Text)?;
+        self.history_row()
+            .filter(|row| self.history_reading(row).rows == Rows::Text)?;
         let buffer = self.history_buffer();
         Some(
             buffer
@@ -764,14 +881,22 @@ impl Editor {
         let when = self.history_when(row);
         let name = self.current_buffer().display_name();
         let named = |editor: &Editor, row: &Item| match row {
-            Item::Commit(_, hash) => format!("{name} @ {}", editor.commit_of(hash).map_or(short_of(hash), |c| c.short.as_str())),
+            Item::Commit(_, hash) => format!(
+                "{name} @ {}",
+                editor
+                    .commit_of(hash)
+                    .map_or(short_of(hash), |c| c.short.as_str())
+            ),
             _ => format!("{name} @ {}", editor.history_when(row)),
         };
         let copy = named(self, row);
         self.remember_the_version(row);
         match (self.history_mode, &reading.before) {
             (HistoryMode::Diff, _) => {
-                self.open_diff(super::diff_view::Base::Copy { text, name: copy }, (when, say!("history.now")));
+                self.open_diff(
+                    super::diff_view::Base::Copy { text, name: copy },
+                    (when, say!("history.now")),
+                );
             }
             (HistoryMode::Changes, Before::Read(before, old)) => {
                 let (old_copy, old_when) = (named(self, before), self.history_when(before));
@@ -835,7 +960,10 @@ impl Editor {
             self.status = say!("history.same");
             return;
         }
-        self.walk_the_undo_history(crate::command::UndoSpan::Steps(state.abs_diff(here)), state < here);
+        self.walk_the_undo_history(
+            crate::command::UndoSpan::Steps(state.abs_diff(here)),
+            state < here,
+        );
         self.status = match at {
             Some(at) => say!("history.walked", when_of(secs_of(at))),
             None => say!("history.walked-opened"),
@@ -851,12 +979,18 @@ impl Editor {
     /// before. A commit's text comes back with the buffer's own line
     /// endings, whichever git keeps it with.
     pub(super) fn restore_chosen_version(&mut self) {
-        let Some(row) = self.history_row() else { return };
+        let Some(row) = self.history_row() else {
+            return;
+        };
         let found = self.history_reading(&row).text.clone();
         let when = match &row {
-            Item::UndoState(_, state, _) => {
-                self.history_buffer().undo_line().0.get(*state).and_then(|s| s.at).map(|at| when_of(secs_of(at)))
-            }
+            Item::UndoState(_, state, _) => self
+                .history_buffer()
+                .undo_line()
+                .0
+                .get(*state)
+                .and_then(|s| s.at)
+                .map(|at| when_of(secs_of(at))),
             _ => Some(self.history_when(&row)),
         };
         self.close_picker();
@@ -927,7 +1061,13 @@ impl Editor {
             false => {
                 let text = self.history_buffer().rope().to_string();
                 shelf
-                    .label(&text, &place.key, label, self.history_now(), &crate::clock::local_day_hour)
+                    .label(
+                        &text,
+                        &place.key,
+                        label,
+                        self.history_now(),
+                        &crate::clock::local_day_hour,
+                    )
                     .map(Some)
             }
         };
@@ -954,7 +1094,13 @@ fn saved_rows(shelf: &Shelf, now: i64) -> Vec<Item> {
     all.iter()
         .zip(times.iter().zip(&deltas))
         .rev()
-        .map(|(v, (time, d))| Item::Version(row_of(v, time, time_wide, d, wide), shelf.path_of(v), v.secs))
+        .map(|(v, (time, d))| {
+            Item::Version(
+                row_of(v, time, time_wide, d, wide),
+                shelf.path_of(v),
+                v.secs,
+            )
+        })
         .collect()
 }
 
@@ -971,14 +1117,20 @@ fn commit_rows(commits: &[crate::vcs::Commit], now: i64) -> Vec<Item> {
         .zip(&times)
         .map(|(c, time)| {
             let subject = c.subject.replace('\t', " ");
-            Item::Commit(format!("{time:<wide$}  {kind}  {}  {}", subject.trim(), c.short), c.hash.clone())
+            Item::Commit(
+                format!("{time:<wide$}  {kind}  {}  {}", subject.trim(), c.short),
+                c.hash.clone(),
+            )
         })
         .collect()
 }
 
 /// Whether a picker row is one of `:history`'s.
 pub(super) fn is_a_version(row: &Item) -> bool {
-    matches!(row, Item::Version(..) | Item::UndoState(..) | Item::Commit(..))
+    matches!(
+        row,
+        Item::Version(..) | Item::UndoState(..) | Item::Commit(..)
+    )
 }
 
 /// Whether two rows stand for the same version, whatever their text: a
@@ -986,7 +1138,9 @@ pub(super) fn is_a_version(row: &Item) -> bool {
 fn same_version(a: &Item, b: &Item) -> bool {
     match (a, b) {
         (Item::Version(_, file, secs), Item::Version(_, other, at)) => file == other && secs == at,
-        (Item::UndoState(_, state, revision), Item::UndoState(_, other, at)) => state == other && revision == at,
+        (Item::UndoState(_, state, revision), Item::UndoState(_, other, at)) => {
+            state == other && revision == at
+        }
         (Item::Commit(_, hash), Item::Commit(_, other)) => hash == other,
         _ => false,
     }
@@ -1033,7 +1187,9 @@ fn short_of(hash: &str) -> &str {
 
 /// A moment as seconds since the epoch.
 fn secs_of(at: std::time::SystemTime) -> i64 {
-    at.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    at.duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// **The first line `new` and `old` differ on**, counted from 1, as `new`
@@ -1124,7 +1280,8 @@ mod tests {
 
     /// A book: a folder with `.yumete/` in it, and one chapter.
     fn book(name: &str) -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("yumete-history-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-history-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".yumete")).unwrap();
         let dir = std::fs::canonicalize(&dir).unwrap();
@@ -1163,7 +1320,11 @@ mod tests {
         assert_eq!(shelf.text_of(&all[0]).unwrap(), ed.current_buffer().text());
         assert_eq!(all[0].path, "第一章.md");
         let ignore = dir.join(".yumete").join("history").join(".gitignore");
-        assert_eq!(std::fs::read_to_string(ignore).unwrap(), "*\n", "git is told to leave the store alone");
+        assert_eq!(
+            std::fs::read_to_string(ignore).unwrap(),
+            "*\n",
+            "git is told to leave the store alone"
+        );
         // Saving the same text again keeps nothing new, even after the window.
         ed.set_history_clock(Some(T0 + 3 * versions::MERGE_WINDOW));
         ed.execute("w").unwrap();
@@ -1236,7 +1397,10 @@ mod tests {
         let shelf = Shelf::of(&data.join("history"), &file.display().to_string());
         assert_eq!(shelf.versions().len(), 1, "{}", ed.status());
         assert_eq!(shelf.versions()[0].path, file.display().to_string());
-        assert!(!dir.join("notes").join(".yumete").exists(), "no book is made for it");
+        assert!(
+            !dir.join("notes").join(".yumete").exists(),
+            "no book is made for it"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1290,7 +1454,11 @@ mod tests {
         assert_eq!(ed.current_buffer().text(), old);
         assert!(ed.current_buffer().is_modified());
         ed.on_key(Key::Char('u'));
-        assert_eq!(ed.current_buffer().text(), unsaved, "one `u` brings it all back");
+        assert_eq!(
+            ed.current_buffer().text(),
+            unsaved,
+            "one `u` brings it all back"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1307,8 +1475,15 @@ mod tests {
         ed.execute("history").unwrap();
         past_unsaved(&mut ed);
         ed.on_key(Key::Enter);
-        assert_eq!(ed.current_buffer().path(), Some(file.as_path()), "the keys stay in the chapter");
-        let copy = ed.buffers.iter().find(|b| b.path().is_none() && b.display_name().contains(" @ "));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(file.as_path()),
+            "the keys stay in the chapter"
+        );
+        let copy = ed
+            .buffers
+            .iter()
+            .find(|b| b.path().is_none() && b.display_name().contains(" @ "));
         let copy = copy.expect("a copy beside");
         assert!(copy.is_readonly());
         assert_eq!(copy.text(), first);
@@ -1348,7 +1523,10 @@ mod tests {
             .filter(|i| matches!(i, crate::picker::Item::Version(..)))
             .map(|i| i.label().to_string())
             .collect();
-        assert!(rows[0].ends_with("第二稿") && rows[1].ends_with("寄给编辑"), "{rows:?}");
+        assert!(
+            rows[0].ends_with("第二稿") && rows[1].ends_with("寄给编辑"),
+            "{rows:?}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1371,7 +1549,10 @@ mod tests {
         let shelf = shelf_of(&dir, "序章.md");
         let all = shelf.versions();
         assert_eq!(all.len(), 2, "{}", ed.status());
-        assert_eq!((all[0].path.as_str(), all[1].path.as_str()), ("第一章.md", "序章.md"));
+        assert_eq!(
+            (all[0].path.as_str(), all[1].path.as_str()),
+            ("第一章.md", "序章.md")
+        );
         assert!(!shelf_of(&dir, "第一章.md").exists());
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -1384,7 +1565,11 @@ mod tests {
         ed.set_history_clock(Some(T0));
         ed.open_file(&file).unwrap();
         ed.execute("w").unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "没有行尾。\n", "the save finished the line");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "没有行尾。\n",
+            "the save finished the line"
+        );
         drop(ed);
         let moved = dir.join("新名.md");
         std::fs::rename(&file, &moved).unwrap();
@@ -1401,14 +1586,20 @@ mod tests {
     fn the_rope_and_the_string_hash_alike() {
         let text = "长一点的文字。".repeat(2000);
         let rope = ropey::Rope::from_str(&text);
-        assert!(rope.chunks().count() > 1, "more than one chunk, or the test proves nothing");
+        assert!(
+            rope.chunks().count() > 1,
+            "more than one chunk, or the test proves nothing"
+        );
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         for chunk in rope.chunks() {
             std::hash::Hasher::write(&mut hasher, chunk.as_bytes());
         }
         std::hash::Hasher::write(&mut hasher, b"");
         std::hash::Hasher::write_u8(&mut hasher, 0xff);
-        assert_eq!(std::hash::Hasher::finish(&hasher), crate::buffer::digest_of_text(&text));
+        assert_eq!(
+            std::hash::Hasher::finish(&hasher),
+            crate::buffer::digest_of_text(&text)
+        );
     }
 
     /// **Keeping a version of a 300 KB chapter, thinning included** — run with
@@ -1436,17 +1627,35 @@ mod tests {
         for day in 0..60 {
             for hour in 0..3 {
                 let t = T0 - (60 - day) * 86_400 + hour * 3_600;
-                shelf.keep(&format!("{text}{day}-{hour}"), "第一章.md", t, &crate::clock::local_day_hour).unwrap();
+                shelf
+                    .keep(
+                        &format!("{text}{day}-{hour}"),
+                        "第一章.md",
+                        t,
+                        &crate::clock::local_day_hour,
+                    )
+                    .unwrap();
             }
         }
         let rounds = 20;
         let started = std::time::Instant::now();
         for i in 0..rounds {
             let t = T0 + i * (versions::MERGE_WINDOW + 1);
-            shelf.keep(&format!("{text}{i}"), "第一章.md", t, &crate::clock::local_day_hour).unwrap();
+            shelf
+                .keep(
+                    &format!("{text}{i}"),
+                    "第一章.md",
+                    t,
+                    &crate::clock::local_day_hour,
+                )
+                .unwrap();
         }
         let each = started.elapsed() / rounds as u32;
-        let size: u64 = std::fs::read_dir(shelf.dir()).unwrap().flatten().map(|e| e.metadata().unwrap().len()).sum();
+        let size: u64 = std::fs::read_dir(shelf.dir())
+            .unwrap()
+            .flatten()
+            .map(|e| e.metadata().unwrap().len())
+            .sum();
         println!(
             "{} KB text, {} versions kept, {} KB on disk, {each:?} a save",
             text.len() / 1024,
@@ -1458,7 +1667,12 @@ mod tests {
 
     /// The rows of the open picker, in the order shown.
     fn rows(ed: &Editor) -> Vec<crate::picker::Item> {
-        ed.picker().unwrap().matches().into_iter().cloned().collect()
+        ed.picker()
+            .unwrap()
+            .matches()
+            .into_iter()
+            .cloned()
+            .collect()
     }
 
     /// Step the highlight past the unsaved block, onto the newest saved version.
@@ -1506,15 +1720,37 @@ mod tests {
         let rows = rows(&ed);
         let label = |i: usize| rows[i].label().to_string();
         assert!(label(0).contains(&say!("history.current")), "{}", label(0));
-        assert!(label(0).contains("+2"), "two characters since the row below: {}", label(0));
+        assert!(
+            label(0).contains("+2"),
+            "two characters since the row below: {}",
+            label(0)
+        );
         assert!(label(1).contains(&say!("history.unsaved")), "{}", label(1));
-        assert!(label(1).contains("1: 第一段。一二"), "the first line it changed: {}", label(1));
+        assert!(
+            label(1).contains("1: 第一段。一二"),
+            "the first line it changed: {}",
+            label(1)
+        );
         assert!(label(2).contains(&say!("history.opened")), "{}", label(2));
-        assert!(label(2).contains(&say!("history.saved-state")), "the text as read is on disk: {}", label(2));
+        assert!(
+            label(2).contains(&say!("history.saved-state")),
+            "the text as read is on disk: {}",
+            label(2)
+        );
         // Enter goes to the state; the hint row says which way.
-        let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-        assert!(keys.iter().any(|(_, says)| *says == say!("hint.picker.go-to-state")), "{keys:?}");
-        assert!(keys.iter().any(|(_, says)| *says == say!("hint.picker.restore-version")), "{keys:?}");
+        let Hint::Keys(_, keys) = ed.hint() else {
+            panic!("{:?}", ed.hint())
+        };
+        assert!(
+            keys.iter()
+                .any(|(_, says)| *says == say!("hint.picker.go-to-state")),
+            "{keys:?}"
+        );
+        assert!(
+            keys.iter()
+                .any(|(_, says)| *says == say!("hint.picker.restore-version")),
+            "{keys:?}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1528,14 +1764,21 @@ mod tests {
         ed.on_key(Key::Down);
         assert!(ed.picker_preview_is_diff());
         let (_, preview) = ed.picker_preview(20).unwrap();
-        assert!(preview.iter().any(|l| l.contains("{+三四+}")), "the diff from it to the buffer: {preview:?}");
+        assert!(
+            preview.iter().any(|l| l.contains("{+三四+}")),
+            "the diff from it to the buffer: {preview:?}"
+        );
         ed.on_key(Key::Enter);
         assert!(ed.picker().is_none());
         assert_eq!(ed.current_buffer().text(), texts[2]);
         assert_eq!(ed.status(), say!("history.walked", when_of(T0 + 10)));
         ed.execute("redo").unwrap();
         ed.execute("redo").unwrap();
-        assert_eq!(ed.current_buffer().text(), texts[4], "redo reaches what was walked past");
+        assert_eq!(
+            ed.current_buffer().text(),
+            texts[4],
+            "redo reaches what was walked past"
+        );
         // The text as read, from the bottom row, and back up again.
         ed.execute("history").unwrap();
         ed.on_key(Key::Down);
@@ -1564,7 +1807,11 @@ mod tests {
         assert_eq!(ed.current_buffer().text(), texts[2]);
         assert_eq!(ed.status(), say!("history.restored", when_of(T0 + 10)));
         ed.on_key(Key::Char('u'));
-        assert_eq!(ed.current_buffer().text(), texts[4], "one `u` takes it back");
+        assert_eq!(
+            ed.current_buffer().text(),
+            texts[4],
+            "one `u` takes it back"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1582,15 +1829,32 @@ mod tests {
         let shown = rows(&ed);
         // The state the save left and the one after it; nothing before the save.
         assert_eq!(states(&ed), [2, 1]);
-        assert!(shown[1].label().contains(&say!("history.saved-state")), "{}", shown[1].label());
-        assert!(matches!(shown[2], crate::picker::Item::Version(..)), "{shown:?}");
+        assert!(
+            shown[1].label().contains(&say!("history.saved-state")),
+            "{}",
+            shown[1].label()
+        );
+        assert!(
+            matches!(shown[2], crate::picker::Item::Version(..)),
+            "{shown:?}"
+        );
         assert_eq!(shown.len(), 3);
-        assert_eq!(ed.picker().unwrap().rules_after(), vec![2], "a rule between the two blocks");
+        assert_eq!(
+            ed.picker().unwrap().rules_after(),
+            vec![2],
+            "a rule between the two blocks"
+        );
         // A saved version still opens beside, and the hint row says so.
         ed.on_key(Key::Down);
         ed.on_key(Key::Down);
-        let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-        assert!(keys.iter().any(|(_, says)| *says == say!("hint.picker.open-beside")), "{keys:?}");
+        let Hint::Keys(_, keys) = ed.hint() else {
+            panic!("{:?}", ed.hint())
+        };
+        assert!(
+            keys.iter()
+                .any(|(_, says)| *says == say!("hint.picker.open-beside")),
+            "{keys:?}"
+        );
         ed.on_key(Key::Esc);
         // Undone back to the save, the state ahead is still listed.
         ed.on_key(Key::Char('u'));
@@ -1611,7 +1875,10 @@ mod tests {
     /// unsaved, in both keymaps' redo.
     #[test]
     fn a_save_with_a_redo_ahead_lists_what_is_redone_as_unsaved() {
-        for (preset, redo) in [(yumete_cjk::KeyPreset::Vim, Key::Ctrl('r')), (yumete_cjk::KeyPreset::Helix, Key::Char('U'))] {
+        for (preset, redo) in [
+            (yumete_cjk::KeyPreset::Vim, Key::Ctrl('r')),
+            (yumete_cjk::KeyPreset::Helix, Key::Char('U')),
+        ] {
             let (dir, file) = book("unsaved-redo");
             let mut ed = Editor::new();
             ed.set_key_preset(preset);
@@ -1627,8 +1894,16 @@ mod tests {
             ed.execute("history").unwrap();
             assert_eq!(states(&ed), [2, 1], "{preset:?}: {}", ed.status());
             let shown = rows(&ed);
-            assert!(shown[0].label().contains(&say!("history.current")), "{preset:?}: {}", shown[0].label());
-            assert!(shown[1].label().contains(&say!("history.saved-state")), "{preset:?}: {}", shown[1].label());
+            assert!(
+                shown[0].label().contains(&say!("history.current")),
+                "{preset:?}: {}",
+                shown[0].label()
+            );
+            assert!(
+                shown[1].label().contains(&say!("history.saved-state")),
+                "{preset:?}: {}",
+                shown[1].label()
+            );
             ed.on_key(Key::Down);
             ed.on_key(Key::Enter);
             assert_eq!(ed.current_buffer().text(), saved, "{preset:?}");
@@ -1646,7 +1921,10 @@ mod tests {
         ed.execute("history").unwrap();
         assert_eq!(states(&ed), [1, 0], "{}", ed.status());
         assert_eq!(rows(&ed).len(), 2);
-        assert!(!dir.join(".yumete").join("history").exists(), "nothing is written for it");
+        assert!(
+            !dir.join(".yumete").join("history").exists(),
+            "nothing is written for it"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1656,7 +1934,8 @@ mod tests {
     /// second, so a commit's row and its place in the list are the same on
     /// every machine.
     fn repo(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-history-git-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-history-git-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let dir = std::fs::canonicalize(&dir).unwrap();
@@ -1676,7 +1955,11 @@ mod tests {
     /// reader: how far git abbreviates is the machine's to say.
     fn short(file: &Path, hash: &str) -> String {
         let listed = crate::vcs::log_of(file).expect("git answers");
-        listed.into_iter().find(|c| c.hash == hash).map(|c| c.short).expect("the commit is listed")
+        listed
+            .into_iter()
+            .find(|c| c.hash == hash)
+            .map(|c| c.short)
+            .expect("the commit is listed")
     }
 
     fn hashes(ed: &Editor) -> Vec<String> {
@@ -1703,7 +1986,8 @@ mod tests {
     /// The highlight onto the saved version of the second `at`, by `Down`.
     fn stand_on_saved(ed: &mut Editor, at: i64) {
         for _ in 0..rows(ed).len() {
-            if matches!(ed.picker().unwrap().chosen(), Some(Item::Version(_, _, secs)) if secs == at) {
+            if matches!(ed.picker().unwrap().chosen(), Some(Item::Version(_, _, secs)) if secs == at)
+            {
                 return;
             }
             ed.on_key(Key::Down);
@@ -1713,7 +1997,11 @@ mod tests {
 
     /// The texts a side-by-side view made, still among the buffers.
     fn copies(ed: &Editor) -> Vec<String> {
-        ed.buffers.iter().filter(|b| b.path().is_none() && b.is_readonly()).map(|b| b.display_name()).collect()
+        ed.buffers
+            .iter()
+            .filter(|b| b.path().is_none() && b.is_readonly())
+            .map(|b| b.display_name())
+            .collect()
     }
 
     #[test]
@@ -1722,7 +2010,13 @@ mod tests {
         std::fs::create_dir_all(dir.join(".yumete")).unwrap();
         let file = dir.join("a.md");
         let first = commit(&dir, &file, "one\n", T0, "the first draft");
-        let second = commit(&dir, &file, "one\ntwo\n", T0 + 3600, "notes/more: a second line");
+        let second = commit(
+            &dir,
+            &file,
+            "one\ntwo\n",
+            T0 + 3600,
+            "notes/more: a second line",
+        );
         let mut ed = Editor::new();
         ed.set_history_clock(Some(T0 + 7200));
         ed.open_file(&file).unwrap();
@@ -1741,12 +2035,23 @@ mod tests {
             })
             .collect();
         assert_eq!(kinds, vec!['u', 'u', 's', 'c', 'c'], "{shown:?}");
-        assert_eq!(ed.picker().unwrap().rules_after(), vec![2, 3], "a rule under each of the first two blocks");
-        assert_eq!(hashes(&ed), vec![second.clone(), first], "newest first, a slash in the message or not");
+        assert_eq!(
+            ed.picker().unwrap().rules_after(),
+            vec![2, 3],
+            "a rule under each of the first two blocks"
+        );
+        assert_eq!(
+            hashes(&ed),
+            vec![second.clone(), first],
+            "newest first, a slash in the message or not"
+        );
         let row = shown[3].label();
         assert!(row.contains(&say!("history.commit")), "{row}");
         assert!(row.contains("notes/more: a second line"), "{row}");
-        assert!(row.ends_with(&short(&file, &second)), "the short hash last: {row}");
+        assert!(
+            row.ends_with(&short(&file, &second)),
+            "the short hash last: {row}"
+        );
         // Typing the kind leaves that kind, and no rule lies about blocks.
         for c in say!("history.commit").chars() {
             ed.on_key(Key::Char(c));
@@ -1794,12 +2099,29 @@ mod tests {
         ed.execute("history").unwrap();
         let shown = rows(&ed);
         let year = crate::clock::local_year(T0 - 500 * 86_400).to_string();
-        assert!(shown[1].label().starts_with(&format!("{year}-")), "{shown:?}");
-        assert!(shown[1].label().starts_with(&format!("{}  ", crate::clock::date(T0 - 500 * 86_400))), "the date alone: {shown:?}");
+        assert!(
+            shown[1].label().starts_with(&format!("{year}-")),
+            "{shown:?}"
+        );
+        assert!(
+            shown[1]
+                .label()
+                .starts_with(&format!("{}  ", crate::clock::date(T0 - 500 * 86_400))),
+            "the date alone: {shown:?}"
+        );
         ed.on_key(Key::Down);
         let (heading, _) = ed.picker_preview(20).unwrap();
-        assert_eq!(heading, crate::clock::date_time(T0 - 500 * 86_400), "the heading has the hour too");
-        assert!(!shown[0].label().starts_with(&crate::clock::local_year(T0).to_string()), "{shown:?}");
+        assert_eq!(
+            heading,
+            crate::clock::date_time(T0 - 500 * 86_400),
+            "the heading has the hour too"
+        );
+        assert!(
+            !shown[0]
+                .label()
+                .starts_with(&crate::clock::local_year(T0).to_string()),
+            "{shown:?}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1820,15 +2142,43 @@ mod tests {
         assert_eq!(heading, time_in_full(T0, T0 + 120));
         assert_eq!(preview, vec!["one".to_string()]);
         let head = ed.picker_preview_head();
-        assert_eq!(head, vec![format!("{}  Ann Writer", short(&file, &first)), "first".to_string()]);
-        let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-        assert!(keys.iter().any(|(_, says)| *says == say!("hint.picker.open-beside")), "{keys:?}");
-        assert!(keys.iter().any(|(_, says)| *says == say!("hint.picker.next-reading")), "{keys:?}");
-        assert_eq!(ed.picker().unwrap().title, say!("history.picker-title", "a.md"), "the list's name is its reading");
+        assert_eq!(
+            head,
+            vec![
+                format!("{}  Ann Writer", short(&file, &first)),
+                "first".to_string()
+            ]
+        );
+        let Hint::Keys(_, keys) = ed.hint() else {
+            panic!("{:?}", ed.hint())
+        };
+        assert!(
+            keys.iter()
+                .any(|(_, says)| *says == say!("hint.picker.open-beside")),
+            "{keys:?}"
+        );
+        assert!(
+            keys.iter()
+                .any(|(_, says)| *says == say!("hint.picker.next-reading")),
+            "{keys:?}"
+        );
+        assert_eq!(
+            ed.picker().unwrap().title,
+            say!("history.picker-title", "a.md"),
+            "the list's name is its reading"
+        );
         ed.on_key(Key::Enter);
-        assert_eq!(ed.current_buffer().path(), Some(file.as_path()), "the keys stay in the file");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(file.as_path()),
+            "the keys stay in the file"
+        );
         let name = format!("a.md @ {}", short(&file, &first));
-        let copy = ed.buffers.iter().find(|b| b.display_name() == name).expect("a copy named by the short hash");
+        let copy = ed
+            .buffers
+            .iter()
+            .find(|b| b.display_name() == name)
+            .expect("a copy named by the short hash");
         assert!(copy.is_readonly());
         assert_eq!(copy.text(), "one\n");
         assert!(!ed.diff_is_open());
@@ -1850,14 +2200,27 @@ mod tests {
         assert!(ed.picker_preview_is_diff());
         assert_eq!(ed.picker_preview_colours_as(), None);
         let (heading, preview) = ed.picker_preview(20).unwrap();
-        assert_eq!(heading, format!("{} → {}", time_in_full(T0, T0 + 120), say!("history.now")));
-        assert!(preview.iter().any(|l| l.contains("two")), "everything since, not one commit's change: {preview:?}");
+        assert_eq!(
+            heading,
+            format!("{} → {}", time_in_full(T0, T0 + 120), say!("history.now"))
+        );
+        assert!(
+            preview.iter().any(|l| l.contains("two")),
+            "everything since, not one commit's change: {preview:?}"
+        );
         ed.on_key(Key::Enter);
         assert!(ed.diff_is_open());
-        assert_eq!(ed.current_buffer().path(), Some(file.as_path()), "the new side is the buffer being written");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(file.as_path()),
+            "the new side is the buffer being written"
+        );
         assert!(!ed.current_buffer().is_readonly());
         let columns = ed.diff_columns().unwrap();
-        assert_eq!((columns.left, columns.right), (time_in_full(T0, T0 + 120), say!("history.now")));
+        assert_eq!(
+            (columns.left, columns.right),
+            (time_in_full(T0, T0 + 120), say!("history.now"))
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1867,23 +2230,54 @@ mod tests {
         let file = dir.join("a.md");
         let base = commit(&dir, &file, "top\nmiddle\nbottom\n", T0, "base");
         git_at(&dir, T0, &["checkout", "-q", "-b", "side"]);
-        let side = commit(&dir, &file, "TOP on the side\nmiddle\nbottom\n", T0 + 100, "side: the top");
+        let side = commit(
+            &dir,
+            &file,
+            "TOP on the side\nmiddle\nbottom\n",
+            T0 + 100,
+            "side: the top",
+        );
         git_at(&dir, T0, &["checkout", "-q", "main"]);
-        let main = commit(&dir, &file, "top\nmiddle\nBOTTOM on main\n", T0 + 200, "main: the bottom");
-        git_at(&dir, T0 + 300, &["merge", "-q", "--no-ff", "-m", "merge the side", "side"]);
+        let main = commit(
+            &dir,
+            &file,
+            "top\nmiddle\nBOTTOM on main\n",
+            T0 + 200,
+            "main: the bottom",
+        );
+        git_at(
+            &dir,
+            T0 + 300,
+            &["merge", "-q", "--no-ff", "-m", "merge the side", "side"],
+        );
         let mut ed = Editor::new();
         ed.set_history_clock(Some(T0 + 400));
         ed.open_file(&file).unwrap();
         ed.execute("history-changes").unwrap();
         let listed = hashes(&ed);
         let at = |hash: &str| listed.iter().position(|h| h == hash).unwrap();
-        assert_eq!(at(&side), at(&main) + 1, "the row below main's commit is the side's: {listed:?}");
+        assert_eq!(
+            at(&side),
+            at(&main) + 1,
+            "the row below main's commit is the side's: {listed:?}"
+        );
         stand_on(&mut ed, &main);
         assert!(ed.picker_preview_is_diff());
         let (heading, preview) = ed.picker_preview(20).unwrap();
-        assert_eq!(heading, format!("{} → {}", time_in_full(T0, T0 + 400), time_in_full(T0 + 200, T0 + 400)), "from the base");
+        assert_eq!(
+            heading,
+            format!(
+                "{} → {}",
+                time_in_full(T0, T0 + 400),
+                time_in_full(T0 + 200, T0 + 400)
+            ),
+            "from the base"
+        );
         assert!(preview.iter().any(|l| l.contains("BOTTOM")), "{preview:?}");
-        assert!(!preview.iter().any(|l| l.contains("side")), "the side's change is not main's: {preview:?}");
+        assert!(
+            !preview.iter().any(|l| l.contains("side")),
+            "the side's change is not main's: {preview:?}"
+        );
         // `Enter`: the parent on the left, the commit on the right, both
         // read-only, neither a tab.
         ed.on_key(Key::Enter);
@@ -1891,30 +2285,57 @@ mod tests {
         assert!(ed.current_buffer().is_readonly());
         assert_eq!(ed.current_buffer().text(), "top\nmiddle\nBOTTOM on main\n");
         let columns = ed.diff_columns().unwrap();
-        assert_eq!((columns.left, columns.right), (time_in_full(T0, T0 + 400), time_in_full(T0 + 200, T0 + 400)));
+        assert_eq!(
+            (columns.left, columns.right),
+            (time_in_full(T0, T0 + 400), time_in_full(T0 + 200, T0 + 400))
+        );
         assert_eq!(ed.buffer_position(), (1, 1), "the two copies are no tabs");
         ed.go_to_change(true);
         assert_eq!(ed.cursor_line(), 2, "on the changed line");
         ed.execute("diff-get").unwrap();
-        assert_eq!(ed.current_buffer().text(), "top\nmiddle\nBOTTOM on main\n", "a read-only text takes nothing");
+        assert_eq!(
+            ed.current_buffer().text(),
+            "top\nmiddle\nBOTTOM on main\n",
+            "a read-only text takes nothing"
+        );
         ed.execute("diff-put").unwrap();
-        assert_eq!(ed.status(), say!("diff.other-read-only"), "and gives nothing to the other read-only text");
+        assert_eq!(
+            ed.status(),
+            say!("diff.other-read-only"),
+            "and gives nothing to the other read-only text"
+        );
         ed.execute("diff").unwrap();
         assert!(!ed.diff_is_open());
-        assert_eq!(ed.current_buffer().path(), Some(file.as_path()), "the keys go back to the file");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(file.as_path()),
+            "the keys go back to the file"
+        );
         assert_eq!(ed.buffers.len(), 1, "both copies went with the view");
         // The first commit has nothing before it: it is said, and it opens alone.
         ed.execute("history-changes").unwrap();
         stand_on(&mut ed, &base);
         assert!(!ed.picker_preview_is_diff());
         let (heading, preview) = ed.picker_preview(20).unwrap();
-        assert_eq!(heading, say!("history.first-version-heading", time_in_full(T0, T0 + 400)));
+        assert_eq!(
+            heading,
+            say!("history.first-version-heading", time_in_full(T0, T0 + 400))
+        );
         assert_eq!(preview[0], "top");
-        let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-        assert!(keys.iter().any(|(_, says)| *says == say!("hint.picker.open-beside")), "nothing to compare with: {keys:?}");
+        let Hint::Keys(_, keys) = ed.hint() else {
+            panic!("{:?}", ed.hint())
+        };
+        assert!(
+            keys.iter()
+                .any(|(_, says)| *says == say!("hint.picker.open-beside")),
+            "nothing to compare with: {keys:?}"
+        );
         ed.on_key(Key::Enter);
         assert!(!ed.diff_is_open());
-        assert_eq!(ed.status(), say!("history.first-version", time_in_full(T0, T0 + 400)));
+        assert_eq!(
+            ed.status(),
+            say!("history.first-version", time_in_full(T0, T0 + 400))
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1946,7 +2367,11 @@ mod tests {
         ed.on_key(Key::Enter);
         ed.next_buffer();
         assert_eq!(ed.current_buffer().path(), Some(other.as_path()));
-        assert_eq!(ed.buffers.len(), 2, "the copies went when the window turned away");
+        assert_eq!(
+            ed.buffers.len(),
+            2,
+            "the copies went when the window turned away"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1969,8 +2394,14 @@ mod tests {
         let (heading, preview) = ed.picker_preview(20).unwrap();
         let (older, newer) = (when_of(T0), when_of(T0 + 2 * versions::MERGE_WINDOW));
         assert_eq!(heading, format!("{older} → {newer}"));
-        assert!(preview.iter().any(|l| l.contains("{+乙。+}")), "{preview:?}");
-        assert!(!preview.iter().any(|l| l.contains("丙")), "what the next save added is not this one's: {preview:?}");
+        assert!(
+            preview.iter().any(|l| l.contains("{+乙。+}")),
+            "{preview:?}"
+        );
+        assert!(
+            !preview.iter().any(|l| l.contains("丙")),
+            "what the next save added is not this one's: {preview:?}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1986,13 +2417,21 @@ mod tests {
         ed.execute("history-diff").unwrap();
         stand_on(&mut ed, &first);
         let (_, preview) = ed.picker_preview(20).unwrap();
-        assert_eq!(preview.len(), 1, "one line added, not every line changed: {preview:?}");
+        assert_eq!(
+            preview.len(),
+            1,
+            "one line added, not every line changed: {preview:?}"
+        );
         assert!(preview[0].contains("three"), "{preview:?}");
         ed.on_key(Key::Alt('r'));
         assert!(ed.picker().is_none());
         assert_eq!(ed.current_buffer().text(), "one\r\ntwo\r\n");
         ed.on_key(Key::Char('u'));
-        assert_eq!(ed.current_buffer().text(), "one\r\ntwo\r\nthree\r\n", "one `u` brings it back");
+        assert_eq!(
+            ed.current_buffer().text(),
+            "one\r\ntwo\r\nthree\r\n",
+            "one `u` brings it back"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2039,8 +2478,16 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(saved, vec![newest + 60, T0 + 120], "the copy remembered was merged away");
-        assert!(matches!(rows(&ed).first(), Some(Item::UndoState(..))), "{:?}", rows(&ed));
+        assert_eq!(
+            saved,
+            vec![newest + 60, T0 + 120],
+            "the copy remembered was merged away"
+        );
+        assert!(
+            matches!(rows(&ed).first(), Some(Item::UndoState(..))),
+            "{:?}",
+            rows(&ed)
+        );
         assert!(
             matches!(ed.picker().unwrap().chosen(), Some(Item::Version(_, _, at)) if at == newest + 60),
             "{:?}",
@@ -2052,7 +2499,9 @@ mod tests {
     #[test]
     fn a_long_preview_pages_and_another_reading_starts_at_its_head() {
         let (_dir, file) = book("page");
-        let text: String = (0..60).map(|n| format!("old {n:02} of the draft\n")).collect();
+        let text: String = (0..60)
+            .map(|n| format!("old {n:02} of the draft\n"))
+            .collect();
         std::fs::write(&file, text).unwrap();
         let mut ed = Editor::new();
         ed.set_history_clock(Some(T0));
@@ -2075,8 +2524,16 @@ mod tests {
         ed.on_key(Key::Ctrl('f'));
         let (_, page) = ed.picker_preview(20).unwrap();
         assert_eq!(ed.picker_preview_page().map(|p| p.first), Some(19));
-        assert_eq!(page.first(), head.last(), "the page keeps the last row of the one before");
-        assert_eq!(ed.picker_preview_page().and_then(|p| p.whole), None, "a diff is painted row by row");
+        assert_eq!(
+            page.first(),
+            head.last(),
+            "the page keeps the last row of the one before"
+        );
+        assert_eq!(
+            ed.picker_preview_page().and_then(|p| p.whole),
+            None,
+            "a diff is painted row by row"
+        );
         assert!(ed.picker_preview_is_diff());
         // To the foot, and no further.
         for _ in 0..20 {
@@ -2096,7 +2553,10 @@ mod tests {
         ed.on_key(Key::Alt('p'));
         assert_eq!(ed.history_mode(), HistoryMode::Open);
         ed.on_key(Key::Ctrl('f'));
-        assert_eq!(ed.picker_preview(20).unwrap().1.first().map(String::as_str), Some("old 19 of the draft"));
+        assert_eq!(
+            ed.picker_preview(20).unwrap().1.first().map(String::as_str),
+            Some("old 19 of the draft")
+        );
         assert!(ed.picker_preview_page().and_then(|p| p.whole).is_some());
         assert_eq!(ed.with_picker_preview_whole(|lines| lines.len()), Some(60));
     }
@@ -2119,8 +2579,15 @@ mod tests {
         // The reading is the list's name; the hint names the key that
         // changes it.
         let reading = |ed: &Editor| -> String {
-            let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-            assert!(keys.iter().any(|(key, says)| key.contains("A-p") && *says == say!("hint.picker.next-reading")), "{keys:?}");
+            let Hint::Keys(_, keys) = ed.hint() else {
+                panic!("{:?}", ed.hint())
+            };
+            assert!(
+                keys.iter()
+                    .any(|(key, says)| key.contains("A-p")
+                        && *says == say!("hint.picker.next-reading")),
+                "{keys:?}"
+            );
             ed.picker().unwrap().title.clone()
         };
         assert_eq!(reading(&ed), say!("history.picker-title", "a.md"));
@@ -2165,9 +2632,19 @@ mod tests {
         assert!(ed.picker_preview_is_a_notice() && !ed.picker_preview_is_diff());
         // There is nothing to open, so the hint names no `Enter`, and
         // `Enter` and `A-r` say why and touch nothing.
-        let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-        assert!(!keys.iter().any(|(key, _)| key.contains("Enter") || key.contains("A-r")), "{keys:?}");
-        assert!(keys.iter().any(|(key, _)| key.contains("A-p")), "the list itself is this file's: {keys:?}");
+        let Hint::Keys(_, keys) = ed.hint() else {
+            panic!("{:?}", ed.hint())
+        };
+        assert!(
+            !keys
+                .iter()
+                .any(|(key, _)| key.contains("Enter") || key.contains("A-r")),
+            "{keys:?}"
+        );
+        assert!(
+            keys.iter().any(|(key, _)| key.contains("A-p")),
+            "the list itself is this file's: {keys:?}"
+        );
         ed.on_key(Key::Enter);
         assert_eq!(ed.status(), say!("history.not-in-commit"));
         assert!(copies(&ed).is_empty() && !ed.diff_is_open());
@@ -2181,15 +2658,29 @@ mod tests {
         // and `Enter` all say so, and none of them says "the first".
         ed.execute("history-changes").unwrap();
         stand_on(&mut ed, &back);
-        let (when, before) = (time_in_full(T0 + 120, T0 + 180), time_in_full(T0 + 60, T0 + 180));
+        let (when, before) = (
+            time_in_full(T0 + 120, T0 + 180),
+            time_in_full(T0 + 60, T0 + 180),
+        );
         let (heading, preview) = ed.picker_preview(20).unwrap();
         assert_eq!(heading, say!("history.no-text-before-heading", when));
         assert_eq!(preview, vec!["one again".to_string()]);
         assert!(!ed.picker_preview_is_diff() && !ed.picker_preview_is_a_notice());
         assert_eq!(ed.picker_preview_colours_as().as_deref(), Some("a.md"));
-        let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-        assert!(keys.iter().any(|(_, says)| *says == say!("hint.picker.open-beside")), "{keys:?}");
-        assert!(!keys.iter().any(|(_, says)| *says == say!("hint.picker.compare-before")), "{keys:?}");
+        let Hint::Keys(_, keys) = ed.hint() else {
+            panic!("{:?}", ed.hint())
+        };
+        assert!(
+            keys.iter()
+                .any(|(_, says)| *says == say!("hint.picker.open-beside")),
+            "{keys:?}"
+        );
+        assert!(
+            !keys
+                .iter()
+                .any(|(_, says)| *says == say!("hint.picker.compare-before")),
+            "{keys:?}"
+        );
         ed.on_key(Key::Enter);
         assert!(!ed.diff_is_open());
         assert_eq!(ed.status(), say!("history.no-text-before", when, before));
@@ -2215,7 +2706,11 @@ mod tests {
             ed.execute(command).unwrap();
             stand_on(&mut ed, &binary);
             let (_, preview) = ed.picker_preview(20).unwrap();
-            assert_eq!(preview, vec![say!("history.commit-unreadable")], "{command}");
+            assert_eq!(
+                preview,
+                vec![say!("history.commit-unreadable")],
+                "{command}"
+            );
             assert!(ed.picker_preview_is_a_notice(), "{command}");
             ed.on_key(Key::Enter);
             assert_eq!(ed.status(), say!("history.commit-unreadable"), "{command}");
@@ -2225,7 +2720,11 @@ mod tests {
         stand_on(&mut ed, &binary);
         ed.on_key(Key::Alt('r'));
         assert_eq!(ed.status(), say!("history.commit-unreadable"));
-        assert_eq!(ed.current_buffer().text(), "words\n", "nothing unreadable is put back");
+        assert_eq!(
+            ed.current_buffer().text(),
+            "words\n",
+            "nothing unreadable is put back"
+        );
         assert!(!ed.current_buffer().is_modified());
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -2238,11 +2737,25 @@ mod tests {
         let plain = dir.join("a1.md");
         let bracketed = dir.join("a[1].md");
         let only_plain = commit(&dir, &plain, "plain\n", T0, "the plain name");
-        let only_bracketed = commit(&dir, &bracketed, "bracketed\n", T0 + 60, "the bracketed name");
+        let only_bracketed = commit(
+            &dir,
+            &bracketed,
+            "bracketed\n",
+            T0 + 60,
+            "the bracketed name",
+        );
         let listed = |file: &Path| -> Vec<String> {
-            crate::vcs::log_of(file).unwrap().into_iter().map(|c| c.hash).collect()
+            crate::vcs::log_of(file)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.hash)
+                .collect()
         };
-        assert_eq!(listed(&bracketed), vec![only_bracketed.clone()], "`[1]` is no pattern for `1`");
+        assert_eq!(
+            listed(&bracketed),
+            vec![only_bracketed.clone()],
+            "`[1]` is no pattern for `1`"
+        );
         assert_eq!(listed(&plain), vec![only_plain]);
         // Told to follow renames, git would list the commits of the name
         // the file had before; the list is of this name.
@@ -2273,9 +2786,18 @@ mod tests {
         append(&mut ed, "three");
         ed.execute("history").unwrap();
         let listed = rows(&ed);
-        assert!(listed.iter().any(|r| matches!(r, Item::UndoState(..))), "{listed:?}");
-        assert!(listed.iter().any(|r| matches!(r, Item::Version(..))), "{listed:?}");
-        assert!(listed.iter().any(|r| matches!(r, Item::Commit(..))), "{listed:?}");
+        assert!(
+            listed.iter().any(|r| matches!(r, Item::UndoState(..))),
+            "{listed:?}"
+        );
+        assert!(
+            listed.iter().any(|r| matches!(r, Item::Version(..))),
+            "{listed:?}"
+        );
+        assert!(
+            listed.iter().any(|r| matches!(r, Item::Commit(..))),
+            "{listed:?}"
+        );
         ed.on_key(Key::Esc);
         ed.open_file(&other).unwrap();
         for at in 0..listed.len() {
@@ -2289,8 +2811,15 @@ mod tests {
             let (_, preview) = ed.picker_preview(20).unwrap();
             assert_eq!(preview, vec![say!("history.another-file")], "row {at}");
             // No key that acts on a row is named: none of them would act.
-            let Hint::Keys(_, keys) = ed.hint() else { panic!("{:?}", ed.hint()) };
-            assert!(!keys.iter().any(|(key, _)| ["Enter", "A-r", "A-p"].iter().any(|k| key.contains(k))), "row {at}: {keys:?}");
+            let Hint::Keys(_, keys) = ed.hint() else {
+                panic!("{:?}", ed.hint())
+            };
+            assert!(
+                !keys
+                    .iter()
+                    .any(|(key, _)| ["Enter", "A-r", "A-p"].iter().any(|k| key.contains(k))),
+                "row {at}: {keys:?}"
+            );
             ed.on_key(Key::Alt('p'));
             assert_eq!(ed.status(), say!("history.another-file"), "row {at}");
             ed.on_key(Key::Alt('r'));
@@ -2302,7 +2831,11 @@ mod tests {
             }
             ed.on_key(Key::Enter);
             assert_eq!(ed.status(), say!("history.another-file"), "row {at}");
-            assert_eq!(ed.current_buffer().path(), Some(other.as_path()), "row {at}");
+            assert_eq!(
+                ed.current_buffer().path(),
+                Some(other.as_path()),
+                "row {at}"
+            );
             assert_eq!(ed.current_buffer().text(), "the other file\n", "row {at}");
             assert!(copies(&ed).is_empty() && !ed.diff_is_open(), "row {at}");
         }
@@ -2327,7 +2860,10 @@ mod tests {
         append(&mut ed, "added since");
         ed.reopen_last_picker();
         let (_, preview) = ed.picker_preview(20).unwrap();
-        assert!(preview.iter().any(|l| l.contains("added since")), "{preview:?}");
+        assert!(
+            preview.iter().any(|l| l.contains("added since")),
+            "{preview:?}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2358,22 +2894,34 @@ mod tests {
     #[test]
     fn closing_the_other_buffers_from_a_view_keeps_the_file() {
         for force in [false, true] {
-            let (dir, file, _, mut ed) = in_a_view_of_two_versions(&format!("close-others-{force}"));
+            let (dir, file, _, mut ed) =
+                in_a_view_of_two_versions(&format!("close-others-{force}"));
             ed.execute("diff").unwrap();
             append(&mut ed, "not saved");
             let unsaved = ed.current_buffer().text();
             ed.execute("history-changes").unwrap();
             ed.on_key(Key::Enter);
-            assert!(ed.diff_is_open() && ed.current_buffer().is_readonly(), "the keys are in a copy");
+            assert!(
+                ed.diff_is_open() && ed.current_buffer().is_readonly(),
+                "the keys are in a copy"
+            );
             ed.execute(match force {
                 true => "buffer-close-others!",
                 false => "buffer-close-others",
             })
             .unwrap();
-            assert_eq!(ed.status(), say!("buffer.closed-many", 1), "one file closed, and no copy counted");
+            assert_eq!(
+                ed.status(),
+                say!("buffer.closed-many", 1),
+                "one file closed, and no copy counted"
+            );
             assert_eq!(ed.buffers.len(), 1);
             assert_eq!(ed.current_buffer().path(), Some(file.as_path()));
-            assert_eq!(ed.current_buffer().text(), unsaved, "what was unsaved is still there");
+            assert_eq!(
+                ed.current_buffer().text(),
+                unsaved,
+                "what was unsaved is still there"
+            );
             assert!(ed.current_buffer().is_modified());
             assert!(!ed.diff_is_open());
             std::fs::remove_dir_all(&dir).ok();
@@ -2405,7 +2953,12 @@ mod tests {
         assert_eq!(ed.current_buffer().path(), Some(file.as_path()));
         assert!(!ed.current_buffer().is_readonly());
         assert_eq!(ed.diff_columns().unwrap().right, "a.md");
-        assert_eq!(copies(&ed).len(), 1, "the one text made for the new view: {:?}", copies(&ed));
+        assert_eq!(
+            copies(&ed).len(),
+            1,
+            "the one text made for the new view: {:?}",
+            copies(&ed)
+        );
         ed.execute("diff").unwrap();
         assert!(copies(&ed).is_empty());
         std::fs::remove_dir_all(&dir).ok();
@@ -2437,7 +2990,11 @@ mod tests {
         ed.on_key(Key::Enter);
         assert!(ed.diff_is_open());
         assert!(ed.switch_pane());
-        assert_eq!(ed.current_buffer().path(), Some(file.as_path()), "the other window shows the file");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(file.as_path()),
+            "the other window shows the file"
+        );
         ed.execute("buffer-close").unwrap();
         assert!(!ed.diff_is_open());
         assert!(copies(&ed).is_empty(), "{:?}", copies(&ed));
@@ -2458,7 +3015,10 @@ mod tests {
         assert!(copies(&ed).is_empty(), "{:?}", copies(&ed));
         assert_eq!(ed.current_buffer().path(), Some(file.as_path()));
         let file_id = ed.current_buffer().id();
-        assert!(ed.panes.values().all(|pane| pane.buffer == file_id), "the other window shows the file");
+        assert!(
+            ed.panes.values().all(|pane| pane.buffer == file_id),
+            "the other window shows the file"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2478,7 +3038,10 @@ mod tests {
         ed.on_key(Key::Enter);
         assert!(ed.diff_is_open());
         ed.diff_cross();
-        assert!(ed.current_buffer().is_readonly(), "the keys are in the copy on the left");
+        assert!(
+            ed.current_buffer().is_readonly(),
+            "the keys are in the copy on the left"
+        );
         // The history asked from the copy is the file's.
         ed.execute("history").unwrap();
         assert_eq!(hashes(&ed).len(), 2, "{}", ed.status());
@@ -2502,7 +3065,10 @@ mod tests {
             ed.execute(command).unwrap();
             assert_eq!(hashes(&ed).len(), 3, "{command}: {}", ed.status());
             ed.on_key(Key::Esc);
-            assert!(ed.diff_is_open(), "{command}: listing leaves the view as it was");
+            assert!(
+                ed.diff_is_open(),
+                "{command}: listing leaves the view as it was"
+            );
         }
         ed.reopen_last_picker();
         assert_eq!(ed.history_mode(), HistoryMode::Changes);
@@ -2512,9 +3078,21 @@ mod tests {
         ed.on_key(Key::Alt('\n'));
         assert!(ed.picker().is_some(), "the list is kept");
         assert!(ed.diff_is_open());
-        assert_eq!(ed.current_buffer().text(), "one\ntwo\nthree\n", "the newest commit is on the right");
-        assert_eq!(copies(&ed).len(), 2, "the first view's copies went with it: {:?}", copies(&ed));
-        assert_eq!(ed.current_buffer().display_name(), format!("a.md @ {}", all[0].short));
+        assert_eq!(
+            ed.current_buffer().text(),
+            "one\ntwo\nthree\n",
+            "the newest commit is on the right"
+        );
+        assert_eq!(
+            copies(&ed).len(),
+            2,
+            "the first view's copies went with it: {:?}",
+            copies(&ed)
+        );
+        assert_eq!(
+            ed.current_buffer().display_name(),
+            format!("a.md @ {}", all[0].short)
+        );
         // The list goes on reading its rows over the new view.
         stand_on(&mut ed, &all[1].hash);
         let (_, preview) = ed.picker_preview(20).unwrap();
@@ -2522,7 +3100,9 @@ mod tests {
         assert!(ed.picker_preview_is_diff());
         ed.on_key(Key::Alt('p'));
         assert_eq!(ed.history_mode(), HistoryMode::Open);
-        assert!(matches!(ed.picker().unwrap().chosen(), Some(Item::Commit(_, h)) if h == all[1].hash));
+        assert!(
+            matches!(ed.picker().unwrap().chosen(), Some(Item::Commit(_, h)) if h == all[1].hash)
+        );
         let (_, preview) = ed.picker_preview(20).unwrap();
         assert_eq!(preview, vec!["one".to_string(), "two".to_string()]);
         // Put back from over the view: into the file, the view closed.

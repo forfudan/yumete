@@ -63,11 +63,18 @@ impl Editor {
         use crate::editor::Put;
         let (start, end) = self.selection();
         let fed = match put {
-            Put::Replace | Put::Nowhere => self.current_buffer().rope().slice(start..end).to_string(),
+            Put::Replace | Put::Nowhere => {
+                self.current_buffer().rope().slice(start..end).to_string()
+            }
             Put::Before | Put::After | Put::Value | Put::Equation | Put::Lines(_) => String::new(),
         };
         let buffer = self.current_buffer();
-        self.pipe_at = Some(crate::editor::PipeAt { buffer: buffer.id(), revision: buffer.revision(), start, end });
+        self.pipe_at = Some(crate::editor::PipeAt {
+            buffer: buffer.id(),
+            revision: buffer.revision(),
+            start,
+            end,
+        });
         self.shell_request = Some(crate::editor::Shell {
             line,
             how: crate::editor::How::Pipe(fed, put),
@@ -83,7 +90,10 @@ impl Editor {
             rope.slice(start..end).to_string()
         });
         let fed = fed.collect();
-        self.shell_request = Some(crate::editor::Shell { line, how: crate::editor::How::Keep(fed) });
+        self.shell_request = Some(crate::editor::Shell {
+            line,
+            how: crate::editor::How::Keep(fed),
+        });
     }
 
     /// Which selections the command exited 0 on, one answer each in the
@@ -95,14 +105,21 @@ impl Editor {
             return;
         }
         let primary = self.sel.primary_index();
-        let keep: Vec<(usize, crate::selection::Range)> =
-            ranges.into_iter().enumerate().filter(|(i, _)| kept[*i]).collect();
+        let keep: Vec<(usize, crate::selection::Range)> = ranges
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| kept[*i])
+            .collect();
         if keep.is_empty() {
             self.status = say!("shell.none-kept");
             return;
         }
-        let at = keep.iter().position(|(i, _)| *i >= primary).unwrap_or(keep.len() - 1);
-        self.sel.rebuild(keep.into_iter().map(|(_, one)| one).collect(), at);
+        let at = keep
+            .iter()
+            .position(|(i, _)| *i >= primary)
+            .unwrap_or(keep.len() - 1);
+        self.sel
+            .rebuild(keep.into_iter().map(|(_, one)| one).collect(), at);
     }
 
     pub fn provide_pipe_output(&mut self, output: &str, put: crate::editor::Put) {
@@ -185,7 +202,8 @@ impl Editor {
             return;
         }
         self.sel.set_anchor(start);
-        self.sel.set_head((start + text.chars().count()).saturating_sub(1).max(start));
+        self.sel
+            .set_head((start + text.chars().count()).saturating_sub(1).max(start));
         self.clamp_cursor();
         // What happened to the text: a `|` replaced the span, the other
         // three kept it and put the answer beside it.
@@ -193,7 +211,10 @@ impl Editor {
         self.status = match put {
             Put::Replace | Put::Nowhere => say!("edit.pipe-replaced-characters", written),
             Put::Before | Put::After | Put::Value | Put::Equation | Put::Lines(_) => {
-                say!("edit.pipe-inserted-characters", written.saturating_sub(keep.chars().count()))
+                say!(
+                    "edit.pipe-inserted-characters",
+                    written.saturating_sub(keep.chars().count())
+                )
             }
         };
     }
@@ -368,7 +389,9 @@ pub(crate) fn quoted(word: &str) -> String {
 /// so it cannot be one somebody else put there, and only this user may
 /// write in it.
 pub(crate) fn own_temp_dir(what: &str) -> std::io::Result<std::path::PathBuf> {
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     let dir = std::env::temp_dir().join(format!("yumete-{what}-{}-{stamp}", std::process::id()));
     #[cfg(unix)]
     let builder = {
@@ -385,7 +408,9 @@ pub(crate) fn own_temp_dir(what: &str) -> std::io::Result<std::path::PathBuf> {
 
 /// Whether a program called `name` is on `PATH`.
 pub(crate) fn on_path(name: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else { return false };
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
     std::env::split_paths(&path).any(|dir| {
         dir.join(name).is_file() || (cfg!(windows) && dir.join(format!("{name}.exe")).is_file())
     })
@@ -405,7 +430,11 @@ impl Editor {
     /// **The selection through a command**, its output put where `put`
     /// says: `|` in its place (`:pipe`), and **helix 那四個裏的另外三個**：
     /// `!` 插在前面、`A-!` 接在後面、`A-|` 不收輸出。
-    pub(super) fn pipe_into(&mut self, line: String, put: crate::editor::Put) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn pipe_into(
+        &mut self,
+        line: String,
+        put: crate::editor::Put,
+    ) -> Result<CommandOutcome, EditorError> {
         // Warning: **鎖住就別跑那條命令**。`!` 是把選區
         // 過一遍外面的程序再**換回來**，而換回來那一下繩子會拒絕——可
         // 命令那時已經跑完了。`!sed -i`、`!git checkout` 這一類有副作用
@@ -433,7 +462,11 @@ impl Editor {
 
     /// **`:sh`** (its output captured) and **`:!`** (`interactive`, the
     /// command given the terminal).
-    pub(super) fn shell_command(&mut self, line: String, interactive: bool) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn shell_command(
+        &mut self,
+        line: String,
+        interactive: bool,
+    ) -> Result<CommandOutcome, EditorError> {
         // `:!` reads `!` as the previous command, as vim's does.
         let line = match interactive {
             true => match command::expand_bang(&line, self.last_bang.as_deref()) {
@@ -456,7 +489,11 @@ impl Editor {
         };
         self.shell_request = Some(Shell {
             line,
-            how: if interactive { How::Terminal } else { How::Capture },
+            how: if interactive {
+                How::Terminal
+            } else {
+                How::Capture
+            },
         });
         Ok(CommandOutcome::Continue)
     }
@@ -469,7 +506,11 @@ impl Editor {
         }
         // lazygit sees what is on disk: unsaved text would be missing
         // from what it stages and commits.
-        let unsaved = self.buffers.iter().filter(|b| b.is_modified() && b.path().is_some()).count();
+        let unsaved = self
+            .buffers
+            .iter()
+            .filter(|b| b.is_modified() && b.path().is_some())
+            .count();
         if unsaved > 0 && !force {
             self.status = say!("shell.lazygit-unsaved", unsaved.to_string());
             return Ok(CommandOutcome::Continue);
@@ -514,7 +555,11 @@ impl Editor {
 
     /// **`:decimo`** and its two others: `args` evaluated, or the selection,
     /// the answer put where `put` says.
-    pub(super) fn decimo(&mut self, args: &str, put: crate::editor::Put) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn decimo(
+        &mut self,
+        args: &str,
+        put: crate::editor::Put,
+    ) -> Result<CommandOutcome, EditorError> {
         use crate::editor::Put;
         if self.refuses_readonly() {
             return Ok(CommandOutcome::Continue);
@@ -535,7 +580,12 @@ impl Editor {
             }
             _ => {
                 let (start, end) = self.selection();
-                self.current_buffer().rope().slice(start..end).to_string().trim().to_string()
+                self.current_buffer()
+                    .rope()
+                    .slice(start..end)
+                    .to_string()
+                    .trim()
+                    .to_string()
             }
         };
         if expression.is_empty() {
@@ -545,7 +595,10 @@ impl Editor {
             self.status = say!("shell.decimo-missing");
             return Ok(CommandOutcome::Continue);
         }
-        let line = format!("decimo {} {options}", crate::editor::shell::quoted(&expression));
+        let line = format!(
+            "decimo {} {options}",
+            crate::editor::shell::quoted(&expression)
+        );
         self.ask_the_shell(line.trim_end().to_string(), put);
         Ok(CommandOutcome::Continue)
     }
@@ -579,7 +632,8 @@ impl Editor {
     /// half carried out.
     pub fn open_chosen(&mut self, chosen: &str) {
         let lines = chosen.lines().map(str::trim).filter(|l| !l.is_empty());
-        let (pictures, files): (Vec<&str>, Vec<&str>) = lines.partition(|l| is_picture(Path::new(l)));
+        let (pictures, files): (Vec<&str>, Vec<&str>) =
+            lines.partition(|l| is_picture(Path::new(l)));
         if !pictures.is_empty() {
             if self.current_buffer().is_preview() {
                 self.status = say!("shell.chosen-pictures-in-preview");
@@ -606,7 +660,11 @@ impl Editor {
         if !pictures.is_empty() {
             self.status = match opened {
                 0 => say!("shell.chosen-pictures-put", pictures.len()),
-                _ => say!("shell.chosen-pictures-put-files-opened", pictures.len(), opened),
+                _ => say!(
+                    "shell.chosen-pictures-put-files-opened",
+                    pictures.len(),
+                    opened
+                ),
             };
         } else if opened > 1 {
             self.status = say!("shell.opened-chosen", opened.to_string());
@@ -655,7 +713,9 @@ impl Editor {
 
 /// Whether a chosen file is a picture, by its extension in any case.
 fn is_picture(path: &Path) -> bool {
-    const PICTURES: [&str; 10] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "tiff", "tif"];
+    const PICTURES: [&str; 10] = [
+        "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "tiff", "tif",
+    ];
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| PICTURES.iter().any(|p| p.eq_ignore_ascii_case(e)))
@@ -724,7 +784,10 @@ pub(super) fn picture_reference(syntax: crate::syntax::Syntax, path: &str) -> St
             }
             format!("![](<{inside}>)")
         }
-        Syntax::Typst => format!("#image(\"{}\")", path.replace('\\', "\\\\").replace('"', "\\\"")),
+        Syntax::Typst => format!(
+            "#image(\"{}\")",
+            path.replace('\\', "\\\\").replace('"', "\\\"")
+        ),
         _ => path.to_string(),
     }
 }

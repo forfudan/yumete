@@ -175,14 +175,10 @@ pub(crate) fn is_table_row(line: &str) -> bool {
 /// Whether `line` is a table's `| --- | --- |` rule rather than data.
 fn is_table_rule(line: &str) -> bool {
     is_table_row(line)
-        && line
-            .trim()
-            .trim_matches('|')
-            .split('|')
-            .all(|cell| {
-                let cell = cell.trim();
-                !cell.is_empty() && cell.chars().all(|c| matches!(c, '-' | ':'))
-            })
+        && line.trim().trim_matches('|').split('|').all(|cell| {
+            let cell = cell.trim();
+            !cell.is_empty() && cell.chars().all(|c| matches!(c, '-' | ':'))
+        })
 }
 
 /// **A table, turned ninety degrees clockwise.**
@@ -381,7 +377,10 @@ pub(crate) fn key_columns(
                 .collect()
         })
         .collect();
-    let natural: Vec<usize> = rows.iter().map(|r| r.iter().copied().max().unwrap_or(0)).collect();
+    let natural: Vec<usize> = rows
+        .iter()
+        .map(|r| r.iter().copied().max().unwrap_or(0))
+        .collect();
     let budget = widest.saturating_sub(natural.len().saturating_sub(1) * 2);
     let top = natural.iter().copied().max().unwrap_or(0);
     let level = (1..=top)
@@ -398,7 +397,10 @@ pub(crate) fn key_columns(
 /// [`crate::elide`] for a row drawn in several colours: the parts are cut where the
 /// whole row would be, and the `…` wears the colour of the part it cuts.
 pub(crate) fn clip_parts<S: Copy>(parts: Vec<(String, S)>, cells: usize) -> Vec<(String, S)> {
-    let whole: usize = parts.iter().map(|(text, _)| yumete_cjk::str_width(text)).sum();
+    let whole: usize = parts
+        .iter()
+        .map(|(text, _)| yumete_cjk::str_width(text))
+        .sum();
     if whole <= cells {
         return parts;
     }
@@ -653,7 +655,11 @@ pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
         rows.extend(
             yumete_core::wrap::line_rows(paragraph, width)
                 .into_iter()
-                .map(|(from, to)| chars[from.min(chars.len())..to.min(chars.len())].iter().collect::<String>())
+                .map(|(from, to)| {
+                    chars[from.min(chars.len())..to.min(chars.len())]
+                        .iter()
+                        .collect::<String>()
+                })
                 .filter(|row| !row.is_empty()),
         );
     }
@@ -683,8 +689,14 @@ fn wrap_marked(
     for (n, paragraph) in text.split('\n').enumerate() {
         let before = rows.len();
         let code = code.iter().find(|c| c.line == first + n);
-        let accent = accent.filter(|(line, _, _)| *line == first + n).map(|(_, from, to)| (from, to));
-        rows.extend(crate::read_rows(paragraph, width, ink, code, accent).into_iter().filter(|row| !row.text.is_empty()));
+        let accent = accent
+            .filter(|(line, _, _)| *line == first + n)
+            .map(|(_, from, to)| (from, to));
+        rows.extend(
+            crate::read_rows(paragraph, width, ink, code, accent)
+                .into_iter()
+                .filter(|row| !row.text.is_empty()),
+        );
         // A blank line, or a line that is all marks, still takes its row.
         if rows.len() == before {
             rows.push(crate::ReadRow::default());
@@ -744,7 +756,12 @@ pub fn draw(
     // 命令行（`hint.rs` 的 `the_way_back_to_the_list`），那一頭問的正是這些鍵
     // 按下去動不動的那一句。
     let which = panel.which.map(|(at, all)| format!("{at}/{all}"));
-    let tag_w = panel.tag.as_deref().or(which.as_deref()).map(yumete_cjk::str_width).unwrap_or(0);
+    let tag_w = panel
+        .tag
+        .as_deref()
+        .or(which.as_deref())
+        .map(yumete_cjk::str_width)
+        .unwrap_or(0);
     // The ring costs two walls across (`chrome::wall` cells each) and two
     // rows down; the bottom edge has to hold the tag as well as a corner.
     let wall = crate::chrome::wall() as usize;
@@ -845,7 +862,12 @@ pub fn draw(
                 gold = gold.saturating_sub(from);
                 quiet = quiet.start.saturating_sub(from)..quiet.end.saturating_sub(from);
             }
-            let deep = zong.iter().map(|z| z.chars().count()).max().unwrap_or(1).max(1);
+            let deep = zong
+                .iter()
+                .map(|z| z.chars().count())
+                .max()
+                .unwrap_or(1)
+                .max(1);
             let across = zong.len().max(1);
             (across * 2, deep, zong, 1usize, 0usize)
         }
@@ -874,7 +896,12 @@ pub fn draw(
                 false => text
                     .split('\n')
                     .enumerate()
-                    .map(|(line, l)| yumete_core::lsp::CodeLine { line, from: 0, to: l.chars().count(), spans: Vec::new() })
+                    .map(|(line, l)| yumete_core::lsp::CodeLine {
+                        line,
+                        from: 0,
+                        to: l.chars().count(),
+                        spans: Vec::new(),
+                    })
                     .collect(),
             };
             let code: &[yumete_core::lsp::CodeLine] = match (panel.marked, marked) {
@@ -885,7 +912,10 @@ pub fn draw(
             // The lines of `text` that are drawn as written, and the same in
             // `body`, where the 章節 line and a blank stand before them.
             let in_text = |n: usize| code.iter().any(|c| c.line == n);
-            let before = panel.lede.as_ref().map_or(0, |lede| lede.split('\n').count() + 1);
+            let before = panel
+                .lede
+                .as_ref()
+                .map_or(0, |lede| lede.split('\n').count() + 1);
             let in_body = |n: usize| n >= before && in_text(n - before);
             // How wide the entry wants to be: its longest paragraph, or the
             // width a table needs — whichever asks for more, clamped to the
@@ -918,19 +948,30 @@ pub fn draw(
                 // entry under it is read as Markdown before it is folded.
                 true => {
                     let mut rows = match &panel.lede {
-                        Some(lede) => by_block(&format!("{lede}\n"), &|_| false, &|block| table_rows(block, inner), &plain),
+                        Some(lede) => by_block(
+                            &format!("{lede}\n"),
+                            &|_| false,
+                            &|block| table_rows(block, inner),
+                            &plain,
+                        ),
                         None => Vec::new(),
                     };
                     inks = vec![None; rows.len()];
                     let read = by_block(
                         text,
                         &in_text,
-                        &|block| table_rows(block, inner).into_iter().map(|row| (row, None, false)).collect(),
-                        &|first, prose| {
-                            let mut rows: Vec<_> = wrap_marked(prose, inner, ink, code, first, panel.accent)
+                        &|block| {
+                            table_rows(block, inner)
                                 .into_iter()
-                                .map(|row| (row.text, Some(row.inks), row.accent))
-                                .collect();
+                                .map(|row| (row, None, false))
+                                .collect()
+                        },
+                        &|first, prose| {
+                            let mut rows: Vec<_> =
+                                wrap_marked(prose, inner, ink, code, first, panel.accent)
+                                    .into_iter()
+                                    .map(|row| (row.text, Some(row.inks), row.accent))
+                                    .collect();
                             if prose.ends_with('\n') {
                                 rows.push((String::new(), None, false));
                             }
@@ -952,7 +993,12 @@ pub fn draw(
             }
             // Shrink to the longest line actually drawn: wrapping a 40-cell
             // note at 60 leaves twenty cells of ring around nothing.
-            let inner = lines.iter().map(|l| yumete_cjk::str_width(l)).max().unwrap_or(1).max(1);
+            let inner = lines
+                .iter()
+                .map(|l| yumete_cjk::str_width(l))
+                .max()
+                .unwrap_or(1)
+                .max(1);
             (inner, lines.len(), lines, 1usize, 0usize)
         }
         Body::Keys(keys) => {
@@ -1009,7 +1055,15 @@ pub fn draw(
             // its widest label and a value: two columns of 「character sets  …」
             // are worse than one column and 「there is more」.
             let least = match panel.reading {
-                true => keys.iter().map(|(k, _)| yumete_cjk::str_width(k)).max().unwrap_or(0).max(key_w) + 2 + 8,
+                true => {
+                    keys.iter()
+                        .map(|(k, _)| yumete_cjk::str_width(k))
+                        .max()
+                        .unwrap_or(0)
+                        .max(key_w)
+                        + 2
+                        + 8
+                }
                 false => key_w + 2 + 8,
             };
             let most = ((widest + 2) / (least + 2)).max(1);
@@ -1044,7 +1098,10 @@ pub fn draw(
                     };
                     let above = from.saturating_sub(area.y).saturating_sub(1) as usize;
                     let below = bottom.saturating_sub(to).saturating_sub(1) as usize;
-                    let reach = above.max(below).saturating_sub(2).clamp(deep_max, full.max(deep_max));
+                    let reach = above
+                        .max(below)
+                        .saturating_sub(2)
+                        .clamp(deep_max, full.max(deep_max));
                     let tolerated = (keys.len() / 20).max(1);
                     (deep_max..=reach)
                         .find(|&d| {
@@ -1177,7 +1234,9 @@ pub fn draw(
     let width = width + width % wall;
     // Every float keeps to its room (above); which room that is was
     // settled once, by what the float is for.
-    let width = width.min((room_w as usize).max(24)).min(area.width as usize);
+    let width = width
+        .min((room_w as usize).max(24))
+        .min(area.width as usize);
     let width = (width - width % wall) as u16;
     // **帶子吃滿整個編輯區**：它要和正文逐格對齊，所以寬度不由內容
     // 說了算。`place` 的 `Anchor::Band` 也從 `area.x` 起畫，兩邊是同一個意思。
@@ -1191,10 +1250,14 @@ pub fn draw(
     // Warning: **站在光標底下那一種只管橫排**。竦書的「下一行」在旁邊不在底下，
     // 而補全那張單子只在代碼檔裏出來（代碼檔不竦排），所以竦的那一邊回老規矩。
     let stand = match (&panel.stand, vertical) {
-        (Stand::Band, false) => crate::chrome::Anchor::Band { at: caret.at, bottom },
-        (Stand::UnderCaret, false) | (Stand::Pointer, _) => {
-            crate::chrome::Anchor::UnderCaret { at: caret.at, bottom }
-        }
+        (Stand::Band, false) => crate::chrome::Anchor::Band {
+            at: caret.at,
+            bottom,
+        },
+        (Stand::UnderCaret, false) | (Stand::Pointer, _) => crate::chrome::Anchor::UnderCaret {
+            at: caret.at,
+            bottom,
+        },
         _ => crate::chrome::Anchor::Caret {
             at: caret.at,
             keep: caret.keep,
@@ -1203,27 +1266,35 @@ pub fn draw(
         },
     };
     let rect = crate::chrome::place(area, (width, height), stand)?;
-    let inside = crate::chrome::draw(frame, rect, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: matches!(panel.stand, Stand::Band) && !vertical,
-        // `rule()`, the rung every other ring on the screen is drawn at.
-        border: Style::default().fg(ink.rule()).bg(crate::chrome::panel_ground(ink)),
-        ground: Style::default().bg(crate::chrome::panel_ground(ink)),
-        // Vertical prose carries its name as its first 縱 (below), so the
-        // ring is left bare — a name in both places would be the same word
-        // twice, two cells apart.
-        // **名字是空的就不畫名字**。辦法是「空標題」而不是在
-        // `Panel` 上再加一個開關：一扈浮窗要不要名字，就是「它叫什麼」這一個問題。
-        // ① 竦書的散文把名字畫成第一縱（見下面），框上再寫一遍是同一個詞兩格之隔；
-        // ② 補全那一扈有意不要名字：標題太吸引眼球，空着纔不干擾視線。
-        title: named.then(|| {
-            (
-                panel.title.clone(),
-                Style::default().fg(ink.gold()).bg(crate::chrome::panel_ground(ink)),
-            )
-        }),
-    });
+    let inside = crate::chrome::draw(
+        frame,
+        rect,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: matches!(panel.stand, Stand::Band) && !vertical,
+            // `rule()`, the rung every other ring on the screen is drawn at.
+            border: Style::default()
+                .fg(ink.rule())
+                .bg(crate::chrome::panel_ground(ink)),
+            ground: Style::default().bg(crate::chrome::panel_ground(ink)),
+            // Vertical prose carries its name as its first 縱 (below), so the
+            // ring is left bare — a name in both places would be the same word
+            // twice, two cells apart.
+            // **名字是空的就不畫名字**。辦法是「空標題」而不是在
+            // `Panel` 上再加一個開關：一扈浮窗要不要名字，就是「它叫什麼」這一個問題。
+            // ① 竦書的散文把名字畫成第一縱（見下面），框上再寫一遍是同一個詞兩格之隔；
+            // ② 補全那一扈有意不要名字：標題太吸引眼球，空着纔不干擾視線。
+            title: named.then(|| {
+                (
+                    panel.title.clone(),
+                    Style::default()
+                        .fg(ink.gold())
+                        .bg(crate::chrome::panel_ground(ink)),
+                )
+            }),
+        },
+    );
     // Warning: **The body sets no ground of its own**: text's ground is transparent, whatever is
     // under it. The ring has already painted the panel; text that carried its own copy of that
     // colour would drag a patch of the *old* one behind every line the day the panel's ground moved.
@@ -1461,7 +1532,14 @@ pub fn draw(
             }
             false => {
                 let said = format!(" {at}/{all} ");
-                put_text(buf, rect.x + wall as u16, floor, limit, &said, ground.fg(ink.quiet()));
+                put_text(
+                    buf,
+                    rect.x + wall as u16,
+                    floor,
+                    limit,
+                    &said,
+                    ground.fg(ink.quiet()),
+                );
             }
         }
     }
@@ -1503,25 +1581,36 @@ mod tests {
         terminal
             .draw(|frame| {
                 let area = Rect::new(0, 0, w, h);
-                got = draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), true, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: false,
-            scroll,
-                    title: "洞庭湖".into(),
-                    lede: None,
-                    entry: true,
-                    body: Body::Prose(text.into()),
-                    vertical_text: true,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    area,
+                    h,
+                    crate::chrome::Spot::cell((w - 2, 0)),
+                    true,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: false,
+                        scroll,
+                        title: "洞庭湖".into(),
+                        lede: None,
+                        entry: true,
+                        body: Body::Prose(text.into()),
+                        vertical_text: true,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
-        (got.expect("the panel is drawn"), terminal.backend().buffer().clone())
+        (
+            got.expect("the panel is drawn"),
+            terminal.backend().buffer().clone(),
+        )
     }
 
     /// **竪排的浮窗翻得動，而且說得出還有多少**。
@@ -1583,22 +1672,30 @@ mod tests {
                 let area = Rect::new(0, 0, w, h);
                 // `bottom` 壓到六行：放不下六條，這一支於是分欄——要驗的正是
                 // 分欄之後的那一下。
-                got = draw(frame, &config, area, 6, crate::chrome::Spot::cell((2, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: true,
-                    scroll: 0,
-                    title: "行".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Keys(rows),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    area,
+                    6,
+                    crate::chrome::Spot::cell((2, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: true,
+                        scroll: 0,
+                        title: "行".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Keys(rows),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
         let rect = got.expect("the panel is drawn");
@@ -1659,23 +1756,31 @@ mod tests {
         terminal
             .draw(|frame| {
                 let area = Rect::new(0, 0, w, h);
-                got = draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), true, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    // 名字很長：標題那一道底綫站得最高的時候。
-                    reading: false,
-                    scroll: 0,
-                    title: "洞庭湖畔的那一座樓".into(),
-                    lede: None,
-                    entry: true,
-                    body: Body::Prose("短。".into()),
-                    vertical_text: true,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    area,
+                    h,
+                    crate::chrome::Spot::cell((w - 2, 0)),
+                    true,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        // 名字很長：標題那一道底綫站得最高的時候。
+                        reading: false,
+                        scroll: 0,
+                        title: "洞庭湖畔的那一座樓".into(),
+                        lede: None,
+                        entry: true,
+                        body: Body::Prose("短。".into()),
+                        vertical_text: true,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
         let rect = got.expect("the panel is drawn");
@@ -1700,29 +1805,43 @@ mod tests {
         terminal
             .draw(|frame| {
                 let area = Rect::new(0, 0, w, h);
-                draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), true, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: false,
-            scroll: 0,
-                    title: "條目".into(),
-                    lede: None,
-                    // Warning: **不能是 `entry`**：那一檔會給每段加一個全角空格縮進
-                    // （`indented()`），於是 `#` 不在行首、不算標題，重疊也就不出現，
-                    // 這一條會假綠。
-                    entry: false,
-                    body: Body::Prose("# **甲**\n## 第一章 `碼`\n正文一行。".into()),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    // Warning: 這一格是閘：關着的話整段標記都不畫，也就碰不到那個洞。
-                    marked: true,
-                    code: Vec::new(),
-                });
+                draw(
+                    frame,
+                    &config,
+                    area,
+                    h,
+                    crate::chrome::Spot::cell((w - 2, 0)),
+                    true,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: false,
+                        scroll: 0,
+                        title: "條目".into(),
+                        lede: None,
+                        // Warning: **不能是 `entry`**：那一檔會給每段加一個全角空格縮進
+                        // （`indented()`），於是 `#` 不在行首、不算標題，重疊也就不出現，
+                        // 這一條會假綠。
+                        entry: false,
+                        body: Body::Prose("# **甲**\n## 第一章 `碼`\n正文一行。".into()),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        // Warning: 這一格是閘：關着的話整段標記都不畫，也就碰不到那個洞。
+                        marked: true,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
-        let text: String = terminal.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
         assert!(text.contains('甲'), "標題畫出來了，而且一路沒崩：{text:?}");
     }
 
@@ -1733,13 +1852,27 @@ mod tests {
         let config = Config::default();
         crate::theme::settle(&config, None);
         let ink = crate::theme::Palette::of(&config);
-        let rows = crate::marked_rows("say `alpha beta gamma delta epsilon` then **zeta eta theta iota** end", 16, ink);
+        let rows = crate::marked_rows(
+            "say `alpha beta gamma delta epsilon` then **zeta eta theta iota** end",
+            16,
+            ink,
+        );
         assert!(rows.len() > 2, "the line is folded");
         let text: String = rows.iter().map(|row| row.text.as_str()).collect();
-        assert!(!text.contains('`') && !text.contains('*'), "no mark is left in a row: {text:?}");
+        assert!(
+            !text.contains('`') && !text.contains('*'),
+            "no mark is left in a row: {text:?}"
+        );
         let ink_of = |word: &str| {
-            let row = rows.iter().find(|row| row.text.contains(word)).unwrap_or_else(|| panic!("{word:?} is in a row"));
-            let at = row.text.find(word).map(|byte| row.text[..byte].chars().count()).unwrap();
+            let row = rows
+                .iter()
+                .find(|row| row.text.contains(word))
+                .unwrap_or_else(|| panic!("{word:?} is in a row"));
+            let at = row
+                .text
+                .find(word)
+                .map(|byte| row.text[..byte].chars().count())
+                .unwrap();
             row.inks[at]
         };
         assert_ne!(ink_of("alpha"), ink_of("say"), "code has its own ink");
@@ -1757,36 +1890,66 @@ mod tests {
         terminal
             .draw(|frame| {
                 let area = Rect::new(0, 0, w, h);
-                draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: true,
-                    scroll: 0,
-                    title: "docs".into(),
-                    lede: Some("a *file* name".into()),
-                    entry: false,
-                    body: Body::Prose("say `alpha beta gamma delta epsilon` then **zeta eta theta iota** end".into()),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: true,
-                    code: Vec::new(),
-                });
+                draw(
+                    frame,
+                    &config,
+                    area,
+                    h,
+                    crate::chrome::Spot::cell((w - 2, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: true,
+                        scroll: 0,
+                        title: "docs".into(),
+                        lede: Some("a *file* name".into()),
+                        entry: false,
+                        body: Body::Prose(
+                            "say `alpha beta gamma delta epsilon` then **zeta eta theta iota** end"
+                                .into(),
+                        ),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: true,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
         let buf = terminal.backend().buffer().clone();
-        let drawn: Vec<String> =
-            (0..h).map(|y| (0..w).map(|x| buf.cell((x, y)).unwrap().symbol().to_string()).collect()).collect();
+        let drawn: Vec<String> = (0..h)
+            .map(|y| {
+                (0..w)
+                    .map(|x| buf.cell((x, y)).unwrap().symbol().to_string())
+                    .collect()
+            })
+            .collect();
         let all = drawn.join("\n");
-        assert!(!all.contains('`') && !all.contains("**"), "no mark is drawn: {all}");
-        assert!(all.contains("*file*"), "the line above the entry is the panel's own and keeps its marks: {all}");
+        assert!(
+            !all.contains('`') && !all.contains("**"),
+            "no mark is drawn: {all}"
+        );
+        assert!(
+            all.contains("*file*"),
+            "the line above the entry is the panel's own and keeps its marks: {all}"
+        );
         let fg = |word: &str| {
-            let (y, row) = drawn.iter().enumerate().find(|(_, row)| row.contains(word)).unwrap_or_else(|| panic!("{word:?}: {all}"));
+            let (y, row) = drawn
+                .iter()
+                .enumerate()
+                .find(|(_, row)| row.contains(word))
+                .unwrap_or_else(|| panic!("{word:?}: {all}"));
             let x = row[..row.find(word).unwrap()].chars().count();
             buf.cell((x as u16, y as u16)).unwrap().fg
         };
-        assert_eq!(fg("alpha"), fg("epsilon"), "the code is one ink over the fold");
+        assert_eq!(
+            fg("alpha"),
+            fg("epsilon"),
+            "the code is one ink over the fold"
+        );
         assert_ne!(fg("alpha"), fg("say"));
     }
 
@@ -1802,25 +1965,41 @@ mod tests {
         terminal
             .draw(|frame| {
                 let area = Rect::new(0, 0, w, h);
-                draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: true,
-                    scroll: 0,
-                    title: "文檔".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Prose("`def f(x: Int) -> Bool`\n\n#### Args:\nx: the **first** one.".into()),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: true,
-                    code: Vec::new(),
-                });
+                draw(
+                    frame,
+                    &config,
+                    area,
+                    h,
+                    crate::chrome::Spot::cell((w - 2, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: true,
+                        scroll: 0,
+                        title: "文檔".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Prose(
+                            "`def f(x: Int) -> Bool`\n\n#### Args:\nx: the **first** one.".into(),
+                        ),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: true,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
-        let text: String = terminal.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
         for words in ["def f(x: Int) -> Bool", "Args:", "x: the first one."] {
             assert!(text.contains(words), "{words:?} is drawn: {text:?}");
         }
@@ -1906,22 +2085,30 @@ mod tests {
                 let body = (0..keys)
                     .map(|n| (format!("k{n}"), format!("第{n}個動作")))
                     .collect::<Vec<_>>();
-                got = draw(frame, &config, Rect::new(0, 0, w, h), h - 1, crate::chrome::Spot::cell((0, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: false,
-            scroll: 0,
-                    title: "空格".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Keys(body),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    Rect::new(0, 0, w, h),
+                    h - 1,
+                    crate::chrome::Spot::cell((0, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: false,
+                        scroll: 0,
+                        title: "空格".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Keys(body),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
         (got, terminal.backend().buffer().clone())
@@ -1960,21 +2147,41 @@ mod tests {
         let rect = rect.expect("the menu is drawn");
         let text = written(rect, &buffer);
         assert!(text.contains("k23"), "the last key is missing: {text:?}");
-        assert!(!text.contains('…'), "nothing was cut, yet it says so: {text:?}");
+        assert!(
+            !text.contains('…'),
+            "nothing was cut, yet it says so: {text:?}"
+        );
     }
 
     /// The cells of row `y` inside `rect`, each with whether it stands on the
     /// selection's ground in bold — the accent ([`Panel::accent`]).
-    fn accented_row(buffer: &ratatui::buffer::Buffer, rect: Rect, y: u16, ink: crate::theme::Palette) -> (String, String) {
+    fn accented_row(
+        buffer: &ratatui::buffer::Buffer,
+        rect: Rect,
+        y: u16,
+        ink: crate::theme::Palette,
+    ) -> (String, String) {
         let row: Vec<(String, bool)> = (1..rect.width - 1)
             .map(|x| {
                 let cell = &buffer[(rect.x + x, y)];
-                let on = cell.style().bg == Some(ink.selection()) && cell.style().add_modifier.contains(ratatui::style::Modifier::BOLD);
+                let on = cell.style().bg == Some(ink.selection())
+                    && cell
+                        .style()
+                        .add_modifier
+                        .contains(ratatui::style::Modifier::BOLD);
                 (cell.symbol().to_string(), on)
             })
             .collect();
-        let on: String = row.iter().filter(|(_, on)| *on).map(|(c, _)| c.as_str()).collect();
-        let rest: String = row.iter().filter(|(_, on)| !*on).map(|(c, _)| c.as_str()).collect();
+        let on: String = row
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(c, _)| c.as_str())
+            .collect();
+        let rest: String = row
+            .iter()
+            .filter(|(_, on)| !*on)
+            .map(|(c, _)| c.as_str())
+            .collect();
         (on, rest)
     }
 
@@ -1987,34 +2194,49 @@ mod tests {
         let ink = crate::theme::Palette::of(&config);
         let label = "fn push(&mut self, value: T)";
         let at = label.find("value: T").expect("在");
-        let span = (0, label[..at].chars().count(), label[..at].chars().count() + "value: T".chars().count());
+        let span = (
+            0,
+            label[..at].chars().count(),
+            label[..at].chars().count() + "value: T".chars().count(),
+        );
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         let mut got = None;
         terminal
             .draw(|frame| {
-                got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: Some(span),
-                    reading: false,
-                    scroll: 0,
-                    title: "文檔".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Prose(label.into()),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    Rect::new(0, 0, 80, 24),
+                    23,
+                    crate::chrome::Spot::cell((0, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: Some(span),
+                        reading: false,
+                        scroll: 0,
+                        title: "文檔".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Prose(label.into()),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
         let rect = got.expect("畫出來了");
         let buffer = terminal.backend().buffer().clone();
         let (on, rest) = accented_row(&buffer, rect, rect.y + 1, ink);
         assert_eq!(on, "value: T", "只有正在填的那一個參數");
-        assert!(rest.trim().starts_with("fn push(&mut self,"), "別的段照舊：{rest:?}");
+        assert!(
+            rest.trim().starts_with("fn push(&mut self,"),
+            "別的段照舊：{rest:?}"
+        );
         assert!(rest.trim().ends_with(')'), "最後那一個括號不加重：{rest:?}");
     }
 
@@ -2033,83 +2255,149 @@ mod tests {
             line,
             from: 0,
             to: text.split('\n').nth(line).unwrap().chars().count(),
-            spans: vec![Span { start: from, end: to, kind: Kind::Token(Token::Type), construct: 0, depth: 0 }],
+            spans: vec![Span {
+                start: from,
+                end: to,
+                kind: Kind::Token(Token::Type),
+                construct: 0,
+                depth: 0,
+            }],
         };
-        let code = vec![keyword(0, 0, 2), keyword(1, 4, 8), keyword(2, 11, 12), keyword(3, 0, 0)];
+        let code = vec![
+            keyword(0, 0, 2),
+            keyword(1, 4, 8),
+            keyword(2, 11, 12),
+            keyword(3, 0, 0),
+        ];
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         let mut got = None;
         terminal
             .draw(|frame| {
-                got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: Some((2, 4, 12)),
-                    reading: false,
-                    scroll: 0,
-                    title: "簽名".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Prose(text.into()),
-                    vertical_text: false,
-                    tag: None,
-                    which: Some((2, 3)),
-                    typing: false,
-                    marked: true,
-                    code: code.clone(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    Rect::new(0, 0, 80, 24),
+                    23,
+                    crate::chrome::Spot::cell((0, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: Some((2, 4, 12)),
+                        reading: false,
+                        scroll: 0,
+                        title: "簽名".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Prose(text.into()),
+                        vertical_text: false,
+                        tag: None,
+                        which: Some((2, 3)),
+                        typing: false,
+                        marked: true,
+                        code: code.clone(),
+                    },
+                );
             })
             .unwrap();
         let rect = got.expect("drawn");
         let buffer = terminal.backend().buffer().clone();
         for y in [1, 2, 4] {
-            assert_eq!(accented_row(&buffer, rect, rect.y + y, ink).0, "", "row {y}: nothing");
+            assert_eq!(
+                accented_row(&buffer, rect, rect.y + y, ink).0,
+                "",
+                "row {y}: nothing"
+            );
         }
         assert_eq!(accented_row(&buffer, rect, rect.y + 3, ink).0, "value: T");
         let types = crate::markup_style(Kind::Token(Token::Type), ink).fg;
-        let t = (1..rect.width - 1).map(|x| &buffer[(rect.x + x, rect.y + 3)]).find(|c| c.symbol() == "T").expect("the T");
-        assert_eq!(t.fg, types.expect("an ink"), "the grammar's ink under the accent");
-        let prose: String = (1..rect.width - 1).map(|x| buffer[(rect.x + x, rect.y + 6)].symbol()).collect();
-        assert!(prose.contains("Appends one."), "the docs are Markdown: {prose:?}");
-        let floor: String = (0..rect.width).map(|x| buffer[(rect.x + x, rect.y + rect.height - 1)].symbol()).collect();
-        assert!(floor.trim_end().trim_end_matches(['╯', '┘']).trim_end_matches('─').ends_with("2/3"), "{floor:?}");
+        let t = (1..rect.width - 1)
+            .map(|x| &buffer[(rect.x + x, rect.y + 3)])
+            .find(|c| c.symbol() == "T")
+            .expect("the T");
+        assert_eq!(
+            t.fg,
+            types.expect("an ink"),
+            "the grammar's ink under the accent"
+        );
+        let prose: String = (1..rect.width - 1)
+            .map(|x| buffer[(rect.x + x, rect.y + 6)].symbol())
+            .collect();
+        assert!(
+            prose.contains("Appends one."),
+            "the docs are Markdown: {prose:?}"
+        );
+        let floor: String = (0..rect.width)
+            .map(|x| buffer[(rect.x + x, rect.y + rect.height - 1)].symbol())
+            .collect();
+        assert!(
+            floor
+                .trim_end()
+                .trim_end_matches(['╯', '┘'])
+                .trim_end_matches('─')
+                .ends_with("2/3"),
+            "{floor:?}"
+        );
     }
 
     /// A signature float on an 80 × 24 page: `text`, its lines in `code`
     /// drawn as written, `accent` marked.
-    fn signature_float(text: &str, accent: Option<(usize, usize, usize)>) -> (Rect, ratatui::buffer::Buffer) {
+    fn signature_float(
+        text: &str,
+        accent: Option<(usize, usize, usize)>,
+    ) -> (Rect, ratatui::buffer::Buffer) {
         let config = Config::default();
         crate::theme::settle(&config, None);
         let code: Vec<yumete_core::lsp::CodeLine> = text
             .split('\n')
             .enumerate()
-            .map(|(line, l)| yumete_core::lsp::CodeLine { line, from: 0, to: l.chars().count(), spans: Vec::new() })
+            .map(|(line, l)| yumete_core::lsp::CodeLine {
+                line,
+                from: 0,
+                to: l.chars().count(),
+                spans: Vec::new(),
+            })
             .collect();
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         let mut got = None;
         terminal
             .draw(|frame| {
-                got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
-                    stand: Stand::UnderCaret,
-                    accent,
-                    reading: false,
-                    scroll: 0,
-                    title: "簽名".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Prose(text.into()),
-                    vertical_text: false,
-                    tag: None,
-                    which: Some((1, 2)),
-                    typing: true,
-                    marked: true,
-                    code: code.clone(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    Rect::new(0, 0, 80, 24),
+                    23,
+                    crate::chrome::Spot::cell((0, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::UnderCaret,
+                        accent,
+                        reading: false,
+                        scroll: 0,
+                        title: "簽名".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Prose(text.into()),
+                        vertical_text: false,
+                        tag: None,
+                        which: Some((1, 2)),
+                        typing: true,
+                        marked: true,
+                        code: code.clone(),
+                    },
+                );
             })
             .unwrap();
         (got.expect("drawn"), terminal.backend().buffer().clone())
     }
 
     fn rows_of(buffer: &ratatui::buffer::Buffer, rect: Rect) -> Vec<String> {
-        (rect.y..rect.y + rect.height).map(|y| (rect.x..rect.x + rect.width).map(|x| buffer[(x, y)].symbol()).collect()).collect()
+        (rect.y..rect.y + rect.height)
+            .map(|y| {
+                (rect.x..rect.x + rect.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect()
+            })
+            .collect()
     }
 
     /// **A signature too long for the float shows the parameter being
@@ -2129,15 +2417,27 @@ mod tests {
         let accented: String = (rect.y..rect.y + rect.height)
             .flat_map(|y| (rect.x..rect.x + rect.width).map(move |x| (x, y)))
             .map(|(x, y)| &buffer[(x, y)])
-            .filter(|c| c.bg == ink.selection() && c.modifier.contains(ratatui::style::Modifier::BOLD))
+            .filter(|c| {
+                c.bg == ink.selection() && c.modifier.contains(ratatui::style::Modifier::BOLD)
+            })
             .map(|c| c.symbol())
             .collect();
         assert_eq!(accented, "p37: length", "{rows:#?}");
-        assert!(rows.iter().any(|r| r.contains("The size of the glyphs.")), "the docs under it: {rows:#?}");
-        assert!(!rows.iter().any(|r| r.contains("text(p00")), "the rows above are left out: {rows:#?}");
+        assert!(
+            rows.iter().any(|r| r.contains("The size of the glyphs.")),
+            "the docs under it: {rows:#?}"
+        );
+        assert!(
+            !rows.iter().any(|r| r.contains("text(p00")),
+            "the rows above are left out: {rows:#?}"
+        );
         let floor = rows.last().unwrap();
         assert!(floor.contains("1/2"), "{floor:?}");
-        assert_eq!(floor.matches('/').count(), 1, "no reading position beside it: {floor:?}");
+        assert_eq!(
+            floor.matches('/').count(),
+            1,
+            "no reading position beside it: {floor:?}"
+        );
 
         // One that fits starts at its top, as before.
         let (rect, buffer) = signature_float("text(p00: length, p01: length)", Some((0, 18, 29)));
@@ -2165,22 +2465,30 @@ mod tests {
         let mut got = None;
         terminal
             .draw(|frame| {
-                got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: false,
-                    scroll: 0,
-                    title: "文檔".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Prose("fn push(&mut self, value: T)".into()),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    Rect::new(0, 0, 80, 24),
+                    23,
+                    crate::chrome::Spot::cell((0, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: false,
+                        scroll: 0,
+                        title: "文檔".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Prose("fn push(&mut self, value: T)".into()),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
         let rect = got.expect("畫出來了");
@@ -2193,33 +2501,52 @@ mod tests {
 
     /// Draw a key menu of `rows` on a `w × h` page whose last row is the
     /// footer, with the caret at `caret`.
-    fn key_menu(rows: &[(&str, &str)], w: u16, h: u16, caret: (u16, u16)) -> (Rect, ratatui::buffer::Buffer) {
+    fn key_menu(
+        rows: &[(&str, &str)],
+        w: u16,
+        h: u16,
+        caret: (u16, u16),
+    ) -> (Rect, ratatui::buffer::Buffer) {
         let config = Config::default();
         crate::theme::settle(&config, None);
         let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
-        let body: Vec<(String, String)> = rows.iter().map(|(k, m)| (k.to_string(), m.to_string())).collect();
+        let body: Vec<(String, String)> = rows
+            .iter()
+            .map(|(k, m)| (k.to_string(), m.to_string()))
+            .collect();
         let mut got = None;
         terminal
             .draw(|frame| {
-                got = draw(frame, &config, Rect::new(0, 0, w, h - 1), h - 1, crate::chrome::Spot::cell(caret), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: false,
-                    scroll: 0,
-                    title: "空格".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Keys(body),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    Rect::new(0, 0, w, h - 1),
+                    h - 1,
+                    crate::chrome::Spot::cell(caret),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: false,
+                        scroll: 0,
+                        title: "空格".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Keys(body),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
-        (got.expect("the menu is drawn"), terminal.backend().buffer().clone())
+        (
+            got.expect("the menu is drawn"),
+            terminal.backend().buffer().clone(),
+        )
     }
 
     /// What the menu says, spaces dropped: a wide glyph's second cell does not
@@ -2259,18 +2586,35 @@ mod tests {
         let said = said_in(rect, &buffer);
         assert!(!said.contains('…'), "nothing needed cutting: {said:?}");
         assert!(said.contains("側窗打開光標下的文件"), "{said:?}");
-        assert!(rect.width < 80, "and it did not need the whole width: {rect:?}");
+        assert!(
+            rect.width < 80,
+            "and it did not need the whole width: {rect:?}"
+        );
 
-        let rows: Vec<(String, String)> = WINDOWS.iter().map(|(k, m)| (k.to_string(), m.to_string())).collect();
+        let rows: Vec<(String, String)> = WINDOWS
+            .iter()
+            .map(|(k, m)| (k.to_string(), m.to_string()))
+            .collect();
         let laid = key_columns(&rows, 1, 78, 6, 7);
         assert_eq!(laid.cut, 0, "{laid:?}");
-        assert_eq!(laid.widths[1], 7 + 2 + yumete_cjk::str_width("側窗打開光標下的文件"), "{laid:?}");
+        assert_eq!(
+            laid.widths[1],
+            7 + 2 + yumete_cjk::str_width("側窗打開光標下的文件"),
+            "{laid:?}"
+        );
     }
 
     /// Forty meanings of 漢字 that half an 80 × 24 page can only hold by
     /// cutting every one of them to four characters.
     fn long_menu() -> Vec<(String, String)> {
-        (0..40).map(|n| (format!("{}", (b'a' + (n % 26) as u8) as char), format!("第{n:02}個很長很長的動作"))).collect()
+        (0..40)
+            .map(|n| {
+                (
+                    format!("{}", (b'a' + (n % 26) as u8) as char),
+                    format!("第{n:02}個很長很長的動作"),
+                )
+            })
+            .collect()
     }
 
     /// **A key menu grows downward rather than cut its meanings.** Half an
@@ -2283,7 +2627,10 @@ mod tests {
         let said = said_in(rect, &buffer);
         assert!(!said.contains('…'), "a meaning was cut: {said:?}");
         assert!(said.contains("第39個很長很長的動作"), "{said:?}");
-        assert!(rect.height > 23 / 2, "taller than the half it used to stop at: {rect:?}");
+        assert!(
+            rect.height > 23 / 2,
+            "taller than the half it used to stop at: {rect:?}"
+        );
         // The caret's line and one line of air stay uncovered.
         assert!(rect.y >= 2, "{rect:?}");
     }
@@ -2310,7 +2657,13 @@ mod tests {
     /// meaning from the cut, and a menu with nothing cut stays as it is.
     #[test]
     fn a_short_menu_keeps_its_height() {
-        let rows = [("a", "代碼動作"), ("r", "改名"), ("w", "工作區域操作"), ("t", "表格操作"), ("?", "命令一覽")];
+        let rows = [
+            ("a", "代碼動作"),
+            ("r", "改名"),
+            ("w", "工作區域操作"),
+            ("t", "表格操作"),
+            ("?", "命令一覽"),
+        ];
         let (rect, _) = key_menu(&rows, 80, 24, (0, 0));
         assert_eq!(rect.height, 5 + 2, "{rect:?}");
     }
@@ -2326,22 +2679,30 @@ mod tests {
         let mut got = None;
         terminal
             .draw(|frame| {
-                got = draw(frame, &config, Rect::new(0, 0, 80, 23), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
-                    stand: Stand::Corner,
-                    accent: None,
-                    reading: false,
-                    scroll: 0,
-                    title: "Q".into(),
-                    lede: None,
-                    entry: false,
-                    body: Body::Keys(vec![("j".into(), ":w".into())]),
-                    vertical_text: false,
-                    tag: None,
-                    which: None,
-                    typing: false,
-                    marked: false,
-                    code: Vec::new(),
-                });
+                got = draw(
+                    frame,
+                    &config,
+                    Rect::new(0, 0, 80, 23),
+                    23,
+                    crate::chrome::Spot::cell((0, 0)),
+                    false,
+                    &Panel {
+                        stand: Stand::Corner,
+                        accent: None,
+                        reading: false,
+                        scroll: 0,
+                        title: "Q".into(),
+                        lede: None,
+                        entry: false,
+                        body: Body::Keys(vec![("j".into(), ":w".into())]),
+                        vertical_text: false,
+                        tag: None,
+                        which: None,
+                        typing: false,
+                        marked: false,
+                        code: Vec::new(),
+                    },
+                );
             })
             .unwrap();
         assert_eq!(got.map(|r| r.width), Some(8));

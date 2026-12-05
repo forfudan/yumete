@@ -66,12 +66,23 @@ impl Page {
         let (width, height) = crate::graphics::png_size(&png)?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         png.hash(&mut hasher);
-        Some(Page { width, height, ppi: ppi.max(1), number, total, hash: hasher.finish(), png })
+        Some(Page {
+            width,
+            height,
+            ppi: ppi.max(1),
+            number,
+            total,
+            hash: hasher.finish(),
+            png,
+        })
     }
 
     /// The page's size in inches.
     pub fn inches(&self) -> (f64, f64) {
-        (self.width as f64 / self.ppi as f64, self.height as f64 / self.ppi as f64)
+        (
+            self.width as f64 / self.ppi as f64,
+            self.height as f64 / self.ppi as f64,
+        )
     }
 }
 
@@ -86,7 +97,9 @@ pub fn recolour(pixel: [u8; 3], paper: [u8; 3], ink: [u8; 3]) -> [u8; 3] {
     let mut out = [0u8; 3];
     for (i, channel) in out.iter_mut().enumerate() {
         let mapped = f32::from(ink[i]) + light * (f32::from(paper[i]) - f32::from(ink[i]));
-        *channel = (mapped + f32::from(pixel[i]) - grey).round().clamp(0.0, 255.0) as u8;
+        *channel = (mapped + f32::from(pixel[i]) - grey)
+            .round()
+            .clamp(0.0, 255.0) as u8;
     }
     out
 }
@@ -120,8 +133,12 @@ pub fn recolour_png(png: &[u8], paper: [u8; 3], ink: [u8; 3]) -> Option<Vec<u8>>
             _ => ([pixel[0], pixel[1], pixel[2]], pixel[3]),
         };
         // Over white, as the page would print.
-        let over = colour.map(|c| ((u32::from(c) * u32::from(alpha) + 255 * (255 - u32::from(alpha))) / 255) as u8);
-        let made = *seen.entry(over).or_insert_with(|| recolour(over, paper, ink));
+        let over = colour.map(|c| {
+            ((u32::from(c) * u32::from(alpha) + 255 * (255 - u32::from(alpha))) / 255) as u8
+        });
+        let made = *seen
+            .entry(over)
+            .or_insert_with(|| recolour(over, paper, ink));
         rgb.extend_from_slice(&made);
     }
     let mut out = Vec::new();
@@ -267,7 +284,11 @@ pub enum Outcome {
     /// **Preview `preview` cannot be drawn**, and it was opened by
     /// `:preview`: close it and open the browser's preview of `path`,
     /// saying `why`.
-    Browser { preview: u64, path: PathBuf, why: String },
+    Browser {
+        preview: u64,
+        path: PathBuf,
+        why: String,
+    },
 }
 
 /// The preview task inside tinymist: asked for, running, or not to be had.
@@ -341,12 +362,28 @@ impl PagePreview {
     /// **One turn**: let the closed previews go, then for each preview on
     /// the screen start its task, take the answers, follow the cursor, ask
     /// for the page when it is due. Never waits.
-    pub fn follow(&mut self, editor: &mut Editor, servers: &mut Servers, config: &yumete_config::Config) -> Outcome {
+    pub fn follow(
+        &mut self,
+        editor: &mut Editor,
+        servers: &mut Servers,
+        config: &yumete_config::Config,
+    ) -> Outcome {
         // Typst's only: a Markdown preview is [`crate::md_window`]'s.
-        let typst = |editor: &Editor, id: u64| editor.preview_kind_of(id) == Some(yumete_core::buffer::PreviewKind::Typst);
-        let previews: Vec<(u64, PathBuf)> = editor.previews().into_iter().filter(|(id, _)| typst(editor, *id)).collect();
+        let typst = |editor: &Editor, id: u64| {
+            editor.preview_kind_of(id) == Some(yumete_core::buffer::PreviewKind::Typst)
+        };
+        let previews: Vec<(u64, PathBuf)> = editor
+            .previews()
+            .into_iter()
+            .filter(|(id, _)| typst(editor, *id))
+            .collect();
         let mut redraw = false;
-        let gone: Vec<u64> = self.talks.keys().copied().filter(|id| !previews.iter().any(|(p, _)| p == id)).collect();
+        let gone: Vec<u64> = self
+            .talks
+            .keys()
+            .copied()
+            .filter(|id| !previews.iter().any(|(p, _)| p == id))
+            .collect();
         for id in gone {
             if let Some(mut talk) = self.talks.remove(&id) {
                 talk.stop_the_task(servers);
@@ -358,7 +395,9 @@ impl PagePreview {
             redraw = true;
         }
         // The scroll keys move the preview the keys are in.
-        let keys = editor.preview_with_the_keys().filter(|&id| typst(editor, id));
+        let keys = editor
+            .preview_with_the_keys()
+            .filter(|&id| typst(editor, id));
         let steps = match keys {
             Some(_) => editor.take_page_steps(),
             None => Vec::new(),
@@ -436,15 +475,23 @@ impl PagePreview {
     /// own wake while it is being handed the text, or the bell when an
     /// answer comes — never a spin.
     pub fn due_in(&self) -> Option<Duration> {
-        self.talks.values().filter(|t| t.shown).filter_map(Talk::due_in).min()
+        self.talks
+            .values()
+            .filter(|t| t.shown)
+            .filter_map(Talk::due_in)
+            .min()
     }
 
     /// The task names of the previews whose task tinymist was asked to
     /// start — for a test.
     #[cfg(test)]
     pub fn tasks(&self) -> Vec<String> {
-        let mut out: Vec<String> =
-            self.talks.values().filter(|t| t.task != Task::Off).map(|t| t.task_id.clone()).collect();
+        let mut out: Vec<String> = self
+            .talks
+            .values()
+            .filter(|t| t.task != Task::Off)
+            .map(|t| t.task_id.clone())
+            .collect();
         out.sort();
         out
     }
@@ -452,7 +499,13 @@ impl PagePreview {
 
 impl Talk {
     /// **One turn for preview `id`**, on the screen.
-    fn follow(&mut self, id: u64, editor: &Editor, servers: &mut Servers, config: &yumete_config::Config) -> Outcome {
+    fn follow(
+        &mut self,
+        id: u64,
+        editor: &Editor,
+        servers: &mut Servers,
+        config: &yumete_config::Config,
+    ) -> Outcome {
         let now = Instant::now();
         let mut redraw = false;
         // **Whether tinymist can draw it.** A server that went takes its
@@ -470,7 +523,11 @@ impl Talk {
             self.task = Task::Off;
             self.plane = None;
             if for_good && self.fallback {
-                return Outcome::Browser { preview: id, path: self.main.clone(), why };
+                return Outcome::Browser {
+                    preview: id,
+                    path: self.main.clone(),
+                    why,
+                };
             }
             let why = match for_good {
                 true => say!("preview.or-the-browser", why),
@@ -533,9 +590,20 @@ impl Talk {
                 match &self.seen {
                     Some((seen, at)) if *seen == place => {
                         let settled = now.saturating_duration_since(*at) >= FOLLOW_AFTER;
-                        if settled && self.told.as_ref() != Some(&place) && server_has_it(editor, servers) {
-                            let arguments = preview::scroll_preview_arguments(&self.task_id, path, line, character);
-                            if servers.execute("tinymist.scrollPreview", &arguments, false).is_some() {
+                        if settled
+                            && self.told.as_ref() != Some(&place)
+                            && server_has_it(editor, servers)
+                        {
+                            let arguments = preview::scroll_preview_arguments(
+                                &self.task_id,
+                                path,
+                                line,
+                                character,
+                            );
+                            if servers
+                                .execute("tinymist.scrollPreview", &arguments, false)
+                                .is_some()
+                            {
                                 self.told = Some(place);
                             }
                         }
@@ -546,15 +614,31 @@ impl Talk {
         }
         // **The page, when it is due.**
         let buffer = editor.current_buffer();
-        self.refresh.edited(buffer.id().wrapping_mul(1_000_003) ^ buffer.revision(), now);
+        self.refresh
+            .edited(buffer.id().wrapping_mul(1_000_003) ^ buffer.revision(), now);
         let want = with_board(id, |board| {
             let total = board.page.as_ref().and_then(|p| p.total);
             let number = board.shown();
             let number = total.map_or(number, |t| number.min(t.max(1)));
             let inches = board.page.as_ref().map_or(A4, |p| p.inches());
-            let shown = board.page.as_ref().filter(|p| p.number == number).map(|p| p.ppi);
-            let ppi = ppi_to_ask(editor.preview_fit(), board.cells, crate::graphics::cell_pixels(), inches, shown);
-            Want { main: self.main.clone(), page: number, ppi, text: servers.typst_told() }
+            let shown = board
+                .page
+                .as_ref()
+                .filter(|p| p.number == number)
+                .map(|p| p.ppi);
+            let ppi = ppi_to_ask(
+                editor.preview_fit(),
+                board.cells,
+                crate::graphics::cell_pixels(),
+                inches,
+                shown,
+            );
+            Want {
+                main: self.main.clone(),
+                page: number,
+                ppi,
+                text: servers.typst_told(),
+            }
         });
         if self.refresh.due(&want, now) && server_has_it(editor, servers) {
             let arguments = preview::export_png_arguments(&want.main, want.page, want.ppi);
@@ -592,7 +676,10 @@ impl Talk {
                 }
             },
             Ok(_) => Err(say!("preview.failed", "tinymist")),
-            Err(why) => Err(say!("preview.failed", why.lines().next().unwrap_or(&why).trim())),
+            Err(why) => Err(say!(
+                "preview.failed",
+                why.lines().next().unwrap_or(&why).trim()
+            )),
         };
         match page {
             Ok(page) => with_board(id, |board| {
@@ -616,7 +703,11 @@ impl Talk {
 
     fn stop_the_task(&mut self, servers: &mut Servers) {
         if matches!(self.task, Task::Asked(_) | Task::Running) {
-            servers.execute("tinymist.doKillPreview", &preview::kill_preview_arguments(&self.task_id), false);
+            servers.execute(
+                "tinymist.doKillPreview",
+                &preview::kill_preview_arguments(&self.task_id),
+                false,
+            );
         }
         self.task = Task::Off;
         self.plane = None;
@@ -627,11 +718,14 @@ impl Talk {
     /// [`PagePreview::due_in`].
     fn due_in(&self) -> Option<Duration> {
         let now = Instant::now();
-        let refresh = self.want.as_ref().and_then(|want| self.refresh.wake_in(want, now));
+        let refresh = self
+            .want
+            .as_ref()
+            .and_then(|want| self.refresh.wake_in(want, now));
         let follow = match (&self.seen, self.task == Task::Running) {
-            (Some((place, at)), true) if self.told.as_ref() != Some(place) => {
-                FOLLOW_AFTER.checked_sub(now.saturating_duration_since(*at)).filter(|left| !left.is_zero())
-            }
+            (Some((place, at)), true) if self.told.as_ref() != Some(place) => FOLLOW_AFTER
+                .checked_sub(now.saturating_duration_since(*at))
+                .filter(|left| !left.is_zero()),
             _ => None,
         };
         [refresh, follow].into_iter().flatten().min()
@@ -654,23 +748,37 @@ fn dial(port: u16) -> Plane {
     let socket = std::net::TcpStream::connect(&at).ok();
     let held = socket.as_ref().and_then(|s| s.try_clone().ok());
     if let Some(socket) = socket {
-        let _ = std::thread::Builder::new().name("page-plane".into()).spawn(move || listen(socket, &at, send));
+        let _ = std::thread::Builder::new()
+            .name("page-plane".into())
+            .spawn(move || listen(socket, &at, send));
     }
-    Plane { jumps, socket: held }
+    Plane {
+        jumps,
+        socket: held,
+    }
 }
 
 /// The data plane's reader: the handshake, then every message, of which only
 /// the jumps are kept — the document itself is read and thrown away.
 fn listen(mut socket: std::net::TcpStream, at: &str, send: mpsc::Sender<Jump>) {
     use std::io::{Read, Write};
-    let key = preview::key(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos()));
-    if socket.write_all(preview::handshake(at, &key).as_bytes()).is_err() {
+    let key = preview::key(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(7, |d| d.as_nanos()),
+    );
+    if socket
+        .write_all(preview::handshake(at, &key).as_bytes())
+        .is_err()
+    {
         return;
     }
     let mut head = Vec::new();
     let mut chunk = [0u8; 16384];
     let rest = loop {
-        let Ok(n) = socket.read(&mut chunk) else { return };
+        let Ok(n) = socket.read(&mut chunk) else {
+            return;
+        };
         if n == 0 {
             return;
         }
@@ -716,8 +824,15 @@ fn listen(mut socket: std::net::TcpStream, at: &str, send: mpsc::Sender<Jump>) {
 /// pixels, or, for the whole page, as large as fits. Kept between 24 and 600,
 /// and under 8000 pixels a side. `cells` is the picture area, `None` before
 /// the window was first drawn.
-pub fn ppi_for(fit: PreviewFit, cells: Option<(u16, u16)>, cell: (u16, u16), inches: (f64, f64)) -> u32 {
-    let Some((columns, rows)) = cells else { return 96 };
+pub fn ppi_for(
+    fit: PreviewFit,
+    cells: Option<(u16, u16)>,
+    cell: (u16, u16),
+    inches: (f64, f64),
+) -> u32 {
+    let Some((columns, rows)) = cells else {
+        return 96;
+    };
     let (w, h) = (inches.0.max(0.5), inches.1.max(0.5));
     let wide = columns.max(1) as f64 * cell.0.max(1) as f64 / w;
     let ppi = match fit {
@@ -758,7 +873,10 @@ pub fn width_cells(picture: (u32, u32), cell: (u16, u16), columns: u16) -> (u16,
     let columns = columns.clamp(1, most) as f64;
     let rows = (columns * cw * h / (w * ch)).round().max(1.0);
     match rows > most as f64 {
-        true => (((most as f64) * ch * w / (h * cw)).floor().max(1.0) as u16, most),
+        true => (
+            ((most as f64) * ch * w / (h * cw)).floor().max(1.0) as u16,
+            most,
+        ),
         false => (columns as u16, rows as u16),
     }
 }
@@ -766,7 +884,13 @@ pub fn width_cells(picture: (u32, u32), cell: (u16, u16), columns: u16) -> (u16,
 /// **The first row to draw**: the cursor's row a third of the way down the
 /// window, moved by hand, and kept inside the page. Returns it and the base
 /// the hand's rows count from.
-pub fn scroll_top(cursor_row: Option<i32>, base: i32, nudge: i32, rows: u16, window: u16) -> (u16, i32) {
+pub fn scroll_top(
+    cursor_row: Option<i32>,
+    base: i32,
+    nudge: i32,
+    rows: u16,
+    window: u16,
+) -> (u16, i32) {
     let base = cursor_row.map_or(base, |row| row - window as i32 / 3);
     let last = rows.saturating_sub(window) as i32;
     let top = base.saturating_add(nudge).clamp(0, last.max(0));
@@ -774,20 +898,38 @@ pub fn scroll_top(cursor_row: Option<i32>, base: i32, nudge: i32, rows: u16, win
 }
 
 /// **Draw the preview window `id` shows into `area`.**
-pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config::Config, area: Rect, id: WindowId) {
-    let Some(preview) = editor.preview_in(id) else { return };
+pub fn draw(
+    frame: &mut ratatui::Frame,
+    editor: &Editor,
+    config: &yumete_config::Config,
+    area: Rect,
+    id: WindowId,
+) {
+    let Some(preview) = editor.preview_in(id) else {
+        return;
+    };
     let ink = crate::theme::Palette::of(config);
     frame.render_widget(Paragraph::new("").style(ink.page()), area);
     // The last row says which page; the rest is the picture's.
     let (room, foot) = match area.height >= 3 {
         true => (
-            Rect { height: area.height - 1, ..area },
-            Some(Rect { y: area.y + area.height - 1, height: 1, ..area }),
+            Rect {
+                height: area.height - 1,
+                ..area
+            },
+            Some(Rect {
+                y: area.y + area.height - 1,
+                height: 1,
+                ..area
+            }),
         ),
         false => (area, None),
     };
     let mut all = boards();
-    let board = all.get_or_insert_with(HashMap::new).entry(preview).or_default();
+    let board = all
+        .get_or_insert_with(HashMap::new)
+        .entry(preview)
+        .or_default();
     board.cells = Some((room.width, room.height));
     let can = crate::graphics::support() != crate::graphics::Support::None;
     let page = board.page.clone().filter(|_| can);
@@ -807,8 +949,18 @@ pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config:
             true => board.note.clone().unwrap_or_default(),
         };
         let lines = (said.chars().count() as u16 / room.width.max(1)) + 1;
-        let middle = Rect { y: room.y + room.height.saturating_sub(lines) / 2, height: lines.min(room.height), ..room };
-        frame.render_widget(Paragraph::new(said).style(quiet).alignment(Alignment::Center).wrap(Wrap { trim: true }), middle);
+        let middle = Rect {
+            y: room.y + room.height.saturating_sub(lines) / 2,
+            height: lines.min(room.height),
+            ..room
+        };
+        frame.render_widget(
+            Paragraph::new(said)
+                .style(quiet)
+                .alignment(Alignment::Center)
+                .wrap(Wrap { trim: true }),
+            middle,
+        );
         return;
     };
     let cell = crate::graphics::cell_pixels();
@@ -838,25 +990,55 @@ pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config:
             if editor.scrollbar() {
                 let total = page.total.map(|t| t * rows as usize);
                 let from = (page.number.saturating_sub(1)) * rows as usize + top as usize;
-                bar_on_the_wall(frame.buffer_mut(), area, total.map(|t| (from, from + spot.height as usize, t)), (ink.scrollbar_track(), ink.scrollbar()));
+                bar_on_the_wall(
+                    frame.buffer_mut(),
+                    area,
+                    total.map(|t| (from, from + spot.height as usize, t)),
+                    (ink.scrollbar_track(), ink.scrollbar()),
+                );
             }
             let mark = cursor_row.map(|row| cursor_mark(row - top as i32, spot.height));
-            mark_the_cursor(frame.buffer_mut(), area, spot, mark, ink.page().fg(ink.gold()));
+            mark_the_cursor(
+                frame.buffer_mut(),
+                area,
+                spot,
+                mark,
+                ink.page().fg(ink.gold()),
+            );
         }
         PreviewFit::Page => {
-            let (columns, rows) = crate::maths::cells_for((page.width, page.height), cell, (room.width, room.height));
+            let (columns, rows) =
+                crate::maths::cells_for((page.width, page.height), cell, (room.width, room.height));
             let picture = crate::graphics::show_page(preview, page.hash, &page.png, columns, rows);
-            let spot = Rect { x: room.x + room.width.saturating_sub(columns) / 2, y: room.y, width: columns, height: rows };
+            let spot = Rect {
+                x: room.x + room.width.saturating_sub(columns) / 2,
+                y: room.y,
+                width: columns,
+                height: rows,
+            };
             crate::graphics::put_picture(frame.buffer_mut(), spot, picture);
             if editor.scrollbar() {
                 let at = page.number.saturating_sub(1);
-                bar_on_the_wall(frame.buffer_mut(), area, page.total.map(|t| (at, at + 1, t)), (ink.scrollbar_track(), ink.scrollbar()));
+                bar_on_the_wall(
+                    frame.buffer_mut(),
+                    area,
+                    page.total.map(|t| (at, at + 1, t)),
+                    (ink.scrollbar_track(), ink.scrollbar()),
+                );
             }
-            let mark = board
-                .jump
-                .filter(|j| j.page == page.number)
-                .map(|j| cursor_mark((j.y * page.ppi as f64 / 72.0 / page.height as f64 * rows as f64) as i32, rows));
-            mark_the_cursor(frame.buffer_mut(), area, spot, mark, ink.page().fg(ink.gold()));
+            let mark = board.jump.filter(|j| j.page == page.number).map(|j| {
+                cursor_mark(
+                    (j.y * page.ppi as f64 / 72.0 / page.height as f64 * rows as f64) as i32,
+                    rows,
+                )
+            });
+            mark_the_cursor(
+                frame.buffer_mut(),
+                area,
+                spot,
+                mark,
+                ink.page().fg(ink.gold()),
+            );
         }
     }
     if let Some(foot) = foot {
@@ -864,10 +1046,21 @@ pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config:
             Some(total) => format!("{}/{total} ", page.number),
             None => format!("{} ", page.number),
         };
-        frame.render_widget(Paragraph::new(Line::from(number)).style(quiet).alignment(Alignment::Right), foot);
+        frame.render_widget(
+            Paragraph::new(Line::from(number))
+                .style(quiet)
+                .alignment(Alignment::Right),
+            foot,
+        );
         if let Some(note) = &board.note {
-            let left = Rect { width: foot.width.saturating_sub(8), ..foot };
-            frame.render_widget(Paragraph::new(Line::from(format!(" {note}"))).style(quiet), left);
+            let left = Rect {
+                width: foot.width.saturating_sub(8),
+                ..foot
+            };
+            frame.render_widget(
+                Paragraph::new(Line::from(format!(" {note}"))).style(quiet),
+                left,
+            );
         }
     }
 }
@@ -885,10 +1078,19 @@ fn bar_on_the_wall(
     span: Option<(usize, usize, usize)>,
     (track, tint): (ratatui::style::Color, ratatui::style::Color),
 ) {
-    let wall = Rect { x: area.x + area.width, width: 1, ..area };
+    let wall = Rect {
+        x: area.x + area.width,
+        width: 1,
+        ..area
+    };
     crate::paint_the_track(buf, wall, track);
     let Some((a, b, len)) = span else { return };
-    crate::tint_the_thumb(buf, wall, crate::span_thumb(area.height as usize, (a, b), len), tint);
+    crate::tint_the_thumb(
+        buf,
+        wall,
+        crate::span_thumb(area.height as usize, (a, b), len),
+        tint,
+    );
 }
 
 /// **Where the cursor's line is drawn from**, against a picture `height`
@@ -914,7 +1116,13 @@ pub fn cursor_mark(row: i32, height: u16) -> CursorMark {
 /// cursor's text is on; out of view, `▲` on its top or `▼` on its bottom
 /// pointing the way. Drawn in cells, so the page is never painted again for
 /// it, and no export carries it.
-fn mark_the_cursor(buf: &mut ratatui::buffer::Buffer, area: Rect, spot: Rect, mark: Option<CursorMark>, style: ratatui::style::Style) {
+fn mark_the_cursor(
+    buf: &mut ratatui::buffer::Buffer,
+    area: Rect,
+    spot: Rect,
+    mark: Option<CursorMark>,
+    style: ratatui::style::Style,
+) {
     let Some(mark) = mark else { return };
     if area.x == 0 || area.y == 0 || area.width == 0 || area.height == 0 {
         return;
@@ -939,7 +1147,12 @@ fn mark_the_cursor(buf: &mut ratatui::buffer::Buffer, area: Rect, spot: Rect, ma
 /// **Why the page window cannot be drawn for a file of `syntax`**, or `None`
 /// when it can — as far as can be known before it is open: a tinymist still
 /// starting may yet turn out too old, and the window says so then.
-pub fn why_not(syntax: Syntax, servers: &Servers, config: &yumete_config::Config, editor: &Editor) -> Option<String> {
+pub fn why_not(
+    syntax: Syntax,
+    servers: &Servers,
+    config: &yumete_config::Config,
+    editor: &Editor,
+) -> Option<String> {
     if syntax != Syntax::Typst {
         return Some(say!("preview.typst-only"));
     }
@@ -975,24 +1188,64 @@ mod tests {
         let area = Rect::new(1, 1, 12, 6);
         let spot = Rect::new(2, 1, 10, 6);
         let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 14, 8));
-        mark_the_cursor(&mut buf, area, spot, Some(CursorMark::Row(2)), Default::default());
-        assert_eq!((buf[(0, 3)].symbol(), buf[(13, 3)].symbol()), ("▶", "◀"), "on the frame, on the cursor's row");
+        mark_the_cursor(
+            &mut buf,
+            area,
+            spot,
+            Some(CursorMark::Row(2)),
+            Default::default(),
+        );
+        assert_eq!(
+            (buf[(0, 3)].symbol(), buf[(13, 3)].symbol()),
+            ("▶", "◀"),
+            "on the frame, on the cursor's row"
+        );
         let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 14, 8));
-        mark_the_cursor(&mut buf, area, spot, Some(CursorMark::Below), Default::default());
-        assert_eq!(buf[(7, 7)].symbol(), "▼", "below, on the bottom of the frame");
+        mark_the_cursor(
+            &mut buf,
+            area,
+            spot,
+            Some(CursorMark::Below),
+            Default::default(),
+        );
+        assert_eq!(
+            buf[(7, 7)].symbol(),
+            "▼",
+            "below, on the bottom of the frame"
+        );
         let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 14, 8));
-        mark_the_cursor(&mut buf, area, spot, Some(CursorMark::Above), Default::default());
+        mark_the_cursor(
+            &mut buf,
+            area,
+            spot,
+            Some(CursorMark::Above),
+            Default::default(),
+        );
         assert_eq!(buf[(7, 0)].symbol(), "▲", "above, on its top");
     }
 
     #[test]
     fn the_page_is_made_at_the_window_s_size() {
         // 80 columns of 10 px over an A5 page 5.83 in wide: 137 ppi.
-        assert_eq!(ppi_for(PreviewFit::Width, Some((80, 40)), (10, 20), (5.83, 8.27)), 137);
+        assert_eq!(
+            ppi_for(PreviewFit::Width, Some((80, 40)), (10, 20), (5.83, 8.27)),
+            137
+        );
         // The whole page: the height decides, 40 rows of 20 px over 8.27 in.
-        assert_eq!(ppi_for(PreviewFit::Page, Some((80, 40)), (10, 20), (5.83, 8.27)), 97);
-        assert_eq!(ppi_for(PreviewFit::Width, None, (10, 20), A4), 96, "not drawn yet");
-        assert_eq!(ppi_for(PreviewFit::Width, Some((1, 1)), (10, 20), A4), 24, "never below 24");
+        assert_eq!(
+            ppi_for(PreviewFit::Page, Some((80, 40)), (10, 20), (5.83, 8.27)),
+            97
+        );
+        assert_eq!(
+            ppi_for(PreviewFit::Width, None, (10, 20), A4),
+            96,
+            "not drawn yet"
+        );
+        assert_eq!(
+            ppi_for(PreviewFit::Width, Some((1, 1)), (10, 20), A4),
+            24,
+            "never below 24"
+        );
         assert!(ppi_for(PreviewFit::Width, Some((2000, 40)), (40, 80), A4) <= 600);
     }
 
@@ -1013,11 +1266,27 @@ mod tests {
         // 100 rows of page in a 30-row window, the cursor on row 50.
         assert_eq!(scroll_top(Some(50), 0, 0, 100, 30), (40, 40));
         assert_eq!(scroll_top(Some(50), 0, 5, 100, 30), (45, 40));
-        assert_eq!(scroll_top(Some(5), 0, 0, 100, 30), (0, -5), "not above the page");
-        assert_eq!(scroll_top(Some(99), 0, 0, 100, 30), (70, 89), "not below it");
-        assert_eq!(scroll_top(None, 12, 3, 100, 30), (15, 12), "no cursor here: where it was");
+        assert_eq!(
+            scroll_top(Some(5), 0, 0, 100, 30),
+            (0, -5),
+            "not above the page"
+        );
+        assert_eq!(
+            scroll_top(Some(99), 0, 0, 100, 30),
+            (70, 89),
+            "not below it"
+        );
+        assert_eq!(
+            scroll_top(None, 12, 3, 100, 30),
+            (15, 12),
+            "no cursor here: where it was"
+        );
         assert_eq!(scroll_top(None, 0, i32::MAX / 4, 100, 30), (70, 0));
-        assert_eq!(scroll_top(Some(10), 0, 0, 20, 30), (0, 0), "a page shorter than the window");
+        assert_eq!(
+            scroll_top(Some(10), 0, 0, 20, 30),
+            (0, 0),
+            "a page shorter than the window"
+        );
     }
 
     #[test]
@@ -1028,8 +1297,15 @@ mod tests {
         let page = Page::from_png(png.clone(), 144, 21, Some(49)).unwrap();
         assert_eq!((page.width, page.height, page.number), (839, 1191, 21));
         let (w, h) = page.inches();
-        assert!((w - 5.826).abs() < 0.01 && (h - 8.27).abs() < 0.01, "{w} {h}");
-        assert_eq!(page.hash, Page::from_png(png, 72, 1, None).unwrap().hash, "the hash is the picture's");
+        assert!(
+            (w - 5.826).abs() < 0.01 && (h - 8.27).abs() < 0.01,
+            "{w} {h}"
+        );
+        assert_eq!(
+            page.hash,
+            Page::from_png(png, 72, 1, None).unwrap().hash,
+            "the hash is the picture's"
+        );
         assert!(Page::from_png(b"GIF89a".to_vec(), 144, 1, None).is_none());
     }
 
@@ -1038,7 +1314,10 @@ mod tests {
     /// says a version of 0.13.30 or later first.
     fn a_new_tinymist() -> Option<PathBuf> {
         let said = |exe: &Path| -> Option<String> {
-            let out = std::process::Command::new(exe).arg("--version").output().ok()?;
+            let out = std::process::Command::new(exe)
+                .arg("--version")
+                .output()
+                .ok()?;
             let text = String::from_utf8_lossy(&out.stdout).to_string();
             text.lines()
                 .find_map(|line| line.trim().strip_prefix("Build Git Describe:"))
@@ -1058,7 +1337,10 @@ mod tests {
                 .flatten()
                 .flatten()
                 .map(|e| e.path())
-                .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains("tinymist")))
+                .filter(|p| {
+                    p.file_name()
+                        .is_some_and(|n| n.to_string_lossy().contains("tinymist"))
+                })
                 .map(|p| p.join("out/tinymist"))
                 .collect();
             found.sort();
@@ -1087,23 +1369,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Another book, beside this one rather than under it.
-        let elsewhere = std::env::temp_dir().join(format!("yumete-page-live-other-{}", std::process::id()));
+        let elsewhere =
+            std::env::temp_dir().join(format!("yumete-page-live-other-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&elsewhere);
         std::fs::create_dir_all(&elsewhere).unwrap();
         let main = dir.join("main.typ");
-        let mut text = String::from("#set page(width: 10cm, height: 8cm)\n= One\n\nFirst page.\n#pagebreak()\n= Two\n\n");
+        let mut text = String::from(
+            "#set page(width: 10cm, height: 8cm)\n= One\n\nFirst page.\n#pagebreak()\n= Two\n\n",
+        );
         for n in 0..12 {
             text.push_str(&format!("Line {n} of the second page.\n\n"));
         }
         std::fs::write(&main, &text).unwrap();
         let other = elsewhere.join("note.typ");
-        std::fs::write(&other, "#set page(width: 8cm, height: 6cm)\n= A note\n\nOne page.\n").unwrap();
+        std::fs::write(
+            &other,
+            "#set page(width: 8cm, height: 6cm)\n= A note\n\nOne page.\n",
+        )
+        .unwrap();
         let mut editor = Editor::new();
         editor.open_file(&main).unwrap();
         let mut config = yumete_config::Config::default();
         config.lsp.insert(
             "typst".into(),
-            vec![yumete_config::Server { command: tinymist.display().to_string(), ..Default::default() }],
+            vec![yumete_config::Server {
+                command: tinymist.display().to_string(),
+                ..Default::default()
+            }],
         );
         let mut servers = Servers::default();
         let mut pages = PagePreview::default();
@@ -1115,7 +1407,10 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         };
         while servers.typesetter(&config, &editor) != Typesetter::Ready {
-            assert!(Instant::now() < deadline, "tinymist never got through its handshake");
+            assert!(
+                Instant::now() < deadline,
+                "tinymist never got through its handshake"
+            );
             turn(&mut editor, &mut servers, &mut pages);
         }
         // An unsaved edit: the page is made from the buffer, not the file.
@@ -1132,20 +1427,33 @@ mod tests {
         pages.opened(first, false);
         with_board(first, |b| b.cells = Some((60, 30)));
         while with_board(first, |b| b.page.is_none()) {
-            assert!(Instant::now() < deadline, "no page came: {:?}", with_board(first, |b| b.note.clone()));
+            assert!(
+                Instant::now() < deadline,
+                "no page came: {:?}",
+                with_board(first, |b| b.note.clone())
+            );
             turn(&mut editor, &mut servers, &mut pages);
         }
         with_board(first, |board| {
             let page = board.page.as_ref().unwrap();
             assert_eq!(page.number, 1);
             assert!(page.total.is_some_and(|t| t >= 2), "{:?}", page.total);
-            assert!(page.width > 100 && page.height > 50, "{}×{}", page.width, page.height);
+            assert!(
+                page.width > 100 && page.height > 50,
+                "{}×{}",
+                page.width,
+                page.height
+            );
         });
         // The cursor past the first page: the data plane says which, and that
         // is asked for.
         editor.execute(":12").unwrap();
         loop {
-            assert!(Instant::now() < deadline, "the cursor was never followed: {:?}", with_board(first, |b| b.jump));
+            assert!(
+                Instant::now() < deadline,
+                "the cursor was never followed: {:?}",
+                with_board(first, |b| b.jump)
+            );
             turn(&mut editor, &mut servers, &mut pages);
             let followed = with_board(first, |board| {
                 let jump = board.jump.filter(|j| j.page >= 2);
@@ -1158,12 +1466,18 @@ mod tests {
         // **A second document, a second preview and a second task**: the
         // first, locked, keeps its page, the cursor being in another book now.
         editor.open_file(&other).unwrap();
-        let window = editor.open_page_window(other.clone()).expect("a second page window");
+        let window = editor
+            .open_page_window(other.clone())
+            .expect("a second page window");
         let second = editor.preview_in(window).expect("a second preview tab");
         assert_ne!(first, second);
         with_board(second, |b| b.cells = Some((60, 30)));
         while with_board(second, |b| b.page.is_none()) || pages.tasks().len() < 2 {
-            assert!(Instant::now() < deadline, "no second page: {:?}", with_board(second, |b| b.note.clone()));
+            assert!(
+                Instant::now() < deadline,
+                "no second page: {:?}",
+                with_board(second, |b| b.note.clone())
+            );
             turn(&mut editor, &mut servers, &mut pages);
         }
         assert_eq!(pages.tasks(), {
@@ -1171,7 +1485,10 @@ mod tests {
             both.sort();
             both
         });
-        assert!(with_board(first, |b| b.jump.is_some_and(|j| j.page >= 2)), "the first kept its place");
+        assert!(
+            with_board(first, |b| b.jump.is_some_and(|j| j.page >= 2)),
+            "the first kept its place"
+        );
         // Closed: its task stopped, its board gone; the other runs on.
         assert!(editor.close_preview(first));
         turn(&mut editor, &mut servers, &mut pages);
@@ -1180,15 +1497,28 @@ mod tests {
         // **The following preview moved to another book**: the same tab, the
         // language server kept, the old task killed and a new one started,
         // the page made afresh.
-        editor.execute(&format!(":open {}", main.display())).unwrap();
+        editor
+            .execute(&format!(":open {}", main.display()))
+            .unwrap();
         editor.steer_previews();
-        assert_eq!(editor.previews(), vec![(second, main.canonicalize().unwrap())]);
+        assert_eq!(
+            editor.previews(),
+            vec![(second, main.canonicalize().unwrap())]
+        );
         let moved = format!("{}-1", preview::task_id(second));
         loop {
-            assert!(Instant::now() < deadline, "the moved preview drew no page: {:?}", with_board(second, |b| b.note.clone()));
+            assert!(
+                Instant::now() < deadline,
+                "the moved preview drew no page: {:?}",
+                with_board(second, |b| b.note.clone())
+            );
             turn(&mut editor, &mut servers, &mut pages);
             with_board(second, |b| b.cells = Some((60, 30)));
-            let two_pages = with_board(second, |b| b.page.as_ref().is_some_and(|p| p.total.is_some_and(|t| t >= 2)));
+            let two_pages = with_board(second, |b| {
+                b.page
+                    .as_ref()
+                    .is_some_and(|p| p.total.is_some_and(|t| t >= 2))
+            });
             if two_pages && pages.tasks() == vec![moved.clone()] {
                 break;
             }
@@ -1214,7 +1544,10 @@ mod tests {
                 assert!((lo..=hi).contains(&mid[i]), "a grey falls between: {mid:?}");
             }
             let red = recolour([200, 30, 30], paper, ink);
-            assert!(red[0] > red[1] + 60 && red[0] > red[2] + 60, "red stays red: {red:?}");
+            assert!(
+                red[0] > red[1] + 60 && red[0] > red[2] + 60,
+                "red stays red: {red:?}"
+            );
             let blue = recolour([20, 60, 200], paper, ink);
             assert!(blue[2] > blue[0] + 60, "blue stays blue: {blue:?}");
         }
@@ -1236,19 +1569,32 @@ mod tests {
             let mut encoder = png::Encoder::new(&mut made, 2, 2);
             encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
-            encoder.write_header().unwrap().write_image_data(&pixels).unwrap();
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&pixels)
+                .unwrap();
         }
         let out = recolour_png(&made, paper, ink).expect("a PNG");
         assert_eq!(crate::graphics::png_size(&out), Some((2, 2)));
-        let mut reader = png::Decoder::new(std::io::Cursor::new(&out)).read_info().unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(&out))
+            .read_info()
+            .unwrap();
         let mut buf = vec![0; reader.output_buffer_size()];
         let frame = reader.next_frame(&mut buf).unwrap();
         assert_eq!(frame.color_type, png::ColorType::Rgb);
-        let px: Vec<[u8; 3]> = buf[..frame.buffer_size()].chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
+        let px: Vec<[u8; 3]> = buf[..frame.buffer_size()]
+            .chunks(3)
+            .map(|c| [c[0], c[1], c[2]])
+            .collect();
         assert_eq!(px[0], paper);
         assert_eq!(px[1], ink);
         assert_eq!(px[2], paper, "transparent is paper");
-        assert!(px[3][0] > paper[0] && px[3][0] < ink[0], "half ink is between: {:?}", px[3]);
+        assert!(
+            px[3][0] > paper[0] && px[3][0] < ink[0],
+            "half ink is between: {:?}",
+            px[3]
+        );
         assert!(recolour_png(b"not a png", paper, ink).is_none());
     }
 
@@ -1261,7 +1607,11 @@ mod tests {
             let mut encoder = png::Encoder::new(&mut made, 1, 1);
             encoder.set_color(png::ColorType::Rgb);
             encoder.set_depth(png::BitDepth::Eight);
-            encoder.write_header().unwrap().write_image_data(&[255, 255, 255]).unwrap();
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&[255, 255, 255])
+                .unwrap();
         }
         let page = Arc::new(Page::from_png(made, 72, 1, Some(1)).unwrap());
         let mut board = Board::default();
@@ -1279,11 +1629,23 @@ mod tests {
     fn a_page_turns_within_the_book() {
         assert_eq!(turn(3, Some(10), PageStep::Pages(1)), 4);
         assert_eq!(turn(3, Some(10), PageStep::Pages(-2)), 1);
-        assert_eq!(turn(1, Some(10), PageStep::Pages(-1)), 1, "not before the first");
-        assert_eq!(turn(10, Some(10), PageStep::Pages(1)), 10, "nor past the last");
+        assert_eq!(
+            turn(1, Some(10), PageStep::Pages(-1)),
+            1,
+            "not before the first"
+        );
+        assert_eq!(
+            turn(10, Some(10), PageStep::Pages(1)),
+            10,
+            "nor past the last"
+        );
         assert_eq!(turn(3, Some(10), PageStep::Goto(5)), 5);
         assert_eq!(turn(3, Some(10), PageStep::Goto(50)), 10);
-        assert_eq!(turn(3, None, PageStep::Goto(50)), 50, "the total is not known yet");
+        assert_eq!(
+            turn(3, None, PageStep::Goto(50)),
+            50,
+            "the total is not known yet"
+        );
     }
 
     /// **The asked ppi settles**: with Typst rounding the PNG to
@@ -1292,7 +1654,10 @@ mod tests {
     #[test]
     fn the_asked_ppi_settles_instead_of_flipping() {
         let made = |ppi: u32| -> (u32, u32) {
-            ((419.5276 * ppi as f64 / 72.0).round() as u32, (595.2756 * ppi as f64 / 72.0).round() as u32)
+            (
+                (419.5276 * ppi as f64 / 72.0).round() as u32,
+                (595.2756 * ppi as f64 / 72.0).round() as u32,
+            )
         };
         let mut shown: Option<u32> = None;
         let mut asked = Vec::new();

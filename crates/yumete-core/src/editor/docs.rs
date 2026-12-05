@@ -9,9 +9,9 @@ use super::groups::{Context, GROUPS};
 use super::keymap::rank;
 use super::keys::key_internal;
 use super::normal::{Cx, FLAVOR_NORMAL, HELIX_NORMAL, SELECT_NORMAL, VIM_NORMAL};
-use yumete_cjk::actions::NormalCmd;
 use super::{Bounds, Editor, FindKind};
 use crate::input::Key;
+use yumete_cjk::actions::NormalCmd;
 
 /// One key on a keymap page: what is pressed, one press each in the
 /// internal spelling, and what it runs: a command's name, `@` and keys, or
@@ -57,7 +57,10 @@ impl Editor {
         ed.extend = true;
         let selecting = ed.top_keys_for_docs();
         ed.extend = false;
-        let select = selecting.into_iter().filter(|key| !normal.contains(key)).collect();
+        let select = selecting
+            .into_iter()
+            .filter(|key| !normal.contains(key))
+            .collect();
         let mut insert: Vec<DocKey> = Vec::new();
         for (key, _, _) in super::insert::INSERT_KEYS {
             let keys = vec![key_internal(*key)];
@@ -65,11 +68,19 @@ impl Editor {
                 continue;
             }
             if let Some(name) = ed.insert_command_for(*key) {
-                insert.push(DocKey { keys, run: name.to_string() });
+                insert.push(DocKey {
+                    keys,
+                    run: name.to_string(),
+                });
             }
         }
         let menus = ed.menus_for_docs(&normal);
-        DocKeymap { normal, select, insert, menus }
+        DocKeymap {
+            normal,
+            select,
+            insert,
+            menus,
+        }
     }
 
     /// Every key at the top level and what it runs here, in [`rank`]'s
@@ -84,7 +95,9 @@ impl Editor {
             .chain(FLAVOR_NORMAL.iter().map(|(k, _, _, _)| *k));
         let aliases = self.aliases();
         // The keymap's own one-key bindings (vim's `$`, `+`, `-`).
-        let bound = aliases.keys().filter_map(|typed| super::keys::pressed_key(typed));
+        let bound = aliases
+            .keys()
+            .filter_map(|typed| super::keys::pressed_key(typed));
         for key in tables.chain(bound) {
             if !keys.contains(&key) {
                 keys.push(key);
@@ -102,7 +115,12 @@ impl Editor {
             let run = match aliases.get(&typed) {
                 Some(commands) => commands.join(", "),
                 None => {
-                    let cx = Cx { key, count: 1, operator_count: None, continuing_zong: false };
+                    let cx = Cx {
+                        key,
+                        count: 1,
+                        operator_count: None,
+                        continuing_zong: false,
+                    };
                     match self.normal_command_for(&cx) {
                         Some(name) => name.to_string(),
                         None => continue,
@@ -110,17 +128,31 @@ impl Editor {
                 }
             };
             if run != NormalCmd::NoOp.name() {
-                out.push(DocKey { keys: vec![typed], run });
+                out.push(DocKey {
+                    keys: vec![typed],
+                    run,
+                });
             }
         }
         // A binding of two keys or more (vim's `ZZ`), after the key it starts with.
-        let mut longer: Vec<(&String, &Vec<String>)> =
-            aliases.iter().filter(|(typed, _)| super::keys::pressed_key(typed).is_none()).collect();
+        let mut longer: Vec<(&String, &Vec<String>)> = aliases
+            .iter()
+            .filter(|(typed, _)| super::keys::pressed_key(typed).is_none())
+            .collect();
         longer.sort();
         for (typed, commands) in longer {
             let presses: Vec<String> = typed.chars().map(|c| c.to_string()).collect();
-            let at = out.iter().rposition(|k| k.keys[0] == presses[0]).map_or(out.len(), |n| n + 1);
-            out.insert(at, DocKey { keys: presses, run: commands.join(", ") });
+            let at = out
+                .iter()
+                .rposition(|k| k.keys[0] == presses[0])
+                .map_or(out.len(), |n| n + 1);
+            out.insert(
+                at,
+                DocKey {
+                    keys: presses,
+                    run: commands.join(", "),
+                },
+            );
         }
         out
     }
@@ -128,7 +160,10 @@ impl Editor {
     /// Every menu the keys reach, each with every way in: a key at the top
     /// level that opens it, or a key in a menu reached already.
     fn menus_for_docs(&self, normal: &[DocKey]) -> Vec<DocKeyMenu> {
-        let at = Context { code: true, ..self.group_context() };
+        let at = Context {
+            code: true,
+            ..self.group_context()
+        };
         let roots: Vec<(Vec<String>, NormalCmd)> = normal
             .iter()
             .filter_map(|k| NormalCmd::from_name(&k.run).map(|cmd| (k.keys.clone(), cmd)))
@@ -147,9 +182,20 @@ impl Editor {
                 // Each kind of table has its own keys: every one, the way in first.
                 "table" => {
                     let mut all: Vec<(String, &'static str)> = Vec::new();
-                    for (inside, pane) in [(Some(Bounds::Md), true), (Some(Bounds::WholeFile), false), (Some(Bounds::Block), false)] {
-                        for (keys, what) in group.menu(&Context { pane, table: inside, ..at }) {
-                            let taken = all.iter().any(|(k, _)| k.split(' ').any(|one| keys.split(' ').any(|two| one == two)));
+                    for (inside, pane) in [
+                        (Some(Bounds::Md), true),
+                        (Some(Bounds::WholeFile), false),
+                        (Some(Bounds::Block), false),
+                    ] {
+                        for (keys, what) in group.menu(&Context {
+                            pane,
+                            table: inside,
+                            ..at
+                        }) {
+                            let taken = all.iter().any(|(k, _)| {
+                                k.split(' ')
+                                    .any(|one| keys.split(' ').any(|two| one == two))
+                            });
                             if !taken {
                                 all.push((keys, what));
                             }
@@ -159,7 +205,11 @@ impl Editor {
                 }
                 _ => group.menu(&at),
             };
-            out.push(DocKeyMenu { title: group.title, opened_by, rows });
+            out.push(DocKeyMenu {
+                title: group.title,
+                opened_by,
+                rows,
+            });
         }
         out
     }

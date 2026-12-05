@@ -24,7 +24,12 @@ impl Editor {
         let line = self.cursor_line();
         let column = self.cursor_column();
         let rope = self.current_buffer().rope();
-        let text_of = |i: usize| rope.line(i).to_string().trim_end_matches(['\n', '\r']).to_string();
+        let text_of = |i: usize| {
+            rope.line(i)
+                .to_string()
+                .trim_end_matches(['\n', '\r'])
+                .to_string()
+        };
         match self.block_of(line) {
             Block::Math { .. } => {
                 let mut top = line;
@@ -41,9 +46,18 @@ impl Editor {
                 // Not before the opening delimiter, nor past the closing one:
                 // `where $` is writing up to its `$`.
                 let here = &lines[line - top];
-                let runs = crate::markdown::maths_block_spans(here, line == top, line == bottom, typst);
-                let first = runs.iter().filter(|s| s.construct == crate::markdown::MATHS_BLOCK_CONSTRUCT).map(|s| s.start).min();
-                let end = runs.iter().filter(|s| s.construct == crate::markdown::MATHS_BLOCK_CONSTRUCT).map(|s| s.end).max();
+                let runs =
+                    crate::markdown::maths_block_spans(here, line == top, line == bottom, typst);
+                let first = runs
+                    .iter()
+                    .filter(|s| s.construct == crate::markdown::MATHS_BLOCK_CONSTRUCT)
+                    .map(|s| s.start)
+                    .min();
+                let end = runs
+                    .iter()
+                    .filter(|s| s.construct == crate::markdown::MATHS_BLOCK_CONSTRUCT)
+                    .map(|s| s.end)
+                    .max();
                 let inside = match (first, end) {
                     (Some(a), Some(b)) => a <= column && (column < b || line != bottom),
                     _ => line != top && line != bottom,
@@ -56,11 +70,21 @@ impl Editor {
                 // both of its ends, and a line break is space; Markdown's `$$`
                 // always is.
                 let display = !typst
-                    || source.starts_with(char::is_whitespace) && source.ends_with(char::is_whitespace);
-                Some(Maths { source: source.trim().to_string(), latex: !typst, display })
+                    || source.starts_with(char::is_whitespace)
+                        && source.ends_with(char::is_whitespace);
+                Some(Maths {
+                    source: source.trim().to_string(),
+                    latex: !typst,
+                    display,
+                })
             }
             block if block.is_literal() || matches!(block, Block::Comment { .. }) => None,
-            block => crate::markdown::maths_at(&text_of(line), &self.markup_line_in(line, block), column, typst),
+            block => crate::markdown::maths_at(
+                &text_of(line),
+                &self.markup_line_in(line, block),
+                column,
+                typst,
+            ),
         }
         .filter(|m| !m.source.trim().is_empty())
     }
@@ -114,7 +138,12 @@ impl Editor {
             return Vec::new();
         }
         let to = to.min(lines - 1);
-        let text_of = |i: usize| rope.line(i).to_string().trim_end_matches(['\n', '\r']).to_string();
+        let text_of = |i: usize| {
+            rope.line(i)
+                .to_string()
+                .trim_end_matches(['\n', '\r'])
+                .to_string()
+        };
         let delimiter = if typst { "$" } else { "$$" };
         let mut line = from.min(to);
         while line > 0 && matches!(self.block_of(line), Block::Math { first: false, .. }) {
@@ -128,11 +157,15 @@ impl Editor {
             }
             let first = line;
             let mut last = first;
-            while last + 1 < lines && !matches!(self.block_of(last), Block::Math { last: true, .. }) {
+            while last + 1 < lines && !matches!(self.block_of(last), Block::Math { last: true, .. })
+            {
                 last += 1;
             }
             line = last + 1;
-            if last == first || text_of(first).trim() != delimiter || text_of(last).trim() != delimiter {
+            if last == first
+                || text_of(first).trim() != delimiter
+                || text_of(last).trim() != delimiter
+            {
                 continue;
             }
             if (first..=last).any(|l| self.selected_columns(l).is_some()) {
@@ -146,7 +179,11 @@ impl Editor {
             out.push(MathsInPlace {
                 first,
                 last,
-                maths: Maths { source: source.trim().to_string(), latex: !typst, display: true },
+                maths: Maths {
+                    source: source.trim().to_string(),
+                    latex: !typst,
+                    display: true,
+                },
             });
         }
         out
@@ -182,7 +219,11 @@ mod tests {
         for _ in 0..column {
             ed.on_key(Key::Char('l'));
         }
-        assert_eq!((ed.cursor_line(), ed.cursor_column()), (line, column), "the cursor is where the test put it");
+        assert_eq!(
+            (ed.cursor_line(), ed.cursor_column()),
+            (line, column),
+            "the cursor is where the test put it"
+        );
         ed
     }
 
@@ -191,9 +232,17 @@ mod tests {
     #[test]
     fn the_whole_block_is_the_formula_under_the_cursor() {
         let doc = "前文\n$$\nx = 1 \\\\\ny = 2\n$$\n後文";
-        let block = Maths { source: "x = 1 \\\\\ny = 2".into(), latex: true, display: true };
+        let block = Maths {
+            source: "x = 1 \\\\\ny = 2".into(),
+            latex: true,
+            display: true,
+        };
         for line in 1..=4 {
-            assert_eq!(at(doc, Syntax::Markdown, line, 0).maths_here(), Some(block.clone()), "line {line}");
+            assert_eq!(
+                at(doc, Syntax::Markdown, line, 0).maths_here(),
+                Some(block.clone()),
+                "line {line}"
+            );
         }
         assert_eq!(at(doc, Syntax::Markdown, 0, 0).maths_here(), None);
         assert_eq!(at(doc, Syntax::Markdown, 5, 0).maths_here(), None);
@@ -205,22 +254,47 @@ mod tests {
     #[test]
     fn a_typst_block_is_maths_from_its_dollar_on() {
         let doc = "面積 $\n  pi r^2\n$ 平方米";
-        let block = Maths { source: "pi r^2".into(), latex: false, display: true };
-        assert_eq!(at(doc, Syntax::Typst, 0, 0).maths_here(), None, "before the `$`");
-        assert_eq!(at(doc, Syntax::Typst, 0, 3).maths_here(), Some(block.clone()));
-        assert_eq!(at(doc, Syntax::Typst, 1, 3).maths_here(), Some(block.clone()));
+        let block = Maths {
+            source: "pi r^2".into(),
+            latex: false,
+            display: true,
+        };
+        assert_eq!(
+            at(doc, Syntax::Typst, 0, 0).maths_here(),
+            None,
+            "before the `$`"
+        );
+        assert_eq!(
+            at(doc, Syntax::Typst, 0, 3).maths_here(),
+            Some(block.clone())
+        );
+        assert_eq!(
+            at(doc, Syntax::Typst, 1, 3).maths_here(),
+            Some(block.clone())
+        );
         assert_eq!(at(doc, Syntax::Typst, 2, 0).maths_here(), Some(block));
-        assert_eq!(at(doc, Syntax::Typst, 2, 2).maths_here(), None, "after the closing `$`");
+        assert_eq!(
+            at(doc, Syntax::Typst, 2, 2).maths_here(),
+            None,
+            "after the closing `$`"
+        );
         // The one-line form.
         assert_eq!(
             at("式 $x^2$ 呢", Syntax::Typst, 0, 3).maths_here(),
-            Some(Maths { source: "x^2".into(), latex: false, display: false })
+            Some(Maths {
+                source: "x^2".into(),
+                latex: false,
+                display: false
+            })
         );
     }
 
     /// The lines of each block drawn in place, from the whole of `ed`.
     fn in_place(ed: &Editor) -> Vec<(usize, usize, String)> {
-        ed.maths_in_place(0, usize::MAX).into_iter().map(|b| (b.first, b.last, b.maths.source)).collect()
+        ed.maths_in_place(0, usize::MAX)
+            .into_iter()
+            .map(|b| (b.first, b.last, b.maths.source))
+            .collect()
     }
 
     /// **Which blocks are pictures**: a display block with its delimiters on
@@ -233,7 +307,10 @@ mod tests {
         ed.set_render(crate::editor::Render::Full);
         assert_eq!(
             in_place(&ed),
-            vec![(1, 3, "a^2 + b^2 = c^2".to_string()), (9, 12, "\\frac{1}{2}\n\\\\ z".to_string())],
+            vec![
+                (1, 3, "a^2 + b^2 = c^2".to_string()),
+                (9, 12, "\\frac{1}{2}\n\\\\ z".to_string())
+            ],
             "a `$$` sharing its line with the formula, and a one-line `$$y$$`, stay source"
         );
         assert!(ed.maths_in_place(1, 3)[0].maths.display && ed.maths_in_place(1, 3)[0].maths.latex);
@@ -255,7 +332,14 @@ mod tests {
         let blocks = ed.maths_in_place(0, 10);
         assert_eq!(blocks.len(), 1, "{blocks:?}");
         assert_eq!((blocks[0].first, blocks[0].last), (1, 3));
-        assert_eq!(blocks[0].maths, Maths { source: "sum_(k=1)^n k".into(), latex: false, display: true });
+        assert_eq!(
+            blocks[0].maths,
+            Maths {
+                source: "sum_(k=1)^n k".into(),
+                latex: false,
+                display: true
+            }
+        );
     }
 
     /// **The cursor or a selection in a block shows its source**: `j`
@@ -285,7 +369,11 @@ mod tests {
         for c in "Gvk".chars() {
             ed.on_key(Key::Char(c));
         }
-        assert_eq!(in_place(&ed), Vec::new(), "the selection touches its closing line");
+        assert_eq!(
+            in_place(&ed),
+            Vec::new(),
+            "the selection touches its closing line"
+        );
         ed.on_key(Key::Esc);
         ed.on_key(Key::Char('G'));
         assert_eq!(in_place(&ed).len(), 1);

@@ -85,7 +85,13 @@ impl Borrow {
     /// stepping between them is not leaving the command line, and handing
     /// Insert its language back on the way *in* to `::` would put 中文 on a
     /// line that is about to be typed in 英.
-    pub(crate) fn crossing_into(&mut self, was: Option<Mode>, now: Mode, english: bool, chinese: bool) -> AtTheDoor {
+    pub(crate) fn crossing_into(
+        &mut self,
+        was: Option<Mode>,
+        now: Mode,
+        english: bool,
+        chinese: bool,
+    ) -> AtTheDoor {
         let was_prompt = was.is_some_and(Mode::is_prompt);
         if was_prompt && !now.is_prompt() {
             // Only one way round: a prompt opened from 英, during which
@@ -254,7 +260,11 @@ fn control_alias(c: char, mods: KeyModifiers) -> char {
 }
 
 /// Whether this keystroke is the [`language_key`].
-pub(crate) fn is_language_key(want: (KeyCode, KeyModifiers), code: KeyCode, mods: KeyModifiers) -> bool {
+pub(crate) fn is_language_key(
+    want: (KeyCode, KeyModifiers),
+    code: KeyCode,
+    mods: KeyModifiers,
+) -> bool {
     // Shift is not compared: it is how `^` is typed in the first place.
     let real = |m: KeyModifiers| m & (KeyModifiers::CONTROL | KeyModifiers::ALT);
     if real(want.1) != real(mods) {

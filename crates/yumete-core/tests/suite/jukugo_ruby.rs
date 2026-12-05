@@ -24,7 +24,10 @@ fn read(text: &str) -> Vec<(String, String)> {
 fn one_ruby_may_hold_a_reading_for_each_character() {
     assert_eq!(
         read("<ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>"),
-        [("漢".to_string(), "かん".to_string()), ("字".into(), "じ".into())]
+        [
+            ("漢".to_string(), "かん".to_string()),
+            ("字".into(), "じ".into())
+        ]
     );
 }
 
@@ -50,7 +53,10 @@ fn the_three_spellings_that_were_invisible_are_read() {
 fn what_cannot_be_read_yields_nothing_rather_than_a_guess() {
     // A `<ruby>` inside a `<ruby>`, and one that never closes. Guessing at
     // these is exactly how 字 was written into a reading.
-    assert_eq!(read("<ruby>外<ruby>內<rt>な</rt></ruby><rt>そ</rt></ruby>").len(), 1);
+    assert_eq!(
+        read("<ruby>外<ruby>內<rt>な</rt></ruby><rt>そ</rt></ruby>").len(),
+        1
+    );
     assert!(read("<ruby>漢<rt>かん</rt>").is_empty());
     assert_eq!(unread("<ruby>漢<rt>かん</rt>", Dialect::Typst), 1);
     assert_eq!(unread("#ruby(\"漢\", \"かん\")", Dialect::Typst), 0);

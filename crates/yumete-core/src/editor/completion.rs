@@ -114,14 +114,24 @@ impl Editor {
                 .collect();
             let start = match self.offering.as_ref().and_then(|o| o.prefill.as_ref()) {
                 Some(prefill) => prefill.start,
-                None => items.first().map_or(self.sel.head(), |item| self.offer_span(item).0),
+                None => items
+                    .first()
+                    .map_or(self.sel.head(), |item| self.offer_span(item).0),
             };
-            return Some(CompletionPanel { rows, chosen, lead: self.cells_from(start) });
+            return Some(CompletionPanel {
+                rows,
+                chosen,
+                lead: self.cells_from(start),
+            });
         }
         // One reading of the reference: it is worked out afresh from the text,
         // and the panel and the command row both ask on every frame.
         let (choices, chosen, start) = match &self.reference {
-            Some(walk) => (walk.choices.clone(), Some(walk.index.min(walk.choices.len().saturating_sub(1))), walk.at),
+            Some(walk) => (
+                walk.choices.clone(),
+                Some(walk.index.min(walk.choices.len().saturating_sub(1))),
+                walk.at,
+            ),
             None if self.reference_dismissed() => return None,
             None => {
                 let offer = self.reference_offer()?;
@@ -130,9 +140,18 @@ impl Editor {
         };
         let rows = choices
             .into_iter()
-            .map(|c| CompletionRow { label: c.label, note: c.note, folder: false, deprecated: false })
+            .map(|c| CompletionRow {
+                label: c.label,
+                note: c.note,
+                folder: false,
+                deprecated: false,
+            })
             .collect();
-        Some(CompletionPanel { rows, chosen, lead: self.cells_from(start) })
+        Some(CompletionPanel {
+            rows,
+            chosen,
+            lead: self.cells_from(start),
+        })
     }
 
     /// How wide the caret's line is from `start` to the caret.
@@ -154,8 +173,15 @@ impl Editor {
         }
         // **The signature float's keys do nothing here**: the float is hidden
         // under the panel, as helix's popup is, and the list stays as it is.
-        let signature = [NormalCmd::SignatureNext, NormalCmd::SignaturePrev, NormalCmd::SignatureHelp];
-        if self.insert_command_for(key).is_some_and(|name| signature.iter().any(|c| c.name() == name)) {
+        let signature = [
+            NormalCmd::SignatureNext,
+            NormalCmd::SignaturePrev,
+            NormalCmd::SignatureHelp,
+        ];
+        if self
+            .insert_command_for(key)
+            .is_some_and(|name| signature.iter().any(|c| c.name() == name))
+        {
             return true;
         }
         let step = match key {

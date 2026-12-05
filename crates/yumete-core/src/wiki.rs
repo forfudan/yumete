@@ -83,7 +83,11 @@ pub enum Source {
     /// Past the file or depth cap.
     TooMany { named: String },
     /// A folder of entries: how many files it gave, and how many entries.
-    Folder { path: PathBuf, files: Vec<PathBuf>, entries: usize },
+    Folder {
+        path: PathBuf,
+        files: Vec<PathBuf>,
+        entries: usize,
+    },
 }
 
 /// Everything the wiki holds.
@@ -166,7 +170,10 @@ impl Wiki {
                 else {
                     continue;
                 };
-                wiki.entries.push(Entry { name: alias.clone(), ..own });
+                wiki.entries.push(Entry {
+                    name: alias.clone(),
+                    ..own
+                });
             }
             let mut counts: HashMap<PathBuf, usize> = HashMap::new();
             for entry in &wiki.entries[before..] {
@@ -178,8 +185,15 @@ impl Wiki {
                 }
             }
             for (folder, files) in reader.folders {
-                let entries = files.iter().map(|f| counts.get(f).copied().unwrap_or(0)).sum();
-                wiki.sources.push(Source::Folder { path: folder, files, entries });
+                let entries = files
+                    .iter()
+                    .map(|f| counts.get(f).copied().unwrap_or(0))
+                    .sum();
+                wiki.sources.push(Source::Folder {
+                    path: folder,
+                    files,
+                    entries,
+                });
             }
             wiki.sources.extend(reader.sources);
         }
@@ -190,8 +204,11 @@ impl Wiki {
         for list in wiki.by_name.values_mut() {
             list.sort_by_key(|&i| (entries[i].global, entries[i].depth, i));
         }
-        wiki.canonical =
-            wiki.files().iter().filter_map(|p| std::fs::canonicalize(p).ok()).collect();
+        wiki.canonical = wiki
+            .files()
+            .iter()
+            .filter_map(|p| std::fs::canonicalize(p).ok())
+            .collect();
         wiki
     }
 
@@ -204,8 +221,7 @@ impl Wiki {
     /// that had since been deleted read as the same file.
     pub fn came_from(&self, path: &Path) -> bool {
         self.files().contains(&path)
-            || std::fs::canonicalize(path)
-                .is_ok_and(|real| self.canonical.contains(&real))
+            || std::fs::canonicalize(path).is_ok_and(|real| self.canonical.contains(&real))
     }
 
     /// Every file the wiki was read from — a save of any of them reloads it.
@@ -249,13 +265,20 @@ impl Wiki {
 
     /// The names that can join the segmenter — two characters or more.
     pub fn words(&self) -> impl Iterator<Item = &str> {
-        self.by_name.keys().map(String::as_str).filter(|n| n.chars().count() >= 2)
+        self.by_name
+            .keys()
+            .map(String::as_str)
+            .filter(|n| n.chars().count() >= 2)
     }
 
     /// Names that are entries but can never be marked in the prose.
     pub fn unmarkable(&self) -> Vec<&str> {
-        let mut out: Vec<&str> =
-            self.by_name.keys().map(String::as_str).filter(|n| n.chars().count() < 2).collect();
+        let mut out: Vec<&str> = self
+            .by_name
+            .keys()
+            .map(String::as_str)
+            .filter(|n| n.chars().count() < 2)
+            .collect();
         out.sort_unstable();
         out
     }
@@ -267,7 +290,10 @@ fn found(root: &Path) -> Option<PathBuf> {
         return Some(root.to_path_buf());
     }
     let dir = root.parent()?;
-    [WIKI_MD, WIKI_TXT].iter().map(|n| dir.join(n)).find(|p| p.is_file())
+    [WIKI_MD, WIKI_TXT]
+        .iter()
+        .map(|n| dir.join(n))
+        .find(|p| p.is_file())
 }
 
 /// The lines of the whole wiki, includes spliced in, each with where it came
@@ -290,27 +316,39 @@ impl Reader {
     fn read(&mut self, path: &Path, depth: usize) {
         let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if !self.seen.insert(canonical) {
-            self.sources.push(Source::Again { path: path.to_path_buf() });
+            self.sources.push(Source::Again {
+                path: path.to_path_buf(),
+            });
             return;
         }
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(why) if why.kind() == std::io::ErrorKind::NotFound => {
-                self.sources.push(Source::Missing { path: path.to_path_buf() });
+                self.sources.push(Source::Missing {
+                    path: path.to_path_buf(),
+                });
                 return;
             }
             Err(why) => {
-                self.sources
-                    .push(Source::Unreadable { path: path.to_path_buf(), why: why.to_string() });
+                self.sources.push(Source::Unreadable {
+                    path: path.to_path_buf(),
+                    why: why.to_string(),
+                });
                 return;
             }
         };
-        self.sources.push(Source::Read { path: path.to_path_buf(), entries: 0 });
+        self.sources.push(Source::Read {
+            path: path.to_path_buf(),
+            entries: 0,
+        });
         let lines: Vec<&str> = text.lines().collect();
         // `wiki: 百科/` in the front matter names a folder of entries; the
         // front matter itself is metadata, not an entry's body.
         let (front, body_from) = front_matter(&lines);
-        for folder in front.iter().filter_map(|(k, v)| (*k == "wiki").then_some(*v)) {
+        for folder in front
+            .iter()
+            .filter_map(|(k, v)| (*k == "wiki").then_some(*v))
+        {
             self.include(path, folder, depth);
         }
         for (n, line, directive) in scan(&lines[body_from..]) {
@@ -326,26 +364,38 @@ impl Reader {
     /// sub-folder's name is the group heading above its files.
     fn folder(&mut self, from: &Path, named: &str, dir: &Path) {
         let canonical = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-        if self.folders.iter().any(|(f, _)| std::fs::canonicalize(f).ok().as_deref() == Some(&canonical)) {
-            self.sources.push(Source::Again { path: dir.to_path_buf() });
+        if self
+            .folders
+            .iter()
+            .any(|(f, _)| std::fs::canonicalize(f).ok().as_deref() == Some(&canonical))
+        {
+            self.sources.push(Source::Again {
+                path: dir.to_path_buf(),
+            });
             return;
         }
         let mut files: Vec<PathBuf> = Vec::new();
         let mut stack = vec![dir.to_path_buf()];
         while let Some(here) = stack.pop() {
-            let Ok(read) = std::fs::read_dir(&here) else { continue };
+            let Ok(read) = std::fs::read_dir(&here) else {
+                continue;
+            };
             let mut found: Vec<PathBuf> = read.filter_map(|e| e.ok().map(|e| e.path())).collect();
             found.sort();
             for path in found {
                 // Hidden directories hold the project's own machinery
                 // (`.yumete/`, `.git/`), not entries — so a project named as
                 // its own wiki does not read its wiki.md twice.
-                let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+                let hidden = path
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with('.'));
                 if path.is_dir() && !hidden {
                     stack.push(path);
                 } else if path.is_file() && is_entry_file(&path) {
                     if files.len() >= MAX_FOLDER_FILES {
-                        self.sources.push(Source::TooMany { named: named.to_string() });
+                        self.sources.push(Source::TooMany {
+                            named: named.to_string(),
+                        });
                         break;
                     }
                     files.push(tidy(&path));
@@ -361,7 +411,10 @@ impl Reader {
             let text = match std::fs::read_to_string(file) {
                 Ok(text) => text,
                 Err(why) => {
-                    self.sources.push(Source::Unreadable { path: file.clone(), why: why.to_string() });
+                    self.sources.push(Source::Unreadable {
+                        path: file.clone(),
+                        why: why.to_string(),
+                    });
                     continue;
                 }
             };
@@ -374,7 +427,8 @@ impl Reader {
                 .collect();
             let (lines, aliases) = entry_file_lines(dir, file, &text);
             self.lines.extend(lines);
-            self.aliases.extend(aliases.into_iter().map(|a| (file.clone(), a)));
+            self.aliases
+                .extend(aliases.into_iter().map(|a| (file.clone(), a)));
             self.groups.insert(file.clone(), group);
         }
         let _ = from;
@@ -383,10 +437,15 @@ impl Reader {
 
     fn include(&mut self, from: &Path, named: &str, depth: usize) {
         if depth + 1 > MAX_DEPTH || self.seen.len() >= MAX_FILES {
-            self.sources.push(Source::TooMany { named: named.to_string() });
+            self.sources.push(Source::TooMany {
+                named: named.to_string(),
+            });
             return;
         }
-        let refused = || Source::Refused { named: named.to_string(), from: from.to_path_buf() };
+        let refused = || Source::Refused {
+            named: named.to_string(),
+            from: from.to_path_buf(),
+        };
         let wanted = Path::new(named);
         if wanted.is_absolute() {
             self.sources.push(refused());
@@ -398,7 +457,10 @@ impl Reader {
         // name put back on it.
         let resolved = match std::fs::canonicalize(&target) {
             Ok(p) => p,
-            Err(_) => match (target.parent().map(std::fs::canonicalize), target.file_name()) {
+            Err(_) => match (
+                target.parent().map(std::fs::canonicalize),
+                target.file_name(),
+            ) {
                 (Some(Ok(parent)), Some(name)) => parent.join(name),
                 _ => {
                     self.sources.push(Source::Missing { path: target });
@@ -440,7 +502,8 @@ fn tidy(path: &Path) -> PathBuf {
 
 /// `.md` or `.txt`: what an entry file is, in a folder of them.
 fn is_entry_file(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == "md" || e == "txt" || e == "markdown")
+    path.extension()
+        .is_some_and(|e| e == "md" || e == "txt" || e == "markdown")
 }
 
 /// `key: value` pairs of a leading `---` block, and the line the body starts
@@ -450,11 +513,17 @@ fn front_matter<'a>(lines: &[&'a str]) -> (Vec<(&'a str, &'a str)>, usize) {
     if lines.first().map(|l| l.trim()) != Some("---") {
         return (Vec::new(), 0);
     }
-    let Some(end) = lines.iter().skip(1).position(|l| l.trim() == "---") else { return (Vec::new(), 0) };
+    let Some(end) = lines.iter().skip(1).position(|l| l.trim() == "---") else {
+        return (Vec::new(), 0);
+    };
     let mut out = Vec::new();
     let mut list_key: Option<&str> = None;
     for line in &lines[1..=end] {
-        if let Some(item) = line.strip_prefix(' ').or(Some(line)).and_then(|l| l.trim_start().strip_prefix("- ")) {
+        if let Some(item) = line
+            .strip_prefix(' ')
+            .or(Some(line))
+            .and_then(|l| l.trim_start().strip_prefix("- "))
+        {
             if let Some(key) = list_key {
                 let item = item.trim().trim_matches(['"', '\'']);
                 if !item.is_empty() {
@@ -464,16 +533,27 @@ fn front_matter<'a>(lines: &[&'a str]) -> (Vec<(&'a str, &'a str)>, usize) {
             }
         }
         list_key = None;
-        let Some((key, value)) = line.split_once(':') else { continue };
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
         let key = key.trim();
         let value = value.trim().trim_matches(['"', '\'']);
-        if key.is_empty() || !key.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        if key.is_empty()
+            || !key
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+        {
             continue;
         }
         if value.is_empty() {
             list_key = Some(key);
         } else if let Some(list) = value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
-            out.extend(list.split(',').map(|v| v.trim().trim_matches(['"', '\''])).filter(|v| !v.is_empty()).map(|v| (key, v)));
+            out.extend(
+                list.split(',')
+                    .map(|v| v.trim().trim_matches(['"', '\'']))
+                    .filter(|v| !v.is_empty())
+                    .map(|v| (key, v)),
+            );
         } else {
             out.push((key, value));
         }
@@ -486,18 +566,31 @@ fn front_matter<'a>(lines: &[&'a str]) -> (Vec<(&'a str, &'a str)>, usize) {
 /// text with its own headings pushed under — so `w`, the gold mark and `gd`
 /// know the file by its name, and its sections stay its own. With them, the
 /// aliases its front matter gives.
-fn entry_file_lines(dir: &Path, file: &Path, text: &str) -> (Vec<(String, PathBuf, usize)>, Vec<String>) {
+fn entry_file_lines(
+    dir: &Path,
+    file: &Path,
+    text: &str,
+) -> (Vec<(String, PathBuf, usize)>, Vec<String>) {
     let mut out = Vec::new();
-    let name = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if name.is_empty() {
         return (out, Vec::new());
     }
-    let divider = dir.file_name().map(|d| d.to_string_lossy().into_owned()).unwrap_or_else(|| "/".to_string());
+    let divider = dir
+        .file_name()
+        .map(|d| d.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "/".to_string());
     out.push((format!("# {divider}"), file.to_path_buf(), 0));
     let lines: Vec<&str> = text.lines().collect();
     let (front, body_from) = front_matter(&lines);
-    let aliases: Vec<String> =
-        front.iter().filter(|(k, _)| *k == "aliases" || *k == "alias").map(|(_, v)| v.to_string()).collect();
+    let aliases: Vec<String> = front
+        .iter()
+        .filter(|(k, _)| *k == "aliases" || *k == "alias")
+        .map(|(_, v)| v.to_string())
+        .collect();
     let body: Vec<&str> = lines[body_from..].to_vec();
     let shallowest = body
         .iter()
@@ -518,7 +611,10 @@ fn entry_file_lines(dir: &Path, file: &Path, text: &str) -> (Vec<(String, PathBu
             let d = t.chars().take_while(|&c| c == '#').count();
             let heading = (1..=6).contains(&d) && t[d..].starts_with(' ');
             match heading {
-                true => (format!("{}{}", "#".repeat((d + push).min(6)), &t[d..]), body_from + i),
+                true => (
+                    format!("{}{}", "#".repeat((d + push).min(6)), &t[d..]),
+                    body_from + i,
+                ),
                 false => (l.to_string(), body_from + i),
             }
         })
@@ -541,7 +637,9 @@ fn scan<'a>(lines: &[&'a str]) -> Vec<(usize, &'a str, Option<&'a str>)> {
     for (n, &line) in lines.iter().enumerate() {
         let trimmed = line.trim_start();
         if note.is_none() {
-            let mark = ['`', '~'].into_iter().find(|&c| trimmed.starts_with(&c.to_string().repeat(3)));
+            let mark = ['`', '~']
+                .into_iter()
+                .find(|&c| trimmed.starts_with(&c.to_string().repeat(3)));
             match (fence, mark) {
                 (None, Some(m)) => fence = Some(m),
                 (Some(f), Some(m)) if f == m => fence = None,
@@ -569,8 +667,14 @@ fn scan<'a>(lines: &[&'a str]) -> Vec<(usize, &'a str, Option<&'a str>)> {
         } else {
             for span in crate::markdown::spans(line) {
                 if span.kind == crate::markdown::Kind::Comment {
-                    let from = line.char_indices().nth(span.start).map_or(line.len(), |(b, _)| b);
-                    let to = line.char_indices().nth(span.end).map_or(line.len(), |(b, _)| b);
+                    let from = line
+                        .char_indices()
+                        .nth(span.start)
+                        .map_or(line.len(), |(b, _)| b);
+                    let to = line
+                        .char_indices()
+                        .nth(span.end)
+                        .map_or(line.len(), |(b, _)| b);
                     inside.push(&line[from..to]);
                 }
             }
@@ -584,7 +688,10 @@ fn scan<'a>(lines: &[&'a str]) -> Vec<(usize, &'a str, Option<&'a str>)> {
             .collect();
         if directives.is_empty() {
             // A line that is nothing but a note says nothing to the wiki.
-            if outside && !line.trim_start().starts_with("<!--") && !line.trim_start().starts_with("%%") {
+            if outside
+                && !line.trim_start().starts_with("<!--")
+                && !line.trim_start().starts_with("%%")
+            {
                 out.push((n, line, None));
             }
         } else {
@@ -683,26 +790,50 @@ mod tests {
         )]);
         let wiki = Wiki::load(Some(&dir.join(".yumete/wiki.md")), None);
         let names: Vec<&str> = wiki.entries.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, ["亞洲人", "中國人", "歐洲人"], "# is a divider, not an entry");
+        assert_eq!(
+            names,
+            ["亞洲人", "中國人", "歐洲人"],
+            "# is a divider, not an entry"
+        );
         let asia = &wiki.entries[0];
         assert_eq!(asia.ancestors, ["人類"]);
-        assert_eq!(asia.body, ["亞洲在太平洋西邊。", "### 中國人", "中國人是東亞的一個人羣。"]);
+        assert_eq!(
+            asia.body,
+            [
+                "亞洲在太平洋西邊。",
+                "### 中國人",
+                "中國人是東亞的一個人羣。"
+            ]
+        );
         assert_eq!(wiki.entries[1].ancestors, ["人類", "亞洲人"]);
     }
 
     #[test]
     fn a_directive_in_a_note_pastes_a_file_where_it_stands() {
         let dir = book(&[
-            (".yumete/wiki.md", "# 人物\n<!-- [yumete] 人物.md -->\n<!--\n[yumete] 地理.md\n只是備註\n-->\n"),
+            (
+                ".yumete/wiki.md",
+                "# 人物\n<!-- [yumete] 人物.md -->\n<!--\n[yumete] 地理.md\n只是備註\n-->\n",
+            ),
             (".yumete/人物.md", "## 阿寧\n主角。\n"),
             (".yumete/地理.md", "## 落霞鎮\n小鎮。\n# 不是詞條\n"),
         ]);
         let wiki = Wiki::load(Some(&dir.join(".yumete/wiki.md")), None);
         let ning = &wiki.entries[wiki.by_name["阿寧"][0]];
-        assert_eq!(ning.ancestors, ["人物"], "the breadcrumb comes from where it was pasted");
+        assert_eq!(
+            ning.ancestors,
+            ["人物"],
+            "the breadcrumb comes from where it was pasted"
+        );
         assert!(ning.source.ends_with("人物.md"));
-        assert!(wiki.by_name.contains_key("落霞鎮"), "a directive inside a note of several lines");
-        assert!(!wiki.entries.iter().any(|e| e.body.iter().any(|l| l.contains("只是備註"))));
+        assert!(
+            wiki.by_name.contains_key("落霞鎮"),
+            "a directive inside a note of several lines"
+        );
+        assert!(!wiki
+            .entries
+            .iter()
+            .any(|e| e.body.iter().any(|l| l.contains("只是備註"))));
         let read: Vec<usize> = wiki
             .sources
             .iter()
@@ -711,16 +842,32 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(read, [0, 1, 1], "wiki.md itself gave none; each include gave one");
+        assert_eq!(
+            read,
+            [0, 1, 1],
+            "wiki.md itself gave none; each include gave one"
+        );
     }
 
     #[test]
     fn an_include_that_leaves_the_book_is_refused_and_a_typo_is_only_missing() {
         let dir = book(&[(".yumete/wiki.md", "<!-- [yumete] ../../外面.md -->\n<!-- [yumete] 沒有.md -->\n<!-- [yumete] wiki.md -->\n")]);
         let wiki = Wiki::load(Some(&dir.join(".yumete/wiki.md")), None);
-        assert!(matches!(wiki.sources[1], Source::Refused { .. }), "{:?}", wiki.sources);
-        assert!(matches!(wiki.sources[2], Source::Missing { .. }), "{:?}", wiki.sources);
-        assert!(matches!(wiki.sources[3], Source::Again { .. }), "{:?}", wiki.sources);
+        assert!(
+            matches!(wiki.sources[1], Source::Refused { .. }),
+            "{:?}",
+            wiki.sources
+        );
+        assert!(
+            matches!(wiki.sources[2], Source::Missing { .. }),
+            "{:?}",
+            wiki.sources
+        );
+        assert!(
+            matches!(wiki.sources[3], Source::Again { .. }),
+            "{:?}",
+            wiki.sources
+        );
     }
 
     #[test]
@@ -729,8 +876,14 @@ mod tests {
             ("書/.yumete/wiki.md", "## 阿寧\n書裏的。\n## 墨\n一個字。\n"),
             ("全局/wiki.md", "## 阿寧\n系列的。\n"),
         ]);
-        let wiki = Wiki::load(Some(&dir.join("書/.yumete/wiki.md")), Some(&dir.join("全局/wiki.md")));
-        let both: Vec<bool> = wiki.by_name["阿寧"].iter().map(|&i| wiki.entries[i].global).collect();
+        let wiki = Wiki::load(
+            Some(&dir.join("書/.yumete/wiki.md")),
+            Some(&dir.join("全局/wiki.md")),
+        );
+        let both: Vec<bool> = wiki.by_name["阿寧"]
+            .iter()
+            .map(|&i| wiki.entries[i].global)
+            .collect();
         assert_eq!(both, [false, true]);
         assert_eq!(wiki.unmarkable(), ["墨"]);
         assert!(!wiki.words().any(|w| w == "墨"));
@@ -743,8 +896,14 @@ mod tests {
     #[test]
     fn a_folder_of_files_is_one_entry_each_with_aliases_and_groups() {
         let dir = book(&[
-            (".yumete/wiki.md", "---\nwiki: ../百科/\n---\n# 雜\n<!-- [yumete] ../地理/ -->\n## 雜條\n雜\n"),
-            ("百科/人物/安寧.md", "---\naliases: [小寧, 寧兒]\n---\n主角。生於洛霞。\n\n# 幼年\n小時候。\n"),
+            (
+                ".yumete/wiki.md",
+                "---\nwiki: ../百科/\n---\n# 雜\n<!-- [yumete] ../地理/ -->\n## 雜條\n雜\n",
+            ),
+            (
+                "百科/人物/安寧.md",
+                "---\naliases: [小寧, 寧兒]\n---\n主角。生於洛霞。\n\n# 幼年\n小時候。\n",
+            ),
             ("百科/門派.md", "## 天門\n門\n"),
             ("地理/洛霞.txt", "一座城。\n"),
             (".yumete/wiki/洞庭.md", "湖。\n"),
@@ -752,23 +911,38 @@ mod tests {
         let wiki = Wiki::load(Some(&dir.join(".yumete/wiki.md")), None);
         let mut names: Vec<&str> = wiki.entries.iter().map(|e| e.name.as_str()).collect();
         names.sort_unstable();
-        assert_eq!(names, ["天門", "安寧", "寧兒", "小寧", "幼年", "洛霞", "洞庭", "門派", "雜條"]);
+        assert_eq!(
+            names,
+            [
+                "天門", "安寧", "寧兒", "小寧", "幼年", "洛霞", "洞庭", "門派", "雜條"
+            ]
+        );
         let alias = &wiki.entries[wiki.by_name["小寧"][0]];
         assert_eq!(alias.body, wiki.entries[wiki.by_name["安寧"][0]].body);
         let an = &wiki.entries[wiki.by_name["安寧"][0]];
         assert_eq!(an.ancestors, ["人物"], "the sub-folder is the group");
         assert_eq!(an.body[0], "主角。生於洛霞。");
-        assert_eq!(an.body[2], "### 幼年", "the file's own heading sits under it");
+        assert_eq!(
+            an.body[2], "### 幼年",
+            "the file's own heading sits under it"
+        );
         assert_eq!(an.line, 0);
         let young = &wiki.entries[wiki.by_name["幼年"][0]];
         assert_eq!(young.line, 5, "its own line in its own file");
         assert_eq!(young.ancestors, ["人物", "安寧"]);
         let folders = wiki.folders();
         assert_eq!(folders.len(), 3, "{folders:?}");
-        assert!(wiki.in_a_folder(&dir.join("百科/人物/新人.md")), "a file saved there is an entry");
+        assert!(
+            wiki.in_a_folder(&dir.join("百科/人物/新人.md")),
+            "a file saved there is an entry"
+        );
         assert!(!wiki.in_a_folder(&dir.join("第一章.md")));
         assert!(wiki.came_from(&dir.join("地理/洛霞.txt")));
-        let folder_sources = wiki.sources.iter().filter(|s| matches!(s, Source::Folder { .. })).count();
+        let folder_sources = wiki
+            .sources
+            .iter()
+            .filter(|s| matches!(s, Source::Folder { .. }))
+            .count();
         assert_eq!(folder_sources, 3);
     }
 
@@ -782,7 +956,11 @@ mod tests {
         let wiki = Wiki::load(Some(&dir.join(".yumete/wiki.md")), None);
         let mut names: Vec<&str> = wiki.by_name.keys().map(String::as_str).collect();
         names.sort_unstable();
-        assert_eq!(names, ["安寧", "第一章"], ".yumete/ itself is skipped: {names:?}");
+        assert_eq!(
+            names,
+            ["安寧", "第一章"],
+            ".yumete/ itself is skipped: {names:?}"
+        );
     }
 
     #[test]
@@ -802,14 +980,33 @@ mod tests {
         )
         .unwrap();
         let wiki = crate::wiki::Wiki::load(Some(&dir.join("書/.yumete/wiki.md")), None);
-        let found: Vec<(&str, usize)> =
-            wiki.entries.iter().map(|e| (e.name.as_str(), e.depth)).collect();
+        let found: Vec<(&str, usize)> = wiki
+            .entries
+            .iter()
+            .map(|e| (e.name.as_str(), e.depth))
+            .collect();
         assert!(found.contains(&("書齋", 2)), "{found:?}");
         assert!(found.contains(&("君山", 2)), "{found:?}");
-        assert!(found.contains(&("小島", 3)), "the third level too: {found:?}");
-        let deepest = wiki.entries.iter().find(|e| e.name == "小島").expect("小島");
-        assert_eq!(deepest.ancestors.last().map(String::as_str), Some("君山"), "{:?}", deepest.ancestors);
-        assert!(deepest.source.ends_with("洞庭湖辭典.md"), "{:?}", deepest.source);
+        assert!(
+            found.contains(&("小島", 3)),
+            "the third level too: {found:?}"
+        );
+        let deepest = wiki
+            .entries
+            .iter()
+            .find(|e| e.name == "小島")
+            .expect("小島");
+        assert_eq!(
+            deepest.ancestors.last().map(String::as_str),
+            Some("君山"),
+            "{:?}",
+            deepest.ancestors
+        );
+        assert!(
+            deepest.source.ends_with("洞庭湖辭典.md"),
+            "{:?}",
+            deepest.source
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

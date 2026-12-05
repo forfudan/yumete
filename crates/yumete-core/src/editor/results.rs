@@ -136,7 +136,11 @@ impl Editor {
         let was_last = self.last_file;
         self.show_buffer(index);
         let rope = self.current_buffer().rope();
-        let indent = rope.line(to).chars().take_while(|c| *c == ' ' || *c == '\t').count();
+        let indent = rope
+            .line(to)
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .count();
         let start = rope.line_to_char(to) + indent;
         self.set_cursor(start);
         // The slots as they were for this listing: a report shown since may
@@ -170,7 +174,10 @@ impl Editor {
         let path = self.current_buffer().path()?;
         let revision = self.buffers[index].revision();
         let mut kept = self.listing_marks.borrow_mut();
-        if !kept.as_ref().is_some_and(|m| m.buffer == list.buffer && m.revision == revision) {
+        if !kept
+            .as_ref()
+            .is_some_and(|m| m.buffer == list.buffer && m.revision == revision)
+        {
             *kept = Some(self.read_listing_marks(index, list));
         }
         kept.as_ref()?.by_file.get(path).cloned()
@@ -192,10 +199,21 @@ impl Editor {
                 }
             }
             let text = rope.line(row).to_string();
-            let Some((name, rest)) = text.trim().split_once(':') else { continue };
+            let Some((name, rest)) = text.trim().split_once(':') else {
+                continue;
+            };
             let digits = rest.chars().take_while(char::is_ascii_digit).count();
-            let ends = rest[digits..].chars().next().is_none_or(|c| c == ':' || c.is_whitespace());
-            let Some(line) = rest[..digits].parse::<usize>().ok().filter(|&n| n > 0 && ends) else { continue };
+            let ends = rest[digits..]
+                .chars()
+                .next()
+                .is_none_or(|c| c == ':' || c.is_whitespace());
+            let Some(line) = rest[..digits]
+                .parse::<usize>()
+                .ok()
+                .filter(|&n| n > 0 && ends)
+            else {
+                continue;
+            };
             let name = name.trim();
             if name.is_empty() {
                 continue;
@@ -209,7 +227,10 @@ impl Editor {
                 std::fs::canonicalize(full).ok().filter(|p| p.is_file())
             });
             if let Some(file) = file {
-                lines.entry(file.clone()).or_default().push((line - 1) as u32);
+                lines
+                    .entry(file.clone())
+                    .or_default()
+                    .push((line - 1) as u32);
             }
         }
         let by_file = lines
@@ -220,7 +241,11 @@ impl Editor {
                 (file, lines.into())
             })
             .collect();
-        ListingMarks { buffer: buffer.id(), revision: buffer.revision(), by_file }
+        ListingMarks {
+            buffer: buffer.id(),
+            revision: buffer.revision(),
+            by_file,
+        }
     }
 
     /// The rows of a listing `gf` can follow, top to bottom.
@@ -243,7 +268,10 @@ impl Editor {
                 return false;
             };
             let digits = rest.chars().take_while(char::is_ascii_digit).count();
-            let ends = rest[digits..].chars().next().is_none_or(|c| c == ':' || c.is_whitespace());
+            let ends = rest[digits..]
+                .chars()
+                .next()
+                .is_none_or(|c| c == ':' || c.is_whitespace());
             let path = Path::new(path.trim());
             if digits == 0 || !ends || path.as_os_str().is_empty() {
                 return false;
@@ -253,6 +281,8 @@ impl Editor {
                 _ => path.is_file(),
             }
         };
-        (0..rope.len_lines()).filter(|&row| told(row) || named(row)).collect()
+        (0..rope.len_lines())
+            .filter(|&row| told(row) || named(row))
+            .collect()
     }
 }

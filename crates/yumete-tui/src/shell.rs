@@ -5,7 +5,11 @@ use super::*;
 /// Through the shell, not split by hand: a writer typing `:sh wc -w *.md | sort`
 /// means the pipe and the glob, and a command line that quietly did not is
 /// worse than one that says it cannot.
-pub(crate) fn run_capturing(line: &str, input: Option<&str>, in_dir: &std::path::Path) -> io::Result<Ran> {
+pub(crate) fn run_capturing(
+    line: &str,
+    input: Option<&str>,
+    in_dir: &std::path::Path,
+) -> io::Result<Ran> {
     let mut child = shell_command(line, in_dir)
         .stdin(if input.is_some() {
             std::process::Stdio::piped()
@@ -125,7 +129,10 @@ pub(crate) fn without_escapes(text: &str) -> String {
 /// `SIGQUIT`（`C-\`）同理一起管。沒動 `SIGTSTP`（`C-z`）：那要整套作業控制
 /// （`setpgid` ＋ `tcsetpgrp` ＋ 躲 `SIGTTOU`），而這一支只是為了讓 `C-c` 停對人。
 #[cfg(not(windows))]
-fn run_in_the_terminal(line: &str, in_dir: &std::path::Path) -> io::Result<std::process::ExitStatus> {
+fn run_in_the_terminal(
+    line: &str,
+    in_dir: &std::path::Path,
+) -> io::Result<std::process::ExitStatus> {
     use std::os::unix::process::CommandExt;
     let mut cmd = shell_command(line, in_dir);
     // Safety: `pre_exec` 跑在 fork 之後、exec 之前，那一刻只有一條執行緒，
@@ -172,9 +179,12 @@ fn run_in_the_terminal(line: &str, in_dir: &std::path::Path) -> io::Result<std::
 /// 只接 `C-c` 與 `C-Break`，別的（關窗口、註銷、關機）回 `FALSE` 讓默認那串接着
 /// 走——那幾則說的不是「停下手上這條命令」。
 #[cfg(windows)]
-fn run_in_the_terminal(line: &str, in_dir: &std::path::Path) -> io::Result<std::process::ExitStatus> {
+fn run_in_the_terminal(
+    line: &str,
+    in_dir: &std::path::Path,
+) -> io::Result<std::process::ExitStatus> {
     use windows_sys::Win32::System::Console::{
-        CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler,
+        SetConsoleCtrlHandler, CTRL_BREAK_EVENT, CTRL_C_EVENT,
     };
     unsafe extern "system" fn swallow(kind: u32) -> i32 {
         match kind {
@@ -244,7 +254,10 @@ fn step_aside<B: ratatui::backend::Backend + io::Write>(
     // The pictures are freed as on the way out, or a formula or a page can
     // stay on the shell's screen; the next frame uploads them again.
     let _ = stdout().write_all(&crate::graphics::release_all());
-    execute!(terminal.backend_mut(), ratatui::crossterm::terminal::LeaveAlternateScreen)?;
+    execute!(
+        terminal.backend_mut(),
+        ratatui::crossterm::terminal::LeaveAlternateScreen
+    )?;
     let _ = terminal.show_cursor();
     ratatui::crossterm::terminal::disable_raw_mode()?;
     let _ = io::Write::flush(&mut stdout());
@@ -259,7 +272,10 @@ fn step_back<B: ratatui::backend::Backend + io::Write>(
     all_keys: bool,
 ) -> io::Result<()> {
     ratatui::crossterm::terminal::enable_raw_mode()?;
-    execute!(terminal.backend_mut(), ratatui::crossterm::terminal::EnterAlternateScreen)?;
+    execute!(
+        terminal.backend_mut(),
+        ratatui::crossterm::terminal::EnterAlternateScreen
+    )?;
     // The pictures may have gone with the screen; upload again.
     crate::graphics::forget();
     if MOUSE_HELD.load(std::sync::atomic::Ordering::Relaxed) {
@@ -280,7 +296,9 @@ fn step_back<B: ratatui::backend::Backend + io::Write>(
         if all_keys {
             let _ = execute!(
                 stdout(),
-                PushKeyboardEnhancementFlags(base | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES)
+                PushKeyboardEnhancementFlags(
+                    base | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES
+                )
             );
         }
     }
@@ -445,11 +463,7 @@ pub(crate) fn run_for_language(
         .get(&want.language)
         .and_then(|verbs| verbs.get(&want.verb))
     else {
-        return say!(
-            "language.no-such-action",
-            want.language,
-            want.verb
-        );
+        return say!("language.no-such-action", want.language, want.verb);
     };
     // Warning: **交給程序的是絕對路徑。** 緩衝區存的路徑
     // 是**當初給的樣子**（可能是 `src/a.rs` 這種相對的），而這一支把子進程
@@ -510,7 +524,8 @@ pub(crate) fn run_for_language(
 /// Why a language's program did not run: the words `:!` uses for a missing
 /// program, else the system's own.
 fn cannot_run(program: &str, err: &io::Error) -> String {
-    yumete_core::messages::could_not_start(program, err).unwrap_or_else(|| say!("language.cannot-run", err))
+    yumete_core::messages::could_not_start(program, err)
+        .unwrap_or_else(|| say!("language.cannot-run", err))
 }
 
 /// Run a program **directly**, with no shell between.
@@ -543,7 +558,9 @@ fn run_program(
             let text = text.to_string();
             // 寫完**並且關掉**——還等着更多輸入的過濾器不會回答。`pipe` 在閉包
             // 末尾被丟掉，那一下就是關。
-            Some(std::thread::spawn(move || io::Write::write_all(&mut pipe, text.as_bytes())))
+            Some(std::thread::spawn(move || {
+                io::Write::write_all(&mut pipe, text.as_bytes())
+            }))
         }
         _ => None,
     };

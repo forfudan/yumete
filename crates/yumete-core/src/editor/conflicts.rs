@@ -83,7 +83,6 @@ impl Editor {
         self.status = say!("conflict.kept", lines.len());
     }
 
-
     // ---- Where the conflicts are (Feature #249) ---------------------------
 
     /// Every merge conflict in this buffer, in the order they are written
@@ -94,10 +93,7 @@ impl Editor {
     /// brackets in it is in a state the writer needs to get out of either way.
     pub fn conflicts(&self) -> Vec<crate::conflict::Conflict> {
         self.scan_blocks();
-        let key = (
-            self.current_buffer().id(),
-            self.current_buffer().revision(),
-        );
+        let key = (self.current_buffer().id(), self.current_buffer().revision());
         match self.block_cache.borrow().as_ref() {
             Some((cached, _, found)) if *cached == key => found.clone(),
             _ => Vec::new(),

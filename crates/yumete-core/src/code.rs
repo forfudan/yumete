@@ -402,7 +402,8 @@ impl Language {
             // 一個名字寫錯，`Query::new` 整條失敗，那一門語言**一個字都不上色**
             // 而且不報錯——`every_shipped_grammar_compiles_its_own_query` 就是描這一條的。
             // ⚠ **`r##"` 不是 `r#"`**：gnatprep 那四個詞裏的 `"#` 會把 `r#"` 当場收掉。
-            Language::Ada => r##"
+            Language::Ada => {
+                r##"
                     (comment) @comment
                     [(string_literal) (character_literal)] @string
                     (numeric_literal) @number
@@ -429,7 +430,8 @@ impl Language {
                       ":=" "<" "<<" "<=" "<>" "=" "=>" ">" ">="
                       ">>" "|"
                     ] @operator
-"##,
+"##
+            }
             // **Mojo 那一份也是自己寫的**——它的語法是我們自己的
             // （`forfudan/tree-sitter-mojo`），所以根本没有別人的 `.scm` 可抄，
             // 也没有授權那一層事。節點名與詞表是從它自己的
@@ -437,7 +439,8 @@ impl Language {
             //
             // `__generator_type`／`__match`／`__mlir_region` 這幾個帶雙下劃線的
             // 是 Mojo 真有的關鍵詞，不是筆誤。
-            Language::Mojo => r#"
+            Language::Mojo => {
+                r#"
                     (comment) @comment
                     [(string) (t_string) (concatenated_string)] @string
                     [(integer) (float)] @number
@@ -477,8 +480,10 @@ impl Language {
                       "-" "-=" "->" "/" "//" "//=" "/=" ":=" "<" "<<" "<<="
                       "<=" "=" "==" ">" ">=" ">>" ">>=" "@=" "^" "^=" "|" "|=" "~"
                     ] @operator
-"#,
-            Language::Pascal => r#"
+"#
+            }
+            Language::Pascal => {
+                r#"
                     (declProc name: (identifier) @function)
                     (declProp name: (identifier) @function)
                     (declType name: (identifier) @type)
@@ -517,13 +522,18 @@ impl Language {
                       (kGt) (kGte) (kHat) (kLt) (kLte) (kMod)
                       (kMul) (kNeq) (kShl) (kShr) (kSub)
                     ] @operator
-"#,
+"#
+            }
             // Warning: **C 那一個叫 `HIGHLIGHT_QUERY`**，單數——同一族 crate 兩種拼法。
             Language::C => tree_sitter_c::HIGHLIGHT_QUERY,
             // **Written to sit on top of another's**: C++'s
             // queries extend C's and TypeScript's extend JavaScript's, as the
             // grammars' own READMEs say — so each is read with its base.
-            Language::Cpp => inherited(&CPP, tree_sitter_c::HIGHLIGHT_QUERY, tree_sitter_cpp::HIGHLIGHT_QUERY),
+            Language::Cpp => inherited(
+                &CPP,
+                tree_sitter_c::HIGHLIGHT_QUERY,
+                tree_sitter_cpp::HIGHLIGHT_QUERY,
+            ),
             Language::TypeScript | Language::Tsx => inherited(
                 &TYPESCRIPT,
                 tree_sitter_javascript::HIGHLIGHT_QUERY,
@@ -736,7 +746,8 @@ impl Language {
 
     /// 編好的那份，連着每一格捕獲算哪一種對象。
     fn object_query(self) -> Option<&'static Objects> {
-        static CELLS: [OnceLock<Option<Objects>>; Language::ALL.len()] = [const { OnceLock::new() }; Language::ALL.len()];
+        static CELLS: [OnceLock<Option<Objects>>; Language::ALL.len()] =
+            [const { OnceLock::new() }; Language::ALL.len()];
         let at = Language::ALL.iter().position(|&l| l == self)?;
         CELLS[at]
             .get_or_init(|| {
@@ -760,7 +771,8 @@ impl Language {
 
     /// 編好的 tags 查詢，連着每一格捕獲算哪一種定義。
     fn defines(self) -> Option<&'static Defines> {
-        static CELLS: [OnceLock<Option<Defines>>; Language::ALL.len()] = [const { OnceLock::new() }; Language::ALL.len()];
+        static CELLS: [OnceLock<Option<Defines>>; Language::ALL.len()] =
+            [const { OnceLock::new() }; Language::ALL.len()];
         let at = Language::ALL.iter().position(|&l| l == self)?;
         CELLS[at]
             .get_or_init(|| {
@@ -911,17 +923,21 @@ impl Language {
 
     /// 編譯過的那一份，和 [`Language::query`] 同一套緩存。
     fn indent_query(self) -> Option<&'static Query> {
-        static CELLS: [OnceLock<Option<Query>>; Language::ALL.len()] = [const { OnceLock::new() }; Language::ALL.len()];
+        static CELLS: [OnceLock<Option<Query>>; Language::ALL.len()] =
+            [const { OnceLock::new() }; Language::ALL.len()];
         let at = Language::ALL.iter().position(|&l| l == self)?;
         let text = self.indents();
         if text.is_empty() {
             return None;
         }
-        CELLS[at].get_or_init(|| Query::new(&self.grammar(), text).ok()).as_ref()
+        CELLS[at]
+            .get_or_init(|| Query::new(&self.grammar(), text).ok())
+            .as_ref()
     }
 
     fn query(self) -> Option<&'static Compiled> {
-        static CELLS: [OnceLock<Option<Compiled>>; Language::ALL.len()] = [const { OnceLock::new() }; Language::ALL.len()];
+        static CELLS: [OnceLock<Option<Compiled>>; Language::ALL.len()] =
+            [const { OnceLock::new() }; Language::ALL.len()];
         let at = Language::ALL.iter().position(|&l| l == self)?;
         CELLS[at]
             .get_or_init(|| {
@@ -980,12 +996,7 @@ pub enum Object {
 }
 
 /// **這份正文裏每一個 `want`**，按起點排好，位置是**字節**。
-pub fn objects(
-    language: Language,
-    source: &str,
-    tree: &Tree,
-    want: Object,
-) -> Vec<(usize, usize)> {
+pub fn objects(language: Language, source: &str, tree: &Tree, want: Object) -> Vec<(usize, usize)> {
     let Some((query, kinds)) = language.object_query() else {
         return Vec::new();
     };
@@ -1058,9 +1069,10 @@ fn token_of(capture: &str) -> Option<Token> {
         ("string", "special") if capture.ends_with(".key") => Token::Property,
         ("string", _) => Token::String,
         ("escape", _) => Token::Escape,
-        ("keyword" | "import" | "media" | "charset" | "keyframes" | "namespace" | "supports", _) => {
-            Token::Keyword
-        }
+        (
+            "keyword" | "import" | "media" | "charset" | "keyframes" | "namespace" | "supports",
+            _,
+        ) => Token::Keyword,
         ("function", "builtin") => Token::BuiltinFunction,
         ("function", _) => Token::Function,
         ("type" | "constructor" | "label", _) => Token::Type,
@@ -1154,8 +1166,12 @@ pub fn open_levels(
     before_line: usize,
     closing: Option<char>,
 ) -> usize {
-    let Some(query) = language.indent_query() else { return 0 };
-    let Some(indent) = query.capture_index_for_name("indent") else { return 0 };
+    let Some(query) = language.indent_query() else {
+        return 0;
+    };
+    let Some(indent) = query.capture_index_for_name("indent") else {
+        return 0;
+    };
     let outdent = query.capture_index_for_name("outdent");
     let byte = byte.min(source.len());
     // 哪些節點是 `@indent`，哪些字是 `@outdent`。節點按 **id** 記——下面是順着
@@ -1192,7 +1208,10 @@ pub fn open_levels(
     // on that character is not counted below.
     let blocks_by_indent = matches!(language, Language::Python | Language::Mojo);
     let probe = match blocks_by_indent && byte > 0 && !source[..byte].ends_with('\n') {
-        true => source[..byte].char_indices().next_back().map_or(byte, |(i, _)| i),
+        true => source[..byte]
+            .char_indices()
+            .next_back()
+            .map_or(byte, |(i, _)| i),
         false => byte,
     };
     let at = tree
@@ -1233,8 +1252,14 @@ pub fn open_levels(
         if matches!(language, Language::Python | Language::Mojo) {
             let mut walk = one.walk();
             for child in one.children(&mut walk) {
-                if child.kind() == "block" && child.start_byte() >= byte && opens.contains(&child.id()) {
-                    let line = source[..child.start_byte()].matches('\n').count().saturating_sub(1);
+                if child.kind() == "block"
+                    && child.start_byte() >= byte
+                    && opens.contains(&child.id())
+                {
+                    let line = source[..child.start_byte()]
+                        .matches('\n')
+                        .count()
+                        .saturating_sub(1);
                     if line < before_line && !lines.contains(&line) {
                         lines.push(line);
                     }
@@ -1279,7 +1304,11 @@ pub fn what_changed(was: &str, now: &str) -> Option<tree_sitter::InputEdit> {
     while head + BLOCK <= shorter && a[head..head + BLOCK] == b[head..head + BLOCK] {
         head += BLOCK;
     }
-    head += a[head..shorter].iter().zip(&b[head..shorter]).take_while(|(x, y)| x == y).count();
+    head += a[head..shorter]
+        .iter()
+        .zip(&b[head..shorter])
+        .take_while(|(x, y)| x == y)
+        .count();
     // Warning: **數的是字節，而一個字的中間也可以對得上**。「的名字」删成「的字」：名 是 `E5 90 8D`、
     // 字 是 `E5 AD 97`，兩個都以 `E5` 開頭，於是前綴數到 4 個字節——正落在那個
     // 字裏面。不退回字的邊界的話，下面 `point` 的 `&text[..byte]` 當場 panic，而就算不 panic，
@@ -1293,7 +1322,9 @@ pub fn what_changed(was: &str, now: &str) -> Option<tree_sitter::InputEdit> {
     // 從後面數，兩頭不許越過已經對上的那一段。
     let most = a.len().min(b.len()) - head;
     let mut tail = 0;
-    while tail + BLOCK <= most && a[a.len() - tail - BLOCK..a.len() - tail] == b[b.len() - tail - BLOCK..b.len() - tail] {
+    while tail + BLOCK <= most
+        && a[a.len() - tail - BLOCK..a.len() - tail] == b[b.len() - tail - BLOCK..b.len() - tail]
+    {
         tail += BLOCK;
     }
     tail += (tail..most)
@@ -1466,9 +1497,18 @@ pub fn paint_typst(
             if start >= tail {
                 continue;
             }
-            let (a, b) = (char_at[start.max(head) - head], char_at[end.min(tail) - head]);
+            let (a, b) = (
+                char_at[start.max(head) - head],
+                char_at[end.min(tail) - head],
+            );
             if a < b {
-                row.push(Span { start: a, end: b, kind, depth: 0, construct: usize::MAX - start });
+                row.push(Span {
+                    start: a,
+                    end: b,
+                    kind,
+                    depth: 0,
+                    construct: usize::MAX - start,
+                });
             }
         }
     }
@@ -1503,7 +1543,9 @@ pub fn open_at_end(tree: &Tree, source: &str) -> bool {
         return false;
     }
     let last = root.child(root.child_count().saturating_sub(1));
-    if last.is_some_and(|n| n.is_error() || n.is_missing() || (n.has_error() && n.end_byte() + 1 >= len)) {
+    if last.is_some_and(|n| {
+        n.is_error() || n.is_missing() || (n.has_error() && n.end_byte() + 1 >= len)
+    }) {
         return true;
     }
     let mut node = root.descendant_for_byte_range(len - 1, len);
@@ -1564,7 +1606,8 @@ fn line_in<'s>(source: &'s str, starts: &[usize], n: usize) -> &'s str {
 /// waits for that thread rather than compiling it twice.
 pub fn warm(language: Language) {
     use std::sync::atomic::{AtomicBool, Ordering};
-    static STARTED: [AtomicBool; Language::ALL.len()] = [const { AtomicBool::new(false) }; Language::ALL.len()];
+    static STARTED: [AtomicBool; Language::ALL.len()] =
+        [const { AtomicBool::new(false) }; Language::ALL.len()];
     let Some(at) = Language::ALL.iter().position(|&l| l == language) else {
         return;
     };
@@ -1584,7 +1627,11 @@ pub fn warm(language: Language) {
 fn injections() -> Option<&'static (Query, u32, u32)> {
     static CELL: OnceLock<Option<(Query, u32, u32)>> = OnceLock::new();
     CELL.get_or_init(|| {
-        let query = Query::new(&Language::Typst.grammar(), tree_sitter_typst::INJECTIONS_QUERY).ok()?;
+        let query = Query::new(
+            &Language::Typst.grammar(),
+            tree_sitter_typst::INJECTIONS_QUERY,
+        )
+        .ok()?;
         let language = query.capture_index_for_name("injection.language")?;
         let content = query.capture_index_for_name("injection.content")?;
         Some((query, language, content))
@@ -1617,7 +1664,11 @@ fn inject(
         let (Some(tag), Some(body)) = (named(*language), named(*content)) else {
             continue;
         };
-        let Some(spoken) = tag.utf8_text(source.as_bytes()).ok().and_then(Language::from_info) else {
+        let Some(spoken) = tag
+            .utf8_text(source.as_bytes())
+            .ok()
+            .and_then(Language::from_info)
+        else {
             continue;
         };
         let text = &source[body.start_byte()..body.end_byte()];
@@ -1783,12 +1834,34 @@ pub struct CommentTag {
 pub fn comment_tags(text: &[char]) -> Vec<CommentTag> {
     const HINT: &[&str] = &["HINT", "MARK", "PASSED", "STUB", "MOCK", "TIP"];
     const INFO: &[&str] = &[
-        "INFO", "NOTE", "TODO", "TO-DO", "PERF", "OPTIMIZE", "PERFORMANCE", "QUESTION", "ASK", "REVIEW", "PR", "CR",
+        "INFO",
+        "NOTE",
+        "TODO",
+        "TO-DO",
+        "PERF",
+        "OPTIMIZE",
+        "PERFORMANCE",
+        "QUESTION",
+        "ASK",
+        "REVIEW",
+        "PR",
+        "CR",
     ];
     const WARNING: &[&str] = &["HACK", "WARN", "WARNING", "TEST", "TEMP"];
     const ERROR: &[&str] = &[
-        "BUG", "FIXME", "ISSUE", "XXX", "FIX", "SAFETY", "FIXIT", "FAILED", "DEBUG", "INVARIANT", "COMPLIANCE",
-        "PANIC", "SECURITY",
+        "BUG",
+        "FIXME",
+        "ISSUE",
+        "XXX",
+        "FIX",
+        "SAFETY",
+        "FIXIT",
+        "FAILED",
+        "DEBUG",
+        "INVARIANT",
+        "COMPLIANCE",
+        "PANIC",
+        "SECURITY",
     ];
     let wordy = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
     let mut out = Vec::new();
@@ -1798,19 +1871,32 @@ pub fn comment_tags(text: &[char]) -> Vec<CommentTag> {
             at += 1;
             continue;
         }
-        let end = (at..text.len()).find(|&i| !wordy(text[i])).unwrap_or(text.len());
+        let end = (at..text.len())
+            .find(|&i| !wordy(text[i]))
+            .unwrap_or(text.len());
         let word: String = text[at..end].iter().collect();
-        let level = [(HINT, TagLevel::Hint), (INFO, TagLevel::Info), (WARNING, TagLevel::Warning), (ERROR, TagLevel::Error)]
-            .into_iter()
-            .find(|(names, _)| names.contains(&word.as_str()))
-            .map(|(_, level)| level);
+        let level = [
+            (HINT, TagLevel::Hint),
+            (INFO, TagLevel::Info),
+            (WARNING, TagLevel::Warning),
+            (ERROR, TagLevel::Error),
+        ]
+        .into_iter()
+        .find(|(names, _)| names.contains(&word.as_str()))
+        .map(|(_, level)| level);
         if let Some(level) = level {
             let user = (text.get(end) == Some(&'('))
                 .then(|| (end + 1..text.len()).find(|&i| text[i] == ')' || text[i].is_whitespace()))
                 .flatten()
-                .filter(|&close| text[close] == ')' && close > end + 1 && text.get(close + 1) == Some(&':'))
+                .filter(|&close| {
+                    text[close] == ')' && close > end + 1 && text.get(close + 1) == Some(&':')
+                })
                 .map(|close| end..close + 1);
-            out.push(CommentTag { name: at..end, level, user });
+            out.push(CommentTag {
+                name: at..end,
+                level,
+                user,
+            });
         }
         at = end;
     }
@@ -1831,17 +1917,39 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(tags("// TODO: 換行"), vec![("TODO".into(), TagLevel::Info, None)]);
-        assert_eq!(tags("// FIXME(ann): later"), vec![("FIXME".into(), TagLevel::Error, Some("(ann)".into()))]);
-        assert_eq!(tags("# HACK, WARN and NOTE"), vec![
-            ("HACK".into(), TagLevel::Warning, None),
-            ("WARN".into(), TagLevel::Warning, None),
-            ("NOTE".into(), TagLevel::Info, None),
-        ]);
-        assert_eq!(tags("/* TIP */"), vec![("TIP".into(), TagLevel::Hint, None)]);
-        assert!(tags("// todo: TODOS NOTED XTODO Note:").is_empty(), "whole words in capitals only");
-        assert_eq!(tags("// TO-DO"), vec![("TO-DO".into(), TagLevel::Info, None)]);
-        assert_eq!(tags("// BUG(a b): no"), vec![("BUG".into(), TagLevel::Error, None)], "a user has no space");
+        assert_eq!(
+            tags("// TODO: 換行"),
+            vec![("TODO".into(), TagLevel::Info, None)]
+        );
+        assert_eq!(
+            tags("// FIXME(ann): later"),
+            vec![("FIXME".into(), TagLevel::Error, Some("(ann)".into()))]
+        );
+        assert_eq!(
+            tags("# HACK, WARN and NOTE"),
+            vec![
+                ("HACK".into(), TagLevel::Warning, None),
+                ("WARN".into(), TagLevel::Warning, None),
+                ("NOTE".into(), TagLevel::Info, None),
+            ]
+        );
+        assert_eq!(
+            tags("/* TIP */"),
+            vec![("TIP".into(), TagLevel::Hint, None)]
+        );
+        assert!(
+            tags("// todo: TODOS NOTED XTODO Note:").is_empty(),
+            "whole words in capitals only"
+        );
+        assert_eq!(
+            tags("// TO-DO"),
+            vec![("TO-DO".into(), TagLevel::Info, None)]
+        );
+        assert_eq!(
+            tags("// BUG(a b): no"),
+            vec![("BUG".into(), TagLevel::Error, None)],
+            "a user has no space"
+        );
     }
 
     use super::*;
@@ -1863,22 +1971,76 @@ mod tests {
             objects(language, source, &tree, want).len()
         };
         let cases: &[(Language, &str, Object, usize)] = &[
-            (Language::Rust, "#[test]\nfn a() {}\nfn b() {}\n#[tokio::test]\nasync fn c() {}\n", Object::Test, 2),
-            (Language::Rust, "struct S { a: u8, b: u8 }\nfn f() { S { a: 1, b }; }\n", Object::Entry, 4),
-            (Language::Python, "def test_a():\n    pass\ndef b():\n    pass\n", Object::Test, 1),
+            (
+                Language::Rust,
+                "#[test]\nfn a() {}\nfn b() {}\n#[tokio::test]\nasync fn c() {}\n",
+                Object::Test,
+                2,
+            ),
+            (
+                Language::Rust,
+                "struct S { a: u8, b: u8 }\nfn f() { S { a: 1, b }; }\n",
+                Object::Entry,
+                4,
+            ),
+            (
+                Language::Python,
+                "def test_a():\n    pass\ndef b():\n    pass\n",
+                Object::Test,
+                1,
+            ),
             (Language::Python, "d = {'a': 1, 'b': 2}\n", Object::Entry, 2),
-            (Language::Go, "package p\nfunc TestA(t *T) {}\nfunc b() {}\n", Object::Test, 1),
-            (Language::Go, "package p\nvar x = S{A: 1, B: 2}\n", Object::Entry, 2),
-            (Language::JavaScript, "describe('a', () => { it('b', () => {}); });\nfoo(1);\n", Object::Test, 2),
-            (Language::JavaScript, "const o = { a: 1, b: 2 };\n", Object::Entry, 2),
-            (Language::Java, "class A { @Test void a() {} void b() {} }\n", Object::Test, 1),
-            (Language::Json, "{\"a\": 1, \"b\": {\"c\": 2}}\n", Object::Entry, 3),
+            (
+                Language::Go,
+                "package p\nfunc TestA(t *T) {}\nfunc b() {}\n",
+                Object::Test,
+                1,
+            ),
+            (
+                Language::Go,
+                "package p\nvar x = S{A: 1, B: 2}\n",
+                Object::Entry,
+                2,
+            ),
+            (
+                Language::JavaScript,
+                "describe('a', () => { it('b', () => {}); });\nfoo(1);\n",
+                Object::Test,
+                2,
+            ),
+            (
+                Language::JavaScript,
+                "const o = { a: 1, b: 2 };\n",
+                Object::Entry,
+                2,
+            ),
+            (
+                Language::Java,
+                "class A { @Test void a() {} void b() {} }\n",
+                Object::Test,
+                1,
+            ),
+            (
+                Language::Json,
+                "{\"a\": 1, \"b\": {\"c\": 2}}\n",
+                Object::Entry,
+                3,
+            ),
             (Language::Toml, "a = 1\n[t]\nb = 2\n", Object::Entry, 2),
             (Language::Yaml, "a: 1\nb:\n  c: 2\n", Object::Entry, 3),
-            (Language::Html, "<p>今天<b>下雨</b></p>\n", Object::Element, 2),
+            (
+                Language::Html,
+                "<p>今天<b>下雨</b></p>\n",
+                Object::Element,
+                2,
+            ),
         ];
         for &(language, source, want, expected) in cases {
-            assert_eq!(count(language, source, want), expected, "{language:?} {want:?} in {source:?}");
+            assert_eq!(
+                count(language, source, want),
+                expected,
+                "{language:?} {want:?} in {source:?}"
+            );
         }
     }
 
@@ -1921,12 +2083,7 @@ mod tests {
                 2,
                 1,
             ),
-            (
-                Language::R,
-                "# 一句註釋\nf <- function(a, b) { a }\n",
-                2,
-                1,
-            ),
+            (Language::R, "# 一句註釋\nf <- function(a, b) { a }\n", 2, 1),
         ];
         for (language, source, parameters, comments) in cases {
             let tree = parse(language, source, None).expect("parses");
@@ -1994,7 +2151,11 @@ mod tests {
         // Warning: **半截的源碼問不出東西來**（量過）：`fn f() {` 自己一份檔，
         // tree-sitter 給的是 `(source_file (ERROR …))`——**一個 block 節點都没有**，
         // 所以這一支答 0。那一刻靠的是上一行的真實縮進（見上面那一段）。
-        assert_eq!(at("fn f() {\n", 9, None), 0, "半截的源碼：答不出來，不是答錯");
+        assert_eq!(
+            at("fn f() {\n", 9, None),
+            0,
+            "半截的源碼：答不出來，不是答錯"
+        );
     }
 
     /// **每一門的縮進查詢都編得起來，而且真數得出級**。查詢編不起來是 `None`，
@@ -2004,21 +2165,37 @@ mod tests {
     fn every_indent_query_opens_a_level_where_a_bracket_opens_one() {
         let cases = [
             (Language::C, "int f(void) {\n    g(\n    );\n}\n", "g("),
-            (Language::Java, "class A { void f() {\n    g(\n    ); } }\n", "g("),
+            (
+                Language::Java,
+                "class A { void f() {\n    g(\n    ); } }\n",
+                "g(",
+            ),
             (Language::R, "f <- function() {\n  g(\n  )\n}\n", "g("),
             (Language::Go, "func f() {\n\tg(\n\t)\n}\n", "g("),
             (Language::Rust, "fn f() {\n    g(\n    );\n}\n", "g("),
             (Language::JavaScript, "function f() {\n  g(\n  )\n}\n", "g("),
             (Language::Python, "def f():\n    g(\n    )\n", "g("),
-            (Language::Cpp, "template <class T> void f() {\n    g(\n    );\n}\n", "g("),
-            (Language::TypeScript, "function f(): void {\n  g(\n  )\n}\n", "g("),
+            (
+                Language::Cpp,
+                "template <class T> void f() {\n    g(\n    );\n}\n",
+                "g(",
+            ),
+            (
+                Language::TypeScript,
+                "function f(): void {\n  g(\n  )\n}\n",
+                "g(",
+            ),
             (Language::Tsx, "function f() {\n  g(\n  )\n}\n", "g("),
             (Language::Bash, "if true; then\n  echo\nfi\n", "then"),
             (Language::Lua, "function f()\n  g(\n  )\nend\n", "g("),
             (Language::Mojo, "def f():\n    g(\n    )\n", "g("),
         ];
         for (language, source, after) in cases {
-            assert!(language.indent_query().is_some(), "{} 的查詢編得起來", language.name());
+            assert!(
+                language.indent_query().is_some(),
+                "{} 的查詢編得起來",
+                language.name()
+            );
             let tree = parse(language, source, None).expect("parses");
             let byte = source.find(after).expect("在") + after.len();
             let line = source[..byte].matches('\n').count();
@@ -2055,7 +2232,10 @@ mod tests {
         assert_eq!(marks(Syntax::Code(Language::Nasm)).line, Some(";"));
         assert_eq!(
             marks(Syntax::Code(Language::Nasm)),
-            Marks { line: Some(";"), block: None },
+            Marks {
+                line: Some(";"),
+                block: None
+            },
             "NASM 没有塊註釋"
         );
     }
@@ -2073,10 +2253,13 @@ mod tests {
 
     /// The token covering char `at` of `line`, if any.
     fn at(spans: &[Vec<Span>], line: usize, at: usize) -> Option<Token> {
-        spans[line].iter().find(|s| s.start <= at && at < s.end).map(|s| match s.kind {
-            Kind::Token(t) => t,
-            _ => unreachable!(),
-        })
+        spans[line]
+            .iter()
+            .find(|s| s.start <= at && at < s.end)
+            .map(|s| match s.kind {
+                Kind::Token(t) => t,
+                _ => unreachable!(),
+            })
     }
 
     /// Warning: **說出編不過的那一句話**，不只印語言的名字——那是最没用的一半：手寫的查詢（Ada、Pascal）和追加的那幾條
@@ -2135,7 +2318,12 @@ mod tests {
         // In chars, not bytes: 你 is three bytes and one column of the line.
         assert_eq!(at(&got, 2, 13), Some(Token::String), "{:?}", got[2]);
         let one = got[2].last().unwrap();
-        assert_eq!((one.start, one.kind), (26, Kind::Token(Token::Number)), "{:?}", got[2]);
+        assert_eq!(
+            (one.start, one.kind),
+            (26, Kind::Token(Token::Number)),
+            "{:?}",
+            got[2]
+        );
     }
 
     /// **我們自己寫的那兩份查詢真的會匹配**。
@@ -2146,10 +2334,22 @@ mod tests {
     fn the_three_queries_we_wrote_ourselves_really_paint() {
         let got = highlight(
             Language::Ada,
-            &lines("procedure Hello is\n   -- 打個招呼\nbegin\n   Put_Line (\"你好\");\nend Hello;"),
+            &lines(
+                "procedure Hello is\n   -- 打個招呼\nbegin\n   Put_Line (\"你好\");\nend Hello;",
+            ),
         );
-        assert_eq!(at(&got, 0, 0), Some(Token::Keyword), "procedure：{:?}", got[0]);
-        assert_eq!(at(&got, 0, 10), Some(Token::Function), "子程序的名字：{:?}", got[0]);
+        assert_eq!(
+            at(&got, 0, 0),
+            Some(Token::Keyword),
+            "procedure：{:?}",
+            got[0]
+        );
+        assert_eq!(
+            at(&got, 0, 10),
+            Some(Token::Function),
+            "子程序的名字：{:?}",
+            got[0]
+        );
         assert_eq!(at(&got, 1, 3), Some(Token::Comment), "{:?}", got[1]);
         assert_eq!(at(&got, 2, 0), Some(Token::Keyword), "begin：{:?}", got[2]);
         assert_eq!(at(&got, 3, 14), Some(Token::String), "{:?}", got[3]);
@@ -2158,7 +2358,12 @@ mod tests {
             Language::Pascal,
             &lines("program Hello;\n// 打個招呼\nbegin\n  WriteLn('你好');\nend."),
         );
-        assert_eq!(at(&got, 0, 0), Some(Token::Keyword), "program：{:?}", got[0]);
+        assert_eq!(
+            at(&got, 0, 0),
+            Some(Token::Keyword),
+            "program：{:?}",
+            got[0]
+        );
         assert_eq!(at(&got, 1, 0), Some(Token::Comment), "{:?}", got[1]);
         assert_eq!(at(&got, 2, 0), Some(Token::Keyword), "begin：{:?}", got[2]);
         assert_eq!(at(&got, 3, 10), Some(Token::String), "{:?}", got[3]);
@@ -2173,10 +2378,25 @@ mod tests {
         );
         assert_eq!(at(&got, 0, 0), Some(Token::Comment), "{:?}", got[0]);
         assert_eq!(at(&got, 1, 0), Some(Token::Keyword), "struct：{:?}", got[1]);
-        assert_eq!(at(&got, 1, 7), Some(Token::Type), "結構的名字：{:?}", got[1]);
+        assert_eq!(
+            at(&got, 1, 7),
+            Some(Token::Type),
+            "結構的名字：{:?}",
+            got[1]
+        );
         assert_eq!(at(&got, 2, 4), Some(Token::Keyword), "fn：{:?}", got[2]);
-        assert_eq!(at(&got, 2, 7), Some(Token::Function), "函數的名字：{:?}", got[2]);
-        assert_eq!(at(&got, 2, 25), Some(Token::Type), "參數的類型：{:?}", got[2]);
+        assert_eq!(
+            at(&got, 2, 7),
+            Some(Token::Function),
+            "函數的名字：{:?}",
+            got[2]
+        );
+        assert_eq!(
+            at(&got, 2, 25),
+            Some(Token::Type),
+            "參數的類型：{:?}",
+            got[2]
+        );
         assert_eq!(at(&got, 3, 8), Some(Token::Function), "print：{:?}", got[3]);
         assert_eq!(at(&got, 3, 15), Some(Token::String), "{:?}", got[3]);
 
@@ -2186,7 +2406,12 @@ mod tests {
             &lines("__enum Shape:\n    case circle(Float64)\ndef f(s: Shape):\n    match s:\n        case circle(r):\n            pass"),
         );
         assert_eq!(at(&got, 0, 0), Some(Token::Keyword), "__enum：{:?}", got[0]);
-        assert_eq!(at(&got, 0, 7), Some(Token::Type), "the enum's name：{:?}", got[0]);
+        assert_eq!(
+            at(&got, 0, 7),
+            Some(Token::Type),
+            "the enum's name：{:?}",
+            got[0]
+        );
         assert_eq!(at(&got, 3, 4), Some(Token::Keyword), "match：{:?}", got[3]);
         assert_eq!(at(&got, 4, 8), Some(Token::Keyword), "case：{:?}", got[4]);
     }
@@ -2245,9 +2470,15 @@ mod tests {
         let text = "（2026-09-29 定的名字）違反了約定，所以删掉。\n下一行。\n";
         let chars: Vec<char> = text.chars().collect();
         for n in 0..chars.len() {
-            let now: String =
-                chars.iter().enumerate().filter(|(i, _)| *i != n).map(|(_, c)| c).collect();
-            let Some(edit) = what_changed(text, &now) else { continue };
+            let now: String = chars
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != n)
+                .map(|(_, c)| c)
+                .collect();
+            let Some(edit) = what_changed(text, &now) else {
+                continue;
+            };
             assert!(text.is_char_boundary(edit.start_byte), "start at {n}");
             assert!(text.is_char_boundary(edit.old_end_byte), "old end at {n}");
             assert!(now.is_char_boundary(edit.new_end_byte), "new end at {n}");
@@ -2256,10 +2487,20 @@ mod tests {
 
     /// The kind of the innermost run over char `at` of row `row` — the one
     /// the page lays on last.
-    fn typst_kind_at(painted: &[Vec<Span>], lines: &[String], row: usize, needle: &str) -> Option<Kind> {
-        let byte = lines[row].find(needle).unwrap_or_else(|| panic!("{needle:?} on row {row}"));
+    fn typst_kind_at(
+        painted: &[Vec<Span>],
+        lines: &[String],
+        row: usize,
+        needle: &str,
+    ) -> Option<Kind> {
+        let byte = lines[row]
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle:?} on row {row}"));
         let at = lines[row][..byte].chars().count();
-        painted[row].iter().rfind(|s| s.start <= at && at < s.end).map(|s| s.kind)
+        painted[row]
+            .iter()
+            .rfind(|s| s.start <= at && at < s.end)
+            .map(|s| s.kind)
     }
 
     /// **A Typst manuscript is coloured by its grammar**: code
@@ -2286,34 +2527,83 @@ mod tests {
         assert_eq!(at(0, "="), Some(Kind::HeadingMark));
         assert_eq!(at(0, "第一章"), Some(Kind::Heading));
         assert_eq!(at(0, "重"), Some(Kind::Strong), "strong inside the heading");
-        assert!(painted[0].iter().any(|s| s.kind == Kind::Heading && s.start == 0), "and the heading under it");
+        assert!(
+            painted[0]
+                .iter()
+                .any(|s| s.kind == Kind::Heading && s.start == 0),
+            "and the heading under it"
+        );
         assert_eq!(at(0, "<ch1>"), Some(Kind::Label));
-        assert_eq!(at(1, "#let"), token(Token::Keyword), "the `#` takes its keyword's colour");
+        assert_eq!(
+            at(1, "#let"),
+            token(Token::Keyword),
+            "the `#` takes its keyword's colour"
+        );
         assert_eq!(at(1, "let"), token(Token::Keyword));
-        assert_eq!(at(1, "price"), token(Token::Plain), "a value, not a function");
+        assert_eq!(
+            at(1, "price"),
+            token(Token::Plain),
+            "a value, not a function"
+        );
         assert_eq!(at(1, "42"), token(Token::Number));
         assert_eq!(at(1, "// 每斤"), token(Token::Comment));
         assert_eq!(at(2, "page"), token(Token::Function));
         assert_eq!(at(2, "paper"), token(Token::Parameter));
         assert_eq!(at(2, "\"a5\""), token(Token::String));
         assert_eq!(at(2, "2cm"), token(Token::Number));
-        assert_eq!(at(3, "*冬"), Some(Kind::Marker), "strong's star is a marker");
+        assert_eq!(
+            at(3, "*冬"),
+            Some(Kind::Marker),
+            "strong's star is a marker"
+        );
         assert_eq!(at(3, "冬天"), Some(Kind::Strong));
-        assert_eq!(at(3, "很"), Some(Kind::Emphasis), "emphasis nests inside strong");
+        assert_eq!(
+            at(3, "很"),
+            Some(Kind::Emphasis),
+            "emphasis nests inside strong"
+        );
         assert_eq!(at(3, "@ch1"), Some(Kind::Ref));
         assert_eq!(at(3, "$x"), Some(Kind::Math));
-        assert_eq!(at(3, "2 +"), token(Token::Plain), "a number in maths is text, as Typst draws it");
+        assert_eq!(
+            at(3, "2 +"),
+            token(Token::Plain),
+            "a number in maths is text, as Typst draws it"
+        );
         assert_eq!(at(3, "^"), token(Token::Escape), "and `^` an operator");
-        assert_eq!(at(3, "pi"), token(Token::Function), "a symbol is interpolated, drawn as a call");
-        assert_eq!(at(3, "#emph"), token(Token::Function), "a call's `#` is the call's");
-        assert_eq!(at(3, "#title"), token(Token::Function), "and so is a name's");
+        assert_eq!(
+            at(3, "pi"),
+            token(Token::Function),
+            "a symbol is interpolated, drawn as a call"
+        );
+        assert_eq!(
+            at(3, "#emph"),
+            token(Token::Function),
+            "a call's `#` is the call's"
+        );
+        assert_eq!(
+            at(3, "#title"),
+            token(Token::Function),
+            "and so is a name's"
+        );
         assert_eq!(at(3, "年"), None, "prose is the page's own ink");
-        assert_eq!(at(4, "rust"), Some(Kind::Code), "the tag is the raw block's");
+        assert_eq!(
+            at(4, "rust"),
+            Some(Kind::Code),
+            "the tag is the raw block's"
+        );
         assert_eq!(at(5, "fn"), token(Token::Keyword), "the block is Rust");
         assert_eq!(at(5, "main"), token(Token::Function));
         assert_eq!(at(5, "\"字\""), token(Token::String));
-        assert_eq!(at(7, "heading"), token(Token::Function), "a show rule's selector");
-        assert_eq!(at(7, "body"), token(Token::Plain), "a field in its object's colour");
+        assert_eq!(
+            at(7, "heading"),
+            token(Token::Function),
+            "a show rule's selector"
+        );
+        assert_eq!(
+            at(7, "body"),
+            token(Token::Plain),
+            "a field in its object's colour"
+        );
     }
 
     /// **Where Typst's own highlighter is followed** (typst-syntax 0.15,
@@ -2392,7 +2682,11 @@ mod tests {
         for from in [0usize, 5, 127, 128, 1000, 2047] {
             let rows = from..(from + 128).min(lines.len());
             let win = paint_typst(&source, &tree, &starts, rows.clone());
-            assert_eq!(win, whole[rows.clone()].to_vec(), "the window from row {from}");
+            assert_eq!(
+                win,
+                whole[rows.clone()].to_vec(),
+                "the window from row {from}"
+            );
         }
         // Make a word strong in the middle, as a keystroke would.
         let mut after_lines = lines.clone();
@@ -2411,7 +2705,13 @@ mod tests {
             paint_typst(&after, &fresh, &after_starts, rows),
         );
         let painted = paint_typst(&after, &again, &after_starts, row..row + 1);
-        assert!(painted[0].iter().any(|s| s.kind == Kind::Strong && s.end - s.start == 4), "{:?}", painted[0]);
+        assert!(
+            painted[0]
+                .iter()
+                .any(|s| s.kind == Kind::Strong && s.end - s.start == 4),
+            "{:?}",
+            painted[0]
+        );
     }
 
     /// **What the grammar costs on a long book** — a stopwatch, not a test.
@@ -2432,7 +2732,12 @@ mod tests {
         let source = joined(&lines);
         let began = Instant::now();
         let tree = parse(Language::Typst, &source, None).unwrap();
-        println!("\nwhole parse {:?} ({} bytes, {} lines)", began.elapsed(), source.len(), lines.len());
+        println!(
+            "\nwhole parse {:?} ({} bytes, {} lines)",
+            began.elapsed(),
+            source.len(),
+            lines.len()
+        );
         let middle = lines.len() / 2;
         for round in ["first, with the queries compiled", "again"] {
             let began = Instant::now();
@@ -2441,7 +2746,9 @@ mod tests {
         }
         for (share, typed) in [(0.1, "字"), (0.5, "字"), (0.9, "字"), (0.5, "#emph[字]")] {
             let at = (source.len() as f64 * share) as usize;
-            let at = (at..source.len()).find(|&i| source.is_char_boundary(i)).unwrap();
+            let at = (at..source.len())
+                .find(|&i| source.is_char_boundary(i))
+                .unwrap();
             let mut after = source.clone();
             after.insert_str(at, typed);
             let began = Instant::now();
@@ -2451,7 +2758,10 @@ mod tests {
             edited.edit(&edit);
             let began = Instant::now();
             let _ = parse(Language::Typst, &after, Some(&edited)).unwrap();
-            println!("{typed:?} at {share}: found by diffing {diffed:?}, reparsed {:?}", began.elapsed());
+            println!(
+                "{typed:?} at {share}: found by diffing {diffed:?}, reparsed {:?}",
+                began.elapsed()
+            );
         }
     }
 }
@@ -2479,7 +2789,11 @@ struct 三 { 甲: u8 }
         let edits: &[(&str, &str, &str)] = &[
             ("插一個字", "fn one()", "fn onex()"),
             ("插在頭上", "fn one() {}", "use std::fmt;\nfn one() {}"),
-            ("插在尾上", "struct 三 { 甲: u8 }\n", "struct 三 { 甲: u8 }\nfn four() {}\n"),
+            (
+                "插在尾上",
+                "struct 三 { 甲: u8 }\n",
+                "struct 三 { 甲: u8 }\nfn four() {}\n",
+            ),
             ("刪一段", "/* 塊註釋\n   第二行 */\n", ""),
             ("換一段", "\"一個字串\"", "\"換了的字串\""),
             ("動中文", "甲: u8", "乙丙丁: u8"),
@@ -2494,8 +2808,7 @@ struct 三 { 甲: u8 }
             let edit = what_changed(before, &after).expect("看得出改了");
             let mut edited = tree.clone();
             edited.edit(&edit);
-            let again =
-                parse(Language::Rust, &after, Some(&edited)).expect("增量也解析得了");
+            let again = parse(Language::Rust, &after, Some(&edited)).expect("增量也解析得了");
 
             let lines: Vec<String> = after.lines().map(str::to_string).collect();
             let source = joined(&lines);
@@ -2514,9 +2827,15 @@ struct 三 { 甲: u8 }
     fn nothing_changed_is_nothing_to_do() {
         assert!(what_changed("abc", "abc").is_none());
         let one = what_changed("abc", "abXc").expect("看得出");
-        assert_eq!((one.start_byte, one.old_end_byte, one.new_end_byte), (2, 2, 3));
+        assert_eq!(
+            (one.start_byte, one.old_end_byte, one.new_end_byte),
+            (2, 2, 3)
+        );
         let two = what_changed("abXc", "abc").expect("看得出");
-        assert_eq!((two.start_byte, two.old_end_byte, two.new_end_byte), (2, 3, 2));
+        assert_eq!(
+            (two.start_byte, two.old_end_byte, two.new_end_byte),
+            (2, 3, 2)
+        );
     }
 
     /// **一窗畫出來的，要和整份畫出來的那幾行逐字節相同**（#423）。
@@ -2630,7 +2949,11 @@ struct 三 { 甲: u8 }
         for from in (0..lines.len().saturating_sub(50)).step_by(997) {
             let rows = from..from + 50;
             let win = paint(language, &source, &tree, &lines, rows.clone());
-            assert_eq!(win, whole[rows.clone()].to_vec(), "第 {from} 行起那一窗對不上");
+            assert_eq!(
+                win,
+                whole[rows.clone()].to_vec(),
+                "第 {from} 行起那一窗對不上"
+            );
         }
         println!("  每 997 行取一窗，和整份逐格相同");
 
@@ -2641,7 +2964,11 @@ struct 三 { 甲: u8 }
             }
             let t = Instant::now();
             let got = paint(language, &source, &tree, &lines, at..at + 128);
-            println!("  paint 128 行 @{at:>6}  {:?}  {} 行", t.elapsed(), got.len());
+            println!(
+                "  paint 128 行 @{at:>6}  {:?}  {} 行",
+                t.elapsed(),
+                got.len()
+            );
         }
 
         // **打一個字之後再解析一遍**，兩條路各量一次。

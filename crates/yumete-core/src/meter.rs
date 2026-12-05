@@ -138,7 +138,9 @@ pub fn marks(
         if !word.chars().all(is_han) {
             continue;
         }
-        let Some(readings) = read(&word) else { continue };
+        let Some(readings) = read(&word) else {
+            continue;
+        };
         // A reading that does not cover the word would put the tones under the
         // wrong characters — the same rule `:ruby-auto` keeps.
         if readings.len() != end - start {

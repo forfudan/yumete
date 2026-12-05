@@ -122,7 +122,10 @@ enum Download {
 
 fn hear(news: Download) {
     let (lock, _) = studio();
-    lock.lock().unwrap_or_else(|e| e.into_inner()).news.push(news);
+    lock.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .news
+        .push(news);
     if let Some(ring) = BELL.get() {
         ring();
     }
@@ -280,7 +283,11 @@ pub fn preload(key: Key, png: Vec<u8>) {
     let (width, height) = crate::graphics::png_size(&png).unwrap_or((1, 1));
     let (lock, _) = studio();
     let mut studio = lock.lock().unwrap_or_else(|e| e.into_inner());
-    keep(&mut studio, key, Answer::Ready(Arc::new(Picture { png, width, height })));
+    keep(
+        &mut studio,
+        key,
+        Answer::Ready(Arc::new(Picture { png, width, height })),
+    );
 }
 
 /// The worker: one picture at a time — the float's most recent wish first,
@@ -407,12 +414,16 @@ pub fn document(key: &Key) -> String {
     let block = key.maths.display;
     let mut out = String::new();
     out.push_str("#set page(width: auto, height: auto, margin: 2pt, fill: none)\n");
-    out.push_str(&format!("#set text(size: {size}pt, fill: rgb(\"#{r:02x}{g:02x}{b:02x}\"))\n"));
+    out.push_str(&format!(
+        "#set text(size: {size}pt, fill: rgb(\"#{r:02x}{g:02x}{b:02x}\"))\n"
+    ));
     // **The page is as tall as the ink, not the line**: by
     // default a line runs from cap height to baseline, and a page of
     // `height: auto` cut an inline `1/2` or `sqrt` off at both edges.
     out.push_str("#set text(top-edge: \"bounds\", bottom-edge: \"bounds\")\n");
-    out.push_str(&format!("#math.equation(block: {block}, eval(sys.inputs.at(\"{INPUT}\"), mode: \"math\"))\n"));
+    out.push_str(&format!(
+        "#math.equation(block: {block}, eval(sys.inputs.at(\"{INPUT}\"), mode: \"math\"))\n"
+    ));
     out
 }
 
@@ -431,21 +442,32 @@ fn render(key: &Key, place: Option<&Place>) -> Answer {
     let mut command = yumete_core::export::typst_command();
     command.args(["compile", "-", "-", "--format", "png", "--ppi", "72"]);
     if let Some(place) = place {
-        command.arg("--root").arg(&place.work).current_dir(&place.work);
+        command
+            .arg("--root")
+            .arg(&place.work)
+            .current_dir(&place.work);
     }
     // The system's fonts are the slow part (0.1 s of a 0.12 s run): the
     // bundled maths fonts are enough, and one CJK font when the formula has
     // a 漢字 in it.
-    match (wants_cjk(&key.maths.source), place.and_then(|p| p.fonts.as_ref())) {
+    match (
+        wants_cjk(&key.maths.source),
+        place.and_then(|p| p.fonts.as_ref()),
+    ) {
         (false, _) => {
             command.arg("--ignore-system-fonts");
         }
         (true, Some(fonts)) => {
-            command.arg("--ignore-system-fonts").arg("--font-path").arg(fonts);
+            command
+                .arg("--ignore-system-fonts")
+                .arg("--font-path")
+                .arg(fonts);
         }
         (true, None) => {}
     }
-    command.arg("--input").arg(format!("{INPUT}={}", key.maths.source));
+    command
+        .arg("--input")
+        .arg(format!("{INPUT}={}", key.maths.source));
     command
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -497,7 +519,10 @@ fn render(key: &Key, place: Option<&Place>) -> Answer {
     let png = out.join().unwrap_or_default();
     let (said, downloaded) = err.join().unwrap_or_default();
     if let Some(spec) = downloaded {
-        hear(Download::Finished(spec, status.is_some_and(|s| s.success())));
+        hear(Download::Finished(
+            spec,
+            status.is_some_and(|s| s.success()),
+        ));
     }
     match status {
         Some(status) if status.success() => match crate::graphics::png_size(&png) {
@@ -562,7 +587,11 @@ pub fn float(
         _ => (0x80, 0x80, 0x80),
     };
     let (cell_w, cell_h) = crate::graphics::cell_pixels();
-    let key = Key { maths, ink: ink_rgb, cell_height: cell_h };
+    let key = Key {
+        maths,
+        ink: ink_rgb,
+        cell_height: cell_h,
+    };
     let anchor = editor.maths_anchor();
     let last = || {
         LAST.lock()
@@ -578,7 +607,8 @@ pub fn float(
     let typing = editor.mode() == yumete_core::Mode::Insert;
     let picture = match ask(&key) {
         Answer::Ready(picture) => {
-            *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some((anchor, key.hash(), picture.clone()));
+            *LAST.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((anchor, key.hash(), picture.clone()));
             (key.hash(), picture)
         }
         Answer::Making => match last() {
@@ -590,7 +620,15 @@ pub fn float(
             if *told.get_or_insert(anchor) != anchor {
                 return None;
             }
-            return Some(said(frame, config, area, bottom, caret, vertical, say_no_typst()));
+            return Some(said(
+                frame,
+                config,
+                area,
+                bottom,
+                caret,
+                vertical,
+                say_no_typst(),
+            ));
         }
         Answer::Failed(_) if typing && last().is_some() => last()?,
         Answer::Failed(why) => {
@@ -602,7 +640,17 @@ pub fn float(
         }
     };
     let (hash, picture) = picture;
-    Some(draw_picture(frame, config, area, bottom, caret, vertical, hash, &picture, (cell_w, cell_h)))
+    Some(draw_picture(
+        frame,
+        config,
+        area,
+        bottom,
+        caret,
+        vertical,
+        hash,
+        &picture,
+        (cell_w, cell_h),
+    ))
 }
 
 fn say_no_typst() -> String {
@@ -619,22 +667,30 @@ fn said(
     vertical: bool,
     text: String,
 ) -> Option<ratatui::layout::Rect> {
-    crate::panel::draw(frame, config, area, bottom, caret, vertical, &crate::panel::Panel {
-        stand: crate::panel::Stand::UnderCaret,
-        accent: None,
-        reading: false,
-        scroll: 0,
-        title: String::new(),
-        lede: None,
-        entry: false,
-        body: crate::panel::Body::Prose(text),
-        tag: None,
-        which: None,
-        typing: false,
-        vertical_text: false,
-        marked: false,
-        code: Vec::new(),
-    })
+    crate::panel::draw(
+        frame,
+        config,
+        area,
+        bottom,
+        caret,
+        vertical,
+        &crate::panel::Panel {
+            stand: crate::panel::Stand::UnderCaret,
+            accent: None,
+            reading: false,
+            scroll: 0,
+            title: String::new(),
+            lede: None,
+            entry: false,
+            body: crate::panel::Body::Prose(text),
+            tag: None,
+            which: None,
+            typing: false,
+            vertical_text: false,
+            marked: false,
+            code: Vec::new(),
+        },
+    )
 }
 
 /// **A display formula the page draws in place**: the formula, and the
@@ -685,12 +741,22 @@ pub fn in_place(
     let cell = crate::graphics::cell_pixels();
     let keys: Vec<Key> = spots
         .iter()
-        .map(|spot| Key { maths: spot.maths.clone(), ink, cell_height: cell.1 })
+        .map(|spot| Key {
+            maths: spot.maths.clone(),
+            ink,
+            cell_height: cell.1,
+        })
         .collect();
     let answers = ask_in_place(&keys);
     for ((spot, key), answer) in spots.iter().zip(&keys).zip(answers) {
-        let Answer::Ready(picture) = answer else { continue };
-        let (columns, rows) = cells_for((picture.width, picture.height), cell, (area.width, spot.rows));
+        let Answer::Ready(picture) = answer else {
+            continue;
+        };
+        let (columns, rows) = cells_for(
+            (picture.width, picture.height),
+            cell,
+            (area.width, spot.rows),
+        );
         let block_top = area.y as i32 + spot.top;
         let block_end = block_top + spot.rows as i32;
         let seen_top = block_top.max(area.y as i32);
@@ -776,18 +842,32 @@ fn draw_picture(
     let width = (columns + columns % wall + 2 + 2 * wall).max(8);
     let height = rows + 2;
     let anchor = match vertical {
-        false => crate::chrome::Anchor::UnderCaret { at: caret.at, bottom },
-        true => crate::chrome::Anchor::Caret { at: caret.at, keep: caret.keep, bottom, vertical },
+        false => crate::chrome::Anchor::UnderCaret {
+            at: caret.at,
+            bottom,
+        },
+        true => crate::chrome::Anchor::Caret {
+            at: caret.at,
+            keep: caret.keep,
+            bottom,
+            vertical,
+        },
     };
     let rect = crate::chrome::place(area, (width, height), anchor)?;
-    let inner = crate::chrome::draw(frame, rect, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        border: Style::default().fg(ink.rule()).bg(crate::chrome::panel_ground(ink)),
-        ground: Style::default().bg(crate::chrome::panel_ground(ink)),
-        title: None,
-    });
+    let inner = crate::chrome::draw(
+        frame,
+        rect,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            border: Style::default()
+                .fg(ink.rule())
+                .bg(crate::chrome::panel_ground(ink)),
+            ground: Style::default().bg(crate::chrome::panel_ground(ink)),
+            title: None,
+        },
+    );
     let spot = ratatui::layout::Rect {
         x: inner.x + inner.width.saturating_sub(columns) / 2,
         y: inner.y,
@@ -805,7 +885,11 @@ mod tests {
 
     fn key(source: &str, latex: bool, display: bool) -> Key {
         Key {
-            maths: Maths { source: source.to_string(), latex, display },
+            maths: Maths {
+                source: source.to_string(),
+                latex,
+                display,
+            },
             ink: (0xc8, 0xa2, 0xff),
             cell_height: 30,
         }
@@ -822,10 +906,19 @@ mod tests {
         assert_eq!(ed.status(), "as it was");
         hear(Download::Started("@preview/physica:0.9.5".to_string()));
         assert!(tell_downloads(&mut ed));
-        assert_eq!(ed.status(), yumete_core::say!("export.typst-downloading", "@preview/physica:0.9.5"));
-        hear(Download::Finished("@preview/physica:0.9.5".to_string(), true));
+        assert_eq!(
+            ed.status(),
+            yumete_core::say!("export.typst-downloading", "@preview/physica:0.9.5")
+        );
+        hear(Download::Finished(
+            "@preview/physica:0.9.5".to_string(),
+            true,
+        ));
         assert!(tell_downloads(&mut ed));
-        assert_eq!(ed.status(), yumete_core::say!("export.typst-downloaded", "@preview/physica:0.9.5"));
+        assert_eq!(
+            ed.status(),
+            yumete_core::say!("export.typst-downloaded", "@preview/physica:0.9.5")
+        );
     }
 
     /// **A picture is kept by what it shows** — the formula, how it is set,
@@ -838,8 +931,14 @@ mod tests {
             key("x^3", true, false),
             key("x^2", false, false),
             key("x^2", true, true),
-            Key { ink: (0, 0, 0), ..a.clone() },
-            Key { cell_height: 40, ..a.clone() },
+            Key {
+                ink: (0, 0, 0),
+                ..a.clone()
+            },
+            Key {
+                cell_height: 40,
+                ..a.clone()
+            },
         ] {
             assert_ne!(a, other);
             assert_ne!(a.hash(), other.hash(), "{other:?}");
@@ -854,9 +953,15 @@ mod tests {
         assert!(typ.contains("block: true"), "{typ}");
         assert!(typ.contains("rgb(\"#c8a2ff\")"), "{typ}");
         assert!(typ.contains("size: 30pt"), "{typ}");
-        assert!(!typ.contains("sum"), "the formula is an input, not text: {typ}");
+        assert!(
+            !typ.contains("sum"),
+            "the formula is an input, not text: {typ}"
+        );
         let typ = document(&key("x^2", false, false));
-        assert!(typ.contains("eval(sys.inputs.at(\"yumete-maths\"), mode: \"math\")"), "{typ}");
+        assert!(
+            typ.contains("eval(sys.inputs.at(\"yumete-maths\"), mode: \"math\")"),
+            "{typ}"
+        );
         assert!(typ.contains("block: false"), "{typ}");
     }
 
@@ -872,7 +977,10 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        assert!(matches!(ask(&key(r"\frac{1}{", true, false)), Answer::Failed(_)));
+        assert!(matches!(
+            ask(&key(r"\frac{1}{", true, false)),
+            Answer::Failed(_)
+        ));
     }
 
     /// **An inline fraction is not cut off**: the page is as
@@ -887,15 +995,31 @@ mod tests {
             Answer::Ready(picture) => picture.height,
             other => panic!("{other:?}"),
         };
-        assert!(tall("1/2") > tall("x") + 4, "1/2 {} vs x {}", tall("1/2"), tall("x"));
+        assert!(
+            tall("1/2") > tall("x") + 4,
+            "1/2 {} vs x {}",
+            tall("1/2"),
+            tall("x")
+        );
     }
 
     /// A page of `x`, 32 × 8, and what [`in_place`] leaves on it for one
     /// formula whose block starts on screen row `top` and takes `rows`.
     fn page_with(source: &str, top: i32, rows: u16) -> ratatui::buffer::Buffer {
         use ratatui::layout::Rect;
-        let mut buf = ratatui::buffer::Buffer::filled(Rect::new(0, 0, 32, 8), ratatui::buffer::Cell::new("x"));
-        let spot = Spot { maths: Maths { source: source.into(), latex: true, display: true }, top, rows };
+        let mut buf = ratatui::buffer::Buffer::filled(
+            Rect::new(0, 0, 32, 8),
+            ratatui::buffer::Cell::new("x"),
+        );
+        let spot = Spot {
+            maths: Maths {
+                source: source.into(),
+                latex: true,
+                display: true,
+            },
+            top,
+            rows,
+        };
         // The text's columns: two of gutter on the left are not the page's.
         let palette = crate::theme::Palette::in_mood(&yumete_config::Config::default(), true);
         in_place(&mut buf, palette, Rect::new(2, 0, 30, 8), &[spot]);
@@ -906,9 +1030,11 @@ mod tests {
     fn picture_row(buf: &ratatui::buffer::Buffer, y: u16) -> Option<u16> {
         let first = (0..32).find_map(|x| {
             let s = buf[(x, y)].symbol();
-            s.starts_with(crate::graphics::PLACEHOLDER).then(|| s.to_string())
+            s.starts_with(crate::graphics::PLACEHOLDER)
+                .then(|| s.to_string())
         })?;
-        (0..crate::graphics::MOST_CELLS).find(|&r| crate::graphics::placeholder(r, 0).chars().nth(1) == first.chars().nth(1))
+        (0..crate::graphics::MOST_CELLS)
+            .find(|&r| crate::graphics::placeholder(r, 0).chars().nth(1) == first.chars().nth(1))
     }
 
     /// **The picture takes the block's rows and no others**: the rows above
@@ -921,22 +1047,36 @@ mod tests {
         let buf = page_with(formula, 1, 4);
         let shown: Vec<Option<u16>> = (0..8).map(|y| picture_row(&buf, y)).collect();
         for y in [0, 5, 6, 7] {
-            assert!((0..32).all(|x| buf[(x, y)].symbol() == "x"), "row {y} is not the block's");
+            assert!(
+                (0..32).all(|x| buf[(x, y)].symbol() == "x"),
+                "row {y} is not the block's"
+            );
         }
         for y in 1..5 {
             assert_eq!(buf[(0, y)].symbol(), "x", "the gutter keeps row {y}");
-            assert!((2..32).all(|x| buf[(x, y)].symbol() != "x"), "the source is gone from row {y}");
+            assert!(
+                (2..32).all(|x| buf[(x, y)].symbol() != "x"),
+                "the source is gone from row {y}"
+            );
         }
         let rows: Vec<u16> = shown.iter().flatten().copied().collect();
         assert!(!rows.is_empty() && rows.len() <= 4, "{shown:?}");
-        assert_eq!(rows, (0..rows.len() as u16).collect::<Vec<_>>(), "the picture's rows in order");
+        assert_eq!(
+            rows,
+            (0..rows.len() as u16).collect::<Vec<_>>(),
+            "the picture's rows in order"
+        );
         // Cut at the top by one row: the same picture a row higher, its first
         // row off the page.
         for top in [0, -1, -2] {
             let cut = page_with(formula, top, 4);
             let up = (1 - top) as usize;
             for y in 0..8 - up {
-                assert_eq!(picture_row(&cut, y as u16), shown[y + up], "top {top}, row {y}");
+                assert_eq!(
+                    picture_row(&cut, y as u16),
+                    shown[y + up],
+                    "top {top}, row {y}"
+                );
             }
         }
     }
@@ -959,7 +1099,10 @@ mod tests {
 
     #[test]
     fn typst_says_what_was_wrong() {
-        assert_eq!(first_error("error: unknown variable: foo\n  ┌─ <stdin>:3:2\n"), "unknown variable: foo");
+        assert_eq!(
+            first_error("error: unknown variable: foo\n  ┌─ <stdin>:3:2\n"),
+            "unknown variable: foo"
+        );
         assert_eq!(first_error("something else"), "something else");
     }
 
@@ -972,9 +1115,17 @@ mod tests {
             return;
         }
         let place = Place::set_up();
-        for k in [key("sum_(k=1)^n k", false, true), key("\"面积\" = pi r^2", false, true)] {
+        for k in [
+            key("sum_(k=1)^n k", false, true),
+            key("\"面积\" = pi r^2", false, true),
+        ] {
             match render(&k, place.as_ref()) {
-                Answer::Ready(p) => assert!(p.width > 10 && p.height > 10, "{k:?}: {}×{}", p.width, p.height),
+                Answer::Ready(p) => assert!(
+                    p.width > 10 && p.height > 10,
+                    "{k:?}: {}×{}",
+                    p.width,
+                    p.height
+                ),
                 other => panic!("{k:?}: {other:?}"),
             }
         }

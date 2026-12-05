@@ -84,8 +84,14 @@ impl Info {
     ///
     /// 次序是**由近及遠**：字典百科講的是眼前這個詞，記錄講這一行，文檔診斷是
     /// 服務器從整份稿子裏看出來的。
-    pub const ALL: [Info; 6] =
-        [Info::Dictionary, Info::Wiki, Info::Record, Info::Docs, Info::Problems, Info::Change];
+    pub const ALL: [Info; 6] = [
+        Info::Dictionary,
+        Info::Wiki,
+        Info::Record,
+        Info::Docs,
+        Info::Problems,
+        Info::Change,
+    ];
 
     /// 每一種的名字，當標題用。
     pub fn tag(self) -> &'static str {
@@ -147,8 +153,14 @@ pub enum Panel {
 
 impl Panel {
     /// Every one of them, in the order a setting file lists them.
-    pub const ALL: [Panel; 6] =
-        [Panel::Files, Panel::Buffers, Panel::Outline, Panel::Search, Panel::Links, Panel::Info];
+    pub const ALL: [Panel; 6] = [
+        Panel::Files,
+        Panel::Buffers,
+        Panel::Outline,
+        Panel::Search,
+        Panel::Links,
+        Panel::Info,
+    ];
 
     /// Its name in the config file and on the command line.
     pub fn key(self) -> &'static str {
@@ -232,8 +244,14 @@ pub enum View {
 
 impl View {
     /// Every view, in the order `Tab` walks them.
-    pub const ALL: [View; 6] =
-        [View::Explorer, View::Buffers, View::Outline, View::Search, View::Links, View::Info];
+    pub const ALL: [View; 6] = [
+        View::Explorer,
+        View::Buffers,
+        View::Outline,
+        View::Search,
+        View::Links,
+        View::Info,
+    ];
 }
 
 /// **一個側欄有多寬**，五檔，分母都是十。
@@ -573,7 +591,8 @@ impl Sidebar {
     /// or in any other list.
     pub fn file_under_highlight(&self) -> Option<std::path::PathBuf> {
         let row = self.rows.get(self.selected())?;
-        (self.view == View::Explorer && !row.is_dir && !row.path.as_os_str().is_empty()).then(|| row.path.clone())
+        (self.view == View::Explorer && !row.is_dir && !row.path.as_os_str().is_empty())
+            .then(|| row.path.clone())
     }
 
     pub fn activate(&mut self) -> Option<Chosen> {
@@ -857,7 +876,10 @@ mod tests {
         sidebar.show(View::Explorer);
         assert_eq!(sidebar.selected(), 1, "the tree is where it was left");
         // 標題歸容器畫（`sidebar_shell`）；這一格自己只交出主語——根目錄名。
-        assert_eq!(sidebar.subject(), dir.file_name().unwrap().to_string_lossy());
+        assert_eq!(
+            sidebar.subject(),
+            dir.file_name().unwrap().to_string_lossy()
+        );
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -936,7 +958,10 @@ mod tests {
         let real = std::fs::canonicalize(dir.join("卷二/ch02.md")).unwrap();
         sidebar.reveal(&real);
         assert_eq!(sidebar.rows()[sidebar.selected()].name, "ch02.md");
-        assert!(sidebar.rows().iter().any(|r| r.name == "卷二" && r.expanded));
+        assert!(sidebar
+            .rows()
+            .iter()
+            .any(|r| r.name == "卷二" && r.expanded));
         let _ = std::fs::remove_file(&link);
         std::fs::remove_dir_all(&dir).ok();
     }

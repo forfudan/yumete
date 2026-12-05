@@ -139,10 +139,20 @@ fn settle(
             _ => (Vec::new(), Vec::new()),
         };
         if let Some(text) = old {
-            out.push(DraftRow { line: *was + i, gone: true, text: text.to_string(), marks: lost });
+            out.push(DraftRow {
+                line: *was + i,
+                gone: true,
+                text: text.to_string(),
+                marks: lost,
+            });
         }
         if let Some(text) = new {
-            out.push(DraftRow { line: *now + i, gone: false, text: text.to_string(), marks: got });
+            out.push(DraftRow {
+                line: *now + i,
+                gone: false,
+                text: text.to_string(),
+                marks: got,
+            });
         }
     }
     *was += gone.len();
@@ -166,11 +176,11 @@ fn two_drafts(
     let (mut lost, mut got) = (Vec::new(), Vec::new());
     let (mut at_old, mut at_new) = (0usize, 0usize);
     // 連着的同命 token 併成一段。
-    let mark = |runs: &mut Vec<std::ops::Range<usize>>, span: std::ops::Range<usize>| {
-        match runs.last_mut() {
-            Some(last) if last.end == span.start => last.end = span.end,
-            _ => runs.push(span),
-        }
+    let mark = |runs: &mut Vec<std::ops::Range<usize>>, span: std::ops::Range<usize>| match runs
+        .last_mut()
+    {
+        Some(last) if last.end == span.start => last.end = span.end,
+        _ => runs.push(span),
     };
     for op in &ops {
         match *op {
@@ -273,7 +283,9 @@ pub fn spans(line: &str) -> Vec<crate::markdown::Span> {
         let marked = |i: usize| -> Option<usize> {
             let pair = [(('[', '-'), ('-', ']')), (('{', '+'), ('+', '}'))]
                 .into_iter()
-                .find(|&(open, _)| chars.get(i) == Some(&open.0) && chars.get(i + 1) == Some(&open.1))?;
+                .find(|&(open, _)| {
+                    chars.get(i) == Some(&open.0) && chars.get(i + 1) == Some(&open.1)
+                })?;
             let text = i + 2;
             let end = (text..chars.len().saturating_sub(1))
                 .find(|&j| chars[j] == pair.1 .0 && chars[j + 1] == pair.1 .1)?;
@@ -283,7 +295,13 @@ pub fn spans(line: &str) -> Vec<crate::markdown::Span> {
             match marked(walk) {
                 Some(after) => {
                     if walk > plain {
-                        out.push(Span { start: plain, end: walk, kind, construct, depth: 0 });
+                        out.push(Span {
+                            start: plain,
+                            end: walk,
+                            kind,
+                            construct,
+                            depth: 0,
+                        });
                         construct += 1;
                     }
                     walk = after;
@@ -293,7 +311,13 @@ pub fn spans(line: &str) -> Vec<crate::markdown::Span> {
             }
         }
         if plain < chars.len() {
-            out.push(Span { start: plain, end: chars.len(), kind, construct, depth: 0 });
+            out.push(Span {
+                start: plain,
+                end: chars.len(),
+                kind,
+                construct,
+                depth: 0,
+            });
             construct += 1;
         }
     }
@@ -326,9 +350,27 @@ pub fn spans(line: &str) -> Vec<crate::markdown::Span> {
             continue;
         }
         // Opener, the run, closer — one construct, the way `**bold**` is one.
-        out.push(Span { start: at, end: text, kind: Kind::Marker, construct, depth: 0 });
-        out.push(Span { start: text, end, kind, construct, depth: 0 });
-        out.push(Span { start: end, end: end + 2, kind: Kind::Marker, construct, depth: 0 });
+        out.push(Span {
+            start: at,
+            end: text,
+            kind: Kind::Marker,
+            construct,
+            depth: 0,
+        });
+        out.push(Span {
+            start: text,
+            end,
+            kind,
+            construct,
+            depth: 0,
+        });
+        out.push(Span {
+            start: end,
+            end: end + 2,
+            kind: Kind::Marker,
+            construct,
+            depth: 0,
+        });
         construct += 1;
         at = end + 2;
     }
@@ -500,7 +542,14 @@ mod tests {
         drafts(&a, 1, &b, 1, &by_character)
             .expect("close enough to diff")
             .iter()
-            .map(|row| format!("{}{} {}", row.line, if row.gone { '-' } else { '+' }, marked(row)))
+            .map(|row| {
+                format!(
+                    "{}{} {}",
+                    row.line,
+                    if row.gone { '-' } else { '+' },
+                    marked(row)
+                )
+            })
             .collect()
     }
 
@@ -534,15 +583,24 @@ mod tests {
 
     #[test]
     fn adjacent_words_are_wrapped_once() {
-        assert_eq!(changed("他很早走了", "他極晚走了"), ["1- 他[-很早-]走了", "1+ 他{+極晚+}走了"]);
+        assert_eq!(
+            changed("他很早走了", "他極晚走了"),
+            ["1- 他[-很早-]走了", "1+ 他{+極晚+}走了"]
+        );
     }
 
     #[test]
     fn punctuation_is_a_token_too() {
         // The 、 the segmenter walked past is a token like the 詞 around it, so
         // a comma that moved reads as a comma that moved.
-        assert_eq!(changed("他說，好。", "他說。"), ["1- 他說[-，好-]。", "1+ 他說。"]);
-        assert_eq!(changed("他說。", "他說，好。"), ["1- 他說。", "1+ 他說{+，好+}。"]);
+        assert_eq!(
+            changed("他說，好。", "他說。"),
+            ["1- 他說[-，好-]。", "1+ 他說。"]
+        );
+        assert_eq!(
+            changed("他說。", "他說，好。"),
+            ["1- 他說。", "1+ 他說{+，好+}。"]
+        );
     }
 
     #[test]
@@ -588,11 +646,22 @@ mod spans_tests {
         let out = kinds("下[-很-]{+極+}早");
         assert_eq!(
             out.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
-            [Kind::Marker, Kind::Gone, Kind::Marker, Kind::Marker, Kind::Added, Kind::Marker]
+            [
+                Kind::Marker,
+                Kind::Gone,
+                Kind::Marker,
+                Kind::Marker,
+                Kind::Added,
+                Kind::Marker
+            ]
         );
         assert_eq!(out[1].1, "很");
         assert_eq!(out[4].1, "極");
-        assert_eq!(spans("下[-很-]{+極+}早")[3].construct, 1, "第二對是第二個 construct");
+        assert_eq!(
+            spans("下[-很-]{+極+}早")[3].construct,
+            1,
+            "第二對是第二個 construct"
+        );
     }
 
     /// 行首那個 `a.md:12:` 是個地點，不是改動——不着色。

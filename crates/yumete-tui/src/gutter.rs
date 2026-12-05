@@ -90,14 +90,30 @@ pub(crate) fn tail_row(rope: &yumete_core::Rope) -> Option<usize> {
 
 /// The gutter text for line `i` (0-based) given the cursor line and mode.
 /// `tail` marks [`tail_row`], which gets `~` in place of a number.
-pub(crate) fn gutter_text(i: usize, cursor_line: usize, width: usize, mode: LineNumbers, tail: bool) -> String {
+pub(crate) fn gutter_text(
+    i: usize,
+    cursor_line: usize,
+    width: usize,
+    mode: LineNumbers,
+    tail: bool,
+) -> String {
     if tail && mode != LineNumbers::None {
-        return format!("{:>w$}{}", "~", " ".repeat(GUTTER_AIR), w = width - GUTTER_AIR);
+        return format!(
+            "{:>w$}{}",
+            "~",
+            " ".repeat(GUTTER_AIR),
+            w = width - GUTTER_AIR
+        );
     }
     match mode {
         LineNumbers::None => String::new(),
         LineNumbers::Absolute => {
-            format!("{:>w$}{}", i + 1, " ".repeat(GUTTER_AIR), w = width - GUTTER_AIR)
+            format!(
+                "{:>w$}{}",
+                i + 1,
+                " ".repeat(GUTTER_AIR),
+                w = width - GUTTER_AIR
+            )
         }
         LineNumbers::Relative => {
             let air = " ".repeat(GUTTER_AIR);
@@ -169,7 +185,11 @@ pub(crate) fn diff_mark(editor: &Editor, row: &wrap::Row) -> Option<yumete_core:
 ///
 /// `band` 是這一格本來的底（頁面，或者 `:view-numbers-fill` 的那一條）——剪口
 /// 借它，因為那一條線是畫**在**紙上的，不是一塊自己的地。
-pub(crate) fn diff_cell(change: yumete_core::vcs::Change, ink: crate::theme::Palette, band: Style) -> Span<'static> {
+pub(crate) fn diff_cell(
+    change: yumete_core::vcs::Change,
+    ink: crate::theme::Palette,
+    band: Style,
+) -> Span<'static> {
     use crate::theme::Accent;
     use yumete_core::vcs::Change;
     // `▍` 一格畫得下纔畫它；畫不下就退回塗滿（見 `CHANGE_BAR`）。

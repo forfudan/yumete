@@ -109,24 +109,88 @@ impl Rules {
     pub fn list(&self) -> [(&'static str, &'static str, bool); 19] {
         [
             ("vim_tables", "keys.rule.vim-tables", self.vim_tables),
-            ("caret_off_newline", "keys.rule.caret-off-newline", self.caret_off_newline),
+            (
+                "caret_off_newline",
+                "keys.rule.caret-off-newline",
+                self.caret_off_newline,
+            ),
             ("find_in_line", "keys.rule.find-in-line", self.find_in_line),
-            ("till_stands_still", "keys.rule.till-stands-still", self.till_stands_still),
-            ("find_moves_caret", "keys.rule.find-moves-caret", self.find_moves_caret),
-            ("vim_text_motions", "keys.rule.vim-text-motions", self.vim_text_motions),
-            ("vim_text_objects", "keys.rule.vim-text-objects", self.vim_text_objects),
+            (
+                "till_stands_still",
+                "keys.rule.till-stands-still",
+                self.till_stands_still,
+            ),
+            (
+                "find_moves_caret",
+                "keys.rule.find-moves-caret",
+                self.find_moves_caret,
+            ),
+            (
+                "vim_text_motions",
+                "keys.rule.vim-text-motions",
+                self.vim_text_motions,
+            ),
+            (
+                "vim_text_objects",
+                "keys.rule.vim-text-objects",
+                self.vim_text_objects,
+            ),
             ("vim_surround", "keys.rule.vim-surround", self.vim_surround),
-            ("vim_registers", "keys.rule.vim-registers", self.vim_registers),
-            ("vim_scrolling", "keys.rule.vim-scrolling", self.vim_scrolling),
-            ("vim_indent_keys", "keys.rule.vim-indent-keys", self.vim_indent_keys),
-            ("search_moves_caret", "keys.rule.search-moves-caret", self.search_moves_caret),
-            ("step_back_after_insert", "keys.rule.step-back-after-insert", self.step_back_after_insert),
-            ("replace_from_caret", "keys.rule.replace-from-caret", self.replace_from_caret),
-            ("restores_every_selection", "keys.rule.restores-every-selection", self.restores_every_selection),
-            ("undo_at_typing_start", "keys.rule.undo-at-typing-start", self.undo_at_typing_start),
-            ("yank_every_selection", "keys.rule.yank-every-selection", self.yank_every_selection),
-            ("delete_stays_in_line", "keys.rule.delete-stays-in-line", self.delete_stays_in_line),
-            ("records_paste", "keys.rule.records-paste", self.records_paste),
+            (
+                "vim_registers",
+                "keys.rule.vim-registers",
+                self.vim_registers,
+            ),
+            (
+                "vim_scrolling",
+                "keys.rule.vim-scrolling",
+                self.vim_scrolling,
+            ),
+            (
+                "vim_indent_keys",
+                "keys.rule.vim-indent-keys",
+                self.vim_indent_keys,
+            ),
+            (
+                "search_moves_caret",
+                "keys.rule.search-moves-caret",
+                self.search_moves_caret,
+            ),
+            (
+                "step_back_after_insert",
+                "keys.rule.step-back-after-insert",
+                self.step_back_after_insert,
+            ),
+            (
+                "replace_from_caret",
+                "keys.rule.replace-from-caret",
+                self.replace_from_caret,
+            ),
+            (
+                "restores_every_selection",
+                "keys.rule.restores-every-selection",
+                self.restores_every_selection,
+            ),
+            (
+                "undo_at_typing_start",
+                "keys.rule.undo-at-typing-start",
+                self.undo_at_typing_start,
+            ),
+            (
+                "yank_every_selection",
+                "keys.rule.yank-every-selection",
+                self.yank_every_selection,
+            ),
+            (
+                "delete_stays_in_line",
+                "keys.rule.delete-stays-in-line",
+                self.delete_stays_in_line,
+            ),
+            (
+                "records_paste",
+                "keys.rule.records-paste",
+                self.records_paste,
+            ),
         ]
     }
 
@@ -353,24 +417,59 @@ pub struct VimMotion {
 }
 
 const fn m(keys: &'static str) -> VimMotion {
-    VimMotion { keys, linewise: false, wants: false, whole: false, till: false, back: false }
+    VimMotion {
+        keys,
+        linewise: false,
+        wants: false,
+        whole: false,
+        till: false,
+        back: false,
+    }
 }
 
 const fn line(keys: &'static str) -> VimMotion {
-    VimMotion { keys, linewise: true, wants: false, whole: false, till: false, back: false }
+    VimMotion {
+        keys,
+        linewise: true,
+        wants: false,
+        whole: false,
+        till: false,
+        back: false,
+    }
 }
 
 const fn asks(keys: &'static str) -> VimMotion {
-    VimMotion { keys, linewise: false, wants: true, whole: false, till: false, back: false }
+    VimMotion {
+        keys,
+        linewise: false,
+        wants: true,
+        whole: false,
+        till: false,
+        back: false,
+    }
 }
 
 const fn object(keys: &'static str) -> VimMotion {
-    VimMotion { keys, linewise: false, wants: true, whole: true, till: false, back: false }
+    VimMotion {
+        keys,
+        linewise: false,
+        wants: true,
+        whole: true,
+        till: false,
+        back: false,
+    }
 }
 
 /// `t` and `T`: `f`'s search, one short of the character.
 const fn till(keys: &'static str, back: bool) -> VimMotion {
-    VimMotion { keys, linewise: false, wants: true, whole: false, till: true, back }
+    VimMotion {
+        keys,
+        linewise: false,
+        wants: true,
+        whole: false,
+        till: true,
+        back,
+    }
 }
 
 /// The table itself, keyed by what has been typed since the operator.

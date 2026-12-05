@@ -157,7 +157,10 @@ impl Editor {
         let rope = self.current_buffer().rope();
         let line = rope.char_to_line(at.min(rope.len_chars()));
         if !self.writes_code() {
-            return matches!(self.scanned_block(line), crate::markdown::Block::Code { .. });
+            return matches!(
+                self.scanned_block(line),
+                crate::markdown::Block::Code { .. }
+            );
         }
         let column = at - rope.line_to_char(line);
         let spans = match comments {
@@ -167,7 +170,12 @@ impl Editor {
                 let spans = self
                     .markup_runs(line)
                     .into_iter()
-                    .filter(|run| matches!(run.kind, Kind::Comment | Kind::Token(crate::code::Token::Comment)))
+                    .filter(|run| {
+                        matches!(
+                            run.kind,
+                            Kind::Comment | Kind::Token(crate::code::Token::Comment)
+                        )
+                    })
                     .map(|run| (run.start, run.end))
                     .collect();
                 &mut comments.insert((line, spans)).1
@@ -184,7 +192,11 @@ impl Editor {
     /// Each span is searched on its own, so the caller hands over the rows it
     /// draws, already cut to what fits the window: a line of a megabyte with
     /// wrapping off costs the width of the window, not the line.
-    pub fn selection_copies(&self, spans: &[(usize, usize)], rule: CopyRule) -> Vec<(usize, usize)> {
+    pub fn selection_copies(
+        &self,
+        spans: &[(usize, usize)],
+        rule: CopyRule,
+    ) -> Vec<(usize, usize)> {
         let Some(needle) = self.copy_needle() else {
             return Vec::new();
         };
@@ -282,11 +294,17 @@ mod tests {
         let text = "我们中国人。\n他也在中国，中国好。\n";
         let (a, b) = spot(text, "中国", 0);
         let ed = plain(text, a, b);
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "中国", 1), spot(text, "中国", 2)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "中国", 1), spot(text, "中国", 2)]
+        );
 
         let text = "cat concatenate cat\n";
         let ed = plain(text, 0, 3);
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "cat", 1), spot(text, "cat", 2)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "cat", 1), spot(text, "cat", 2)]
+        );
     }
 
     /// **The text is taken literally**: a selected `a.b` does not light
@@ -295,10 +313,16 @@ mod tests {
     fn the_selection_is_not_a_pattern() {
         let text = "a.b axb a.b (x)+ (x)+\n";
         let ed = plain(text, 0, 3);
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "a.b", 1)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "a.b", 1)]
+        );
         let (a, b) = spot(text, "(x)+", 0);
         let ed = plain(text, a, b);
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "(x)+", 1)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "(x)+", 1)]
+        );
     }
 
     /// **Nothing for a cursor, blanks, a line break, or more than 200
@@ -314,13 +338,23 @@ mod tests {
         assert!(copies(&ed, CopyCase::Respect, false).is_empty(), "blanks");
         // Over a line break, or ending on one.
         let ed = plain("foo\nfoo\nfoo\n", 0, 5);
-        assert!(copies(&ed, CopyCase::Respect, false).is_empty(), "two lines");
+        assert!(
+            copies(&ed, CopyCase::Respect, false).is_empty(),
+            "two lines"
+        );
         let ed = plain("foo\nfoo\nfoo\n", 0, 4);
-        assert!(copies(&ed, CopyCase::Respect, false).is_empty(), "a line and its break");
+        assert!(
+            copies(&ed, CopyCase::Respect, false).is_empty(),
+            "a line and its break"
+        );
         // 200 characters are looked for; 201 are not.
         let text = format!("{} {}\n", "字".repeat(201), "字".repeat(201));
         let ed = plain(&text, 0, 200);
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![(202, 402)], "200");
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![(202, 402)],
+            "200"
+        );
         let ed = plain(&text, 0, 201);
         assert!(copies(&ed, CopyCase::Respect, false).is_empty(), "201");
     }
@@ -331,34 +365,56 @@ mod tests {
     fn case_is_respected_or_ignored() {
         let text = "Rain rain RAIN Ｒａｉｎ ｒａｉｎ Rain\n";
         let ed = plain(text, 0, 4);
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "Rain", 1)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "Rain", 1)]
+        );
         assert_eq!(
             copies(&ed, CopyCase::Ignore, false),
-            vec![spot(text, "rain", 0), spot(text, "RAIN", 0), spot(text, "Rain", 1)],
+            vec![
+                spot(text, "rain", 0),
+                spot(text, "RAIN", 0),
+                spot(text, "Rain", 1)
+            ],
         );
         let (a, b) = spot(text, "Ｒａｉｎ", 0);
         let ed = plain(text, a, b);
-        assert_eq!(copies(&ed, CopyCase::Ignore, false), vec![spot(text, "ｒａｉｎ", 0)], "full width");
+        assert_eq!(
+            copies(&ed, CopyCase::Ignore, false),
+            vec![spot(text, "ｒａｉｎ", 0)],
+            "full width"
+        );
     }
 
     /// **By place in Markdown**: case is told apart inside a fence and not
     /// in the prose around it.
     #[test]
     fn by_place_a_fence_is_code_and_prose_is_not() {
-        let text = "Name and name in prose.\n\n```rust\nlet name = Name::new();\n```\n\nname again.\n";
+        let text =
+            "Name and name in prose.\n\n```rust\nlet name = Name::new();\n```\n\nname again.\n";
         let ed = selecting(text, crate::syntax::Syntax::Markdown, 0, 4);
         assert_eq!(
             copies(&ed, CopyCase::ByPlace, false),
-            vec![spot(text, "name", 0), spot(text, "Name", 1), spot(text, "name", 2)],
+            vec![
+                spot(text, "name", 0),
+                spot(text, "Name", 1),
+                spot(text, "name", 2)
+            ],
             "the fence's `name` is another word; the prose's are the same one",
         );
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "Name", 1)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "Name", 1)]
+        );
         assert_eq!(copies(&ed, CopyCase::Ignore, false).len(), 4);
 
         // A Typst raw block is code as a fence is.
         let text = "Name and name.\n\n```\nlet name = Name;\n```\n";
         let ed = selecting(text, crate::syntax::Syntax::Typst, 0, 4);
-        assert_eq!(copies(&ed, CopyCase::ByPlace, false), vec![spot(text, "name", 0), spot(text, "Name", 1)]);
+        assert_eq!(
+            copies(&ed, CopyCase::ByPlace, false),
+            vec![spot(text, "name", 0), spot(text, "Name", 1)]
+        );
     }
 
     /// **By place in a code file**: case is told apart in the code and not in
@@ -371,10 +427,17 @@ mod tests {
         let ed = selecting(text, rust, a, b);
         assert_eq!(
             copies(&ed, CopyCase::ByPlace, false),
-            vec![spot(text, "total", 0), spot(text, "Total", 1), spot(text, "total", 2)],
+            vec![
+                spot(text, "total", 0),
+                spot(text, "Total", 1),
+                spot(text, "total", 2)
+            ],
             "the comments' `total` lit, the variable not",
         );
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "Total", 1)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "Total", 1)]
+        );
     }
 
     /// **Simplified and traditional as one character**, only when asked.
@@ -382,8 +445,14 @@ mod tests {
     fn glyphs_fold_only_when_asked() {
         let text = "書店旁有书店，也有書店。\n";
         let ed = plain(text, 0, 2);
-        assert_eq!(copies(&ed, CopyCase::Respect, false), vec![spot(text, "書店", 1)]);
-        assert_eq!(copies(&ed, CopyCase::Respect, true), vec![spot(text, "书店", 0), spot(text, "書店", 1)]);
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, false),
+            vec![spot(text, "書店", 1)]
+        );
+        assert_eq!(
+            copies(&ed, CopyCase::Respect, true),
+            vec![spot(text, "书店", 0), spot(text, "書店", 1)]
+        );
     }
 
     /// **Only the spans handed over are searched**: what is not drawn is not
@@ -394,8 +463,15 @@ mod tests {
         let ed = plain(text, 0, 5);
         let rule = CopyRule::default();
         let third = spot(text, "alpha three", 0);
-        assert_eq!(ed.selection_copies(&[(third.0, third.1)], rule), vec![spot(text, "alpha", 2)]);
-        assert_eq!(ed.selection_copies(&[(0, 10)], rule), Vec::new(), "the selection's own line");
+        assert_eq!(
+            ed.selection_copies(&[(third.0, third.1)], rule),
+            vec![spot(text, "alpha", 2)]
+        );
+        assert_eq!(
+            ed.selection_copies(&[(0, 10)], rule),
+            Vec::new(),
+            "the selection's own line"
+        );
         assert_eq!(ed.selection_copies(&[(0, text.len())], rule).len(), 2);
     }
 
@@ -411,7 +487,11 @@ mod tests {
 
     #[test]
     fn the_case_words_parse() {
-        for (word, case) in [("respect", CopyCase::Respect), ("ignore", CopyCase::Ignore), ("by_place", CopyCase::ByPlace)] {
+        for (word, case) in [
+            ("respect", CopyCase::Respect),
+            ("ignore", CopyCase::Ignore),
+            ("by_place", CopyCase::ByPlace),
+        ] {
             assert_eq!(CopyCase::parse(word), Some(case));
         }
         assert_eq!(CopyCase::parse("smart"), None);

@@ -31,7 +31,10 @@ fn inside(text: &str) -> Vec<String> {
 fn every_panel_s_ring_is_a_rectangle_with_ambiguous_wide() {
     let ime = ImeSession::empty(Scheme::LINGMING);
     let scenes = common::scenes();
-    assert!(scenes.iter().any(|(name, ..)| *name == "query"), "the question opens");
+    assert!(
+        scenes.iter().any(|(name, ..)| *name == "query"),
+        "the question opens"
+    );
     for (name, mut editor, config) in scenes {
         yumete_cjk::set_ambiguous_wide(false);
         let narrow = yumete_tui::frame_to_text(&mut editor, &config, &ime, 100, 30, None);
@@ -44,7 +47,10 @@ fn every_panel_s_ring_is_a_rectangle_with_ambiguous_wide() {
             let (want, got) = (inside(&narrow), inside(&wide));
             assert!(!want.is_empty(), "{name}: nothing inside\n{narrow}");
             for row in &want {
-                assert!(got.contains(row), "{name}: {row:?} is not whole inside the walls\n{wide}");
+                assert!(
+                    got.contains(row),
+                    "{name}: {row:?} is not whole inside the walls\n{wide}"
+                );
             }
         }
         // Even and odd widths: an odd one is where a rule stops short of its

@@ -86,7 +86,14 @@ impl Blame {
             _ => here,
         };
         let mut child = std::process::Command::new("git")
-            .args(["--no-optional-locks", "blame", "--porcelain", "--contents", "-", "--"])
+            .args([
+                "--no-optional-locks",
+                "blame",
+                "--porcelain",
+                "--contents",
+                "-",
+                "--",
+            ])
             .arg(path.file_name()?)
             .current_dir(dir)
             .stdin(std::process::Stdio::piped())
@@ -115,8 +122,13 @@ impl Blame {
     /// line is a header line `<hash> <old> <new> [<count>]` and the line itself
     /// after a tab.
     pub fn parse(porcelain: &str, text: &str) -> Blame {
-        let mut lines: Vec<Line> =
-            text.split('\n').map(|l| Line { text: Some(fingerprint(l)), commit: None }).collect();
+        let mut lines: Vec<Line> = text
+            .split('\n')
+            .map(|l| Line {
+                text: Some(fingerprint(l)),
+                commit: None,
+            })
+            .collect();
         let mut commits: Vec<Commit> = Vec::new();
         let mut known: HashMap<String, Option<usize>> = HashMap::new();
         let mut current: Option<usize> = None;
@@ -130,13 +142,17 @@ impl Blame {
             }
             let mut words = row.split(' ');
             let head = words.next().unwrap_or("");
-            let is_hash = matches!(head.len(), 40 | 64) && head.bytes().all(|b| b.is_ascii_hexdigit());
+            let is_hash =
+                matches!(head.len(), 40 | 64) && head.bytes().all(|b| b.is_ascii_hexdigit());
             if is_hash {
                 let new_line = words.nth(1).and_then(|n| n.parse::<usize>().ok());
                 if let Some(new_line) = new_line {
                     current = *known.entry(head.to_string()).or_insert_with(|| {
                         (!head.bytes().all(|b| b == b'0')).then(|| {
-                            commits.push(Commit { hash: head.to_string(), ..Commit::default() });
+                            commits.push(Commit {
+                                hash: head.to_string(),
+                                ..Commit::default()
+                            });
                             commits.len() - 1
                         })
                     });
@@ -144,7 +160,9 @@ impl Blame {
                     continue;
                 }
             }
-            let Some(commit) = current.and_then(|i| commits.get_mut(i)) else { continue };
+            let Some(commit) = current.and_then(|i| commits.get_mut(i)) else {
+                continue;
+            };
             let rest = row.get(head.len() + 1..).unwrap_or("");
             match head {
                 "author" => commit.author = rest.to_string(),
@@ -183,7 +201,10 @@ impl Blame {
     pub fn shift(&mut self, line: usize, taken: usize, put: usize, at_start: bool) {
         let first = (line + usize::from(!at_start)).min(self.lines.len());
         let end = (first + taken).min(self.lines.len());
-        let new = Line { text: None, commit: None };
+        let new = Line {
+            text: None,
+            commit: None,
+        };
         self.lines.splice(first..end, std::iter::repeat_n(new, put));
     }
 }
@@ -252,19 +273,32 @@ mod tests {
         .join("\n")
     }
 
-    const TEXT: &str = "apples by the wall\npears, not yet\nplums in the shade\ncherries at the gate\n";
+    const TEXT: &str =
+        "apples by the wall\npears, not yet\nplums in the shade\ncherries at the gate\n";
 
     #[test]
     fn porcelain_is_read_line_by_line() {
         let blame = Blame::parse(&porcelain(), TEXT);
-        let Some(Said::Committed(first)) = blame.at(0, "apples by the wall") else { panic!() };
-        assert_eq!((first.author.as_str(), first.summary.as_str()), ("Lin Qiu", "Plant the orchard"));
-        assert_eq!((first.mail.as_str(), first.time), ("<qiu@example.org>", 1_700_000_000));
+        let Some(Said::Committed(first)) = blame.at(0, "apples by the wall") else {
+            panic!()
+        };
+        assert_eq!(
+            (first.author.as_str(), first.summary.as_str()),
+            ("Lin Qiu", "Plant the orchard")
+        );
+        assert_eq!(
+            (first.mail.as_str(), first.time),
+            ("<qiu@example.org>", 1_700_000_000)
+        );
         assert_eq!(blame.at(1, "pears, not yet"), Some(Said::NotCommitted));
-        let Some(Said::Committed(third)) = blame.at(2, "plums in the shade") else { panic!() };
+        let Some(Said::Committed(third)) = blame.at(2, "plums in the shade") else {
+            panic!()
+        };
         assert_eq!(third.author, "Mo Shan");
         // A commit named a second time comes without its headers.
-        let Some(Said::Committed(fourth)) = blame.at(3, "cherries at the gate") else { panic!() };
+        let Some(Said::Committed(fourth)) = blame.at(3, "cherries at the gate") else {
+            panic!()
+        };
         assert_eq!(fourth.hash, ONE);
         // The empty line after the last break, and nothing past it.
         assert_eq!(blame.at(4, ""), Some(Said::NotCommitted));
@@ -274,9 +308,15 @@ mod tests {
     #[test]
     fn a_line_typed_into_is_not_committed() {
         let blame = Blame::parse(&porcelain(), TEXT);
-        assert_eq!(blame.at(0, "apples by the old wall"), Some(Said::NotCommitted));
+        assert_eq!(
+            blame.at(0, "apples by the old wall"),
+            Some(Said::NotCommitted)
+        );
         // The line break and a CRLF are not the text.
-        assert!(matches!(blame.at(0, "apples by the wall\r\n"), Some(Said::Committed(_))));
+        assert!(matches!(
+            blame.at(0, "apples by the wall\r\n"),
+            Some(Said::Committed(_))
+        ));
     }
 
     #[test]
@@ -285,14 +325,22 @@ mod tests {
         // A line opened above the third: it is new, and the plums move down.
         blame.shift(2, 0, 1, true);
         assert_eq!(blame.at(2, "a new row"), Some(Said::NotCommitted));
-        assert!(matches!(blame.at(3, "plums in the shade"), Some(Said::Committed(c)) if c.author == "Mo Shan"));
+        assert!(
+            matches!(blame.at(3, "plums in the shade"), Some(Said::Committed(c)) if c.author == "Mo Shan")
+        );
         // The first line taken out: everything comes up one.
         blame.shift(0, 1, 0, true);
         assert_eq!(blame.at(0, "pears, not yet"), Some(Said::NotCommitted));
-        assert!(matches!(blame.at(2, "plums in the shade"), Some(Said::Committed(_))));
+        assert!(matches!(
+            blame.at(2, "plums in the shade"),
+            Some(Said::Committed(_))
+        ));
         // A line split in the middle: the line after it is new.
         blame.shift(2, 0, 1, false);
-        assert!(matches!(blame.at(4, "cherries at the gate"), Some(Said::Committed(_))));
+        assert!(matches!(
+            blame.at(4, "cherries at the gate"),
+            Some(Said::Committed(_))
+        ));
         assert_eq!(blame.at(3, "in the shade"), Some(Said::NotCommitted));
     }
 

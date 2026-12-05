@@ -44,7 +44,9 @@ fn table() -> &'static HashMap<char, &'static str> {
             let Some((head, said)) = line.split_once('\t') else {
                 continue;
             };
-            let Some(ch) = head.chars().next() else { continue };
+            let Some(ch) = head.chars().next() else {
+                continue;
+            };
             out.insert(ch, said);
         }
         out
@@ -53,7 +55,11 @@ fn table() -> &'static HashMap<char, &'static str> {
 
 /// 一個字的讀音，去調，常用的在前。不認得就是空的。
 pub fn readings(ch: char) -> impl Iterator<Item = &'static str> {
-    table().get(&ch).copied().unwrap_or("").split_ascii_whitespace()
+    table()
+        .get(&ch)
+        .copied()
+        .unwrap_or("")
+        .split_ascii_whitespace()
 }
 
 /// 表裏出現過的每一個音節，和最長那個有多長。
@@ -102,7 +108,9 @@ fn sayable(letters: &[char]) -> bool {
             continue;
         }
         for take in 1..=(*longest).min(n - at) {
-            let Some(bit) = text.get(at..at + take) else { continue };
+            let Some(bit) = text.get(at..at + take) else {
+                continue;
+            };
             if whole.contains(bit) {
                 reached[at + take] = true;
             }
@@ -189,9 +197,8 @@ pub fn atoms(text: &str) -> Option<Vec<Atom>> {
 #[cfg(test)]
 fn as_query(text: &str) -> Option<Vec<char>> {
     let text = text.trim();
-    let ok = !text.is_empty()
-        && text.len() <= LONGEST
-        && text.chars().all(|c| c.is_ascii_alphabetic());
+    let ok =
+        !text.is_empty() && text.len() <= LONGEST && text.chars().all(|c| c.is_ascii_alphabetic());
     ok.then(|| text.to_ascii_lowercase().chars().collect())
 }
 
@@ -265,7 +272,10 @@ struct Starts {
 
 impl Starts {
     fn new() -> Starts {
-        Starts { bits: vec![0; 1024], far: std::collections::HashSet::new() }
+        Starts {
+            bits: vec![0; 1024],
+            far: std::collections::HashSet::new(),
+        }
     }
 
     fn add(&mut self, ch: char) {
@@ -352,7 +362,12 @@ fn sifted<T>(atoms: &[Atom], fold: bool, fold_case: bool, with: impl FnOnce(&Sta
             .as_ref()
             .is_some_and(|(a, f, c, _)| a == atoms && *f == fold && *c == fold_case);
         if !same {
-            *held = Some((atoms.to_vec(), fold, fold_case, starts_of(atoms, fold, fold_case)));
+            *held = Some((
+                atoms.to_vec(),
+                fold,
+                fold_case,
+                starts_of(atoms, fold, fold_case),
+            ));
         }
         with(&held.as_ref().expect("just put one there").3)
     })
@@ -403,10 +418,13 @@ fn eat(
             };
             let fits = literal_ok
                 && hay.len() >= i + want.len()
-                && hay[i..i + want.len()].iter().zip(want).all(|(h, s)| match fold_case {
-                    true => h.to_ascii_lowercase() == *s,
-                    false => h == s,
-                });
+                && hay[i..i + want.len()]
+                    .iter()
+                    .zip(want)
+                    .all(|(h, s)| match fold_case {
+                        true => h.to_ascii_lowercase() == *s,
+                        false => h == s,
+                    });
             if fits {
                 if let Some(end) = eat(hay, i + want.len(), atoms, a + 1, fold, fold_case) {
                     return Some(end);
@@ -441,7 +459,11 @@ fn say(
         if q + n > said.len() {
             continue;
         }
-        if !syllable.bytes().zip(&said[q..q + n]).all(|(x, &y)| x as char == y) {
+        if !syllable
+            .bytes()
+            .zip(&said[q..q + n])
+            .all(|(x, &y)| x as char == y)
+        {
             continue;
         }
         if let Some(end) = say(hay, i + 1, said, q + n, atoms, a, fold, fold_case) {
@@ -457,7 +479,10 @@ mod tests {
 
     /// 那幾條測試寫的是「整條全是字母」那一種——那一種照樣要對。
     fn spans(text: &str, said: &[char]) -> Vec<(usize, usize)> {
-        let atoms = vec![Atom::Said { said: said.to_vec(), typed: said.to_vec() }];
+        let atoms = vec![Atom::Said {
+            said: said.to_vec(),
+            typed: said.to_vec(),
+        }];
         spans_of(text, &atoms, true)
     }
 
@@ -467,7 +492,8 @@ mod tests {
     /// `juan03` 都找得着。真實的查詢幾乎都是混的——找第一百二十章打的是 `di120`。
     #[test]
     fn letters_and_漢字_mix_in_one_query() {
-        let look = |text: &str, query: &str| spans_of(text, &atoms(query).unwrap_or_default(), true);
+        let look =
+            |text: &str, query: &str| spans_of(text, &atoms(query).unwrap_or_default(), true);
 
         // 讀音在前、漢字在後。
         assert_eq!(look("中國很大。", "zhongguo很大"), [(0, 4)]);
@@ -500,7 +526,11 @@ mod tests {
     fn no_ascii_character_has_a_reading() {
         let ascii: Vec<char> = table().keys().copied().filter(char::is_ascii).collect();
         assert!(ascii.is_empty(), "ASCII 竟然有讀音：{ascii:?}");
-        assert!(table().len() > 10_000, "表要是空的，上面那一句什麼都没驗：{}", table().len());
+        assert!(
+            table().len() > 10_000,
+            "表要是空的，上面那一句什麼都没驗：{}",
+            table().len()
+        );
     }
 
     /// **判準不許換成「有没有漢字」。**
@@ -514,7 +544,11 @@ mod tests {
         assert!(!yumete_cjk::word::is_han('か'), "可它不是漢字");
         let one = atoms("ka").unwrap();
         assert_eq!(one.len(), 1, "整條都是字母");
-        assert_eq!(spans_of("這一行有個 か 字", &one, true), [(6, 7)], "一樣要找得到");
+        assert_eq!(
+            spans_of("這一行有個 か 字", &one, true),
+            [(6, 7)],
+            "一樣要找得到"
+        );
     }
 
     /// **整行都是 ASCII 的時候，整條都是字母的查詢直接跳過**。
@@ -551,8 +585,15 @@ mod tests {
     fn the_variants_switch_reaches_the_pinyin_pass_too() {
         let atoms = atoms("zhong国").unwrap();
         assert_eq!(spans_of("中國很大。", &atoms, true), [(0, 2)], "折：國算国");
-        assert!(spans_of("中國很大。", &atoms, false).is_empty(), "不折：不算");
-        assert_eq!(spans_of("中国很大。", &atoms, false), [(0, 2)], "本來就是它，不必折");
+        assert!(
+            spans_of("中國很大。", &atoms, false).is_empty(),
+            "不折：不算"
+        );
+        assert_eq!(
+            spans_of("中国很大。", &atoms, false),
+            [(0, 2)],
+            "本來就是它，不必折"
+        );
     }
 
     #[test]
@@ -610,7 +651,10 @@ mod tests {
         assert!(as_query("書齋").is_none());
         assert!(as_query("shu zhai").is_none());
         assert!(as_query(&"a".repeat(LONGEST + 1)).is_none());
-        assert_eq!(as_query(" ShuZhai ").unwrap().iter().collect::<String>(), "shuzhai");
+        assert_eq!(
+            as_query(" ShuZhai ").unwrap().iter().collect::<String>(),
+            "shuzhai"
+        );
     }
 }
 
@@ -624,7 +668,14 @@ mod can_it_be_read {
     /// `for3hao`、`forfudan.com` 不開。
     #[test]
     fn a_query_that_cannot_be_read_does_not_ask_the_readings() {
-        for yes in ["renman", "daxue3", "shurufa.zhuyuhao", "zhongguo", "di120", "juan03"] {
+        for yes in [
+            "renman",
+            "daxue3",
+            "shurufa.zhuyuhao",
+            "zhongguo",
+            "di120",
+            "juan03",
+        ] {
             assert!(atoms(yes).is_some(), "讀得出來：{yes}");
         }
         for no in ["for3hao", "forfudan.com", "xyzzyqq", "github.com", "readme"] {
@@ -639,12 +690,19 @@ mod can_it_be_read {
     /// 關着的那幾鍵本來就没有拼音命中可給。
     #[test]
     fn half_a_syllable_turns_the_path_off_and_loses_nothing() {
-        let said = |q: &str| atoms(q).map(|a| spans_of("中國人", &a, true)).unwrap_or_default();
+        let said = |q: &str| {
+            atoms(q)
+                .map(|a| spans_of("中國人", &a, true))
+                .unwrap_or_default()
+        };
         assert!(!said("zhong").is_empty(), "整個音節配得上");
         assert!(atoms("zhongg").is_none(), "半截的不走這一路");
         // 而它本來就配不上任何東西——不是這一條把命中弄丟了。
         for half in ["zhongg", "zhonggu"] {
-            let anyway = Atom::Said { said: half.chars().collect(), typed: half.chars().collect() };
+            let anyway = Atom::Said {
+                said: half.chars().collect(),
+                typed: half.chars().collect(),
+            };
             assert!(
                 spans_of("中國人", &[anyway], true).is_empty(),
                 "{half} 強行走一趟也配不上：這一路只吃整個音節"

@@ -106,7 +106,11 @@ impl Rows {
         let mut total: u32 = lead;
         let mut end_line = |cells: usize| {
             let n = before.len() - 1;
-            let rows = match (off.as_deref().is_some_and(|off| off.get(n).copied().unwrap_or(false)), key.width) {
+            let rows = match (
+                off.as_deref()
+                    .is_some_and(|off| off.get(n).copied().unwrap_or(false)),
+                key.width,
+            ) {
                 (true, _) => 0,
                 (false, None) => 1,
                 (false, Some(width)) => cells.div_ceil(width.max(1)).max(1),
@@ -140,7 +144,13 @@ impl Rows {
             cells += cells_of(rest);
         }
         end_line(cells);
-        Rows { key, before, used: 0, took: started.elapsed(), seen: (key.revision, started) }
+        Rows {
+            key,
+            before,
+            used: 0,
+            took: started.elapsed(),
+            seen: (key.revision, started),
+        }
     }
 
     /// Rows before line `line`, the end of the table past its last line.
@@ -221,7 +231,12 @@ impl Estimates {
         };
         if stale {
             if !self.tables.contains_key(&id) && self.tables.len() >= KEPT {
-                if let Some(oldest) = self.tables.iter().min_by_key(|(_, rows)| rows.used).map(|(&id, _)| id) {
+                if let Some(oldest) = self
+                    .tables
+                    .iter()
+                    .min_by_key(|(_, rows)| rows.used)
+                    .map(|(&id, _)| id)
+                {
                     self.tables.remove(&oldest);
                 }
             }
@@ -265,11 +280,21 @@ impl Estimates {
 /// **Where the page is in the document, in estimated rows**: the rows above
 /// the window's top row, and the document's rows, both less what closed folds
 /// hide. `top` is the window's first row as the page scrolls it.
-pub(crate) fn rows_above_and_total(rows: &Rows, folds: &[(usize, usize)], top: Anchor) -> (usize, usize) {
+pub(crate) fn rows_above_and_total(
+    rows: &Rows,
+    folds: &[(usize, usize)],
+    top: Anchor,
+) -> (usize, usize) {
     // A closed fold is the one row its first line is drawn on.
-    let hidden = |&(first, last): &(usize, usize)| (rows.before(last + 1) - rows.before(first)).saturating_sub(1);
+    let hidden = |&(first, last): &(usize, usize)| {
+        (rows.before(last + 1) - rows.before(first)).saturating_sub(1)
+    };
     let total = rows.total().saturating_sub(folds.iter().map(hidden).sum());
-    let above_folds: usize = folds.iter().filter(|&&(_, last)| last < top.line).map(hidden).sum();
+    let above_folds: usize = folds
+        .iter()
+        .filter(|&&(_, last)| last < top.line)
+        .map(hidden)
+        .sum();
     let within = top.index_in_line.min(rows.of(top.line).saturating_sub(1));
     let above = (rows.before(top.line) + within).saturating_sub(above_folds);
     (above.min(total), total)
@@ -286,7 +311,13 @@ pub(crate) fn rows_above_and_total(rows: &Rows, folds: &[(usize, usize)], top: A
 /// rows that can be: at the top when the window is, at the bottom when the
 /// page has reached the end and only then. A span known exactly, as a list's
 /// is, goes to [`crate::span_thumb`] instead.
-pub(crate) fn window_thumb(bar: usize, window: usize, above: usize, total: usize, at_end: bool) -> Option<(usize, usize)> {
+pub(crate) fn window_thumb(
+    bar: usize,
+    window: usize,
+    above: usize,
+    total: usize,
+    at_end: bool,
+) -> Option<(usize, usize)> {
     if bar == 0 || total == 0 {
         return None;
     }
@@ -295,7 +326,9 @@ pub(crate) fn window_thumb(bar: usize, window: usize, above: usize, total: usize
     let at = match (at_end, total.saturating_sub(window)) {
         (true, _) => room,
         (false, 0) => 0,
-        (false, hidden) => ((above.min(hidden) * room + hidden / 2) / hidden).min(room.saturating_sub(1)),
+        (false, hidden) => {
+            ((above.min(hidden) * room + hidden / 2) / hidden).min(room.saturating_sub(1))
+        }
     };
     Some((at, cells))
 }
@@ -309,9 +342,19 @@ fn thumb_cells(bar: usize, window: usize, total: usize) -> usize {
 /// **The window's thumb and the document's rows**, as [`window_thumb`] and
 /// [`rows_above_and_total`] answer them for a window whose top row is `top`,
 /// `bar` cells tall and `chain` pages to the spread.
-pub(crate) fn place(rows: &Rows, folds: &[(usize, usize)], top: Anchor, bar: usize, chain: usize, at_end: bool) -> (Option<(usize, usize)>, usize) {
+pub(crate) fn place(
+    rows: &Rows,
+    folds: &[(usize, usize)],
+    top: Anchor,
+    bar: usize,
+    chain: usize,
+    at_end: bool,
+) -> (Option<(usize, usize)>, usize) {
     let (above, total) = rows_above_and_total(rows, folds, top);
-    (window_thumb(bar, bar * chain.max(1), above, total, at_end), total)
+    (
+        window_thumb(bar, bar * chain.max(1), above, total, at_end),
+        total,
+    )
 }
 
 /// **Where the thumb's first cell put at `at` puts the window's top**, in
@@ -350,7 +393,10 @@ pub(crate) fn line_at(rows: &Rows, folds: &[(usize, usize)], row: usize) -> (usi
     let k = folds.partition_point(|&(first, _)| first <= lo);
     match k.checked_sub(1).map(|i| folds[i]) {
         Some((first, last)) if lo <= last => (first, 0),
-        _ => (lo, (row - places.row(lo)).min(rows.of(lo).saturating_sub(1))),
+        _ => (
+            lo,
+            (row - places.row(lo)).min(rows.of(lo).saturating_sub(1)),
+        ),
     }
 }
 
@@ -401,7 +447,13 @@ impl<'a> Places<'a> {
             let hides = (rows.before(last + 1) - rows.before(first)).saturating_sub(1);
             hidden.push(hidden[hidden.len() - 1] + hides);
         }
-        Places { rows, folds, hidden, total: total.max(1), bar }
+        Places {
+            rows,
+            folds,
+            hidden,
+            total: total.max(1),
+            bar,
+        }
     }
 
     /// The rows above `line`, less what closed folds above it hide; a line
@@ -409,7 +461,9 @@ impl<'a> Places<'a> {
     fn row(&self, line: usize) -> usize {
         let k = self.folds.partition_point(|&(first, _)| first < line);
         match k.checked_sub(1).map(|i| (i, self.folds[i])) {
-            Some((i, (first, last))) if line <= last => self.rows.before(first).saturating_sub(self.hidden[i]),
+            Some((i, (first, last))) if line <= last => {
+                self.rows.before(first).saturating_sub(self.hidden[i])
+            }
             _ => self.rows.before(line).saturating_sub(self.hidden[k]),
         }
     }
@@ -428,7 +482,10 @@ impl<'a> Places<'a> {
     fn run(&self, lines: std::ops::Range<usize>) -> std::ops::RangeInclusive<usize> {
         let from = self.line(lines.start);
         let rows_end = self.row(lines.end.max(lines.start + 1));
-        let to = (rows_end * self.bar).div_ceil(self.total).saturating_sub(1).min(self.bar.saturating_sub(1));
+        let to = (rows_end * self.bar)
+            .div_ceil(self.total)
+            .saturating_sub(1)
+            .min(self.bar.saturating_sub(1));
         from..=to.max(from)
     }
 }
@@ -439,7 +496,13 @@ impl<'a> Places<'a> {
 /// the diff's runs, the servers' complaints — and placed through the same
 /// rows as the thumb, `total` of them less what folds hide. As cheap as
 /// the marks and the cells: nothing is searched or counted to draw them.
-pub(crate) fn marks(editor: &Editor, rows: &Rows, folds: &[(usize, usize)], total: usize, bar: usize) -> Vec<Option<Mark>> {
+pub(crate) fn marks(
+    editor: &Editor,
+    rows: &Rows,
+    folds: &[(usize, usize)],
+    total: usize,
+    bar: usize,
+) -> Vec<Option<Mark>> {
     let mut cells: Vec<Option<Mark>> = vec![None; bar];
     if bar == 0 {
         return cells;
@@ -475,7 +538,11 @@ pub(crate) fn marks(editor: &Editor, rows: &Rows, folds: &[(usize, usize)], tota
         }
     }
     if kinds.listing {
-        for &line in editor.listing_lines_here().iter().flat_map(|lines| lines.iter()) {
+        for &line in editor
+            .listing_lines_here()
+            .iter()
+            .flat_map(|lines| lines.iter())
+        {
             put(places.line(line as usize), Mark::Listing);
         }
     }
@@ -505,11 +572,19 @@ pub(crate) fn covered(
     let places = Places::new(rows, folds, total, bar);
     let kinds = editor.scrollbar_marks();
     if kinds.changes {
-        covered.changes = editor.vcs_runs().iter().filter(|run| places.run(run.at.clone()).contains(&cell)).count();
+        covered.changes = editor
+            .vcs_runs()
+            .iter()
+            .filter(|run| places.run(run.at.clone()).contains(&cell))
+            .count();
     }
     if kinds.problems {
         use yumete_core::problem::Severity;
-        for problem in editor.problems_here().iter().filter(|p| places.line(p.line) == cell) {
+        for problem in editor
+            .problems_here()
+            .iter()
+            .filter(|p| places.line(p.line) == cell)
+        {
             let tally = match problem.severity {
                 Severity::Error => &mut covered.errors,
                 Severity::Warn => &mut covered.warnings,
@@ -517,7 +592,12 @@ pub(crate) fn covered(
             };
             tally.0 += 1;
             if tally.1.is_none() {
-                tally.1 = problem.message.lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_string);
+                tally.1 = problem
+                    .message
+                    .lines()
+                    .map(str::trim)
+                    .find(|l| !l.is_empty())
+                    .map(str::to_string);
             }
         }
     }
@@ -530,7 +610,11 @@ pub(crate) fn covered(
             .count();
     }
     if kinds.search {
-        covered.search = editor.search_hit_lines().iter().filter(|&&line| places.line(line as usize) == cell).count();
+        covered.search = editor
+            .search_hit_lines()
+            .iter()
+            .filter(|&&line| places.line(line as usize) == cell)
+            .count();
     }
     covered
 }
@@ -594,14 +678,20 @@ pub(crate) enum BarLies {
 /// Not a preview, which draws its bar on its own frame and keeps its picture
 /// the size it was made for; not a grid, which scrolls by its own rows and
 /// columns.
-pub(crate) fn keeps_a_bar(editor: &Editor, leaf: Option<yumete_core::window::WindowId>, pane: Rect) -> Option<BarLies> {
+pub(crate) fn keeps_a_bar(
+    editor: &Editor,
+    leaf: Option<yumete_core::window::WindowId>,
+    pane: Rect,
+) -> Option<BarLies> {
     if !editor.scrollbar() || pane.width < 3 {
         return None;
     }
     if leaf.is_some_and(|id| editor.is_page_window(id)) {
         return None;
     }
-    let _viewing = leaf.and_then(|id| editor.pane_of(id)).map(|p| editor.view_pane(p));
+    let _viewing = leaf
+        .and_then(|id| editor.pane_of(id))
+        .map(|p| editor.view_pane(p));
     if editor.grid_has_the_pane() {
         return None;
     }
@@ -643,15 +733,18 @@ pub(crate) fn draw_the_scrollbar(
     let placed = (a > 0 || b < len).then(|| {
         let folds = editor.closed_folds();
         let rows = viewport.rows.rows(editor);
-        let (thumb, total) = scrollbar::place(rows, &folds, top, bar.height as usize, chain, b >= len);
-        let marks = thumb.map(|_| scrollbar::marks(editor, rows, &folds, total, bar.height as usize));
+        let (thumb, total) =
+            scrollbar::place(rows, &folds, top, bar.height as usize, chain, b >= len);
+        let marks =
+            thumb.map(|_| scrollbar::marks(editor, rows, &folds, total, bar.height as usize));
         // **A mark under the pointer says what its cell holds**
         // (`crate::hover`); an unmarked cell says nothing.
         if let Some(marks) = &marks {
             crate::hover::offer(bar, false, |(_, y)| {
                 let cell = y.saturating_sub(bar.y) as usize;
                 marks.get(cell).copied().flatten()?;
-                let covered = scrollbar::covered(editor, rows, &folds, total, bar.height as usize, cell);
+                let covered =
+                    scrollbar::covered(editor, rows, &folds, total, bar.height as usize, cell);
                 crate::hover::scrollbar_words(&covered)
             });
         }
@@ -687,9 +780,17 @@ pub(crate) fn paint_the_track(buf: &mut ratatui::buffer::Buffer, bar: Rect, tint
 /// already holds, so a `␊` drawn there stays on top of it. The cells
 /// outside the thumb keep the ground they have, the track where the bar
 /// has one ([`paint_the_track`]).
-pub(crate) fn tint_the_thumb(buf: &mut ratatui::buffer::Buffer, bar: Rect, thumb: Option<(usize, usize)>, tint: Color) {
+pub(crate) fn tint_the_thumb(
+    buf: &mut ratatui::buffer::Buffer,
+    bar: Rect,
+    thumb: Option<(usize, usize)>,
+    tint: Color,
+) {
     let Some((at, cells)) = thumb else { return };
-    for y in (at..at + cells).map(|n| bar.y + n as u16).take_while(|&y| y < bar.y + bar.height) {
+    for y in (at..at + cells)
+        .map(|n| bar.y + n as u16)
+        .take_while(|&y| y < bar.y + bar.height)
+    {
         for x in bar.x..bar.x + bar.width {
             if let Some(cell) = buf.cell_mut((x, y)) {
                 cell.set_bg(tint);
@@ -733,16 +834,48 @@ mod tests {
     #[test]
     fn the_thumb_is_the_window_over_the_document() {
         // Ten cells, ten rows of a hundred: a cell.
-        assert_eq!(window_thumb(10, 10, 0, 100, false), Some((0, 1)), "at the top");
-        assert_eq!(window_thumb(10, 10, 45, 100, false), Some((5, 1)), "half way");
-        assert_eq!(window_thumb(10, 10, 90, 100, true), Some((9, 1)), "at the end");
-        assert_eq!(window_thumb(10, 10, 90, 100, false), Some((8, 1)), "an estimate past the end is not the end");
+        assert_eq!(
+            window_thumb(10, 10, 0, 100, false),
+            Some((0, 1)),
+            "at the top"
+        );
+        assert_eq!(
+            window_thumb(10, 10, 45, 100, false),
+            Some((5, 1)),
+            "half way"
+        );
+        assert_eq!(
+            window_thumb(10, 10, 90, 100, true),
+            Some((9, 1)),
+            "at the end"
+        );
+        assert_eq!(
+            window_thumb(10, 10, 90, 100, false),
+            Some((8, 1)),
+            "an estimate past the end is not the end"
+        );
         // Ten of forty: two and a half cells, rounded to three.
         assert_eq!(window_thumb(10, 10, 0, 40, false).map(|(_, n)| n), Some(3));
-        assert_eq!(window_thumb(10, 10, 0, 10_000, false), Some((0, 1)), "never less than a cell");
-        assert_eq!(window_thumb(10, 10, 0, 10, false), Some((0, 9)), "never the whole bar");
-        assert_eq!(window_thumb(10, 20, 0, 40, false).map(|(_, n)| n), Some(5), "two pages are twice the window");
-        assert_eq!(window_thumb(0, 10, 0, 100, false), None, "no bar to put it in");
+        assert_eq!(
+            window_thumb(10, 10, 0, 10_000, false),
+            Some((0, 1)),
+            "never less than a cell"
+        );
+        assert_eq!(
+            window_thumb(10, 10, 0, 10, false),
+            Some((0, 9)),
+            "never the whole bar"
+        );
+        assert_eq!(
+            window_thumb(10, 20, 0, 40, false).map(|(_, n)| n),
+            Some(5),
+            "two pages are twice the window"
+        );
+        assert_eq!(
+            window_thumb(0, 10, 0, 100, false),
+            None,
+            "no bar to put it in"
+        );
     }
 
     /// **A closed fold is one row**, and the rows it hides are neither in
@@ -750,17 +883,34 @@ mod tests {
     #[test]
     fn a_closed_fold_counts_its_one_row() {
         let rows = Rows {
-            key: Key { revision: 0, width: Some(10), blank_lines_fold: false, diff: None, vertical: false },
+            key: Key {
+                revision: 0,
+                width: Some(10),
+                blank_lines_fold: false,
+                diff: None,
+                vertical: false,
+            },
             // Five lines of 2, 1, 3, 1, 1 rows.
             before: vec![0, 2, 3, 6, 7, 8],
             used: 0,
             took: Duration::ZERO,
             seen: (0, Instant::now()),
         };
-        let top = |line, index_in_line| Anchor { line, index_in_line };
+        let top = |line, index_in_line| Anchor {
+            line,
+            index_in_line,
+        };
         assert_eq!(rows_above_and_total(&rows, &[], top(3, 0)), (6, 8));
-        assert_eq!(rows_above_and_total(&rows, &[], top(2, 1)), (4, 8), "a row into a line");
-        assert_eq!(rows_above_and_total(&rows, &[], top(1, 5)), (2, 8), "no further than the line's rows");
+        assert_eq!(
+            rows_above_and_total(&rows, &[], top(2, 1)),
+            (4, 8),
+            "a row into a line"
+        );
+        assert_eq!(
+            rows_above_and_total(&rows, &[], top(1, 5)),
+            (2, 8),
+            "no further than the line's rows"
+        );
         // Lines 1–2 folded: four rows down to one.
         assert_eq!(rows_above_and_total(&rows, &[(1, 2)], top(3, 0)), (3, 5));
         assert_eq!(rows_above_and_total(&rows, &[(1, 2)], top(0, 0)), (0, 5));
@@ -776,8 +926,14 @@ mod tests {
             let room = bar - cells;
             for at in 0..=room {
                 match row_at(bar, window, total, at) {
-                    None => assert_eq!(at, room, "{bar} {window} {total}: only the foot is the end"),
-                    Some(row) => assert_eq!(window_thumb(bar, window, row, total, false).unwrap().0, at, "{bar} {window} {total}"),
+                    None => {
+                        assert_eq!(at, room, "{bar} {window} {total}: only the foot is the end")
+                    }
+                    Some(row) => assert_eq!(
+                        window_thumb(bar, window, row, total, false).unwrap().0,
+                        at,
+                        "{bar} {window} {total}"
+                    ),
                 }
             }
         }
@@ -788,14 +944,45 @@ mod tests {
     /// on, and past the blank lines that take no row.
     #[test]
     fn a_row_is_found_on_its_line() {
-        let rows = |before: Vec<u32>| Rows { key: Key { revision: 0, width: Some(10), blank_lines_fold: false, diff: None, vertical: false }, before, used: 0, took: Duration::ZERO, seen: (0, Instant::now()) };
+        let rows = |before: Vec<u32>| Rows {
+            key: Key {
+                revision: 0,
+                width: Some(10),
+                blank_lines_fold: false,
+                diff: None,
+                vertical: false,
+            },
+            before,
+            used: 0,
+            took: Duration::ZERO,
+            seen: (0, Instant::now()),
+        };
         // Five lines of 2, 1, 3, 1, 1 rows.
         let five = rows(vec![0, 2, 3, 6, 7, 8]);
         let found: Vec<_> = (0..8).map(|row| line_at(&five, &[], row)).collect();
-        assert_eq!(found, [(0, 0), (0, 1), (1, 0), (2, 0), (2, 1), (2, 2), (3, 0), (4, 0)]);
-        assert_eq!(line_at(&five, &[], 99), (4, 0), "past the end, the last line");
+        assert_eq!(
+            found,
+            [
+                (0, 0),
+                (0, 1),
+                (1, 0),
+                (2, 0),
+                (2, 1),
+                (2, 2),
+                (3, 0),
+                (4, 0)
+            ]
+        );
+        assert_eq!(
+            line_at(&five, &[], 99),
+            (4, 0),
+            "past the end, the last line"
+        );
         // Lines 1–2 folded: one row for both, at line 1.
-        assert_eq!([2, 3, 4].map(|row| line_at(&five, &[(1, 2)], row)), [(1, 0), (3, 0), (4, 0)]);
+        assert_eq!(
+            [2, 3, 4].map(|row| line_at(&five, &[(1, 2)], row)),
+            [(1, 0), (3, 0), (4, 0)]
+        );
         // Lines 1 and 2 blank and off the page.
         let blank = rows(vec![0, 1, 1, 1, 2]);
         assert_eq!(line_at(&blank, &[], 1), (3, 0));
@@ -807,7 +994,13 @@ mod tests {
     #[test]
     fn a_line_falls_in_the_cell_its_rows_reach() {
         let rows = Rows {
-            key: Key { revision: 0, width: Some(10), blank_lines_fold: false, diff: None, vertical: false },
+            key: Key {
+                revision: 0,
+                width: Some(10),
+                blank_lines_fold: false,
+                diff: None,
+                vertical: false,
+            },
             // Ten lines of a row each, but line 2 of three.
             before: vec![0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 12],
             used: 0,
@@ -815,13 +1008,29 @@ mod tests {
             seen: (0, Instant::now()),
         };
         let places = Places::new(&rows, &[], 12, 12);
-        assert_eq!((places.line(0), places.line(2), places.line(3), places.line(9)), (0, 2, 5, 11));
-        assert_eq!(places.run(2..3), 2..=4, "a line of three rows spans three cells");
+        assert_eq!(
+            (
+                places.line(0),
+                places.line(2),
+                places.line(3),
+                places.line(9)
+            ),
+            (0, 2, 5, 11)
+        );
+        assert_eq!(
+            places.run(2..3),
+            2..=4,
+            "a line of three rows spans three cells"
+        );
         assert_eq!(places.line(400), 11, "a line past the end stays on the bar");
         // Lines 2-4 folded: five rows down to one, twelve to eight.
         let folds = [(2, 4)];
         let places = Places::new(&rows, &folds, 8, 8);
-        assert_eq!((places.line(2), places.line(3), places.line(4)), (2, 2, 2), "inside the fold, at its row");
+        assert_eq!(
+            (places.line(2), places.line(3), places.line(4)),
+            (2, 2, 2),
+            "inside the fold, at its row"
+        );
         assert_eq!(places.line(5), 3, "below it, less what it hides");
     }
 
@@ -847,7 +1056,11 @@ mod tests {
         assert_eq!(buf[(0, 0)].fg, colour(Mark::Search, ink));
         assert_eq!(buf[(0, 1)].symbol(), "\u{240a}", "the line feed stays");
         assert_eq!(buf[(0, 2)].symbol(), " ", "the caret's cell stays");
-        assert_eq!((buf[(0, 3)].symbol(), buf[(0, 3)].bg), (MARK, Color::Red), "over the ground, keeping it");
+        assert_eq!(
+            (buf[(0, 3)].symbol(), buf[(0, 3)].bg),
+            (MARK, Color::Red),
+            "over the ground, keeping it"
+        );
     }
 
     /// How long a table takes to build, for a long file of short lines and
@@ -857,11 +1070,19 @@ mod tests {
     fn how_long_a_table_takes() {
         let dir = std::env::temp_dir().join("yumete-scrollbar-timing");
         std::fs::create_dir_all(&dir).unwrap();
-        let long: String = (0..200_000).map(|n| format!("line {n} of a long file with some words on it\n")).collect();
-        let para = "天地玄黃，宇宙洪荒。日月盈昃，辰宿列張。寒來暑往，秋收冬藏。閏餘成歲，律呂調陽。".repeat(6);
+        let long: String = (0..200_000)
+            .map(|n| format!("line {n} of a long file with some words on it\n"))
+            .collect();
+        let para =
+            "天地玄黃，宇宙洪荒。日月盈昃，辰宿列張。寒來暑往，秋收冬藏。閏餘成歲，律呂調陽。"
+                .repeat(6);
         let chapter: String = std::iter::repeat_n(format!("{para}\n\n"), 400).collect();
         let book: String = std::iter::repeat_n(format!("{para}\n\n"), 12_000).collect();
-        for (name, text) in [("long.md", long), ("chapter.md", chapter), ("book.md", book)] {
+        for (name, text) in [
+            ("long.md", long),
+            ("chapter.md", chapter),
+            ("book.md", book),
+        ] {
             let path = dir.join(name);
             std::fs::write(&path, &text).unwrap();
             let mut editor = Editor::new();

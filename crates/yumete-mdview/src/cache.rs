@@ -13,7 +13,12 @@ pub(crate) struct Lru<K, V> {
 
 impl<K: Hash + Eq + Clone, V: Clone> Lru<K, V> {
     pub fn new(budget: usize) -> Lru<K, V> {
-        Lru { map: HashMap::new(), tick: 0, cost: 0, budget }
+        Lru {
+            map: HashMap::new(),
+            tick: 0,
+            cost: 0,
+            budget,
+        }
     }
 
     /// The value kept for `key`, now the most recently used.
@@ -35,7 +40,12 @@ impl<K: Hash + Eq + Clone, V: Clone> Lru<K, V> {
         }
         self.cost += cost;
         while self.cost > self.budget && self.map.len() > 1 {
-            let oldest = self.map.iter().filter(|(k, _)| **k != key).min_by_key(|(_, e)| e.1).map(|(k, _)| k.clone());
+            let oldest = self
+                .map
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .min_by_key(|(_, e)| e.1)
+                .map(|(k, _)| k.clone());
             match oldest.and_then(|k| self.map.remove(&k)) {
                 Some(gone) => self.cost -= gone.2,
                 None => break,

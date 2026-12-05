@@ -6,10 +6,13 @@ use super::*;
 pub(crate) fn answer_the_dictionary(editor: &mut Editor, ime: &ImeSession) {
     if let Some(ch) = editor.take_dictionary_query() {
         let found = ime.glosses(&ch);
-        editor.set_dictionary(&ch, yumete_core::editor::Found {
-            rows: found.rows,
-            divided: found.divided,
-        });
+        editor.set_dictionary(
+            &ch,
+            yumete_core::editor::Found {
+                rows: found.rows,
+                divided: found.divided,
+            },
+        );
     }
 }
 
@@ -74,9 +77,19 @@ pub(crate) fn draw_dictionary(
             // are found by the row's number.
             let code = editor.hover_code();
             for (n, row) in rows.into_iter().enumerate() {
-                for read in read_rows(&row.name, width, ink, code.iter().find(|c| c.line == n), None) {
+                for read in read_rows(
+                    &row.name,
+                    width,
+                    ink,
+                    code.iter().find(|c| c.line == n),
+                    None,
+                ) {
                     inks.push(read.inks);
-                    folded.push(yumete_core::sidebar::Row { name: read.text, marks: Vec::new(), ..row.clone() });
+                    folded.push(yumete_core::sidebar::Row {
+                        name: read.text,
+                        marks: Vec::new(),
+                        ..row.clone()
+                    });
                 }
             }
             folded
@@ -104,7 +117,11 @@ pub(crate) fn draw_dictionary(
                                 .filter(|span| span.start < to && span.end > from)
                                 .map(|span| span.start.max(from) - from..span.end.min(to) - from)
                                 .collect();
-                            yumete_core::sidebar::Row { name, marks, ..row.clone() }
+                            yumete_core::sidebar::Row {
+                                name,
+                                marks,
+                                ..row.clone()
+                            }
                         })
                         .collect::<Vec<_>>()
                 })
@@ -143,7 +160,10 @@ pub(crate) fn draw_dictionary(
         // 一個字不差。走的是正文用的那一支墨色表。
         match marked {
             true => {
-                let inks = inks.get(first + slot).map(Vec::as_slice).unwrap_or_default();
+                let inks = inks
+                    .get(first + slot)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
                 put_inked(buf, from + 1, y, to, &row.name, inks, style);
             }
             // 字典那一份不是 Markdown——它是拆分與編碼，一個 `*` 就是一個 `*`。

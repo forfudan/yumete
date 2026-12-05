@@ -19,9 +19,9 @@
 
 use super::normal::Cx;
 use super::*;
+use crate::input::Key;
 use yumete_cjk::actions::NormalCmd;
 use yumete_cjk::FlavorItem;
-use crate::input::Key;
 
 /// **Where a row holds.** `Always` and the presets are the common ones; the
 /// rest each answer one group's question.
@@ -80,7 +80,11 @@ pub(super) struct Bind {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Row {
     Bind(Bind),
-    Note { keys: &'static str, says: &'static str, listed: Only },
+    Note {
+        keys: &'static str,
+        says: &'static str,
+        listed: Only,
+    },
 }
 
 impl Row {
@@ -109,7 +113,14 @@ impl Row {
 }
 
 const fn key(key: Key, run: NormalCmd, says: &'static str) -> Row {
-    Row::Bind(Bind { key, run, says, when: Only::Always, listed: Only::Always, flavor: None })
+    Row::Bind(Bind {
+        key,
+        run,
+        says,
+        when: Only::Always,
+        listed: Only::Always,
+        flavor: None,
+    })
 }
 
 const fn ch(c: char, run: NormalCmd, says: &'static str) -> Row {
@@ -122,7 +133,11 @@ const fn quiet(key_: Key, run: NormalCmd) -> Row {
 }
 
 const fn note(keys: &'static str, says: &'static str) -> Row {
-    Row::Note { keys, says, listed: Only::Always }
+    Row::Note {
+        keys,
+        says,
+        listed: Only::Always,
+    }
 }
 
 /// What a key the group does not have does.
@@ -174,14 +189,16 @@ impl Group {
 
     /// **The bind `key` reaches here**: the first whose `when` holds.
     pub(super) fn bind_for(&self, key: Key, at: &Context) -> Option<&'static Bind> {
-        self.binds().find(|bind| bind.key == key && at.reaches(bind))
+        self.binds()
+            .find(|bind| bind.key == key && at.reaches(bind))
     }
 
     /// Whether pressing `bind`'s key here reaches `bind` itself, and not an
     /// earlier row on the same key (the vim `gn` row shadows the helix one,
     /// and the listing must not name both).
     pub(super) fn answers_with(&self, bind: &'static Bind, at: &Context) -> bool {
-        self.bind_for(bind.key, at).is_none_or(|first| std::ptr::eq(first, bind))
+        self.bind_for(bind.key, at)
+            .is_none_or(|first| std::ptr::eq(first, bind))
     }
 
     /// **The menu, as (keys, message) rows**: each key the group answers
@@ -193,7 +210,11 @@ impl Group {
 
     /// The menu, leaving out the keys `taken` says the reader has bound
     /// to something else.
-    pub(super) fn menu_without(&'static self, at: &Context, taken: impl Fn(Key) -> bool) -> Vec<(String, &'static str)> {
+    pub(super) fn menu_without(
+        &'static self,
+        at: &Context,
+        taken: impl Fn(Key) -> bool,
+    ) -> Vec<(String, &'static str)> {
         let mut out: Vec<(Vec<String>, &'static str, bool)> = Vec::new();
         for (bind, name, says) in self.listed(at) {
             match bind {
@@ -205,12 +226,17 @@ impl Group {
                 None => out.push((vec![name], says, false)),
             }
         }
-        out.into_iter().map(|(keys, says, _)| (keys_label(&keys), says)).collect()
+        out.into_iter()
+            .map(|(keys, says, _)| (keys_label(&keys), says))
+            .collect()
     }
 
     /// **The rows the menu lists here, one each and unmerged**: the bind a
     /// key row is (`None` for a note), its keys as written, and its line.
-    pub(super) fn listed(&'static self, at: &Context) -> Vec<(Option<&'static Bind>, String, &'static str)> {
+    pub(super) fn listed(
+        &'static self,
+        at: &Context,
+    ) -> Vec<(Option<&'static Bind>, String, &'static str)> {
         let mut out = Vec::new();
         for (nth, row) in self.rows.iter().enumerate() {
             match row {
@@ -231,7 +257,9 @@ impl Group {
                         out.push((Some(bind), key_label(bind.key), bind.says));
                     }
                 }
-                Row::Note { keys, says, listed } if at.holds(*listed) => out.push((None, keys.to_string(), *says)),
+                Row::Note { keys, says, listed } if at.holds(*listed) => {
+                    out.push((None, keys.to_string(), *says))
+                }
                 Row::Note { .. } => {}
             }
         }
@@ -274,7 +302,9 @@ pub(super) fn describe(commands: &[String]) -> Option<String> {
     let parts: Vec<String> = commands
         .iter()
         .map(|one| match yumete_cjk::actions::bound(one) {
-            Some(yumete_cjk::actions::Bound::Named(action)) => crate::messages::say(action.help, &[]),
+            Some(yumete_cjk::actions::Bound::Named(action)) => {
+                crate::messages::say(action.help, &[])
+            }
             Some(yumete_cjk::actions::Bound::Command(line)) => format!(":{line}"),
             Some(yumete_cjk::actions::Bound::Keys(keys)) => format!("@{keys}"),
             None => one.clone(),
@@ -380,7 +410,11 @@ impl Context {
     /// every bracket key is listed).
     pub(super) fn for_docs() -> Self {
         let flavor = yumete_cjk::Flavor::default().mask(yumete_cjk::KeyPreset::Helix);
-        Context { code: true, flavor, ..Context::default() }
+        Context {
+            code: true,
+            flavor,
+            ..Context::default()
+        }
     }
 }
 
@@ -505,7 +539,14 @@ impl Editor {
     /// that pass it on (`mi` keeps it for the pair it waits for).
     /// `sticky` keeps it open after the key (the group's own, or a table of
     /// the reader's that says `sticky = true`).
-    pub(super) fn on_group_key(&mut self, group: &'static Group, key: Key, typed_before: &str, continuing_zong: bool, sticky: bool) {
+    pub(super) fn on_group_key(
+        &mut self,
+        group: &'static Group,
+        key: Key,
+        typed_before: &str,
+        continuing_zong: bool,
+        sticky: bool,
+    ) {
         let at = self.context_in(group);
         // **vim's `g` takes no count after it** (`nv_g_cmd`): `g2` names no
         // command, so it is dropped with a beep, and the keys after it start
@@ -533,7 +574,12 @@ impl Editor {
             if let Key::Char(c @ '0'..='9') = key {
                 if c != '0' || self.operator_count.is_some() {
                     let digit = c as usize - '0' as usize;
-                    self.operator_count = Some(self.operator_count.unwrap_or(0).saturating_mul(10).saturating_add(digit));
+                    self.operator_count = Some(
+                        self.operator_count
+                            .unwrap_or(0)
+                            .saturating_mul(10)
+                            .saturating_add(digit),
+                    );
                     return;
                 }
             }
@@ -546,7 +592,12 @@ impl Editor {
             match (self.z_digits, key) {
                 (_, Key::Char(c @ '0'..='9')) => {
                     let digit = c as usize - '0' as usize;
-                    self.z_digits = Some(self.z_digits.unwrap_or(0).saturating_mul(10).saturating_add(digit));
+                    self.z_digits = Some(
+                        self.z_digits
+                            .unwrap_or(0)
+                            .saturating_mul(10)
+                            .saturating_add(digit),
+                    );
                     return;
                 }
                 (Some(n), Key::Backspace | Key::Delete) => {
@@ -556,7 +607,8 @@ impl Editor {
                 (Some(n), Key::Char('h' | 'l') | Key::Left | Key::Right) => {
                     self.z_digits = None;
                     if n > 0 {
-                        self.operator_count = Some(n.saturating_mul(self.operator_count.unwrap_or(1)));
+                        self.operator_count =
+                            Some(n.saturating_mul(self.operator_count.unwrap_or(1)));
                     }
                 }
                 (Some(_), _) => {
@@ -587,7 +639,15 @@ impl Editor {
                     let count = operator_count.unwrap_or(1).max(1);
                     // `g h` in a table's grid is the record's first cell.
                     if !self.takes_by_name(bind.run, count) {
-                        run(self, Cx { key, count, operator_count, continuing_zong });
+                        run(
+                            self,
+                            Cx {
+                                key,
+                                count,
+                                operator_count,
+                                continuing_zong,
+                            },
+                        );
                     }
                     // Spent, unless the command waits for another key with it
                     // (`mi`) or the group stays open (`Z`, whose next key
@@ -616,12 +676,19 @@ impl Editor {
     /// The keys `Space t` offers given what the cursor is standing in and
     /// whether a table has the window, as (keys, message).
     pub(super) fn table_keys(inside: Option<Bounds>, pane: bool) -> Vec<(String, &'static str)> {
-        TABLE.menu(&Context { pane, table: inside, ..Context::default() })
+        TABLE.menu(&Context {
+            pane,
+            table: inside,
+            ..Context::default()
+        })
     }
 
     /// 「`空格 t` 後面可以按這些」, from the same rows.
     pub(super) fn table_keys_say(inside: Option<Bounds>, pane: bool) -> String {
-        let keys: Vec<String> = Self::table_keys(inside, pane).into_iter().map(|(k, _)| k).collect();
+        let keys: Vec<String> = Self::table_keys(inside, pane)
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect();
         say!("hint.table.after-t", keys.join(" "))
     }
 
@@ -656,7 +723,13 @@ impl Editor {
 /// step 7 of the keymap plan): its name, its description's message, and
 /// the keys that reach it under helix's keymap, under vim's, and in Insert
 /// mode. Each key is the run of keypresses, in the internal spelling.
-pub type DocCommand = (&'static str, &'static str, Vec<Vec<String>>, Vec<Vec<String>>, Vec<Vec<String>>);
+pub type DocCommand = (
+    &'static str,
+    &'static str,
+    Vec<Vec<String>>,
+    Vec<Vec<String>>,
+    Vec<Vec<String>>,
+);
 
 impl Only {
     /// Whether a row holds somewhere under a preset (the docs list every
@@ -673,13 +746,25 @@ impl Only {
 /// Whether `bind`'s key reaches it in some place where its row applies: in
 /// Select mode, on a vertical page, in code, by a pane, in a table.
 fn answers_somewhere(group: &Group, bind: &'static Bind, base: &Context) -> bool {
-    let tables = [None, Some(Bounds::Block), Some(Bounds::Md), Some(Bounds::WholeFile)];
+    let tables = [
+        None,
+        Some(Bounds::Block),
+        Some(Bounds::Md),
+        Some(Bounds::WholeFile),
+    ];
     for extend in [false, true] {
         for vertical in [false, true] {
             for code in [false, true] {
                 for pane in [false, true] {
                     for table in tables {
-                        let at = Context { extend, vertical, code, pane, table, ..*base };
+                        let at = Context {
+                            extend,
+                            vertical,
+                            code,
+                            pane,
+                            table,
+                            ..*base
+                        };
                         if at.reaches(bind) && group.answers_with(bind, &at) {
                             return true;
                         }
@@ -703,7 +788,9 @@ impl Editor {
     /// The same, at `flavor`: `:keymap-actions` lists the keys at the flavour
     /// in force, and again with it off to tell which keys are the flavour's.
     pub(crate) fn commands_with(flavor: &yumete_cjk::Flavor) -> Vec<DocCommand> {
-        use super::normal::{FLAVOR_NORMAL, HELIX_KEYS_UNDER_VIM, HELIX_NORMAL, SELECT_NORMAL, VIM_NORMAL};
+        use super::normal::{
+            FLAVOR_NORMAL, HELIX_KEYS_UNDER_VIM, HELIX_NORMAL, SELECT_NORMAL, VIM_NORMAL,
+        };
         use yumete_cjk::FlavorItem;
         let one = |key: Key| vec![super::keys::key_internal(key)];
         // The flavour's keys are listed as each keymap's own: what a reader
@@ -713,9 +800,16 @@ impl Editor {
                 true => yumete_cjk::KeyPreset::Vim,
                 false => yumete_cjk::KeyPreset::Helix,
             };
-            Context { vim, flavor: flavor.mask(keymap), ..Context::default() }
+            Context {
+                vim,
+                flavor: flavor.mask(keymap),
+                ..Context::default()
+            }
         };
-        let homes = [super::keymap::home_paths(&factory(false)), super::keymap::home_paths(&factory(true))];
+        let homes = [
+            super::keymap::home_paths(&factory(false)),
+            super::keymap::home_paths(&factory(true)),
+        ];
         let vim_runs = super::keymap::KeyTree::of_preset(yumete_cjk::KeyPreset::Vim);
         let mut out = Vec::new();
         for action in yumete_cjk::actions::ALL {
@@ -738,18 +832,25 @@ impl Editor {
             // A key the factory flavour gives to something else is not the
             // keymap's own key for this command.
             let flavor_took = |key: &Key, is_vim: bool| {
-                FLAVOR_NORMAL.iter().any(|(k, _, item, only)| k == key && factory(is_vim).has(Some(*item)) && only.under(is_vim))
+                FLAVOR_NORMAL.iter().any(|(k, _, item, only)| {
+                    k == key && factory(is_vim).has(Some(*item)) && only.under(is_vim)
+                })
             };
             // A key the vim preset spells for itself (`x` `s` `%` `K` `Q`…) is
             // vim's, not the helix command's.
             let preset_took = |key: &Key| {
                 let written = super::keys::key_internal(*key);
-                yumete_cjk::KeyPreset::Vim.table().iter().any(|(k, _)| yumete_cjk::actions::written(k) == written)
+                yumete_cjk::KeyPreset::Vim
+                    .table()
+                    .iter()
+                    .any(|(k, _)| yumete_cjk::actions::written(k) == written)
             };
             // helix's keys vim leaves free reach helix's table under vim only
             // while `helix_keys_under_vim` is on.
-            let helix_under_vim =
-                |key: &Key| !HELIX_KEYS_UNDER_VIM.contains(key) || factory(true).has(Some(FlavorItem::HelixKeysUnderVim));
+            let helix_under_vim = |key: &Key| {
+                !HELIX_KEYS_UNDER_VIM.contains(key)
+                    || factory(true).has(Some(FlavorItem::HelixKeysUnderVim))
+            };
             for (key, n) in HELIX_NORMAL.iter().chain(SELECT_NORMAL) {
                 if n.name() != name || flavor_took(key, false) {
                     continue;
@@ -788,7 +889,10 @@ impl Editor {
                     for (is_vim, keys) in [(false, &mut helix), (true, &mut vim)] {
                         // vim's sticky `Z` is helix's group, read as helix's.
                         let sticky = group.name == STICKY_VIEW.name;
-                        let at = Context { vim: is_vim && !sticky, ..factory(is_vim) };
+                        let at = Context {
+                            vim: is_vim && !sticky,
+                            ..factory(is_vim)
+                        };
                         // The way in is the key tree's: none for a group no
                         // key opens (vim's `m` sets a mark), `\` for Space
                         // under vim with `vim_space_menu` off.
@@ -819,7 +923,9 @@ impl Editor {
             }
             // The vim preset's keys that play one of these runs (`$` is `gl`).
             for (key, run) in yumete_cjk::KeyPreset::Vim.table() {
-                let Some(run) = run.strip_prefix('@') else { continue };
+                let Some(run) = run.strip_prefix('@') else {
+                    continue;
+                };
                 let written = yumete_cjk::actions::written(run);
                 if helix.iter().any(|keys| keys.concat() == written) {
                     vim.push(vec![yumete_cjk::actions::written(key)]);
@@ -890,13 +996,19 @@ impl Editor {
                 .find(|(n, ..)| *n == name)
                 .map(|(_, _, helix, vim_keys, _)| {
                     let keys = if vim { vim_keys } else { helix };
-                    keys.iter().filter(|k| !taken(&k.concat(), vim)).cloned().collect()
+                    keys.iter()
+                        .filter(|k| !taken(&k.concat(), vim))
+                        .cloned()
+                        .collect()
                 })
                 .unwrap_or_default()
         };
         // One key at a time, a space between: `z C-d`, `Space Space`.
         let spelt = |keys: &[String]| -> String {
-            keys.iter().map(|k| yumete_cjk::actions::spell(k).trim().to_string()).collect::<Vec<_>>().join(" ")
+            keys.iter()
+                .map(|k| yumete_cjk::actions::spell(k).trim().to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
         };
         // A key with a backtick in it needs a longer fence.
         let code = |text: String| match text.contains('`') {
@@ -919,8 +1031,14 @@ impl Editor {
                     (line.clone(), line)
                 }
                 yumete_cjk::actions::How::Normal => (
-                    cell(keys_of(&with, action.name, false), keys_of(&off, action.name, false)),
-                    cell(keys_of(&with, action.name, true), keys_of(&off, action.name, true)),
+                    cell(
+                        keys_of(&with, action.name, false),
+                        keys_of(&off, action.name, false),
+                    ),
+                    cell(
+                        keys_of(&with, action.name, true),
+                        keys_of(&off, action.name, true),
+                    ),
                 ),
             };
             let mut yours: Vec<String> = own
@@ -962,7 +1080,10 @@ impl Editor {
             }
         }
         // **The rules**, the editing model each keymap brings.
-        let (helix_rules, vim_rules) = (yumete_cjk::Rules::HELIX.list(), yumete_cjk::Rules::VIM.list());
+        let (helix_rules, vim_rules) = (
+            yumete_cjk::Rules::HELIX.list(),
+            yumete_cjk::Rules::VIM.list(),
+        );
         listing.push_str(&format!(
             "\n### {}\n\n{}\n\n| {} | {} | {} | {} |\n| --- | --- | --- | --- |\n",
             say!("keys.rules-head"),
@@ -997,7 +1118,10 @@ impl Editor {
             .filter(|(key, run)| {
                 let plays = run.starts_with(['@', ':']) && normal_only.contains(key);
                 let key = yumete_cjk::actions::written(key);
-                plays || !commands.iter().any(|(_, _, _, vim, _)| vim.iter().any(|k| k.concat() == key))
+                plays
+                    || !commands
+                        .iter()
+                        .any(|(_, _, _, vim, _)| vim.iter().any(|k| k.concat() == key))
             })
             .map(|(key, run)| (yumete_cjk::actions::written(key), run.to_string()))
             .collect()
@@ -1029,7 +1153,12 @@ pub(super) static GOTO: Group = Group {
         ch('g', NormalCmd::GotoFileStart, "hint.goto.start-of-file"),
         note("<N>g", "hint.goto.line-n").listed(Only::Helix),
         ch('e', NormalCmd::JumpPrevWordEnd, "action.jump-prev-word-end").when(Only::Vim),
-        ch('E', NormalCmd::JumpPrevLongWordEnd, "action.jump-prev-long-word-end").when(Only::Vim),
+        ch(
+            'E',
+            NormalCmd::JumpPrevLongWordEnd,
+            "action.jump-prev-long-word-end",
+        )
+        .when(Only::Vim),
         // helix's `ge` is the start of the last line, not the end of the
         // file.
         ch('e', NormalCmd::ExtendToLastLine, "action.goto-last-line").when(Only::Selecting),
@@ -1040,13 +1169,25 @@ pub(super) static GOTO: Group = Group {
         quiet(Key::Down, NormalCmd::GotoLineEnd).when(Only::HelixVertical),
         // vim's `gs` sleeps and its `gt` is the next tab: under vim these are
         // reached only when the preset plays them (`^` is `gs` there).
-        ch('s', NormalCmd::GotoFirstNonwhitespace, "hint.goto.first-non-blank").when(Only::GLetter),
+        ch(
+            's',
+            NormalCmd::GotoFirstNonwhitespace,
+            "hint.goto.first-non-blank",
+        )
+        .when(Only::GLetter),
         ch('f', NormalCmd::GotoFile, "hint.goto.open-this-file"),
         ch('L', NormalCmd::FollowLink, "hint.goto.follow-link").flavor(FlavorItem::GotoExtras),
         // vim's `gw` formats, as `gq` with the cursor kept; the jump labels
         // are `gW` there, a flavour key.
-        ch('w', NormalCmd::OperatorFillKeepCursor, "action.operator-fill-keep-cursor").when(Only::Vim),
-        ch('W', NormalCmd::GotoWord, "hint.goto.jump-labels").when(Only::Vim).flavor(FlavorItem::GotoExtras),
+        ch(
+            'w',
+            NormalCmd::OperatorFillKeepCursor,
+            "action.operator-fill-keep-cursor",
+        )
+        .when(Only::Vim),
+        ch('W', NormalCmd::GotoWord, "hint.goto.jump-labels")
+            .when(Only::Vim)
+            .flavor(FlavorItem::GotoExtras),
         ch('w', NormalCmd::ExtendToWord, "hint.goto.jump-labels").when(Only::Selecting),
         ch('w', NormalCmd::GotoWord, "hint.goto.jump-labels"),
         // `gx` opens the link with the system, as vim's: vim's own key, and a
@@ -1055,8 +1196,10 @@ pub(super) static GOTO: Group = Group {
         ch('x', NormalCmd::OpenLink, "hint.goto.open-link").flavor(FlavorItem::GotoExtras),
         // The two letter jumps: `gz` by first letters (z as in
         // easymotion), `gZ` by pinyin (Z for 中). Both free in vim and helix.
-        ch('z', NormalCmd::GotoWordByLetters, "hint.goto.seek-written").flavor(FlavorItem::GotoExtras),
-        ch('Z', NormalCmd::GotoCharByPinyin, "hint.goto.seek-reading").flavor(FlavorItem::GotoExtras),
+        ch('z', NormalCmd::GotoWordByLetters, "hint.goto.seek-written")
+            .flavor(FlavorItem::GotoExtras),
+        ch('Z', NormalCmd::GotoCharByPinyin, "hint.goto.seek-reading")
+            .flavor(FlavorItem::GotoExtras),
         // mini.splitjoin's `gS`, free in helix and vim.
         ch('S', NormalCmd::SplitJoin, "hint.goto.split-join").flavor(FlavorItem::SplitJoin),
         // `ga` `gp` `gr` `gc` are vim's or Neovim's own (`index.txt`: ga, gp,
@@ -1064,29 +1207,103 @@ pub(super) static GOTO: Group = Group {
         ch('a', NormalCmd::GotoLastAccessedFile, "hint.goto.last-file").when(Only::Helix),
         ch('n', NormalCmd::VimSelectNextMatch, "hint.goto.next-match").when(Only::Vim),
         ch('N', NormalCmd::VimSelectPrevMatch, "hint.goto.next-match").when(Only::Vim),
-        ch('n', NormalCmd::GotoNextBuffer, "hint.goto.next-or-previous-buffer"),
-        ch('p', NormalCmd::GotoPreviousBuffer, "hint.goto.next-or-previous-buffer").when(Only::Helix),
-        ch('p', NormalCmd::VimPasteAfterGoPast, "action.vim-paste-after-go-past").when(Only::Vim),
-        ch('P', NormalCmd::VimPasteBeforeGoPast, "action.vim-paste-before-go-past").when(Only::Vim),
+        ch(
+            'n',
+            NormalCmd::GotoNextBuffer,
+            "hint.goto.next-or-previous-buffer",
+        ),
+        ch(
+            'p',
+            NormalCmd::GotoPreviousBuffer,
+            "hint.goto.next-or-previous-buffer",
+        )
+        .when(Only::Helix),
+        ch(
+            'p',
+            NormalCmd::VimPasteAfterGoPast,
+            "action.vim-paste-after-go-past",
+        )
+        .when(Only::Vim),
+        ch(
+            'P',
+            NormalCmd::VimPasteBeforeGoPast,
+            "action.vim-paste-before-go-past",
+        )
+        .when(Only::Vim),
         ch('d', NormalCmd::GotoDefinition, "hint.goto.follow-note"),
         // helix's `gD` `gy` `gi` `gm`. vim's `gD` is its global
         // declaration, the same question; its `gi` and `gm` are its own
         // (the vim `gi` row is above), and `gy` is a key vim leaves free.
         ch('D', NormalCmd::GotoDeclaration, "hint.goto.declaration"),
-        ch('y', NormalCmd::GotoTypeDefinition, "hint.goto.type-definition").flavor(FlavorItem::HelixKeysUnderVim),
-        ch('i', NormalCmd::GotoImplementation, "hint.goto.implementation").when(Only::Helix),
-        ch('m', NormalCmd::GotoLastModifiedFile, "hint.goto.last-modified-file").when(Only::Helix),
+        ch(
+            'y',
+            NormalCmd::GotoTypeDefinition,
+            "hint.goto.type-definition",
+        )
+        .flavor(FlavorItem::HelixKeysUnderVim),
+        ch(
+            'i',
+            NormalCmd::GotoImplementation,
+            "hint.goto.implementation",
+        )
+        .when(Only::Helix),
+        ch(
+            'm',
+            NormalCmd::GotoLastModifiedFile,
+            "hint.goto.last-modified-file",
+        )
+        .when(Only::Helix),
         ch('r', NormalCmd::GotoReference, "hint.goto.references").when(Only::Helix),
         ch('/', NormalCmd::SearchSelection, "hint.goto.search-word").flavor(FlavorItem::GotoExtras),
         // vim's `g*` and `g#`: `*` and `#` without the word's edges.
-        ch('*', NormalCmd::SearchPartForward, "action.search-part-forward").when(Only::Vim),
-        ch('#', NormalCmd::SearchPartBackward, "action.search-part-backward").when(Only::Vim),
-        ch('j', NormalCmd::MoveNextZong, "hint.goto.by-file-line-vertical").when(Only::VimVertical),
-        ch('k', NormalCmd::MovePrevZong, "hint.goto.by-file-line-vertical").when(Only::VimVertical),
-        ch('j', NormalCmd::MoveVisualLineDown, "action.move-visual-line-down").when(Only::Vim),
-        ch('k', NormalCmd::MoveVisualLineUp, "action.move-visual-line-up").when(Only::Vim),
-        ch('j', NormalCmd::MoveLineDown, "hint.goto.by-file-line-vertical").when(Only::HelixVertical),
-        ch('k', NormalCmd::MoveLineUp, "hint.goto.by-file-line-vertical").when(Only::HelixVertical),
+        ch(
+            '*',
+            NormalCmd::SearchPartForward,
+            "action.search-part-forward",
+        )
+        .when(Only::Vim),
+        ch(
+            '#',
+            NormalCmd::SearchPartBackward,
+            "action.search-part-backward",
+        )
+        .when(Only::Vim),
+        ch(
+            'j',
+            NormalCmd::MoveNextZong,
+            "hint.goto.by-file-line-vertical",
+        )
+        .when(Only::VimVertical),
+        ch(
+            'k',
+            NormalCmd::MovePrevZong,
+            "hint.goto.by-file-line-vertical",
+        )
+        .when(Only::VimVertical),
+        ch(
+            'j',
+            NormalCmd::MoveVisualLineDown,
+            "action.move-visual-line-down",
+        )
+        .when(Only::Vim),
+        ch(
+            'k',
+            NormalCmd::MoveVisualLineUp,
+            "action.move-visual-line-up",
+        )
+        .when(Only::Vim),
+        ch(
+            'j',
+            NormalCmd::MoveLineDown,
+            "hint.goto.by-file-line-vertical",
+        )
+        .when(Only::HelixVertical),
+        ch(
+            'k',
+            NormalCmd::MoveLineUp,
+            "hint.goto.by-file-line-vertical",
+        )
+        .when(Only::HelixVertical),
         ch('j', NormalCmd::ExtendLineDown, "hint.goto.by-file-line").when(Only::Selecting),
         ch('k', NormalCmd::ExtendLineUp, "hint.goto.by-file-line").when(Only::Selecting),
         ch('j', NormalCmd::MoveLineDown, "hint.goto.by-file-line"),
@@ -1095,28 +1312,97 @@ pub(super) static GOTO: Group = Group {
         quiet(Key::Up, NormalCmd::MoveVisualLineUp).when(Only::FlatVim),
         quiet(Key::Down, NormalCmd::MoveLineDown).when(Only::Flat),
         quiet(Key::Up, NormalCmd::MoveLineUp).when(Only::Flat),
-        ch('.', NormalCmd::GotoLastModification, "hint.goto.last-change").flavor(FlavorItem::HelixKeysUnderVim),
-        ch('t', NormalCmd::GotoWindowTop, "hint.goto.screen-top-middle-bottom").when(Only::GLetter),
-        ch('c', NormalCmd::GotoWindowCenter, "hint.goto.screen-top-middle-bottom").when(Only::Helix),
+        ch(
+            '.',
+            NormalCmd::GotoLastModification,
+            "hint.goto.last-change",
+        )
+        .flavor(FlavorItem::HelixKeysUnderVim),
+        ch(
+            't',
+            NormalCmd::GotoWindowTop,
+            "hint.goto.screen-top-middle-bottom",
+        )
+        .when(Only::GLetter),
+        ch(
+            'c',
+            NormalCmd::GotoWindowCenter,
+            "hint.goto.screen-top-middle-bottom",
+        )
+        .when(Only::Helix),
         // vim 9.1's comment package and Neovim's (the flavour's `vim_comment_keys`).
-        ch('c', NormalCmd::OperatorComment, "action.operator-comment").when(Only::Vim).flavor(FlavorItem::VimCommentKeys),
-        ch('b', NormalCmd::GotoWindowBottom, "hint.goto.screen-top-middle-bottom").flavor(FlavorItem::HelixKeysUnderVim),
+        ch('c', NormalCmd::OperatorComment, "action.operator-comment")
+            .when(Only::Vim)
+            .flavor(FlavorItem::VimCommentKeys),
+        ch(
+            'b',
+            NormalCmd::GotoWindowBottom,
+            "hint.goto.screen-top-middle-bottom",
+        )
+        .flavor(FlavorItem::HelixKeysUnderVim),
         // vim's own: none of these is a helix command.
         ch('v', NormalCmd::ReselectLastSelection, "hint.goto.reselect").when(Only::Vim),
         ch('i', NormalCmd::InsertAtLastInsert, "hint.goto.insert-again").when(Only::Vim),
         ch(';', NormalCmd::GotoOlderChange, "hint.goto.walk-changes").when(Only::Vim),
-        ch('&', NormalCmd::VimSubstituteAgainEverywhere, "action.vim-substitute-again-everywhere").when(Only::Vim),
-        ch('0', NormalCmd::VimGotoScreenLineStart, "action.vim-goto-screen-line-start").when(Only::Vim),
-        ch('^', NormalCmd::VimGotoScreenLineFirstNonwhitespace, "action.vim-goto-screen-line-first-nonwhitespace").when(Only::Vim),
-        ch('m', NormalCmd::VimGotoScreenLineMiddle, "action.vim-goto-screen-line-middle").when(Only::Vim),
-        ch('$', NormalCmd::VimGotoScreenLineEnd, "action.vim-goto-screen-line-end").when(Only::Vim),
+        ch(
+            '&',
+            NormalCmd::VimSubstituteAgainEverywhere,
+            "action.vim-substitute-again-everywhere",
+        )
+        .when(Only::Vim),
+        ch(
+            '0',
+            NormalCmd::VimGotoScreenLineStart,
+            "action.vim-goto-screen-line-start",
+        )
+        .when(Only::Vim),
+        ch(
+            '^',
+            NormalCmd::VimGotoScreenLineFirstNonwhitespace,
+            "action.vim-goto-screen-line-first-nonwhitespace",
+        )
+        .when(Only::Vim),
+        ch(
+            'm',
+            NormalCmd::VimGotoScreenLineMiddle,
+            "action.vim-goto-screen-line-middle",
+        )
+        .when(Only::Vim),
+        ch(
+            '$',
+            NormalCmd::VimGotoScreenLineEnd,
+            "action.vim-goto-screen-line-end",
+        )
+        .when(Only::Vim),
         ch(',', NormalCmd::GotoNewerChange, "hint.goto.walk-changes").when(Only::Vim),
-        ch('u', NormalCmd::OperatorLowercase, "hint.goto.case-operators").when(Only::Vim),
-        ch('U', NormalCmd::OperatorUppercase, "hint.goto.case-operators").when(Only::Vim),
-        ch('~', NormalCmd::OperatorSwitchCase, "hint.goto.case-operators").when(Only::Vim),
+        ch(
+            'u',
+            NormalCmd::OperatorLowercase,
+            "hint.goto.case-operators",
+        )
+        .when(Only::Vim),
+        ch(
+            'U',
+            NormalCmd::OperatorUppercase,
+            "hint.goto.case-operators",
+        )
+        .when(Only::Vim),
+        ch(
+            '~',
+            NormalCmd::OperatorSwitchCase,
+            "hint.goto.case-operators",
+        )
+        .when(Only::Vim),
         ch('q', NormalCmd::OperatorFill, "hint.goto.fill").when(Only::Vim),
-        ch('J', NormalCmd::JoinSelectionsNoSpace, "hint.goto.join-without-a-space").when(Only::Vim),
-        ch('`', NormalCmd::CaseMode, "action.case-mode").when(Only::Vim).flavor(FlavorItem::CaseMenu),
+        ch(
+            'J',
+            NormalCmd::JoinSelectionsNoSpace,
+            "hint.goto.join-without-a-space",
+        )
+        .when(Only::Vim),
+        ch('`', NormalCmd::CaseMode, "action.case-mode")
+            .when(Only::Vim)
+            .flavor(FlavorItem::CaseMenu),
         // …and vim's own `` g` `` with the case menu off: to a mark.
         ch('`', NormalCmd::GotoMarkExact, "action.goto-mark-exact").when(Only::Vim),
     ],
@@ -1145,51 +1431,125 @@ pub(super) static SPACE: Group = Group {
     opener: NormalCmd::SpaceMode,
     rows: &[
         ch('f', NormalCmd::FilePicker, "hint.space.open-file"),
-        ch('F', NormalCmd::FilePickerInCurrentDirectory, "hint.space.open-file-here"),
+        ch(
+            'F',
+            NormalCmd::FilePickerInCurrentDirectory,
+            "hint.space.open-file-here",
+        ),
         ch('e', NormalCmd::FileExplorer, "hint.space.explorer"),
-        ch('E', NormalCmd::FileExplorerInCurrentBufferDirectory, "hint.space.explorer-here").flavor(FlavorItem::ExplorerHere),
+        ch(
+            'E',
+            NormalCmd::FileExplorerInCurrentBufferDirectory,
+            "hint.space.explorer-here",
+        )
+        .flavor(FlavorItem::ExplorerHere),
         ch('b', NormalCmd::BufferPicker, "hint.space.switch-buffer"),
         ch('j', NormalCmd::JumplistPicker, "hint.space.jumplist"),
         ch('\'', NormalCmd::LastPicker, "hint.space.last-picker"),
-        ch('g', NormalCmd::ChangedFilePicker, "hint.space.changed-files"),
-        ch('y', NormalCmd::YankToClipboard, "hint.space.copy-to-clipboard"),
-        ch('Y', NormalCmd::YankMainSelectionToClipboard, "hint.space.copy-main-to-clipboard"),
-        ch('p', NormalCmd::PasteClipboardAfter, "hint.space.paste-from-clipboard"),
-        ch('P', NormalCmd::PasteClipboardBefore, "hint.space.paste-before"),
-        ch('R', NormalCmd::ReplaceSelectionsWithClipboard, "hint.space.replace-from-clipboard"),
-        ch('s', NormalCmd::LspOrSyntaxSymbolPicker, "hint.space.symbols"),
-        ch('S', NormalCmd::LspOrSyntaxWorkspaceSymbolPicker, "hint.space.project-symbols"),
+        ch(
+            'g',
+            NormalCmd::ChangedFilePicker,
+            "hint.space.changed-files",
+        ),
+        ch(
+            'y',
+            NormalCmd::YankToClipboard,
+            "hint.space.copy-to-clipboard",
+        ),
+        ch(
+            'Y',
+            NormalCmd::YankMainSelectionToClipboard,
+            "hint.space.copy-main-to-clipboard",
+        ),
+        ch(
+            'p',
+            NormalCmd::PasteClipboardAfter,
+            "hint.space.paste-from-clipboard",
+        ),
+        ch(
+            'P',
+            NormalCmd::PasteClipboardBefore,
+            "hint.space.paste-before",
+        ),
+        ch(
+            'R',
+            NormalCmd::ReplaceSelectionsWithClipboard,
+            "hint.space.replace-from-clipboard",
+        ),
+        ch(
+            's',
+            NormalCmd::LspOrSyntaxSymbolPicker,
+            "hint.space.symbols",
+        ),
+        ch(
+            'S',
+            NormalCmd::LspOrSyntaxWorkspaceSymbolPicker,
+            "hint.space.project-symbols",
+        ),
         ch('n', NormalCmd::Dictionary, "hint.space.dictionary").flavor(FlavorItem::Dictionary),
-        ch('N', NormalCmd::DictionaryPanel, "hint.space.dictionary-panel").flavor(FlavorItem::Dictionary),
+        ch(
+            'N',
+            NormalCmd::DictionaryPanel,
+            "hint.space.dictionary-panel",
+        )
+        .flavor(FlavorItem::Dictionary),
         ch('k', NormalCmd::Hover, "hint.space.what-is-this"),
-        ch('K', NormalCmd::HoverPanel, "hint.space.what-is-this-panel").flavor(FlavorItem::PopupPanelPairs),
+        ch('K', NormalCmd::HoverPanel, "hint.space.what-is-this-panel")
+            .flavor(FlavorItem::PopupPanelPairs),
         ch('d', NormalCmd::DiagnosticsPicker, "hint.space.diagnostics"),
-        ch('D', NormalCmd::WorkspaceDiagnosticsPicker, "hint.space.project-diagnostics"),
-        ch('l', NormalCmd::ShowDiagnostic, "hint.space.problems").flavor(FlavorItem::PopupPanelPairs),
-        ch('L', NormalCmd::ShowDiagnosticPanel, "hint.space.problems-panel").flavor(FlavorItem::PopupPanelPairs),
+        ch(
+            'D',
+            NormalCmd::WorkspaceDiagnosticsPicker,
+            "hint.space.project-diagnostics",
+        ),
+        ch('l', NormalCmd::ShowDiagnostic, "hint.space.problems")
+            .flavor(FlavorItem::PopupPanelPairs),
+        ch(
+            'L',
+            NormalCmd::ShowDiagnosticPanel,
+            "hint.space.problems-panel",
+        )
+        .flavor(FlavorItem::PopupPanelPairs),
         ch('x', NormalCmd::ShowChange, "hint.space.change").flavor(FlavorItem::PopupPanelPairs),
-        ch('X', NormalCmd::ShowChangePanel, "hint.space.change-panel").flavor(FlavorItem::PopupPanelPairs),
+        ch('X', NormalCmd::ShowChangePanel, "hint.space.change-panel")
+            .flavor(FlavorItem::PopupPanelPairs),
         ch('r', NormalCmd::RenameSymbol, "hint.space.rename"),
-        ch('h', NormalCmd::SelectReferencesToSymbolUnderCursor, "hint.space.select-references"),
+        ch(
+            'h',
+            NormalCmd::SelectReferencesToSymbolUnderCursor,
+            "hint.space.select-references",
+        ),
         ch('a', NormalCmd::CodeAction, "hint.space.actions"),
         ch('i', NormalCmd::ShowRecord, "hint.space.record").flavor(FlavorItem::PopupPanelPairs),
-        ch('I', NormalCmd::ShowRecordPanel, "hint.space.record-panel").flavor(FlavorItem::PopupPanelPairs),
+        ch('I', NormalCmd::ShowRecordPanel, "hint.space.record-panel")
+            .flavor(FlavorItem::PopupPanelPairs),
         ch('w', NormalCmd::WindowMode, "hint.region.title"),
         ch('t', NormalCmd::TableMode, "hint.space.table").flavor(FlavorItem::Tables),
         ch('"', NormalCmd::PasteMenu, "menu.paste.title").flavor(FlavorItem::RegistersMenu),
         ch('c', NormalCmd::ToggleComments, "hint.space.comment-line"),
-        ch('C', NormalCmd::ToggleBlockComments, "hint.space.comment-block"),
-        key(Key::Alt('c'), NormalCmd::ToggleLineComments, "hint.space.comment-lines-only"),
+        ch(
+            'C',
+            NormalCmd::ToggleBlockComments,
+            "hint.space.comment-block",
+        ),
+        key(
+            Key::Alt('c'),
+            NormalCmd::ToggleLineComments,
+            "hint.space.comment-lines-only",
+        ),
         ch('m', NormalCmd::ConflictMode, "hint.conflict.title").flavor(FlavorItem::MergeConflicts),
-        ch('o', NormalCmd::OpenRecentMode, "hint.space.open-recent").flavor(FlavorItem::RecentFiles),
+        ch('o', NormalCmd::OpenRecentMode, "hint.space.open-recent")
+            .flavor(FlavorItem::RecentFiles),
         ch('z', NormalCmd::YumeMode, "hint.space.yume").flavor(FlavorItem::InputMethodMenu),
-        ch('v', NormalCmd::HistoryChanges, "hint.space.history-changes").flavor(FlavorItem::HistoryKeys),
+        ch('v', NormalCmd::HistoryChanges, "hint.space.history-changes")
+            .flavor(FlavorItem::HistoryKeys),
         ch('V', NormalCmd::HistoryDiff, "hint.space.history-diff").flavor(FlavorItem::HistoryKeys),
         ch(',', NormalCmd::QuickSettingsMode, "hint.space.quick").flavor(FlavorItem::QuickSettings),
         ch('/', NormalCmd::GlobalSearch, "hint.space.advanced-search"),
         ch('?', NormalCmd::CommandPalette, "hint.space.all-commands"),
         ch(' ', NormalCmd::PageDown, "hint.space.page-down").flavor(FlavorItem::SpacePaging),
-        key(Key::Backspace, NormalCmd::PageUp, "hint.space.page-up").flavor(FlavorItem::SpacePaging),
+        key(Key::Backspace, NormalCmd::PageUp, "hint.space.page-up")
+            .flavor(FlavorItem::SpacePaging),
     ],
     unknown: Unknown::Silent,
     sticky: false,
@@ -1213,17 +1573,25 @@ pub(super) static RIGHT_BRACKET: Group = Group {
     rows: &[
         // vim's `]m` `[m` are its member motions: under vim the conflicts
         // are on `Space m` only.
-        ch('m', NormalCmd::GotoNextConflict, "hint.hop.conflict").flavor(FlavorItem::MergeConflicts).when(Only::Helix),
-        ch('g', NormalCmd::GotoNextChange, "hint.hop.change-ends").flavor(FlavorItem::HelixKeysUnderVim),
-        ch('G', NormalCmd::GotoLastChange, "hint.hop.change-ends").flavor(FlavorItem::HelixKeysUnderVim),
+        ch('m', NormalCmd::GotoNextConflict, "hint.hop.conflict")
+            .flavor(FlavorItem::MergeConflicts)
+            .when(Only::Helix),
+        ch('g', NormalCmd::GotoNextChange, "hint.hop.change-ends")
+            .flavor(FlavorItem::HelixKeysUnderVim),
+        ch('G', NormalCmd::GotoLastChange, "hint.hop.change-ends")
+            .flavor(FlavorItem::HelixKeysUnderVim),
         ch('d', NormalCmd::GotoNextDiag, "hint.hop.problem"),
         ch('D', NormalCmd::GotoLastDiag, "hint.hop.problem"),
         // Neovim's `]q` `]Q`: the last listing, from wherever the cursor is.
         ch('q', NormalCmd::GotoNextResult, "hint.hop.result"),
         ch('Q', NormalCmd::GotoLastResult, "hint.hop.result"),
         // vim's `]f` is `gf`, Neovim's `]t` a tag: helix's alone.
-        ch('f', NormalCmd::GotoNextFunction, "hint.hop.function").listed(Only::Code).when(Only::Helix),
-        ch('t', NormalCmd::GotoNextClass, "hint.hop.class").listed(Only::Code).when(Only::Helix),
+        ch('f', NormalCmd::GotoNextFunction, "hint.hop.function")
+            .listed(Only::Code)
+            .when(Only::Helix),
+        ch('t', NormalCmd::GotoNextClass, "hint.hop.class")
+            .listed(Only::Code)
+            .when(Only::Helix),
         // vim's `]c` is the next change, which yumete has (helix's `]g`);
         // helix's comment is helix's only.
         ch('c', NormalCmd::GotoNextChange, "hint.hop.change").when(Only::Vim),
@@ -1231,16 +1599,38 @@ pub(super) static RIGHT_BRACKET: Group = Group {
         // helix's. Neovim's `]a` is the argument list and its
         // `]T` the last tag: those two are helix's alone; vim borrows `]e`
         // `]x` with the rest of helix's free keys.
-        ch('a', NormalCmd::GotoNextParameter, "hint.hop.parameter").listed(Only::Code).when(Only::Helix),
-        ch('e', NormalCmd::GotoNextEntry, "hint.hop.entry").listed(Only::Code).flavor(FlavorItem::HelixKeysUnderVim),
-        ch('T', NormalCmd::GotoNextTest, "hint.hop.test").listed(Only::Code).when(Only::Helix),
-        ch('x', NormalCmd::GotoNextXmlElement, "hint.hop.element").listed(Only::Code).flavor(FlavorItem::HelixKeysUnderVim),
+        ch('a', NormalCmd::GotoNextParameter, "hint.hop.parameter")
+            .listed(Only::Code)
+            .when(Only::Helix),
+        ch('e', NormalCmd::GotoNextEntry, "hint.hop.entry")
+            .listed(Only::Code)
+            .flavor(FlavorItem::HelixKeysUnderVim),
+        ch('T', NormalCmd::GotoNextTest, "hint.hop.test")
+            .listed(Only::Code)
+            .when(Only::Helix),
+        ch('x', NormalCmd::GotoNextXmlElement, "hint.hop.element")
+            .listed(Only::Code)
+            .flavor(FlavorItem::HelixKeysUnderVim),
         // Warning: **段落那一行借的是 `:keymap-actions` 的名字**：同一件事在兩張
         // 表上，寫成兩句話只會讓它們慢慢說岔。
         // vim's `]p` pastes with the indent adjusted; `]P` is `[p`.
-        ch('p', NormalCmd::VimPasteAfterIndented, "action.vim-paste-after-indented").when(Only::Vim),
-        ch('P', NormalCmd::VimPasteBeforeIndented, "action.vim-paste-before-indented").when(Only::Vim),
-        ch('p', NormalCmd::GotoNextParagraph, "action.goto-next-paragraph"),
+        ch(
+            'p',
+            NormalCmd::VimPasteAfterIndented,
+            "action.vim-paste-after-indented",
+        )
+        .when(Only::Vim),
+        ch(
+            'P',
+            NormalCmd::VimPasteBeforeIndented,
+            "action.vim-paste-before-indented",
+        )
+        .when(Only::Vim),
+        ch(
+            'p',
+            NormalCmd::GotoNextParagraph,
+            "action.goto-next-paragraph",
+        ),
         ch('z', NormalCmd::GotoFoldEnd, "hint.fold.end").when(Only::Vim),
         ch(' ', NormalCmd::AddNewlineBelow, "hint.hop.blank-below"),
     ],
@@ -1257,26 +1647,56 @@ pub(super) static LEFT_BRACKET: Group = Group {
     title: "hint.hop.previous",
     opener: NormalCmd::LeftBracketMode,
     rows: &[
-        ch('m', NormalCmd::GotoPrevConflict, "hint.hop.conflict").flavor(FlavorItem::MergeConflicts).when(Only::Helix),
-        ch('g', NormalCmd::GotoPrevChange, "hint.hop.change-ends").flavor(FlavorItem::HelixKeysUnderVim),
-        ch('G', NormalCmd::GotoFirstChange, "hint.hop.change-ends").flavor(FlavorItem::HelixKeysUnderVim),
+        ch('m', NormalCmd::GotoPrevConflict, "hint.hop.conflict")
+            .flavor(FlavorItem::MergeConflicts)
+            .when(Only::Helix),
+        ch('g', NormalCmd::GotoPrevChange, "hint.hop.change-ends")
+            .flavor(FlavorItem::HelixKeysUnderVim),
+        ch('G', NormalCmd::GotoFirstChange, "hint.hop.change-ends")
+            .flavor(FlavorItem::HelixKeysUnderVim),
         ch('d', NormalCmd::GotoPrevDiag, "hint.hop.problem"),
         ch('D', NormalCmd::GotoFirstDiag, "hint.hop.problem"),
         ch('q', NormalCmd::GotoPrevResult, "hint.hop.result"),
         ch('Q', NormalCmd::GotoFirstResult, "hint.hop.result"),
-        ch('f', NormalCmd::GotoPrevFunction, "hint.hop.function").listed(Only::Code).when(Only::Helix),
-        ch('t', NormalCmd::GotoPrevClass, "hint.hop.class").listed(Only::Code).when(Only::Helix),
+        ch('f', NormalCmd::GotoPrevFunction, "hint.hop.function")
+            .listed(Only::Code)
+            .when(Only::Helix),
+        ch('t', NormalCmd::GotoPrevClass, "hint.hop.class")
+            .listed(Only::Code)
+            .when(Only::Helix),
         // vim's `]c` is the next change, which yumete has (helix's `]g`);
         // helix's comment is helix's only.
         ch('c', NormalCmd::GotoPrevChange, "hint.hop.change").when(Only::Vim),
         ch('c', NormalCmd::GotoPrevComment, "hint.hop.comment").listed(Only::Code),
-        ch('a', NormalCmd::GotoPrevParameter, "hint.hop.parameter").listed(Only::Code).when(Only::Helix),
-        ch('e', NormalCmd::GotoPrevEntry, "hint.hop.entry").listed(Only::Code).flavor(FlavorItem::HelixKeysUnderVim),
-        ch('T', NormalCmd::GotoPrevTest, "hint.hop.test").listed(Only::Code).when(Only::Helix),
-        ch('x', NormalCmd::GotoPrevXmlElement, "hint.hop.element").listed(Only::Code).flavor(FlavorItem::HelixKeysUnderVim),
-        ch('p', NormalCmd::VimPasteBeforeIndented, "action.vim-paste-before-indented").when(Only::Vim),
-        ch('P', NormalCmd::VimPasteBeforeIndented, "action.vim-paste-before-indented").when(Only::Vim),
-        ch('p', NormalCmd::GotoPrevParagraph, "action.goto-prev-paragraph"),
+        ch('a', NormalCmd::GotoPrevParameter, "hint.hop.parameter")
+            .listed(Only::Code)
+            .when(Only::Helix),
+        ch('e', NormalCmd::GotoPrevEntry, "hint.hop.entry")
+            .listed(Only::Code)
+            .flavor(FlavorItem::HelixKeysUnderVim),
+        ch('T', NormalCmd::GotoPrevTest, "hint.hop.test")
+            .listed(Only::Code)
+            .when(Only::Helix),
+        ch('x', NormalCmd::GotoPrevXmlElement, "hint.hop.element")
+            .listed(Only::Code)
+            .flavor(FlavorItem::HelixKeysUnderVim),
+        ch(
+            'p',
+            NormalCmd::VimPasteBeforeIndented,
+            "action.vim-paste-before-indented",
+        )
+        .when(Only::Vim),
+        ch(
+            'P',
+            NormalCmd::VimPasteBeforeIndented,
+            "action.vim-paste-before-indented",
+        )
+        .when(Only::Vim),
+        ch(
+            'p',
+            NormalCmd::GotoPrevParagraph,
+            "action.goto-prev-paragraph",
+        ),
         ch('z', NormalCmd::GotoFoldStart, "hint.fold.start").when(Only::Vim),
         ch(' ', NormalCmd::AddNewlineAbove, "hint.hop.blank-above"),
     ],
@@ -1298,16 +1718,36 @@ const VIEW_ROWS: &[Row] = &[
     ch('f', NormalCmd::VimCreateFold, "hint.fold.create").when(Only::Vim),
     ch('F', NormalCmd::CreateFoldLines, "hint.fold.create-lines").when(Only::Vim),
     ch('o', NormalCmd::OpenFold, "hint.fold.open").when(Only::Vim),
-    ch('O', NormalCmd::OpenFoldsRecursively, "hint.fold.open-all-here").when(Only::Vim),
+    ch(
+        'O',
+        NormalCmd::OpenFoldsRecursively,
+        "hint.fold.open-all-here",
+    )
+    .when(Only::Vim),
     ch('c', NormalCmd::CloseFold, "hint.fold.close").when(Only::Vim),
-    ch('C', NormalCmd::CloseFoldsRecursively, "hint.fold.close-all-here").when(Only::Vim),
+    ch(
+        'C',
+        NormalCmd::CloseFoldsRecursively,
+        "hint.fold.close-all-here",
+    )
+    .when(Only::Vim),
     ch('a', NormalCmd::ToggleFold, "hint.fold.toggle").when(Only::Vim),
-    ch('A', NormalCmd::ToggleFoldsRecursively, "hint.fold.toggle-all-here").when(Only::Vim),
+    ch(
+        'A',
+        NormalCmd::ToggleFoldsRecursively,
+        "hint.fold.toggle-all-here",
+    )
+    .when(Only::Vim),
     ch('v', NormalCmd::OpenFoldsToCursor, "hint.fold.view").when(Only::Vim),
     ch('R', NormalCmd::OpenAllFolds, "hint.fold.open-every").when(Only::Vim),
     ch('M', NormalCmd::CloseAllFolds, "hint.fold.close-every").when(Only::Vim),
     ch('d', NormalCmd::DeleteFold, "hint.fold.delete").when(Only::Vim),
-    ch('D', NormalCmd::DeleteFoldsRecursively, "hint.fold.delete-all-here").when(Only::Vim),
+    ch(
+        'D',
+        NormalCmd::DeleteFoldsRecursively,
+        "hint.fold.delete-all-here",
+    )
+    .when(Only::Vim),
     ch('E', NormalCmd::DeleteAllFolds, "hint.fold.delete-every").when(Only::Vim),
     ch('j', NormalCmd::GotoNextFold, "hint.fold.next").when(Only::Vim),
     ch('k', NormalCmd::GotoPrevFold, "hint.fold.prev").when(Only::Vim),
@@ -1350,10 +1790,30 @@ const VIEW_ROWS: &[Row] = &[
     key(Key::Down, NormalCmd::ScrollDown, "hint.aim.scroll-down").when(Only::Helix),
     ch('k', NormalCmd::ScrollUp, "hint.aim.scroll-up").when(Only::Helix),
     key(Key::Up, NormalCmd::ScrollUp, "hint.aim.scroll-up").when(Only::Helix),
-    key(Key::Ctrl('d'), NormalCmd::PageCursorHalfDown, "hint.aim.half-page-down").when(Only::Helix),
-    key(Key::Char(' '), NormalCmd::PageCursorHalfDown, "hint.aim.half-page-down").when(Only::Helix),
-    key(Key::Ctrl('u'), NormalCmd::PageCursorHalfUp, "hint.aim.half-page-up").when(Only::Helix),
-    key(Key::Backspace, NormalCmd::PageCursorHalfUp, "hint.aim.half-page-up").when(Only::Helix),
+    key(
+        Key::Ctrl('d'),
+        NormalCmd::PageCursorHalfDown,
+        "hint.aim.half-page-down",
+    )
+    .when(Only::Helix),
+    key(
+        Key::Char(' '),
+        NormalCmd::PageCursorHalfDown,
+        "hint.aim.half-page-down",
+    )
+    .when(Only::Helix),
+    key(
+        Key::Ctrl('u'),
+        NormalCmd::PageCursorHalfUp,
+        "hint.aim.half-page-up",
+    )
+    .when(Only::Helix),
+    key(
+        Key::Backspace,
+        NormalCmd::PageCursorHalfUp,
+        "hint.aim.half-page-up",
+    )
+    .when(Only::Helix),
     key(Key::Ctrl('f'), NormalCmd::PageDown, "hint.aim.page-down").when(Only::Helix),
     key(Key::PageDown, NormalCmd::PageDown, "hint.aim.page-down").when(Only::Helix),
     key(Key::Ctrl('b'), NormalCmd::PageUp, "hint.aim.page-up").when(Only::Helix),
@@ -1363,10 +1823,18 @@ const VIEW_ROWS: &[Row] = &[
     ch('n', NormalCmd::SearchNext, "action.search-next").when(Only::Helix),
     ch('N', NormalCmd::SearchPrev, "action.search-prev").when(Only::Helix),
     // The flavour's fold keys under helix, on keys helix leaves free.
-    ch('a', NormalCmd::ToggleFold, "hint.fold.toggle").when(Only::Helix).flavor(FlavorItem::HelixFoldKeys),
-    ch('R', NormalCmd::OpenAllFolds, "hint.fold.open-every").when(Only::Helix).flavor(FlavorItem::HelixFoldKeys),
-    ch('M', NormalCmd::CloseAllFolds, "hint.fold.close-every").when(Only::Helix).flavor(FlavorItem::HelixFoldKeys),
-    ch('f', NormalCmd::CreateFold, "hint.fold.create-selection").when(Only::Helix).flavor(FlavorItem::HelixFoldKeys),
+    ch('a', NormalCmd::ToggleFold, "hint.fold.toggle")
+        .when(Only::Helix)
+        .flavor(FlavorItem::HelixFoldKeys),
+    ch('R', NormalCmd::OpenAllFolds, "hint.fold.open-every")
+        .when(Only::Helix)
+        .flavor(FlavorItem::HelixFoldKeys),
+    ch('M', NormalCmd::CloseAllFolds, "hint.fold.close-every")
+        .when(Only::Helix)
+        .flavor(FlavorItem::HelixFoldKeys),
+    ch('f', NormalCmd::CreateFold, "hint.fold.create-selection")
+        .when(Only::Helix)
+        .flavor(FlavorItem::HelixFoldKeys),
 ];
 
 pub(super) static VIEW: Group = Group {
@@ -1437,10 +1905,20 @@ pub(super) static WINDOW: Group = Group {
         ch('W', NormalCmd::RotateViewReverse, "hint.region.previous").when(Only::Vim),
         ch('t', NormalCmd::JumpViewFirst, "hint.region.first").when(Only::Vim),
         ch('b', NormalCmd::JumpViewLast, "hint.region.last").when(Only::Vim),
-        ch('p', NormalCmd::JumpViewLastAccessed, "hint.region.last-accessed").when(Only::Vim),
+        ch(
+            'p',
+            NormalCmd::JumpViewLastAccessed,
+            "hint.region.last-accessed",
+        )
+        .when(Only::Vim),
         ch('x', NormalCmd::ExchangeView, "hint.region.exchange").when(Only::Vim),
         ch('r', NormalCmd::RotateViewsForward, "hint.region.rotate").when(Only::Vim),
-        ch('R', NormalCmd::RotateViewsBackward, "hint.region.rotate-back").when(Only::Vim),
+        ch(
+            'R',
+            NormalCmd::RotateViewsBackward,
+            "hint.region.rotate-back",
+        )
+        .when(Only::Vim),
         ch('H', NormalCmd::MoveViewFarLeft, "hint.region.to-edge").when(Only::Vim),
         ch('J', NormalCmd::MoveViewFarDown, "hint.region.to-edge").when(Only::Vim),
         ch('K', NormalCmd::MoveViewFarUp, "hint.region.to-edge").when(Only::Vim),
@@ -1448,7 +1926,12 @@ pub(super) static WINDOW: Group = Group {
         ch('c', NormalCmd::VimCloseWindow, "hint.region.close-not-last").when(Only::Vim),
         ch('S', NormalCmd::Hsplit, "hint.region.split").when(Only::Vim),
         ch('F', NormalCmd::GotoFileHsplit, "hint.region.file-below").when(Only::Vim),
-        ch('^', NormalCmd::GotoLastAccessedFileHsplit, "hint.region.last-file-below").when(Only::Vim),
+        ch(
+            '^',
+            NormalCmd::GotoLastAccessedFileHsplit,
+            "hint.region.last-file-below",
+        )
+        .when(Only::Vim),
         ch(':', NormalCmd::VimCommandMode, "action.command-mode").when(Only::Vim),
         ch('h', NormalCmd::JumpViewLeft, "hint.region.go"),
         ch('j', NormalCmd::JumpViewDown, "hint.region.go"),
@@ -1458,8 +1941,10 @@ pub(super) static WINDOW: Group = Group {
         quiet(Key::Down, NormalCmd::JumpViewDown),
         quiet(Key::Up, NormalCmd::JumpViewUp),
         quiet(Key::Right, NormalCmd::JumpViewRight),
-        ch('e', NormalCmd::ToggleLeftSidebar, "hint.region.toggle-bar").flavor(FlavorItem::Sidebars),
-        ch('i', NormalCmd::ToggleRightSidebar, "hint.region.toggle-bar").flavor(FlavorItem::Sidebars),
+        ch('e', NormalCmd::ToggleLeftSidebar, "hint.region.toggle-bar")
+            .flavor(FlavorItem::Sidebars),
+        ch('i', NormalCmd::ToggleRightSidebar, "hint.region.toggle-bar")
+            .flavor(FlavorItem::Sidebars),
         ch('E', NormalCmd::GotoLeftSidebar, "hint.region.into-bar").flavor(FlavorItem::Sidebars),
         ch('I', NormalCmd::GotoRightSidebar, "hint.region.into-bar").flavor(FlavorItem::Sidebars),
         ch('s', NormalCmd::Hsplit, "hint.region.split"),
@@ -1499,11 +1984,28 @@ pub(super) static WINDOW_NEW: Group = Group {
         ch('h', NormalCmd::NewWindowLeft, "action.new-window-left").flavor(FlavorItem::WindowSides),
         ch('j', NormalCmd::NewWindowDown, "action.new-window-down").flavor(FlavorItem::WindowSides),
         ch('k', NormalCmd::NewWindowUp, "action.new-window-up").flavor(FlavorItem::WindowSides),
-        ch('l', NormalCmd::NewWindowRight, "action.new-window-right").flavor(FlavorItem::WindowSides),
-        ch('H', NormalCmd::NewWindowLeftPick, "action.new-window-left-pick").flavor(FlavorItem::WindowSides),
-        ch('J', NormalCmd::NewWindowDownPick, "action.new-window-down-pick").flavor(FlavorItem::WindowSides),
-        ch('K', NormalCmd::NewWindowUpPick, "action.new-window-up-pick").flavor(FlavorItem::WindowSides),
-        ch('L', NormalCmd::NewWindowRightPick, "action.new-window-right-pick").flavor(FlavorItem::WindowSides),
+        ch('l', NormalCmd::NewWindowRight, "action.new-window-right")
+            .flavor(FlavorItem::WindowSides),
+        ch(
+            'H',
+            NormalCmd::NewWindowLeftPick,
+            "action.new-window-left-pick",
+        )
+        .flavor(FlavorItem::WindowSides),
+        ch(
+            'J',
+            NormalCmd::NewWindowDownPick,
+            "action.new-window-down-pick",
+        )
+        .flavor(FlavorItem::WindowSides),
+        ch('K', NormalCmd::NewWindowUpPick, "action.new-window-up-pick")
+            .flavor(FlavorItem::WindowSides),
+        ch(
+            'L',
+            NormalCmd::NewWindowRightPick,
+            "action.new-window-right-pick",
+        )
+        .flavor(FlavorItem::WindowSides),
     ],
     unknown: Unknown::Silent,
     sticky: false,
@@ -1527,10 +2029,26 @@ pub(super) static CASE: Group = Group {
         ch('h', NormalCmd::SwitchToHalfwidth, "hint.case.to-half"),
         ch('s', NormalCmd::ConvertToSimplified, "hint.case.to-s"),
         ch('t', NormalCmd::ConvertToTraditional, "hint.case.to-t"),
-        ch('c', NormalCmd::ConvertToMainlandTraditional, "hint.case.to-c"),
-        ch('g', NormalCmd::ConvertToClassicalTraditional, "hint.case.to-g"),
-        ch('w', NormalCmd::ConvertToTaiwanTraditional, "hint.case.to-tw"),
-        ch('k', NormalCmd::ConvertToHongKongTraditional, "hint.case.to-hk"),
+        ch(
+            'c',
+            NormalCmd::ConvertToMainlandTraditional,
+            "hint.case.to-c",
+        ),
+        ch(
+            'g',
+            NormalCmd::ConvertToClassicalTraditional,
+            "hint.case.to-g",
+        ),
+        ch(
+            'w',
+            NormalCmd::ConvertToTaiwanTraditional,
+            "hint.case.to-tw",
+        ),
+        ch(
+            'k',
+            NormalCmd::ConvertToHongKongTraditional,
+            "hint.case.to-hk",
+        ),
         ch('j', NormalCmd::ConvertToJapanese, "hint.case.to-jp"),
     ],
     unknown: Unknown::NoSuchCombination,
@@ -1571,7 +2089,11 @@ pub(super) static OPEN: Group = Group {
     opener: NormalCmd::OpenRecentMode,
     rows: &[
         ch('f', NormalCmd::RecentFilePicker, "hint.open.recent-files"),
-        ch('g', NormalCmd::GlobalRecentFilePicker, "hint.open.recent-files-global"),
+        ch(
+            'g',
+            NormalCmd::GlobalRecentFilePicker,
+            "hint.open.recent-files-global",
+        ),
         ch('p', NormalCmd::ProjectPicker, "hint.open.recent-projects"),
         ch('r', NormalCmd::ResumeSession, "hint.open.resume"),
     ],
@@ -1650,7 +2172,11 @@ pub(super) static QUICK: Group = Group {
         ch('f', NormalCmd::QuickFocus, "hint.quick.focus"),
         ch('t', NormalCmd::QuickTypewriter, "hint.quick.typewriter"),
         ch('w', NormalCmd::QuickWrap, "hint.quick.wrap"),
-        ch('l', NormalCmd::QuickLineNumbersMode, "hint.quick.line-numbers"),
+        ch(
+            'l',
+            NormalCmd::QuickLineNumbersMode,
+            "hint.quick.line-numbers",
+        ),
         ch('r', NormalCmd::QuickRenderMode, "hint.quick.render"),
         ch('m', NormalCmd::QuickMoodMode, "hint.quick.mood"),
         ch('1', NormalCmd::QuickPages1, "hint.quick.pages"),
@@ -1673,9 +2199,21 @@ pub(super) static QUICK_LINE_NUMBERS: Group = Group {
     title: "hint.quick.line-numbers",
     opener: NormalCmd::QuickLineNumbersMode,
     rows: &[
-        ch('a', NormalCmd::QuickLineNumbersAbsolute, "label.line-numbers.absolute"),
-        ch('r', NormalCmd::QuickLineNumbersRelative, "label.line-numbers.relative"),
-        ch('n', NormalCmd::QuickLineNumbersNone, "label.line-numbers.none"),
+        ch(
+            'a',
+            NormalCmd::QuickLineNumbersAbsolute,
+            "label.line-numbers.absolute",
+        ),
+        ch(
+            'r',
+            NormalCmd::QuickLineNumbersRelative,
+            "label.line-numbers.relative",
+        ),
+        ch(
+            'n',
+            NormalCmd::QuickLineNumbersNone,
+            "label.line-numbers.none",
+        ),
     ],
     unknown: Unknown::NoSuchCombination,
     sticky: false,
@@ -1726,10 +2264,22 @@ pub(super) static YUME_COMMIT: Group = Group {
     title: "hint.yume.commit",
     opener: NormalCmd::YumeCommitMode,
     rows: &[
-        ch('0', NormalCmd::YumeCommitDefault, "hint.yume.commit-default"),
-        ch('d', NormalCmd::YumeCommitDelayed, "hint.yume.commit-delayed"),
+        ch(
+            '0',
+            NormalCmd::YumeCommitDefault,
+            "hint.yume.commit-default",
+        ),
+        ch(
+            'd',
+            NormalCmd::YumeCommitDelayed,
+            "hint.yume.commit-delayed",
+        ),
         ch('u', NormalCmd::YumeCommitUnique, "hint.yume.commit-unique"),
-        ch('f', NormalCmd::YumeCommitFluency, "hint.yume.commit-fluency"),
+        ch(
+            'f',
+            NormalCmd::YumeCommitFluency,
+            "hint.yume.commit-fluency",
+        ),
     ],
     unknown: Unknown::SayKeys("hint.yume.after-z"),
     sticky: false,
@@ -1762,8 +2312,16 @@ pub(super) static YUME_PREEDIT: Group = Group {
     opener: NormalCmd::YumePreeditMode,
     rows: &[
         ch('o', NormalCmd::YumePreeditOff, "hint.yume.preedit-off"),
-        ch('c', NormalCmd::YumePreeditComposition, "hint.yume.preedit-composition"),
-        ch('p', NormalCmd::YumePreeditPreview, "hint.yume.preedit-preview"),
+        ch(
+            'c',
+            NormalCmd::YumePreeditComposition,
+            "hint.yume.preedit-composition",
+        ),
+        ch(
+            'p',
+            NormalCmd::YumePreeditPreview,
+            "hint.yume.preedit-preview",
+        ),
     ],
     unknown: Unknown::SayKeys("hint.yume.after-z"),
     sticky: false,
@@ -1799,8 +2357,16 @@ pub(super) static YUME_SINGLE_CHAR: Group = Group {
     opener: NormalCmd::YumeSingleCharMode,
     rows: &[
         ch('b', NormalCmd::YumeSingleCharBoth, "ime.single-char.both"),
-        ch('p', NormalCmd::YumeSingleCharPrimary, "ime.single-char.primary"),
-        ch('s', NormalCmd::YumeSingleCharStrict, "ime.single-char.strict"),
+        ch(
+            'p',
+            NormalCmd::YumeSingleCharPrimary,
+            "ime.single-char.primary",
+        ),
+        ch(
+            's',
+            NormalCmd::YumeSingleCharStrict,
+            "ime.single-char.strict",
+        ),
     ],
     unknown: Unknown::SayKeys("hint.yume.after-z"),
     sticky: false,
@@ -1893,35 +2459,99 @@ pub(super) static TABLE: Group = Group {
         ch('o', NormalCmd::TableSourceView, "hint.table.back-to-prose"),
         ch('b', NormalCmd::TableBasicView, "hint.table.operate-it"),
         ch('t', NormalCmd::TableWindowView, "hint.table.whole-window"),
-        ch('q', NormalCmd::TableLeaveWindow, "hint.table.leave-the-window"),
+        ch(
+            'q',
+            NormalCmd::TableLeaveWindow,
+            "hint.table.leave-the-window",
+        ),
         ch(']', NormalCmd::GotoNextTable, "hint.table.next-or-previous"),
         ch('[', NormalCmd::GotoPrevTable, "hint.table.next-or-previous"),
         // 命令是 `:convert-table`，鍵位摺在這一組底下。
         ch('x', NormalCmd::TableConvertMode, "hint.table.convert"),
         ch('w', NormalCmd::TableCellWidth, "hint.table.fold-wide-cells").listed(Only::Pane),
         // In a fenced block.
-        ch('/', NormalCmd::TableSearchColumns, "hint.table.search-columns").listed(Only::Block),
+        ch(
+            '/',
+            NormalCmd::TableSearchColumns,
+            "hint.table.search-columns",
+        )
+        .listed(Only::Block),
         ch('g', NormalCmd::TableGotoCell, "hint.table.go-to-cell").listed(Only::Block),
-        ch('y', NormalCmd::TableYankColumn, "hint.table.yank-or-replace-column").listed(Only::Block),
-        ch('v', NormalCmd::TableReplaceColumn, "hint.table.yank-or-replace-column").listed(Only::Block),
+        ch(
+            'y',
+            NormalCmd::TableYankColumn,
+            "hint.table.yank-or-replace-column",
+        )
+        .listed(Only::Block),
+        ch(
+            'v',
+            NormalCmd::TableReplaceColumn,
+            "hint.table.yank-or-replace-column",
+        )
+        .listed(Only::Block),
         note("1s 1S", "hint.table.sort-by-column").listed(Only::Block),
         // In a Markdown table.
-        ch('/', NormalCmd::TableSearchColumns, "hint.table.search-columns").listed(Only::Md),
+        ch(
+            '/',
+            NormalCmd::TableSearchColumns,
+            "hint.table.search-columns",
+        )
+        .listed(Only::Md),
         ch('g', NormalCmd::TableGotoCell, "hint.table.go-to-cell").listed(Only::Md),
         ch('r', NormalCmd::TableAddRowBelow, "hint.table.add-row").listed(Only::Md),
         ch('R', NormalCmd::TableAddRowAbove, "hint.table.add-row").listed(Only::Md),
         ch('c', NormalCmd::TableAddColumnRight, "hint.table.add-column").listed(Only::Md),
         ch('C', NormalCmd::TableAddColumnLeft, "hint.table.add-column").listed(Only::Md),
-        ch('d', NormalCmd::TableDeleteRow, "hint.table.delete-row-or-column").listed(Only::Md),
-        ch('D', NormalCmd::TableDeleteColumn, "hint.table.delete-row-or-column").listed(Only::Md),
+        ch(
+            'd',
+            NormalCmd::TableDeleteRow,
+            "hint.table.delete-row-or-column",
+        )
+        .listed(Only::Md),
+        ch(
+            'D',
+            NormalCmd::TableDeleteColumn,
+            "hint.table.delete-row-or-column",
+        )
+        .listed(Only::Md),
         ch('j', NormalCmd::TableMoveRowDown, "hint.table.move-row").listed(Only::Md),
         ch('k', NormalCmd::TableMoveRowUp, "hint.table.move-row").listed(Only::Md),
-        ch('h', NormalCmd::TableMoveColumnLeft, "hint.table.move-column").listed(Only::Md),
-        ch('l', NormalCmd::TableMoveColumnRight, "hint.table.move-column").listed(Only::Md),
-        ch('y', NormalCmd::TableYankColumn, "hint.table.yank-or-paste-column").listed(Only::Md),
-        ch('p', NormalCmd::TablePasteColumnRight, "hint.table.yank-or-paste-column").listed(Only::Md),
-        ch('P', NormalCmd::TablePasteColumnLeft, "hint.table.yank-or-paste-column").listed(Only::Md),
-        ch('v', NormalCmd::TableReplaceColumn, "hint.table.replace-column").listed(Only::Md),
+        ch(
+            'h',
+            NormalCmd::TableMoveColumnLeft,
+            "hint.table.move-column",
+        )
+        .listed(Only::Md),
+        ch(
+            'l',
+            NormalCmd::TableMoveColumnRight,
+            "hint.table.move-column",
+        )
+        .listed(Only::Md),
+        ch(
+            'y',
+            NormalCmd::TableYankColumn,
+            "hint.table.yank-or-paste-column",
+        )
+        .listed(Only::Md),
+        ch(
+            'p',
+            NormalCmd::TablePasteColumnRight,
+            "hint.table.yank-or-paste-column",
+        )
+        .listed(Only::Md),
+        ch(
+            'P',
+            NormalCmd::TablePasteColumnLeft,
+            "hint.table.yank-or-paste-column",
+        )
+        .listed(Only::Md),
+        ch(
+            'v',
+            NormalCmd::TableReplaceColumn,
+            "hint.table.replace-column",
+        )
+        .listed(Only::Md),
         note("1s 1S", "hint.table.sort-by-column").listed(Only::Md),
         ch('<', NormalCmd::TableAlignLeft, "hint.table.align-column").listed(Only::Md),
         ch('=', NormalCmd::TableAlignCenter, "hint.table.align-column").listed(Only::Md),
@@ -1931,7 +2561,12 @@ pub(super) static TABLE: Group = Group {
         ch('F', NormalCmd::TableLineUp, "hint.table.line-it-up").listed(Only::Md),
         ch('i', NormalCmd::TableRecordPanel, "hint.table.detail-panel").listed(Only::Md),
         // In a delimited file.
-        ch('/', NormalCmd::TableSearchColumns, "hint.table.search-columns").listed(Only::File),
+        ch(
+            '/',
+            NormalCmd::TableSearchColumns,
+            "hint.table.search-columns",
+        )
+        .listed(Only::File),
         ch('g', NormalCmd::TableGotoCell, "hint.table.go-to-cell").listed(Only::File),
         note("1s 1S", "hint.table.sort-by-column").listed(Only::File),
         ch('r', NormalCmd::TableAddRowBelow, "hint.table.add-row").listed(Only::File),
@@ -1939,11 +2574,36 @@ pub(super) static TABLE: Group = Group {
         ch('d', NormalCmd::TableDeleteRow, "hint.table.delete-row").listed(Only::File),
         ch('j', NormalCmd::TableMoveRowDown, "hint.table.move-row").listed(Only::File),
         ch('k', NormalCmd::TableMoveRowUp, "hint.table.move-row").listed(Only::File),
-        ch('y', NormalCmd::TableYankColumn, "hint.table.yank-or-paste-column").listed(Only::File),
-        ch('p', NormalCmd::TablePasteColumnRight, "hint.table.yank-or-paste-column").listed(Only::File),
-        ch('P', NormalCmd::TablePasteColumnLeft, "hint.table.yank-or-paste-column").listed(Only::File),
-        ch('v', NormalCmd::TableReplaceColumn, "hint.table.replace-column").listed(Only::File),
-        ch('H', NormalCmd::TableFirstRowIsData, "hint.table.first-row-is-data").listed(Only::File),
+        ch(
+            'y',
+            NormalCmd::TableYankColumn,
+            "hint.table.yank-or-paste-column",
+        )
+        .listed(Only::File),
+        ch(
+            'p',
+            NormalCmd::TablePasteColumnRight,
+            "hint.table.yank-or-paste-column",
+        )
+        .listed(Only::File),
+        ch(
+            'P',
+            NormalCmd::TablePasteColumnLeft,
+            "hint.table.yank-or-paste-column",
+        )
+        .listed(Only::File),
+        ch(
+            'v',
+            NormalCmd::TableReplaceColumn,
+            "hint.table.replace-column",
+        )
+        .listed(Only::File),
+        ch(
+            'H',
+            NormalCmd::TableFirstRowIsData,
+            "hint.table.first-row-is-data",
+        )
+        .listed(Only::File),
         ch('i', NormalCmd::TableRecordPanel, "hint.table.detail-panel").listed(Only::File),
         // The sort keys take their columns from the count typed before them
         // (`Space t 1s`), so the menu says them as a note above.
@@ -1969,7 +2629,11 @@ pub(super) static TABLE_CONVERT: Group = Group {
     title: "hint.table.convert",
     opener: NormalCmd::TableConvertMode,
     rows: &[
-        ch('p', NormalCmd::ConvertTableToPipe, "hint.table.convert-pipe"),
+        ch(
+            'p',
+            NormalCmd::ConvertTableToPipe,
+            "hint.table.convert-pipe",
+        ),
         ch('P', NormalCmd::PasteTableAsPipe, "hint.table.convert-pipe"),
         ch('c', NormalCmd::ConvertTableToCsv, "hint.table.convert-csv"),
         ch('C', NormalCmd::PasteTableAsCsv, "hint.table.convert-csv"),
@@ -2017,8 +2681,18 @@ mod tests {
             .collect();
         for group in GROUPS {
             for bind in group.binds() {
-                assert!(super::super::normal::normal_command(bind.run).is_some(), "{}: {} is no command", group.name, bind.run);
-                assert!(bindable.contains(&bind.run.name()), "{}: {} is not bindable", group.name, bind.run);
+                assert!(
+                    super::super::normal::normal_command(bind.run).is_some(),
+                    "{}: {} is no command",
+                    group.name,
+                    bind.run
+                );
+                assert!(
+                    bindable.contains(&bind.run.name()),
+                    "{}: {} is not bindable",
+                    group.name,
+                    bind.run
+                );
             }
         }
         for (name, _, _) in super::super::group_commands::GROUP_COMMANDS {
@@ -2033,15 +2707,30 @@ mod tests {
     fn the_goto_menu_follows_the_page_and_the_preset() {
         let rows = |at: Context| GOTO.menu(&at);
         let across = rows(Context::default());
-        let down = rows(Context { vertical: true, ..Context::default() });
+        let down = rows(Context {
+            vertical: true,
+            ..Context::default()
+        });
         assert!(across.contains(&("h l".to_string(), "hint.goto.line-start-or-end")));
         assert!(across.contains(&("j k".to_string(), "hint.goto.by-file-line")));
-        assert!(down.contains(&("h l".to_string(), "hint.goto.line-start-or-end")), "{down:?}");
-        assert!(down.contains(&("j k".to_string(), "hint.goto.by-file-line-vertical")), "{down:?}");
+        assert!(
+            down.contains(&("h l".to_string(), "hint.goto.line-start-or-end")),
+            "{down:?}"
+        );
+        assert!(
+            down.contains(&("j k".to_string(), "hint.goto.by-file-line-vertical")),
+            "{down:?}"
+        );
         // Under vim, `ge` goes back to a word's end, and `gh`/`gl` are not
         // its keys.
-        let vim = rows(Context { vim: true, ..Context::default() });
-        assert!(vim.contains(&("e".to_string(), "action.jump-prev-word-end")), "{vim:?}");
+        let vim = rows(Context {
+            vim: true,
+            ..Context::default()
+        });
+        assert!(
+            vim.contains(&("e".to_string(), "action.jump-prev-word-end")),
+            "{vim:?}"
+        );
         assert!(!vim.iter().any(|(k, _)| k == "h l"), "{vim:?}");
     }
 
@@ -2064,8 +2753,10 @@ mod tests {
     #[test]
     fn a_run_of_keys_is_written_as_a_run() {
         let rows = YUME.menu(&Context::default());
-        assert!(rows.contains(&("3-9".to_string(), "hint.yume.menu-size")), "{rows:?}");
+        assert!(
+            rows.contains(&("3-9".to_string(), "hint.yume.menu-size")),
+            "{rows:?}"
+        );
         assert_eq!(keys_label(&["t".into(), "c".into(), "b".into()]), "t c b");
     }
 }
-

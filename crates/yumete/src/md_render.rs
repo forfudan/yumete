@@ -66,10 +66,22 @@ pub fn run(args: &[String]) -> ExitCode {
             v
         };
         match arg.as_str() {
-            "--width" => width = value("--width").and_then(|v| v.parse().ok()).unwrap_or(width),
-            "--scale" => scale = value("--scale").and_then(|v| v.parse().ok()).unwrap_or(scale),
+            "--width" => {
+                width = value("--width")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(width)
+            }
+            "--scale" => {
+                scale = value("--scale")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(scale)
+            }
             "--height" => height = value("--height").and_then(|v| v.parse().ok()),
-            "--screens" => screens = value("--screens").and_then(|v| v.parse().ok()).unwrap_or(screens),
+            "--screens" => {
+                screens = value("--screens")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(screens)
+            }
             "--at-line" => at_line = value("--at-line").and_then(|v| v.parse().ok()),
             "--out" => out = value("--out").map(PathBuf::from).unwrap_or(out),
             "--export-html" => page = value("--export-html").map(PathBuf::from),
@@ -95,7 +107,9 @@ pub fn run(args: &[String]) -> ExitCode {
             }
             "--no-squeeze" => squeeze = false,
             "--bench" => bench = true,
-            other if !other.starts_with("--") && file.is_none() => file = Some(PathBuf::from(other)),
+            other if !other.starts_with("--") && file.is_none() => {
+                file = Some(PathBuf::from(other))
+            }
             other => {
                 eprintln!("yumete: --md-render: unknown {other:?}");
                 return ExitCode::from(2);
@@ -122,20 +136,33 @@ pub fn run(args: &[String]) -> ExitCode {
         ("github", true) => Theme::dark(),
         ("github", false) => Theme::light(),
         (name, dark) => match yumete_config::ThemeConfig::named(name) {
-            Some(theme) => yumete_tui::preview_theme::theme(yumete_tui::theme::Palette::of_theme(&theme, dark)),
+            Some(theme) => {
+                yumete_tui::preview_theme::theme(yumete_tui::theme::Palette::of_theme(&theme, dark))
+            }
             None => {
                 eprintln!("yumete: --md-render: no theme {name:?}");
                 return ExitCode::from(2);
             }
         },
     };
-    let base_dir = std::fs::canonicalize(&file).ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
+    let base_dir = std::fs::canonicalize(&file)
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_default();
     if let Some(page) = &page {
-        let settings = yumete_core::export::Settings { vertical, hanging: vertical && hanging, latin, ..Default::default() };
+        let settings = yumete_core::export::Settings {
+            vertical,
+            hanging: vertical && hanging,
+            latin,
+            ..Default::default()
+        };
         let look = yumete_mdview::look::look(&theme, &settings.fonts, &text);
         let style = yumete_core::export::Style {
             settings,
-            title: file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            title: file
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
             source: yumete_core::syntax::Syntax::Markdown,
             base: Some(base_dir.clone()),
             painter: Some(yumete_tui::tex::for_export),
@@ -147,7 +174,12 @@ pub fn run(args: &[String]) -> ExitCode {
         }
         println!("{}", page.display());
     }
-    let options = Options { width, scale, theme, base_dir };
+    let options = Options {
+        width,
+        scale,
+        theme,
+        base_dir,
+    };
 
     let t = Instant::now();
     let mut preview = Preview::new(options.clone(), Box::new(Tex));
@@ -181,8 +213,15 @@ pub fn run(args: &[String]) -> ExitCode {
 
     if let Some(pdf) = &pdf {
         let t = Instant::now();
-        let title = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let written = preview.pdf(&title).and_then(|bytes| std::fs::write(pdf, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string()));
+        let title = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let written = preview.pdf(&title).and_then(|bytes| {
+            std::fs::write(pdf, &bytes)
+                .map(|_| bytes.len())
+                .map_err(|e| e.to_string())
+        });
         match written {
             Ok(len) => println!("{} ({len} bytes): {:.1} ms", pdf.display(), ms(t)),
             Err(e) => {
@@ -204,7 +243,13 @@ pub fn run(args: &[String]) -> ExitCode {
             eprintln!("yumete: --md-render: {}: {e}", path.display());
             return ExitCode::FAILURE;
         }
-        println!("{} (from y {:.0}, line {}): {:.1} ms", path.display(), y, preview.line_for_y(y), t_paint);
+        println!(
+            "{} (from y {:.0}, line {}): {:.1} ms",
+            path.display(),
+            y,
+            preview.line_for_y(y),
+            t_paint
+        );
         y += along as f32;
         n += 1;
     }
@@ -219,9 +264,17 @@ pub fn run(args: &[String]) -> ExitCode {
         let _ = fresh.set_text("warm the fonts: 漢字 English `code` **bold**");
         let t = Instant::now();
         let s = fresh.set_text(&text);
-        println!("full layout, fonts warm, nothing kept: {:.1} ms (parse {:.1} ms)", ms(t), s.parse_ms);
+        println!(
+            "full layout, fonts warm, nothing kept: {:.1} ms (parse {:.1} ms)",
+            ms(t),
+            s.parse_ms
+        );
         // Screens: at the top, in the middle, at the end.
-        for (name, at) in [("top", 0.0), ("middle", total / 2.0), ("end", (total - along as f32).max(0.0))] {
+        for (name, at) in [
+            ("top", 0.0),
+            ("middle", total / 2.0),
+            ("end", (total - along as f32).max(0.0)),
+        ] {
             let mut best = f64::MAX;
             for _ in 0..5 {
                 let t = Instant::now();
@@ -233,10 +286,15 @@ pub fn run(args: &[String]) -> ExitCode {
         let t = Instant::now();
         let picture = preview.render(0.0, height);
         let _ = picture.png();
-        println!("PNG encoding of a screen: {:.1} ms", ms(t) );
+        println!("PNG encoding of a screen: {:.1} ms", ms(t));
         // An edit: a word typed into a paragraph in the middle.
         let lines: Vec<&str> = text.lines().collect();
-        let mid = (lines.len() / 2..lines.len()).find(|&k| lines[k].chars().count() > 20 && !lines[k].starts_with(['#', '|', '-', '>', '`', '$', ' '])).unwrap_or(0);
+        let mid = (lines.len() / 2..lines.len())
+            .find(|&k| {
+                lines[k].chars().count() > 20
+                    && !lines[k].starts_with(['#', '|', '-', '>', '`', '$', ' '])
+            })
+            .unwrap_or(0);
         let mut edited: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
         edited[mid].insert_str(0, "改过的段落 edited ");
         let edited = edited.join("\n");

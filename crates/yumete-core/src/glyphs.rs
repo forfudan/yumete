@@ -51,7 +51,9 @@ fn table() -> &'static HashMap<char, &'static str> {
             let Some((head, also)) = line.split_once('\t') else {
                 continue;
             };
-            let Some(ch) = head.chars().next() else { continue };
+            let Some(ch) = head.chars().next() else {
+                continue;
+            };
             out.insert(ch, also);
         }
         out
@@ -74,8 +76,12 @@ fn simp_table() -> &'static HashMap<char, &'static str> {
             if line.starts_with('#') {
                 continue;
             }
-            let Some((head, simp)) = line.split_once('\t') else { continue };
-            let Some(ch) = head.chars().next() else { continue };
+            let Some((head, simp)) = line.split_once('\t') else {
+                continue;
+            };
+            let Some(ch) = head.chars().next() else {
+                continue;
+            };
             out.insert(ch, simp);
         }
         out
@@ -182,7 +188,6 @@ pub fn widen(text: &str) -> String {
     out
 }
 
-
 /// **把一個正則裏「原樣打出來的那些字」換成它們的字形集**，別的一個字節不動。
 ///
 /// `書.*齋` → `[書书].*[齋斋]`；`\d書` → `\d[書书]`；`a.b` 原封不動。
@@ -208,7 +213,8 @@ pub fn widen_pattern(pattern: &str) -> Option<String> {
     impl Spots {
         fn take(&mut self, lit: &ast::Literal) {
             if matches!(lit.kind, ast::LiteralKind::Verbatim) && !shapes(lit.c).is_empty() {
-                self.0.push((lit.span.start.offset, lit.span.end.offset, lit.c));
+                self.0
+                    .push((lit.span.start.offset, lit.span.end.offset, lit.c));
             }
         }
     }
@@ -287,7 +293,11 @@ mod tests {
             let re = regex::Regex::new(&grown).expect("編譯得過：{grown}");
             assert_eq!(re.is_match(hay), want, "{pattern} → {grown}");
         }
-        assert_eq!(widen_pattern("a.b").as_deref(), Some("a.b"), "没有漢字就原樣");
+        assert_eq!(
+            widen_pattern("a.b").as_deref(),
+            Some("a.b"),
+            "没有漢字就原樣"
+        );
         assert_eq!(widen_pattern("書").as_deref(), Some("[書书]"));
         // Warning: **類裏也折，否定的類裏也折**——於是 `[^書]` **配得更少**：開了中文
         // 匹配，`书` 反而配不上。理由在
@@ -319,7 +329,11 @@ mod tests {
         assert!(loose.is_match("頭髮"), "{}", widen("头发"));
         let tight = regex::Regex::new(&widen("發")).unwrap();
         assert!(tight.is_match("發"));
-        assert!(!tight.is_match("髮"), "「發」不該誤中「髮」：{}", widen("發"));
+        assert!(
+            !tight.is_match("髮"),
+            "「發」不該誤中「髮」：{}",
+            widen("發")
+        );
     }
 
     /// 西文和標點原樣過去——這一支對它們什麼都不做，而且不許把正則語法漏出來。

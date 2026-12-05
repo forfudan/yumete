@@ -138,7 +138,9 @@ pub fn written(spelled: &str) -> String {
     // **`<名字>` 先認**：認不得的原樣留着，於是一個真的 `<` 照舊是
     // 它自己。
     while let Some(at) = rest.find('<') {
-        let Some(shut) = rest[at..].find('>').map(|n| at + n) else { break };
+        let Some(shut) = rest[at..].find('>').map(|n| at + n) else {
+            break;
+        };
         let Some(key) = named_key(&rest[at + 1..shut]) else {
             out.push_str(&rest[..=at]);
             rest = &rest[at + 1..];
@@ -288,7 +290,11 @@ pub fn bound(rhs: &str) -> Option<Bound<'_>> {
 /// A Normal command and what it does (help first, so the messages test
 /// finds the tag right after `normal(`).
 const fn normal(help: &'static str, cmd: NormalCmd) -> Action {
-    Action { name: cmd.name(), help, how: How::Normal }
+    Action {
+        name: cmd.name(),
+        help,
+        how: How::Normal,
+    }
 }
 
 /// **Every Normal command, named once**: the config reads the names, the
@@ -935,7 +941,11 @@ normal_commands! {
 }
 
 const fn command(name: &'static str, help: &'static str, c: &'static str) -> Action {
-    Action { name, help, how: How::Command(c) }
+    Action {
+        name,
+        help,
+        how: How::Command(c),
+    }
 }
 
 /// **Every action a key may be bound to**, in the order the manual lists them.
@@ -950,16 +960,31 @@ pub const ALL: &[Action] = &[
     // `move_line_up`/`move_line_down`, which in helix are `gk`/`gj`, a whole
     // line of the file.
     normal("action.move-visual-line-up", NormalCmd::MoveVisualLineUp),
-    normal("action.move-visual-line-down", NormalCmd::MoveVisualLineDown),
+    normal(
+        "action.move-visual-line-down",
+        NormalCmd::MoveVisualLineDown,
+    ),
     normal("action.move-next-word-start", NormalCmd::MoveNextWordStart),
     normal("action.move-prev-word-start", NormalCmd::MovePrevWordStart),
     normal("action.move-next-word-end", NormalCmd::MoveNextWordEnd),
-    normal("action.move-next-long-word-start", NormalCmd::MoveNextLongWordStart),
-    normal("action.move-prev-long-word-start", NormalCmd::MovePrevLongWordStart),
-    normal("action.move-next-long-word-end", NormalCmd::MoveNextLongWordEnd),
+    normal(
+        "action.move-next-long-word-start",
+        NormalCmd::MoveNextLongWordStart,
+    ),
+    normal(
+        "action.move-prev-long-word-start",
+        NormalCmd::MovePrevLongWordStart,
+    ),
+    normal(
+        "action.move-next-long-word-end",
+        NormalCmd::MoveNextLongWordEnd,
+    ),
     normal("action.goto-line-start", NormalCmd::GotoLineStart),
     normal("action.goto-line-end", NormalCmd::GotoLineEnd),
-    normal("action.goto-first-nonwhitespace", NormalCmd::GotoFirstNonwhitespace),
+    normal(
+        "action.goto-first-nonwhitespace",
+        NormalCmd::GotoFirstNonwhitespace,
+    ),
     normal("action.goto-file-start", NormalCmd::GotoFileStart),
     normal("action.vim-goto-file-start", NormalCmd::VimGotoFileStart),
     normal("action.goto-file-end", NormalCmd::GotoFileEnd),
@@ -979,7 +1004,10 @@ pub const ALL: &[Action] = &[
     // helix's names, so helix's own names can be bound.
     normal("action.extend-mode", NormalCmd::SelectMode),
     normal("action.select-line", NormalCmd::ExtendLineBelow),
-    normal("action.extend-to-line-bounds", NormalCmd::ExtendToLineBounds),
+    normal(
+        "action.extend-to-line-bounds",
+        NormalCmd::ExtendToLineBounds,
+    ),
     normal("action.select-all", NormalCmd::SelectAll),
     // Warning: **`;`, not Esc.** Esc leaves 延伸 mode and leaves the selection
     // alone, the way helix's does; `;` is the key whose whole job is collapsing.
@@ -990,9 +1018,15 @@ pub const ALL: &[Action] = &[
     // 不進。同名而意思相反是最壞的一種——一個 helix 使用者
     // 寫 `d = "delete_selection"` 會得到和他家裏相反的行為。
     normal("action.delete-selection", NormalCmd::DeleteSelection),
-    normal("action.delete-selection-noyank", NormalCmd::DeleteSelectionNoyank),
+    normal(
+        "action.delete-selection-noyank",
+        NormalCmd::DeleteSelectionNoyank,
+    ),
     normal("action.change-selection", NormalCmd::ChangeSelection),
-    normal("action.change-selection-noyank", NormalCmd::ChangeSelectionNoyank),
+    normal(
+        "action.change-selection-noyank",
+        NormalCmd::ChangeSelectionNoyank,
+    ),
     normal("action.insert-mode", NormalCmd::InsertMode),
     normal("action.append-mode", NormalCmd::AppendMode),
     normal("action.insert-at-line-start", NormalCmd::InsertAtLineStart),
@@ -1027,7 +1061,10 @@ pub const ALL: &[Action] = &[
     normal("hint.goto.declaration", NormalCmd::GotoDeclaration),
     normal("hint.goto.type-definition", NormalCmd::GotoTypeDefinition),
     normal("hint.goto.implementation", NormalCmd::GotoImplementation),
-    normal("hint.goto.last-modified-file", NormalCmd::GotoLastModifiedFile),
+    normal(
+        "hint.goto.last-modified-file",
+        NormalCmd::GotoLastModifiedFile,
+    ),
     // vim's Insert `C-y` `C-e`.
     normal("action.insert-char-above", NormalCmd::InsertCharAbove),
     normal("action.insert-char-below", NormalCmd::InsertCharBelow),
@@ -1045,14 +1082,23 @@ pub const ALL: &[Action] = &[
     normal("action.paste-menu", NormalCmd::PasteMenu),
     normal("action.comment-line", NormalCmd::ToggleComments),
     normal("action.comment-block", NormalCmd::ToggleBlockComments),
-    normal("hint.space.comment-lines-only", NormalCmd::ToggleLineComments),
+    normal(
+        "hint.space.comment-lines-only",
+        NormalCmd::ToggleLineComments,
+    ),
     normal("action.copy-to-clipboard", NormalCmd::YankToClipboard),
-    normal("hint.space.copy-main-to-clipboard", NormalCmd::YankMainSelectionToClipboard),
+    normal(
+        "hint.space.copy-main-to-clipboard",
+        NormalCmd::YankMainSelectionToClipboard,
+    ),
     normal("hint.space.jumplist", NormalCmd::JumplistPicker),
     normal("action.goto-first-change", NormalCmd::GotoFirstChange),
     normal("action.goto-last-change", NormalCmd::GotoLastChange),
     normal("action.suspend", NormalCmd::Suspend),
-    normal("hint.space.select-references", NormalCmd::SelectReferencesToSymbolUnderCursor),
+    normal(
+        "hint.space.select-references",
+        NormalCmd::SelectReferencesToSymbolUnderCursor,
+    ),
     normal("action.format-selections", NormalCmd::FormatSelections),
     normal("action.expand-selection", NormalCmd::ExpandSelection),
     normal("action.shrink-selection", NormalCmd::ShrinkSelection),
@@ -1061,11 +1107,23 @@ pub const ALL: &[Action] = &[
     normal("action.select-all-siblings", NormalCmd::SelectAllSiblings),
     normal("action.select-all-children", NormalCmd::SelectAllChildren),
     normal("action.move-parent-node-end", NormalCmd::MoveParentNodeEnd),
-    normal("action.move-parent-node-start", NormalCmd::MoveParentNodeStart),
-    normal("action.extend-parent-node-end", NormalCmd::ExtendParentNodeEnd),
-    normal("action.extend-parent-node-start", NormalCmd::ExtendParentNodeStart),
+    normal(
+        "action.move-parent-node-start",
+        NormalCmd::MoveParentNodeStart,
+    ),
+    normal(
+        "action.extend-parent-node-end",
+        NormalCmd::ExtendParentNodeEnd,
+    ),
+    normal(
+        "action.extend-parent-node-start",
+        NormalCmd::ExtendParentNodeStart,
+    ),
     normal("hint.space.last-picker", NormalCmd::LastPicker),
-    normal("action.paste-from-clipboard", NormalCmd::PasteClipboardAfter),
+    normal(
+        "action.paste-from-clipboard",
+        NormalCmd::PasteClipboardAfter,
+    ),
     command("ruby", "action.ruby", "ruby"),
     command("save_file", "action.save-file", "write"),
     command("save_and_quit", "action.save-and-quit", "wq"),
@@ -1073,14 +1131,29 @@ pub const ALL: &[Action] = &[
     // ---- Every other Normal key: each a command by name ----------------
     normal("action.move-line-up", NormalCmd::MoveLineUp),
     normal("action.move-line-down", NormalCmd::MoveLineDown),
-    normal("action.goto-next-line-nonwhitespace", NormalCmd::GotoNextLineNonwhitespace),
-    normal("action.goto-prev-line-nonwhitespace", NormalCmd::GotoPrevLineNonwhitespace),
+    normal(
+        "action.goto-next-line-nonwhitespace",
+        NormalCmd::GotoNextLineNonwhitespace,
+    ),
+    normal(
+        "action.goto-prev-line-nonwhitespace",
+        NormalCmd::GotoPrevLineNonwhitespace,
+    ),
     normal("action.jump-next-word-start", NormalCmd::JumpNextWordStart),
-    normal("action.jump-next-long-word-start", NormalCmd::JumpNextLongWordStart),
+    normal(
+        "action.jump-next-long-word-start",
+        NormalCmd::JumpNextLongWordStart,
+    ),
     normal("action.jump-prev-word-start", NormalCmd::JumpPrevWordStart),
-    normal("action.jump-prev-long-word-start", NormalCmd::JumpPrevLongWordStart),
+    normal(
+        "action.jump-prev-long-word-start",
+        NormalCmd::JumpPrevLongWordStart,
+    ),
     normal("action.jump-next-word-end", NormalCmd::JumpNextWordEnd),
-    normal("action.jump-next-long-word-end", NormalCmd::JumpNextLongWordEnd),
+    normal(
+        "action.jump-next-long-word-end",
+        NormalCmd::JumpNextLongWordEnd,
+    ),
     normal("action.jump-next-paragraph", NormalCmd::JumpNextParagraph),
     normal("action.jump-prev-paragraph", NormalCmd::JumpPrevParagraph),
     normal("action.move-next-paragraph", NormalCmd::MoveNextParagraph),
@@ -1106,22 +1179,61 @@ pub const ALL: &[Action] = &[
     normal("action.select-line-mode", NormalCmd::SelectLineMode),
     normal("action.normal-mode", NormalCmd::NormalMode),
     normal("action.repeat-find-char", NormalCmd::RepeatFindChar),
-    normal("action.repeat-find-char-reverse", NormalCmd::RepeatFindCharReverse),
-    normal("action.copy-selection-on-next-line", NormalCmd::CopySelectionOnNextLine),
-    normal("action.copy-selection-on-prev-line", NormalCmd::CopySelectionOnPrevLine),
-    normal("action.keep-primary-selection", NormalCmd::KeepPrimarySelection),
-    normal("action.remove-primary-selection", NormalCmd::RemovePrimarySelection),
+    normal(
+        "action.repeat-find-char-reverse",
+        NormalCmd::RepeatFindCharReverse,
+    ),
+    normal(
+        "action.copy-selection-on-next-line",
+        NormalCmd::CopySelectionOnNextLine,
+    ),
+    normal(
+        "action.copy-selection-on-prev-line",
+        NormalCmd::CopySelectionOnPrevLine,
+    ),
+    normal(
+        "action.keep-primary-selection",
+        NormalCmd::KeepPrimarySelection,
+    ),
+    normal(
+        "action.remove-primary-selection",
+        NormalCmd::RemovePrimarySelection,
+    ),
     normal("action.merge-selections", NormalCmd::MergeSelections),
-    normal("action.merge-consecutive-selections", NormalCmd::MergeConsecutiveSelections),
-    normal("action.ensure-selections-forward", NormalCmd::EnsureSelectionsForward),
-    normal("action.shrink-to-line-bounds", NormalCmd::ShrinkToLineBounds),
-    normal("action.split-selection-on-newline", NormalCmd::SplitSelectionOnNewline),
-    normal("action.rotate-selections-forward", NormalCmd::RotateSelectionsForward),
-    normal("action.rotate-selections-backward", NormalCmd::RotateSelectionsBackward),
+    normal(
+        "action.merge-consecutive-selections",
+        NormalCmd::MergeConsecutiveSelections,
+    ),
+    normal(
+        "action.ensure-selections-forward",
+        NormalCmd::EnsureSelectionsForward,
+    ),
+    normal(
+        "action.shrink-to-line-bounds",
+        NormalCmd::ShrinkToLineBounds,
+    ),
+    normal(
+        "action.split-selection-on-newline",
+        NormalCmd::SplitSelectionOnNewline,
+    ),
+    normal(
+        "action.rotate-selections-forward",
+        NormalCmd::RotateSelectionsForward,
+    ),
+    normal(
+        "action.rotate-selections-backward",
+        NormalCmd::RotateSelectionsBackward,
+    ),
     normal("action.trim-selections", NormalCmd::TrimSelections),
     normal("action.align-selections", NormalCmd::AlignSelections),
-    normal("action.rotate-selection-contents-forward", NormalCmd::RotateSelectionContentsForward),
-    normal("action.rotate-selection-contents-backward", NormalCmd::RotateSelectionContentsBackward),
+    normal(
+        "action.rotate-selection-contents-forward",
+        NormalCmd::RotateSelectionContentsForward,
+    ),
+    normal(
+        "action.rotate-selection-contents-backward",
+        NormalCmd::RotateSelectionContentsBackward,
+    ),
     normal("action.select-regex", NormalCmd::SelectRegex),
     normal("action.split-selection", NormalCmd::SplitSelection),
     normal("action.keep-selections", NormalCmd::KeepSelections),
@@ -1133,15 +1245,33 @@ pub const ALL: &[Action] = &[
     normal("action.operator-reindent", NormalCmd::OperatorReindent),
     normal("action.operator-unindent", NormalCmd::OperatorUnindent),
     normal("action.delete-to-line-end", NormalCmd::DeleteToLineEnd),
-    normal("action.delete-to-line-end-noyank", NormalCmd::DeleteToLineEndNoyank),
+    normal(
+        "action.delete-to-line-end-noyank",
+        NormalCmd::DeleteToLineEndNoyank,
+    ),
     // vim's `x`: the character under the cursor, never the line break.
-    normal("action.vim-delete-char-forward", NormalCmd::VimDeleteCharForward),
+    normal(
+        "action.vim-delete-char-forward",
+        NormalCmd::VimDeleteCharForward,
+    ),
     // ---- Flavour commands: what the flavour's keys run -----------------
     normal("action.extend-line-above", NormalCmd::ExtendLineAbove),
-    normal("action.move-selected-lines-down", NormalCmd::MoveSelectedLinesDown),
-    normal("action.move-selected-lines-up", NormalCmd::MoveSelectedLinesUp),
-    normal("action.goto-line-or-last-line", NormalCmd::GotoLineOrLastLine),
-    normal("action.normal-mode-and-collapse", NormalCmd::NormalModeAndCollapse),
+    normal(
+        "action.move-selected-lines-down",
+        NormalCmd::MoveSelectedLinesDown,
+    ),
+    normal(
+        "action.move-selected-lines-up",
+        NormalCmd::MoveSelectedLinesUp,
+    ),
+    normal(
+        "action.goto-line-or-last-line",
+        NormalCmd::GotoLineOrLastLine,
+    ),
+    normal(
+        "action.normal-mode-and-collapse",
+        NormalCmd::NormalModeAndCollapse,
+    ),
     // `:quit` as a Normal command, so a group's row can run it (the
     // flavour's `Space q`); it was a command-line action before.
     normal("action.quit", NormalCmd::Quit),
@@ -1167,7 +1297,10 @@ pub const ALL: &[Action] = &[
     normal("action.window-mode", NormalCmd::WindowMode),
     normal("action.page-down", NormalCmd::PageDown),
     normal("action.page-up", NormalCmd::PageUp),
-    normal("action.join-selections-space", NormalCmd::JoinSelectionsSpace),
+    normal(
+        "action.join-selections-space",
+        NormalCmd::JoinSelectionsSpace,
+    ),
     normal("action.save-selection", NormalCmd::SaveSelection),
     normal("action.jump-forward", NormalCmd::JumpForward),
     normal("action.two-thirds-page-down", NormalCmd::TwoThirdsPageDown),
@@ -1176,19 +1309,31 @@ pub const ALL: &[Action] = &[
     normal("action.vim-redo", NormalCmd::VimRedo),
     normal("action.delete-char-backward", NormalCmd::DeleteCharBackward),
     normal("action.case-mode", NormalCmd::CaseMode),
-    normal("action.search-selection-detect-word-boundaries", NormalCmd::SearchSelectionDetectWordBoundaries),
-    normal("action.search-selection-exact", NormalCmd::SearchSelectionExact),
+    normal(
+        "action.search-selection-detect-word-boundaries",
+        NormalCmd::SearchSelectionDetectWordBoundaries,
+    ),
+    normal(
+        "action.search-selection-exact",
+        NormalCmd::SearchSelectionExact,
+    ),
     normal("action.search-word-backward", NormalCmd::SearchWordBackward),
     normal("action.search-part-forward", NormalCmd::SearchPartForward),
     normal("action.search-part-backward", NormalCmd::SearchPartBackward),
     normal("action.replace-mode", NormalCmd::ReplaceMode),
     normal("action.goto-line", NormalCmd::GotoLine),
-    normal("action.vim-repeat-last-change", NormalCmd::VimRepeatLastChange),
+    normal(
+        "action.vim-repeat-last-change",
+        NormalCmd::VimRepeatLastChange,
+    ),
     normal("action.repeat-last-motion", NormalCmd::RepeatLastMotion),
     // ---- The groups' keys: `g`, `Space`, `[` `]`, `z`, `m`,
     // `C-w`, the backtick group, `Space t` and the rest, each by name ----
     normal("action.jump-prev-word-end", NormalCmd::JumpPrevWordEnd),
-    normal("action.jump-prev-long-word-end", NormalCmd::JumpPrevLongWordEnd),
+    normal(
+        "action.jump-prev-long-word-end",
+        NormalCmd::JumpPrevLongWordEnd,
+    ),
     normal("hint.goto.jump-labels", NormalCmd::GotoWord),
     normal("hint.goto.seek-written", NormalCmd::GotoWordByLetters),
     normal("hint.goto.split-join", NormalCmd::SplitJoin),
@@ -1208,21 +1353,42 @@ pub const ALL: &[Action] = &[
     normal("action.operator-comment", NormalCmd::OperatorComment),
     normal("hint.goto.fill", NormalCmd::OperatorFill),
     // vim's `gw`: `gq`, and the cursor stays where it was.
-    normal("action.operator-fill-keep-cursor", NormalCmd::OperatorFillKeepCursor),
-    normal("hint.goto.join-without-a-space", NormalCmd::JoinSelectionsNoSpace),
-    normal("hint.space.open-file-here", NormalCmd::FilePickerInCurrentDirectory),
+    normal(
+        "action.operator-fill-keep-cursor",
+        NormalCmd::OperatorFillKeepCursor,
+    ),
+    normal(
+        "hint.goto.join-without-a-space",
+        NormalCmd::JoinSelectionsNoSpace,
+    ),
+    normal(
+        "hint.space.open-file-here",
+        NormalCmd::FilePickerInCurrentDirectory,
+    ),
     normal("hint.space.explorer", NormalCmd::FileExplorer),
-    normal("hint.space.explorer-here", NormalCmd::FileExplorerInCurrentBufferDirectory),
+    normal(
+        "hint.space.explorer-here",
+        NormalCmd::FileExplorerInCurrentBufferDirectory,
+    ),
     normal("hint.space.changed-files", NormalCmd::ChangedFilePicker),
     normal("hint.space.paste-before", NormalCmd::PasteClipboardBefore),
-    normal("hint.space.replace-from-clipboard", NormalCmd::ReplaceSelectionsWithClipboard),
+    normal(
+        "hint.space.replace-from-clipboard",
+        NormalCmd::ReplaceSelectionsWithClipboard,
+    ),
     normal("hint.space.symbols", NormalCmd::LspOrSyntaxSymbolPicker),
-    normal("hint.space.project-symbols", NormalCmd::LspOrSyntaxWorkspaceSymbolPicker),
+    normal(
+        "hint.space.project-symbols",
+        NormalCmd::LspOrSyntaxWorkspaceSymbolPicker,
+    ),
     normal("hint.space.dictionary-panel", NormalCmd::DictionaryPanel),
     normal("hint.space.what-is-this", NormalCmd::Hover),
     normal("hint.space.what-is-this-panel", NormalCmd::HoverPanel),
     normal("hint.space.diagnostics", NormalCmd::DiagnosticsPicker),
-    normal("hint.space.project-diagnostics", NormalCmd::WorkspaceDiagnosticsPicker),
+    normal(
+        "hint.space.project-diagnostics",
+        NormalCmd::WorkspaceDiagnosticsPicker,
+    ),
     normal("hint.space.problems", NormalCmd::ShowDiagnostic),
     normal("hint.space.problems-panel", NormalCmd::ShowDiagnosticPanel),
     normal("hint.space.change", NormalCmd::ShowChange),
@@ -1261,8 +1427,14 @@ pub const ALL: &[Action] = &[
     normal("action.goto-prev-entry", NormalCmd::GotoPrevEntry),
     normal("action.goto-next-test", NormalCmd::GotoNextTest),
     normal("action.goto-prev-test", NormalCmd::GotoPrevTest),
-    normal("action.goto-next-xml-element", NormalCmd::GotoNextXmlElement),
-    normal("action.goto-prev-xml-element", NormalCmd::GotoPrevXmlElement),
+    normal(
+        "action.goto-next-xml-element",
+        NormalCmd::GotoNextXmlElement,
+    ),
+    normal(
+        "action.goto-prev-xml-element",
+        NormalCmd::GotoPrevXmlElement,
+    ),
     normal("hint.hop.blank-below", NormalCmd::AddNewlineBelow),
     normal("hint.hop.blank-above", NormalCmd::AddNewlineAbove),
     normal("action.align-view-center", NormalCmd::AlignViewCenter),
@@ -1298,7 +1470,10 @@ pub const ALL: &[Action] = &[
     normal("action.new-window-left-pick", NormalCmd::NewWindowLeftPick),
     normal("action.new-window-down-pick", NormalCmd::NewWindowDownPick),
     normal("action.new-window-up-pick", NormalCmd::NewWindowUpPick),
-    normal("action.new-window-right-pick", NormalCmd::NewWindowRightPick),
+    normal(
+        "action.new-window-right-pick",
+        NormalCmd::NewWindowRightPick,
+    ),
     normal("hint.region.close", NormalCmd::Wclose),
     normal("hint.region.only", NormalCmd::Wonly),
     normal("hint.region.transpose", NormalCmd::TransposeView),
@@ -1317,12 +1492,18 @@ pub const ALL: &[Action] = &[
     normal("hint.fold.close", NormalCmd::CloseFold),
     normal("hint.fold.close-all-here", NormalCmd::CloseFoldsRecursively),
     normal("hint.fold.toggle", NormalCmd::ToggleFold),
-    normal("hint.fold.toggle-all-here", NormalCmd::ToggleFoldsRecursively),
+    normal(
+        "hint.fold.toggle-all-here",
+        NormalCmd::ToggleFoldsRecursively,
+    ),
     normal("hint.fold.view", NormalCmd::OpenFoldsToCursor),
     normal("hint.fold.open-every", NormalCmd::OpenAllFolds),
     normal("hint.fold.close-every", NormalCmd::CloseAllFolds),
     normal("hint.fold.delete", NormalCmd::DeleteFold),
-    normal("hint.fold.delete-all-here", NormalCmd::DeleteFoldsRecursively),
+    normal(
+        "hint.fold.delete-all-here",
+        NormalCmd::DeleteFoldsRecursively,
+    ),
     normal("hint.fold.delete-every", NormalCmd::DeleteAllFolds),
     normal("hint.fold.next", NormalCmd::GotoNextFold),
     normal("hint.fold.prev", NormalCmd::GotoPrevFold),
@@ -1339,13 +1520,19 @@ pub const ALL: &[Action] = &[
     normal("hint.aim.middle-past-indent", NormalCmd::VimAlignViewCenter),
     normal("hint.aim.bottom-past-indent", NormalCmd::VimAlignViewBottom),
     normal("hint.aim.below-to-top", NormalCmd::VimAlignViewBelowTop),
-    normal("hint.aim.above-to-bottom", NormalCmd::VimAlignViewAboveBottom),
+    normal(
+        "hint.aim.above-to-bottom",
+        NormalCmd::VimAlignViewAboveBottom,
+    ),
     normal("hint.aim.view-left", NormalCmd::ScrollViewLeft),
     normal("hint.aim.view-right", NormalCmd::ScrollViewRight),
     normal("hint.aim.view-half-left", NormalCmd::ScrollViewHalfLeft),
     normal("hint.aim.view-half-right", NormalCmd::ScrollViewHalfRight),
     normal("hint.aim.cursor-left-edge", NormalCmd::AlignViewCursorLeft),
-    normal("hint.aim.cursor-right-edge", NormalCmd::AlignViewCursorRight),
+    normal(
+        "hint.aim.cursor-right-edge",
+        NormalCmd::AlignViewCursorRight,
+    ),
     normal("hint.aim.middle-sideways", NormalCmd::AlignViewMiddle),
     normal("hint.region.previous", NormalCmd::RotateViewReverse),
     normal("hint.region.first", NormalCmd::JumpViewFirst),
@@ -1359,7 +1546,10 @@ pub const ALL: &[Action] = &[
     normal("action.move-view-far-up", NormalCmd::MoveViewFarUp),
     normal("action.move-view-far-right", NormalCmd::MoveViewFarRight),
     normal("hint.region.close-not-last", NormalCmd::VimCloseWindow),
-    normal("hint.region.last-file-below", NormalCmd::GotoLastAccessedFileHsplit),
+    normal(
+        "hint.region.last-file-below",
+        NormalCmd::GotoLastAccessedFileHsplit,
+    ),
     normal("hint.case.lower", NormalCmd::SwitchToLowercase),
     normal("hint.case.upper", NormalCmd::SwitchToUppercase),
     normal("hint.case.to-s", NormalCmd::ConvertToSimplified),
@@ -1375,7 +1565,10 @@ pub const ALL: &[Action] = &[
     normal("hint.conflict.theirs", NormalCmd::ConflictKeepTheirs),
     normal("hint.conflict.both", NormalCmd::ConflictKeepBoth),
     normal("hint.open.recent-files", NormalCmd::RecentFilePicker),
-    normal("hint.open.recent-files-global", NormalCmd::GlobalRecentFilePicker),
+    normal(
+        "hint.open.recent-files-global",
+        NormalCmd::GlobalRecentFilePicker,
+    ),
     normal("hint.open.recent-projects", NormalCmd::ProjectPicker),
     normal("hint.open.resume", NormalCmd::ResumeSession),
     normal("hint.yume.toggle", NormalCmd::YumeToggle),
@@ -1405,7 +1598,10 @@ pub const ALL: &[Action] = &[
     normal("hint.yume.panel-bottom", NormalCmd::YumePanelBottom),
     normal("hint.yume.panel-inline", NormalCmd::YumePanelInline),
     normal("hint.yume.preedit-off", NormalCmd::YumePreeditOff),
-    normal("hint.yume.preedit-composition", NormalCmd::YumePreeditComposition),
+    normal(
+        "hint.yume.preedit-composition",
+        NormalCmd::YumePreeditComposition,
+    ),
     normal("hint.yume.preedit-preview", NormalCmd::YumePreeditPreview),
     normal("hint.yume.charset", NormalCmd::YumeCharsetMode),
     normal("hint.yume.sort", NormalCmd::YumeSortMode),
@@ -1435,8 +1631,14 @@ pub const ALL: &[Action] = &[
     normal("hint.quick.typewriter", NormalCmd::QuickTypewriter),
     normal("hint.quick.wrap", NormalCmd::QuickWrap),
     normal("hint.quick.line-numbers", NormalCmd::QuickLineNumbersMode),
-    normal("label.line-numbers.absolute", NormalCmd::QuickLineNumbersAbsolute),
-    normal("label.line-numbers.relative", NormalCmd::QuickLineNumbersRelative),
+    normal(
+        "label.line-numbers.absolute",
+        NormalCmd::QuickLineNumbersAbsolute,
+    ),
+    normal(
+        "label.line-numbers.relative",
+        NormalCmd::QuickLineNumbersRelative,
+    ),
     normal("label.line-numbers.none", NormalCmd::QuickLineNumbersNone),
     normal("hint.quick.render", NormalCmd::QuickRenderMode),
     normal("hint.quick.render-off", NormalCmd::QuickRenderOff),
@@ -1470,27 +1672,54 @@ pub const ALL: &[Action] = &[
     normal("action.table-prev-cell", NormalCmd::TablePrevCell),
     normal("action.table-yank-column", NormalCmd::TableYankColumn),
     normal("hint.table.replace-column", NormalCmd::TableReplaceColumn),
-    normal("action.table-paste-column-right", NormalCmd::TablePasteColumnRight),
-    normal("action.table-paste-column-left", NormalCmd::TablePasteColumnLeft),
+    normal(
+        "action.table-paste-column-right",
+        NormalCmd::TablePasteColumnRight,
+    ),
+    normal(
+        "action.table-paste-column-left",
+        NormalCmd::TablePasteColumnLeft,
+    ),
     normal("action.table-add-row-below", NormalCmd::TableAddRowBelow),
     normal("action.table-add-row-above", NormalCmd::TableAddRowAbove),
-    normal("action.table-add-column-right", NormalCmd::TableAddColumnRight),
-    normal("action.table-add-column-left", NormalCmd::TableAddColumnLeft),
+    normal(
+        "action.table-add-column-right",
+        NormalCmd::TableAddColumnRight,
+    ),
+    normal(
+        "action.table-add-column-left",
+        NormalCmd::TableAddColumnLeft,
+    ),
     normal("hint.table.delete-row", NormalCmd::TableDeleteRow),
     normal("action.table-delete-column", NormalCmd::TableDeleteColumn),
     normal("action.table-move-row-down", NormalCmd::TableMoveRowDown),
     normal("action.table-move-row-up", NormalCmd::TableMoveRowUp),
-    normal("action.table-move-column-left", NormalCmd::TableMoveColumnLeft),
-    normal("action.table-move-column-right", NormalCmd::TableMoveColumnRight),
+    normal(
+        "action.table-move-column-left",
+        NormalCmd::TableMoveColumnLeft,
+    ),
+    normal(
+        "action.table-move-column-right",
+        NormalCmd::TableMoveColumnRight,
+    ),
     normal("action.table-align-left", NormalCmd::TableAlignLeft),
     normal("action.table-align-center", NormalCmd::TableAlignCenter),
     normal("action.table-align-right", NormalCmd::TableAlignRight),
     normal("hint.table.line-it-up", NormalCmd::TableLineUp),
     normal("hint.table.detail-panel", NormalCmd::TableRecordPanel),
-    normal("hint.table.first-row-is-data", NormalCmd::TableFirstRowIsData),
+    normal(
+        "hint.table.first-row-is-data",
+        NormalCmd::TableFirstRowIsData,
+    ),
     normal("action.table-sort-ascending", NormalCmd::TableSortAscending),
-    normal("action.table-sort-descending", NormalCmd::TableSortDescending),
-    normal("action.convert-table-to-pipe", NormalCmd::ConvertTableToPipe),
+    normal(
+        "action.table-sort-descending",
+        NormalCmd::TableSortDescending,
+    ),
+    normal(
+        "action.convert-table-to-pipe",
+        NormalCmd::ConvertTableToPipe,
+    ),
     normal("action.paste-table-as-pipe", NormalCmd::PasteTableAsPipe),
     normal("action.convert-table-to-csv", NormalCmd::ConvertTableToCsv),
     normal("action.paste-table-as-csv", NormalCmd::PasteTableAsCsv),
@@ -1500,21 +1729,45 @@ pub const ALL: &[Action] = &[
     // ---- Select mode: each a motion, extending the selection ----
     normal("action.extend-char-left", NormalCmd::ExtendCharLeft),
     normal("action.extend-char-right", NormalCmd::ExtendCharRight),
-    normal("action.extend-visual-line-up", NormalCmd::ExtendVisualLineUp),
-    normal("action.extend-visual-line-down", NormalCmd::ExtendVisualLineDown),
+    normal(
+        "action.extend-visual-line-up",
+        NormalCmd::ExtendVisualLineUp,
+    ),
+    normal(
+        "action.extend-visual-line-down",
+        NormalCmd::ExtendVisualLineDown,
+    ),
     normal("action.extend-line-up", NormalCmd::ExtendLineUp),
     normal("action.extend-line-down", NormalCmd::ExtendLineDown),
-    normal("action.extend-next-word-start", NormalCmd::ExtendNextWordStart),
-    normal("action.extend-prev-word-start", NormalCmd::ExtendPrevWordStart),
+    normal(
+        "action.extend-next-word-start",
+        NormalCmd::ExtendNextWordStart,
+    ),
+    normal(
+        "action.extend-prev-word-start",
+        NormalCmd::ExtendPrevWordStart,
+    ),
     normal("action.extend-next-word-end", NormalCmd::ExtendNextWordEnd),
-    normal("action.extend-next-long-word-start", NormalCmd::ExtendNextLongWordStart),
-    normal("action.extend-prev-long-word-start", NormalCmd::ExtendPrevLongWordStart),
-    normal("action.extend-next-long-word-end", NormalCmd::ExtendNextLongWordEnd),
+    normal(
+        "action.extend-next-long-word-start",
+        NormalCmd::ExtendNextLongWordStart,
+    ),
+    normal(
+        "action.extend-prev-long-word-start",
+        NormalCmd::ExtendPrevLongWordStart,
+    ),
+    normal(
+        "action.extend-next-long-word-end",
+        NormalCmd::ExtendNextLongWordEnd,
+    ),
     normal("action.extend-search-next", NormalCmd::ExtendSearchNext),
     normal("action.extend-search-prev", NormalCmd::ExtendSearchPrev),
     normal("action.extend-till-char", NormalCmd::ExtendTillChar),
     normal("action.extend-next-char", NormalCmd::ExtendNextChar),
-    normal("action.extend-till-prev-char", NormalCmd::ExtendTillPrevChar),
+    normal(
+        "action.extend-till-prev-char",
+        NormalCmd::ExtendTillPrevChar,
+    ),
     normal("action.extend-prev-char", NormalCmd::ExtendPrevChar),
     normal("action.extend-to-line-start", NormalCmd::ExtendToLineStart),
     normal("action.extend-to-line-end", NormalCmd::ExtendToLineEnd),
@@ -1530,9 +1783,18 @@ pub const ALL: &[Action] = &[
     normal("action.kill-to-line-start", NormalCmd::KillToLineStart),
     normal("action.kill-to-line-end", NormalCmd::KillToLineEnd),
     normal("action.insert-register", NormalCmd::InsertRegister),
-    normal("action.run-one-normal-command", NormalCmd::RunOneNormalCommand),
-    normal("action.goto-line-end-newline", NormalCmd::GotoLineEndNewline),
-    normal("action.commit-undo-checkpoint", NormalCmd::CommitUndoCheckpoint),
+    normal(
+        "action.run-one-normal-command",
+        NormalCmd::RunOneNormalCommand,
+    ),
+    normal(
+        "action.goto-line-end-newline",
+        NormalCmd::GotoLineEndNewline,
+    ),
+    normal(
+        "action.commit-undo-checkpoint",
+        NormalCmd::CommitUndoCheckpoint,
+    ),
     normal("action.insert-tab", NormalCmd::InsertTab),
     normal("action.insert-other-tab", NormalCmd::InsertOtherTab),
     normal("action.signature-help", NormalCmd::SignatureHelp),
@@ -1543,8 +1805,14 @@ pub const ALL: &[Action] = &[
     normal("action.vim-goto-line-end", NormalCmd::VimGotoLineEnd),
     normal("action.vim-insert-mode", NormalCmd::VimInsertMode),
     normal("action.vim-append-mode", NormalCmd::VimAppendMode),
-    normal("action.vim-insert-at-line-start", NormalCmd::VimInsertAtLineStart),
-    normal("action.vim-insert-at-line-end", NormalCmd::VimInsertAtLineEnd),
+    normal(
+        "action.vim-insert-at-line-start",
+        NormalCmd::VimInsertAtLineStart,
+    ),
+    normal(
+        "action.vim-insert-at-line-end",
+        NormalCmd::VimInsertAtLineEnd,
+    ),
     normal("action.vim-open-below", NormalCmd::VimOpenBelow),
     normal("action.vim-open-above", NormalCmd::VimOpenAbove),
     normal("action.vim-join-selections", NormalCmd::VimJoinSelections),
@@ -1554,36 +1822,87 @@ pub const ALL: &[Action] = &[
     normal("action.vim-unindent", NormalCmd::VimUnindent),
     normal("action.vim-paste-after", NormalCmd::VimPasteAfter),
     normal("action.vim-paste-before", NormalCmd::VimPasteBefore),
-    normal("action.vim-paste-after-indented", NormalCmd::VimPasteAfterIndented),
-    normal("action.vim-paste-before-indented", NormalCmd::VimPasteBeforeIndented),
-    normal("action.vim-paste-after-go-past", NormalCmd::VimPasteAfterGoPast),
-    normal("action.vim-paste-before-go-past", NormalCmd::VimPasteBeforeGoPast),
+    normal(
+        "action.vim-paste-after-indented",
+        NormalCmd::VimPasteAfterIndented,
+    ),
+    normal(
+        "action.vim-paste-before-indented",
+        NormalCmd::VimPasteBeforeIndented,
+    ),
+    normal(
+        "action.vim-paste-after-go-past",
+        NormalCmd::VimPasteAfterGoPast,
+    ),
+    normal(
+        "action.vim-paste-before-go-past",
+        NormalCmd::VimPasteBeforeGoPast,
+    ),
     normal("action.vim-increment", NormalCmd::VimIncrement),
     normal("action.vim-decrement", NormalCmd::VimDecrement),
     normal("action.vim-search-next", NormalCmd::VimSearchNext),
     normal("action.vim-search-prev", NormalCmd::VimSearchPrev),
-    normal("action.vim-select-next-match", NormalCmd::VimSelectNextMatch),
-    normal("action.vim-select-prev-match", NormalCmd::VimSelectPrevMatch),
+    normal(
+        "action.vim-select-next-match",
+        NormalCmd::VimSelectNextMatch,
+    ),
+    normal(
+        "action.vim-select-prev-match",
+        NormalCmd::VimSelectPrevMatch,
+    ),
     normal("action.vim-match-brackets", NormalCmd::VimMatchBrackets),
-    normal("action.vim-kill-to-line-start", NormalCmd::VimKillToLineStart),
+    normal(
+        "action.vim-kill-to-line-start",
+        NormalCmd::VimKillToLineStart,
+    ),
     normal("action.vim-insert-indent", NormalCmd::VimInsertIndent),
     normal("action.vim-insert-unindent", NormalCmd::VimInsertUnindent),
     normal("action.vim-kill-to-line-end", NormalCmd::VimKillToLineEnd),
     normal("action.vim-flip-selections", NormalCmd::VimFlipSelections),
-    normal("action.vim-switch-to-lowercase", NormalCmd::VimSwitchToLowercase),
-    normal("action.vim-switch-to-uppercase", NormalCmd::VimSwitchToUppercase),
+    normal(
+        "action.vim-switch-to-lowercase",
+        NormalCmd::VimSwitchToLowercase,
+    ),
+    normal(
+        "action.vim-switch-to-uppercase",
+        NormalCmd::VimSwitchToUppercase,
+    ),
     normal("action.vim-yank", NormalCmd::VimYank),
-    normal("action.vim-visual-block-mode", NormalCmd::VimVisualBlockMode),
+    normal(
+        "action.vim-visual-block-mode",
+        NormalCmd::VimVisualBlockMode,
+    ),
     normal("action.vim-record-macro", NormalCmd::VimRecordMacro),
     normal("action.vim-replay-macro", NormalCmd::VimReplayMacro),
-    normal("action.vim-replay-last-macro", NormalCmd::VimReplayLastMacro),
-    normal("action.vim-goto-first-nonwhitespace", NormalCmd::VimGotoFirstNonwhitespace),
+    normal(
+        "action.vim-replay-last-macro",
+        NormalCmd::VimReplayLastMacro,
+    ),
+    normal(
+        "action.vim-goto-first-nonwhitespace",
+        NormalCmd::VimGotoFirstNonwhitespace,
+    ),
     normal("action.vim-substitute-again", NormalCmd::VimSubstituteAgain),
-    normal("action.vim-substitute-again-everywhere", NormalCmd::VimSubstituteAgainEverywhere),
-    normal("action.vim-goto-screen-line-start", NormalCmd::VimGotoScreenLineStart),
-    normal("action.vim-goto-screen-line-first-nonwhitespace", NormalCmd::VimGotoScreenLineFirstNonwhitespace),
-    normal("action.vim-goto-screen-line-middle", NormalCmd::VimGotoScreenLineMiddle),
-    normal("action.vim-goto-screen-line-end", NormalCmd::VimGotoScreenLineEnd),
+    normal(
+        "action.vim-substitute-again-everywhere",
+        NormalCmd::VimSubstituteAgainEverywhere,
+    ),
+    normal(
+        "action.vim-goto-screen-line-start",
+        NormalCmd::VimGotoScreenLineStart,
+    ),
+    normal(
+        "action.vim-goto-screen-line-first-nonwhitespace",
+        NormalCmd::VimGotoScreenLineFirstNonwhitespace,
+    ),
+    normal(
+        "action.vim-goto-screen-line-middle",
+        NormalCmd::VimGotoScreenLineMiddle,
+    ),
+    normal(
+        "action.vim-goto-screen-line-end",
+        NormalCmd::VimGotoScreenLineEnd,
+    ),
 ];
 
 /// **The places that take keys and are not modes of the text** (step 9 of
@@ -1622,8 +1941,14 @@ pub enum Place {
 }
 
 impl Place {
-    pub const ALL: [Place; 6] =
-        [Place::Prompt, Place::Picker, Place::PickerList, Place::Sidebar, Place::Field, Place::Preview];
+    pub const ALL: [Place; 6] = [
+        Place::Prompt,
+        Place::Picker,
+        Place::PickerList,
+        Place::Sidebar,
+        Place::Field,
+        Place::Preview,
+    ];
 
     /// The table's name in the config: `[keys.prompt]`.
     pub fn name(self) -> &'static str {
@@ -1795,7 +2120,11 @@ place_commands! {
 /// A place's command and what it does there (help first, so the messages
 /// test finds the tag right after `place(`).
 const fn place(help: &'static str, cmd: PlaceCmd) -> Action {
-    Action { name: cmd.name(), help, how: How::Normal }
+    Action {
+        name: cmd.name(),
+        help,
+        how: How::Normal,
+    }
 }
 
 /// A prompt's commands: `:`, `/`, `::`, a reading, and a picker's query.
@@ -1834,7 +2163,10 @@ pub const PICKER: &[Action] = &[
     place("action.cycle-history-mode", PlaceCmd::CycleHistoryMode),
     place("action.open-entry-hsplit", PlaceCmd::OpenEntryHsplit),
     place("action.open-entry-vsplit", PlaceCmd::OpenEntryVsplit),
-    place("action.open-entry-keep-picker", PlaceCmd::OpenEntryKeepPicker),
+    place(
+        "action.open-entry-keep-picker",
+        PlaceCmd::OpenEntryKeepPicker,
+    ),
     place("action.toggle-preview", PlaceCmd::TogglePreview),
     place("action.page-preview-down", PlaceCmd::PagePreviewDown),
     place("action.page-preview-up", PlaceCmd::PagePreviewUp),
@@ -1855,7 +2187,10 @@ pub const PICKER_LIST: &[Action] = &[
     place("action.list-close", PlaceCmd::NormalMode),
     place("action.parent-folder", PlaceCmd::ParentFolder),
     place("action.enter-folder", PlaceCmd::EnterFolder),
-    place("action.entry-history-changes", PlaceCmd::EntryHistoryChanges),
+    place(
+        "action.entry-history-changes",
+        PlaceCmd::EntryHistoryChanges,
+    ),
     place("action.entry-history-diff", PlaceCmd::EntryHistoryDiff),
     place("action.trash-entry", PlaceCmd::TrashEntry),
     place("action.new-entry", PlaceCmd::NewEntry),
@@ -1956,7 +2291,11 @@ mod no_two_alike {
         for action in ALL {
             assert!(names.insert(action.name), "`{}` twice", action.name);
             if let How::Command(line) = action.how {
-                assert!(lines.insert(line), "`{}` runs `{line}`, as another action does", action.name);
+                assert!(
+                    lines.insert(line),
+                    "`{}` runs `{line}`, as another action does",
+                    action.name
+                );
             }
         }
     }
@@ -1968,12 +2307,28 @@ mod no_two_alike {
         for place in Place::ALL {
             let mut names = std::collections::HashSet::new();
             for one in place.actions() {
-                assert!(names.insert(one.name), "`{}` twice in {}", one.name, place.name());
+                assert!(
+                    names.insert(one.name),
+                    "`{}` twice in {}",
+                    one.name,
+                    place.name()
+                );
             }
         }
-        assert_eq!(Place::Picker.bound("save_file"), None, "a Normal command is not a picker's");
-        assert_eq!(Place::Preview.bound("delete_selection"), None, "a page has no text to edit");
-        assert!(Place::Preview.bound("jump_view_left").is_some(), "another window is a preview's");
+        assert_eq!(
+            Place::Picker.bound("save_file"),
+            None,
+            "a Normal command is not a picker's"
+        );
+        assert_eq!(
+            Place::Preview.bound("delete_selection"),
+            None,
+            "a page has no text to edit"
+        );
+        assert!(
+            Place::Preview.bound("jump_view_left").is_some(),
+            "another window is a preview's"
+        );
         // Every Normal command the enum declares is in `ALL` once, so the
         // config, the palette and the docs know it.
         for cmd in NormalCmd::ALL {
@@ -1982,7 +2337,9 @@ mod no_two_alike {
         }
         // Every command the enum declares is some place's, so none is dead.
         for cmd in PlaceCmd::ALL {
-            let used = Place::ALL.iter().any(|p| p.actions().iter().any(|a| a.name == cmd.name()));
+            let used = Place::ALL
+                .iter()
+                .any(|p| p.actions().iter().any(|a| a.name == cmd.name()));
             assert!(used, "{cmd:?} is in no place");
         }
         assert!(Place::Sidebar.bound("no_op").is_some());
@@ -2009,7 +2366,11 @@ mod control_keys_of_their_own {
     /// key to every binding.
     #[test]
     fn no_two_keys_share_a_character() {
-        let mut seen: Vec<char> = NAMED.iter().map(|&(_, c)| c).chain([ALT, CTRL_J, CTRL_I]).collect();
+        let mut seen: Vec<char> = NAMED
+            .iter()
+            .map(|&(_, c)| c)
+            .chain([ALT, CTRL_J, CTRL_I])
+            .collect();
         let all = seen.len();
         seen.sort();
         seen.dedup();

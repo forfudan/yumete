@@ -46,7 +46,9 @@ pub fn theme(ink: Palette) -> Theme {
             .and_then(|s| crate::markup_style_in(s, &spans, Some('x'), ink).fg)
             .map_or(text, c)
     };
-    let quote = crate::block_style(Block::Quote { inside: None }, ink).and_then(|s| s.fg).map_or(text, c);
+    let quote = crate::block_style(Block::Quote { inside: None }, ink)
+        .and_then(|s| s.fg)
+        .map_or(text, c);
     let callouts = [
         Callout::Note,
         Callout::Tip,
@@ -55,10 +57,28 @@ pub fn theme(ink: Palette) -> Theme {
         Callout::Caution,
     ];
     let grounds = callouts.map(|k| {
-        crate::block_style(Block::Container(k), ink).and_then(|s| s.bg).map_or(background, c)
+        crate::block_style(Block::Container(k), ink)
+            .and_then(|s| s.bg)
+            .map_or(background, c)
     });
-    let table_head = crate::block_style(Block::Table { nth: 0, inside: None }, ink).and_then(|s| s.fg).map_or(text, c);
-    let stripe = crate::block_style(Block::Table { nth: 2, inside: None }, ink).and_then(|s| s.bg).map_or(background, c);
+    let table_head = crate::block_style(
+        Block::Table {
+            nth: 0,
+            inside: None,
+        },
+        ink,
+    )
+    .and_then(|s| s.fg)
+    .map_or(text, c);
+    let stripe = crate::block_style(
+        Block::Table {
+            nth: 2,
+            inside: None,
+        },
+        ink,
+    )
+    .and_then(|s| s.bg)
+    .map_or(background, c);
     let strong = crate::markup_style(Kind::Strong, ink).fg.map(c);
     let emphasis = crate::markup_style(Kind::Emphasis, ink).fg.map(c);
     let list_marker = ink.prose(|p| p.list_mark).map_or(text, c);
@@ -70,7 +90,14 @@ pub fn theme(ink: Palette) -> Theme {
         background,
         text,
         muted: c(ink.furniture()),
-        headings: [heading(1), heading(2), heading(3), heading(4), heading(5), heading(6)],
+        headings: [
+            heading(1),
+            heading(2),
+            heading(3),
+            heading(4),
+            heading(5),
+            heading(6),
+        ],
         strong,
         emphasis,
         link: fg(Kind::Link),
@@ -83,10 +110,19 @@ pub fn theme(ink: Palette) -> Theme {
         border: c(ink.rule()),
         stripe,
         table_head,
-        highlight: crate::markup_style(Kind::Highlight, ink).bg.map_or(background, c),
+        highlight: crate::markup_style(Kind::Highlight, ink)
+            .bg
+            .map_or(background, c),
         caret: c(ink.gold()),
         list_marker,
-        callouts: [ink.azure(), ink.green(), ink.purple(), ink.amber(), ink.mark()].map(c),
+        callouts: [
+            ink.azure(),
+            ink.green(),
+            ink.purple(),
+            ink.amber(),
+            ink.mark(),
+        ]
+        .map(c),
         callout_grounds: grounds,
         error: c(ink.mark()),
         syntax,
@@ -106,11 +142,24 @@ mod tests {
         for dark in [false, true] {
             let ink = Palette::in_mood(&config, dark);
             let t = theme(ink);
-            assert_eq!(t.background[..3], [ink.paper_bytes().0, ink.paper_bytes().1, ink.paper_bytes().2]);
-            assert_eq!(Some(Color::Rgb(t.link[0], t.link[1], t.link[2])), crate::markup_style(Kind::Link, ink).fg);
+            assert_eq!(
+                t.background[..3],
+                [
+                    ink.paper_bytes().0,
+                    ink.paper_bytes().1,
+                    ink.paper_bytes().2
+                ]
+            );
+            assert_eq!(
+                Some(Color::Rgb(t.link[0], t.link[1], t.link[2])),
+                crate::markup_style(Kind::Link, ink).fg
+            );
             assert_eq!(t.is_dark(), dark, "dark = {dark}");
             assert_ne!(t.headings[0], t.text, "a heading has its own colour");
-            assert_ne!(t.callout_grounds[0], t.background, "a container has its wash");
+            assert_ne!(
+                t.callout_grounds[0], t.background,
+                "a container has its wash"
+            );
         }
         let light = theme(Palette::in_mood(&config, false));
         let dark = theme(Palette::in_mood(&config, true));

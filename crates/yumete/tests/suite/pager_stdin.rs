@@ -44,13 +44,24 @@ fn run(dir: &Path, args: &[&str], input: &[u8]) -> Output {
 #[test]
 fn the_pager_shows_piped_text_without_its_escapes_or_overstrikes() {
     let dir = scratch("strip");
-    let out = run(&dir, &["--pager", "--lang=en", "--shot=60x8"], b"a\x1b[31mred\x1b[0m b\x08b\nplain row\n");
+    let out = run(
+        &dir,
+        &["--pager", "--lang=en", "--shot=60x8"],
+        b"a\x1b[31mred\x1b[0m b\x08b\nplain row\n",
+    );
     let _ = std::fs::remove_dir_all(&dir);
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(frame.contains("ared b"), "{frame}");
     assert!(frame.contains("plain row"), "{frame}");
-    assert!(!frame.contains('\x1b') && !frame.contains('\x08'), "{frame:?}");
+    assert!(
+        !frame.contains('\x1b') && !frame.contains('\x08'),
+        "{frame:?}"
+    );
     assert!(frame.contains("read-only"), "locked: {frame}");
     assert!(frame.contains("q quits"), "the hint: {frame}");
 }
@@ -66,14 +77,32 @@ fn the_pager_draws_the_input_colours() {
     let out = run(&dir, &args, input.as_bytes());
     let plain = run(&dir, &args, b"plain red words after\n");
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(frame.contains("\x1b[0;31mred words\x1b["), "red, in the terminal's red: {frame:?}");
-    assert!(frame.contains("\x1b[0;1;38;5;208m橙色\x1b["), "256 colours and bold: {frame:?}");
+    assert!(
+        frame.contains("\x1b[0;31mred words\x1b["),
+        "red, in the terminal's red: {frame:?}"
+    );
+    assert!(
+        frame.contains("\x1b[0;1;38;5;208m橙色\x1b["),
+        "256 colours and bold: {frame:?}"
+    );
     // `b\bbo\bol\bl` is bold, the `d` after it is not.
-    let bold = frame.find("mbol\x1b[").map(|at| &frame[frame[..at].rfind('\x1b').unwrap_or(0)..at]);
-    assert!(bold.is_some_and(|sgr| sgr.starts_with("\x1b[0;1;")), "man's bold: {frame:?}");
-    assert!(!frame.contains("31m after"), "a reset ends the red: {frame:?}");
+    let bold = frame
+        .find("mbol\x1b[")
+        .map(|at| &frame[frame[..at].rfind('\x1b').unwrap_or(0)..at]);
+    assert!(
+        bold.is_some_and(|sgr| sgr.starts_with("\x1b[0;1;")),
+        "man's bold: {frame:?}"
+    );
+    assert!(
+        !frame.contains("31m after"),
+        "a reset ends the red: {frame:?}"
+    );
     // The same words with no colour in them are drawn in yumete's alone.
     let plain = String::from_utf8_lossy(&plain.stdout);
     assert!(!plain.contains("[0;31m"), "{plain:?}");
@@ -104,8 +133,15 @@ fn a_shot_of_the_pager_waits_for_a_slow_input() {
     let _ = writer.wait();
     let _ = std::fs::remove_dir_all(&dir);
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(frame.contains("first words") && frame.contains("second words"), "{frame}");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        frame.contains("first words") && frame.contains("second words"),
+        "{frame}"
+    );
 }
 
 #[test]
@@ -113,13 +149,21 @@ fn the_pager_hands_the_input_on_unchanged_when_not_writing_to_a_terminal() {
     let dir = scratch("pass");
     let input = b"a\x1b[1mbold\x1b[0m and b\x08b\nsecond\n";
     let out = run(&dir, &["--pager"], input);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert_eq!(out.stdout, input);
 
     std::fs::write(dir.join("note.txt"), "a file\x1b[0m as it is\n").expect("a file");
     let out = run(&dir, &["--pager", "note.txt"], b"");
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert_eq!(out.stdout, b"a file\x1b[0m as it is\n");
 }
 
@@ -127,24 +171,49 @@ fn the_pager_hands_the_input_on_unchanged_when_not_writing_to_a_terminal() {
 fn the_pager_opens_the_files_named_read_only() {
     let dir = scratch("files");
     std::fs::write(dir.join("note.txt"), "words in a file\n").expect("a file");
-    let out = run(&dir, &["--pager", "--lang=en", "--shot=60x6", "note.txt"], b"ignored\n");
+    let out = run(
+        &dir,
+        &["--pager", "--lang=en", "--shot=60x6", "note.txt"],
+        b"ignored\n",
+    );
     let _ = std::fs::remove_dir_all(&dir);
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(frame.contains("words in a file"), "{frame}");
-    assert!(!frame.contains("ignored"), "the files win over the pipe: {frame}");
-    assert!(frame.contains("note.txt") && frame.contains("read-only"), "{frame}");
+    assert!(
+        !frame.contains("ignored"),
+        "the files win over the pipe: {frame}"
+    );
+    assert!(
+        frame.contains("note.txt") && frame.contains("read-only"),
+        "{frame}"
+    );
 }
 
 #[test]
 fn a_dash_opens_standard_input_as_a_changed_nameless_buffer() {
     let dir = scratch("dash");
-    let out = run(&dir, &["-", "--lang=en", "--shot=60x6"], b"some piped words\n");
+    let out = run(
+        &dir,
+        &["-", "--lang=en", "--shot=60x6"],
+        b"some piped words\n",
+    );
     let _ = std::fs::remove_dir_all(&dir);
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(frame.contains("some piped words"), "{frame}");
-    assert!(frame.contains("[scratch] [+]"), "nameless and changed: {frame}");
+    assert!(
+        frame.contains("[scratch] [+]"),
+        "nameless and changed: {frame}"
+    );
     assert!(!frame.contains("read-only"), "{frame}");
 }
 
@@ -152,9 +221,18 @@ fn a_dash_opens_standard_input_as_a_changed_nameless_buffer() {
 fn a_dash_takes_no_files_and_neither_takes_a_search() {
     let dir = scratch("refused");
     std::fs::write(dir.join("note.txt"), "x\n").expect("a file");
-    for args in [&["-", "note.txt"][..], &["--pager", "--grep", "x"], &["-", "--export", "html"]] {
+    for args in [
+        &["-", "note.txt"][..],
+        &["--pager", "--grep", "x"],
+        &["-", "--export", "html"],
+    ] {
         let out = run(&dir, args, b"");
-        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -164,10 +242,18 @@ fn a_dash_takes_no_files_and_neither_takes_a_search() {
 #[test]
 fn dash_capital_r_opens_standard_input_read_only_and_unchanged() {
     let dir = scratch("readonly-dash");
-    let out = run(&dir, &["-R", "-", "--lang=en", "--shot=60x6"], b"some piped words\n");
+    let out = run(
+        &dir,
+        &["-R", "-", "--lang=en", "--shot=60x6"],
+        b"some piped words\n",
+    );
     let _ = std::fs::remove_dir_all(&dir);
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(frame.contains("some piped words"), "{frame}");
     assert!(frame.contains("read-only"), "locked: {frame}");
     assert!(!frame.contains("[+]"), "not changed: {frame}");
@@ -180,9 +266,16 @@ fn dash_capital_r_opens_the_files_named_read_only() {
     let out = run(&dir, &["-R", "--lang=en", "--shot=60x6", "note.txt"], b"");
     let _ = std::fs::remove_dir_all(&dir);
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(frame.contains("words in a file"), "{frame}");
-    assert!(frame.contains("note.txt") && frame.contains("read-only"), "{frame}");
+    assert!(
+        frame.contains("note.txt") && frame.contains("read-only"),
+        "{frame}"
+    );
 }
 
 /// Reverse video shows in both layouts, as the page's ink and paper swapped,
@@ -203,9 +296,20 @@ fn reverse_video_shows_in_both_layouts_and_on_the_terminal_ground() {
     }
     let config = dir.join("home/config/yumete");
     std::fs::create_dir_all(&config).expect("a config folder");
-    std::fs::write(config.join("config.toml"), "[theme]\nground = \"terminal\"\n").expect("a config");
-    let out = run(&dir, &["--pager", "--lang=en", "--shot=40x8", "--ansi"], reversed);
+    std::fs::write(
+        config.join("config.toml"),
+        "[theme]\nground = \"terminal\"\n",
+    )
+    .expect("a config");
+    let out = run(
+        &dir,
+        &["--pager", "--lang=en", "--shot=40x8", "--ansi"],
+        reversed,
+    );
     let _ = std::fs::remove_dir_all(&dir);
     let frame = String::from_utf8_lossy(&out.stdout);
-    assert!(frame.contains("7mREV"), "the terminal reverses it: {frame:?}");
+    assert!(
+        frame.contains("7mREV"),
+        "the terminal reverses it: {frame:?}"
+    );
 }

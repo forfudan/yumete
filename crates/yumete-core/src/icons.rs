@@ -55,7 +55,13 @@ const fn row(
     extensions: &'static str,
     languages: &'static [Language],
 ) -> FileType {
-    FileType { tag, glyph, names, extensions, languages }
+    FileType {
+        tag,
+        glyph,
+        names,
+        extensions,
+        languages,
+    }
 }
 
 /// Every type of file with a tag and a glyph: prose first, then data and
@@ -183,7 +189,10 @@ fn stem_matches(stem: &str, name: &str) -> bool {
     };
     rest.is_empty()
         || rest.starts_with(['-', '_'])
-        || matches!(rest, ".md" | ".markdown" | ".txt" | ".text" | ".rst" | ".org" | ".typ" | ".adoc")
+        || matches!(
+            rest,
+            ".md" | ".markdown" | ".txt" | ".text" | ".rst" | ".org" | ".typ" | ".adoc"
+        )
 }
 
 /// **The type of the file called `name`** — its last path component; a
@@ -212,7 +221,10 @@ pub fn of(name: &str) -> Option<&'static FileType> {
         return None;
     }
     let lowered = extension.to_lowercase();
-    if let Some(t) = TYPES.iter().find(|t| t.extensions.split(' ').any(|e| e == lowered)) {
+    if let Some(t) = TYPES
+        .iter()
+        .find(|t| t.extensions.split(' ').any(|e| e == lowered))
+    {
         return Some(t);
     }
     let language = Language::from_extension(extension)?;
@@ -233,14 +245,22 @@ mod tests {
     /// area, which Yuniversus fills with 字根) fails here.
     #[test]
     fn every_glyph_is_in_plane_fifteen() {
-        let glyphs = TYPES.iter().map(|t| t.glyph).chain([FOLDER, FOLDER_OPEN, FILE]);
+        let glyphs = TYPES
+            .iter()
+            .map(|t| t.glyph)
+            .chain([FOLDER, FOLDER_OPEN, FILE]);
         for g in glyphs {
             assert!(
                 (0xF_0000..=0xF_FFFD).contains(&(g as u32)),
                 "U+{:04X} is outside U+F0000–U+FFFFD",
                 g as u32
             );
-            assert_eq!(yumete_cjk::str_width(&g.to_string()), 2, "U+{:04X}", g as u32);
+            assert_eq!(
+                yumete_cjk::str_width(&g.to_string()),
+                2,
+                "U+{:04X}",
+                g as u32
+            );
         }
     }
 
@@ -251,7 +271,11 @@ mod tests {
             let b = t.tag.as_bytes();
             assert_eq!(b.len(), 2, "{:?}", t.tag);
             assert!(b[0].is_ascii_uppercase(), "{:?}", t.tag);
-            assert!(b[1].is_ascii_uppercase() || b[1].is_ascii_digit() || b" +#".contains(&b[1]), "{:?}", t.tag);
+            assert!(
+                b[1].is_ascii_uppercase() || b[1].is_ascii_digit() || b" +#".contains(&b[1]),
+                "{:?}",
+                t.tag
+            );
             assert!(seen.insert(t.tag), "{:?} twice", t.tag);
         }
     }
@@ -290,10 +314,18 @@ mod tests {
         assert_eq!(tag("章节.typ"), Some("TY"));
         assert_eq!(tag("notes.TXT"), Some("TX"));
         assert_eq!(tag("src/main.rs"), Some("RS"));
-        assert_eq!(tag("widget.hpp"), Some("C+"), "through Language::from_extension");
+        assert_eq!(
+            tag("widget.hpp"),
+            Some("C+"),
+            "through Language::from_extension"
+        );
         assert_eq!(tag("view.tsx"), Some("TS"));
         assert_eq!(tag(".zshrc"), Some("SH"));
-        assert_eq!(tag("Cargo.toml"), Some("CG"), "the whole name before the extension");
+        assert_eq!(
+            tag("Cargo.toml"),
+            Some("CG"),
+            "the whole name before the extension"
+        );
         assert_eq!(tag("other.toml"), Some("TO"));
         assert_eq!(tag("Makefile"), Some("MK"));
         assert_eq!(tag(".gitignore"), Some("GT"));
@@ -301,7 +333,11 @@ mod tests {
         assert_eq!(tag("README.md"), Some("RE"));
         assert_eq!(tag("readme_zh.md"), Some("RE"));
         assert_eq!(tag("LICENSE-MIT"), Some("LI"));
-        assert_eq!(tag("readme.rs"), Some("RS"), "a stem takes prose, not any extension");
+        assert_eq!(
+            tag("readme.rs"),
+            Some("RS"),
+            "a stem takes prose, not any extension"
+        );
         assert_eq!(tag(".env.local"), Some("EV"));
         assert_eq!(tag("archive.tar.gz"), Some("ZP"));
         assert_eq!(tag("unknown.qqq"), None);

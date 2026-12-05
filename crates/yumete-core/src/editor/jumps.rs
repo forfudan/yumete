@@ -21,9 +21,16 @@ impl Editor {
     /// in its column as vim's `nostartofline` keeps it, and the line
     /// held within the file. The other keymap reads the line as it
     /// read it before: `:+3` as line 3, the rest as no command.
-    pub(super) fn goto_address(&mut self, address: crate::command::LineAddress) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn goto_address(
+        &mut self,
+        address: crate::command::LineAddress,
+    ) -> Result<CommandOutcome, EditorError> {
         if !self.as_vim() {
-            let Some(n) = address.typed.strip_prefix('+').and_then(|n| n.parse::<usize>().ok()) else {
+            let Some(n) = address
+                .typed
+                .strip_prefix('+')
+                .and_then(|n| n.parse::<usize>().ok())
+            else {
                 return Err(EditorError::Command(CommandError::Unknown(address.typed)));
             };
             self.fold_stays_closed = true;
@@ -64,10 +71,16 @@ impl Editor {
         let last = motion::last_line(self.current_buffer().rope());
         // A mark not set is no line either (vim's E20).
         let marked = |e: &Self, one: &crate::command::LineAddress| match one.from {
-            crate::command::Bound::Mark(name) => e.mark_line(name).map(|at| at as isize + 1 + one.offset),
+            crate::command::Bound::Mark(name) => {
+                e.mark_line(name).map(|at| at as isize + 1 + one.offset)
+            }
             _ => Ok(e.address_line(one)),
         };
-        let ends: Result<Vec<isize>, String> = first.into_iter().chain([address]).map(|one| marked(self, one)).collect();
+        let ends: Result<Vec<isize>, String> = first
+            .into_iter()
+            .chain([address])
+            .map(|one| marked(self, one))
+            .collect();
         let ends = match ends {
             Ok(ends) => ends,
             Err(why) => {
@@ -126,32 +139,53 @@ impl Editor {
         for buffer in &mut self.buffers {
             buffer.set_named_mark(name, None);
         }
-        self.current_buffer_mut().set_named_mark(name, Some(crate::buffer::NamedMark { place, goes_with_line }));
-        self.status = say!("goto.mark-set", name, self.current_buffer().display_name(), line + 1);
+        self.current_buffer_mut().set_named_mark(
+            name,
+            Some(crate::buffer::NamedMark {
+                place,
+                goes_with_line,
+            }),
+        );
+        self.status = say!(
+            "goto.mark-set",
+            name,
+            self.current_buffer().display_name(),
+            line + 1
+        );
     }
 
     /// **Mark `name` where an open buffer keeps it**, this one's first: in
     /// a file by its line and column, in a buffer with no file by the place.
     fn mark_in_a_buffer(&self, name: char) -> Option<Spot> {
-        let order = std::iter::once(self.current).chain((0..self.buffers.len()).filter(|&i| i != self.current));
-        order.filter_map(|i| self.buffers.get(i)).find_map(|buffer| {
-            let (line, column) = buffer.named_mark(name)?.place;
-            Some(match buffer.path() {
-                Some(path) => Spot::InFile(path.to_path_buf(), line, column),
-                None => {
-                    let rope = buffer.rope();
-                    let line = line.min(crate::motion::last_line(rope));
-                    let width = crate::motion::line_text(rope, line).chars().count();
-                    Spot::InBuffer(buffer.id(), rope.line_to_char(line) + column.min(width))
-                }
+        let order = std::iter::once(self.current)
+            .chain((0..self.buffers.len()).filter(|&i| i != self.current));
+        order
+            .filter_map(|i| self.buffers.get(i))
+            .find_map(|buffer| {
+                let (line, column) = buffer.named_mark(name)?.place;
+                Some(match buffer.path() {
+                    Some(path) => Spot::InFile(path.to_path_buf(), line, column),
+                    None => {
+                        let rope = buffer.rope();
+                        let line = line.min(crate::motion::last_line(rope));
+                        let width = crate::motion::line_text(rope, line).chars().count();
+                        Spot::InBuffer(buffer.id(), rope.line_to_char(line) + column.min(width))
+                    }
+                })
             })
-        })
     }
 
     /// Every mark set, by name, for the panel that lists them.
     pub(super) fn every_mark(&self) -> Vec<(char, Spot)> {
-        let held: std::collections::BTreeSet<char> = self.buffers.iter().flat_map(|buffer| buffer.named_marks().map(|(name, _)| name)).collect();
-        let mut all: Vec<(char, Spot)> = held.into_iter().filter_map(|name| Some((name, self.mark_in_a_buffer(name)?))).collect();
+        let held: std::collections::BTreeSet<char> = self
+            .buffers
+            .iter()
+            .flat_map(|buffer| buffer.named_marks().map(|(name, _)| name))
+            .collect();
+        let mut all: Vec<(char, Spot)> = held
+            .into_iter()
+            .filter_map(|name| Some((name, self.mark_in_a_buffer(name)?)))
+            .collect();
         all.extend(self.marks.iter().map(|(&name, spot)| (name, spot.clone())));
         all.sort_by_key(|(name, _)| *name);
         all.dedup_by_key(|(name, _)| *name);
@@ -162,12 +196,19 @@ impl Editor {
     /// file and line, for `'a` to open the file again. A buffer with no file
     /// takes its marks with it.
     pub(super) fn keep_marks_of(&mut self, i: usize) {
-        let Some(path) = self.buffers[i].path().map(Path::to_path_buf) else { return };
+        let Some(path) = self.buffers[i].path().map(Path::to_path_buf) else {
+            return;
+        };
         let marks: Vec<(char, crate::buffer::NamedMark)> = self.buffers[i].named_marks().collect();
         for (name, mark) in marks {
-            let elsewhere = self.buffers.iter().enumerate().any(|(j, buffer)| j != i && buffer.named_mark(name).is_some());
+            let elsewhere = self
+                .buffers
+                .iter()
+                .enumerate()
+                .any(|(j, buffer)| j != i && buffer.named_mark(name).is_some());
             if !elsewhere {
-                self.marks.insert(name, Spot::InFile(path.clone(), mark.place.0, mark.place.1));
+                self.marks
+                    .insert(name, Spot::InFile(path.clone(), mark.place.0, mark.place.1));
             }
         }
     }
@@ -175,12 +216,25 @@ impl Editor {
     /// **The marks kept for the file buffer `i` has opened**, handed to it,
     /// so its edits move them again.
     pub(super) fn hand_marks_to(&mut self, i: usize) {
-        let Some(path) = self.buffers[i].path().map(Path::to_path_buf) else { return };
-        let names: Vec<char> = self.marks.iter().filter(|(_, spot)| matches!(spot, Spot::InFile(p, ..) if *p == path)).map(|(&name, _)| name).collect();
+        let Some(path) = self.buffers[i].path().map(Path::to_path_buf) else {
+            return;
+        };
+        let names: Vec<char> = self
+            .marks
+            .iter()
+            .filter(|(_, spot)| matches!(spot, Spot::InFile(p, ..) if *p == path))
+            .map(|(&name, _)| name)
+            .collect();
         for name in names {
             if let Some(Spot::InFile(_, line, column)) = self.marks.remove(&name) {
                 let goes_with_line = self.as_vim() && name.is_ascii_lowercase();
-                self.buffers[i].set_named_mark(name, Some(crate::buffer::NamedMark { place: (line, column), goes_with_line }));
+                self.buffers[i].set_named_mark(
+                    name,
+                    Some(crate::buffer::NamedMark {
+                        place: (line, column),
+                        goes_with_line,
+                    }),
+                );
             }
         }
     }
@@ -190,12 +244,16 @@ impl Editor {
     pub(super) fn mark_here(&self, name: char) -> Option<usize> {
         let rope = self.current_buffer().rope();
         match &self.mark_named(name)? {
-            Spot::InFile(path, line, column) if self.current_buffer().path() == Some(path.as_path()) => {
+            Spot::InFile(path, line, column)
+                if self.current_buffer().path() == Some(path.as_path()) =>
+            {
                 let line = (*line).min(crate::motion::last_line(rope));
                 let width = crate::motion::line_text(rope, line).chars().count();
                 Some(rope.line_to_char(line) + (*column).min(width))
             }
-            Spot::InBuffer(id, pos) if *id == self.current_buffer().id() => Some((*pos).min(rope.len_chars())),
+            Spot::InBuffer(id, pos) if *id == self.current_buffer().id() => {
+                Some((*pos).min(rope.len_chars()))
+            }
             _ => None,
         }
     }
@@ -227,7 +285,11 @@ impl Editor {
                 '\'' => {
                     let start = rope.line_to_char(rope.char_to_line(pos));
                     let line = crate::motion::line_text(rope, rope.char_to_line(pos));
-                    start + line.chars().take_while(|c| matches!(c, ' ' | '\t' | '\u{3000}')).count()
+                    start
+                        + line
+                            .chars()
+                            .take_while(|c| matches!(c, ' ' | '\t' | '\u{3000}'))
+                            .count()
                 }
                 _ => pos,
             };
@@ -255,7 +317,12 @@ impl Editor {
                         self.move_head(home);
                     }
                 }
-                self.status = say!("goto.mark-in-another-file", name, self.current_buffer().display_name(), line + 1);
+                self.status = say!(
+                    "goto.mark-in-another-file",
+                    name,
+                    self.current_buffer().display_name(),
+                    line + 1
+                );
             }
             Spot::InBuffer(id, pos) => {
                 let Some(i) = self.buffer_with(id) else {
@@ -301,7 +368,9 @@ impl Editor {
             // Where the last jump came from, when that is in this buffer:
             // the end of an operator's `''` and ``` `` ```.
             '\'' | '`' => {
-                let (index, pos) = self.came_from().filter(|&(index, _)| index == self.current)?;
+                let (index, pos) = self
+                    .came_from()
+                    .filter(|&(index, _)| index == self.current)?;
                 Some(Spot::InBuffer(self.buffers[index].id(), pos))
             }
             '[' | ']' => {
@@ -313,7 +382,10 @@ impl Editor {
                 Some(Spot::InBuffer(self.current_buffer().id(), pos))
             }
             // Where the last change was made (`:h '.`).
-            '.' => Some(Spot::InBuffer(self.current_buffer().id(), self.current_buffer().last_change_start()?)),
+            '.' => Some(Spot::InBuffer(
+                self.current_buffer().id(),
+                self.current_buffer().last_change_start()?,
+            )),
             // Where the last Visual selection began and ended (`:h '<`).
             '<' | '>' => {
                 let (start, end) = self.last_selection_ends()?;
@@ -323,7 +395,9 @@ impl Editor {
                 };
                 Some(Spot::InBuffer(self.current_buffer().id(), pos))
             }
-            _ => self.mark_in_a_buffer(name).or_else(|| self.marks.get(&name).cloned()),
+            _ => self
+                .mark_in_a_buffer(name)
+                .or_else(|| self.marks.get(&name).cloned()),
         }
     }
 
@@ -416,7 +490,13 @@ impl Editor {
             ranges: vec![(0, 0)],
             primary: 0,
         };
-        let on_line_one = |j: &Jump| j.buffer == start.buffer && self.jump_place(j).map(|(_, at)| self.current_line_of(j.buffer, at)) == Some(0);
+        let on_line_one = |j: &Jump| {
+            j.buffer == start.buffer
+                && self
+                    .jump_place(j)
+                    .map(|(_, at)| self.current_line_of(j.buffer, at))
+                    == Some(0)
+        };
         if self.jumps.iter().any(on_line_one) {
             return;
         }
@@ -427,7 +507,8 @@ impl Editor {
     /// Drop every entry on the line `here` is on, in its buffer.
     fn forget_the_line_of(&mut self, here: &Jump) {
         let line_of = |e: &Editor, jump: &Jump| {
-            e.jump_place(jump).map(|(_, at)| e.current_line_of(jump.buffer, at))
+            e.jump_place(jump)
+                .map(|(_, at)| e.current_line_of(jump.buffer, at))
         };
         let line = line_of(self, here);
         let mut i = 0;
@@ -539,7 +620,11 @@ impl Editor {
                         if self.as_vim() {
                             self.forget_the_line_of(&here);
                         }
-                        if !self.jumps.last().is_some_and(|last| self.same_place(last, &here)) {
+                        if !self
+                            .jumps
+                            .last()
+                            .is_some_and(|last| self.same_place(last, &here))
+                        {
                             self.jumps.push(here);
                         }
                         self.jump_at = self.jumps.len();
@@ -583,14 +668,21 @@ impl Editor {
                         }
                         let id = self.current_buffer().id();
                         let revision = self.current_buffer().revision();
-                        for one in self.jumps.iter_mut().filter(|j| j.path.as_ref() == Some(&path)) {
+                        for one in self
+                            .jumps
+                            .iter_mut()
+                            .filter(|j| j.path.as_ref() == Some(&path))
+                        {
                             one.buffer = id;
                             one.revision = revision;
                         }
                     }
                     _ => {
                         let gone = jump.buffer;
-                        let behind = self.jumps[..self.jump_at.min(self.jumps.len())].iter().filter(|j| j.buffer == gone).count();
+                        let behind = self.jumps[..self.jump_at.min(self.jumps.len())]
+                            .iter()
+                            .filter(|j| j.buffer == gone)
+                            .count();
                         self.jumps.retain(|j| j.buffer != gone);
                         self.jump_at -= behind;
                         continue;
@@ -601,7 +693,11 @@ impl Editor {
             self.go_to_jump(&self.jumps[target].clone());
             // helix centres a place off the page (`Editor::jump_to`).
             self.centre_off_the_page();
-            self.status = say!("goto.jump-list-position", self.jump_at + 1, self.jumps.len());
+            self.status = say!(
+                "goto.jump-list-position",
+                self.jump_at + 1,
+                self.jumps.len()
+            );
             return;
         }
     }
@@ -609,7 +705,9 @@ impl Editor {
     /// Put the selection where a jump says: the whole of it under helix,
     /// the cursor under vim.
     fn go_to_jump(&mut self, jump: &Jump) {
-        let Some(index) = self.buffer_with(jump.buffer) else { return };
+        let Some(index) = self.buffer_with(jump.buffer) else {
+            return;
+        };
         if index != self.current {
             self.walking_jumps = true;
             self.show_buffer(index);
@@ -623,8 +721,11 @@ impl Editor {
                 self.move_head(head);
             }
             false => {
-                let ranges: Vec<crate::selection::Range> =
-                    jump.ranges.iter().map(|&(a, h)| crate::selection::Range::new(carry(a), carry(h))).collect();
+                let ranges: Vec<crate::selection::Range> = jump
+                    .ranges
+                    .iter()
+                    .map(|&(a, h)| crate::selection::Range::new(carry(a), carry(h)))
+                    .collect();
                 self.sel.rebuild(ranges, jump.primary);
                 self.clamp_cursor();
                 self.refresh_goal_column();
@@ -676,14 +777,10 @@ impl Editor {
         let steps_off = again || !self.keymap_rules().till_stands_still;
         let from = match steps_off && kind.till() {
             true => match kind.forward() {
-                true => crate::motion::next_grapheme(
-                    self.current_buffer().rope(),
-                    self.sel.head(),
-                ),
-                false => crate::motion::prev_grapheme(
-                    self.current_buffer().rope(),
-                    self.sel.head(),
-                ),
+                true => crate::motion::next_grapheme(self.current_buffer().rope(), self.sel.head()),
+                false => {
+                    crate::motion::prev_grapheme(self.current_buffer().rope(), self.sel.head())
+                }
             },
             false => self.sel.head(),
         };
@@ -752,5 +849,4 @@ impl Editor {
             false => self.take_span(span),
         }
     }
-
 }

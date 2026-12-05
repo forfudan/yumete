@@ -74,7 +74,12 @@ impl Mode {
             Mode::Normal => Some("NOR"),
             Mode::Insert => Some("INS"),
             Mode::Field => Some("PAN.INS"),
-            Mode::Command | Mode::Search | Mode::Ruby | Mode::Picker | Mode::Lookfor | Mode::Value => None,
+            Mode::Command
+            | Mode::Search
+            | Mode::Ruby
+            | Mode::Picker
+            | Mode::Lookfor
+            | Mode::Value => None,
         }
     }
 
@@ -300,7 +305,10 @@ pub fn macro_text_with_commits(keys: &[Key], commits: &[std::ops::Range<usize>])
             text.push_str(COMMIT_OPEN);
         }
         text.push_str(&one(key));
-        if commits.iter().any(|run| run.end == i + 1 && !run.is_empty()) {
+        if commits
+            .iter()
+            .any(|run| run.end == i + 1 && !run.is_empty())
+        {
             text.push_str(COMMIT_CLOSE);
         }
     }
@@ -320,7 +328,9 @@ pub fn macro_steps(text: &str) -> Result<Vec<MacroStep>, String> {
         };
         steps.extend(macro_keys(keys)?.into_iter().map(MacroStep::Key));
         let Some(after) = after else { return Ok(steps) };
-        let Some(end) = after.find(COMMIT_CLOSE) else { return Err(format!("{COMMIT_OPEN}{after}")) };
+        let Some(end) = after.find(COMMIT_CLOSE) else {
+            return Err(format!("{COMMIT_OPEN}{after}"));
+        };
         let inner = &after[..end];
         let committed = macro_keys(inner)?
             .into_iter()
@@ -413,7 +423,9 @@ pub fn macro_keys(text: &str) -> Result<Vec<Key>, String> {
         let key = match c {
             '>' => return Err(">".to_string()),
             '<' => {
-                let Some(end) = rest.find('>') else { return Err(format!("<{rest}")) };
+                let Some(end) = rest.find('>') else {
+                    return Err(format!("<{rest}"));
+                };
                 let name = &rest[..end];
                 rest = &rest[end + 1..];
                 named(name).ok_or_else(|| format!("<{name}>"))?
@@ -471,9 +483,21 @@ mod tests {
             Key::ShiftEnd,
         ];
         let text = macro_text_with_commits(&keys, &[]);
-        assert_eq!(text, "ia<space><lt>中<esc><C-w>v<A-o><S-tab><ret><minus><S-left><S-end>");
+        assert_eq!(
+            text,
+            "ia<space><lt>中<esc><C-w>v<A-o><S-tab><ret><minus><S-left><S-end>"
+        );
         assert_eq!(macro_keys(&text), Ok(keys.to_vec()));
-        assert_eq!(macro_keys("dd\n\u{1b}\u{17}"), Ok(vec![Key::Char('d'), Key::Char('d'), Key::Enter, Key::Esc, Key::Ctrl('w')]));
+        assert_eq!(
+            macro_keys("dd\n\u{1b}\u{17}"),
+            Ok(vec![
+                Key::Char('d'),
+                Key::Char('d'),
+                Key::Enter,
+                Key::Esc,
+                Key::Ctrl('w')
+            ])
+        );
         assert_eq!(macro_keys("a>b"), Err(">".to_string()));
         assert_eq!(macro_keys("<nope>"), Err("<nope>".to_string()));
         assert_eq!(macro_keys("a<b"), Err("<b".to_string()));
@@ -484,17 +508,36 @@ mod tests {
     #[test]
     fn a_commit_in_a_macro_is_one_step() {
         use super::{macro_steps, macro_text_with_commits, Key, MacroStep};
-        let keys = [Key::Char('r'), Key::Char('你'), Key::Char('<'), Key::Char('好'), Key::Char('w')];
+        let keys = [
+            Key::Char('r'),
+            Key::Char('你'),
+            Key::Char('<'),
+            Key::Char('好'),
+            Key::Char('w'),
+        ];
         let commits = vec![std::ops::Range { start: 1, end: 4 }];
         let text = macro_text_with_commits(&keys, &commits);
         assert_eq!(text, "r<commit>你<lt>好</commit>w");
         assert_eq!(
             macro_steps(&text),
-            Ok(vec![MacroStep::Key(Key::Char('r')), MacroStep::Commit("你<好".into()), MacroStep::Key(Key::Char('w'))])
+            Ok(vec![
+                MacroStep::Key(Key::Char('r')),
+                MacroStep::Commit("你<好".into()),
+                MacroStep::Key(Key::Char('w'))
+            ])
         );
-        assert_eq!(macro_steps("ab"), Ok(vec![MacroStep::Key(Key::Char('a')), MacroStep::Key(Key::Char('b'))]));
+        assert_eq!(
+            macro_steps("ab"),
+            Ok(vec![
+                MacroStep::Key(Key::Char('a')),
+                MacroStep::Key(Key::Char('b'))
+            ])
+        );
         assert_eq!(macro_steps("r<commit>你"), Err("<commit>你".to_string()));
-        assert_eq!(macro_steps("r<commit><esc></commit>"), Err("<commit><esc></commit>".to_string()));
+        assert_eq!(
+            macro_steps("r<commit><esc></commit>"),
+            Err("<commit><esc></commit>".to_string())
+        );
     }
 
     /// Every mode, asked all four questions (#351).
@@ -532,7 +575,10 @@ mod tests {
             assert_eq!(mode.composes(), composes, "{mode:?} composes");
             // A mode that opens in 英 is a prompt; the question is only ever
             // asked of one, and answering it elsewhere would mean nothing.
-            assert!(!english || prompt, "{mode:?} answers about a prompt it is not");
+            assert!(
+                !english || prompt,
+                "{mode:?} answers about a prompt it is not"
+            );
             // …and one that collects into the command line is a prompt too.
             assert!(!line || prompt, "{mode:?} types into a line it has not got");
         }

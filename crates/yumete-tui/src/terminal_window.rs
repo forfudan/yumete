@@ -47,7 +47,11 @@ impl Window {
 /// not be asked) — the frontmost ordinary window at all, which is the
 /// terminal the moment somebody has just typed `:shot` into it.
 pub fn pick<'a>(windows: &'a [Window], ancestors: &[u32]) -> Option<&'a Window> {
-    let ordinary = || windows.iter().filter(|w| w.layer == 0 && w.bounds.2 > 0 && w.bounds.3 > 0);
+    let ordinary = || {
+        windows
+            .iter()
+            .filter(|w| w.layer == 0 && w.bounds.2 > 0 && w.bounds.3 > 0)
+    };
     ordinary()
         .find(|w| ancestors.contains(&w.pid))
         .or_else(|| ordinary().next())
@@ -152,7 +156,9 @@ mod backend {
     unsafe fn string(dict: CFTypeRef, key: CFTypeRef) -> String {
         let value = unsafe { CFDictionaryGetValue(dict, key) };
         let mut buf = [0u8; 256];
-        if value.is_null() || unsafe { CFStringGetCString(value, buf.as_mut_ptr(), buf.len() as isize, UTF8) } == 0 {
+        if value.is_null()
+            || unsafe { CFStringGetCString(value, buf.as_mut_ptr(), buf.len() as isize, UTF8) } == 0
+        {
             return String::new();
         }
         let end = buf.iter().position(|b| *b == 0).unwrap_or(0);
@@ -173,8 +179,10 @@ mod backend {
                 if dict.is_null() {
                     continue;
                 }
-                let (Some(id), Some(pid)) = (number(dict, kCGWindowNumber), number(dict, kCGWindowOwnerPID))
-                else {
+                let (Some(id), Some(pid)) = (
+                    number(dict, kCGWindowNumber),
+                    number(dict, kCGWindowOwnerPID),
+                ) else {
                     continue;
                 };
                 let mut rect = CGRect::default();
@@ -260,28 +268,54 @@ mod tests {
     use super::*;
 
     fn window(id: u32, pid: u32, layer: i32) -> Window {
-        Window { id, pid, owner: format!("app{pid}"), layer, bounds: (0, 33, 800, 600) }
+        Window {
+            id,
+            pid,
+            owner: format!("app{pid}"),
+            layer,
+            bounds: (0, 33, 800, 600),
+        }
     }
 
     #[test]
     fn the_terminal_is_the_window_an_ancestor_owns_even_behind_another() {
-        let windows = [window(1, 50, 25), window(2, 60, 0), window(3, 70, 0), window(4, 70, 0)];
+        let windows = [
+            window(1, 50, 25),
+            window(2, 60, 0),
+            window(3, 70, 0),
+            window(4, 70, 0),
+        ];
         // yumete 900 → zsh 800 → login 700 → terminal 70
-        assert_eq!(pick(&windows, &[900, 800, 700, 70]).map(|w| w.id), Some(3), "its frontmost window");
+        assert_eq!(
+            pick(&windows, &[900, 800, 700, 70]).map(|w| w.id),
+            Some(3),
+            "its frontmost window"
+        );
     }
 
     #[test]
     fn with_no_ancestor_on_screen_the_frontmost_ordinary_window_is_taken() {
         let windows = [window(1, 50, 25), window(2, 60, 0)];
-        assert_eq!(pick(&windows, &[900]).map(|w| w.id), Some(2), "not the menu bar item");
-        assert_eq!(pick(&[window(1, 50, 25)], &[900]), None, "nothing ordinary, nothing picked");
+        assert_eq!(
+            pick(&windows, &[900]).map(|w| w.id),
+            Some(2),
+            "not the menu bar item"
+        );
+        assert_eq!(
+            pick(&[window(1, 50, 25)], &[900]),
+            None,
+            "nothing ordinary, nothing picked"
+        );
     }
 
     #[test]
     fn a_window_with_no_area_is_never_the_terminal() {
         let mut empty = window(2, 70, 0);
         empty.bounds = (0, 0, 0, 0);
-        assert_eq!(pick(&[empty, window(3, 70, 0)], &[70]).map(|w| w.id), Some(3));
+        assert_eq!(
+            pick(&[empty, window(3, 70, 0)], &[70]).map(|w| w.id),
+            Some(3)
+        );
     }
 
     #[test]

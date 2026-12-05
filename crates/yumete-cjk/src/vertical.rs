@@ -264,17 +264,19 @@ pub fn margin_form(c: char) -> Option<char> {
     // Warning: `or_else`, not `or`: the argument of `or` is **evaluated either way**,
     // and the `return None` inside this match would then return it out of
     // `margin_form` for 。 and 、 — the two marks that had just been answered.
-    narrow_form(c).or_else(|| Some(match c {
-        // The rest borrow their ASCII twin, which is the same mark drawn narrow.
-        '，' => ',',
-        '？' => '?',
-        '！' => '!',
-        '：' => ':',
-        '；' => ';',
-        '（' => '(',
-        '）' => ')',
-        _ => return None,
-    }))
+    narrow_form(c).or_else(|| {
+        Some(match c {
+            // The rest borrow their ASCII twin, which is the same mark drawn narrow.
+            '，' => ',',
+            '？' => '?',
+            '！' => '!',
+            '：' => ':',
+            '；' => ';',
+            '（' => '(',
+            '）' => ')',
+            _ => return None,
+        })
+    })
 }
 
 /// **The four CJK marks Unicode gives a真 narrow form** — Feature #230.

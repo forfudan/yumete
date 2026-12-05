@@ -41,7 +41,11 @@ impl Editor {
             }
         };
         let text = match &range {
-            Some(range) => self.current_buffer().rope().slice(range.clone()).to_string(),
+            Some(range) => self
+                .current_buffer()
+                .rope()
+                .slice(range.clone())
+                .to_string(),
             None => self.current_buffer().rope().to_string(),
         };
         let converted = match convert::apply(&plan, &text) {
@@ -116,7 +120,11 @@ impl Editor {
     /// 只能靠超時去猜，而那正是 vim 裏最招人煩的一類行為。
     ///
     /// 没有選區就換光標底下那一個字，同 [`Self::map_selection`]。
-    pub(super) fn convert_selection(&mut self, from: crate::convert::Side, to: crate::convert::Side) {
+    pub(super) fn convert_selection(
+        &mut self,
+        from: crate::convert::Side,
+        to: crate::convert::Side,
+    ) {
         let (start, end) = self.selection();
         let end = match end == start {
             true => crate::motion::right(self.current_buffer().rope(), start).max(start + 1),
@@ -140,14 +148,17 @@ impl Editor {
         if range.is_empty() {
             return;
         }
-        let before = self.current_buffer().rope().slice(range.clone()).to_string();
+        let before = self
+            .current_buffer()
+            .rope()
+            .slice(range.clone())
+            .to_string();
         if before == text {
             self.status = say!("convert.not-a-character");
             return;
         }
         self.snapshot();
-        let done = self
-            .without_cell_guard(|e| e.current_buffer_mut().replace(range.clone(), text));
+        let done = self.without_cell_guard(|e| e.current_buffer_mut().replace(range.clone(), text));
         if !self.applied(done) {
             return;
         }

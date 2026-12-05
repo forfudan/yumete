@@ -283,7 +283,9 @@ pub fn line_first_non_blank(rope: &Rope, pos: usize) -> usize {
     let text = line_text(rope, line);
     let mut chars = 0;
     for g in graphemes(&text) {
-        if g.chars().all(|c| c.is_whitespace() && c != '\n' && c != '\r') {
+        if g.chars()
+            .all(|c| c.is_whitespace() && c != '\n' && c != '\r')
+        {
             chars += g.chars().count();
         } else {
             return ls + chars;
@@ -374,7 +376,12 @@ pub enum Grain {
 /// 在一行一千兩百萬字的檔上就是整份文件一份答案，而一下 `e` 只用得上其中一條。
 /// 畫面上的東西（跳轉標籤、`miw`、`*` 取光標下那個詞）還是問這一支：它們要的本
 /// 來就是一整行。
-pub fn line_words(rope: &Rope, line: usize, grain: Grain, seg: &dyn Segmenter) -> Vec<(usize, usize)> {
+pub fn line_words(
+    rope: &Rope,
+    line: usize,
+    grain: Grain,
+    seg: &dyn Segmenter,
+) -> Vec<(usize, usize)> {
     let start = rope.line_to_char(line);
     let text = line_text(rope, line);
     segment_text(&text, grain, seg)
@@ -508,7 +515,13 @@ struct Window {
 impl Window {
     /// 整行就是一扇窗——短行走的這一條，兩頭都是真邊界。
     fn whole(words: Vec<(usize, usize)>, line: (usize, usize)) -> Window {
-        Window { words, lo: line.0, hi: line.1, line, prior: None }
+        Window {
+            words,
+            lo: line.0,
+            hi: line.1,
+            line,
+            prior: None,
+        }
     }
 
     /// 只切 `[lo, hi]` 這一段。
@@ -526,7 +539,13 @@ impl Window {
             .into_iter()
             .map(|(a, b)| (lo + a, lo + b))
             .collect();
-        Window { words, lo, hi, line, prior }
+        Window {
+            words,
+            lo,
+            hi,
+            line,
+            prior,
+        }
     }
 
     /// 這扇窗罩着 `pos` 嗎——也就是「`pos` 在不在詞裏」這種問題它答不答得出。
@@ -603,7 +622,13 @@ fn near_words<T>(
                 lo = hi - WORD_SEAM;
                 hi = (lo + 2 * WORD_REACH).min(le);
                 // 丟掉這一扇之前，把它左半邊那條真邊界留下來（`Window::prior`）。
-                prior = window.words.iter().map(|&(_, e)| e).filter(|&e| e <= lo).max().or(prior);
+                prior = window
+                    .words
+                    .iter()
+                    .map(|&(_, e)| e)
+                    .filter(|&e| e <= lo)
+                    .max()
+                    .or(prior);
             }
             false if lo > ls => {
                 hi = lo + WORD_SEAM;
@@ -629,9 +654,9 @@ fn line_of(rope: &Rope, pos: usize) -> usize {
 /// （§5.11 B3）是在 vim 那一邊擋的。helix 那一邊的規矩在 [`unit_forward`] 裏。
 pub fn next_word_start(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> usize {
     for line in line_of(rope, pos)..rope.len_lines() {
-        if let Some(start) =
-            near_words(rope, line, pos, grain, seg, true, |w| w.starts().find(|&start| start > pos))
-        {
+        if let Some(start) = near_words(rope, line, pos, grain, seg, true, |w| {
+            w.starts().find(|&start| start > pos)
+        }) {
             return start;
         }
     }
@@ -700,9 +725,9 @@ pub fn word_forward(rope: &Rope, from: usize, grain: Grain, seg: &dyn Segmenter)
     // 段落和句子，而那兩種本來就該跨行。
     let stop_at_line_end = |r: &Rope, p: usize| -> usize {
         let line = line_of(r, p);
-        if let Some(start) =
-            near_words(r, line, p, grain, seg, true, |w| w.starts().find(|&start| start > p))
-        {
+        if let Some(start) = near_words(r, line, p, grain, seg, true, |w| {
+            w.starts().find(|&start| start > p)
+        }) {
             return start;
         }
         let end = line_end(r, r.line_to_char(line));
@@ -714,7 +739,10 @@ pub fn word_forward(rope: &Rope, from: usize, grain: Grain, seg: &dyn Segmenter)
     };
     match unit_forward(rope, from, stop_at_line_end) {
         Span::Over { anchor, head } if rope.char_to_line(anchor) != rope.char_to_line(head) => {
-            Span::Over { anchor: line_start(rope, head), head }
+            Span::Over {
+                anchor: line_start(rope, head),
+                head,
+            }
         }
         other => other,
     }
@@ -730,7 +758,13 @@ pub fn word_forward(rope: &Rope, from: usize, grain: Grain, seg: &dyn Segmenter)
 ///
 /// Only the helix keymap asks: vim's `w` is a caret motion with rules of its
 /// own, swept against nvim.
-pub fn past_the_breaks(rope: &Rope, from: usize, span: Span, grain: Grain, seg: &dyn Segmenter) -> Span {
+pub fn past_the_breaks(
+    rope: &Rope,
+    from: usize,
+    span: Span,
+    grain: Grain,
+    seg: &dyn Segmenter,
+) -> Span {
     let len = rope.len_chars();
     let is_break = |p: usize| p < len && matches!(rope.char(p), '\n' | '\r');
     let ends_in_a_break = len > 0 && rope.char(len - 1) == '\n';
@@ -765,12 +799,18 @@ pub fn past_the_breaks(rope: &Rope, from: usize, span: Span, grain: Grain, seg: 
     if p < len {
         let next = word_forward(rope, p, grain, seg);
         return match next {
-            Span::Over { head, .. } if head >= p => Span::Over { anchor: p, head: head.max(p) },
+            Span::Over { head, .. } if head >= p => Span::Over {
+                anchor: p,
+                head: head.max(p),
+            },
             _ => Span::Over { anchor: p, head: p },
         };
     }
     match ends_in_a_break && from < len {
-        true => Span::Over { anchor: len, head: len },
+        true => Span::Over {
+            anchor: len,
+            head: len,
+        },
         false => span,
     }
 }
@@ -792,7 +832,10 @@ pub fn unit_forward(rope: &Rope, from: usize, next: impl Fn(&Rope, usize) -> usi
     }
     if bound > from {
         let after = next(rope, bound);
-        return Span::Over { anchor: bound, head: prev_grapheme(rope, after).max(bound) };
+        return Span::Over {
+            anchor: bound,
+            head: prev_grapheme(rope, after).max(bound),
+        };
     }
     Span::Missed
 }
@@ -856,7 +899,11 @@ pub enum Motion {
     /// lines under helix ([`find_char`]'s `across`).
     ///
     /// `till` is `t`: the same search, stopping one short of what it found.
-    Find { forward: bool, target: char, till: bool },
+    Find {
+        forward: bool,
+        target: char,
+        till: bool,
+    },
     /// `gg` — the first character of the buffer.
     FileStart,
     /// `ge` — the last.
@@ -913,7 +960,11 @@ pub enum Motion {
     /// Warning: **括號那一族的數目是另一個意思**，所以這一格對它們没有作用。`2i(`
     /// 在 vim 裏是「往外數第二層括號」，不是「兩個括號對」——那是另一件事，和
     /// 「往前找」一起留在後面做。
-    Object { what: Object, around: bool, count: usize },
+    Object {
+        what: Object,
+        around: bool,
+        count: usize,
+    },
 }
 
 /// **What a verb does to a span** — the other half of the grammar layer
@@ -1082,7 +1133,9 @@ pub fn find_char(
                 found
             }
         };
-        let Some(head) = found else { return Span::Missed };
+        let Some(head) = found else {
+            return Span::Missed;
+        };
         let head = match (till, forward) {
             (false, _) => head,
             (true, true) => prev_grapheme(rope, head),
@@ -1108,7 +1161,9 @@ pub fn find_char(
     // `9f,`→1（不動）、`2t,`→3、`3t,`→5。
     let nth = nth.max(1);
     let found = match forward {
-        true => (col + 1..chars.len()).filter(|&i| marks_match(target, chars[i])).nth(nth - 1),
+        true => (col + 1..chars.len())
+            .filter(|&i| marks_match(target, chars[i]))
+            .nth(nth - 1),
         false => (0..col.min(chars.len()))
             .rev()
             .filter(|&i| marks_match(target, chars[i]))
@@ -1170,9 +1225,9 @@ pub fn word_back(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> 
     // helix 第 18 格（縮進的第二個空格）選的是 `␣␣`，不是 `gamma␊␣`。
     let stop_at_line_start = |r: &Rope, p: usize| -> usize {
         let line = line_of(r, p);
-        if let Some(start) =
-            near_words(r, line, p, grain, seg, false, |w| w.starts().rfind(|&start| start < p))
-        {
+        if let Some(start) = near_words(r, line, p, grain, seg, false, |w| {
+            w.starts().rfind(|&start| start < p)
+        }) {
             return start;
         }
         let start = line_start(r, p);
@@ -1247,8 +1302,10 @@ pub fn next_word_end(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter)
             // 而真 helix 25.07 收下一個詞（`scripts/oracle/hx_keys.py` 量的）。
             // 每個字位都是一個字符的時候,`right(pos)` 就是 `pos + 1`,兩個寫法同一
             // 個答案。
-            let (k, &(_, end)) =
-                words.iter().enumerate().find(|(_, &(_, end))| end > right(rope, pos))?;
+            let (k, &(_, end)) = words
+                .iter()
+                .enumerate()
+                .find(|(_, &(_, end))| end > right(rope, pos))?;
             // **A word owns the whitespace in front of it** — that is the half
             // of the boundary `e` takes, and `w` takes the other (#304). So the
             // selection starts at the end of the word before, not at the start
@@ -1283,10 +1340,19 @@ pub fn word_end_here(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter)
     let end = near_words(rope, line, pos, grain, seg, true, |w| {
         // 「光標在不在詞裏」只有罩着 `pos` 那一扇答得出，而那正是第一扇。空白上没有
         // 「本詞」可言，`Some(None)` 就是這個回答，外面那一層照老路退回下一個詞的尾。
-        if w.holds(pos) && !w.words.iter().any(|&(start, end)| (start..end).contains(&pos)) {
+        if w.holds(pos)
+            && !w
+                .words
+                .iter()
+                .any(|&(start, end)| (start..end).contains(&pos))
+        {
             return Some(None);
         }
-        w.ended().iter().map(|&(_, end)| end).find(|&end| end > pos).map(Some)
+        w.ended()
+            .iter()
+            .map(|&(_, end)| end)
+            .find(|&end| end > pos)
+            .map(Some)
     });
     match end.flatten() {
         Some(end) => prev_grapheme(rope, end),
@@ -1329,9 +1395,9 @@ pub fn prev_word_end(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter)
 pub fn prev_word_start(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmenter) -> usize {
     let mut line = line_of(rope, pos);
     loop {
-        if let Some(start) =
-            near_words(rope, line, pos, grain, seg, false, |w| w.starts().rfind(|&start| start < pos))
-        {
+        if let Some(start) = near_words(rope, line, pos, grain, seg, false, |w| {
+            w.starts().rfind(|&start| start < pos)
+        }) {
             return start;
         }
         if line == 0 {
@@ -1340,7 +1406,6 @@ pub fn prev_word_start(rope: &Rope, pos: usize, grain: Grain, seg: &dyn Segmente
         line -= 1;
     }
 }
-
 
 // ---- Paragraphs and sentences (Feature #143) -----------------------------
 
@@ -1501,8 +1566,30 @@ fn is_punctuation(c: char) -> bool {
     match c {
         '_' => false,
         c if c.is_ascii() => {
-            matches!(c, '!' | '"' | '#' | '%' | '&' | '\'' | '(' | ')' | '*' | ',' | '-' | '.'
-                | '/' | ':' | ';' | '?' | '@' | '[' | '\\' | ']' | '{' | '}')
+            matches!(
+                c,
+                '!' | '"'
+                    | '#'
+                    | '%'
+                    | '&'
+                    | '\''
+                    | '('
+                    | ')'
+                    | '*'
+                    | ','
+                    | '-'
+                    | '.'
+                    | '/'
+                    | ':'
+                    | ';'
+                    | '?'
+                    | '@'
+                    | '['
+                    | '\\'
+                    | ']'
+                    | '{'
+                    | '}'
+            )
         }
         '¡' | '§' | '«' | '¶' | '·' | '»' | '¿' | '・' => true,
         // General Punctuation, without its spaces and invisible marks.
@@ -1525,7 +1612,20 @@ fn is_punctuation(c: char) -> bool {
 fn closes_a_quote(c: char) -> bool {
     matches!(
         c,
-        '」' | '』' | '）' | '》' | '〉' | '】' | '〕' | '｝' | '”' | '’' | '"' | '\'' | ')' | ']' | '}'
+        '」' | '』'
+            | '）'
+            | '》'
+            | '〉'
+            | '】'
+            | '〕'
+            | '｝'
+            | '”'
+            | '’'
+            | '"'
+            | '\''
+            | ')'
+            | ']'
+            | '}'
     )
 }
 
@@ -1656,10 +1756,7 @@ pub fn vim_prev_sentence(rope: &Rope, pos: usize) -> usize {
 /// jump between — two answers would mean the cursor walks to a place the page
 /// does not break at.
 pub(crate) fn sentence_starts(chars: &[char]) -> Vec<usize> {
-    let mut starts = vec![chars
-        .iter()
-        .position(|c| !c.is_whitespace())
-        .unwrap_or(0)];
+    let mut starts = vec![chars.iter().position(|c| !c.is_whitespace()).unwrap_or(0)];
     let mut i = 0;
     while i < chars.len() {
         if ends_sentence(chars, i) {
@@ -1880,7 +1977,12 @@ mod tests {
 
     impl<'a> Whole<'a> {
         fn new(r: &'a Rope, grain: Grain, seg: &'a dyn Segmenter) -> Self {
-            Whole { r, grain, seg, lines: Default::default() }
+            Whole {
+                r,
+                grain,
+                seg,
+                lines: Default::default(),
+            }
         }
 
         /// 第 `line` 行整行分出來的詞，即 [`line_words`]。
@@ -1897,7 +1999,12 @@ mod tests {
     fn whole_next_word_start(w: &Whole, pos: usize) -> usize {
         let r = w.r;
         for line in line_of(r, pos)..r.len_lines() {
-            if let Some(start) = w.words(line).iter().map(|&(start, _)| start).find(|&start| start > pos) {
+            if let Some(start) = w
+                .words(line)
+                .iter()
+                .map(|&(start, _)| start)
+                .find(|&start| start > pos)
+            {
                 return start;
             }
         }
@@ -1908,7 +2015,13 @@ mod tests {
     fn whole_prev_word_start(w: &Whole, pos: usize) -> usize {
         let mut line = line_of(w.r, pos);
         loop {
-            if let Some(start) = w.words(line).iter().rev().map(|&(start, _)| start).find(|&start| start < pos) {
+            if let Some(start) = w
+                .words(line)
+                .iter()
+                .rev()
+                .map(|&(start, _)| start)
+                .find(|&start| start < pos)
+            {
                 return start;
             }
             if line == 0 {
@@ -1978,7 +2091,12 @@ mod tests {
     fn whole_word_forward(w: &Whole, from: usize) -> Span {
         let stop = |r: &Rope, p: usize| -> usize {
             let line = line_of(r, p);
-            if let Some(start) = w.words(line).iter().map(|&(start, _)| start).find(|&start| start > p) {
+            if let Some(start) = w
+                .words(line)
+                .iter()
+                .map(|&(start, _)| start)
+                .find(|&start| start > p)
+            {
                 return start;
             }
             let end = line_end(r, r.line_to_char(line));
@@ -1990,7 +2108,10 @@ mod tests {
         let r = w.r;
         match unit_forward(r, from, stop) {
             Span::Over { anchor, head } if r.char_to_line(anchor) != r.char_to_line(head) => {
-                Span::Over { anchor: line_start(r, head), head }
+                Span::Over {
+                    anchor: line_start(r, head),
+                    head,
+                }
             }
             other => other,
         }
@@ -2041,19 +2162,35 @@ mod tests {
             let seg = Counting::default();
             next_word_start(&r, at, Grain::Word, &seg);
             assert!(seg.0.get() > 0, "總得讀點什麽");
-            assert!(seg.0.get() <= budget, "`w` 在第 {at} 格讀了 {} 字", seg.0.get());
+            assert!(
+                seg.0.get() <= budget,
+                "`w` 在第 {at} 格讀了 {} 字",
+                seg.0.get()
+            );
 
             let seg = Counting::default();
             word_forward(&r, at, Grain::Word, &seg);
-            assert!(seg.0.get() <= budget, "`w` 的 span 在第 {at} 格讀了 {} 字", seg.0.get());
+            assert!(
+                seg.0.get() <= budget,
+                "`w` 的 span 在第 {at} 格讀了 {} 字",
+                seg.0.get()
+            );
 
             let seg = Counting::default();
             prev_word_start(&r, at, Grain::Word, &seg);
-            assert!(seg.0.get() <= budget, "`b` 在第 {at} 格讀了 {} 字", seg.0.get());
+            assert!(
+                seg.0.get() <= budget,
+                "`b` 在第 {at} 格讀了 {} 字",
+                seg.0.get()
+            );
 
             let seg = Counting::default();
             word_back(&r, at, Grain::Word, &seg);
-            assert!(seg.0.get() <= budget, "`b` 的 span 在第 {at} 格讀了 {} 字", seg.0.get());
+            assert!(
+                seg.0.get() <= budget,
+                "`b` 的 span 在第 {at} 格讀了 {} 字",
+                seg.0.get()
+            );
         }
     }
 
@@ -2246,7 +2383,10 @@ mod tests {
 
         // 到了緩衝區的盡頭是 `Missed`，不是一個空的 span —— 動詞要分得出
         // 「没東西」和「一格」，那正是 `wdiw` 當初栽的地方。
-        assert_eq!(word_forward(&r, r.len_chars(), Grain::Word, &two), Span::Missed);
+        assert_eq!(
+            word_forward(&r, r.len_chars(), Grain::Word, &two),
+            Span::Missed
+        );
     }
 
     /// **A mark finds its other widths**: the input method in Chinese mode
@@ -2259,19 +2399,55 @@ mod tests {
             assert_eq!(at('）', false), Span::Over { anchor: 0, head: 9 });
             assert_eq!(at('）', true), Span::Over { anchor: 0, head: 8 });
             assert_eq!(at('，', false), Span::Over { anchor: 0, head: 6 });
-            assert_eq!(at('.', false), Span::Over { anchor: 0, head: 10 });
-            assert_eq!(at('[', false), Span::Over { anchor: 0, head: 13 });
-            assert_eq!(at(']', false), Span::Over { anchor: 0, head: 15 });
+            assert_eq!(
+                at('.', false),
+                Span::Over {
+                    anchor: 0,
+                    head: 10
+                }
+            );
+            assert_eq!(
+                at('[', false),
+                Span::Over {
+                    anchor: 0,
+                    head: 13
+                }
+            );
+            assert_eq!(
+                at(']', false),
+                Span::Over {
+                    anchor: 0,
+                    head: 15
+                }
+            );
         }
         // A side is a side: `（` opens, so it never stops on a `)`.
         assert_eq!(find_char(&r, 5, true, '（', false, 1, false), Span::Missed);
         // A straight quote has no side; curly ones keep theirs.
         let r = rope("say \"hi\" “x”");
-        assert_eq!(find_char(&r, 0, true, '“', false, 1, false), Span::Over { anchor: 0, head: 4 });
-        assert_eq!(find_char(&r, 0, true, '"', false, 4, false), Span::Over { anchor: 0, head: 11 });
-        assert_eq!(find_char(&r, 8, true, '”', false, 1, false), Span::Over { anchor: 8, head: 11 });
+        assert_eq!(
+            find_char(&r, 0, true, '“', false, 1, false),
+            Span::Over { anchor: 0, head: 4 }
+        );
+        assert_eq!(
+            find_char(&r, 0, true, '"', false, 4, false),
+            Span::Over {
+                anchor: 0,
+                head: 11
+            }
+        );
+        assert_eq!(
+            find_char(&r, 8, true, '”', false, 1, false),
+            Span::Over {
+                anchor: 8,
+                head: 11
+            }
+        );
         // Letters and digits are not folded.
-        assert_eq!(find_char(&rope("ａa"), 0, true, 'a', false, 1, false), Span::Over { anchor: 0, head: 1 });
+        assert_eq!(
+            find_char(&rope("ａa"), 0, true, 'a', false, 1, false),
+            Span::Over { anchor: 0, head: 1 }
+        );
     }
 
     /// **vim's `f` stays on its line**, and 「not there」 is `Missed` — the
@@ -2280,17 +2456,32 @@ mod tests {
     fn vims_find_stays_on_its_line() {
         let r = rope("alpha, beta\ngamma, delta");
         // Forward to the comma on this line.
-        assert_eq!(find_char(&r, 0, true, ',', false, 1, false), Span::Over { anchor: 0, head: 5 });
+        assert_eq!(
+            find_char(&r, 0, true, ',', false, 1, false),
+            Span::Over { anchor: 0, head: 5 }
+        );
         // The comma on the *next* line is not this line's business.
         assert_eq!(find_char(&r, 7, true, ',', false, 1, false), Span::Missed);
         // Backwards, and never onto the character the caret is already on.
-        assert_eq!(find_char(&r, 8, false, ',', false, 1, false), Span::Over { anchor: 8, head: 5 });
+        assert_eq!(
+            find_char(&r, 8, false, ',', false, 1, false),
+            Span::Over { anchor: 8, head: 5 }
+        );
         assert_eq!(find_char(&r, 5, false, ',', false, 1, false), Span::Missed);
         // `t` is `f` one short — a **grapheme** short, not an index short.
-        assert_eq!(find_char(&r, 0, true, ',', true, 1, false), Span::Over { anchor: 0, head: 4 });
+        assert_eq!(
+            find_char(&r, 0, true, ',', true, 1, false),
+            Span::Over { anchor: 0, head: 4 }
+        );
         let r = rope("他說，她笑");
-        assert_eq!(find_char(&r, 0, true, '，', false, 1, false), Span::Over { anchor: 0, head: 2 });
-        assert_eq!(find_char(&r, 0, true, '，', true, 1, false), Span::Over { anchor: 0, head: 1 });
+        assert_eq!(
+            find_char(&r, 0, true, '，', false, 1, false),
+            Span::Over { anchor: 0, head: 2 }
+        );
+        assert_eq!(
+            find_char(&r, 0, true, '，', true, 1, false),
+            Span::Over { anchor: 0, head: 1 }
+        );
     }
 
     /// **helix's `f` runs on over line breaks** — the answers below are real
@@ -2299,20 +2490,38 @@ mod tests {
     fn helixs_find_crosses_lines() {
         let r = rope("ab\ncd\nxd\n");
         // `f d` from `a`: the `d` on the next line.
-        assert_eq!(find_char(&r, 0, true, 'd', false, 1, true), Span::Over { anchor: 0, head: 4 });
+        assert_eq!(
+            find_char(&r, 0, true, 'd', false, 1, true),
+            Span::Over { anchor: 0, head: 4 }
+        );
         // `2f d`: counted past the line, the one two lines down.
-        assert_eq!(find_char(&r, 0, true, 'd', false, 2, true), Span::Over { anchor: 0, head: 7 });
+        assert_eq!(
+            find_char(&r, 0, true, 'd', false, 2, true),
+            Span::Over { anchor: 0, head: 7 }
+        );
         // `t d`: one short, which is the `c`.
-        assert_eq!(find_char(&r, 0, true, 'd', true, 1, true), Span::Over { anchor: 0, head: 3 });
+        assert_eq!(
+            find_char(&r, 0, true, 'd', true, 1, true),
+            Span::Over { anchor: 0, head: 3 }
+        );
         // Nowhere ahead: nothing moves.
         assert_eq!(find_char(&r, 0, true, 'q', false, 1, true), Span::Missed);
         // From the `d` on line 2, `F a` goes back a line and `T a` stops after it.
-        assert_eq!(find_char(&r, 4, false, 'a', false, 1, true), Span::Over { anchor: 4, head: 0 });
-        assert_eq!(find_char(&r, 4, false, 'a', true, 1, true), Span::Over { anchor: 4, head: 1 });
+        assert_eq!(
+            find_char(&r, 4, false, 'a', false, 1, true),
+            Span::Over { anchor: 4, head: 0 }
+        );
+        assert_eq!(
+            find_char(&r, 4, false, 'a', true, 1, true),
+            Span::Over { anchor: 4, head: 1 }
+        );
         // `t d` where `d` opens the next line stops **on the line break** —
         // helix's caret may stand there, and that is where it puts it.
         let r = rope("ab\ndx\n");
-        assert_eq!(find_char(&r, 0, true, 'd', true, 1, true), Span::Over { anchor: 0, head: 2 });
+        assert_eq!(
+            find_char(&r, 0, true, 'd', true, 1, true),
+            Span::Over { anchor: 0, head: 2 }
+        );
     }
 
     /// vim's `w` is the **bare primitive**, and that is the whole difference:
@@ -2325,10 +2534,19 @@ mod tests {
         let r = rope("alpha beta gamma");
         // 詞首：兩者算出同一段 —— helix 選 [0,5]，vim 刪 [0,6)，都是 `alpha `。
         assert_eq!(next_word_start(&r, 0, Grain::Coarse, &seg), 6);
-        assert_eq!(word_forward(&r, 0, Grain::Coarse, &seg), Span::Over { anchor: 0, head: 5 });
+        assert_eq!(
+            word_forward(&r, 0, Grain::Coarse, &seg),
+            Span::Over { anchor: 0, head: 5 }
+        );
         // 空隙上：vim 只拿那一格，helix 取下一個詞。分歧就這一處。
         assert_eq!(next_word_start(&r, 5, Grain::Coarse, &seg), 6);
-        assert_eq!(word_forward(&r, 5, Grain::Coarse, &seg), Span::Over { anchor: 6, head: 10 });
+        assert_eq!(
+            word_forward(&r, 5, Grain::Coarse, &seg),
+            Span::Over {
+                anchor: 6,
+                head: 10
+            }
+        );
     }
 
     /// **一次 `w` 不跨換行**（照 `helix-core` 079a789e8）。
@@ -2345,18 +2563,27 @@ mod tests {
         // 第 14 格（`gamma` 的 `m`）：選 `ma`，停在行末。
         assert_eq!(
             word_forward(&r, 14, Grain::Coarse, &seg),
-            Span::Over { anchor: 14, head: 15 }
+            Span::Over {
+                anchor: 14,
+                head: 15
+            }
         );
         // 第 10 格（`gamma` 前面那個空格）：選整個 `gamma`，照樣不帶換行。
         assert_eq!(
             word_forward(&r, 10, Grain::Coarse, &seg),
-            Span::Over { anchor: 11, head: 15 }
+            Span::Over {
+                anchor: 11,
+                head: 15
+            }
         );
         // 第 15 格（`gamma` 的最後一個字）：這一下纔過去，而錨點落在下一行的開頭
         // ——選中的裏面没有那個換行。
         assert_eq!(
             word_forward(&r, 15, Grain::Coarse, &seg),
-            Span::Over { anchor: 17, head: 18 }
+            Span::Over {
+                anchor: 17,
+                head: 18
+            }
         );
 
         // 整行一個詞的時候，頭停在最後一個字上，不是換行符上。
@@ -2389,17 +2616,26 @@ mod tests {
         );
         assert_eq!(
             word_back(&r, 11, Grain::Coarse, &seg),
-            Span::Over { anchor: 10, head: 6 }
+            Span::Over {
+                anchor: 10,
+                head: 6
+            }
         );
         // 行首往回：走上一行的最後一個詞，而那個換行不在裏面。
         assert_eq!(
             word_back(&r, 17, Grain::Coarse, &seg),
-            Span::Over { anchor: 15, head: 11 }
+            Span::Over {
+                anchor: 15,
+                head: 11
+            }
         );
         // 縮進裏往回：停在行首，不退到上一行去。
         assert_eq!(
             word_back(&r, 18, Grain::Coarse, &seg),
-            Span::Over { anchor: 18, head: 17 }
+            Span::Over {
+                anchor: 18,
+                head: 17
+            }
         );
         // 檔首：什麼都不做，不是「選中一格」。
         assert_eq!(word_back(&r, 0, Grain::Coarse, &seg), Span::Missed);
@@ -2536,9 +2772,9 @@ mod tests {
         assert_eq!(next_word_start(&r, 0, Grain::Word, &seg), 4); // → "bar"
         assert_eq!(next_word_start(&r, 4, Grain::Word, &seg), 8); // → "你"
         assert_eq!(next_word_start(&r, 8, Grain::Word, &seg), 9); // → "好" (each CJK is a word)
-        // `e` answers with both ends now (#304): where the selection starts
-        // and where the caret lands. Inside a word it starts where the caret
-        // is; stepping out of one it starts at the whitespace before the next.
+                                                                  // `e` answers with both ends now (#304): where the selection starts
+                                                                  // and where the caret lands. Inside a word it starts where the caret
+                                                                  // is; stepping out of one it starts at the whitespace before the next.
         assert_eq!(next_word_end(&r, 0, Grain::Coarse, &seg), (0, 2)); // "foo"
         assert_eq!(next_word_end(&r, 2, Grain::Coarse, &seg), (3, 6)); // " bar"
         assert_eq!(prev_word_start(&r, 9, Grain::Word, &seg), 8); // back to "你"
@@ -2563,9 +2799,9 @@ mod tests {
         // Chars: f0 o1 o2 ' '3 你4 好5 ' '6 b7 a8 r9.
         assert_eq!(next_word_start(&r, 0, Grain::Word, &seg), 4); // → 你好
         assert_eq!(next_word_start(&r, 4, Grain::Word, &seg), 7); // → "bar" (skips 好)
-        // Warning: `e` does **not** consult the dictionary (#304): coarse, 你好 is
-        // one run of letters either way, and the caret on the space before it
-        // takes the space with it.
+                                                                  // Warning: `e` does **not** consult the dictionary (#304): coarse, 你好 is
+                                                                  // one run of letters either way, and the caret on the space before it
+                                                                  // takes the space with it.
         assert_eq!(next_word_end(&r, 3, Grain::Coarse, &seg), (3, 5));
     }
 }

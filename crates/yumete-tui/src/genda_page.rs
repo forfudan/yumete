@@ -47,8 +47,8 @@ use yumete_core::say;
 use yumete_core::Editor;
 use yumete_ime::ImeSession;
 
-use crate::{put_fit, put_text};
 use crate::theme::{Accent, Palette};
+use crate::{put_fit, put_text};
 
 /// Where the records are kept, in the editor's data directory.
 const HISTORY_FILE: &str = "genda.jsonl";
@@ -219,9 +219,15 @@ impl Page {
 
     /// The history by local calendar day, for the 累計 box and the history's title.
     fn add_up_the_days(&mut self) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
         let today = yumete_core::clock::local_day(now as i64);
-        self.daily = Daily::of(&self.history, |at| yumete_core::clock::local_day(at as i64), today);
+        self.daily = Daily::of(
+            &self.history,
+            |at| yumete_core::clock::local_day(at as i64),
+            today,
+        );
     }
 
     /// **The history changed under the figures**: the session's totals and
@@ -239,13 +245,17 @@ impl Page {
     /// and a failed write leaves the file as it was. `edit` answering `None`
     /// leaves the file alone.
     fn keep(&self, edit: impl FnOnce(&str) -> Option<String>) -> std::io::Result<()> {
-        let Some(file) = &self.file else { return Ok(()) };
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
         let text = match std::fs::read_to_string(file) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(err) => return Err(err),
         };
-        let Some(edited) = edit(&text) else { return Ok(()) };
+        let Some(edited) = edit(&text) else {
+            return Ok(());
+        };
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -277,7 +287,11 @@ impl Seat {
     /// composes there.
     pub fn typing(&self) -> bool {
         self.page.as_ref().is_some_and(|p| {
-            p.view == View::Typing && !p.run.finished() && !p.all_done && !p.at_the_line && !self.paused()
+            p.view == View::Typing
+                && !p.run.finished()
+                && !p.all_done
+                && !p.at_the_line
+                && !self.paused()
         })
     }
 
@@ -287,7 +301,10 @@ impl Seat {
 
     /// The loop's clock: a redraw while the segment's clock runs.
     pub fn due_in(&self) -> Option<Duration> {
-        self.page.as_ref().filter(|p| p.run.started() && !p.run.paused()).map(|_| CLOCK_TICK)
+        self.page
+            .as_ref()
+            .filter(|p| p.run.started() && !p.run.paused())
+            .map(|_| CLOCK_TICK)
     }
 
     fn clock(&self) -> Duration {
@@ -300,9 +317,17 @@ impl Seat {
     /// **Does this key belong to the page?** Taken, it is done here; not
     /// taken, it goes to the pad ([`Seat::lend_pad`]) while typing, and to
     /// the editor behind otherwise, which only ever gets a `:`.
-    pub fn took(&mut self, editor: &mut Editor, ime: &mut ImeSession, key: Option<Key>, f3: bool) -> bool {
+    pub fn took(
+        &mut self,
+        editor: &mut Editor,
+        ime: &mut ImeSession,
+        key: Option<Key>,
+        f3: bool,
+    ) -> bool {
         self.pending = None;
-        let Some(page) = self.page.as_mut() else { return false };
+        let Some(page) = self.page.as_mut() else {
+            return false;
+        };
         if editor.mode().is_prompt() {
             return false;
         }
@@ -349,7 +374,9 @@ impl Seat {
             // typing: while a code is composed, it is the IME's; where the
             // passage's next character is a colon, `:` or `：`, it types it
             // (Esc first reaches the line there).
-            Key::Char(':') if !composing && !self.page.as_ref().is_some_and(|p| p.run.wants_a_colon()) => {
+            Key::Char(':')
+                if !composing && !self.page.as_ref().is_some_and(|p| p.run.wants_a_colon()) =>
+            {
                 let now = self.clock();
                 let page = self.page.as_mut().expect("open");
                 page.run.pause(now);
@@ -362,7 +389,9 @@ impl Seat {
         if page.view == View::History {
             let rows = page.history.len();
             match key {
-                Key::Char('j') | Key::Down => page.picked = (page.picked + 1).min(rows.saturating_sub(1)),
+                Key::Char('j') | Key::Down => {
+                    page.picked = (page.picked + 1).min(rows.saturating_sub(1))
+                }
                 Key::Char('k') | Key::Up => page.picked = page.picked.saturating_sub(1),
                 Key::Char('y') => self.copy(editor),
                 Key::Char('Y') => self.copy_history(editor),
@@ -417,7 +446,11 @@ impl Seat {
             key: Pressed::of(key),
         };
         let first = match composing && ime.page() == 0 {
-            true => ime.page_candidates().first().map(|c| c.text.clone()).unwrap_or_default(),
+            true => ime
+                .page_candidates()
+                .first()
+                .map(|c| c.text.clone())
+                .unwrap_or_default(),
             false => String::new(),
         };
         let at = self.clock();
@@ -440,10 +473,19 @@ impl Seat {
         if !self.typing() || !(ime.holding_the_keys() && ime.is_composing()) {
             return None;
         }
-        let stroke = Stroke { yume: true, composing: true, backspace: false, key: Some(Pressed::Shift) };
+        let stroke = Stroke {
+            yume: true,
+            composing: true,
+            backspace: false,
+            key: Some(Pressed::Shift),
+        };
         let at = self.clock();
         self.page.as_mut()?.run.key(stroke, at);
-        self.pending = Some(Pending { stroke, first: String::new(), at });
+        self.pending = Some(Pending {
+            stroke,
+            first: String::new(),
+            at,
+        });
         self.pad.take()
     }
 
@@ -457,7 +499,9 @@ impl Seat {
         }
         let text = pad.field_text();
         self.pad = Some(pad);
-        let (Some(pending), Some(page)) = (self.pending.take(), self.page.as_mut()) else { return };
+        let (Some(pending), Some(page)) = (self.pending.take(), self.page.as_mut()) else {
+            return;
+        };
         if !pending.first.is_empty() {
             let typed = page.run.typed();
             let now: Vec<char> = genda::strip(&text);
@@ -529,7 +573,9 @@ impl Seat {
                 }
                 Ask::GoalSpeed(v) => self.set_goal(editor, |g| g.speed = genda::from_hundredths(v)),
                 Ask::GoalKps(v) => self.set_goal(editor, |g| g.kps = genda::from_hundredths(v)),
-                Ask::GoalAccuracy(v) => self.set_goal(editor, |g| g.accuracy = genda::from_hundredths(v)),
+                Ask::GoalAccuracy(v) => {
+                    self.set_goal(editor, |g| g.accuracy = genda::from_hundredths(v))
+                }
                 Ask::GoalClean(switch) => self.set_goal(editor, |g| g.clean = switch.over(g.clean)),
                 Ask::GoalOff => self.set_goal(editor, |g| *g = Goal::default()),
                 Ask::GoalShow => self.set_goal(editor, |_| {}),
@@ -539,7 +585,12 @@ impl Seat {
         }
         self.look_up_the_hint(ime);
         let whole = self.page.as_ref().is_some_and(|p| p.length.is_none());
-        editor.set_genda_switches(genda::Switches { hint: self.hint, auto: !self.manual_next, clean: self.goal.clean, whole });
+        editor.set_genda_switches(genda::Switches {
+            hint: self.hint,
+            auto: !self.manual_next,
+            clean: self.goal.clean,
+            whole,
+        });
     }
 
     /// **`:genda-top-chars`**: ranks `from` to `to` of Yume's common
@@ -572,7 +623,9 @@ impl Seat {
     /// segment: the segments are cut afresh, and a place in one cut names
     /// nothing in another.
     fn set_length(&mut self, editor: &mut Editor, length: Option<usize>) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         page.length = length;
         if let Some(n) = length {
             page.chosen = n;
@@ -587,7 +640,9 @@ impl Seat {
 
     /// **全文 or the length chosen** (`:genda-whole`, C-o).
     fn set_whole(&mut self, editor: &mut Editor, switch: Switch) {
-        let Some(page) = self.page.as_ref() else { return };
+        let Some(page) = self.page.as_ref() else {
+            return;
+        };
         let length = match switch.over(page.length.is_none()) {
             true => None,
             false => Some(page.chosen),
@@ -600,13 +655,20 @@ impl Seat {
     /// place after when it is not the first.
     fn look_up_the_hint(&mut self, ime: &ImeSession) {
         let on = self.hint && ime.holding_the_keys();
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let next = page.run.target().get(page.run.typed().len()).copied();
-        page.hint = match (on && page.view == View::Typing && !page.run.finished(), next) {
-            (true, Some(c)) => ime.quickest_code(&c.to_string()).map(|(code, place)| match place {
-                0 => format!("{c} {code}"),
-                n => format!("{c} {code} {}", n + 1),
-            }),
+        page.hint = match (
+            on && page.view == View::Typing && !page.run.finished(),
+            next,
+        ) {
+            (true, Some(c)) => ime
+                .quickest_code(&c.to_string())
+                .map(|(code, place)| match place {
+                    0 => format!("{c} {code}"),
+                    n => format!("{c} {code} {}", n + 1),
+                }),
             _ => None,
         };
     }
@@ -630,7 +692,9 @@ impl Seat {
     /// **错字重打 / 慢字重打**: a segment of the latest finished run's missed
     /// characters, or of its slowest ([`genda::SLOW`]).
     fn drill(&mut self, editor: &mut Editor, slow: bool) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let Some(missed) = page.last_missed.clone() else {
             editor.set_status(say!("genda.no-last"));
             return;
@@ -648,7 +712,12 @@ impl Seat {
             false => say!("genda.drill.wrong"),
         };
         let segment = page.latest.as_ref().map_or(page.index + 1, |r| r.segment);
-        page.drill = Some(Drill { label, chars, segment, tries: 0 });
+        page.drill = Some(Drill {
+            label,
+            chars,
+            segment,
+            tries: 0,
+        });
         page.waiting = None;
         editor.set_status(String::new());
         self.load();
@@ -656,7 +725,9 @@ impl Seat {
 
     /// **Bring up what comes after a finished segment.**
     fn go_on(&mut self, then: Then) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         match then {
             Then::Next => page.index += 1,
             Then::Again => {}
@@ -720,7 +791,9 @@ impl Seat {
     }
 
     fn replace_article(&mut self, editor: &mut Editor, name: String, chars: Vec<char>) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         if chars.is_empty() {
             editor.set_status(say!("genda.empty-article"));
             return;
@@ -745,7 +818,9 @@ impl Seat {
 
     /// **A fresh run at the segment in hand** (or the drill), with an empty pad.
     fn load(&mut self) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         if page.run.started() && !page.counted {
             if let Some(tries) = page.tries_mut() {
                 *tries += 1;
@@ -767,7 +842,9 @@ impl Seat {
     }
 
     fn step(&mut self, editor: &mut Editor, on: bool) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         // Out of a drill, the step is from the article's segment in hand.
         page.drill = None;
         let count = page.count();
@@ -791,7 +868,9 @@ impl Seat {
     /// finished (a drill too), which is what a hand reaching for F3 straight
     /// after a segment wants again.
     fn retry(&mut self, editor: &mut Editor) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         if !page.run.started() {
             match page.redo.take() {
                 Some(Redo::Segment(index)) => page.index = index,
@@ -804,7 +883,9 @@ impl Seat {
     }
 
     fn shuffle(&mut self, editor: &mut Editor) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         page.shuffled = !page.shuffled;
         page.order = match page.shuffled {
             true => {
@@ -825,7 +906,9 @@ impl Seat {
 
     fn history(&mut self, editor: &mut Editor) {
         let now = self.clock();
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         page.view = match page.view {
             View::Typing => {
                 page.run.pause(now);
@@ -841,7 +924,9 @@ impl Seat {
     /// **`d`: the picked record out of the history** and its file; the
     /// pick stays on the row that comes up into its place.
     fn delete(&mut self, editor: &mut Editor) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let Some(index) = page.history.len().checked_sub(page.picked + 1) else {
             editor.set_status(say!("genda.no-record"));
             return;
@@ -859,7 +944,11 @@ impl Seat {
         if earlier {
             page.earlier -= 1;
         }
-        page.deleted.push(Deleted { index, record, earlier });
+        page.deleted.push(Deleted {
+            index,
+            record,
+            earlier,
+        });
         let row = page.picked + 1;
         page.picked = page.picked.min(page.history.len().saturating_sub(1));
         page.recount();
@@ -868,7 +957,9 @@ impl Seat {
 
     /// **`u`: the record `d` took out last, back where it stood**, and picked.
     fn restore(&mut self, editor: &mut Editor) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let Some(deleted) = page.deleted.pop() else {
             editor.set_status(say!("genda.nothing-to-restore"));
             return;
@@ -903,14 +994,18 @@ impl Seat {
         let now = self.clock();
         let goal = self.goal;
         let manual = self.manual_next;
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let retry = page.tries_mut().map_or(0, |tries| {
             *tries += 1;
             *tries - 1
         });
         page.counted = true;
         let record = Record {
-            at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+            at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
             segment: page.drill.as_ref().map_or(page.index + 1, |d| d.segment),
             retry,
             scheme: page.scheme.clone(),
@@ -926,7 +1021,11 @@ impl Seat {
                 let _ = std::fs::create_dir_all(dir);
             }
             use std::io::Write as _;
-            if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+            if let Ok(mut out) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(file)
+            {
                 let _ = writeln!(out, "{}", record.to_line());
             }
         }
@@ -975,7 +1074,9 @@ impl Seat {
 
     /// The record `y` copies: the one picked in the history, or the latest.
     fn copy(&self, editor: &mut Editor) {
-        let Some(page) = self.page.as_ref() else { return };
+        let Some(page) = self.page.as_ref() else {
+            return;
+        };
         let record = match page.view {
             View::History => page.history.iter().rev().nth(page.picked),
             View::Typing => page.latest.as_ref().or(page.history.last()),
@@ -990,7 +1091,9 @@ impl Seat {
     }
 
     fn copy_history(&self, editor: &mut Editor) {
-        let Some(page) = self.page.as_ref() else { return };
+        let Some(page) = self.page.as_ref() else {
+            return;
+        };
         match page.history.is_empty() {
             true => editor.set_status(say!("genda.no-record")),
             false => {
@@ -1011,7 +1114,11 @@ impl Seat {
 
 /// `X.Y` of this build, for the score line.
 fn version() -> String {
-    env!("CARGO_PKG_VERSION").split('.').take(2).collect::<Vec<_>>().join(".")
+    env!("CARGO_PKG_VERSION")
+        .split('.')
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 /// The figures of the segment in hand, or of the one just done while the
@@ -1035,36 +1142,69 @@ pub fn draw(frame: &mut Frame, seat: &Seat, config: &Config, area: Rect) -> Opti
     let ground = crate::chrome::panel_ground(ink);
     let base = Style::default().bg(ground);
     for y in area.y..area.y + area.height {
-        put_text(frame.buffer_mut(), area.x, y, area.x + area.width, &" ".repeat(area.width as usize), base);
+        put_text(
+            frame.buffer_mut(),
+            area.x,
+            y,
+            area.x + area.width,
+            &" ".repeat(area.width as usize),
+            base,
+        );
     }
     if area.height < 4 || area.width < 20 {
         return None;
     }
-    let hints = match (page.view, seat.paused() || page.all_done || page.waiting.is_some()) {
+    let hints = match (
+        page.view,
+        seat.paused() || page.all_done || page.waiting.is_some(),
+    ) {
         (View::History, _) => say!("genda.hints-history"),
         (_, true) => say!("genda.hints-paused"),
         _ => say!("genda.hints"),
     };
     let foot_y = area.y + area.height - 1;
-    put_text(frame.buffer_mut(), area.x + 1, foot_y, area.x + area.width, &whole_hints(&hints, area.width.saturating_sub(1) as usize), base.fg(ink.quiet()));
-    let body = Rect { height: area.height - 1, ..area };
-    let ring_with_foot = |frame: &mut Frame, rect: Rect, title: String, foot: Option<String>| -> Rect {
-        crate::chrome::draw(frame, rect, &crate::chrome::Ring {
-            rounded: config.panel.rounded,
-            open_sides: false,
-            border: base.fg(ink.rule()),
-            ground: base,
-            title: Some((title, base.fg(ink.gold()))),
-            foot: foot.map(|text| (text, base.fg(ink.text()))),
-        })
+    put_text(
+        frame.buffer_mut(),
+        area.x + 1,
+        foot_y,
+        area.x + area.width,
+        &whole_hints(&hints, area.width.saturating_sub(1) as usize),
+        base.fg(ink.quiet()),
+    );
+    let body = Rect {
+        height: area.height - 1,
+        ..area
     };
-    let ring = |frame: &mut Frame, rect: Rect, title: String| ring_with_foot(frame, rect, title, None);
+    let ring_with_foot =
+        |frame: &mut Frame, rect: Rect, title: String, foot: Option<String>| -> Rect {
+            crate::chrome::draw(
+                frame,
+                rect,
+                &crate::chrome::Ring {
+                    rounded: config.panel.rounded,
+                    open_sides: false,
+                    border: base.fg(ink.rule()),
+                    ground: base,
+                    title: Some((title, base.fg(ink.gold()))),
+                    foot: foot.map(|text| (text, base.fg(ink.text()))),
+                },
+            )
+        };
+    let ring =
+        |frame: &mut Frame, rect: Rect, title: String| ring_with_foot(frame, rect, title, None);
     if page.view == View::History {
         let d = &page.daily;
         let title = format!(
             "{} · {}",
             say!("genda.box.history", page.history.len()),
-            say!("genda.daily.title", d.today_chars, hours(d.today_millis), d.chars, d.days, d.streak),
+            say!(
+                "genda.daily.title",
+                d.today_chars,
+                hours(d.today_millis),
+                d.chars,
+                d.days,
+                d.streak
+            ),
         );
         let inner = ring(frame, body, title);
         draw_history(frame, page, ink, base, inner);
@@ -1079,7 +1219,14 @@ pub fn draw(frame: &mut Frame, seat: &Seat, config: &Config, area: Rect) -> Opti
             // Even when the walls take two cells, so the rules meet the corners.
             let w = left_width(&boxes).max(26);
             let w = (w + w % crate::chrome::wall()).min(body.width / 3);
-            (Some(Rect { width: w, ..body }), Rect { x: body.x + w, width: body.width - w, ..body })
+            (
+                Some(Rect { width: w, ..body }),
+                Rect {
+                    x: body.x + w,
+                    width: body.width - w,
+                    ..body
+                },
+            )
         }
         false => (None, body),
     };
@@ -1091,42 +1238,97 @@ pub fn draw(frame: &mut Frame, seat: &Seat, config: &Config, area: Rect) -> Opti
         None => {
             let line = [
                 (say!("genda.label.speed"), record.speed_text()),
-                (say!("genda.label.kps"), dash_or(record.keys_per_second(), |v| format!("{v:.2}"))),
-                (say!("genda.label.code-length"), dash_or(record.code_length(), |v| format!("{v:.2}"))),
-                (say!("genda.label.equivalence"), dash_or(record.equivalence(), |v| format!("{v:.2}"))),
+                (
+                    say!("genda.label.kps"),
+                    dash_or(record.keys_per_second(), |v| format!("{v:.2}")),
+                ),
+                (
+                    say!("genda.label.code-length"),
+                    dash_or(record.code_length(), |v| format!("{v:.2}")),
+                ),
+                (
+                    say!("genda.label.equivalence"),
+                    dash_or(record.equivalence(), |v| format!("{v:.2}")),
+                ),
                 (say!("genda.label.errors"), record.errors.to_string()),
-                (say!("genda.label.elapsed"), genda::clock_text(record.millis)),
-                (String::new(), say!("genda.part", page.index + 1, page.count())),
+                (
+                    say!("genda.label.elapsed"),
+                    genda::clock_text(record.millis),
+                ),
+                (
+                    String::new(),
+                    say!("genda.part", page.index + 1, page.count()),
+                ),
             ];
             let mut x = right.x + 1;
             for (label, value) in line {
                 if !label.is_empty() {
-                    x = put_text(frame.buffer_mut(), x, right.y, right.x + right.width, &label, base.fg(ink.quiet()));
+                    x = put_text(
+                        frame.buffer_mut(),
+                        x,
+                        right.y,
+                        right.x + right.width,
+                        &label,
+                        base.fg(ink.quiet()),
+                    );
                     x += 1;
                 }
-                x = put_text(frame.buffer_mut(), x, right.y, right.x + right.width, &value, base.fg(ink.text()));
+                x = put_text(
+                    frame.buffer_mut(),
+                    x,
+                    right.y,
+                    right.x + right.width,
+                    &value,
+                    base.fg(ink.text()),
+                );
                 x += 2;
             }
-            Rect { y: right.y + 1, height: right.height - 1, ..right }
+            Rect {
+                y: right.y + 1,
+                height: right.height - 1,
+                ..right
+            }
         }
     };
     if right.height < 6 {
         return None;
     }
     let (top, pad_height) = split(right.height, area.height >= TABLE_FROM);
-    let article = Rect { height: top, ..right };
-    let pad_rect = Rect { y: right.y + top, height: pad_height, ..right };
+    let article = Rect {
+        height: top,
+        ..right
+    };
+    let pad_rect = Rect {
+        y: right.y + top,
+        height: pad_height,
+        ..right
+    };
     let results = right.height - top - pad_height;
     if results >= 3 {
-        let rect = Rect { y: pad_rect.y + pad_height, height: results, ..right };
+        let rect = Rect {
+            y: pad_rect.y + pad_height,
+            height: results,
+            ..right
+        };
         let inner = ring(frame, rect, say!("genda.box.results"));
         draw_results(frame, page, ink, base, inner);
     }
     let inner = ring_with_foot(frame, article, page.title(), page.hint.clone());
     draw_article(frame, page, ink, base, inner);
-    let inner = ring(frame, pad_rect, format!("{} · {}", say!("genda.box.pad"), page.ime_label()));
+    let inner = ring(
+        frame,
+        pad_rect,
+        format!("{} · {}", say!("genda.box.pad"), page.ime_label()),
+    );
     if page.all_done {
-        put_fit(frame.buffer_mut(), inner.x + 1, inner.y, inner.x + inner.width, &say!("genda.all-done"), base.fg(ink.quiet()));
+        put_fit(
+            frame.buffer_mut(),
+            inner.x + 1,
+            inner.y,
+            inner.x + inner.width,
+            &say!("genda.all-done"),
+            base.fg(ink.quiet()),
+        );
         return None;
     }
     let pad = seat.pad.as_ref()?;
@@ -1186,7 +1388,12 @@ const GIVEN_UP: [usize; 11] = [12, 11, 10, 9, 8, 4, 7, 6, 5, 3, 2];
 fn fitted(widths: &[usize], room: usize) -> Vec<bool> {
     let mut kept = vec![true; widths.len()];
     let wanted = |kept: &[bool]| {
-        let shown: Vec<usize> = widths.iter().zip(kept).filter(|(_, k)| **k).map(|(w, _)| *w).collect();
+        let shown: Vec<usize> = widths
+            .iter()
+            .zip(kept)
+            .filter(|(_, k)| **k)
+            .map(|(w, _)| *w)
+            .collect();
         1 + shown.iter().sum::<usize>() + 2 * shown.len().saturating_sub(1)
     };
     for &place in &GIVEN_UP {
@@ -1208,7 +1415,9 @@ fn draw_results(frame: &mut Frame, page: &Page, ink: Palette, base: Style, inner
         return;
     }
     let end = inner.x + inner.width;
-    let pick = |all: Vec<String>| -> Vec<String> { RESULT_COLUMNS.iter().map(|&i| all[i].clone()).collect() };
+    let pick = |all: Vec<String>| -> Vec<String> {
+        RESULT_COLUMNS.iter().map(|&i| all[i].clone()).collect()
+    };
     let heads = pick(genda::columns());
     let room = inner.height.saturating_sub(1) as usize;
     let rows: Vec<(Vec<String>, Style)> = page
@@ -1246,7 +1455,14 @@ fn draw_results(frame: &mut Frame, page: &Page, ink: Palette, base: Style, inner
     };
     put_row(frame, inner.y, &heads, base.fg(ink.quiet()));
     if rows.is_empty() && room > 0 {
-        put_fit(frame.buffer_mut(), inner.x + 1, inner.y + 1, end, &say!("genda.no-record"), base.fg(ink.quiet()));
+        put_fit(
+            frame.buffer_mut(),
+            inner.x + 1,
+            inner.y + 1,
+            end,
+            &say!("genda.no-record"),
+            base.fg(ink.quiet()),
+        );
     }
     for (n, (row, style)) in rows.iter().enumerate() {
         put_row(frame, inner.y + 1 + n as u16, row, *style);
@@ -1268,15 +1484,26 @@ type LeftBoxes = [(String, Vec<(String, String)>); 3];
 /// border, in either language.
 fn left_width(boxes: &LeftBoxes) -> u16 {
     let rows = || boxes.iter().flat_map(|(_, rows)| rows.iter());
-    let label = rows().map(|(l, _)| yumete_cjk::str_width(l)).max().unwrap_or(0);
-    let value = rows().map(|(_, v)| yumete_cjk::str_width(v)).max().unwrap_or(0);
+    let label = rows()
+        .map(|(l, _)| yumete_cjk::str_width(l))
+        .max()
+        .unwrap_or(0);
+    let value = rows()
+        .map(|(_, v)| yumete_cjk::str_width(v))
+        .max()
+        .unwrap_or(0);
     (2 * crate::chrome::wall() as usize + 1 + label + 1 + value + 1) as u16
 }
 
 /// The widest label in the left column, which puts every value in one
 /// column a cell after it.
 fn left_label_width(boxes: &LeftBoxes) -> u16 {
-    boxes.iter().flat_map(|(_, rows)| rows.iter()).map(|(l, _)| yumete_cjk::str_width(l)).max().unwrap_or(0) as u16
+    boxes
+        .iter()
+        .flat_map(|(_, rows)| rows.iter())
+        .map(|(l, _)| yumete_cjk::str_width(l))
+        .max()
+        .unwrap_or(0) as u16
 }
 
 fn draw_left(
@@ -1308,7 +1535,14 @@ fn draw_left(
             let x = match label.is_empty() {
                 true => inner.x + 1,
                 false => {
-                    put_text(frame.buffer_mut(), inner.x + 1, row, end, label, base.fg(ink.quiet()));
+                    put_text(
+                        frame.buffer_mut(),
+                        inner.x + 1,
+                        row,
+                        end,
+                        label,
+                        base.fg(ink.quiet()),
+                    );
                     inner.x + 1 + label_width + 1
                 }
             };
@@ -1323,17 +1557,51 @@ fn left_boxes((page, goal): (&Page, Goal), record: &Record) -> LeftBoxes {
     let keys = record.keys;
     let this = vec![
         (say!("genda.label.speed"), record.speed_text()),
-        (say!("genda.label.kps"), keyed(record.keys_per_second(), |v| format!("{v:.2}"))),
-        (say!("genda.label.code-length"), keyed(record.code_length(), |v| format!("{v:.2}"))),
-        (say!("genda.label.equivalence"), keyed(record.equivalence(), |v| format!("{v:.2}"))),
-        (say!("genda.label.key-accuracy"), keyed(record.key_accuracy(), |v| format!("{v:.2}%"))),
-        (say!("genda.label.corrections"), record.corrections.to_string()),
-        (say!("genda.label.backspaces"), keys.map_or("—".into(), |k| k.backspaces.to_string())),
-        (say!("genda.label.picks"), keys.map_or("—".into(), |k| k.picks.to_string())),
+        (
+            say!("genda.label.kps"),
+            keyed(record.keys_per_second(), |v| format!("{v:.2}")),
+        ),
+        (
+            say!("genda.label.code-length"),
+            keyed(record.code_length(), |v| format!("{v:.2}")),
+        ),
+        (
+            say!("genda.label.equivalence"),
+            keyed(record.equivalence(), |v| format!("{v:.2}")),
+        ),
+        (
+            say!("genda.label.key-accuracy"),
+            keyed(record.key_accuracy(), |v| format!("{v:.2}%")),
+        ),
+        (
+            say!("genda.label.corrections"),
+            record.corrections.to_string(),
+        ),
+        (
+            say!("genda.label.backspaces"),
+            keys.map_or("—".into(), |k| k.backspaces.to_string()),
+        ),
+        (
+            say!("genda.label.picks"),
+            keys.map_or("—".into(), |k| k.picks.to_string()),
+        ),
         (say!("genda.label.errors"), record.errors.to_string()),
-        (say!("genda.label.word-rate"), format!("{:.2}%", record.word_rate())),
-        (say!("genda.label.elapsed"), genda::clock_text(record.millis)),
-        (say!("genda.label.chars"), format!("{}/{}", record.chars, page.run.target().len().max(record.chars))),
+        (
+            say!("genda.label.word-rate"),
+            format!("{:.2}%", record.word_rate()),
+        ),
+        (
+            say!("genda.label.elapsed"),
+            genda::clock_text(record.millis),
+        ),
+        (
+            say!("genda.label.chars"),
+            format!(
+                "{}/{}",
+                record.chars,
+                page.run.target().len().max(record.chars)
+            ),
+        ),
     ];
     // The article's name is the article box's title, beside it.
     let info = vec![
@@ -1342,7 +1610,8 @@ fn left_boxes((page, goal): (&Page, Goal), record: &Record) -> LeftBoxes {
             say!("genda.label.length"),
             format!(
                 "{}  {}",
-                page.length.map_or_else(|| say!("genda.whole"), |n| n.to_string()),
+                page.length
+                    .map_or_else(|| say!("genda.whole"), |n| n.to_string()),
                 say!("genda.part", page.index + 1, page.count()),
             ),
         ),
@@ -1361,12 +1630,27 @@ fn left_boxes((page, goal): (&Page, Goal), record: &Record) -> LeftBoxes {
     let total = vec![
         (say!("genda.label.segments"), t.segments.to_string()),
         (say!("genda.label.average"), format!("{:.2}", t.speed())),
-        (say!("genda.label.kps"), keyed(t.keys_per_second(), |v| format!("{v:.2}"))),
-        (say!("genda.label.code-length"), keyed(t.code_length(), |v| format!("{v:.2}"))),
+        (
+            say!("genda.label.kps"),
+            keyed(t.keys_per_second(), |v| format!("{v:.2}")),
+        ),
+        (
+            say!("genda.label.code-length"),
+            keyed(t.code_length(), |v| format!("{v:.2}")),
+        ),
         (say!("genda.label.fastest"), format!("{:.2}", t.fastest)),
-        (say!("genda.label.today"), say!("genda.daily.today", d.today_chars, hours(d.today_millis))),
-        (say!("genda.label.overall"), say!("genda.daily.overall", d.chars, d.days)),
-        (say!("genda.label.streak"), say!("genda.daily.streak", d.streak)),
+        (
+            say!("genda.label.today"),
+            say!("genda.daily.today", d.today_chars, hours(d.today_millis)),
+        ),
+        (
+            say!("genda.label.overall"),
+            say!("genda.daily.overall", d.chars, d.days),
+        ),
+        (
+            say!("genda.label.streak"),
+            say!("genda.daily.streak", d.streak),
+        ),
     ];
     [
         (say!("genda.box.this"), this),
@@ -1401,7 +1685,12 @@ fn draw_article(frame: &mut Frame, page: &Page, ink: Palette, base: Style, inner
     let next = page.run.typed().len().min(target.len());
     let at_row = starts.iter().rposition(|&s| s <= next).unwrap_or(0);
     let first = at_row.saturating_sub(inner.height as usize / 3);
-    for (r, &start) in starts.iter().enumerate().skip(first).take(inner.height as usize) {
+    for (r, &start) in starts
+        .iter()
+        .enumerate()
+        .skip(first)
+        .take(inner.height as usize)
+    {
         let end = starts.get(r + 1).copied().unwrap_or(target.len());
         let mut x = inner.x + 1;
         let y = inner.y + (r - first) as u16;
@@ -1409,17 +1698,33 @@ fn draw_article(frame: &mut Frame, page: &Page, ink: Palette, base: Style, inner
             let style = match page.run.mark(i) {
                 Mark::Right => base.fg(ink.green()),
                 Mark::Wrong => base.fg(ink.text()).bg(ink.washed(Accent::Mark)),
-                Mark::Next => base.fg(ink.text()).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+                Mark::Next => base
+                    .fg(ink.text())
+                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
                 Mark::Untyped => base.fg(ink.text()),
             };
-            x = put_text(frame.buffer_mut(), x, y, inner.x + inner.width, &c.to_string(), style);
+            x = put_text(
+                frame.buffer_mut(),
+                x,
+                y,
+                inner.x + inner.width,
+                &c.to_string(),
+                style,
+            );
         }
     }
 }
 
 /// **What has been typed**, wrapped, with its caret; a 漢字 that came in a
 /// word in gold, the picture of 打詞率 ([`Run::word_marks`]).
-fn draw_pad(frame: &mut Frame, pad: &Editor, run: &Run, ink: Palette, base: Style, inner: Rect) -> Option<Position> {
+fn draw_pad(
+    frame: &mut Frame,
+    pad: &Editor,
+    run: &Run,
+    ink: Palette,
+    base: Style,
+    inner: Rect,
+) -> Option<Position> {
     let text: Vec<char> = pad.field_text().chars().collect();
     let width = inner.width.saturating_sub(2) as usize;
     if width == 0 || inner.height == 0 {
@@ -1436,7 +1741,12 @@ fn draw_pad(frame: &mut Frame, pad: &Editor, run: &Run, ink: Palette, base: Styl
     let at_row = starts.iter().rposition(|&s| s <= caret).unwrap_or(0);
     let first = (at_row + 1).saturating_sub(inner.height as usize);
     let mut shown = None;
-    for (r, &start) in starts.iter().enumerate().skip(first).take(inner.height as usize) {
+    for (r, &start) in starts
+        .iter()
+        .enumerate()
+        .skip(first)
+        .take(inner.height as usize)
+    {
         let end = starts.get(r + 1).copied().unwrap_or(text.len());
         let y = inner.y + (r - first) as u16;
         let mut x = inner.x + 1;
@@ -1448,7 +1758,14 @@ fn draw_pad(frame: &mut Frame, pad: &Editor, run: &Run, ink: Palette, base: Styl
                 Some(true) => ink.gold(),
                 _ => ink.text(),
             };
-            x = put_text(frame.buffer_mut(), x, y, inner.x + inner.width, &c.to_string(), base.fg(ink_of));
+            x = put_text(
+                frame.buffer_mut(),
+                x,
+                y,
+                inner.x + inner.width,
+                &c.to_string(),
+                base.fg(ink_of),
+            );
         }
         if caret >= end && r == at_row {
             shown = Some(Position::new(x.min(inner.x + inner.width - 1), y));
@@ -1467,7 +1784,10 @@ const TABLE_COLUMNS: [usize; 13] = [0, 1, 2, 3, 4, 6, 7, 8, 11, 12, 13, 14, 15];
 /// its details at the foot.
 fn draw_history(frame: &mut Frame, page: &Page, ink: Palette, base: Style, inner: Rect) {
     // Two rows of details and one between, when the table keeps three of its own.
-    let inner = match (inner.height >= 6, page.history.iter().rev().nth(page.picked)) {
+    let inner = match (
+        inner.height >= 6,
+        page.history.iter().rev().nth(page.picked),
+    ) {
         (true, Some(record)) => {
             let top = inner.y + inner.height - 2;
             let end = inner.x + inner.width;
@@ -1476,16 +1796,35 @@ fn draw_history(frame: &mut Frame, page: &Page, ink: Palette, base: Style, inner
             for (row, items) in [first, second].into_iter().enumerate() {
                 let mut x = inner.x + 1;
                 for (label, value) in items {
-                    x = put_text(frame.buffer_mut(), x, top + row as u16, end, label, base.fg(ink.quiet()));
-                    x = put_text(frame.buffer_mut(), x + 1, top + row as u16, end, value, base.fg(ink.text()));
+                    x = put_text(
+                        frame.buffer_mut(),
+                        x,
+                        top + row as u16,
+                        end,
+                        label,
+                        base.fg(ink.quiet()),
+                    );
+                    x = put_text(
+                        frame.buffer_mut(),
+                        x + 1,
+                        top + row as u16,
+                        end,
+                        value,
+                        base.fg(ink.text()),
+                    );
                     x += 3;
                 }
             }
-            Rect { height: inner.height - 3, ..inner }
+            Rect {
+                height: inner.height - 3,
+                ..inner
+            }
         }
         _ => inner,
     };
-    let pick = |all: Vec<String>| -> Vec<String> { TABLE_COLUMNS.iter().map(|&i| all[i].clone()).collect() };
+    let pick = |all: Vec<String>| -> Vec<String> {
+        TABLE_COLUMNS.iter().map(|&i| all[i].clone()).collect()
+    };
     let heads = pick(genda::columns());
     let rows: Vec<Vec<String>> = page.history.iter().rev().map(|r| pick(r.cells())).collect();
     let mut widths: Vec<usize> = heads.iter().map(|h| yumete_cjk::str_width(h)).collect();
@@ -1521,7 +1860,14 @@ fn draw_history(frame: &mut Frame, page: &Page, ink: Palette, base: Style, inner
             false => base.fg(ink.text()),
         };
         if n == page.picked {
-            put_text(frame.buffer_mut(), inner.x, y, end, &" ".repeat(inner.width as usize), style);
+            put_text(
+                frame.buffer_mut(),
+                inner.x,
+                y,
+                end,
+                &" ".repeat(inner.width as usize),
+                style,
+            );
         }
         put_row(frame, y, row, style);
     }
@@ -1544,7 +1890,10 @@ mod tests {
             ed.knows_its_paths(dir.join("config.toml"), dir.to_path_buf());
             ed.set_remembering(true);
         }
-        let seat = Seat { tick: Some(100), ..Seat::default() };
+        let seat = Seat {
+            tick: Some(100),
+            ..Seat::default()
+        };
         (ed, ImeSession::empty(yumete_ime::Scheme::LINGMING), seat)
     }
 
@@ -1594,19 +1943,28 @@ mod tests {
         command(&mut seat, &mut ed, &mut ime, "genda-length 10");
         keys(&mut seat, &mut ed, &mut ime, &typed("abcdefghiX\u{8}j"));
         let latest = seat.page.as_ref().unwrap().latest.clone().unwrap();
-        assert_eq!(ed.status(), say!("genda.done-typing", 1, latest.speed_text()));
+        assert_eq!(
+            ed.status(),
+            say!("genda.done-typing", 1, latest.speed_text())
+        );
         assert!(latest.score_line().contains(&say!("genda.line.first")));
         let page = seat.page.as_ref().unwrap();
         assert_eq!(page.index, 1);
         assert_eq!(page.run.target(), &['k', 'l', 'm', 'n', 'o']);
         let kept = genda::read_records(&std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap());
         assert_eq!(kept.len(), 1);
-        assert_eq!((kept[0].chars, kept[0].errors, kept[0].corrections), (10, 0, 1));
+        assert_eq!(
+            (kept[0].chars, kept[0].errors, kept[0].corrections),
+            (10, 0, 1)
+        );
         assert_eq!(kept[0].millis, 1100);
         // F3 before the next segment's first key types the one just done again.
         seat.took(&mut ed, &mut ime, None, true);
         keys(&mut seat, &mut ed, &mut ime, &typed("abcdefghij"));
-        assert_eq!(seat.page.as_ref().unwrap().latest.as_ref().map(|r| r.retry), Some(1));
+        assert_eq!(
+            seat.page.as_ref().unwrap().latest.as_ref().map(|r| r.retry),
+            Some(1)
+        );
         // A page opened again reads the two records back.
         keys(&mut seat, &mut ed, &mut ime, &typed("\u{1b}"));
         command(&mut seat, &mut ed, &mut ime, "q");
@@ -1659,8 +2017,16 @@ mod tests {
         keys(&mut seat, &mut ed, &mut ime, &typed("\u{1b}"));
         command(&mut seat, &mut ed, &mut ime, "genda-length 3");
         assert_eq!(seat.page.as_ref().unwrap().count(), 4);
-        keys(&mut seat, &mut ed, &mut ime, &[Key::Ctrl('p'), Key::Ctrl('p')]);
-        assert_eq!(seat.page.as_ref().unwrap().run.target(), &['七', '八', '九']);
+        keys(
+            &mut seat,
+            &mut ed,
+            &mut ime,
+            &[Key::Ctrl('p'), Key::Ctrl('p')],
+        );
+        assert_eq!(
+            seat.page.as_ref().unwrap().run.target(),
+            &['七', '八', '九']
+        );
         keys(&mut seat, &mut ed, &mut ime, &[Key::Ctrl('u')]);
         assert_eq!(seat.page.as_ref().unwrap().index, 1);
         keys(&mut seat, &mut ed, &mut ime, &[Key::Ctrl('l')]);
@@ -1669,7 +2035,10 @@ mod tests {
         assert_eq!(page.order, genda::shuffled(&page.chars, 7));
         keys(&mut seat, &mut ed, &mut ime, &typed("\u{1b}"));
         command(&mut seat, &mut ed, &mut ime, "genda-shuffle");
-        assert_eq!(seat.page.as_ref().unwrap().order, seat.page.as_ref().unwrap().chars);
+        assert_eq!(
+            seat.page.as_ref().unwrap().order,
+            seat.page.as_ref().unwrap().chars
+        );
     }
 
     /// The page open on `text` in segments of `length`, held so a command can be typed.
@@ -1677,7 +2046,12 @@ mod tests {
         let (mut ed, mut ime, mut seat) = seated(text, None);
         command(&mut seat, &mut ed, &mut ime, "genda");
         keys(&mut seat, &mut ed, &mut ime, &typed("\u{1b}"));
-        command(&mut seat, &mut ed, &mut ime, &format!("genda-length {length}"));
+        command(
+            &mut seat,
+            &mut ed,
+            &mut ime,
+            &format!("genda-length {length}"),
+        );
         keys(&mut seat, &mut ed, &mut ime, &typed("\u{1b}"));
         (ed, ime, seat)
     }
@@ -1712,7 +2086,12 @@ mod tests {
         command(&mut seat, &mut ed, &mut ime, "genda-goal-clean");
         assert_eq!(ed.status(), say!("genda.goal-is", say!("genda.goal.clean")));
         keys(&mut seat, &mut ed, &mut ime, &typed("\n一十三"));
-        assert!(ed.status().starts_with(&say!("genda.goal-missed", say!("genda.goal.clean"))), "{}", ed.status());
+        assert!(
+            ed.status()
+                .starts_with(&say!("genda.goal-missed", say!("genda.goal.clean"))),
+            "{}",
+            ed.status()
+        );
         assert_eq!((page(&seat).index, page(&seat).run.started()), (0, false));
         keys(&mut seat, &mut ed, &mut ime, &typed("一二三"));
         assert_eq!(page(&seat).latest.as_ref().map(|r| r.retry), Some(1));
@@ -1761,7 +2140,8 @@ mod tests {
     #[test]
     fn the_hint_shows_the_next_characters_code_while_yume_holds_the_keys() {
         let (mut ed, _, mut seat) = seated("天地", None);
-        let mut ime = ImeSession::from_table_text(yumete_ime::Scheme::LINGMING, "ab 天\nab 夫\ncd 地\n");
+        let mut ime =
+            ImeSession::from_table_text(yumete_ime::Scheme::LINGMING, "ab 天\nab 夫\ncd 地\n");
         command(&mut seat, &mut ed, &mut ime, "genda");
         assert_eq!(page(&seat).hint, None);
         keys(&mut seat, &mut ed, &mut ime, &[Key::Ctrl('t')]);
@@ -1788,9 +2168,17 @@ mod tests {
         let latest = page(&seat).latest.clone().unwrap();
         let strokes = latest.strokes.clone().unwrap();
         // dk 1.1, k; 1.7, ;a 1.2.
-        assert_eq!((strokes.pairs, format!("{:.2}", strokes.mean())), (3, "1.33".to_string()));
-        assert!(latest.score_line().contains(&say!("genda.line.equivalence", "1.33")));
-        assert_eq!((page(&seat).daily.today_chars, page(&seat).daily.streak), (4, 1));
+        assert_eq!(
+            (strokes.pairs, format!("{:.2}", strokes.mean())),
+            (3, "1.33".to_string())
+        );
+        assert!(latest
+            .score_line()
+            .contains(&say!("genda.line.equivalence", "1.33")));
+        assert_eq!(
+            (page(&seat).daily.today_chars, page(&seat).daily.streak),
+            (4, 1)
+        );
         // In the results table the key fields are measured: no `—`.
         let (_, rows) = drawn(&seat, 100, 30);
         let row = &rows[table_heads(&rows) + 1];
@@ -1811,14 +2199,20 @@ mod tests {
         seat.take_back_pad(&mut ed, pad);
         let config = Config::default();
         crate::theme::settle(&config, None);
-        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
-        terminal.draw(|frame| {
-            draw(frame, &seat, &config, Rect::new(0, 0, 100, 30));
-        })
-        .unwrap();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        terminal
+            .draw(|frame| {
+                draw(frame, &seat, &config, Rect::new(0, 0, 100, 30));
+            })
+            .unwrap();
         let buffer = terminal.backend().buffer().clone();
         let text = crate::buffer_to_text(&buffer);
-        let (y, row) = text.lines().enumerate().find(|(_, l)| l.contains("天地人") && !l.contains('和')).unwrap();
+        let (y, row) = text
+            .lines()
+            .enumerate()
+            .find(|(_, l)| l.contains("天地人") && !l.contains('和'))
+            .unwrap();
         let x = yumete_cjk::str_width(&row[..row.find('天').unwrap()]) as u16;
         let ink = Palette::of(&config);
         let fg = |dx: u16| buffer.cell((x + dx, y as u16)).map(|c| c.fg);
@@ -1830,7 +2224,8 @@ mod tests {
     fn drawn(seat: &Seat, width: u16, height: u16) -> (ratatui::buffer::Buffer, Vec<String>) {
         let config = Config::default();
         crate::theme::settle(&config, None);
-        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
         terminal
             .draw(|frame| {
                 draw(frame, seat, &config, Rect::new(0, 0, width, height));
@@ -1843,11 +2238,18 @@ mod tests {
 
     /// The row of the results table's heads.
     fn table_heads(rows: &[String]) -> usize {
-        rows.iter().position(|l| l.contains(&say!("genda.box.results"))).expect("the results panel") + 1
+        rows.iter()
+            .position(|l| l.contains(&say!("genda.box.results")))
+            .expect("the results panel")
+            + 1
     }
 
     /// The colour of the first cell of row `y` inside the results panel.
-    fn first_cell_ink(buffer: &ratatui::buffer::Buffer, rows: &[String], y: usize) -> Option<ratatui::style::Color> {
+    fn first_cell_ink(
+        buffer: &ratatui::buffer::Buffer,
+        rows: &[String],
+        y: usize,
+    ) -> Option<ratatui::style::Color> {
         let row = &rows[y];
         let wall = row.find("││").expect("the panel's wall") + "││".len();
         let x = yumete_cjk::str_width(&row[..wall]) as u16 + 1;
@@ -1861,17 +2263,27 @@ mod tests {
         let latest = page(&seat).latest.clone().unwrap();
         assert_eq!((latest.segment, latest.errors), (2, 1));
         // The command row has a short line; `y`, after Esc, copies the whole score line.
-        assert_eq!(ed.status(), say!("genda.done-typing", 2, latest.speed_text()));
+        assert_eq!(
+            ed.status(),
+            say!("genda.done-typing", 2, latest.speed_text())
+        );
         keys(&mut seat, &mut ed, &mut ime, &typed("\u{1b}y"));
         assert_eq!(ed.take_clipboard_request(), Some(latest.score_line()));
         let (buffer, rows) = drawn(&seat, 100, 30);
         let head = table_heads(&rows);
         let heads = &rows[head];
-        let at = |name: &str| heads.find(name).unwrap_or_else(|| panic!("{name} in {heads}"));
+        let at = |name: &str| {
+            heads
+                .find(name)
+                .unwrap_or_else(|| panic!("{name} in {heads}"))
+        };
         assert!(at(&say!("genda.label.segment")) < at(&say!("genda.label.speed")));
         assert!(at(&say!("genda.label.speed")) < at(&say!("genda.label.kps")));
         let (newer, older) = (&rows[head + 1], &rows[head + 2]);
-        assert!(newer.contains("││ 2 ") && newer.contains(&latest.speed_text()), "{newer}");
+        assert!(
+            newer.contains("││ 2 ") && newer.contains(&latest.speed_text()),
+            "{newer}"
+        );
         assert!(older.contains("││ 1 ") && !older.contains('/'), "{older}");
         // Under the system's input method the key fields are not measured.
         assert!(newer.contains('—'), "{newer}");
@@ -1893,7 +2305,12 @@ mod tests {
     #[test]
     fn the_history_read_at_opening_is_dimmed_under_this_sessions_rows() {
         let (mut ed, mut ime, mut seat) = opened("一二三四五六", 3);
-        let before = Record { segment: 9, chars: 3, millis: 3000, ..Record::default() };
+        let before = Record {
+            segment: 9,
+            chars: 3,
+            millis: 3000,
+            ..Record::default()
+        };
         if let Some(page) = seat.page.as_mut() {
             page.history.insert(0, before);
             page.earlier = 1;
@@ -1902,13 +2319,19 @@ mod tests {
         let ink = Palette::of(&Config::default());
         let head = table_heads(&rows);
         assert!(rows[head + 1].contains("││ 9 "), "{}", rows[head + 1]);
-        assert_eq!(first_cell_ink(&buffer, &rows, head + 1), Some(ink.furniture()));
+        assert_eq!(
+            first_cell_ink(&buffer, &rows, head + 1),
+            Some(ink.furniture())
+        );
         keys(&mut seat, &mut ed, &mut ime, &typed("\n一二三"));
         let (buffer, rows) = drawn(&seat, 100, 30);
         assert!(rows[head + 1].contains("││ 1 "), "{}", rows[head + 1]);
         assert_eq!(first_cell_ink(&buffer, &rows, head + 1), Some(ink.gold()));
         assert!(rows[head + 2].contains("││ 9 "), "{}", rows[head + 2]);
-        assert_eq!(first_cell_ink(&buffer, &rows, head + 2), Some(ink.furniture()));
+        assert_eq!(
+            first_cell_ink(&buffer, &rows, head + 2),
+            Some(ink.furniture())
+        );
     }
 
     #[test]
@@ -1927,7 +2350,11 @@ mod tests {
         ];
         let (_, wide) = drawn(&seat, 140, 34);
         let heads = &wide[table_heads(&wide)];
-        for name in kept.iter().chain(&["genda.label.word-rate", "genda.label.time", "genda.label.article"]) {
+        for name in kept.iter().chain(&[
+            "genda.label.word-rate",
+            "genda.label.time",
+            "genda.label.article",
+        ]) {
             assert!(has(heads, name), "{name}: {heads}");
         }
         // Seventy columns: the left column folds and the table keeps the seven.
@@ -1936,7 +2363,11 @@ mod tests {
         for name in kept {
             assert!(has(heads, name), "{name}: {heads}");
         }
-        for name in ["genda.label.word-rate", "genda.label.time", "genda.label.article"] {
+        for name in [
+            "genda.label.word-rate",
+            "genda.label.time",
+            "genda.label.article",
+        ] {
             assert!(!has(heads, name), "{name}: {heads}");
         }
         // Under 24 rows there is no table.
@@ -1965,36 +2396,76 @@ mod tests {
     fn the_left_column_keeps_labels_and_values_apart() {
         let row = |l: &str, v: &str| (l.to_string(), v.to_string());
         let boxes: LeftBoxes = [
-            ("this".into(), vec![row("codelen", "2.90"), row("speed", "0.00")]),
+            (
+                "this".into(),
+                vec![row("codelen", "2.90"), row("speed", "0.00")],
+            ),
             ("article".into(), vec![row("length", "whole  segment 1/1")]),
-            ("session".into(), vec![row("segments", "0"), row("today", "0 chars 0:00:00")]),
+            (
+                "session".into(),
+                vec![row("segments", "0"), row("today", "0 chars 0:00:00")],
+            ),
         ];
         // The palette is read after the mood is settled, as the editor
         // does at start-up, not left to whichever test ran first.
         crate::theme::settle(&Config::default(), None);
         let width = left_width(&boxes);
-        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 12)).unwrap();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 12)).unwrap();
         terminal
             .draw(|frame| {
                 let ring = |frame: &mut Frame, rect: Rect, title: String| {
-                    put_text(frame.buffer_mut(), rect.x, rect.y, rect.x + rect.width, &title, Style::default());
+                    put_text(
+                        frame.buffer_mut(),
+                        rect.x,
+                        rect.y,
+                        rect.x + rect.width,
+                        &title,
+                        Style::default(),
+                    );
                     for y in rect.y + 1..rect.y + rect.height {
-                        put_text(frame.buffer_mut(), rect.x + rect.width - 1, y, rect.x + rect.width, "│", Style::default());
+                        put_text(
+                            frame.buffer_mut(),
+                            rect.x + rect.width - 1,
+                            y,
+                            rect.x + rect.width,
+                            "│",
+                            Style::default(),
+                        );
                     }
-                    Rect { x: rect.x + 1, y: rect.y + 1, width: rect.width - 2, height: rect.height - 2 }
+                    Rect {
+                        x: rect.x + 1,
+                        y: rect.y + 1,
+                        width: rect.width - 2,
+                        height: rect.height - 2,
+                    }
                 };
                 let ink = Palette::of(&Config::default());
-                draw_left(frame, boxes.clone(), (ink, Style::default()), Rect::new(0, 0, width, 12), &ring);
+                draw_left(
+                    frame,
+                    boxes.clone(),
+                    (ink, Style::default()),
+                    Rect::new(0, 0, width, 12),
+                    &ring,
+                );
             })
             .unwrap();
         let text = crate::buffer_to_text(terminal.backend().buffer());
-        for want in ["codelen  2.90", "segments 0", "whole  segment 1/1 │", "today    0 chars 0:00:00"] {
+        for want in [
+            "codelen  2.90",
+            "segments 0",
+            "whole  segment 1/1 │",
+            "today    0 chars 0:00:00",
+        ] {
             assert!(text.contains(want), "{want:?} in\n{text}");
         }
         // The Chinese labels keep the column they have always had.
         let zh: LeftBoxes = [
             ("本段".into(), vec![row("碼長", "2.90")]),
-            ("文章".into(), vec![row("輸入法", "系統"), row("段長", "25  第 1/2 段")]),
+            (
+                "文章".into(),
+                vec![row("輸入法", "系統"), row("段長", "25  第 1/2 段")],
+            ),
             ("累計".into(), vec![row("今日", "0字 0:00:00")]),
         ];
         assert_eq!(left_label_width(&zh), 6);
@@ -2007,7 +2478,11 @@ mod tests {
             segment,
             chars: 3,
             millis: 3000,
-            keys: Some(genda::Keys { keys: 9, backspaces: 0, picks: 0 }),
+            keys: Some(genda::Keys {
+                keys: 9,
+                backspaces: 0,
+                picks: 0,
+            }),
             strokes: Some(genda::Strokes {
                 equivalence: 12.0,
                 pairs: 8,
@@ -2036,13 +2511,24 @@ mod tests {
         let ink = Palette::of(&Config::default());
         // The ring's top, the heads, then the rows newest first: 3, 2, 1.
         let (other, picked) = (2, 3);
-        assert!(rows[1].contains(&say!("genda.label.segment")), "{}", rows[1]);
+        assert!(
+            rows[1].contains(&say!("genda.label.segment")),
+            "{}",
+            rows[1]
+        );
         // From wall to wall: the first cell and the last inside the ring.
         for x in [1, 98] {
             let cell = buffer.cell((x, picked as u16)).unwrap();
-            assert_eq!((cell.bg, cell.fg), (ink.text(), crate::chrome::panel_ground(ink)), "x {x}");
+            assert_eq!(
+                (cell.bg, cell.fg),
+                (ink.text(), crate::chrome::panel_ground(ink)),
+                "x {x}"
+            );
         }
-        assert_eq!(buffer.cell((1, other as u16)).unwrap().bg, crate::chrome::panel_ground(ink));
+        assert_eq!(
+            buffer.cell((1, other as u16)).unwrap().bg,
+            crate::chrome::panel_ground(ink)
+        );
     }
 
     #[test]
@@ -2058,7 +2544,10 @@ mod tests {
         for (label, value) in record.details() {
             assert!(line.contains(&value), "{label} {value}: {line}");
         }
-        assert!(line.contains(&say!("genda.line.top-key", "Space×3")), "{line}");
+        assert!(
+            line.contains(&say!("genda.line.top-key", "Space×3")),
+            "{line}"
+        );
         keys(&mut seat, &mut ed, &mut ime, &[Key::Char('Y')]);
         let table = ed.take_clipboard_request().unwrap();
         let (heads, row) = (table.lines().next().unwrap(), table.lines().nth(1).unwrap());
@@ -2075,7 +2564,10 @@ mod tests {
         keys(&mut seat, &mut ed, &mut ime, &[Key::Ctrl('p')]);
         assert_eq!(page(&seat).index, 1);
         keys(&mut seat, &mut ed, &mut ime, &[Key::Ctrl('o')]);
-        assert_eq!((page(&seat).length, page(&seat).index, page(&seat).count()), (None, 0, 1));
+        assert_eq!(
+            (page(&seat).length, page(&seat).index, page(&seat).count()),
+            (None, 0, 1)
+        );
         assert_eq!(page(&seat).run.target().len(), 10);
         assert_eq!(ed.status(), say!("genda.length-all"));
         assert!(seat.typing());
@@ -2104,7 +2596,10 @@ mod tests {
     /// The segments the history file holds, in order.
     fn kept_segments(dir: &std::path::Path) -> Vec<usize> {
         let text = std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap();
-        genda::read_records(&text).iter().map(|r| r.segment).collect()
+        genda::read_records(&text)
+            .iter()
+            .map(|r| r.segment)
+            .collect()
     }
 
     fn segments(seat: &Seat) -> Vec<usize> {
@@ -2116,7 +2611,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("yumete-genda-delete-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let before = [101, 102].map(|segment| Record { segment, chars: 9, millis: 6_000, ..Record::default() });
+        let before = [101, 102].map(|segment| Record {
+            segment,
+            chars: 9,
+            millis: 6_000,
+            ..Record::default()
+        });
         std::fs::write(dir.join(HISTORY_FILE), genda::jsonl(&before)).unwrap();
         let (mut ed, mut ime, mut seat) = seated("abcdef", Some(&dir));
         command(&mut seat, &mut ed, &mut ime, "genda");
@@ -2124,38 +2624,93 @@ mod tests {
         command(&mut seat, &mut ed, &mut ime, "genda-length 2");
         keys(&mut seat, &mut ed, &mut ime, &typed("\nabcdef"));
         assert_eq!(kept_segments(&dir), [101, 102, 1, 2, 3]);
-        assert_eq!((page(&seat).totals.segments, page(&seat).daily.today_chars), (3, 6));
+        assert_eq!(
+            (page(&seat).totals.segments, page(&seat).daily.today_chars),
+            (3, 6)
+        );
 
         // Newest first: 3, 2, 1, 102, 101. The second row goes, and the pick
         // stays on the row that comes up into its place.
-        keys(&mut seat, &mut ed, &mut ime, &[Key::Tab, Key::Char('j'), Key::Char('d')]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &mut ime,
+            &[Key::Tab, Key::Char('j'), Key::Char('d')],
+        );
         assert_eq!(ed.status(), say!("genda.deleted", 2));
         assert_eq!(kept_segments(&dir), [101, 102, 1, 3]);
         assert_eq!(segments(&seat), [101, 102, 1, 3]);
-        assert_eq!(page(&seat).history.iter().rev().nth(page(&seat).picked).map(|r| r.segment), Some(1));
-        assert_eq!((page(&seat).totals.segments, page(&seat).totals.chars, page(&seat).daily.today_chars), (2, 4, 4));
+        assert_eq!(
+            page(&seat)
+                .history
+                .iter()
+                .rev()
+                .nth(page(&seat).picked)
+                .map(|r| r.segment),
+            Some(1)
+        );
+        assert_eq!(
+            (
+                page(&seat).totals.segments,
+                page(&seat).totals.chars,
+                page(&seat).daily.today_chars
+            ),
+            (2, 4, 4)
+        );
         assert_eq!(page(&seat).latest.as_ref().map(|r| r.segment), Some(3));
         // A record read at opening goes the same way, and leaves the
         // session's totals alone.
-        keys(&mut seat, &mut ed, &mut ime, &[Key::Char('j'), Key::Char('d')]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &mut ime,
+            &[Key::Char('j'), Key::Char('d')],
+        );
         assert_eq!(ed.status(), say!("genda.deleted", 3));
         assert_eq!(kept_segments(&dir), [101, 1, 3]);
-        assert_eq!((page(&seat).earlier, page(&seat).totals.segments, page(&seat).daily.chars), (1, 2, 13));
+        assert_eq!(
+            (
+                page(&seat).earlier,
+                page(&seat).totals.segments,
+                page(&seat).daily.chars
+            ),
+            (1, 2, 13)
+        );
 
         // `u` puts back the latest deletion first, each where it stood.
         keys(&mut seat, &mut ed, &mut ime, &[Key::Char('u')]);
         assert_eq!(ed.status(), say!("genda.restored"));
         assert_eq!(kept_segments(&dir), [101, 102, 1, 3]);
-        assert_eq!(page(&seat).history.iter().rev().nth(page(&seat).picked).map(|r| r.segment), Some(102));
+        assert_eq!(
+            page(&seat)
+                .history
+                .iter()
+                .rev()
+                .nth(page(&seat).picked)
+                .map(|r| r.segment),
+            Some(102)
+        );
         keys(&mut seat, &mut ed, &mut ime, &[Key::Char('u')]);
         assert_eq!(kept_segments(&dir), [101, 102, 1, 2, 3]);
-        assert_eq!((page(&seat).earlier, page(&seat).totals.segments, page(&seat).daily.today_chars), (2, 3, 6));
+        assert_eq!(
+            (
+                page(&seat).earlier,
+                page(&seat).totals.segments,
+                page(&seat).daily.today_chars
+            ),
+            (2, 3, 6)
+        );
         keys(&mut seat, &mut ed, &mut ime, &[Key::Char('u')]);
         assert_eq!(ed.status(), say!("genda.nothing-to-restore"));
 
         // The pick is on the row put back last, so `d` takes it again; leaving
         // the history forgets what `u` could bring back.
-        keys(&mut seat, &mut ed, &mut ime, &[Key::Char('d'), Key::Tab, Key::Tab, Key::Char('u')]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &mut ime,
+            &[Key::Char('d'), Key::Tab, Key::Tab, Key::Char('u')],
+        );
         assert_eq!(ed.status(), say!("genda.nothing-to-restore"));
         assert_eq!(kept_segments(&dir), [101, 102, 1, 3]);
         let _ = std::fs::remove_dir_all(&dir);
@@ -2166,16 +2721,27 @@ mod tests {
     /// read, are both still in the file afterwards.
     #[test]
     fn d_keeps_records_appended_meanwhile_and_lines_it_cannot_read() {
-        let dir = std::env::temp_dir().join(format!("yumete-genda-meanwhile-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-genda-meanwhile-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join(HISTORY_FILE);
-        let before = [101, 102].map(|segment| Record { at: segment as u64, segment, chars: 9, ..Record::default() });
+        let before = [101, 102].map(|segment| Record {
+            at: segment as u64,
+            segment,
+            chars: 9,
+            ..Record::default()
+        });
         std::fs::write(&file, format!("{}not a record\n", genda::jsonl(&before))).unwrap();
         let (mut ed, mut ime, mut seat) = seated("abcdef", Some(&dir));
         command(&mut seat, &mut ed, &mut ime, "genda");
         // Another yumete finishes a segment.
-        let theirs = Record { at: 103, segment: 7, chars: 4, ..Record::default() };
+        let theirs = Record {
+            at: 103,
+            segment: 7,
+            chars: 4,
+            ..Record::default()
+        };
         let mut text = std::fs::read_to_string(&file).unwrap();
         text.push_str(&format!("{}\n", theirs.to_line()));
         std::fs::write(&file, &text).unwrap();
@@ -2183,10 +2749,14 @@ mod tests {
         keys(&mut seat, &mut ed, &mut ime, &[Key::Tab, Key::Char('d')]);
         assert_eq!(ed.status(), say!("genda.deleted", 1));
         assert_eq!(kept_segments(&dir), [101, 7]);
-        assert!(std::fs::read_to_string(&file).unwrap().contains("not a record\n"));
+        assert!(std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("not a record\n"));
         keys(&mut seat, &mut ed, &mut ime, &[Key::Char('u')]);
         assert_eq!(kept_segments(&dir), [101, 102, 7]);
-        assert!(std::fs::read_to_string(&file).unwrap().contains("not a record\n"));
+        assert!(std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("not a record\n"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2213,9 +2783,17 @@ mod tests {
         assert_eq!(page(&seat).chars, ['的', '一', '是', '了']);
         command(&mut seat, &mut ed, &mut ime, "genda-top-chars 2-9");
         assert_eq!(ed.status(), say!("genda.top-chars-beyond", 8));
-        assert_eq!(page(&seat).chars, ['的', '一', '是', '了'], "refused whole, not cut short");
+        assert_eq!(
+            page(&seat).chars,
+            ['的', '一', '是', '了'],
+            "refused whole, not cut short"
+        );
         command(&mut seat, &mut ed, &mut ime, "genda-top-chars 5-3");
-        assert!(ed.status().contains(&say!("cmd.takes.ranks")), "{}", ed.status());
+        assert!(
+            ed.status().contains(&say!("cmd.takes.ranks")),
+            "{}",
+            ed.status()
+        );
         // With no list at all, it says so.
         let (mut ed, mut ime, mut seat) = seated("天地", None);
         command(&mut seat, &mut ed, &mut ime, "gtc 10");
@@ -2233,11 +2811,21 @@ mod tests {
         keys(&mut seat, &mut ed, &mut ime, &typed("天"));
         keys(&mut seat, &mut ed, &mut ime, &typed(":genda-goal-sp"));
         assert!(ed.mode().is_prompt(), "the line is open");
-        assert!(page(&seat).run.paused() && !seat.typing(), "the clock stands");
+        assert!(
+            page(&seat).run.paused() && !seat.typing(),
+            "the clock stands"
+        );
         keys(&mut seat, &mut ed, &mut ime, &typed("eed 50\n"));
         assert!(ed.status().contains("50"), "{}", ed.status());
-        assert!(!page(&seat).run.paused() && seat.typing(), "and runs on, with no Enter");
-        assert_eq!(page(&seat).run.typed(), ['天'], "nothing of the line in the pad");
+        assert!(
+            !page(&seat).run.paused() && seat.typing(),
+            "and runs on, with no Enter"
+        );
+        assert_eq!(
+            page(&seat).run.typed(),
+            ['天'],
+            "nothing of the line in the pad"
+        );
         assert_eq!(page(&seat).run.errors(), 0);
         // The passage asks for `:` next: the key types it.
         keys(&mut seat, &mut ed, &mut ime, &typed("地:"));
@@ -2263,7 +2851,11 @@ mod tests {
     fn the_colon_menu_is_drawn_over_the_page() {
         let (mut ed, mut ime, mut seat) = opened("一二三四五六", 3);
         keys(&mut seat, &mut ed, &mut ime, &typed(":genda-l"));
-        let pages = crate::Pages { settings: None, genda: Some(&seat), words: None };
+        let pages = crate::Pages {
+            settings: None,
+            genda: Some(&seat),
+            words: None,
+        };
         let text = crate::frame_to_text_with(&mut ed, &Config::default(), &ime, 100, 30, pages);
         assert!(text.contains(&say!("ui.commands")), "{text}");
         assert!(text.contains(":genda-length 10"), "{text}");
@@ -2276,8 +2868,15 @@ mod tests {
         /// in it before it comes back is one commit.
         fn lend_pad_for_test(&mut self) -> Box<Editor> {
             let at = self.clock();
-            let stroke = Stroke { yume: true, ..Stroke::default() };
-            self.pending = Some(Pending { stroke, first: String::new(), at });
+            let stroke = Stroke {
+                yume: true,
+                ..Stroke::default()
+            };
+            self.pending = Some(Pending {
+                stroke,
+                first: String::new(),
+                at,
+            });
             self.pad.take().expect("the pad")
         }
     }

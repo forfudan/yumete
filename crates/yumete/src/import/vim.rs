@@ -108,7 +108,13 @@ impl Dump {
             .map(|o| {
                 o.iter()
                     .map(|(name, opt)| {
-                        (name.clone(), (opt.get("value").cloned().unwrap_or(Value::Null), text(opt, "script")))
+                        (
+                            name.clone(),
+                            (
+                                opt.get("value").cloned().unwrap_or(Value::Null),
+                                text(opt, "script"),
+                            ),
+                        )
                     })
                     .collect()
             })
@@ -143,12 +149,18 @@ impl Dump {
                 let name = text(g, "name")?;
                 // which-key's older spelling, `name = "+file"`.
                 let name = name.strip_prefix('+').unwrap_or(&name).to_string();
-                Some(Group { mode: text(g, "mode").unwrap_or_else(|| "n".to_string()), lhs: text(g, "lhs")?, name })
+                Some(Group {
+                    mode: text(g, "mode").unwrap_or_else(|| "n".to_string()),
+                    lhs: text(g, "lhs")?,
+                    name,
+                })
             })
             .filter(|g| !g.name.is_empty())
             .collect();
         Dump {
-            version: text(json, "nvim").or_else(|| text(json, "vim")).unwrap_or_default(),
+            version: text(json, "nvim")
+                .or_else(|| text(json, "vim"))
+                .unwrap_or_default(),
             stopped: false,
             leader: text(json, "leader"),
             colorscheme: text(json, "colorscheme"),
@@ -157,7 +169,9 @@ impl Dump {
             maps,
             autocmds,
             groups,
-            loaded: items(json, "loaded").filter_map(|v| v.as_str().map(str::to_string)).collect(),
+            loaded: items(json, "loaded")
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect(),
         }
     }
 
@@ -174,7 +188,10 @@ impl Dump {
     }
 
     fn string(&self, name: &str) -> String {
-        self.value(name).and_then(Value::as_str).unwrap_or("").to_string()
+        self.value(name)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
     }
 
     /// Set from a file of Vim's own (`$VIMRUNTIME`), or from nowhere.
@@ -209,18 +226,58 @@ pub(super) struct Own {
 /// Options that differ between two runs for reasons not the reader's, or
 /// that the theme speaks for: never listed.
 const NOISE: &[&str] = &[
-    "runtimepath", "packpath", "loadplugins", "shadafile", "shada", "viminfo", "viminfofile", "updatecount",
-    "scroll", "helplang", "grepformat", "grepprg", "backupdir", "directory", "viewdir", "undodir", "maxmem",
-    "maxmemtot", "syntax", "filetype", "modified", "buftype", "background", "encoding", "compatible", "cpoptions",
-    "lines", "columns", "window", "term", "ttytype", "termencoding", "fileformat", "modelineexpr",
+    "runtimepath",
+    "packpath",
+    "loadplugins",
+    "shadafile",
+    "shada",
+    "viminfo",
+    "viminfofile",
+    "updatecount",
+    "scroll",
+    "helplang",
+    "grepformat",
+    "grepprg",
+    "backupdir",
+    "directory",
+    "viewdir",
+    "undodir",
+    "maxmem",
+    "maxmemtot",
+    "syntax",
+    "filetype",
+    "modified",
+    "buftype",
+    "background",
+    "encoding",
+    "compatible",
+    "cpoptions",
+    "lines",
+    "columns",
+    "window",
+    "term",
+    "ttytype",
+    "termencoding",
+    "fileformat",
+    "modelineexpr",
     // Drawn by plugins (lualine, bufferline) on a timer of their own, so two
     // runs of one config can differ (as on a real LazyVim).
-    "statusline", "tabline", "winbar", "statuscolumn",
+    "statusline",
+    "tabline",
+    "winbar",
+    "statuscolumn",
 ];
 
 /// Options whose value is a set of one-letter flags: `shortmess` can read
 /// `WTlOoCtFIc` from one run and `tlTWcFoIOC` from the other (real LazyVim).
-const FLAGS: &[&str] = &["shortmess", "cpoptions", "formatoptions", "mouse", "guioptions", "complete"];
+const FLAGS: &[&str] = &[
+    "shortmess",
+    "cpoptions",
+    "formatoptions",
+    "mouse",
+    "guioptions",
+    "complete",
+];
 
 /// Whether two values of `name` say the same: lists compared as sets.
 fn same(name: &str, a: &Value, b: &Value) -> bool {
@@ -238,7 +295,9 @@ fn same(name: &str, a: &Value, b: &Value) -> bool {
 /// **The options yumete has**, from what the reader changed.
 fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
     let changed = |name: &str| -> bool {
-        let Some((value, script)) = user.options.get(name) else { return false };
+        let Some((value, script)) = user.options.get(name) else {
+            return false;
+        };
         if from == Source::Vim && user.vims_own(script.as_deref()) {
             return false;
         }
@@ -261,14 +320,26 @@ fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
             set(own, format!("line_numbers = {}", quote(how(user))));
         }
     }
-    let ranged = |own: &mut Own, name: &str, key: &str, n: i64, low: i64, high: i64| match (low..=high).contains(&n) {
+    let ranged = |own: &mut Own, name: &str, key: &str, n: i64, low: i64, high: i64| match (low
+        ..=high)
+        .contains(&n)
+    {
         true => {
             own.editor.push(format!("{key} = {n}"));
             own.carried += 1;
         }
-        false => own.skipped.push(format!("{name}={n}: outside yumete's {low}–{high} for {key}")),
+        false => own.skipped.push(format!(
+            "{name}={n}: outside yumete's {low}–{high} for {key}"
+        )),
     };
-    handled.extend(["tabstop", "shiftwidth", "expandtab", "textwidth", "scrolloff", "pumheight"]);
+    handled.extend([
+        "tabstop",
+        "shiftwidth",
+        "expandtab",
+        "textwidth",
+        "scrolloff",
+        "pumheight",
+    ]);
     if changed("tabstop") {
         ranged(own, "tabstop", "tab_width", user.number("tabstop"), 1, 16);
     }
@@ -279,17 +350,41 @@ fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
         ranged(own, "shiftwidth", "indent_width", width, 1, 16);
     }
     if changed("expandtab") {
-        set(own, format!("tab_inserts = {}", quote(if user.on("expandtab") { "spaces" } else { "tab" })));
+        set(
+            own,
+            format!(
+                "tab_inserts = {}",
+                quote(if user.on("expandtab") {
+                    "spaces"
+                } else {
+                    "tab"
+                })
+            ),
+        );
     }
     let tw = user.number("textwidth");
     if changed("textwidth") && tw > 0 {
         ranged(own, "textwidth", "hard_wrap", tw, 1, 400);
     }
     if changed("scrolloff") {
-        ranged(own, "scrolloff", "scrolloff", user.number("scrolloff"), 0, 20);
+        ranged(
+            own,
+            "scrolloff",
+            "scrolloff",
+            user.number("scrolloff"),
+            0,
+            20,
+        );
     }
     if changed("pumheight") && user.number("pumheight") > 0 {
-        ranged(own, "pumheight", "completion_page_size", user.number("pumheight"), 1, 20);
+        ranged(
+            own,
+            "pumheight",
+            "completion_page_size",
+            user.number("pumheight"),
+            1,
+            20,
+        );
     }
     // colorcolumn: each column a ruler; `+N` and `-N` count from textwidth.
     handled.insert("colorcolumn");
@@ -304,14 +399,27 @@ fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
             };
             match at {
                 Some(n) if (1..=400).contains(&n) => kept.push(n),
-                Some(n) => own.skipped.push(format!("colorcolumn={one}: {n} is outside yumete's 1–400 for rulers")),
-                None => own.skipped.push(format!("colorcolumn={one}: a ruler is a column number")),
+                Some(n) => own.skipped.push(format!(
+                    "colorcolumn={one}: {n} is outside yumete's 1–400 for rulers"
+                )),
+                None => own
+                    .skipped
+                    .push(format!("colorcolumn={one}: a ruler is a column number")),
             }
         }
         kept.sort_unstable();
         kept.dedup();
         if !kept.is_empty() {
-            set(own, format!("rulers = [{}]", kept.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")));
+            set(
+                own,
+                format!(
+                    "rulers = [{}]",
+                    kept.iter()
+                        .map(i64::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
         }
     }
     for (name, key, yes, no) in [
@@ -322,7 +430,10 @@ fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
     ] {
         handled.insert(name);
         if changed(name) {
-            set(own, format!("{key} = {}", if user.on(name) { yes } else { no }));
+            set(
+                own,
+                format!("{key} = {}", if user.on(name) { yes } else { no }),
+            );
         }
     }
     handled.insert("modelines");
@@ -334,20 +445,26 @@ fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
         let smart = |d: &Dump| d.on("ignorecase") && d.on("smartcase");
         match (user.on("ignorecase"), user.on("smartcase")) {
             (true, true) if !smart(base) => set(own, "smart_case = true".to_string()),
-            (true, false) => own
-                .skipped
-                .push("ignorecase without smartcase: yumete ignores case only as smart_case does".to_string()),
+            (true, false) => own.skipped.push(
+                "ignorecase without smartcase: yumete ignores case only as smart_case does"
+                    .to_string(),
+            ),
             _ => {}
         }
     }
     handled.insert("whichwrap");
     if changed("whichwrap") {
         let ww = user.string("whichwrap");
-        let letters: String =
-            ww.split(',').filter(|w| ["b", "h", "l", "<", ">", "~"].contains(w)).collect::<Vec<_>>().concat();
+        let letters: String = ww
+            .split(',')
+            .filter(|w| ["b", "h", "l", "<", ">", "~"].contains(w))
+            .collect::<Vec<_>>()
+            .concat();
         set(own, format!("which_wrap = {}", quote(&letters)));
         if ww.split(',').any(|w| w == "[" || w == "]") {
-            own.skipped.push("whichwrap [ and ]: yumete's Insert-mode arrows do not cross lines".to_string());
+            own.skipped.push(
+                "whichwrap [ and ]: yumete's Insert-mode arrows do not cross lines".to_string(),
+            );
         }
     }
     handled.insert("ambiwidth");
@@ -367,43 +484,70 @@ fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
     handled.insert("mousescroll");
     if changed("mousescroll") {
         let ms = user.string("mousescroll");
-        match ms.split(',').find_map(|p| p.strip_prefix("ver:")).and_then(|n| n.parse::<i64>().ok()) {
+        match ms
+            .split(',')
+            .find_map(|p| p.strip_prefix("ver:"))
+            .and_then(|n| n.parse::<i64>().ok())
+        {
             Some(n) => ranged(own, "mousescroll", "wheel_step", n, 1, 10),
             None => own.skipped.push(format!("mousescroll={ms}: no ver: step")),
         }
     }
     if user.colorscheme.is_some() && user.colorscheme != base.colorscheme {
         let name = user.colorscheme.clone().unwrap_or_default();
-        own.skipped.push(format!("colorscheme {name}: {THEME_NOT_CARRIED}"));
+        own.skipped
+            .push(format!("colorscheme {name}: {THEME_NOT_CARRIED}"));
     }
     // A highlight on yank (decision 10), and indent-blankline.
     let new = |a: &&Autocmd| !base.autocmds.contains(a);
     let flashes = |a: &Autocmd| {
         a.event == "TextYankPost"
-            && [&a.desc, &a.group, &a.command].iter().any(|t| t.to_ascii_lowercase().contains("yank"))
+            && [&a.desc, &a.group, &a.command]
+                .iter()
+                .any(|t| t.to_ascii_lowercase().contains("yank"))
     };
     let yank = user.autocmds.iter().filter(new).any(&flashes);
     let ibl = |d: &Dump| d.loaded.iter().any(|m| m == "ibl");
     if yank {
-        set(own, "yank_flash = true  # from your TextYankPost autocommand".to_string());
+        set(
+            own,
+            "yank_flash = true  # from your TextYankPost autocommand".to_string(),
+        );
     } else if base.autocmds.iter().any(flashes) && !user.autocmds.iter().any(flashes) {
         // **The reader's own "off"**: LazyVim flashes a yank, and a reader
         // who takes its autocommand away wants none.
-        set(own, "yank_flash = false  # your config took the flash on yank away".to_string());
+        set(
+            own,
+            "yank_flash = false  # your config took the flash on yank away".to_string(),
+        );
     }
     if ibl(user) && !ibl(base) {
-        set(own, "indent_guides = true  # indent-blankline was loaded".to_string());
+        set(
+            own,
+            "indent_guides = true  # indent-blankline was loaded".to_string(),
+        );
     } else if ibl(base) && !ibl(user) {
-        set(own, "indent_guides = false  # your config left indent-blankline out".to_string());
+        set(
+            own,
+            "indent_guides = false  # your config left indent-blankline out".to_string(),
+        );
     }
     // **A TextYankPost autocommand that says nothing of a yank** is
     // listed: kickstart's has a description, but one with a bare Lua
     // function cannot be told from any other.
-    for a in user.autocmds.iter().filter(new).filter(|a| a.event == "TextYankPost" && !flashes(a)) {
+    for a in user
+        .autocmds
+        .iter()
+        .filter(new)
+        .filter(|a| a.event == "TextYankPost" && !flashes(a))
+    {
         let what = [&a.desc, &a.group, &a.command]
             .into_iter()
             .find(|t| !t.trim().is_empty())
-            .map_or_else(|| "a Lua function with no description or group".to_string(), |t| one_line(t.trim()));
+            .map_or_else(
+                || "a Lua function with no description or group".to_string(),
+                |t| one_line(t.trim()),
+            );
         own.skipped.push(format!(
             "TextYankPost autocommand ({what}): yumete cannot tell what it does; its own flash on yank is yank_flash = true"
         ));
@@ -425,7 +569,10 @@ fn options(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
         .filter(|n| !handled.contains(n) && !NOISE.contains(n) && changed(n))
         .collect();
     if !rest.is_empty() {
-        own.skipped.push(format!("options with no counterpart in yumete: {}", rest.join(", ")));
+        own.skipped.push(format!(
+            "options with no counterpart in yumete: {}",
+            rest.join(", ")
+        ));
     }
 }
 
@@ -496,7 +643,11 @@ fn tokens(side: &str) -> Vec<String> {
 /// **One vim key in yumete's spelling** (`<C-S>` → `C-s`, `<CR>` →
 /// `<enter>`), or why not.
 fn vim_key(token: &str) -> Result<String, String> {
-    let Some(name) = token.strip_prefix('<').and_then(|t| t.strip_suffix('>')).filter(|_| token.len() > 2) else {
+    let Some(name) = token
+        .strip_prefix('<')
+        .and_then(|t| t.strip_suffix('>'))
+        .filter(|_| token.len() > 2)
+    else {
         return Ok(token.to_string());
     };
     let cannot = || Err(format!("yumete cannot press {token}"));
@@ -532,12 +683,16 @@ fn vim_key(token: &str) -> Result<String, String> {
             };
             return match lower.get(..2) {
                 Some("c-") => match chord("C-") {
-                    Some(c) if c.is_ascii_alphabetic() => Ok(format!("C-{}", c.to_ascii_lowercase())),
+                    Some(c) if c.is_ascii_alphabetic() => {
+                        Ok(format!("C-{}", c.to_ascii_lowercase()))
+                    }
                     _ => cannot(),
                 },
                 Some("m-" | "a-") => match lower.get(..4) {
                     Some("m-s-" | "a-s-") => match chord("M-S-") {
-                        Some(c) if c.is_ascii_alphabetic() => Ok(format!("A-{}", c.to_ascii_uppercase())),
+                        Some(c) if c.is_ascii_alphabetic() => {
+                            Ok(format!("A-{}", c.to_ascii_uppercase()))
+                        }
                         _ => cannot(),
                     },
                     _ => match chord("M-") {
@@ -560,7 +715,10 @@ fn presses(side: &str) -> Result<(Vec<String>, Vec<String>), String> {
     for token in tokens(side) {
         spelt.push(vim_key(&token)?);
     }
-    let internal: Vec<String> = spelt.iter().map(|s| yumete_core::actions::written(s)).collect();
+    let internal: Vec<String> = spelt
+        .iter()
+        .map(|s| yumete_core::actions::written(s))
+        .collect();
     if yumete_core::actions::written(&spelt.concat()) != internal.concat() {
         return Err("its keys would be read as other keys by yumete".to_string());
     }
@@ -595,14 +753,29 @@ const VIM_EX: &[(&[&str], &str)] = &[
     (&["r", "read"], ":read"),
     (&["cd"], ":cd"),
     (&["pw", "pwd"], ":pwd"),
-    (&["Ex", "Explore"], "file_explorer_in_current_buffer_directory"),
+    (
+        &["Ex", "Explore"],
+        "file_explorer_in_current_buffer_directory",
+    ),
     (&["Lex", "Lexplore"], ":sidebar-explorer"),
 ];
 
 /// Commands that take nothing after them here.
 const BARE: &[&str] = &[
-    ":write-all", ":write-quit-all", ":quit-all", ":new", ":hsplit-new", ":vsplit-new", ":quit-others", ":quit-window",
-    ":buffer-next", ":buffer-previous", ":undo", ":redo", ":pwd", ":sidebar-explorer",
+    ":write-all",
+    ":write-quit-all",
+    ":quit-all",
+    ":new",
+    ":hsplit-new",
+    ":vsplit-new",
+    ":quit-others",
+    ":quit-window",
+    ":buffer-next",
+    ":buffer-previous",
+    ":undo",
+    ":redo",
+    ":pwd",
+    ":sidebar-explorer",
 ];
 
 /// **Plugin commands**, the whole line, to yumete's (decision 6: the file
@@ -625,14 +798,29 @@ const PLUGIN_COMMANDS: &[(&str, &str)] = &[
     ("Telescope commands", "command_palette"),
     ("FzfLua commands", "command_palette"),
     ("Telescope diagnostics", "workspace_diagnostics_picker"),
-    ("FzfLua diagnostics_workspace", "workspace_diagnostics_picker"),
+    (
+        "FzfLua diagnostics_workspace",
+        "workspace_diagnostics_picker",
+    ),
     ("Trouble diagnostics toggle", "workspace_diagnostics_picker"),
     ("Telescope diagnostics bufnr=0", "diagnostics_picker"),
     ("FzfLua diagnostics_document", "diagnostics_picker"),
-    ("Trouble diagnostics toggle filter.buf=0", "diagnostics_picker"),
-    ("Telescope lsp_document_symbols", "lsp_or_syntax_symbol_picker"),
-    ("Telescope lsp_dynamic_workspace_symbols", "lsp_or_syntax_workspace_symbol_picker"),
-    ("Telescope lsp_workspace_symbols", "lsp_or_syntax_workspace_symbol_picker"),
+    (
+        "Trouble diagnostics toggle filter.buf=0",
+        "diagnostics_picker",
+    ),
+    (
+        "Telescope lsp_document_symbols",
+        "lsp_or_syntax_symbol_picker",
+    ),
+    (
+        "Telescope lsp_dynamic_workspace_symbols",
+        "lsp_or_syntax_workspace_symbol_picker",
+    ),
+    (
+        "Telescope lsp_workspace_symbols",
+        "lsp_or_syntax_workspace_symbol_picker",
+    ),
     ("Telescope lsp_references", "goto_reference"),
     ("Telescope lsp_definitions", "goto_definition"),
     ("Telescope lsp_implementations", "goto_implementation"),
@@ -681,7 +869,10 @@ const KNOWN_FUNCTIONS: &[(&str, &str)] = &[
     ("vim.lsp.buf.rename", "rename_symbol"),
     ("vim.lsp.buf.code_action", "code_action"),
     ("vim.lsp.buf.document_symbol", "lsp_or_syntax_symbol_picker"),
-    ("vim.lsp.buf.workspace_symbol", "lsp_or_syntax_workspace_symbol_picker"),
+    (
+        "vim.lsp.buf.workspace_symbol",
+        "lsp_or_syntax_workspace_symbol_picker",
+    ),
     ("vim.diagnostic.open_float", "show_diagnostic"),
     ("vim.diagnostic.goto_next", "goto_next_diag"),
     ("vim.diagnostic.goto_prev", "goto_prev_diag"),
@@ -694,13 +885,28 @@ const KNOWN_FUNCTIONS: &[(&str, &str)] = &[
     ("telescope.builtin.help_tags", ":help"),
     ("telescope.builtin.keymaps", ":keymap-actions"),
     ("telescope.builtin.commands", "command_palette"),
-    ("telescope.builtin.diagnostics", "workspace_diagnostics_picker"),
+    (
+        "telescope.builtin.diagnostics",
+        "workspace_diagnostics_picker",
+    ),
     ("telescope.builtin.lsp_references", "goto_reference"),
     ("telescope.builtin.lsp_definitions", "goto_definition"),
-    ("telescope.builtin.lsp_implementations", "goto_implementation"),
-    ("telescope.builtin.lsp_type_definitions", "goto_type_definition"),
-    ("telescope.builtin.lsp_document_symbols", "lsp_or_syntax_symbol_picker"),
-    ("telescope.builtin.lsp_dynamic_workspace_symbols", "lsp_or_syntax_workspace_symbol_picker"),
+    (
+        "telescope.builtin.lsp_implementations",
+        "goto_implementation",
+    ),
+    (
+        "telescope.builtin.lsp_type_definitions",
+        "goto_type_definition",
+    ),
+    (
+        "telescope.builtin.lsp_document_symbols",
+        "lsp_or_syntax_symbol_picker",
+    ),
+    (
+        "telescope.builtin.lsp_dynamic_workspace_symbols",
+        "lsp_or_syntax_workspace_symbol_picker",
+    ),
     ("telescope.builtin.resume", "last_picker"),
     ("telescope.builtin.jumplist", "jumplist_picker"),
     ("telescope.builtin.git_status", "changed_file_picker"),
@@ -733,7 +939,11 @@ fn vim_ex(line: &str) -> Result<String, String> {
         let call = call.trim();
         return call
             .strip_suffix("()")
-            .and_then(|name| KNOWN_FUNCTIONS.iter().find(|(f, _)| *f == name && f.starts_with("vim.")))
+            .and_then(|name| {
+                KNOWN_FUNCTIONS
+                    .iter()
+                    .find(|(f, _)| *f == name && f.starts_with("vim."))
+            })
             .map(|(_, to)| to.to_string())
             .ok_or_else(|| format!("a Lua call yumete cannot read ({call})"));
     }
@@ -757,10 +967,14 @@ fn vim_ex(line: &str) -> Result<String, String> {
         None => (line, ""),
     };
     if rest.starts_with('!') {
-        return Err(format!("vim's :{line} goes through a shell command; yumete's does not"));
+        return Err(format!(
+            "vim's :{line} goes through a shell command; yumete's does not"
+        ));
     }
     if rest.contains(['%', '#']) {
-        return Err(format!("vim reads % and # in :{line} as file names; yumete does not"));
+        return Err(format!(
+            "vim reads % and # in :{line} as file names; yumete does not"
+        ));
     }
     let (base, bang) = match word.strip_suffix('!') {
         Some(base) if !base.is_empty() => (base, "!"),
@@ -781,7 +995,9 @@ fn vim_ex(line: &str) -> Result<String, String> {
             true => Ok(to.to_string()),
             false => Err(format!("yumete's {to} takes nothing after it")),
         },
-        Some((_, to)) if BARE.contains(to) && !rest.is_empty() => Err(format!("yumete's {to} takes nothing after it")),
+        Some((_, to)) if BARE.contains(to) && !rest.is_empty() => {
+            Err(format!("yumete's {to} takes nothing after it"))
+        }
         Some((_, to)) => match rest.is_empty() {
             true => checked(format!("{to}{bang}"), line),
             false => checked(format!("{to}{bang} {rest}"), line),
@@ -794,14 +1010,19 @@ fn vim_ex(line: &str) -> Result<String, String> {
 fn checked(out: String, line: &str) -> Result<String, String> {
     match yumete_core::command::parse(&out) {
         Ok(_) => Ok(out),
-        Err(_) => Err(format!("yumete's {} does not take :{line}", out.split_whitespace().next().unwrap_or(&out))),
+        Err(_) => Err(format!(
+            "yumete's {} does not take :{line}",
+            out.split_whitespace().next().unwrap_or(&out)
+        )),
     }
 }
 
 /// The Ex lines a right side is made of (`:w<CR>`, `<Cmd>w<CR><Esc>`, two in
 /// a row), `None` when it is not one.
 fn ex_lines(rhs: &str) -> Option<Result<Vec<String>, String>> {
-    let starts = |s: &str, p: &str| s.len() >= p.len() && s.is_char_boundary(p.len()) && s[..p.len()].eq_ignore_ascii_case(p);
+    let starts = |s: &str, p: &str| {
+        s.len() >= p.len() && s.is_char_boundary(p.len()) && s[..p.len()].eq_ignore_ascii_case(p)
+    };
     let mut rest = rhs;
     let mut lines = Vec::new();
     while !rest.is_empty() {
@@ -814,7 +1035,11 @@ fn ex_lines(rhs: &str) -> Option<Result<Vec<String>, String>> {
         } else {
             return Some(Err("mixes keys and an Ex command line".to_string()));
         };
-        let body = if starts(body, "<c-u>") { &body[5..] } else { body };
+        let body = if starts(body, "<c-u>") {
+            &body[5..]
+        } else {
+            body
+        };
         let Some(end) = body.to_ascii_lowercase().find("<cr>") else {
             return Some(Err(match lines.is_empty() {
                 true => "leaves a command line half typed".to_string(),
@@ -856,7 +1081,10 @@ struct Keymap {
 
 impl Keymap {
     fn new() -> Keymap {
-        let docs = yumete_core::Editor::keymap_for_docs(yumete_config::KeyPreset::Vim, yumete_config::Flavor::default());
+        let docs = yumete_core::Editor::keymap_for_docs(
+            yumete_config::KeyPreset::Vim,
+            yumete_config::Flavor::default(),
+        );
         Keymap {
             commands: yumete_core::Editor::commands_for_docs(),
             normal: docs.normal.into_iter().map(|k| (k.keys, k.run)).collect(),
@@ -866,15 +1094,19 @@ impl Keymap {
 
     /// The one action these presses reach in `table`, if one does.
     fn action(&self, table: Table, keys: &[String]) -> Option<&'static str> {
-        let mut found = self.commands.iter().filter(|(_, _, _, vim, insert)| match table {
-            Table::Insert => insert.iter().any(|k| k == keys),
-            _ => vim.iter().any(|k| k == keys),
-        });
+        let mut found = self
+            .commands
+            .iter()
+            .filter(|(_, _, _, vim, insert)| match table {
+                Table::Insert => insert.iter().any(|k| k == keys),
+                _ => vim.iter().any(|k| k == keys),
+            });
         match (found.next(), found.next()) {
             (Some((name, ..)), None) => Some(name),
             // The window group reads `C-h` after `C-w` as `h`, as vim does.
             _ if keys.len() == 2 && keys[0] == yumete_core::actions::written("C-w") => {
-                let plain = ('a'..='z').find(|l| yumete_core::actions::written(&format!("C-{l}")) == keys[1])?;
+                let plain = ('a'..='z')
+                    .find(|l| yumete_core::actions::written(&format!("C-{l}")) == keys[1])?;
                 self.action(table, &[keys[0].clone(), plain.to_string()])
             }
             _ => None,
@@ -937,7 +1169,12 @@ fn vim_rhs(map: &Map, table: Table, keymap: &Keymap) -> Result<Vec<String>, Stri
     // left. yumete's `indent` and `unindent` keep the selection and Visual
     // mode, which is what the map is for.
     if table == Table::Select {
-        match spelt.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        match spelt
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
             [">", "g", "v"] => return Ok(vec!["indent".to_string()]),
             ["<", "g", "v"] => return Ok(vec!["unindent".to_string()]),
             _ => {}
@@ -953,7 +1190,10 @@ fn vim_rhs(map: &Map, table: Table, keymap: &Keymap) -> Result<Vec<String>, Stri
 fn rendered(run: &[String]) -> String {
     match run {
         [one] => quote(one),
-        many => format!("[{}]", many.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", ")),
+        many => format!(
+            "[{}]",
+            many.iter().map(|c| quote(c)).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 
@@ -1012,7 +1252,11 @@ impl Written {
     fn text(&self) -> String {
         let mut out = String::new();
         let mut tables: Vec<_> = self.tables.iter().collect();
-        let rank = |mode: &str| ["normal", "select", "insert"].iter().position(|m| *m == mode);
+        let rank = |mode: &str| {
+            ["normal", "select", "insert"]
+                .iter()
+                .position(|m| *m == mode)
+        };
         tables.sort_by(|(a, _), (b, _)| (rank(&a[0]), &a[1..]).cmp(&(rank(&b[0]), &b[1..])));
         for (path, lines) in tables {
             let header: Vec<String> = path.iter().map(|p| toml_key(p)).collect();
@@ -1029,11 +1273,23 @@ impl Written {
 fn left(map: &Map, leader: Option<&str>) -> String {
     // Vim's `maplist()` writes a Space leader `<Space>`.
     let lhs = match leader.filter(|l| !l.is_empty()) {
-        Some(leader) if map.lhs.starts_with(leader) => format!("<leader>{}", &map.lhs[leader.len()..]),
-        Some(" ") if map.lhs.starts_with("<Space>") => format!("<leader>{}", &map.lhs["<Space>".len()..]),
+        Some(leader) if map.lhs.starts_with(leader) => {
+            format!("<leader>{}", &map.lhs[leader.len()..])
+        }
+        Some(" ") if map.lhs.starts_with("<Space>") => {
+            format!("<leader>{}", &map.lhs["<Space>".len()..])
+        }
         _ => map.lhs.clone(),
     };
-    format!("{} {}", if map.mode == " " { "nvo" } else { map.mode.as_str() }, lhs.replace(' ', "<Space>"))
+    format!(
+        "{} {}",
+        if map.mode == " " {
+            "nvo"
+        } else {
+            map.mode.as_str()
+        },
+        lhs.replace(' ', "<Space>")
+    )
 }
 
 /// A map as the list at the end names it: its keys, its description, and
@@ -1044,7 +1300,9 @@ fn shown(map: &Map, leader: Option<&str>) -> String {
         out.push_str(&format!(" ({desc})"));
     }
     if let (Some(script), true) = (&map.script, map.line > 0) {
-        let file = std::path::Path::new(script).file_name().map(|f| f.to_string_lossy().to_string());
+        let file = std::path::Path::new(script)
+            .file_name()
+            .map(|f| f.to_string_lossy().to_string());
         out.push_str(&format!(", {}:{}", file.unwrap_or_default(), map.line));
     }
     out
@@ -1052,7 +1310,14 @@ fn shown(map: &Map, leader: Option<&str>) -> String {
 
 /// What identifies a map between two runs.
 fn identity(m: &Map) -> (String, String, String, Option<String>, Option<String>, bool) {
-    (m.mode.clone(), m.lhs.clone(), m.rhs.clone(), m.desc.clone(), m.callback.clone(), m.expr)
+    (
+        m.mode.clone(),
+        m.lhs.clone(),
+        m.rhs.clone(),
+        m.desc.clone(),
+        m.callback.clone(),
+        m.expr,
+    )
 }
 
 /// The LazyVim config's own Normal-mode keys, internal spelling, Space
@@ -1063,7 +1328,9 @@ fn lazyvim_keys() -> BTreeSet<String> {
             if matches!(key.as_str(), "label" | "run" | "sticky" | "inherit") && !at.is_empty() {
                 continue;
             }
-            let Ok(key) = yumete_config::helix_key(key) else { continue };
+            let Ok(key) = yumete_config::helix_key(key) else {
+                continue;
+            };
             let run = format!("{at}{}", yumete_core::actions::written(&key));
             match value {
                 toml::Value::Table(inner) if !inner.contains_key("run") => walk(inner, &run, out),
@@ -1075,7 +1342,11 @@ fn lazyvim_keys() -> BTreeSet<String> {
     }
     let mut out = BTreeSet::new();
     let table: toml::Table = toml::from_str(yumete_config::LAZYVIM).unwrap_or_default();
-    if let Some(normal) = table.get("keys").and_then(|k| k.get("normal")).and_then(toml::Value::as_table) {
+    if let Some(normal) = table
+        .get("keys")
+        .and_then(|k| k.get("normal"))
+        .and_then(toml::Value::as_table)
+    {
         walk(normal, "", &mut out);
     }
     out
@@ -1098,7 +1369,8 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
     let mut written = Written::default();
     let mut already: Vec<String> = Vec::new();
     for map in mine {
-        let say = |own: &mut Own, why: &str| own.skipped.push(format!("{}: {why}", shown(map, leader)));
+        let say =
+            |own: &mut Own, why: &str| own.skipped.push(format!("{}: {why}", shown(map, leader)));
         let targets = match tables(&map.mode) {
             Ok(targets) => targets,
             Err(why) => {
@@ -1118,16 +1390,22 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
         // `maplist()` as `<Space>`, and either written as Space's binding
         // would switch the whole menu off without a word.
         if spelt == [" "] {
-            let nop = map.callback.is_none() && (map.rhs.is_empty() || map.rhs.eq_ignore_ascii_case("<nop>"));
+            let nop = map.callback.is_none()
+                && (map.rhs.is_empty() || map.rhs.eq_ignore_ascii_case("<nop>"));
             if !(nop && space_leader) {
-                say(own, "the Space key itself: yumete keeps its Space menu there");
+                say(
+                    own,
+                    "the Space key itself: yumete keeps its Space menu there",
+                );
             }
             continue;
         }
         // yumete's left side is read by its own reader: the spelling must
         // come back as these keys.
         let flat = spelt.concat();
-        if !yumete_config::helix_key(&flat).is_ok_and(|w| yumete_core::actions::written(&w) == internal.concat()) {
+        if !yumete_config::helix_key(&flat)
+            .is_ok_and(|w| yumete_core::actions::written(&w) == internal.concat())
+        {
             say(own, "yumete would read these keys as others");
             continue;
         }
@@ -1146,7 +1424,8 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
                 }
             }
             let value = rendered(&run);
-            let nested = space_leader && table != Table::Insert && spelt.len() > 1 && spelt[0] == " ";
+            let nested =
+                space_leader && table != Table::Insert && spelt.len() > 1 && spelt[0] == " ";
             let ok = match nested {
                 true => {
                     let mut path = vec![table.name().to_string(), "space".to_string()];
@@ -1154,7 +1433,9 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
                     let line = match &map.desc {
                         // A control character drawn in the menu would
                         // reach the terminal.
-                        Some(desc) => format!("{{ run = {value}, label = {} }}", quote(&one_line(desc))),
+                        Some(desc) => {
+                            format!("{{ run = {value}, label = {} }}", quote(&one_line(desc)))
+                        }
                         None => value,
                     };
                     written.put(path, spelt[spelt.len() - 1].clone(), line)
@@ -1179,7 +1460,9 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
     // a name would take its place.
     let base_groups: BTreeSet<&Group> = base.groups.iter().collect();
     for group in user.groups.iter().filter(|g| !base_groups.contains(g)) {
-        let (Ok(targets), Ok((spelt, _))) = (tables(&group.mode), presses(&group.lhs)) else { continue };
+        let (Ok(targets), Ok((spelt, _))) = (tables(&group.mode), presses(&group.lhs)) else {
+            continue;
+        };
         if !space_leader || spelt.len() < 2 || spelt[0] != " " {
             continue;
         }
@@ -1191,20 +1474,35 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
     }
     // Defaults the reader deleted (decision 15): only Neovim's `Y` comes
     // back, as vim's; LazyVim's keys come back as no key at all.
-    let in_user: BTreeSet<_> = user.maps.iter().map(|m| (m.mode.clone(), m.lhs.clone())).collect();
-    let preset = if from == Source::LazyVim { lazyvim_keys() } else { BTreeSet::new() };
-    for gone in base.maps.iter().filter(|m| !in_user.contains(&(m.mode.clone(), m.lhs.clone()))) {
+    let in_user: BTreeSet<_> = user
+        .maps
+        .iter()
+        .map(|m| (m.mode.clone(), m.lhs.clone()))
+        .collect();
+    let preset = if from == Source::LazyVim {
+        lazyvim_keys()
+    } else {
+        BTreeSet::new()
+    };
+    for gone in base
+        .maps
+        .iter()
+        .filter(|m| !in_user.contains(&(m.mode.clone(), m.lhs.clone())))
+    {
         match from {
             Source::Neovim if gone.mode == "n" && gone.lhs == "Y" => {
                 if written.put(vec!["normal".to_string()], "Y".to_string(), quote("@yy")) {
                     own.carried += 1;
                 }
             }
-            Source::Neovim if !gone.lhs.starts_with("<Plug>") => {
-                own.skipped.push(format!("{}: you removed Neovim's default; yumete's key, if any, stays", shown(gone, None)))
-            }
+            Source::Neovim if !gone.lhs.starts_with("<Plug>") => own.skipped.push(format!(
+                "{}: you removed Neovim's default; yumete's key, if any, stays",
+                shown(gone, None)
+            )),
             Source::LazyVim if gone.mode == "n" => {
-                let Ok((spelt, internal)) = presses(&gone.lhs) else { continue };
+                let Ok((spelt, internal)) = presses(&gone.lhs) else {
+                    continue;
+                };
                 if !preset.contains(&internal.concat()) {
                     continue;
                 }
@@ -1239,7 +1537,10 @@ fn keys(user: &Dump, base: &Dump, from: Source, own: &mut Own) {
 
 /// **The reader's own settings and keys**: `user` less `base`.
 pub(super) fn translate(user: &Dump, base: &Dump, from: Source) -> Own {
-    let mut own = Own { stopped: user.stopped, ..Own::default() };
+    let mut own = Own {
+        stopped: user.stopped,
+        ..Own::default()
+    };
     options(user, base, from, &mut own);
     keys(user, base, from, &mut own);
     own
@@ -1298,12 +1599,18 @@ mod tests {
         assert_eq!(rhs(Table::Normal, "<C-W><NL>"), ok("jump_view_down"));
         assert_eq!(rhs(Table::Insert, "<Right>"), ok("move_char_right"));
         assert_eq!(rhs(Table::Insert, "<Esc>"), ok("normal_mode"));
-        assert!(rhs(Table::Insert, "<C-o>dd").is_err(), "Insert mode takes no runs");
+        assert!(
+            rhs(Table::Insert, "<C-o>dd").is_err(),
+            "Insert mode takes no runs"
+        );
         assert_eq!(rhs(Table::Normal, "<Nop>"), ok("no_op"));
         assert!(rhs(Table::Normal, "<Plug>(x)").is_err());
         let mut function = map("n", "x", "");
         function.callback = Some("vim.lsp.buf.definition".to_string());
-        assert_eq!(vim_rhs(&function, Table::Normal, &Keymap::new()), ok("goto_definition"));
+        assert_eq!(
+            vim_rhs(&function, Table::Normal, &Keymap::new()),
+            ok("goto_definition")
+        );
         function.callback = Some(String::new());
         assert!(vim_rhs(&function, Table::Normal, &Keymap::new()).is_err());
         let mut expr = map("n", "j", "v:count == 0 ? 'gj' : 'j'");
@@ -1323,7 +1630,10 @@ mod tests {
         assert_eq!(one(":Neotree toggle<CR>"), ok(":sidebar-explorer"));
         assert_eq!(one("<Cmd>Telescope find_files<CR>"), ok("file_picker"));
         assert_eq!(one("<Cmd>lua vim.lsp.buf.hover()<CR>"), ok("hover"));
-        assert_eq!(one(":w<CR>:q<CR>"), Ok(vec![":write".to_string(), ":quit".to_string()]));
+        assert_eq!(
+            one(":w<CR>:q<CR>"),
+            Ok(vec![":write".to_string(), ":quit".to_string()])
+        );
         assert_eq!(one(":"), ok("command_mode"));
         assert!(one(":ls<CR>:b ").is_err());
         assert!(one(":%s/").is_err());
@@ -1334,7 +1644,14 @@ mod tests {
         assert!(one(":bn<Bar>bd #<CR>").is_err());
         // vim reads `%`, `#` and `!` as names and shell commands, which
         // yumete does not: these are listed, not carried.
-        for side in [":w !sudo tee %<CR>", "<Cmd>!chmod +x %<CR>", ":e #<CR>", ":r !date<CR>", ":cd %:p:h<CR>", ":!!<CR>"] {
+        for side in [
+            ":w !sudo tee %<CR>",
+            "<Cmd>!chmod +x %<CR>",
+            ":e #<CR>",
+            ":r !date<CR>",
+            ":cd %:p:h<CR>",
+            ":!!<CR>",
+        ] {
             assert!(one(side).is_err(), "{side}: {:?}", one(side));
         }
         assert_eq!(one(":!make<CR>"), ok(":!make"));
@@ -1354,11 +1671,21 @@ mod tests {
             );
             Dump::from_json(&serde_json::from_str(&json).unwrap())
         };
-        let none = Dump::from_json(&serde_json::from_str(r#"{ "vim": "9.1", "options": {}, "keymaps": [] }"#).unwrap());
+        let none = Dump::from_json(
+            &serde_json::from_str(r#"{ "vim": "9.1", "options": {}, "keymaps": [] }"#).unwrap(),
+        );
         let own = translate(&vim_dump(" ", "za"), &none, Source::Vim);
         assert!(!own.keys.contains("\" \" ="), "{}", own.keys);
-        assert_eq!(own.skipped, ["n <leader>, .vimrc:3: the Space key itself: yumete keeps its Space menu there"]);
-        assert!(own.keys.contains("[keys.vim.normal.space]\nw = \":write\"\n"), "{}", own.keys);
+        assert_eq!(
+            own.skipped,
+            ["n <leader>, .vimrc:3: the Space key itself: yumete keeps its Space menu there"]
+        );
+        assert!(
+            own.keys
+                .contains("[keys.vim.normal.space]\nw = \":write\"\n"),
+            "{}",
+            own.keys
+        );
         // The leader on `<Nop>` is left without a word (decision 13).
         let own = translate(&vim_dump(" ", "<Nop>"), &none, Source::Vim);
         assert!(!own.keys.contains("\" \" ="), "{}", own.keys);
@@ -1370,7 +1697,10 @@ mod tests {
     fn every_vim_table_lands_on_something_yumete_has() {
         // `:read` and `:cd` want a name after them.
         let has = |to: &str| match to.starts_with(':') {
-            true => yumete_core::command::parse(to).is_ok() || yumete_core::command::parse(&format!("{to} x.md")).is_ok(),
+            true => {
+                yumete_core::command::parse(to).is_ok()
+                    || yumete_core::command::parse(&format!("{to} x.md")).is_ok()
+            }
             false => yumete_core::actions::action(to).is_some(),
         };
         for (names, to) in VIM_EX {
@@ -1398,7 +1728,13 @@ mod tests {
             Dump::from_json(&serde_json::from_str(&json).unwrap())
         };
         let base = dump("", 0);
-        let rulers = |own: &Own| own.editor.iter().filter(|l| l.starts_with("rulers")).cloned().collect::<Vec<_>>();
+        let rulers = |own: &Own| {
+            own.editor
+                .iter()
+                .filter(|l| l.starts_with("rulers"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         let own = translate(&dump("100,80,80", 0), &base, Source::Neovim);
         assert_eq!(rulers(&own), ["rulers = [80, 100]"]);
         assert!(own.skipped.is_empty(), "{:?}", own.skipped);
@@ -1410,7 +1746,11 @@ mod tests {
         let own = translate(&dump("+1", 0), &base, Source::Neovim);
         assert!(rulers(&own).is_empty(), "{:?}", own.editor);
         assert_eq!(own.skipped.len(), 1, "{:?}", own.skipped);
-        assert!(!own.editor.iter().any(|l| l.starts_with("ruler ")), "{:?}", own.editor);
+        assert!(
+            !own.editor.iter().any(|l| l.starts_with("ruler ")),
+            "{:?}",
+            own.editor
+        );
     }
 
     /// **A which-key group's name is its Space table's `label`**, for a
@@ -1452,10 +1792,22 @@ mod tests {
             keys.contains("[keys.vim.normal.space.a]\nlabel = \"Alpha\"\nb = { run = \":write\", label = \"Write it\" }\n"),
             "{keys}"
         );
-        assert!(keys.contains("[keys.vim.select.space.a]\nlabel = \"Alpha too\"\nb = \"indent\"\n"), "{keys}");
-        assert!(keys.contains("[keys.vim.normal.space.c]\nd = \":quit\"\n"), "{keys}");
-        assert!(keys.contains("[keys.vim.normal.space.e]\nlabel = \"Outer\"\n"), "{keys}");
-        assert!(keys.contains("[keys.vim.normal.space.e.i]\nlabel = \"Inner\"\nj = \":write\"\n"), "{keys}");
+        assert!(
+            keys.contains("[keys.vim.select.space.a]\nlabel = \"Alpha too\"\nb = \"indent\"\n"),
+            "{keys}"
+        );
+        assert!(
+            keys.contains("[keys.vim.normal.space.c]\nd = \":quit\"\n"),
+            "{keys}"
+        );
+        assert!(
+            keys.contains("[keys.vim.normal.space.e]\nlabel = \"Outer\"\n"),
+            "{keys}"
+        );
+        assert!(
+            keys.contains("[keys.vim.normal.space.e.i]\nlabel = \"Inner\"\nj = \":write\"\n"),
+            "{keys}"
+        );
         for absent in ["Second", "Nothing here", "Leader", "space.q"] {
             assert!(!keys.contains(absent), "{absent}: {keys}");
         }
@@ -1477,6 +1829,10 @@ mod tests {
         let own = translate(&dump(""), &dump("nvi"), Source::Neovim);
         assert_eq!(own.editor, ["mouse = false"]);
         let own = translate(&dump("a"), &dump("nvi"), Source::Neovim);
-        assert!(!own.editor.iter().any(|l| l.starts_with("mouse")), "{:?}", own.editor);
+        assert!(
+            !own.editor.iter().any(|l| l.starts_with("mouse")),
+            "{:?}",
+            own.editor
+        );
     }
 }

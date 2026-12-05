@@ -104,7 +104,12 @@ pub fn of_locale(locale: &str) -> Language {
 /// `LC_MESSAGES`, then `LANG`, the first one set.
 pub fn locale_language() -> Language {
     let set = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
-    of_locale(&set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG")).unwrap_or_default())
+    of_locale(
+        &set("LC_ALL")
+            .or_else(|| set("LC_MESSAGES"))
+            .or_else(|| set("LANG"))
+            .unwrap_or_default(),
+    )
 }
 
 /// The language in force.
@@ -398,8 +403,14 @@ mod tests {
 
     #[test]
     fn the_holes_are_numbered_so_a_translation_may_reorder_them() {
-        assert_eq!(fill("{0} 個檔案裏都没有「{1}」", &["3", "阿寧"]), "3 個檔案裏都没有「阿寧」");
-        assert_eq!(fill("no 「{1}」 in {0} files", &["3", "阿寧"]), "no 「阿寧」 in 3 files");
+        assert_eq!(
+            fill("{0} 個檔案裏都没有「{1}」", &["3", "阿寧"]),
+            "3 個檔案裏都没有「阿寧」"
+        );
+        assert_eq!(
+            fill("no 「{1}」 in {0} files", &["3", "阿寧"]),
+            "no 「阿寧」 in 3 files"
+        );
         // Braces a message actually means.
         assert_eq!(fill("{{0}}", &["x"]), "{0}");
         // A hole with no argument stays visible, so a typo can be seen.
@@ -415,7 +426,10 @@ mod tests {
         let table = super::table();
         for (key, entry) in table {
             for value in [entry.zht, entry.zhs, entry.en, entry.find] {
-                assert!(!value.contains('"') && !value.contains('\\'), "{key}: {value}");
+                assert!(
+                    !value.contains('"') && !value.contains('\\'),
+                    "{key}: {value}"
+                );
             }
         }
     }
@@ -484,19 +498,48 @@ mod tests {
     /// file, one day of `:genda`) or hedges with "file(s)".
     #[test]
     fn an_english_count_agrees_with_its_noun() {
-        assert_eq!(super::fill("reloaded {0|file|files}", &["1"]), "reloaded 1 file");
-        assert_eq!(super::fill("reloaded {0|file|files}", &["2"]), "reloaded 2 files");
+        assert_eq!(
+            super::fill("reloaded {0|file|files}", &["1"]),
+            "reloaded 1 file"
+        );
+        assert_eq!(
+            super::fill("reloaded {0|file|files}", &["2"]),
+            "reloaded 2 files"
+        );
         assert_eq!(super::fill("{1|day|days}, {0}", &["x", "0"]), "0 days, x");
-        assert_eq!(super::fill("{3|day|days}", &["1"]), "{3|day|days}", "a missing argument shows the hole");
+        assert_eq!(
+            super::fill("{3|day|days}", &["1"]),
+            "{3|day|days}",
+            "a missing argument shows the hole"
+        );
         // A count written before a bare plural, or a noun hedged with `(s)`.
         let nouns = [
-            "files", "days", "lines", "rows", "scores", "entries", "chars", "characters", "words", "times",
-            "matches", "selections", "columns", "headings", "problems", "places", "keys", "cells", "records",
+            "files",
+            "days",
+            "lines",
+            "rows",
+            "scores",
+            "entries",
+            "chars",
+            "characters",
+            "words",
+            "times",
+            "matches",
+            "selections",
+            "columns",
+            "headings",
+            "problems",
+            "places",
+            "keys",
+            "cells",
+            "records",
         ];
         let mut slips = Vec::new();
         for (key, entry) in super::table() {
             let words: Vec<&str> = entry.en.split_whitespace().collect();
-            let hedged = words.iter().any(|w| w.contains("(s)") || w.contains("(es)") || w.contains("(ies)"));
+            let hedged = words
+                .iter()
+                .any(|w| w.contains("(s)") || w.contains("(es)") || w.contains("(ies)"));
             let bare = words.windows(2).any(|pair| {
                 let hole = pair[0].trim_start_matches(['(', '「']);
                 let noun = pair[1].trim_end_matches([',', ';', ')', '.', ':']);
@@ -509,7 +552,11 @@ mod tests {
             }
         }
         slips.sort();
-        assert!(slips.is_empty(), "write a count as {{0|noun|nouns}}:\n{}", slips.join("\n"));
+        assert!(
+            slips.is_empty(),
+            "write a count as {{0|noun|nouns}}:\n{}",
+            slips.join("\n")
+        );
     }
 
     /// **An English label stands apart from its value** on the `:genda`
@@ -522,12 +569,21 @@ mod tests {
             .filter(|(key, _)| key.starts_with("genda.line.") || key.starts_with("genda.done"))
             .filter(|(_, entry)| {
                 let en = entry.en;
-                en.match_indices('{').any(|(at, _)| en[..at].chars().last().is_some_and(|c| c.is_ascii_alphabetic()))
+                en.match_indices('{').any(|(at, _)| {
+                    en[..at]
+                        .chars()
+                        .last()
+                        .is_some_and(|c| c.is_ascii_alphabetic())
+                })
             })
             .map(|(key, entry)| format!("{key}: {}", entry.en))
             .collect();
         glued.sort();
-        assert!(glued.is_empty(), "a label run into its value:\n{}", glued.join("\n"));
+        assert!(
+            glued.is_empty(),
+            "a label run into its value:\n{}",
+            glued.join("\n")
+        );
     }
 
     /// Messages whose two scripts are allowed to say it in different words:
@@ -544,41 +600,62 @@ mod tests {
         // A message that shows character forms side by side keeps them with
         // `[=…=]` in its file; there both scripts are taken back to 簡體 before
         // they are compared, so only what was converted is checked.
-        let kept: std::collections::HashSet<String> = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/messages"))
-            .expect("messages/ is there")
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
-            .flat_map(|p| {
-                let text = std::fs::read_to_string(&p).expect("a message file reads");
-                let mut keys = Vec::new();
-                let mut key = "";
-                for line in text.lines().map(str::trim) {
-                    if let Some(k) = line.strip_prefix("key = ") {
-                        key = k.trim_matches('"');
-                    } else if line.starts_with("zhs = ") && line.contains("[=") {
-                        keys.push(key.to_string());
+        let kept: std::collections::HashSet<String> =
+            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/messages"))
+                .expect("messages/ is there")
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+                .flat_map(|p| {
+                    let text = std::fs::read_to_string(&p).expect("a message file reads");
+                    let mut keys = Vec::new();
+                    let mut key = "";
+                    for line in text.lines().map(str::trim) {
+                        if let Some(k) = line.strip_prefix("key = ") {
+                            key = k.trim_matches('"');
+                        } else if line.starts_with("zhs = ") && line.contains("[=") {
+                            keys.push(key.to_string());
+                        }
                     }
-                }
-                keys
-            })
-            .collect();
-        assert!(!kept.is_empty(), "the files keep some characters with `[=…=]`");
+                    keys
+                })
+                .collect();
         assert!(
-            super::table().values().all(|e| ![e.zhs, e.zht].iter().any(|s| s.contains("[=") || s.contains("=]"))),
+            !kept.is_empty(),
+            "the files keep some characters with `[=…=]`"
+        );
+        assert!(
+            super::table().values().all(|e| ![e.zhs, e.zht]
+                .iter()
+                .any(|s| s.contains("[=") || s.contains("=]"))),
             "the `[=…=]` marks never reach the screen"
         );
-        let back = crate::convert::plan(crate::convert::Side::C, crate::convert::Side::S, false).expect("c to s is a route");
+        let back = crate::convert::plan(crate::convert::Side::C, crate::convert::Side::S, false)
+            .expect("c to s is a route");
         let mut wrong: Vec<String> = super::table()
             .iter()
             .filter(|(key, entry)| !entry.zhs.is_empty() && !REGIONAL.contains(key))
             .filter_map(|(key, entry)| {
                 let made = crate::convert::apply(&back, entry.zht).expect("t2s is built in");
-                let zhs = if kept.contains(*key) { crate::convert::apply(&back, entry.zhs).expect("t2s is built in") } else { entry.zhs.to_string() };
-                (made != zhs).then(|| format!("{key}: zht 「{}」 gives 「{made}」, zhs 「{}」", entry.zht, entry.zhs))
+                let zhs = if kept.contains(*key) {
+                    crate::convert::apply(&back, entry.zhs).expect("t2s is built in")
+                } else {
+                    entry.zhs.to_string()
+                };
+                (made != zhs).then(|| {
+                    format!(
+                        "{key}: zht 「{}」 gives 「{made}」, zhs 「{}」",
+                        entry.zht, entry.zhs
+                    )
+                })
             })
             .collect();
         wrong.sort();
-        assert!(wrong.is_empty(), "{} messages say different things in the two scripts:\n{}", wrong.len(), wrong.join("\n"));
+        assert!(
+            wrong.is_empty(),
+            "{} messages say different things in the two scripts:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
     }
 
     #[test]

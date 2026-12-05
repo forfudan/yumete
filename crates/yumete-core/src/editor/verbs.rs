@@ -109,7 +109,11 @@ impl Editor {
             self.sel.map(|one| {
                 let stepped = motion::left(&rope, one.head);
                 match keeping && stepped >= one.anchor {
-                    true => crate::selection::Range { head: stepped, goal: None, ..one },
+                    true => crate::selection::Range {
+                        head: stepped,
+                        goal: None,
+                        ..one
+                    },
                     false => crate::selection::Range::at(stepped),
                 }
             });
@@ -291,8 +295,16 @@ impl Editor {
             // `Range` 是半開的。`extend_to_line_bounds` 也在這一步退一個字素。
             let end = motion::prev_grapheme(&rope, end).max(start);
             match one.anchor <= one.head {
-                true => crate::selection::Range { anchor: start, head: end, ..one },
-                false => crate::selection::Range { anchor: end, head: start, ..one },
+                true => crate::selection::Range {
+                    anchor: start,
+                    head: end,
+                    ..one
+                },
+                false => crate::selection::Range {
+                    anchor: end,
+                    head: start,
+                    ..one
+                },
             }
         });
         self.clamp_cursor();
@@ -399,7 +411,13 @@ impl Editor {
                     .filter(|(_, mark)| mark.place.0 == line + 1)
                     .map(|(name, mark)| {
                         let column = seam + mark.place.1.saturating_sub(taken);
-                        (name, crate::buffer::NamedMark { place: (line, column), ..mark })
+                        (
+                            name,
+                            crate::buffer::NamedMark {
+                                place: (line, column),
+                                ..mark
+                            },
+                        )
                     })
                     .collect()
             }
@@ -445,7 +463,12 @@ impl Editor {
         let lines: Vec<String> = (first..=last).map(|n| motion::line_text(rope, n)).collect();
         // **This file's `tw` is vim's `textwidth`**: a modeline's or `:set`'s
         // width, and 0 is vim's 0, the factory width.
-        let width = self.current_buffer().local().text_width.filter(|w| *w > 0).unwrap_or(VIM_TEXT_WIDTH);
+        let width = self
+            .current_buffer()
+            .local()
+            .text_width
+            .filter(|w| *w > 0)
+            .unwrap_or(VIM_TEXT_WIDTH);
         let filled = crate::reflow::fill_like_vim(&lines, width, self.writes_code());
         let from = rope.line_to_char(first);
         let to = motion::line_end(rope, rope.line_to_char(last));
@@ -458,7 +481,10 @@ impl Editor {
         }
         let line = first + filled.len().saturating_sub(1);
         let rope = self.current_buffer().rope();
-        let lead = motion::line_text(rope, line).chars().take_while(|c| c.is_whitespace()).count();
+        let lead = motion::line_text(rope, line)
+            .chars()
+            .take_while(|c| c.is_whitespace())
+            .count();
         let at = rope.line_to_char(line) + lead;
         self.sel.set_head(at);
         self.sel.set_anchor(at);
@@ -479,7 +505,8 @@ impl Editor {
 
     /// How lines are numbered now: the session's choice over the config's.
     pub fn line_numbers(&self) -> crate::editor::LineNumbers {
-        self.line_numbers_chosen.unwrap_or(self.line_numbers_baseline)
+        self.line_numbers_chosen
+            .unwrap_or(self.line_numbers_baseline)
     }
 
     /// `[editor] hard_wrap`, as the config set it.
@@ -490,7 +517,10 @@ impl Editor {
     /// The width `:hard-wrap` fills to: this buffer's own (a modeline's
     /// `tw`), else the config's.
     pub fn hard_wrap(&self) -> usize {
-        self.current_buffer().local().text_width.unwrap_or(self.hard_wrap)
+        self.current_buffer()
+            .local()
+            .text_width
+            .unwrap_or(self.hard_wrap)
     }
 
     /// **`:hard-wrap [N]`**: the selected lines, or the unit
@@ -511,11 +541,16 @@ impl Editor {
         };
         let syntax = self.current_buffer().syntax();
         let rope = self.current_buffer().rope();
-        let all: Vec<String> = (0..rope.len_lines()).map(|n| motion::line_text(rope, n)).collect();
+        let all: Vec<String> = (0..rope.len_lines())
+            .map(|n| motion::line_text(rope, n))
+            .collect();
         let (first, last) = match self.has_selection() {
             true => {
                 let (start, end) = self.selection();
-                (rope.char_to_line(start), rope.char_to_line(end.saturating_sub(1).max(start)))
+                (
+                    rope.char_to_line(start),
+                    rope.char_to_line(end.saturating_sub(1).max(start)),
+                )
             }
             false => {
                 let here = rope.char_to_line(self.sel.head());
@@ -546,7 +581,10 @@ impl Editor {
             w => say!("hard-wrap.done", lines.len(), filled.len(), w),
         };
         let rope = self.current_buffer().rope();
-        let lead = motion::line_text(rope, first).chars().take_while(|c| c.is_whitespace()).count();
+        let lead = motion::line_text(rope, first)
+            .chars()
+            .take_while(|c| c.is_whitespace())
+            .count();
         let at = rope.line_to_char(first) + lead;
         self.sel.set_head(at);
         self.sel.set_anchor(at);
@@ -578,7 +616,8 @@ impl Editor {
         }
         let end = start + filled.chars().count();
         self.sel.set_anchor(start);
-        self.sel.set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
+        self.sel
+            .set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
     }
 
     /// **mini.splitjoin's `gS`**: the innermost `()` `[]` `{}`
@@ -614,7 +653,10 @@ impl Editor {
                     return;
                 }
                 let line = rope.line(rope.char_to_line(open)).to_string();
-                let indent: String = line.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+                let indent: String = line
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .collect();
                 let deeper = format!("{indent}{}", self.indent_unit(&indent));
                 let mut out = String::new();
                 for piece in pieces {
@@ -628,7 +670,11 @@ impl Editor {
             }
             false => {
                 let text: String = inner.iter().collect();
-                text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
+                text.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
             }
         };
         let was: String = inner.iter().collect();
@@ -662,7 +708,8 @@ impl Editor {
         let from = rope.line_to_char(first);
         let to = rope.line_to_char(last) + rope.line(last).len_chars();
         let lines: Vec<String> = (first..=last).map(|n| rope.line(n).to_string()).collect();
-        let found: Vec<Option<(usize, usize)>> = lines.iter().map(|line| find_the_sign(line, sign)).collect();
+        let found: Vec<Option<(usize, usize)>> =
+            lines.iter().map(|line| find_the_sign(line, sign)).collect();
         if found.iter().flatten().count() < 2 {
             self.status = say!("edit.nothing-to-align", sign);
             return;
@@ -677,7 +724,9 @@ impl Editor {
         // its own punctuation, and the padding is in full-width spaces, as
         // `姓　　名：` is lined up by hand; a half column left over is one
         // ASCII space.
-        let wide = sign.chars().all(|c| yumete_cjk::str_width(c.encode_utf8(&mut [0; 4])) == 2);
+        let wide = sign
+            .chars()
+            .all(|c| yumete_cjk::str_width(c.encode_utf8(&mut [0; 4])) == 2);
         let mut out = String::new();
         for (line, at) in lines.iter().zip(&found) {
             match *at {
@@ -728,7 +777,11 @@ impl Editor {
     /// A range written in front (`:%sort`, `:2-5sort`, `:2,3sort`) takes the
     /// place of the selection; a list of lines (`,`) sorts those lines among
     /// their own places, the ones between left alone.
-    pub(super) fn sort(&mut self, how: crate::command::SortHow, rows: Option<crate::command::Rows>) {
+    pub(super) fn sort(
+        &mut self,
+        how: crate::command::SortHow,
+        rows: Option<crate::command::Rows>,
+    ) {
         if self.refuse_readonly() {
             return;
         }
@@ -758,19 +811,27 @@ impl Editor {
             None => match self.has_selection() {
                 true => {
                     let (start, end) = self.selection();
-                    (rope.char_to_line(start)..=rope.char_to_line(end.saturating_sub(1).max(start))).collect()
+                    (rope.char_to_line(start)..=rope.char_to_line(end.saturating_sub(1).max(start)))
+                        .collect()
                 }
                 false => (0..lines.max(1)).collect(),
             },
         };
         let chosen: Vec<usize> = chosen.into_iter().filter(|&n| n < lines.max(1)).collect();
-        let (Some(&first), Some(&last)) = (chosen.first(), chosen.last()) else { return };
+        let (Some(&first), Some(&last)) = (chosen.first(), chosen.last()) else {
+            return;
+        };
         let rope = self.current_buffer().rope();
         let from = rope.line_to_char(first);
         let to = rope.line_to_char(last) + rope.line(last).len_chars();
         let was: String = rope.slice(from..to).chars().collect();
         let ended = was.ends_with('\n');
-        let text_of = |n: usize| rope.line(n).to_string().trim_end_matches(['\n', '\r']).to_string();
+        let text_of = |n: usize| {
+            rope.line(n)
+                .to_string()
+                .trim_end_matches(['\n', '\r'])
+                .to_string()
+        };
         let mut sorted: Vec<String> = chosen.iter().map(|&n| text_of(n)).collect();
         sort_lines(&mut sorted, how);
         // The lines between a list's lines stay; a listed line with no text
@@ -845,7 +906,8 @@ impl Editor {
         // put the *next* character inside the highlight — and the next edit
         // would take one more than the highlight showed.
         self.sel.set_anchor(start);
-        self.sel.set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
+        self.sel
+            .set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
     }
 
     /// Overwrite every character of the selection with `c` (Helix `r`).
@@ -1013,7 +1075,8 @@ impl Editor {
         // place.
         let end = start + text.chars().count();
         self.sel.set_anchor(start);
-        self.sel.set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
+        self.sel
+            .set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
         self.clamp_cursor();
     }
 
@@ -1065,7 +1128,8 @@ impl Editor {
         // 過一次變更映射，落下來正好是那一段替換文本。
         let end = start + text.chars().count();
         self.sel.set_anchor(start);
-        self.sel.set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
+        self.sel
+            .set_head(motion::prev_grapheme(self.current_buffer().rope(), end).max(start));
         self.clamp_cursor();
     }
     /// **vim's Visual `p`/`P`**: the selection goes and the register comes
@@ -1095,11 +1159,19 @@ impl Editor {
         let copies = std::mem::replace(&mut self.paste_copies, 1).max(1);
         let ending = self.current_buffer().ending().to_string();
         let (text, line_wise) = match block {
-            Some((pieces, _)) => (pieces.iter().map(|piece| format!("{piece}{ending}")).collect::<String>(), true),
+            Some((pieces, _)) => (
+                pieces
+                    .iter()
+                    .map(|piece| format!("{piece}{ending}"))
+                    .collect::<String>(),
+                true,
+            ),
             None => {
                 let text = self.recall();
                 let text = self.in_the_buffer_ending(text);
-                let kind = named.filter(|n| n.is_ascii_alphanumeric()).map_or('"', |n| n.to_ascii_lowercase());
+                let kind = named
+                    .filter(|n| n.is_ascii_alphanumeric())
+                    .map_or('"', |n| n.to_ascii_lowercase());
                 let line_wise = text.ends_with('\n') && !self.charwise_breaks.contains(&kind);
                 (text, line_wise)
             }
@@ -1141,10 +1213,17 @@ impl Editor {
         if !self.overwrite(start, end, &new) {
             return None;
         }
-        self.mark_put_text(start, start + new.chars().count(), lines || line_wise, self.paste_goes_past);
+        self.mark_put_text(
+            start,
+            start + new.chars().count(),
+            lines || line_wise,
+            self.paste_goes_past,
+        );
         // Lines put between a line's two halves begin `` `[ `` on the first
         // of them, not at the split (vim's `PUT_LINE_SPLIT`).
-        if let (false, true, Some((_, last))) = (lines, line_wise, self.current_buffer().change_span()) {
+        if let (false, true, Some((_, last))) =
+            (lines, line_wise, self.current_buffer().change_span())
+        {
             let rope = self.current_buffer().rope();
             let first = rope.line_to_char(rope.char_to_line(start) + 1).min(last);
             self.current_buffer_mut().set_change_span(first, last);
@@ -1155,13 +1234,18 @@ impl Editor {
             // delete left behind goes, and the cursor past the put with it.
             if whole_file && (line_wise || lines) {
                 let rope = self.current_buffer().rope();
-                return Some(motion::line_last(rope, rope.line_to_char(motion::last_line(rope))));
+                return Some(motion::line_last(
+                    rope,
+                    rope.line_to_char(motion::last_line(rope)),
+                ));
             }
             return Some(self.just_past_the_put(start + new.chars().count(), line_wise || lines));
         }
         let rope = self.current_buffer().rope();
         let to = match (lines, line_wise) {
-            (false, true) => motion::line_first_non_blank(rope, rope.line_to_char(rope.char_to_line(start) + 1)),
+            (false, true) => {
+                motion::line_first_non_blank(rope, rope.line_to_char(rope.char_to_line(start) + 1))
+            }
             (true, _) => motion::line_first_non_blank(rope, start),
             _ if text.contains('\n') => start,
             _ => motion::prev_grapheme(rope, start + text.chars().count()).max(start),
@@ -1216,7 +1300,12 @@ impl Editor {
         lines.sort_unstable();
         lines.dedup();
         // Where the shifted text begins, by its column, for vim's `` `[ ``.
-        let opened = self.sel.iter().map(|one| self.drawn(*one).0.min(rope.len_chars())).min().map(|start| start - rope.line_to_char(rope.char_to_line(start)));
+        let opened = self
+            .sel
+            .iter()
+            .map(|one| self.drawn(*one).0.min(rope.len_chars()))
+            .min()
+            .map(|start| start - rope.line_to_char(rope.char_to_line(start)));
         let primary = self.sel.primary();
         let which = self.sel.iter().position(|one| *one == primary).unwrap_or(0);
         let mut ranges: Vec<crate::selection::Range> = self.sel.iter().copied().collect();
@@ -1250,14 +1339,22 @@ impl Editor {
             // indented so, else `indent_width` spaces. Its `<` takes whole characters of the
             // indent until a level's columns are gone, which for a
             // TAB-indented line is what the shift below writes.
-            let leading: String = self.current_buffer().rope().line(line).chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            let leading: String = self
+                .current_buffer()
+                .rope()
+                .line(line)
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .collect();
             let tabbed = leading.contains('\t');
             if vim || (tabbed && !add) {
                 if let Some((old, new)) = self.vim_shifted_indent(line, add) {
                     let spaces = |s: &str| s.chars().all(|c| c == ' ');
                     if !(spaces(&old) && spaces(&new)) {
                         let (o, n) = (old.chars().count(), new.chars().count());
-                        if (o > 0 && !self.edit_remove(at..at + o)) || (n > 0 && !self.edit_insert(at, &new)) {
+                        if (o > 0 && !self.edit_remove(at..at + o))
+                            || (n > 0 && !self.edit_insert(at, &new))
+                        {
                             continue;
                         }
                         let moved = |p: usize| match p >= at + o {
@@ -1279,7 +1376,8 @@ impl Editor {
                     true => "\t".to_string(),
                     false => " ".repeat(self.indent_width()),
                 };
-                self.edit_insert(at, &unit).then_some((at, unit.chars().count(), true))
+                self.edit_insert(at, &unit)
+                    .then_some((at, unit.chars().count(), true))
             } else {
                 let rope = self.current_buffer().rope();
                 let len = rope.len_chars();
@@ -1289,7 +1387,9 @@ impl Editor {
                 }
                 (n > 0 && self.edit_remove(at..at + n)).then_some((at, n, false))
             };
-            let Some((at, n, grows)) = change else { continue };
+            let Some((at, n, grows)) = change else {
+                continue;
+            };
             let moved = |p: usize| match grows {
                 true if p >= at => p + n,
                 false if p >= at + n => p - n,
@@ -1304,7 +1404,9 @@ impl Editor {
         }
         self.sel.rebuild(ranges, which);
         self.clamp_cursor();
-        if let (true, Some(&first), Some(&last), Some(column)) = (vim, lines.first(), lines.last(), opened) {
+        if let (true, Some(&first), Some(&last), Some(column)) =
+            (vim, lines.first(), lines.last(), opened)
+        {
             self.mark_shifted_lines(first, column, last);
         }
     }
@@ -1329,7 +1431,11 @@ impl Editor {
     /// has nothing to take.
     fn vim_shifted_indent(&self, line: usize, add: bool) -> Option<(String, String)> {
         let rope = self.current_buffer().rope();
-        let old: String = rope.line(line).chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        let old: String = rope
+            .line(line)
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .collect();
         let ts = self.tab_stop();
         let cols = old.chars().fold(0, |col, c| match c {
             '\t' => col + ts - col % ts,
@@ -1375,7 +1481,11 @@ impl Editor {
     pub(super) fn vim_indent_text(&self, cols: usize) -> String {
         match self.tab_spaces() {
             true => " ".repeat(cols),
-            false => format!("{}{}", "\t".repeat(cols / self.tab_stop()), " ".repeat(cols % self.tab_stop())),
+            false => format!(
+                "{}{}",
+                "\t".repeat(cols / self.tab_stop()),
+                " ".repeat(cols % self.tab_stop())
+            ),
         }
     }
 
@@ -1419,9 +1529,15 @@ impl Editor {
         let end = motion::next_grapheme(rope, anchor.max(head).min(len));
         let text: String = rope.slice(start..end).to_string();
         let digits = text.strip_prefix('-').unwrap_or(&text);
-        let hex = digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X"));
+        let hex = digits
+            .strip_prefix("0x")
+            .or_else(|| digits.strip_prefix("0X"));
         let whole = match hex {
-            Some(hex) => !text.starts_with('-') && !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()),
+            Some(hex) => {
+                !text.starts_with('-')
+                    && !hex.is_empty()
+                    && hex.chars().all(|c| c.is_ascii_hexdigit())
+            }
             None => !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()),
         };
         (whole || crate::dates::reads(&text)).then_some((start, end))
@@ -1434,7 +1550,9 @@ impl Editor {
         if self.refuse_readonly() {
             return;
         }
-        let Some((from, to)) = self.number_to_bump(self.sel.anchor(), self.sel.head()) else { return };
+        let Some((from, to)) = self.number_to_bump(self.sel.anchor(), self.sel.head()) else {
+            return;
+        };
         let rope = self.current_buffer().rope();
         let line_start = rope.line_to_char(rope.char_to_line(from));
         let (start, end) = (from - line_start, to - line_start);
@@ -1443,8 +1561,13 @@ impl Editor {
             self.put_the_bumped(from, to, &text);
             return;
         }
-        if let Some(hex) = digits.get(2..).filter(|_| digits[..2].eq_ignore_ascii_case("0x")) {
-            let Ok(value) = i64::from_str_radix(hex, 16) else { return };
+        if let Some(hex) = digits
+            .get(2..)
+            .filter(|_| digits[..2].eq_ignore_ascii_case("0x"))
+        {
+            let Ok(value) = i64::from_str_radix(hex, 16) else {
+                return;
+            };
             let next = value.saturating_add(delta).max(0);
             let width = hex.len();
             let text = match hex.chars().any(|c| c.is_ascii_uppercase()) {
@@ -1533,9 +1656,13 @@ pub(super) fn sort_lines(rows: &mut Vec<String>, how: crate::command::SortHow) {
 fn first_number(line: &str) -> Option<i64> {
     let at = line.find(|c: char| c.is_ascii_digit())?;
     let digits = &line[at..];
-    let digits = &digits[..digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len())];
+    let digits = &digits[..digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len())];
     let negative = line[..at].ends_with('-');
-    let value = digits.bytes().fold(0i64, |n, d| n.saturating_mul(10).saturating_add(i64::from(d - b'0')));
+    let value = digits.bytes().fold(0i64, |n, d| {
+        n.saturating_mul(10).saturating_add(i64::from(d - b'0'))
+    });
     Some(match negative {
         true => -value,
         false => value,
@@ -1563,7 +1690,10 @@ fn find_the_sign(line: &str, sign: &str) -> Option<(usize, usize)> {
     let (mut a, mut b) = at?;
     if sign == "=" {
         let bytes = line.as_bytes();
-        while a > 0 && bytes[a - 1].is_ascii_punctuation() && !matches!(bytes[a - 1], b'"' | b'\'' | b')' | b']' | b'}') {
+        while a > 0
+            && bytes[a - 1].is_ascii_punctuation()
+            && !matches!(bytes[a - 1], b'"' | b'\'' | b')' | b']' | b'}')
+        {
             a -= 1;
         }
         while b < bytes.len() && matches!(bytes[b], b'=' | b'<' | b'>' | b'~') {
@@ -1604,5 +1734,9 @@ fn split_items(inner: &[char]) -> Vec<String> {
         }
     }
     pieces.push(piece);
-    pieces.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
+    pieces
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
 }

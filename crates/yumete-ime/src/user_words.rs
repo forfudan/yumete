@@ -155,8 +155,17 @@ pub struct Deleted {
 enum Gone {
     /// 用户詞庫 lines: (the shared file, the line's index, the line).
     Lines(Vec<(bool, usize, String)>),
-    Freq { shared: bool, code: String, text: String, row: Row, tick: u64 },
-    Pin { at: usize, record: Record },
+    Freq {
+        shared: bool,
+        code: String,
+        text: String,
+        row: Row,
+        tick: u64,
+    },
+    Pin {
+        at: usize,
+        record: Record,
+    },
 }
 
 impl Deleted {
@@ -184,15 +193,29 @@ fn stems(tag: &str) -> Vec<&str> {
 
 /// The first of `paths` that is a file, else the first (where a new one goes).
 fn first_present(paths: Vec<PathBuf>) -> Option<PathBuf> {
-    paths.iter().find(|p| p.is_file()).cloned().or_else(|| paths.into_iter().next())
+    paths
+        .iter()
+        .find(|p| p.is_file())
+        .cloned()
+        .or_else(|| paths.into_iter().next())
 }
 
 fn app_dict(app: &Path, tag: &str) -> Option<PathBuf> {
-    first_present(stems(tag).iter().map(|s| app.join("data").join(format!("{s}_user_dict.txt"))).collect())
+    first_present(
+        stems(tag)
+            .iter()
+            .map(|s| app.join("data").join(format!("{s}_user_dict.txt")))
+            .collect(),
+    )
 }
 
 fn app_scheme_file(app: &Path, tag: &str, name: &str) -> Option<PathBuf> {
-    first_present(stems(tag).iter().map(|s| app.join("schemes").join(s).join(name)).collect())
+    first_present(
+        stems(tag)
+            .iter()
+            .map(|s| app.join("schemes").join(s).join(name))
+            .collect(),
+    )
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -200,7 +223,8 @@ fn modified(path: &Path) -> Option<SystemTime> {
 }
 
 fn read(path: Option<&Path>) -> String {
-    path.and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
+    path.and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default()
 }
 
 /// Write by a temporary file and a rename, so a reader never sees half of it.
@@ -267,7 +291,10 @@ struct Seen {
 
 impl Seen {
     fn of(freq: &UserFreq) -> Self {
-        Seen { rows: freq.rows().map(|(k, r)| (k.clone(), *r)).collect(), tick: freq.tick() }
+        Seen {
+            rows: freq.rows().map(|(k, r)| (k.clone(), *r)).collect(),
+            tick: freq.tick(),
+        }
     }
 
     /// The keys chosen since the last look, with how many times each. Every
@@ -403,8 +430,11 @@ impl UserWords {
         let app = self.app_paths();
         let own = self.own_paths();
         self.read.clear();
-        self.stamps =
-            app.all().chain(own.all()).map(|p| (p.to_path_buf(), modified(p))).collect();
+        self.stamps = app
+            .all()
+            .chain(own.all())
+            .map(|p| (p.to_path_buf(), modified(p)))
+            .collect();
 
         self.app_dict = read(app.dict.as_deref());
         self.app_shared_dict = read(app.shared_dict.as_deref());
@@ -418,7 +448,11 @@ impl UserWords {
         ] {
             if let Some(path) = path.as_ref().filter(|p| p.is_file()) {
                 let entries = entry_lines(text).count();
-                self.read.push(ReadFile { path: path.clone(), entries, own: mine });
+                self.read.push(ReadFile {
+                    path: path.clone(),
+                    entries,
+                    own: mine,
+                });
             }
         }
         self.install_words(engine);
@@ -440,24 +474,38 @@ impl UserWords {
         self.own_pinyin.load_text(&read(own.shared_freq.as_deref()));
         self.freq_unsaved = false;
         self.pinyin_unsaved = false;
-        for (path, mine) in
-            [(&app.shared_freq, false), (&app.freq, false), (&own.shared_freq, true), (&own.freq, true)]
-        {
+        for (path, mine) in [
+            (&app.shared_freq, false),
+            (&app.freq, false),
+            (&own.shared_freq, true),
+            (&own.freq, true),
+        ] {
             let Some(path) = path.as_ref().filter(|p| p.is_file()) else {
                 continue;
             };
             let mut record = UserFreq::new();
             record.load_text(&read(Some(path)));
-            self.read.push(ReadFile { path: path.clone(), entries: record.len(), own: mine });
+            self.read.push(ReadFile {
+                path: path.clone(),
+                entries: record.len(),
+                own: mine,
+            });
         }
         self.install_freq(engine);
 
         // 固頂.
         self.app_pins.load_text(&read(app.pins.as_deref()));
         self.own_pins.load_text(&read(own.pins.as_deref()));
-        for (path, pins, mine) in [(&app.pins, &self.app_pins, false), (&own.pins, &self.own_pins, true)] {
+        for (path, pins, mine) in [
+            (&app.pins, &self.app_pins, false),
+            (&own.pins, &self.own_pins, true),
+        ] {
             if let Some(path) = path.as_ref().filter(|p| p.is_file()) {
-                self.read.push(ReadFile { path: path.clone(), entries: pins.records().len(), own: mine });
+                self.read.push(ReadFile {
+                    path: path.clone(),
+                    entries: pins.records().len(),
+                    own: mine,
+                });
             }
         }
         self.install_pins(engine);
@@ -466,14 +514,21 @@ impl UserWords {
     /// Hand the four 用户詞庫 texts to the engine, the app's first.
     pub(crate) fn install_words(&self, engine: &mut Engine) {
         let mut text = String::new();
-        for part in [&self.app_dict, &self.app_shared_dict, &self.own_dict, &self.own_shared_dict] {
+        for part in [
+            &self.app_dict,
+            &self.app_shared_dict,
+            &self.own_dict,
+            &self.own_shared_dict,
+        ] {
             if !part.is_empty() {
                 append_line(&mut text, part.trim_end_matches('\n'));
             }
         }
         engine.load_user_table_text(&text);
-        let words: Vec<&str> =
-            entry_lines(&text).map(word_of).filter(|w| w.chars().count() > 1).collect();
+        let words: Vec<&str> = entry_lines(&text)
+            .map(word_of)
+            .filter(|w| w.chars().count() > 1)
+            .collect();
         engine.set_user_word_whitelist_str(&words.join("\n"));
     }
 
@@ -667,7 +722,9 @@ impl UserWords {
         let Some(path) = self.own_paths().pins else {
             return;
         };
-        if (!self.own_pins.is_empty() || path.is_file()) && write_atomically(&path, &self.own_pins.to_text()).is_ok() {
+        if (!self.own_pins.is_empty() || path.is_file())
+            && write_atomically(&path, &self.own_pins.to_text()).is_ok()
+        {
             self.restamp(&path);
         }
     }
@@ -734,7 +791,11 @@ impl UserWords {
     /// or somebody edited one by hand. What yumete learned in the meantime is
     /// saved first, so the re-read does not drop it. Gives whether it read.
     pub(crate) fn refresh(&mut self, engine: &mut Engine) -> bool {
-        if self.stamps.iter().all(|(path, when)| modified(path) == *when) {
+        if self
+            .stamps
+            .iter()
+            .all(|(path, when)| modified(path) == *when)
+        {
             return false;
         }
         self.save(engine);
@@ -782,7 +843,10 @@ impl UserWords {
                             }
                         }
                         None => {
-                            let codes = (!code.is_empty()).then(|| code.to_string()).into_iter().collect();
+                            let codes = (!code.is_empty())
+                                .then(|| code.to_string())
+                                .into_iter()
+                                .collect();
                             out.push((word.to_string(), codes, path.clone(), at + 1));
                         }
                     }
@@ -790,8 +854,14 @@ impl UserWords {
             }
             out
         };
-        let mine = group([(&self.own_dict, &own.dict), (&self.own_shared_dict, &own.shared_dict)]);
-        let theirs = group([(&self.app_dict, &app.dict), (&self.app_shared_dict, &app.shared_dict)]);
+        let mine = group([
+            (&self.own_dict, &own.dict),
+            (&self.own_shared_dict, &own.shared_dict),
+        ]);
+        let theirs = group([
+            (&self.app_dict, &app.dict),
+            (&self.app_shared_dict, &app.shared_dict),
+        ]);
         let mut out = Vec::new();
         for (word, codes, file, line) in &mine {
             let other = theirs.iter().find(|(w, ..)| w == word);
@@ -801,7 +871,11 @@ impl UserWords {
                 app_code: other.map(|(_, c, ..)| c.join(" ")).unwrap_or_default(),
                 own: None,
                 app: None,
-                held: if other.is_some() { Held::Both } else { Held::Own },
+                held: if other.is_some() {
+                    Held::Both
+                } else {
+                    Held::Own
+                },
                 file: file.clone(),
                 line: Some(*line),
                 app_file: other.and_then(|(_, _, f, _)| f.clone()),
@@ -833,8 +907,11 @@ impl UserWords {
             true => (self.own_paths().shared_freq, self.app_paths().shared_freq),
             false => (self.own_paths().freq, self.app_paths().freq),
         };
-        let app_count: HashMap<(String, String), i64> =
-            theirs.records().into_iter().map(|r| ((r.code, r.text), r.value)).collect();
+        let app_count: HashMap<(String, String), i64> = theirs
+            .records()
+            .into_iter()
+            .map(|r| ((r.code, r.text), r.value))
+            .collect();
         let mut out = Vec::new();
         let mut ours = HashSet::new();
         for r in mine.records() {
@@ -852,7 +929,11 @@ impl UserWords {
                 app_file: app.and(app_file.clone()),
             });
         }
-        for r in theirs.records().into_iter().filter(|r| !ours.contains(&(r.code.clone(), r.text.clone()))) {
+        for r in theirs
+            .records()
+            .into_iter()
+            .filter(|r| !ours.contains(&(r.code.clone(), r.text.clone())))
+        {
             out.push(WordRow {
                 word: r.text,
                 code: r.code,
@@ -922,7 +1003,12 @@ impl UserWords {
     /// or one 調頻 or 固頂 row. Written at once and in the engine at once; the
     /// app's files are never touched, so a row both have stays as the app's.
     /// `None` when yumete holds nothing for it.
-    pub(crate) fn delete(&mut self, engine: &mut Engine, list: WordList, row: &WordRow) -> Option<Deleted> {
+    pub(crate) fn delete(
+        &mut self,
+        engine: &mut Engine,
+        list: WordList,
+        row: &WordRow,
+    ) -> Option<Deleted> {
         if row.held == Held::App {
             return None;
         }
@@ -944,11 +1030,19 @@ impl UserWords {
                 let taken = record.take(&row.code, &row.word)?;
                 self.write_freq(shared);
                 self.install_freq(engine);
-                Gone::Freq { shared, code: row.code.clone(), text: row.word.clone(), row: taken, tick }
+                Gone::Freq {
+                    shared,
+                    code: row.code.clone(),
+                    text: row.word.clone(),
+                    row: taken,
+                    tick,
+                }
             }
             WordList::Pins => {
                 let mut records = self.own_pins.records();
-                let at = records.iter().position(|r| r.code == row.code && r.text == row.word)?;
+                let at = records
+                    .iter()
+                    .position(|r| r.code == row.code && r.text == row.word)?;
                 let record = records.remove(at);
                 self.own_pins.set_records(&records);
                 self.write_pins();
@@ -956,7 +1050,11 @@ impl UserWords {
                 Gone::Pin { at, record }
             }
         };
-        Some(Deleted { tag: self.tag.clone(), list, gone })
+        Some(Deleted {
+            tag: self.tag.clone(),
+            list,
+            gone,
+        })
     }
 
     /// **Put back what a delete took**, where it stood. `false` when it was
@@ -969,7 +1067,8 @@ impl UserWords {
         match deleted.gone {
             Gone::Lines(lines) => {
                 for shared in [false, true] {
-                    let mut back: Vec<&(bool, usize, String)> = lines.iter().filter(|l| l.0 == shared).collect();
+                    let mut back: Vec<&(bool, usize, String)> =
+                        lines.iter().filter(|l| l.0 == shared).collect();
                     if back.is_empty() {
                         continue;
                     }
@@ -987,7 +1086,13 @@ impl UserWords {
                 }
                 self.install_words(engine);
             }
-            Gone::Freq { shared, code, text, row, tick } => {
+            Gone::Freq {
+                shared,
+                code,
+                text,
+                row,
+                tick,
+            } => {
                 match shared {
                     true => self.own_pinyin.absorb(&code, &text, row, tick),
                     false => self.own_freq.absorb(&code, &text, row, tick),
@@ -1019,8 +1124,14 @@ struct Paths {
 
 impl Paths {
     fn all(&self) -> impl Iterator<Item = &Path> {
-        [&self.dict, &self.shared_dict, &self.freq, &self.shared_freq, &self.pins]
-            .into_iter()
-            .filter_map(|p| p.as_deref())
+        [
+            &self.dict,
+            &self.shared_dict,
+            &self.freq,
+            &self.shared_freq,
+            &self.pins,
+        ]
+        .into_iter()
+        .filter_map(|p| p.as_deref())
     }
 }

@@ -76,10 +76,7 @@ pub fn one(
         at = (at..hay.len()).find(|&i| same(needle[0], hay[i]))?;
         let mut want = 1usize;
         let mut end = at + 1;
-        while end < hay.len()
-            && want < needle.len()
-            && reach.is_none_or(|reach| end - at < reach)
-        {
+        while end < hay.len() && want < needle.len() && reach.is_none_or(|reach| end - at < reach) {
             if same(needle[want], hay[end]) {
                 want += 1;
             }
@@ -116,7 +113,9 @@ pub fn spans(hay: &[char], needle: &[char], fold: bool, glyphs: bool) -> Vec<(us
     let reach = Some(window(needle.len()));
     let mut from = 0usize;
     while from < hay.len() {
-        let Some(positions) = one(hay, needle, from, reach, fold, glyphs) else { break };
+        let Some(positions) = one(hay, needle, from, reach, fold, glyphs) else {
+            break;
+        };
         let (start, last) = (positions[0], positions[positions.len() - 1]);
         out.push((start, last + 1));
         // 不重疊：下一趟從這一處的後面接着找。

@@ -100,7 +100,12 @@ impl Seeking {
             false => self.typed.clone(),
         }];
         for (n, (ch, at)) in self.page_han().iter().enumerate() {
-            rows.push(format!("{}. {}  {}", n + 1, ch, say!("seek.places", at.len())));
+            rows.push(format!(
+                "{}. {}  {}",
+                n + 1,
+                ch,
+                say!("seek.places", at.len())
+            ));
         }
         rows
     }
@@ -119,7 +124,10 @@ impl Editor {
 
     /// 開起來，等着打字。
     pub fn run_owed_seek(&mut self, reading: bool) {
-        self.seeking = Some(Seeking { reading, ..Seeking::default() });
+        self.seeking = Some(Seeking {
+            reading,
+            ..Seeking::default()
+        });
     }
 
     /// 正在按「那裏寫的什麼」跳。
@@ -146,7 +154,9 @@ impl Editor {
     /// 重新問一遍這一屏上誰配得上。
     fn look_again_for_targets(&mut self) {
         let (from, text, drawn) = self.page_text();
-        let Some(seeking) = self.seeking.as_ref() else { return };
+        let Some(seeking) = self.seeking.as_ref() else {
+            return;
+        };
         let mut found = crate::written::targets(&text, &seeking.typed);
         // 那一段裏不在屏幕上的字不算：折成幾縱的表格行被頁邊切開的時候有這種字。
         let shown = |at: usize| drawn.iter().any(|&(a, b)| a <= from + at && from + at < b);
@@ -187,7 +197,9 @@ impl Editor {
     /// Warning: **不認得的鍵一律收攤並吃掉它自己**，同 `gw`（`labels.rs` 的 `jump_key`）：
     /// 「按錯一個鍵就跳到別處去」比「按錯一個鍵什麼都没發生」壞得多。
     pub(super) fn seek_key(&mut self, key: Key) -> bool {
-        let Some(seeking) = self.seeking.as_ref() else { return false };
+        let Some(seeking) = self.seeking.as_ref() else {
+            return false;
+        };
         let Key::Char(c) = key else {
             self.cancel_seek();
             return true;
@@ -265,7 +277,9 @@ impl Editor {
 
     /// **還畫得出來的那幾個標籤**，以及每個已經被打掉的字母數——同 `jump_labels`。
     pub fn seek_labels(&self) -> Vec<(usize, &str)> {
-        let Some(seeking) = self.seeking.as_ref() else { return Vec::new() };
+        let Some(seeking) = self.seeking.as_ref() else {
+            return Vec::new();
+        };
         seeking
             .labels
             .iter()
@@ -276,7 +290,9 @@ impl Editor {
 
     /// 西文那一批當場發標籤——`go` 打滿兩個字母就該看見它們。
     fn label_the_latin(&mut self) {
-        let Some(seeking) = self.seeking.as_ref() else { return };
+        let Some(seeking) = self.seeking.as_ref() else {
+            return;
+        };
         if seeking.takes_more() || !seeking.labels.is_empty() {
             return;
         }
@@ -289,8 +305,12 @@ impl Editor {
 
     /// 按數字挑定一個漢字：面板收掉，那一個字的每一處拿一個標籤。
     fn pick_the_han(&mut self, nth: usize) {
-        let Some(seeking) = self.seeking.as_ref() else { return };
-        let Some((_, at)) = seeking.page_han().get(nth) else { return };
+        let Some(seeking) = self.seeking.as_ref() else {
+            return;
+        };
+        let Some((_, at)) = seeking.page_han().get(nth) else {
+            return;
+        };
         let spots = at.clone();
         if let Some(seeking) = self.seeking.as_mut() {
             seeking.labels = super::labels::label_them(spots);
@@ -305,7 +325,9 @@ impl Editor {
             self.cancel_seek();
             return true;
         }
-        let Some(seeking) = self.seeking.as_ref() else { return false };
+        let Some(seeking) = self.seeking.as_ref() else {
+            return false;
+        };
         let mut typed = seeking.typed_label.clone();
         typed.push(c.to_ascii_lowercase());
         match seeking.labels.iter().find(|j| j.label == typed) {
@@ -461,9 +483,23 @@ mod tests {
         // 冬 一處、東 兩處：東 先出現，可冬 排在它前面是錯的。
         let mut ed = on_screen("冬天東風東雨", true);
         press(&mut ed, "do");
-        let han: Vec<char> = ed.seeking().unwrap().found.han.iter().map(|(c, _)| *c).collect();
+        let han: Vec<char> = ed
+            .seeking()
+            .unwrap()
+            .found
+            .han
+            .iter()
+            .map(|(c, _)| *c)
+            .collect();
         assert_eq!(han, ['東', '冬'], "兩處的排在一處的前面");
-        assert_eq!(ed.seek_rows(), ["do".to_string(), format!("1. 東  {}", say!("seek.places", 2)), format!("2. 冬  {}", say!("seek.places", 1))]);
+        assert_eq!(
+            ed.seek_rows(),
+            [
+                "do".to_string(),
+                format!("1. 東  {}", say!("seek.places", 2)),
+                format!("2. 冬  {}", say!("seek.places", 1))
+            ]
+        );
     }
 
     /// **打到一半，屏幕上有兩處在說話：HUD 和命令行。**
@@ -503,7 +539,10 @@ mod tests {
         press(&mut ed, "do");
         assert!(!ed.seek_labels().is_empty(), "標籤亮了");
         assert_eq!(ed.typed_so_far(), "", "HUD 閉嘴");
-        assert!(matches!(ed.hint(), crate::editor::Hint::Quiet), "命令行閉嘴");
+        assert!(
+            matches!(ed.hint(), crate::editor::Hint::Quiet),
+            "命令行閉嘴"
+        );
     }
 
     /// Warning: **`g` 那扇菜單不許在這時候畫**（不許「還在等字母就照
@@ -519,7 +558,9 @@ mod tests {
     #[test]
     fn the_places_are_counted_from_the_start_of_the_file() {
         let mut ed = Editor::new();
-        ed.current_buffer_mut().replace(0..0, "前面一行\n在 dock 旁").unwrap();
+        ed.current_buffer_mut()
+            .replace(0..0, "前面一行\n在 dock 旁")
+            .unwrap();
         let n = ed.current_buffer().rope().len_chars();
         // 只畫第二行。
         ed.set_page_span(5, n);
@@ -563,7 +604,14 @@ mod tests {
     fn the_panel_lists_one_row_per_character() {
         let mut ed = on_screen("東邊冬天東風", true);
         press(&mut ed, "do");
-        assert_eq!(ed.seek_rows(), ["do".to_string(), format!("1. 東  {}", say!("seek.places", 2)), format!("2. 冬  {}", say!("seek.places", 1))]);
+        assert_eq!(
+            ed.seek_rows(),
+            [
+                "do".to_string(),
+                format!("1. 東  {}", say!("seek.places", 2)),
+                format!("2. 冬  {}", say!("seek.places", 1))
+            ]
+        );
     }
 
     /// 一個漢字都没配上，面板就是空的——畫不畫是前端的事，可行數是這裏答的。
@@ -571,7 +619,10 @@ mod tests {
     fn no_character_means_no_panel() {
         let mut ed = on_screen("dock and dog", false);
         press(&mut ed, "do");
-        assert!(!ed.seeking().unwrap().found.latin.is_empty(), "西文那一邊有");
+        assert!(
+            !ed.seeking().unwrap().found.latin.is_empty(),
+            "西文那一邊有"
+        );
         assert!(ed.seek_rows().is_empty(), "可漢字那一邊没有，面板不畫");
     }
 
@@ -583,9 +634,17 @@ mod tests {
         let mut ed = on_screen("大地東冬都動斷到daodian燈等", true);
         press(&mut ed, "d");
         let seeking = ed.seeking().unwrap();
-        assert!(seeking.found.han.len() > PER_PAGE, "湊得出兩頁：{:?}", seeking.found.han);
+        assert!(
+            seeking.found.han.len() > PER_PAGE,
+            "湊得出兩頁：{:?}",
+            seeking.found.han
+        );
         assert_eq!(seeking.pages(), 2);
-        assert!(ed.seek_rows()[0].ends_with("1/2"), "{:?}", ed.seek_rows()[0]);
+        assert!(
+            ed.seek_rows()[0].ends_with("1/2"),
+            "{:?}",
+            ed.seek_rows()[0]
+        );
         assert_eq!(ed.seek_rows().len(), 1 + PER_PAGE, "第一頁滿九個");
 
         press(&mut ed, "=");
@@ -637,7 +696,14 @@ mod tests {
     fn a_digit_picks_a_character_and_labels_every_place_it_sits() {
         let mut ed = on_screen("東邊冬天東風", true);
         press(&mut ed, "do");
-        assert_eq!(ed.seek_rows(), ["do".to_string(), format!("1. 東  {}", say!("seek.places", 2)), format!("2. 冬  {}", say!("seek.places", 1))]);
+        assert_eq!(
+            ed.seek_rows(),
+            [
+                "do".to_string(),
+                format!("1. 東  {}", say!("seek.places", 2)),
+                format!("2. 冬  {}", say!("seek.places", 1))
+            ]
+        );
         press(&mut ed, "1");
         assert!(ed.seek_rows().is_empty(), "挑完了，面板收掉");
         assert_eq!(ed.seek_labels(), [(0, "a"), (4, "b")], "東 的兩處");
@@ -680,11 +746,17 @@ mod tests {
         let mut ed = on_screen(&"東".repeat(26), true);
         press(&mut ed, "do1");
         assert_eq!(ed.seek_labels().len(), 26);
-        assert!(ed.seek_labels().iter().all(|(_, l)| l.chars().count() == 1), "正好二十六，還夠");
+        assert!(
+            ed.seek_labels().iter().all(|(_, l)| l.chars().count() == 1),
+            "正好二十六，還夠"
+        );
 
         let mut ed = on_screen(&"東".repeat(27), true);
         press(&mut ed, "do1");
-        assert!(ed.seek_labels().iter().all(|(_, l)| l.chars().count() == 2), "多一處就兩個");
+        assert!(
+            ed.seek_labels().iter().all(|(_, l)| l.chars().count() == 2),
+            "多一處就兩個"
+        );
     }
 
     /// 面板上没有那一號，按下去就收攤——不是悄悄什麼都不做。

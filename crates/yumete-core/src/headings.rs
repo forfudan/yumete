@@ -42,8 +42,16 @@ fn tree(heads: &[Head], lo: usize, hi: usize, end: usize) -> Vec<Node> {
     while i < hi {
         let level = heads[i].level;
         let next = (i + 1..hi).find(|&k| heads[k].level <= level).unwrap_or(hi);
-        let stop = heads.get(next).filter(|_| next < hi).map_or(end, |h| h.line);
-        out.push(Node { head: i, start: heads[i].line, end: stop, children: tree(heads, i + 1, next, stop) });
+        let stop = heads
+            .get(next)
+            .filter(|_| next < hi)
+            .map_or(end, |h| h.line);
+        out.push(Node {
+            head: i,
+            start: heads[i].line,
+            end: stop,
+            children: tree(heads, i + 1, next, stop),
+        });
         i = next;
     }
     out
@@ -55,13 +63,31 @@ fn tree(heads: &[Head], lo: usize, hi: usize, end: usize) -> Vec<Node> {
 /// at a level `levels` names, by `keys` (one per head), equal keys keeping
 /// their order; a level left out stays put while the levels under it are
 /// still ordered.
-pub fn arrange<K: Ord>(from: usize, to: usize, heads: &[Head], keys: &[K], levels: Levels, reverse: bool) -> Arranged {
+pub fn arrange<K: Ord>(
+    from: usize,
+    to: usize,
+    heads: &[Head],
+    keys: &[K],
+    levels: Levels,
+    reverse: bool,
+) -> Arranged {
     let mut nodes = tree(heads, 0, heads.len(), to);
-    let mut out = Arranged { order: Vec::with_capacity(to - from), sorted: 0, moved: 0 };
+    let mut out = Arranged {
+        order: Vec::with_capacity(to - from),
+        sorted: 0,
+        moved: 0,
+    };
     let first = nodes.first().map_or(to, |n| n.start);
     out.order.extend(from..first);
     let wanted = |level: usize| levels.is_none_or(|(lo, hi)| (lo..=hi).contains(&level));
-    fn place<K: Ord>(nodes: &mut [Node], heads: &[Head], keys: &[K], wanted: &dyn Fn(usize) -> bool, reverse: bool, out: &mut Arranged) {
+    fn place<K: Ord>(
+        nodes: &mut [Node],
+        heads: &[Head],
+        keys: &[K],
+        wanted: &dyn Fn(usize) -> bool,
+        reverse: bool,
+        out: &mut Arranged,
+    ) {
         if nodes.iter().any(|n| wanted(heads[n.head].level)) {
             let before: Vec<usize> = nodes.iter().map(|n| n.head).collect();
             nodes.sort_by(|a, b| match reverse {
@@ -69,7 +95,11 @@ pub fn arrange<K: Ord>(from: usize, to: usize, heads: &[Head], keys: &[K], level
                 true => keys[b.head].cmp(&keys[a.head]),
             });
             out.sorted += nodes.len();
-            out.moved += nodes.iter().zip(&before).filter(|(n, &b)| n.head != b).count();
+            out.moved += nodes
+                .iter()
+                .zip(&before)
+                .filter(|(n, &b)| n.head != b)
+                .count();
         }
         for node in nodes.iter_mut() {
             let body_end = node.children.first().map_or(node.end, |c| c.start);
@@ -103,7 +133,10 @@ pub fn chains(titles: &[(usize, String)]) -> Vec<Vec<String>> {
 pub fn visible_title(title: &str, typst: bool) -> String {
     let mut text = without_comments(title);
     if typst {
-        if let Some(open) = text.rfind('<').filter(|&i| text.trim_end().ends_with('>') && !text[i..].contains(' ')) {
+        if let Some(open) = text
+            .rfind('<')
+            .filter(|&i| text.trim_end().ends_with('>') && !text[i..].contains(' '))
+        {
             text.truncate(open);
         }
     } else {
@@ -114,7 +147,11 @@ pub fn visible_title(title: &str, typst: bool) -> String {
         }
         text = link_texts(&text);
     }
-    text.chars().filter(|c| !matches!(c, '*' | '_' | '`' | '~')).collect::<String>().trim().to_string()
+    text.chars()
+        .filter(|c| !matches!(c, '*' | '_' | '`' | '~'))
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 fn without_comments(text: &str) -> String {
@@ -142,7 +179,11 @@ fn link_texts(text: &str) -> String {
         if chars[at] == '[' {
             if let Some(close) = chars[at..].iter().position(|&c| c == ']').map(|p| at + p) {
                 if chars.get(close + 1) == Some(&'(') {
-                    if let Some(end) = chars[close..].iter().position(|&c| c == ')').map(|p| close + p) {
+                    if let Some(end) = chars[close..]
+                        .iter()
+                        .position(|&c| c == ')')
+                        .map(|p| close + p)
+                    {
                         out.extend(&chars[at + 1..close]);
                         i = end + 1;
                         continue;
@@ -235,7 +276,9 @@ impl Pattern {
         let mut literal = String::new();
         for (i, &c) in chars.iter().enumerate() {
             let alone = !c.is_ascii_alphabetic()
-                || (!i.checked_sub(1).is_some_and(|p| chars[p].is_ascii_alphabetic())
+                || (!i
+                    .checked_sub(1)
+                    .is_some_and(|p| chars[p].is_ascii_alphabetic())
                     && !chars.get(i + 1).is_some_and(|n| n.is_ascii_alphabetic()));
             match Counting::of(c).filter(|_| alone) {
                 Some(counting) => {
@@ -254,7 +297,10 @@ impl Pattern {
     }
 
     fn places(&self) -> usize {
-        self.0.iter().filter(|p| matches!(p, Piece::Count(_))).count()
+        self.0
+            .iter()
+            .filter(|p| matches!(p, Piece::Count(_)))
+            .count()
     }
 
     /// The number of a heading whose levels' counts are `counts` (the last
@@ -270,7 +316,11 @@ impl Pattern {
             match piece {
                 Piece::Text(text) => out.push_str(text),
                 Piece::Count(counting) => {
-                    let n = if place < missing { 0 } else { shown.next().copied().unwrap_or(0) };
+                    let n = if place < missing {
+                        0
+                    } else {
+                        shown.next().copied().unwrap_or(0)
+                    };
                     out.push_str(&counting.write(n, traditional));
                     place += 1;
                 }
@@ -284,7 +334,9 @@ impl Pattern {
     /// `1. ` is a year in a title, not a number a heading was given.
     fn written_at(&self, text: &str, most: u64) -> Option<usize> {
         fn at(pieces: &[Piece], text: &str, most: u64) -> Option<usize> {
-            let Some((first, rest)) = pieces.split_first() else { return Some(0) };
+            let Some((first, rest)) = pieces.split_first() else {
+                return Some(0);
+            };
             match first {
                 Piece::Text(literal) => {
                     let after = text.strip_prefix(literal.as_str())?;
@@ -298,10 +350,17 @@ impl Pattern {
                             return Some(m + 1);
                         }
                     }
-                    let run: usize = text.chars().take_while(|&c| counting.spells(c)).map(char::len_utf8).sum();
+                    let run: usize = text
+                        .chars()
+                        .take_while(|&c| counting.spells(c))
+                        .map(char::len_utf8)
+                        .sum();
                     // Shortest first is wrong for `1.1.`, longest first for a
                     // run a literal digit ends: try every length, longest first.
-                    let mut ends: Vec<usize> = text[..run].char_indices().map(|(i, c)| i + c.len_utf8()).collect();
+                    let mut ends: Vec<usize> = text[..run]
+                        .char_indices()
+                        .map(|(i, c)| i + c.len_utf8())
+                        .collect();
                     ends.reverse();
                     ends.into_iter().find_map(|end| {
                         let n = counting.read(&text[..end])?;
@@ -329,11 +388,15 @@ pub struct Numbering {
 impl Numbering {
     /// `1. `, `1.1. `, `1.1.1. ` and so on to the sixth level.
     pub fn default_levels() -> Vec<Option<Pattern>> {
-        (1..=6).map(|n| Some(Pattern::parse(&format!("{}. ", vec!["1"; n].join("."))))).collect()
+        (1..=6)
+            .map(|n| Some(Pattern::parse(&format!("{}. ", vec!["1"; n].join(".")))))
+            .collect()
     }
 
     fn of(&self, level: usize) -> Option<&Pattern> {
-        self.levels.get(level.checked_sub(1)?).and_then(Option::as_ref)
+        self.levels
+            .get(level.checked_sub(1)?)
+            .and_then(Option::as_ref)
     }
 }
 
@@ -349,25 +412,42 @@ pub enum SpecError {
 /// first heading; the front matter wins when both are there. The value is a
 /// list, one pattern a level, `"-"` for a level left unnumbered. `Ok(None)`
 /// when neither is written.
-pub fn numbering_of(lines: &[String], first_heading: usize) -> Result<Option<Numbering>, SpecError> {
+pub fn numbering_of(
+    lines: &[String],
+    first_heading: usize,
+) -> Result<Option<Numbering>, SpecError> {
     let front = front_matter(lines);
     let traditional = front.iter().any(|(k, v)| {
         k == "lang" && {
             let tag = v.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
-            ["zh-hant", "zh-tw", "zh-hk", "zh-mo"].iter().any(|t| tag == *t || tag.starts_with(&format!("{t}-")))
+            ["zh-hant", "zh-tw", "zh-hk", "zh-mo"]
+                .iter()
+                .any(|t| tag == *t || tag.starts_with(&format!("{t}-")))
         }
     });
     let list = match front.iter().find(|(k, _)| k == "heading-numbering") {
         Some((_, value)) => Some(value.clone()),
-        None => lines[..first_heading.min(lines.len())].iter().find_map(|line| {
-            let inner = line.trim().strip_prefix("<!--")?.strip_suffix("-->")?.trim();
-            Some(inner.strip_prefix("heading-numbering:")?.trim().to_string())
-        }),
+        None => lines[..first_heading.min(lines.len())]
+            .iter()
+            .find_map(|line| {
+                let inner = line
+                    .trim()
+                    .strip_prefix("<!--")?
+                    .strip_suffix("-->")?
+                    .trim();
+                Some(inner.strip_prefix("heading-numbering:")?.trim().to_string())
+            }),
     };
     let Some(list) = list else { return Ok(None) };
     let items = flow_list(&list).ok_or(SpecError::NotAList)?;
-    let levels = items.iter().map(|item| (item != "-").then(|| Pattern::parse(item))).collect();
-    Ok(Some(Numbering { levels, traditional }))
+    let levels = items
+        .iter()
+        .map(|item| (item != "-").then(|| Pattern::parse(item)))
+        .collect();
+    Ok(Some(Numbering {
+        levels,
+        traditional,
+    }))
 }
 
 /// The `key: value` lines of a front matter block, a block list under a key
@@ -388,14 +468,23 @@ fn front_matter(lines: &[String]) -> Vec<(String, String)> {
         if trimmed == "---" || trimmed == "..." {
             break;
         }
-        if let Some(item) = trimmed.trim_start().strip_prefix('-').filter(|_| trimmed.starts_with([' ', '-'])) {
+        if let Some(item) = trimmed
+            .trim_start()
+            .strip_prefix('-')
+            .filter(|_| trimmed.starts_with([' ', '-']))
+        {
             if out.last().is_some_and(|(_, v)| v.is_empty()) || block.is_some() {
-                block.get_or_insert_with(Vec::new).push(item.trim().to_string());
+                block
+                    .get_or_insert_with(Vec::new)
+                    .push(item.trim().to_string());
                 continue;
             }
         }
         flush(&mut out, &mut block);
-        if let Some((key, value)) = trimmed.split_once(':').filter(|_| !trimmed.starts_with([' ', '\t', '#'])) {
+        if let Some((key, value)) = trimmed
+            .split_once(':')
+            .filter(|_| !trimmed.starts_with([' ', '\t', '#']))
+        {
             out.push((key.trim().to_string(), value.trim().to_string()));
         }
     }
@@ -489,7 +578,9 @@ pub struct Numbered {
 /// Whether `line` is or ends in the comment that leaves a heading out.
 pub fn omits(line: &str) -> bool {
     let line = line.trim_end();
-    ["<!-- omit from toc -->", "<!-- omit in toc -->"].iter().any(|c| line.ends_with(c))
+    ["<!-- omit from toc -->", "<!-- omit in toc -->"]
+        .iter()
+        .any(|c| line.ends_with(c))
 }
 
 /// Where a heading's title starts on its line: after the `#`s and the space
@@ -531,7 +622,12 @@ fn opens_a_list(line: &str) -> bool {
 /// (`on == false`). A number already there that the level's pattern could
 /// have written is replaced, never added to; an omitted heading neither
 /// takes a number nor uses one up; a level a heading skipped reads 0.
-pub fn renumber(lines: &[String], heads: &[Numbered], numbering: &Numbering, on: bool) -> Renumbered {
+pub fn renumber(
+    lines: &[String],
+    heads: &[Numbered],
+    numbering: &Numbering,
+    on: bool,
+) -> Renumbered {
     // A year is the number a title most often starts with; no file has
     // reached a thousandth heading of one level without having more than
     // a thousand headings.
@@ -539,7 +635,9 @@ pub fn renumber(lines: &[String], heads: &[Numbered], numbering: &Numbering, on:
     let mut counts = [0u64; 6];
     let mut out = Renumbered::default();
     for head in heads {
-        let Some(line) = lines.get(head.line) else { continue };
+        let Some(line) = lines.get(head.line) else {
+            continue;
+        };
         let level = head.level.clamp(1, 6);
         let start = title_start(line);
         let title = &line[start..];
@@ -576,7 +674,10 @@ pub fn renumber(lines: &[String], heads: &[Numbered], numbering: &Numbering, on:
 /// Whether the heading on `line` is underlined (setext): a Markdown title
 /// with no `#`s in front, its `===` or `---` on the next line.
 pub fn underlined(lines: &[String], line: usize, typst: bool) -> bool {
-    !typst && lines.get(line).is_some_and(|l| crate::markdown::heading_marks(l, '#').is_none())
+    !typst
+        && lines
+            .get(line)
+            .is_some_and(|l| crate::markdown::heading_marks(l, '#').is_none())
 }
 
 /// The closing `#`s of a `#` title, as the bytes they take in `rest`, the
@@ -595,18 +696,30 @@ fn closing_marks(rest: &str) -> Option<(usize, usize)> {
 /// that matched the opening ones still match them. An underlined title
 /// swaps `===` and `---` between levels 1 and 2; below 2, which only `#`s
 /// can mark, it takes `#`s and its underline goes.
-pub fn relevel(lines: &[String], heads: &[Head], to: &[usize], typst: bool) -> Vec<(usize, Option<String>)> {
+pub fn relevel(
+    lines: &[String],
+    heads: &[Head],
+    to: &[usize],
+    typst: bool,
+) -> Vec<(usize, Option<String>)> {
     let mark = if typst { '=' } else { '#' };
     let mut out = Vec::new();
     for (head, &level) in heads.iter().zip(to) {
-        let Some(line) = lines.get(head.line).filter(|_| level != head.level) else { continue };
+        let Some(line) = lines.get(head.line).filter(|_| level != head.level) else {
+            continue;
+        };
         if underlined(lines, head.line, typst) {
-            let Some(bar) = lines.get(head.line + 1) else { continue };
+            let Some(bar) = lines.get(head.line + 1) else {
+                continue;
+            };
             match level {
                 1 => out.push((head.line + 1, Some(bar.replace('-', "=")))),
                 2 => out.push((head.line + 1, Some(bar.replace('=', "-")))),
                 _ => {
-                    out.push((head.line, Some(format!("{} {}", "#".repeat(level), line.trim()))));
+                    out.push((
+                        head.line,
+                        Some(format!("{} {}", "#".repeat(level), line.trim())),
+                    ));
                     out.push((head.line + 1, None));
                 }
             }
@@ -618,7 +731,10 @@ pub fn relevel(lines: &[String], heads: &[Head], to: &[usize], typst: bool) -> V
             Some((a, b)) => format!("{}{}{}", &rest[..a], "#".repeat(level), &rest[b..]),
             None => rest.to_string(),
         };
-        out.push((head.line, Some(format!("{}{rest}", mark.to_string().repeat(level)))));
+        out.push((
+            head.line,
+            Some(format!("{}{rest}", mark.to_string().repeat(level))),
+        ));
     }
     out.sort_by_key(|&(line, _)| line);
     out
@@ -647,7 +763,10 @@ mod tests {
     fn sorted(text: &str, levels: Levels, reverse: bool) -> (String, Arranged) {
         let lines = lines(text);
         let heads = heads(&lines);
-        let keys: Vec<String> = heads.iter().map(|h| visible_title(lines[h.line].trim_start_matches('#'), false)).collect();
+        let keys: Vec<String> = heads
+            .iter()
+            .map(|h| visible_title(lines[h.line].trim_start_matches('#'), false))
+            .collect();
         let arranged = arrange(0, lines.len(), &heads, &keys, levels, reverse);
         let out: Vec<&str> = arranged.order.iter().map(|&l| lines[l].as_str()).collect();
         (out.join("\n"), arranged)
@@ -686,7 +805,10 @@ mod tests {
 
     #[test]
     fn the_visible_title_drops_marks() {
-        assert_eq!(visible_title("**粗** [鏈](http://x) `碼` ##", false), "粗 鏈 碼");
+        assert_eq!(
+            visible_title("**粗** [鏈](http://x) `碼` ##", false),
+            "粗 鏈 碼"
+        );
         assert_eq!(visible_title("標題 <!-- omit from toc -->", false), "標題");
         assert_eq!(visible_title("Typst 標題 <label>", true), "Typst 標題");
         assert_eq!(visible_title("C# 入門", false), "C# 入門");
@@ -706,7 +828,8 @@ mod tests {
             .map(|h| Numbered {
                 line: h.line,
                 level: h.level,
-                omitted: omits(&lines[h.line]) || h.line.checked_sub(1).is_some_and(|p| omits(&lines[p])),
+                omitted: omits(&lines[h.line])
+                    || h.line.checked_sub(1).is_some_and(|p| omits(&lines[p])),
             })
             .collect()
     }
@@ -714,7 +837,10 @@ mod tests {
     fn apply(text: &str, on: bool) -> (String, Vec<usize>) {
         let mut lines = lines(text);
         let first = numbered(&lines).first().map_or(lines.len(), |h| h.line);
-        let numbering = numbering_of(&lines, first).unwrap().unwrap_or(Numbering { levels: Numbering::default_levels(), traditional: false });
+        let numbering = numbering_of(&lines, first).unwrap().unwrap_or(Numbering {
+            levels: Numbering::default_levels(),
+            traditional: false,
+        });
         let done = renumber(&lines, &numbered(&lines), &numbering, on);
         for (line, text) in done.lines {
             lines[line] = text;
@@ -732,14 +858,20 @@ mod tests {
     fn a_list_in_the_front_matter_numbers_by_level() {
         let text = "---\nheading-numbering: [\"-\", \"第一章 \", \"1. \", \"1.1. \"]\n---\n# 書\n## 山\n### 夜\n#### 小\n## 城";
         let (out, _) = apply(text, true);
-        assert!(out.ends_with("# 書\n## 第一章 山\n### 1. 夜\n#### 1.1. 小\n## 第二章 城"), "{out}");
+        assert!(
+            out.ends_with("# 書\n## 第一章 山\n### 1. 夜\n#### 1.1. 小\n## 第二章 城"),
+            "{out}"
+        );
     }
 
     #[test]
     fn running_again_replaces_and_off_takes_away() {
         let text = "<!-- heading-numbering: [\"一、\"] -->\n# 甲\n# 乙";
         let (once, _) = apply(text, true);
-        assert_eq!(once, "<!-- heading-numbering: [\"一、\"] -->\n# 一、甲\n# 二、乙");
+        assert_eq!(
+            once,
+            "<!-- heading-numbering: [\"一、\"] -->\n# 一、甲\n# 二、乙"
+        );
         let swapped = once.replace("# 一、甲\n# 二、乙", "# 二、乙\n# 一、甲");
         assert!(apply(&swapped, true).0.ends_with("# 一、乙\n# 二、甲"));
         assert_eq!(apply(&once, false).0, text);
@@ -747,8 +879,14 @@ mod tests {
 
     #[test]
     fn an_omitted_heading_takes_no_number_and_uses_none_up() {
-        let (out, _) = apply("# a\n# 目錄 <!-- omit from toc -->\n<!-- omit in toc -->\n# 附\n# b", true);
-        assert_eq!(out, "# 1. a\n# 目錄 <!-- omit from toc -->\n<!-- omit in toc -->\n# 附\n# 2. b");
+        let (out, _) = apply(
+            "# a\n# 目錄 <!-- omit from toc -->\n<!-- omit in toc -->\n# 附\n# b",
+            true,
+        );
+        assert_eq!(
+            out,
+            "# 1. a\n# 目錄 <!-- omit from toc -->\n<!-- omit in toc -->\n# 附\n# 2. b"
+        );
     }
 
     #[test]
@@ -782,13 +920,33 @@ mod tests {
     #[test]
     fn an_underlined_title_is_not_turned_into_a_list_item() {
         let lines = lines("Title\n=====\n# b");
-        let heads = [Numbered { line: 0, level: 1, omitted: false }, Numbered { line: 2, level: 1, omitted: false }];
-        let numbering = Numbering { levels: Numbering::default_levels(), traditional: false };
+        let heads = [
+            Numbered {
+                line: 0,
+                level: 1,
+                omitted: false,
+            },
+            Numbered {
+                line: 2,
+                level: 1,
+                omitted: false,
+            },
+        ];
+        let numbering = Numbering {
+            levels: Numbering::default_levels(),
+            traditional: false,
+        };
         let done = renumber(&lines, &heads, &numbering, true);
         assert_eq!(done.left, vec![0]);
         assert_eq!(done.lines, vec![(2, "# 2. b".to_string())]);
-        let chapters = Numbering { levels: vec![Some(Pattern::parse("第一章 "))], traditional: false };
-        assert_eq!(renumber(&lines, &heads, &chapters, true).lines[0], (0, "第一章 Title".to_string()));
+        let chapters = Numbering {
+            levels: vec![Some(Pattern::parse("第一章 "))],
+            traditional: false,
+        };
+        assert_eq!(
+            renumber(&lines, &heads, &chapters, true).lines[0],
+            (0, "第一章 Title".to_string())
+        );
     }
 
     #[test]
@@ -806,7 +964,10 @@ mod tests {
     fn releveled(text: &str, heads: &[(usize, usize, usize)], typst: bool) -> String {
         let lines = lines(text);
         let to: Vec<usize> = heads.iter().map(|h| h.2).collect();
-        let heads: Vec<Head> = heads.iter().map(|&(line, level, _)| Head { line, level }).collect();
+        let heads: Vec<Head> = heads
+            .iter()
+            .map(|&(line, level, _)| Head { line, level })
+            .collect();
         let done = relevel(&lines, &heads, &to, typst);
         let mut out = Vec::new();
         for (i, line) in lines.iter().enumerate() {
@@ -830,7 +991,10 @@ mod tests {
     fn an_underlined_title_swaps_its_bar_or_takes_marks() {
         assert_eq!(releveled("一\n===\n", &[(0, 1, 2)], false), "一\n---");
         assert_eq!(releveled("一\n---", &[(0, 2, 1)], false), "一\n===");
-        assert_eq!(releveled("一\n---\n正文", &[(0, 2, 3)], false), "### 一\n正文");
+        assert_eq!(
+            releveled("一\n---\n正文", &[(0, 2, 3)], false),
+            "### 一\n正文"
+        );
     }
 
     #[test]

@@ -94,7 +94,9 @@ impl Editor {
             false => super::find::Look::plain(re),
             // 折不出來（式子解析不了）就照舊用那條光禿禿的——通配是錦上添花，
             // 添不上就不添，同 `search_pattern` 裏那一條。
-            true => self.wild_look(pattern).unwrap_or_else(|| super::find::Look::plain(re)),
+            true => self
+                .wild_look(pattern)
+                .unwrap_or_else(|| super::find::Look::plain(re)),
         })
     }
 
@@ -120,7 +122,12 @@ impl Editor {
     /// the match an operator takes up to (`d/eta⏎`, `dn`, `dN`): forward, a
     /// match starting after `from`; backward, one starting before it. It
     /// wraps at the ends as `n` does. `None` says so on the status line.
-    pub(super) fn search_hit_from(&mut self, forward: bool, from: usize, count: usize) -> Option<(usize, usize)> {
+    pub(super) fn search_hit_from(
+        &mut self,
+        forward: bool,
+        from: usize,
+        count: usize,
+    ) -> Option<(usize, usize)> {
         let look = self.look_for_a_motion()?;
         let within = self.search_rows();
         let end_is_last = self.keymap_rules().caret_off_newline;
@@ -149,7 +156,12 @@ impl Editor {
     /// the `count`-th whose first character is at or before `at`. Both wrap.
     /// A match of no width counts as covering the character it stands
     /// before, so `/^$` takes the empty line the cursor is on.
-    pub(super) fn gn_hit(&mut self, forward: bool, at: usize, count: usize) -> Option<(usize, usize)> {
+    pub(super) fn gn_hit(
+        &mut self,
+        forward: bool,
+        at: usize,
+        count: usize,
+    ) -> Option<(usize, usize)> {
         let look = self.look_for_a_motion()?;
         let within = self.search_rows();
         let rope = self.current_buffer().rope();
@@ -201,7 +213,8 @@ impl Editor {
     /// empty line after the last line break where the caret never stands
     /// on a break, so vim's `/^$` does not find the file's end.
     fn search_rows(&self) -> std::ops::Range<usize> {
-        self.table_search_rows().unwrap_or_else(|| self.every_search_row())
+        self.table_search_rows()
+            .unwrap_or_else(|| self.every_search_row())
     }
 
     /// Every line a search may land in, the table aside.
@@ -271,7 +284,9 @@ impl Editor {
         // 拿一個字母去試看不出這個分別。
         // vim's cursor already stands on a match's first character, Visual
         // or not, and the anchor of a Visual selection is wherever it began.
-        let vim = self.acting_as_vim.unwrap_or(self.keymap_rules().search_moves_caret);
+        let vim = self
+            .acting_as_vim
+            .unwrap_or(self.keymap_rules().search_moves_caret);
         let back_from = match vim {
             true => self.sel.head(),
             false => self.sel.anchor().min(self.sel.head()),
@@ -288,13 +303,21 @@ impl Editor {
             false => back_from,
         };
         let found = if forward {
-            search_forward(rope, &look, (from + 1).min(len), within.clone(), end_is_last)
+            search_forward(
+                rope,
+                &look,
+                (from + 1).min(len),
+                within.clone(),
+                end_is_last,
+            )
         } else {
             let hit = search_backward(rope, &look, back_from, within.clone());
             // Counted from its end, the match the cursor stands at the end
             // of is not the one before it.
             match (offset, hit) {
-                (SearchOffset::End(_), Some((pos, end))) if motion::prev_grapheme(rope, end).max(pos) >= from => {
+                (SearchOffset::End(_), Some((pos, end)))
+                    if motion::prev_grapheme(rope, end).max(pos) >= from =>
+                {
                     search_backward(rope, &look, pos, within.clone())
                 }
                 _ => hit,
@@ -440,7 +463,12 @@ impl Editor {
             self.command_failed = true;
             return;
         }
-        if self.as_vim() && !how.literal && !how.pinyin && !how.glyphs && self.last_search != pattern {
+        if self.as_vim()
+            && !how.literal
+            && !how.pinyin
+            && !how.glyphs
+            && self.last_search != pattern
+        {
             self.last_search = pattern.to_string();
             self.hits = None;
         }
@@ -578,8 +606,15 @@ impl Editor {
 
         if across {
             let done = replace_across_lines(&text, &look, &replacement, global, &chosen);
-            (rebuilt, count, rows, joined, last_hit) = (done.text, done.count, done.rows, done.joined, done.last_row);
-            if pattern == "\\n" && replacement.is_empty() && !ignore_case && !reshape && !pinyin && !glyphs {
+            (rebuilt, count, rows, joined, last_hit) =
+                (done.text, done.count, done.rows, done.joined, done.last_row);
+            if pattern == "\\n"
+                && replacement.is_empty()
+                && !ignore_case
+                && !reshape
+                && !pinyin
+                && !glyphs
+            {
                 joined_at = done.last_join;
                 shifts = join_shifts(&text, &joined);
             }
@@ -590,7 +625,8 @@ impl Editor {
                     // 換行符不進正則，原樣寫回去（CRLF 也原樣）——見
                     // [`crate::editor::line_body`]。
                     let (body, eol) = crate::editor::line_body(line);
-                    let (new_line, n) = replace_in_line(body, &look, &replacement, global, self.as_vim());
+                    let (new_line, n) =
+                        replace_in_line(body, &look, &replacement, global, self.as_vim());
                     count += n;
                     let breaks = new_line.matches('\n').count();
                     if n > 0 {
@@ -634,7 +670,10 @@ impl Editor {
         if count > 0 && rebuilt != text {
             self.snapshot();
             let len = self.current_buffer().char_count();
-            let done = self.without_cell_guard(|e| e.current_buffer_mut().rewrite_rows(0..len, &rebuilt, &rows, &joined, &shifts));
+            let done = self.without_cell_guard(|e| {
+                e.current_buffer_mut()
+                    .rewrite_rows(0..len, &rebuilt, &rows, &joined, &shifts)
+            });
             if !self.applied(done) {
                 self.command_failed = true;
                 return;
@@ -660,7 +699,13 @@ impl Editor {
     /// **The last `:s` again** (vim's `:&`, `&`, `g&`): its pattern, or the
     /// last one searched for when `searched`, and its replacement, with its
     /// flags when `keep_flags` and `flags` added, over `rows`.
-    pub(super) fn substitute_again(&mut self, keep_flags: bool, flags: &str, rows: crate::command::Rows, searched: bool) {
+    pub(super) fn substitute_again(
+        &mut self,
+        keep_flags: bool,
+        flags: &str,
+        rows: crate::command::Rows,
+        searched: bool,
+    ) {
         let Some((pattern, replacement, kept)) = self.last_substitution.clone() else {
             self.status = say!("find.nothing-substituted-yet");
             self.command_failed = true;
@@ -736,7 +781,10 @@ impl Editor {
         };
         // A range that names the selection names every one of them under
         // helix's keymap, as the commands that act on each selection do.
-        let naming_it = matches!(rows, Rows::Selection | Rows::Span(Bound::Mark('<'), Bound::Mark('>')));
+        let naming_it = matches!(
+            rows,
+            Rows::Selection | Rows::Span(Bound::Mark('<'), Bound::Mark('>'))
+        );
         if let Some(lines) = self.every_selected_line().filter(|_| naming_it) {
             return Ok(Chosen::These(lines));
         }
@@ -807,7 +855,9 @@ impl Editor {
             let (first, last) = self.selected_lines();
             return Ok(if name == '<' { first } else { last });
         }
-        let at = self.mark_here(name).ok_or_else(|| say!("goto.no-such-mark", name))?;
+        let at = self
+            .mark_here(name)
+            .ok_or_else(|| say!("goto.no-such-mark", name))?;
         Ok(self.current_buffer().rope().char_to_line(at))
     }
 
@@ -827,7 +877,15 @@ impl Editor {
         let ending = self.current_buffer().ending();
         let hits = match across {
             true => hits_across_lines(&text, look, replacement, global, chosen),
-            false => hits_in_lines(&text, look, replacement, global, chosen, ending, self.as_vim()),
+            false => hits_in_lines(
+                &text,
+                look,
+                replacement,
+                global,
+                chosen,
+                ending,
+                self.as_vim(),
+            ),
         };
         self.command_failed = hits.is_empty();
         self.ask_or_finish(Confirming {
@@ -866,7 +924,11 @@ impl Editor {
         // Char and byte of the text copied so far; the hits come in order.
         let (mut char_at, mut byte_at) = (0usize, 0usize);
         let mut byte_of = |to: usize| {
-            byte_at += text[byte_at..].chars().take(to.saturating_sub(char_at)).map(char::len_utf8).sum::<usize>();
+            byte_at += text[byte_at..]
+                .chars()
+                .take(to.saturating_sub(char_at))
+                .map(char::len_utf8)
+                .sum::<usize>();
             char_at = char_at.max(to);
             byte_at
         };
@@ -890,14 +952,22 @@ impl Editor {
         if let (None, Some(end)) = (&why, last_end) {
             let rope = self.current_buffer().rope();
             let end = end.min(rope.len_chars());
-            walk.land = Some(motion::line_first_non_blank(rope, rope.line_to_char(rope.char_to_line(end))));
+            walk.land = Some(motion::line_first_non_blank(
+                rope,
+                rope.line_to_char(rope.char_to_line(end)),
+            ));
         }
         why
     }
 
     /// The end of [`Self::finish_all`]: write `rebuilt`, which changed
     /// `changed` matches, as one step.
-    fn write_the_rest(&mut self, walk: &mut Confirming, rebuilt: &str, changed: usize) -> Option<String> {
+    fn write_the_rest(
+        &mut self,
+        walk: &mut Confirming,
+        rebuilt: &str,
+        changed: usize,
+    ) -> Option<String> {
         if changed == 0 {
             return None;
         }
@@ -975,8 +1045,10 @@ impl Editor {
             self.snapshot();
             walk.snapped = true;
         }
-        let done = self
-            .without_cell_guard(|e| e.current_buffer_mut().replace(hit.start..hit.end, &hit.text));
+        let done = self.without_cell_guard(|e| {
+            e.current_buffer_mut()
+                .replace(hit.start..hit.end, &hit.text)
+        });
         if !self.applied(done) {
             return Some(self.status.clone());
         }
@@ -1085,7 +1157,12 @@ impl Confirming {
     fn next_hit(&self) -> Option<Hit> {
         let hit = self.hits.get(self.next)?;
         let at = |n: usize| n.checked_add_signed(self.shift).unwrap_or(0);
-        Some(Hit { start: at(hit.start), end: at(hit.end), found: hit.found.clone(), text: hit.text.clone() })
+        Some(Hit {
+            start: at(hit.start),
+            end: at(hit.end),
+            found: hit.found.clone(),
+            text: hit.text.clone(),
+        })
     }
 }
 
@@ -1093,10 +1170,17 @@ impl Confirming {
 /// of the line it now follows, the lines joined before it included, for
 /// `joined` in order.
 fn join_shifts(text: &str, joined: &[usize]) -> Vec<usize> {
-    let bodies: Vec<usize> = text.split_inclusive('\n').map(|line| crate::editor::line_body(line).0.chars().count()).collect();
+    let bodies: Vec<usize> = text
+        .split_inclusive('\n')
+        .map(|line| crate::editor::line_body(line).0.chars().count())
+        .collect();
     let mut shifts: Vec<usize> = Vec::with_capacity(joined.len());
     for (i, &line) in joined.iter().enumerate() {
-        let before = line.checked_sub(1).and_then(|above| bodies.get(above)).copied().unwrap_or(0);
+        let before = line
+            .checked_sub(1)
+            .and_then(|above| bodies.get(above))
+            .copied()
+            .unwrap_or(0);
         let carried = match i.checked_sub(1) {
             Some(j) if joined[j] + 1 == line => shifts[j],
             _ => 0,
@@ -1165,7 +1249,8 @@ impl SearchOffset {
             Self::Start(n) => step_past_breaks(rope, start, n),
             Self::End(n) => step_past_breaks(rope, motion::prev_grapheme(rope, end).max(start), n),
             Self::Lines(n) => {
-                let line = (rope.char_to_line(start.min(rope.len_chars())) as isize + n).clamp(0, motion::last_line(rope) as isize);
+                let line = (rope.char_to_line(start.min(rope.len_chars())) as isize + n)
+                    .clamp(0, motion::last_line(rope) as isize);
                 rope.line_to_char(line as usize)
             }
         }
@@ -1194,7 +1279,9 @@ fn step_past_breaks(rope: &ropey::Rope, mut at: usize, n: isize) -> usize {
             }
             let line = rope.char_to_line(next);
             at = match breaks(rope.char(next)) && next > rope.line_to_char(line) {
-                true if line + 1 < rope.len_lines() && rope.line_to_char(line + 1) < len => rope.line_to_char(line + 1),
+                true if line + 1 < rope.len_lines() && rope.line_to_char(line + 1) < len => {
+                    rope.line_to_char(line + 1)
+                }
                 true => break,
                 false => next,
             };
@@ -1204,7 +1291,10 @@ fn step_past_breaks(rope: &ropey::Rope, mut at: usize, n: isize) -> usize {
             }
             let line = rope.char_to_line(at);
             let prev = motion::prev_grapheme(rope, at);
-            at = match at == rope.line_to_char(line) && line > 0 && rope.line_to_char(line - 1) < prev {
+            at = match at == rope.line_to_char(line)
+                && line > 0
+                && rope.line_to_char(line - 1) < prev
+            {
                 true => motion::prev_grapheme(rope, prev),
                 false => prev,
             };

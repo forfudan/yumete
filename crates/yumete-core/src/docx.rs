@@ -42,19 +42,33 @@ use crate::ruby::{self, Dialect};
 pub fn document(text: &str, style: &Style) -> Vec<u8> {
     let parts = parts(text, style);
     let mut files: Vec<(String, Vec<u8>)> = vec![
-        ("[Content_Types].xml".into(), content_types(&parts.media).into_bytes()),
+        (
+            "[Content_Types].xml".into(),
+            content_types(&parts.media).into_bytes(),
+        ),
         ("_rels/.rels".into(), PACKAGE_RELS.as_bytes().to_vec()),
         ("docProps/core.xml".into(), parts.core.into_bytes()),
         ("docProps/app.xml".into(), APP.as_bytes().to_vec()),
         ("word/document.xml".into(), parts.document.into_bytes()),
-        ("word/_rels/document.xml.rels".into(), relationships(&parts.rels[0], true).into_bytes()),
+        (
+            "word/_rels/document.xml.rels".into(),
+            relationships(&parts.rels[0], true).into_bytes(),
+        ),
         ("word/styles.xml".into(), parts.styles.into_bytes()),
         ("word/settings.xml".into(), SETTINGS.as_bytes().to_vec()),
         ("word/numbering.xml".into(), parts.numbering.into_bytes()),
         ("word/footnotes.xml".into(), parts.footnotes.into_bytes()),
-        ("word/_rels/footnotes.xml.rels".into(), relationships(&parts.rels[1], false).into_bytes()),
+        (
+            "word/_rels/footnotes.xml.rels".into(),
+            relationships(&parts.rels[1], false).into_bytes(),
+        ),
     ];
-    files.extend(parts.media.into_iter().map(|(name, bytes)| (format!("word/media/{name}"), bytes)));
+    files.extend(
+        parts
+            .media
+            .into_iter()
+            .map(|(name, bytes)| (format!("word/media/{name}"), bytes)),
+    );
     zipped(&files)
 }
 
@@ -92,7 +106,12 @@ fn parts(text: &str, style: &Style) -> Parts {
         _ => None,
     });
     let page = Page::of(style);
-    let mut w = Writer { style: Some(style), notes: &notes, page, ..Writer::default() };
+    let mut w = Writer {
+        style: Some(style),
+        notes: &notes,
+        page,
+        ..Writer::default()
+    };
     let mut body = String::new();
     w.blocks(&blocks, Place::default(), &mut body);
     let document = format!(
@@ -109,7 +128,11 @@ fn parts(text: &str, style: &Style) -> Parts {
          <w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"
     );
     for (n, note) in w.footnotes.iter().enumerate() {
-        let _ = write!(footnotes, "<w:footnote w:id=\"{}\">{note}</w:footnote>", n + 1);
+        let _ = write!(
+            footnotes,
+            "<w:footnote w:id=\"{}\">{note}</w:footnote>",
+            n + 1
+        );
     }
     footnotes.push_str("</w:footnotes>");
     Parts {
@@ -138,7 +161,11 @@ impl Page {
         let twips = |mm: f64| (mm * 1440.0 / 25.4).round() as u32;
         let paper = style.settings.paper;
         let short = paper.width.min(paper.height) as f64;
-        Page { width: twips(paper.width as f64), height: twips(paper.height as f64), margin: twips(short * 2.5 / 21.0) }
+        Page {
+            width: twips(paper.width as f64),
+            height: twips(paper.height as f64),
+            margin: twips(short * 2.5 / 21.0),
+        }
     }
 
     /// The text's width, in EMU (a picture's unit: 635 to the twip).
@@ -204,12 +231,22 @@ struct Face {
 /// One piece of a line, as Word takes it.
 enum Inline {
     Text(String, Face),
-    Ruby { base: String, reading: String, face: Face },
+    Ruby {
+        base: String,
+        reading: String,
+        face: Face,
+    },
     Note(String),
-    Link { href: String, inner: Vec<Inline> },
+    Link {
+        href: String,
+        inner: Vec<Inline>,
+    },
     /// A 夾注: what it holds, set as two lines in one.
     Jiazhu(Vec<Inline>),
-    Picture { src: String, alt: String },
+    Picture {
+        src: String,
+        alt: String,
+    },
     Break,
 }
 
@@ -242,7 +279,10 @@ impl<'a> Writer<'a> {
                 out.push_str(&self.paragraph(Some("BodyText"), place, None, &runs));
             }
             Block::Code(lines) => {
-                let code = Face { code: true, ..Face::default() };
+                let code = Face {
+                    code: true,
+                    ..Face::default()
+                };
                 let mut runs = String::new();
                 for (k, line) in crate::export::code_inside(lines).iter().enumerate() {
                     if k > 0 {
@@ -256,14 +296,30 @@ impl<'a> Writer<'a> {
                 out.push_str(&self.paragraph(Some("HorizontalRule"), place, None, ""));
             }
             Block::Quote(inner) => {
-                self.blocks(inner, Place { quote: place.quote + 1, item: None, ..place }, out);
+                self.blocks(
+                    inner,
+                    Place {
+                        quote: place.quote + 1,
+                        item: None,
+                        ..place
+                    },
+                    out,
+                );
             }
-            Block::List { ordered, start, items } => {
+            Block::List {
+                ordered,
+                start,
+                items,
+            } => {
                 let level = place.depth.min(8);
                 self.lists.push((*ordered, *start, level));
                 let id = self.lists.len();
                 for (task, item) in items {
-                    let held = Place { item: Some((id, level)), depth: place.depth + 1, ..place };
+                    let held = Place {
+                        item: Some((id, level)),
+                        depth: place.depth + 1,
+                        ..place
+                    };
                     let box_ = match task {
                         Some(true) => "☑ ",
                         Some(false) => "☐ ",
@@ -292,7 +348,12 @@ impl<'a> Writer<'a> {
                     }
                 }
             }
-            Block::Table { head, align, rows, caption } => {
+            Block::Table {
+                head,
+                align,
+                rows,
+                caption,
+            } => {
                 if let Some(caption) = caption {
                     let runs = self.runs(&self.line(caption));
                     out.push_str(&self.paragraph(Some("TableCaption"), place, None, &runs));
@@ -300,9 +361,17 @@ impl<'a> Writer<'a> {
                 self.table(head, align, rows, place, out);
             }
             Block::Figure { caption, src } => {
-                let picture = self.runs(&[Inline::Picture { src: src.clone(), alt: caption.clone() }]);
+                let picture = self.runs(&[Inline::Picture {
+                    src: src.clone(),
+                    alt: caption.clone(),
+                }]);
                 if picture.contains("<w:drawing>") {
-                    out.push_str(&self.paragraph(Some("CaptionedFigure"), place, Some("center"), &picture));
+                    out.push_str(&self.paragraph(
+                        Some("CaptionedFigure"),
+                        place,
+                        Some("center"),
+                        &picture,
+                    ));
                 }
                 let runs = self.runs(&self.line(caption));
                 out.push_str(&self.paragraph(Some("ImageCaption"), place, Some("center"), &runs));
@@ -350,7 +419,10 @@ impl<'a> Writer<'a> {
                 let inlines = w.line(cells.get(k).map_or("", String::as_str));
                 let runs = w.runs(&inlines);
                 let p = w.paragraph(Some("Compact"), Place::default(), jc, &runs);
-                let _ = write!(out, "<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/></w:tcPr>{p}</w:tc>");
+                let _ = write!(
+                    out,
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/></w:tcPr>{p}</w:tc>"
+                );
             }
             out.push_str("</w:tr>");
         };
@@ -370,7 +442,10 @@ impl<'a> Writer<'a> {
             let _ = write!(ppr, "<w:pStyle w:val=\"{style}\"/>");
         }
         if let Some((id, level)) = place.item {
-            let _ = write!(ppr, "<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{id}\"/></w:numPr>");
+            let _ = write!(
+                ppr,
+                "<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{id}\"/></w:numPr>"
+            );
         }
         // A quotation inside a list, or a later paragraph of an item, is
         // indented by the levels that hold it; a marked paragraph by its
@@ -424,12 +499,23 @@ impl<'a> Writer<'a> {
         }
         let groups = ruby::groups(&chars, dialects);
         let marks = match self.source {
-            Syntax::Typst => crate::jiazhu::with_html_notes(&chars, crate::markdown::typst::spans(line)),
+            Syntax::Typst => {
+                crate::jiazhu::with_html_notes(&chars, crate::markdown::typst::spans(line))
+            }
             Syntax::Text => crate::jiazhu::with_html_notes(&chars, Vec::new()),
             _ => crate::export::without_maths(crate::markdown::spans(line)),
         };
         let mut out = Vec::new();
-        walk(&chars, &groups, &marks, None, 0, chars.len(), Face::default(), &mut out);
+        walk(
+            &chars,
+            &groups,
+            &marks,
+            None,
+            0,
+            chars.len(),
+            Face::default(),
+            &mut out,
+        );
         out
     }
 
@@ -438,9 +524,20 @@ impl<'a> Writer<'a> {
         let mut out = String::new();
         for inline in inlines {
             match inline {
-                Inline::Text(text, face) => out.push_str(&run(text, Face { combine: self.combine, ..*face }, true)),
+                Inline::Text(text, face) => out.push_str(&run(
+                    text,
+                    Face {
+                        combine: self.combine,
+                        ..*face
+                    },
+                    true,
+                )),
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
-                Inline::Ruby { base, reading, face } => {
+                Inline::Ruby {
+                    base,
+                    reading,
+                    face,
+                } => {
                     let base: Vec<char> = base.chars().collect();
                     let parts: Vec<&str> = reading.split(ruby::SPLIT).collect();
                     match parts.len() > 1 && parts.len() == base.len() {
@@ -451,7 +548,11 @@ impl<'a> Writer<'a> {
                         }
                         false => {
                             let base: String = base.iter().collect();
-                            out.push_str(&ruby_run(&base, &reading.replace(ruby::SPLIT, " "), *face));
+                            out.push_str(&ruby_run(
+                                &base,
+                                &reading.replace(ruby::SPLIT, " "),
+                                *face,
+                            ));
                         }
                     }
                 }
@@ -471,7 +572,11 @@ impl<'a> Writer<'a> {
                     let inner = self.runs(inner);
                     match href.strip_prefix('#') {
                         Some(anchor) => {
-                            let _ = write!(out, "<w:hyperlink w:anchor=\"{}\">{inner}</w:hyperlink>", attribute(anchor));
+                            let _ = write!(
+                                out,
+                                "<w:hyperlink w:anchor=\"{}\">{inner}</w:hyperlink>",
+                                attribute(anchor)
+                            );
                         }
                         None => {
                             let id = self.relate(href.clone(), false);
@@ -491,20 +596,30 @@ impl<'a> Writer<'a> {
     /// A footnote mark, and the note it cites written into `footnotes.xml`.
     /// A mark with no note stays as written; a note in a note is its mark.
     fn note(&mut self, name: &str) -> String {
-        let found = self.notes.iter().find(|(had, _)| had == name || crate::export::note_name(had) == name);
+        let found = self
+            .notes
+            .iter()
+            .find(|(had, _)| had == name || crate::export::note_name(had) == name);
         let Some((_, lines)) = found.filter(|_| !self.in_note) else {
             return run(&format!("[^{name}]"), Face::default(), false);
         };
         self.in_note = true;
         let mut paragraphs = String::new();
-        for (k, chunk) in lines.split(|l| l.trim().is_empty()).filter(|c| !c.is_empty()).enumerate() {
+        for (k, chunk) in lines
+            .split(|l| l.trim().is_empty())
+            .filter(|c| !c.is_empty())
+            .enumerate()
+        {
             let inlines = self.paragraph_lines(chunk);
             let mark = match k {
                 0 => "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>",
                 _ => "",
             };
             let runs = self.runs(&inlines);
-            let _ = write!(paragraphs, "<w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/></w:pPr>{mark}{runs}</w:p>");
+            let _ = write!(
+                paragraphs,
+                "<w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/></w:pPr>{mark}{runs}</w:p>"
+            );
         }
         self.in_note = false;
         self.footnotes.push(paragraphs);
@@ -594,9 +709,16 @@ fn walk(
     };
     let mut at = from;
     while at < to {
-        if let Some(group) = groups.iter().find(|g| g.start == at && g.end <= to && !crate::export::in_a_note(marks, parent, g)) {
+        if let Some(group) = groups
+            .iter()
+            .find(|g| g.start == at && g.end <= to && !crate::export::in_a_note(marks, parent, g))
+        {
             flush(&mut plain, out);
-            out.push(Inline::Ruby { base: group.base_of(chars), reading: group.reading_of(chars), face });
+            out.push(Inline::Ruby {
+                base: group.base_of(chars),
+                reading: group.reading_of(chars),
+                face,
+            });
             at = group.end;
             continue;
         }
@@ -617,7 +739,8 @@ fn walk(
         let start = at.max(span.start);
         let end = span.end.min(to);
         let text: String = chars[start..end].iter().collect();
-        let picture = span.start >= 2 && chars[span.start - 2] == '!' && chars[span.start - 1] == '[';
+        let picture =
+            span.start >= 2 && chars[span.start - 2] == '!' && chars[span.start - 1] == '[';
         match span.kind {
             // A picture with no words: there is no link span between `![`
             // and `](a.png)`, so it is found at the second marker.
@@ -625,15 +748,27 @@ fn walk(
                 let wordless = chars[start] == ']'
                     && start >= 2
                     && chars[start - 2..start] == ['!', '[']
-                    && marks.iter().any(|m| m.kind == Kind::Marker && m.construct == span.construct && m.end == start);
-                if let Some(src) = crate::export::link_target(chars, start, start).filter(|_| wordless) {
-                    out.push(Inline::Picture { src, alt: String::new() });
+                    && marks.iter().any(|m| {
+                        m.kind == Kind::Marker && m.construct == span.construct && m.end == start
+                    });
+                if let Some(src) =
+                    crate::export::link_target(chars, start, start).filter(|_| wordless)
+                {
+                    out.push(Inline::Picture {
+                        src,
+                        alt: String::new(),
+                    });
                 }
             }
             Kind::Comment | Kind::Label => {}
             Kind::Html => {
-                let tag = text.trim_start_matches('<').trim_start_matches('/').to_ascii_lowercase();
-                if tag.starts_with("br") && !tag[2..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+                let tag = text
+                    .trim_start_matches('<')
+                    .trim_start_matches('/')
+                    .to_ascii_lowercase();
+                if tag.starts_with("br")
+                    && !tag[2..].starts_with(|c: char| c.is_ascii_alphanumeric())
+                {
                     out.push(Inline::Break);
                 }
             }
@@ -644,7 +779,16 @@ fn walk(
                 Some(src) if picture => out.push(Inline::Picture { src, alt: text }),
                 Some(href) => {
                     let mut inner = Vec::new();
-                    walk(chars, groups, marks, Some(i), start, end, Face { link: true, ..face }, &mut inner);
+                    walk(
+                        chars,
+                        groups,
+                        marks,
+                        Some(i),
+                        start,
+                        end,
+                        Face { link: true, ..face },
+                        &mut inner,
+                    );
                     out.push(Inline::Link { href, inner });
                 }
                 None => walk(chars, groups, marks, Some(i), start, end, face, out),
@@ -657,8 +801,14 @@ fn walk(
             kind => {
                 let face = match kind {
                     Kind::Strong => Face { bold: true, ..face },
-                    Kind::Emphasis => Face { italic: true, ..face },
-                    Kind::Strike => Face { strike: true, ..face },
+                    Kind::Emphasis => Face {
+                        italic: true,
+                        ..face
+                    },
+                    Kind::Strike => Face {
+                        strike: true,
+                        ..face
+                    },
                     Kind::Highlight => Face { mark: true, ..face },
                     _ => face,
                 };
@@ -692,7 +842,11 @@ fn run_properties(face: Face) -> String {
         rpr.push_str("<w:highlight w:val=\"yellow\"/>");
     }
     if face.combine > 0 {
-        let _ = write!(rpr, "<w:eastAsianLayout w:id=\"{}\" w:combine=\"1\"/>", face.combine);
+        let _ = write!(
+            rpr,
+            "<w:eastAsianLayout w:id=\"{}\" w:combine=\"1\"/>",
+            face.combine
+        );
     }
     rpr
 }
@@ -710,7 +864,11 @@ fn run(text: &str, face: Face, prose: bool) -> String {
     let mut out = format!("<w:r>{rpr}");
     for (k, line) in text.split('\n').enumerate() {
         if k > 0 {
-            out.push_str(if prose { "<w:t xml:space=\"preserve\"> </w:t>" } else { "<w:br/>" });
+            out.push_str(if prose {
+                "<w:t xml:space=\"preserve\"> </w:t>"
+            } else {
+                "<w:br/>"
+            });
         }
         for (j, piece) in line.split('\t').enumerate() {
             if j > 0 {
@@ -779,7 +937,9 @@ struct Properties {
 fn front_matter(lines: &[String]) -> Properties {
     let unquote = |v: &str| {
         let v = v.trim();
-        let quoted = v.len() >= 2 && ((v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\'')));
+        let quoted = v.len() >= 2
+            && ((v.starts_with('"') && v.ends_with('"'))
+                || (v.starts_with('\'') && v.ends_with('\'')));
         match quoted {
             true => v[1..v.len() - 1].to_string(),
             false => v.to_string(),
@@ -787,7 +947,11 @@ fn front_matter(lines: &[String]) -> Properties {
     };
     let mut values: Vec<(String, Vec<String>)> = Vec::new();
     for line in lines {
-        if let Some(item) = line.trim_start().strip_prefix("- ").filter(|_| line.starts_with([' ', '-'])) {
+        if let Some(item) = line
+            .trim_start()
+            .strip_prefix("- ")
+            .filter(|_| line.starts_with([' ', '-']))
+        {
             if let Some((_, list)) = values.last_mut() {
                 list.push(unquote(item));
             }
@@ -799,7 +963,11 @@ fn front_matter(lines: &[String]) -> Properties {
         if let Some((key, value)) = line.split_once(':') {
             let value = value.trim();
             let list = match value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
-                Some(inline) => inline.split(',').map(unquote).filter(|v| !v.is_empty()).collect(),
+                Some(inline) => inline
+                    .split(',')
+                    .map(unquote)
+                    .filter(|v| !v.is_empty())
+                    .collect(),
                 None if value.is_empty() => Vec::new(),
                 None => vec![unquote(value)],
             };
@@ -807,7 +975,9 @@ fn front_matter(lines: &[String]) -> Properties {
         }
     }
     let get = |keys: &[&str]| {
-        keys.iter().find_map(|k| values.iter().find(|(key, v)| key == k && !v.is_empty())).map(|(_, v)| v.join("; "))
+        keys.iter()
+            .find_map(|k| values.iter().find(|(key, v)| key == k && !v.is_empty()))
+            .map(|(_, v)| v.join("; "))
     };
     Properties {
         title: get(&["title"]),
@@ -830,7 +1000,12 @@ fn w3c_date(text: &str) -> Option<String> {
         return None;
     }
     let time = match c.get(4) {
-        Some(hour) => format!("{}:{}:{}", hour.as_str(), &c[5], c.get(6).map_or("00", |s| s.as_str())),
+        Some(hour) => format!(
+            "{}:{}:{}",
+            hour.as_str(),
+            &c[5],
+            c.get(6).map_or("00", |s| s.as_str())
+        ),
         None => "00:00:00".to_string(),
     };
     let zone = match c.get(7).map(|z| z.as_str()) {
@@ -883,7 +1058,10 @@ fn styles(style: &Style, lang: &str) -> String {
     // every Word has, by the page's language.
     let (latin, east) = match named.first() {
         Some(font) => (font.clone(), font.clone()),
-        None => ("Times New Roman".to_string(), if lang == "ja" { "MS Mincho" } else { "SimSun" }.to_string()),
+        None => (
+            "Times New Roman".to_string(),
+            if lang == "ja" { "MS Mincho" } else { "SimSun" }.to_string(),
+        ),
     };
     let size = (crate::export::PRINT_SIZE_PT * 2.0).round() as u32;
     let line = (240.0 * crate::export::LINE_HEIGHT).round() as u32;
@@ -983,12 +1161,23 @@ fn numbering(lists: &[(bool, usize, usize)]) -> String {
 
 fn content_types(media: &[(String, Vec<u8>)]) -> String {
     let mut defaults = String::new();
-    for (extension, kind) in [("png", "image/png"), ("jpeg", "image/jpeg"), ("gif", "image/gif")] {
-        if media.iter().any(|(name, _)| name.ends_with(&format!(".{extension}"))) {
-            let _ = write!(defaults, "<Default Extension=\"{extension}\" ContentType=\"{kind}\"/>");
+    for (extension, kind) in [
+        ("png", "image/png"),
+        ("jpeg", "image/jpeg"),
+        ("gif", "image/gif"),
+    ] {
+        if media
+            .iter()
+            .any(|(name, _)| name.ends_with(&format!(".{extension}")))
+        {
+            let _ = write!(
+                defaults,
+                "<Default Extension=\"{extension}\" ContentType=\"{kind}\"/>"
+            );
         }
     }
-    let part = |name: &str, kind: &str| format!("<Override PartName=\"/{name}\" ContentType=\"{kind}\"/>");
+    let part =
+        |name: &str, kind: &str| format!("<Override PartName=\"/{name}\" ContentType=\"{kind}\"/>");
     let wml = "application/vnd.openxmlformats-officedocument.wordprocessingml";
     format!(
         "{XML}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
@@ -1013,8 +1202,15 @@ fn relationships(list: &[(String, bool)], document: bool) -> String {
     let mut out = format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
     let offset = match document {
         true => {
-            for (n, part) in ["styles", "settings", "numbering", "footnotes"].iter().enumerate() {
-                let _ = write!(out, "<Relationship Id=\"rId{}\" Type=\"{OFFICE}/{part}\" Target=\"{part}.xml\"/>", n + 1);
+            for (n, part) in ["styles", "settings", "numbering", "footnotes"]
+                .iter()
+                .enumerate()
+            {
+                let _ = write!(
+                    out,
+                    "<Relationship Id=\"rId{}\" Type=\"{OFFICE}/{part}\" Target=\"{part}.xml\"/>",
+                    n + 1
+                );
             }
             RESERVED
         }
@@ -1025,7 +1221,10 @@ fn relationships(list: &[(String, bool)], document: bool) -> String {
         let target = attribute(target);
         match picture {
             true => {
-                let _ = write!(out, "<Relationship Id=\"rId{id}\" Type=\"{OFFICE}/image\" Target=\"{target}\"/>");
+                let _ = write!(
+                    out,
+                    "<Relationship Id=\"rId{id}\" Type=\"{OFFICE}/image\" Target=\"{target}\"/>"
+                );
             }
             false => {
                 let _ = write!(
@@ -1049,7 +1248,8 @@ fn zipped(files: &[(String, Vec<u8>)]) -> Vec<u8> {
         .last_modified_time(zip::DateTime::default());
     for (name, bytes) in files {
         // Writing into memory cannot fail but for running out of it.
-        zip.start_file(name.as_str(), options).expect("a zip entry in memory");
+        zip.start_file(name.as_str(), options)
+            .expect("a zip entry in memory");
         zip.write_all(bytes).expect("a zip entry in memory");
     }
     zip.finish().expect("a zip in memory").into_inner()
@@ -1104,7 +1304,10 @@ mod tests {
         use std::io::Read;
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
         let mut text = String::new();
-        zip.by_name(name).expect(name).read_to_string(&mut text).expect("text");
+        zip.by_name(name)
+            .expect(name)
+            .read_to_string(&mut text)
+            .expect("text");
         text
     }
 
@@ -1124,12 +1327,17 @@ mod tests {
         ] {
             assert!(names.contains(&name.to_string()), "{name} in {names:?}");
             if name.ends_with(".xml") {
-                roxmltree::Document::parse(&part(&bytes, name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+                roxmltree::Document::parse(&part(&bytes, name))
+                    .unwrap_or_else(|e| panic!("{name}: {e}"));
             }
         }
         // Both dates are given, so no part of the package reads the clock.
         let dated = "---\ncreated: 2024-03-01\nmodified: 2024-03-02\n---\n# 一\n";
-        assert_eq!(document(dated, &style()), document(dated, &style()), "the same text, the same bytes");
+        assert_eq!(
+            document(dated, &style()),
+            document(dated, &style()),
+            "the same text, the same bytes"
+        );
     }
 
     #[test]
@@ -1140,8 +1348,14 @@ mod tests {
         assert!(xml.contains("<w:pStyle w:val=\"BodyText\"/></w:pPr><w:r><w:t xml:space=\"preserve\">春天。</w:t>"), "{xml}");
         let zh = styles(&style(), "zh");
         assert!(zh.contains("w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/>"));
-        assert!(zh.contains("w:eastAsia=\"SimSun\""), "a CJK face by default");
-        assert!(zh.contains("w:firstLineChars=\"200\""), "a Chinese paragraph opens indented");
+        assert!(
+            zh.contains("w:eastAsia=\"SimSun\""),
+            "a CJK face by default"
+        );
+        assert!(
+            zh.contains("w:firstLineChars=\"200\""),
+            "a Chinese paragraph opens indented"
+        );
         assert!(!styles(&style(), "en").contains("firstLineChars"));
     }
 
@@ -1149,8 +1363,14 @@ mod tests {
     /// the note's id, a face inside it stays, and the next note has the next id.
     #[test]
     fn a_note_in_the_line_is_two_lines_in_one() {
-        let xml = document_xml("學而時習之[時者**以時**誦習之]{.jiazhu}不亦<small class=\"jiazhu\">說音悅</small>乎\n", &style());
-        assert!(xml.contains("<w:r><w:t xml:space=\"preserve\">學而時習之</w:t></w:r>"), "{xml}");
+        let xml = document_xml(
+            "學而時習之[時者**以時**誦習之]{.jiazhu}不亦<small class=\"jiazhu\">說音悅</small>乎\n",
+            &style(),
+        );
+        assert!(
+            xml.contains("<w:r><w:t xml:space=\"preserve\">學而時習之</w:t></w:r>"),
+            "{xml}"
+        );
         assert!(xml.contains("<w:r><w:rPr><w:eastAsianLayout w:id=\"1\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">時者</w:t></w:r>"), "{xml}");
         assert!(xml.contains("<w:rPr><w:b/><w:bCs/><w:eastAsianLayout w:id=\"1\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">以時</w:t>"), "{xml}");
         assert!(xml.contains("<w:eastAsianLayout w:id=\"1\" w:combine=\"1\"/></w:rPr><w:t xml:space=\"preserve\">誦習之</w:t></w:r><w:r><w:t xml:space=\"preserve\">不亦</w:t></w:r>"), "{xml}");
@@ -1161,18 +1381,36 @@ mod tests {
     #[test]
     fn faces_links_and_readings() {
         let xml = document_xml("**粗***斜*~~删~~==亮==`码`[链](https://a.example/x?y=1&z=2){漢字|hàn|zì}{中文|zhōng wén}\n", &style());
-        assert!(xml.contains("<w:rPr><w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">粗</w:t>"), "{xml}");
-        assert!(xml.contains("<w:i/><w:iCs/></w:rPr><w:t xml:space=\"preserve\">斜"), "{xml}");
-        assert!(xml.contains("<w:strike/></w:rPr><w:t xml:space=\"preserve\">删"), "{xml}");
-        assert!(xml.contains("<w:highlight w:val=\"yellow\"/></w:rPr><w:t xml:space=\"preserve\">亮"), "{xml}");
-        assert!(xml.contains("<w:rStyle w:val=\"VerbatimChar\"/></w:rPr><w:t xml:space=\"preserve\">码"), "{xml}");
+        assert!(
+            xml.contains("<w:rPr><w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">粗</w:t>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<w:i/><w:iCs/></w:rPr><w:t xml:space=\"preserve\">斜"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<w:strike/></w:rPr><w:t xml:space=\"preserve\">删"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<w:highlight w:val=\"yellow\"/></w:rPr><w:t xml:space=\"preserve\">亮"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(
+                "<w:rStyle w:val=\"VerbatimChar\"/></w:rPr><w:t xml:space=\"preserve\">码"
+            ),
+            "{xml}"
+        );
         assert!(xml.contains("<w:hyperlink r:id=\"rId5\"><w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/></w:rPr><w:t xml:space=\"preserve\">链"), "{xml}");
         // Split per character: one guide a character.
         assert!(xml.contains("<w:t xml:space=\"preserve\">hàn</w:t></w:r></w:rt><w:rubyBase><w:r><w:rPr></w:rPr><w:t xml:space=\"preserve\">漢</w:t>"), "{xml}");
         assert!(xml.contains("<w:t xml:space=\"preserve\">zì</w:t></w:r></w:rt><w:rubyBase><w:r><w:rPr></w:rPr><w:t xml:space=\"preserve\">字</w:t>"), "{xml}");
         assert!(xml.contains("<w:t xml:space=\"preserve\">zhōng wén</w:t></w:r></w:rt><w:rubyBase><w:r><w:rPr></w:rPr><w:t xml:space=\"preserve\">中文</w:t>"), "{xml}");
         let bytes = document("[链](https://a.example/x?y=1&z=2)\n", &style());
-        assert!(part(&bytes, "word/_rels/document.xml.rels").contains("Target=\"https://a.example/x?y=1&amp;z=2\" TargetMode=\"External\""));
+        assert!(part(&bytes, "word/_rels/document.xml.rels")
+            .contains("Target=\"https://a.example/x?y=1&amp;z=2\" TargetMode=\"External\""));
         let html = document_xml("<ruby>汉<rt>hàn</rt></ruby>\n", &style());
         assert!(html.contains("<w:t xml:space=\"preserve\">hàn</w:t></w:r></w:rt><w:rubyBase><w:r><w:rPr></w:rPr><w:t xml:space=\"preserve\">汉</w:t>"), "{html}");
     }
@@ -1181,17 +1419,33 @@ mod tests {
     fn footnotes_are_words_own_each_citation_one() {
         let bytes = document("一[^a]二[^a]三[^none]。\n\n[^a]: 注的**话**。\n", &style());
         let xml = part(&bytes, "word/document.xml");
-        assert!(xml.contains("<w:footnoteReference w:id=\"1\"/>") && xml.contains("<w:footnoteReference w:id=\"2\"/>"), "{xml}");
-        assert!(xml.contains("[^none]"), "a mark with no note stays as written");
+        assert!(
+            xml.contains("<w:footnoteReference w:id=\"1\"/>")
+                && xml.contains("<w:footnoteReference w:id=\"2\"/>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("[^none]"),
+            "a mark with no note stays as written"
+        );
         let notes = part(&bytes, "word/footnotes.xml");
-        assert!(notes.contains("<w:footnote w:id=\"1\"><w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/>"), "{notes}");
-        assert!(notes.contains("<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">话"), "{notes}");
+        assert!(
+            notes.contains("<w:footnote w:id=\"1\"><w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/>"),
+            "{notes}"
+        );
+        assert!(
+            notes.contains("<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">话"),
+            "{notes}"
+        );
         assert!(!xml.contains("注的"), "the note's text is not in the body");
     }
 
     #[test]
     fn lists_are_words_numbering_nested_by_level() {
-        let bytes = document("- 甲\n  1. 子\n  2. 丑\n- [x] 乙\n\n3. 三\n4. 四\n", &style());
+        let bytes = document(
+            "- 甲\n  1. 子\n  2. 丑\n- [x] 乙\n\n3. 三\n4. 四\n",
+            &style(),
+        );
         let xml = part(&bytes, "word/document.xml");
         assert!(xml.contains("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr><w:r><w:t xml:space=\"preserve\">甲"), "{xml}");
         assert!(xml.contains("<w:numPr><w:ilvl w:val=\"1\"/><w:numId w:val=\"2\"/></w:numPr></w:pPr><w:r><w:t xml:space=\"preserve\">子"), "{xml}");
@@ -1203,28 +1457,50 @@ mod tests {
 
     #[test]
     fn quotes_tables_code_and_rules() {
-        let xml = document_xml("> 引\n\n| 甲 | 乙 |\n|:--|--:|\n| 1 | 2 |\n\n```\na\tb\n<c>\n```\n\n---\n", &style());
-        assert!(xml.contains("<w:pStyle w:val=\"Quote\"/><w:ind w:left=\"567\"/>"), "{xml}");
-        assert!(xml.contains("<w:tbl><w:tblPr><w:tblStyle w:val=\"Table\"/>"), "{xml}");
+        let xml = document_xml(
+            "> 引\n\n| 甲 | 乙 |\n|:--|--:|\n| 1 | 2 |\n\n```\na\tb\n<c>\n```\n\n---\n",
+            &style(),
+        );
+        assert!(
+            xml.contains("<w:pStyle w:val=\"Quote\"/><w:ind w:left=\"567\"/>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<w:tbl><w:tblPr><w:tblStyle w:val=\"Table\"/>"),
+            "{xml}"
+        );
         assert!(xml.contains("<w:trPr><w:tblHeader/></w:trPr>"), "{xml}");
-        assert!(xml.contains("<w:jc w:val=\"right\"/></w:pPr><w:r><w:t xml:space=\"preserve\">乙"), "{xml}");
+        assert!(
+            xml.contains("<w:jc w:val=\"right\"/></w:pPr><w:r><w:t xml:space=\"preserve\">乙"),
+            "{xml}"
+        );
         assert!(xml.contains("<w:pStyle w:val=\"SourceCode\"/>"), "{xml}");
         assert!(xml.contains("<w:t xml:space=\"preserve\">a</w:t><w:tab/><w:t xml:space=\"preserve\">b</w:t></w:r><w:r><w:br/></w:r>"), "{xml}");
         assert!(xml.contains("&lt;c&gt;"), "{xml}");
-        assert!(xml.contains("<w:pStyle w:val=\"HorizontalRule\"/>"), "{xml}");
+        assert!(
+            xml.contains("<w:pStyle w:val=\"HorizontalRule\"/>"),
+            "{xml}"
+        );
     }
 
     #[test]
     fn front_matter_is_the_files_properties_and_not_printed() {
-        let text = "---\ntitle: \"样稿\"\nauthor:\n  - 甲\n  - 乙\ndate: 2024-03-01\n---\n\n正文。\n";
+        let text =
+            "---\ntitle: \"样稿\"\nauthor:\n  - 甲\n  - 乙\ndate: 2024-03-01\n---\n\n正文。\n";
         let bytes = document(text, &style());
         let core = part(&bytes, "docProps/core.xml");
         assert!(core.contains("<dc:title>样稿</dc:title>"), "{core}");
         assert!(core.contains("<dc:creator>甲; 乙</dc:creator>"), "{core}");
         assert!(core.contains("<dcterms:created xsi:type=\"dcterms:W3CDTF\">2024-03-01T00:00:00Z</dcterms:created>"), "{core}");
         assert!(!part(&bytes, "word/document.xml").contains("样稿"));
-        assert_eq!(w3c_date("2024-03-01 08:30"), Some("2024-03-01T08:30:00Z".into()));
-        assert_eq!(w3c_date("2024-03-01T08:30:15+0800"), Some("2024-03-01T08:30:15+08:00".into()));
+        assert_eq!(
+            w3c_date("2024-03-01 08:30"),
+            Some("2024-03-01T08:30:00Z".into())
+        );
+        assert_eq!(
+            w3c_date("2024-03-01T08:30:15+0800"),
+            Some("2024-03-01T08:30:15+08:00".into())
+        );
         assert_eq!(w3c_date("March 2024"), None);
         assert_eq!(w3c_date("2024-13-01"), None);
     }
@@ -1240,15 +1516,24 @@ mod tests {
         png.extend_from_slice(&10u32.to_be_bytes());
         png.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
         std::fs::write(dir.join("p.png"), &png).unwrap();
-        let style = Style { base: Some(dir.clone()), ..style() };
+        let style = Style {
+            base: Some(dir.clone()),
+            ..style()
+        };
         let bytes = document("![图一](p.png)\n\n文![](missing.png)字\n", &style);
         assert!(entries(&bytes).contains(&"word/media/image1.png".to_string()));
         let xml = part(&bytes, "word/document.xml");
         let measure = Page::of(&style).measure_emu();
-        assert!(xml.contains(&format!("<wp:extent cx=\"{measure}\" ")), "scaled to the text's width: {xml}");
+        assert!(
+            xml.contains(&format!("<wp:extent cx=\"{measure}\" ")),
+            "scaled to the text's width: {xml}"
+        );
         assert!(xml.contains("<w:pStyle w:val=\"ImageCaption\"/>"), "{xml}");
         assert!(part(&bytes, "[Content_Types].xml").contains("Extension=\"png\""));
-        assert!(xml.contains("文</w:t></w:r><w:r><w:t xml:space=\"preserve\">字"), "{xml}");
+        assert!(
+            xml.contains("文</w:t></w:r><w:r><w:t xml:space=\"preserve\">字"),
+            "{xml}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -23,7 +23,7 @@ use crate::zong::Layout;
 ///
 /// The lone-Shift tap crosses between [`Self::Chinese`] and [`Self::Ascii`];
 /// [`Self::Off`] is reached and left by `:yume` — no key
-    /// of its own, settled (#290). The way out of [`Self::Off`] has
+/// of its own, settled (#290). The way out of [`Self::Off`] has
 /// to be pressable while a *system* input method holds the keyboard, and the
 /// two chords tried (`C-Space`, `Shift+Space`) are both spent there already.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,7 +182,10 @@ pub enum Command {
     /// `:wq [path]` — save (optionally to a new path), then leave. `:wq!`
     /// (helix's `write-quit!`) writes over a file changed outside and
     /// leaves whatever else is unsaved, as `:q!` does.
-    WriteQuit { path: Option<String>, force: bool },
+    WriteQuit {
+        path: Option<String>,
+        force: bool,
+    },
     /// `:write-quit-all` (aliases `:wqa`, `:xa`) — save every file that
     /// changed, then leave. vim's `:wqa` / `:xa` and helix's
     /// `:write-quit-all`: a file that could not be saved keeps the editor open.
@@ -196,7 +199,10 @@ pub enum Command {
     /// apart from `:wq`. `force` (`:x!`, helix's `exit!`) writes the way
     /// `:wq!` does: over a file changed outside, leaving whatever else is
     /// unsaved.
-    Exit { path: Option<String>, force: bool },
+    Exit {
+        path: Option<String>,
+        force: bool,
+    },
     /// `:write-if-changed` (`:update`, `:up`) — **save only if the file changed**, and stay.
     /// `:write` with the same gate: the timestamp of a file nobody touched is
     /// what `make`, rsync and a sync folder all read as 「this changed」.
@@ -220,15 +226,21 @@ pub enum Command {
     /// `:check-names [file|book]` — a name from the wiki or `words.txt`
     /// written another way: one homophone, or 繁简/异体/兼容字 in any number.
     /// `book` reads every file of the project index rather than this one.
-    CheckNames { book: bool },
+    CheckNames {
+        book: bool,
+    },
     /// `:check-spelling [file|book]` — English words the built-in en_US
     /// dictionary does not know, one row per word; `book` as for
     /// `:check-names`.
-    CheckSpelling { book: bool },
+    CheckSpelling {
+        book: bool,
+    },
     /// `:check-typo [file|book]` — a run the word list does not know that
     /// one homophone turns into a common word (#1070); `book` as for
     /// `:check-names`.
-    CheckTypo { book: bool },
+    CheckTypo {
+        book: bool,
+    },
     /// `:diagnostics-all` — everything the language servers have complained about
     /// (#53/#54), as a `path:line:` listing `gf` can walk.
     CheckCode,
@@ -254,7 +266,12 @@ pub enum Command {
     /// (`then` is `None`) goes to its last line, held within the file.
     /// `first` is the range's other end, when it has two; `typed` is the
     /// whole line, for the keymap that does not read it.
-    RangeThen { first: Option<LineAddress>, line: LineAddress, then: Option<String>, typed: String },
+    RangeThen {
+        first: Option<LineAddress>,
+        line: LineAddress,
+        then: Option<String>,
+        typed: String,
+    },
     /// `:earlier [n|span]` / `:later [n|span]` — helix's: so many undo steps,
     /// or to the change nearest a time span back or ahead.
     Earlier(UndoSpan),
@@ -273,15 +290,23 @@ pub enum Command {
     /// (vim) or `-r` (helix), `insensitive` from `i` (vim) or `-i` (helix).
     /// `rows` is a range written in front (`:%sort`, `:2,3sort`), which
     /// takes the place of the selection.
-    Sort { how: SortHow, rows: Option<Rows> },
+    Sort {
+        how: SortHow,
+        rows: Option<Rows>,
+    },
     /// `:sort-sections` — sibling sections ordered by their headings, each
     /// with its body and its own sections (Markdown and Typst). `rows` is a
     /// range written in front, as `:sort`'s.
-    SortSections { order: SectionOrder, rows: Option<Rows> },
+    SortSections {
+        order: SectionOrder,
+        rows: Option<Rows>,
+    },
     /// `:heading-numbering` (`on`) and `:heading-numbering-off`: a Markdown
     /// file's headings numbered by the patterns its front matter or a
     /// comment names, or the numbers taken off.
-    HeadingNumbering { on: bool },
+    HeadingNumbering {
+        on: bool,
+    },
     /// `:heading-level-up`, `:heading-level-down` and `:heading-level N`: a
     /// Markdown or Typst heading's level changed, its subheadings by the same
     /// amount, or every heading of a selection one level.
@@ -292,10 +317,17 @@ pub enum Command {
     /// from Visual mode). A command the keys leave unfinished is given up
     /// as `Esc` would give it up. `plain` (`!`) leaves the reader's own key
     /// bindings out, the keymap's own still in force.
-    Normal { keys: String, plain: bool, rows: Option<Rows> },
+    Normal {
+        keys: String,
+        plain: bool,
+        rows: Option<Rows>,
+    },
     /// `:vsplit [file]` / `:hsplit [file]`: a new window beside or below the
     /// live one, showing `file` when one is named.
-    SplitWindow { how: crate::window::Split, file: Option<String> },
+    SplitWindow {
+        how: crate::window::Split,
+        file: Option<String>,
+    },
     /// `:vsplit-new` / `:hsplit-new` — a new window beside or below, on a new
     /// empty buffer (helix's names; vim's `:vnew` / `:hnew` are spellings).
     NewWindow(crate::window::Split),
@@ -352,7 +384,9 @@ pub enum Command {
     },
     /// `:write-all` — save every buffer that has changed. `force` (`:wa!`,
     /// helix's `write-all!`) writes over files changed outside, as `:w!` does.
-    WriteAll { force: bool },
+    WriteAll {
+        force: bool,
+    },
     /// `:undo` (alias `:u`) — undo the last change.
     Undo,
     /// `:redo` (alias `:red`) — redo the last undone change.
@@ -422,14 +456,19 @@ pub enum Command {
     /// `:run-in-terminal`: the command gets the terminal until it ends.
     RunInTerminal(String),
     /// `:git-lazygit`; `force` opens it with changes still unsaved.
-    Lazygit { force: bool },
+    Lazygit {
+        force: bool,
+    },
     /// `:files-yazi`.
     Yazi,
     /// `:decimo`, `:decimo-replace` and `:decimo-append`: what was written
     /// after the name (an expression and decimo's options for the first,
     /// options alone for the two that evaluate the selection), and where the
     /// value goes: at the cursor, in the selection's place, or after it.
-    Decimo { args: String, put: crate::editor::Put },
+    Decimo {
+        args: String,
+        put: crate::editor::Put,
+    },
     /// `:keep-pipe <command>` — helix's `$` (`shell_keep_pipe`): the
     /// selections the command exits 0 on, given each as its input, are kept.
     KeepPipe(String),
@@ -442,21 +481,38 @@ pub enum Command {
     /// lines go below the cursor's line, or below the last line of `after`
     /// when a range stands in front (`:0read` above the first line, `:$read`
     /// after the last).
-    Read { what: String, shell: bool, after: Option<Rows> },
+    Read {
+        what: String,
+        shell: bool,
+        after: Option<Rows>,
+    },
     /// vim's `:put [x]`: register `x`, the unnamed one when none is named,
     /// on lines of its own below the cursor's line, or below the last line
     /// of `at` (`:0put` above the first); `above` is `:put!`, above that
     /// line. Whatever the register holds goes in as whole lines.
-    Put { register: Option<char>, above: bool, at: Option<Rows> },
+    Put {
+        register: Option<char>,
+        above: bool,
+        at: Option<Rows>,
+    },
     /// vim's `:&` and `:&&`: the last `:s` again, its pattern and
     /// replacement, over `rows` or the selection's lines; `keep_flags` is
     /// `&&`, and `flags` are added. `bare` is `:s` alone, which under vim
     /// is `:&` and under helix opens the search panel.
-    SubstituteAgain { keep_flags: bool, flags: String, rows: Option<Rows>, bare: bool },
+    SubstituteAgain {
+        keep_flags: bool,
+        flags: String,
+        rows: Option<Rows>,
+        bare: bool,
+    },
     /// vim's `:delete [x] [count]`: the lines of `rows`, the cursor's when
     /// none is written, into register `x`; with `count`, that many lines
     /// from the range's last.
-    Delete { register: Option<char>, count: Option<usize>, rows: Option<Rows> },
+    Delete {
+        register: Option<char>,
+        count: Option<usize>,
+        rows: Option<Rows>,
+    },
     /// `:wheel <n>` — how far one notch of the mouse wheel moves, in whichever
     /// unit the page is set in; `None` only reports (Feature #222).
     SetWheelStep(Option<usize>),
@@ -547,7 +603,9 @@ pub enum Command {
     /// `:table-schema` — how this table is read, on the status line; with
     /// `write`, this file's description into the `datapackage.json` beside
     /// the data.
-    TableSchema { write: bool },
+    TableSchema {
+        write: bool,
+    },
     /// `:table-delimiter tab` — read this file as a grid cut by that
     /// character, and remember the choice for this file; or only the block
     /// under the cursor, in a document. `None` is `:table-delimiter auto`,
@@ -555,11 +613,17 @@ pub enum Command {
     TableDelimiter(Option<char>),
     /// `:table-hide 7` / `:table-show 7` — a column drawn at no width, or
     /// drawn again; remembered for this file, never written beside it.
-    HideTableColumn { column: usize, hide: bool },
+    HideTableColumn {
+        column: usize,
+        hide: bool,
+    },
     /// `:table-new 3 4` — an empty `|` table of this shape, blank lines around
     /// it, the cursor typing in its first heading (Feature #276). `rows`
     /// counts the heading; the rule row is not a row.
-    NewTable { rows: usize, columns: usize },
+    NewTable {
+        rows: usize,
+        columns: usize,
+    },
     /// `:table-detail` — the panel.
     ShowDetail(Switch),
     /// `:table-sort 1 a 2 d` — put the rows in order by these columns, in this
@@ -607,7 +671,10 @@ pub enum Command {
     /// asks, the way bare `:render` and `:view-hud` report their level.
     SetEolDiagnostics(Option<String>),
     /// `:shot` — a picture of the page, drawn by the editor itself (#189).
-    Screenshot { shot: Shot, force: bool },
+    Screenshot {
+        shot: Shot,
+        force: bool,
+    },
     /// `:theme` — which theme, and whether it is dark, light or the
     /// terminal's own answer (Feature #152).
     ///
@@ -648,7 +715,10 @@ pub enum Command {
     SetPagesVertical(Option<usize>),
 
     /// `:table-find row|column <pattern>` — the two directions a search can run.
-    Search { pattern: String, by: Axis },
+    Search {
+        pattern: String,
+        by: Axis,
+    },
     /// `:table-check` — look the whole table over and list what is wrong.
     CheckTable,
     /// `:view-margin never|dense|loose|always` — whether a 縱 (or a row, across)
@@ -696,7 +766,9 @@ pub enum Command {
     WriteForce(Option<String>),
     /// `:reload` / `:reload!` — read the file again. The `!` throws away
     /// unsaved changes; without it a dirty buffer is refused (Feature #214).
-    Reload { force: bool },
+    Reload {
+        force: bool,
+    },
     /// `:encoding [name]` — the encoding the file is saved in (helix's
     /// command, vim's `:set fenc`). `None` asks.
     Encoding(Option<String>),
@@ -708,7 +780,9 @@ pub enum Command {
     /// `:config-open` and `:config-open-workspace`: open the global
     /// `config.toml`, or this project's `.yumete/config.toml` (helix's two
     /// commands).
-    ConfigOpen { workspace: bool },
+    ConfigOpen {
+        workspace: bool,
+    },
     /// `:readonly` — lock this buffer against editing, or unlock it
     /// (Feature #213).
     SetReadonly(Switch),
@@ -792,7 +866,10 @@ pub enum Command {
     /// `:run-shell-in-buffer <cmd>` (`:sh`) — run it and bring the output back into a buffer, or
     /// `:!<cmd>` — step out of the way and let it use the terminal
     /// (Feature #129).
-    Shell { line: String, interactive: bool },
+    Shell {
+        line: String,
+        interactive: bool,
+    },
     /// `:pipe <cmd>` (or `!`) — send the selection to a command and put what
     /// it says back in its place.
     Pipe(String),
@@ -1017,10 +1094,14 @@ impl UndoSpan {
         let mut seconds = 0u64;
         let mut rest = text;
         while !rest.is_empty() {
-            let digits = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+            let digits = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
             let n: u64 = rest[..digits].parse().ok()?;
             rest = rest[digits..].trim_start();
-            let letters = rest.find(|c: char| !c.is_ascii_lowercase()).unwrap_or(rest.len());
+            let letters = rest
+                .find(|c: char| !c.is_ascii_lowercase())
+                .unwrap_or(rest.len());
             let unit = &rest[..letters];
             rest = rest[letters..].trim_start();
             let at = UNITS.iter().position(|(forms, _)| forms.contains(&unit))?;
@@ -1113,10 +1194,7 @@ pub enum CommandError {
     /// a path, so `:write all` is a perfectly legal request to copy the
     /// manuscript into a file called `all` — silently, in the working
     /// directory, while the writer believes every buffer has been saved.
-    MeansTheHyphenatedOne {
-        command: &'static str,
-        word: String,
-    },
+    MeansTheHyphenatedOne { command: &'static str, word: String },
     /// All digits, but too many of them to be a line number.
     ///
     /// `:42` is a line, so `:9999999999999999999999` is a writer overshooting
@@ -1151,13 +1229,27 @@ impl fmt::Display for CommandError {
                 Some(takes) => write!(f, "{}", crate::say!("cmd.wants-after-it", what, takes)),
                 None => write!(f, "{}", crate::say!("cmd.needs-an-argument", what)),
             },
-            CommandError::InvalidArgument { command, value } => write!(f, "{}", refusal(command, value, None)),
-            CommandError::Wants { command, value, wants } => write!(f, "{}", refusal(command, value, Some(*wants))),
+            CommandError::InvalidArgument { command, value } => {
+                write!(f, "{}", refusal(command, value, None))
+            }
+            CommandError::Wants {
+                command,
+                value,
+                wants,
+            } => write!(f, "{}", refusal(command, value, Some(*wants))),
             CommandError::MeansTheHyphenatedOne { command, word } => {
-                write!(f, "{}", crate::say!("cmd.means-the-hyphenated-one", command, word))
+                write!(
+                    f,
+                    "{}",
+                    crate::say!("cmd.means-the-hyphenated-one", command, word)
+                )
             }
             CommandError::TakesNoArgument { command, value } => {
-                write!(f, "{}", crate::say!("cmd.takes-nothing-after-it", command, value))
+                write!(
+                    f,
+                    "{}",
+                    crate::say!("cmd.takes-nothing-after-it", command, value)
+                )
             }
         }
     }
@@ -1187,7 +1279,12 @@ pub enum Wants {
 /// The refusal of `value` by `command`, naming what it takes.
 fn refusal(command: &str, value: &str, wants: Option<Wants>) -> String {
     match takes(command, wants) {
-        Some(takes) => say!("cmd.takes-instead", command, value, elsewhere(command, value, takes)),
+        Some(takes) => say!(
+            "cmd.takes-instead",
+            command,
+            value,
+            elsewhere(command, value, takes)
+        ),
         None => say!("cmd.not-one-of-its-values", command, value),
     }
 }
@@ -1237,7 +1334,11 @@ fn one_of(words: &[Word]) -> String {
         [only] => only.name.to_string(),
         _ => say!(
             "cmd.takes.one-of",
-            words.iter().map(|w| w.name).collect::<Vec<_>>().join(&say!("cmd.takes.separator"))
+            words
+                .iter()
+                .map(|w| w.name)
+                .collect::<Vec<_>>()
+                .join(&say!("cmd.takes.separator"))
         ),
     }
 }
@@ -1264,12 +1365,19 @@ fn wanted_after(command: &str) -> Option<String> {
             _ => None,
         };
     };
-    let free = entry.params.iter().rev().find(|p| matches!(p, Param::Path | Param::Free(_)));
+    let free = entry
+        .params
+        .iter()
+        .rev()
+        .find(|p| matches!(p, Param::Path | Param::Free(_)));
     match free {
         Some(Param::Path) => Some(placeholder("cmd.arg.path")),
         Some(Param::Free(tag)) => Some(placeholder(tag)),
         _ => {
-            let param = entry.params.iter().find(|p| p.words().is_some_and(|w| !w.is_empty()))?;
+            let param = entry
+                .params
+                .iter()
+                .find(|p| p.words().is_some_and(|w| !w.is_empty()))?;
             let words = one_of(param.words()?);
             Some(match param {
                 Param::WordsOr { or, .. } => say!("cmd.takes.or", words, placeholder(or)),
@@ -1374,10 +1482,17 @@ pub fn parse(input: &str) -> Result<Command, CommandError> {
             // **Said under the spelling typed**: `:ene other.txt` names `ene`,
             // the word the reader wrote, not `new`.
             return match answer {
-                Err(CommandError::TakesNoArgument { command, value }) => Err(CommandError::TakesNoArgument {
-                    command: entry.aliases.iter().copied().find(|a| *a == word).unwrap_or(command),
-                    value,
-                }),
+                Err(CommandError::TakesNoArgument { command, value }) => {
+                    Err(CommandError::TakesNoArgument {
+                        command: entry
+                            .aliases
+                            .iter()
+                            .copied()
+                            .find(|a| *a == word)
+                            .unwrap_or(command),
+                        value,
+                    })
+                }
                 answer => answer,
             };
         }
@@ -1399,19 +1514,75 @@ fn parse_ranged(line: &str) -> Option<Result<Command, CommandError>> {
         return None;
     }
     match parse(rest) {
-        Ok(Command::Sort { how, rows: None }) => Some(Ok(Command::Sort { how, rows: Some(rows) })),
-        Ok(Command::SortSections { order, rows: None }) => Some(Ok(Command::SortSections { order, rows: Some(rows) })),
+        Ok(Command::Sort { how, rows: None }) => Some(Ok(Command::Sort {
+            how,
+            rows: Some(rows),
+        })),
+        Ok(Command::SortSections { order, rows: None }) => Some(Ok(Command::SortSections {
+            order,
+            rows: Some(rows),
+        })),
         // **The lines go after the range's last line**, as vim's `:r`.
-        Ok(Command::Read { what, shell, after: None }) if rows != Rows::Selection => {
-            Some(Ok(Command::Read { what, shell, after: Some(rows) }))
+        Ok(Command::Read {
+            what,
+            shell,
+            after: None,
+        }) if rows != Rows::Selection => Some(Ok(Command::Read {
+            what,
+            shell,
+            after: Some(rows),
+        })),
+        Ok(Command::Put {
+            register,
+            above,
+            at: None,
+        }) if rows != Rows::Selection => Some(Ok(Command::Put {
+            register,
+            above,
+            at: Some(rows),
+        })),
+        Ok(Command::Delete {
+            register,
+            count,
+            rows: None,
+        }) => Some(Ok(Command::Delete {
+            register,
+            count,
+            rows: Some(rows),
+        })),
+        Err(e)
+            if matches!(
+                &e,
+                CommandError::Wants {
+                    command: "delete",
+                    ..
+                }
+            ) =>
+        {
+            Some(Err(e))
         }
-        Ok(Command::Put { register, above, at: None }) if rows != Rows::Selection => {
-            Some(Ok(Command::Put { register, above, at: Some(rows) }))
+        Err(e)
+            if matches!(
+                &e,
+                CommandError::Wants {
+                    command: "sort",
+                    ..
+                }
+            ) =>
+        {
+            Some(Err(e))
         }
-        Ok(Command::Delete { register, count, rows: None }) => Some(Ok(Command::Delete { register, count, rows: Some(rows) })),
-        Err(e) if matches!(&e, CommandError::Wants { command: "delete", .. }) => Some(Err(e)),
-        Err(e) if matches!(&e, CommandError::Wants { command: "sort", .. }) => Some(Err(e)),
-        Err(e) if matches!(&e, CommandError::Wants { command: "sort-sections", .. }) => Some(Err(e)),
+        Err(e)
+            if matches!(
+                &e,
+                CommandError::Wants {
+                    command: "sort-sections",
+                    ..
+                }
+            ) =>
+        {
+            Some(Err(e))
+        }
         _ => None,
     }
 }
@@ -1423,7 +1594,9 @@ fn parse_ranged(line: &str) -> Option<Result<Command, CommandError>> {
 fn parse_normal(line: &str) -> Option<Result<Command, CommandError>> {
     let (rows, rest) = parse_rows(line);
     let ranged = rest.len() != line.len();
-    let name_end = rest.find(|c: char| c.is_whitespace() || c == '!').unwrap_or(rest.len());
+    let name_end = rest
+        .find(|c: char| c.is_whitespace() || c == '!')
+        .unwrap_or(rest.len());
     let (name, after) = rest.split_at(name_end);
     if name.is_empty() || entry_named(name).is_none_or(|e| e.name != "normal") {
         return None;
@@ -1437,14 +1610,20 @@ fn parse_normal(line: &str) -> Option<Result<Command, CommandError>> {
         return Some(Err(CommandError::MissingArgument("normal")));
     }
     let rows = ranged.then_some(rows);
-    Some(Ok(Command::Normal { keys: keys.to_string(), plain, rows }))
+    Some(Ok(Command::Normal {
+        keys: keys.to_string(),
+        plain,
+        rows,
+    }))
 }
 
 /// **`:read !cmd`** (and `:read! cmd`, `:read!cmd`): the command's output
 /// read in, as vim's. Read before the walk, which would take the quotes and
 /// backslashes off a path, and a shell line needs them.
 fn parse_read_shell(line: &str) -> Option<Result<Command, CommandError>> {
-    let name_end = line.find(|c: char| c.is_whitespace() || c == '!').unwrap_or(line.len());
+    let name_end = line
+        .find(|c: char| c.is_whitespace() || c == '!')
+        .unwrap_or(line.len());
     let (name, after) = line.split_at(name_end);
     if name.is_empty() || entry_named(name).is_none_or(|e| e.name != "read") {
         return None;
@@ -1453,7 +1632,11 @@ fn parse_read_shell(line: &str) -> Option<Result<Command, CommandError>> {
     let cmd = after.strip_prefix('!')?.trim();
     Some(match cmd.is_empty() {
         true => Err(CommandError::MissingArgument("read")),
-        false => Ok(Command::Read { what: cmd.to_string(), shell: true, after: None }),
+        false => Ok(Command::Read {
+            what: cmd.to_string(),
+            shell: true,
+            after: None,
+        }),
     })
 }
 
@@ -1648,13 +1831,19 @@ impl Param {
     fn takes_the_rest(&self) -> bool {
         // A setting's name as the panel shows it may hold spaces
         // (`first-line indent`).
-        matches!(self, Param::Path | Param::Free(_) | Param::Options(_) | Param::Settings)
+        matches!(
+            self,
+            Param::Path | Param::Free(_) | Param::Options(_) | Param::Settings
+        )
     }
 
     /// Whether a word this parameter does not list is still taken — the
     /// text of a `WordsOr`, the path after an `Options`.
     fn takes_others(&self) -> bool {
-        matches!(self, Param::WordsOr { .. } | Param::Options(_) | Param::Settings)
+        matches!(
+            self,
+            Param::WordsOr { .. } | Param::Options(_) | Param::Settings
+        )
     }
 
     /// What may follow, for a listing: `<path>`, `on｜off`, or a placeholder,
@@ -1677,11 +1866,7 @@ impl Param {
             return out;
         }
         match self.words() {
-            Some(words) => words
-                .iter()
-                .map(|w| w.name)
-                .collect::<Vec<_>>()
-                .join("｜"),
+            Some(words) => words.iter().map(|w| w.name).collect::<Vec<_>>().join("｜"),
             None => match self {
                 Param::Path => placeholder("cmd.arg.path"),
                 Param::Free(tag) => placeholder(tag),
@@ -1718,7 +1903,10 @@ pub struct Parsed<'a> {
 impl<'a> Parsed<'a> {
     /// What stood in parameter `i`, or `None` if it was left off.
     pub fn arg(&self, i: usize) -> Option<&str> {
-        self.args.get(i).map(String::as_str).filter(|a| !a.is_empty())
+        self.args
+            .get(i)
+            .map(String::as_str)
+            .filter(|a| !a.is_empty())
     }
 
     /// What stood in parameter `i`, refusing to guess if it was left off.
@@ -1747,7 +1935,11 @@ impl<'a> Parsed<'a> {
         let text = self.need(i)?;
         match text.parse::<usize>() {
             Ok(n) if (lo..=hi).contains(&n) => Ok(n),
-            _ => Err(CommandError::Wants { command: self.name, value: text.to_string(), wants }),
+            _ => Err(CommandError::Wants {
+                command: self.name,
+                value: text.to_string(),
+                wants,
+            }),
         }
     }
 }
@@ -1801,7 +1993,11 @@ pub fn set_setting_names(names: &[(&str, &'static str)]) {
     }
     let words: Vec<Word> = names
         .iter()
-        .map(|(path, label)| Word { name: Box::leak(path.to_string().into_boxed_str()), help: label, needs: &[] })
+        .map(|(path, label)| Word {
+            name: Box::leak(path.to_string().into_boxed_str()),
+            help: label,
+            needs: &[],
+        })
         .collect();
     let _ = SETTING_NAMES.set(Box::leak(words.into_boxed_slice()));
 }
@@ -1878,10 +2074,21 @@ pub const QUIET: &[&str] = &[
 /// five here, and after any other name on the settings page.
 fn vim_options(text: &str) -> bool {
     const OPTIONS: &[&str] = &[
-        "ft", "filetype", "ts", "tabstop", "sw", "shiftwidth", "tw", "textwidth",
-        "et", "expandtab", "noet", "noexpandtab",
+        "ft",
+        "filetype",
+        "ts",
+        "tabstop",
+        "sw",
+        "shiftwidth",
+        "tw",
+        "textwidth",
+        "et",
+        "expandtab",
+        "noet",
+        "noexpandtab",
     ];
-    text.split_whitespace().all(|word| word.contains('=') || OPTIONS.contains(&word.strip_suffix('?').unwrap_or(word)))
+    text.split_whitespace()
+        .all(|word| word.contains('=') || OPTIONS.contains(&word.strip_suffix('?').unwrap_or(word)))
 }
 
 pub fn setting_names() -> &'static [Word] {
@@ -1946,10 +2153,26 @@ pub enum MarkdownBit {
 
 /// The sections `:help` offers.
 const HELP_SECTIONS: &[Word] = &[
-    Word { name: "chinese", help: "help.chinese.section-summary", needs: &[] },
-    Word { name: "vertical", help: "help.vertical.title", needs: &[] },
-    Word { name: "table", help: "help.table.section-summary", needs: &[] },
-    Word { name: "commands", help: "help.common.every-command", needs: &[] },
+    Word {
+        name: "chinese",
+        help: "help.chinese.section-summary",
+        needs: &[],
+    },
+    Word {
+        name: "vertical",
+        help: "help.vertical.title",
+        needs: &[],
+    },
+    Word {
+        name: "table",
+        help: "help.table.section-summary",
+        needs: &[],
+    },
+    Word {
+        name: "commands",
+        help: "help.common.every-command",
+        needs: &[],
+    },
 ];
 
 /// One word a command accepts, and what may follow *it*.
@@ -2108,7 +2331,9 @@ fn read_params(
             // to a shell, which does its own quoting, and stripping the quotes
             // here would hand it a different command.
             args.push(match matches!(param, Param::Path) {
-                false if matches!(param, Param::Options(_)) => spelt_out(left, param.words().unwrap_or_default()),
+                false if matches!(param, Param::Options(_)) => {
+                    spelt_out(left, param.words().unwrap_or_default())
+                }
                 // A path by its shortest unambiguous spelling, as a word is;
                 // anything else whole, its quotes off, for the panel to find.
                 false if matches!(param, Param::Settings) => {
@@ -2147,19 +2372,31 @@ fn read_params(
             args.push(param.default().unwrap_or("").to_string());
             continue;
         }
-        match (param.words(), matches!(param, Param::WordsOr { .. } | Param::Settings)) {
+        match (
+            param.words(),
+            matches!(param, Param::WordsOr { .. } | Param::Settings),
+        ) {
             // **The prefix rule is the walk's, not the parser's.** The menu
             // prints the shortest unambiguous spelling of every word; that
             // parenthesis is a promise, and this is where it is kept.
-            (Some(list), open) => match pick(head, list).map(|w| w.name).or_else(|| word_from_helix(entry.name, head)) {
+            (Some(list), open) => match pick(head, list)
+                .map(|w| w.name)
+                .or_else(|| word_from_helix(entry.name, head))
+            {
                 Some(word) => args.push(word.to_string()),
                 None if open => args.push(head.to_string()),
                 // The first list is what a bare refusal names; a later
                 // one is named by its slot.
                 None => {
-                    let first = entry.params.iter().position(|p| p.words().is_some_and(|w| !w.is_empty()));
+                    let first = entry
+                        .params
+                        .iter()
+                        .position(|p| p.words().is_some_and(|w| !w.is_empty()));
                     return Some(Err(match first == Some(slot) {
-                        true => CommandError::InvalidArgument { command: entry.name, value: head.to_string() },
+                        true => CommandError::InvalidArgument {
+                            command: entry.name,
+                            value: head.to_string(),
+                        },
                         false => CommandError::Wants {
                             command: entry.name,
                             value: head.to_string(),
@@ -2203,7 +2440,6 @@ fn read_params(
         rest: left,
     }))
 }
-
 
 /// What may stand between the two numbers of a size — `3x4`, `3X4`, `3×4`,
 /// `3*4`, `3,4`.
@@ -2351,7 +2587,10 @@ fn resolve(word: &str) -> &str {
             .and_then(|e| forceable(e.name))
             .unwrap_or(word);
     }
-    let hits: Vec<&Entry> = COMMANDS.iter().filter(|e| e.name.starts_with(word)).collect();
+    let hits: Vec<&Entry> = COMMANDS
+        .iter()
+        .filter(|e| e.name.starts_with(word))
+        .collect();
     if let [only] = hits.as_slice() {
         return only.name;
     }
@@ -2363,10 +2602,10 @@ fn resolve(word: &str) -> &str {
     let child_of = |head: &str, name: &str| {
         name.len() > head.len() + 1 && name.starts_with(head) && name.as_bytes()[head.len()] == b'-'
     };
-    match hits
-        .iter()
-        .find(|e| hits.iter().all(|o| o.name == e.name || child_of(e.name, o.name)))
-    {
+    match hits.iter().find(|e| {
+        hits.iter()
+            .all(|o| o.name == e.name || child_of(e.name, o.name))
+    }) {
         Some(stem) => stem.name,
         None => word,
     }
@@ -2485,7 +2724,9 @@ pub fn shortest(
     // beneath this name.
     let others: Vec<&str> = among
         .filter(|&o| o != name)
-        .filter(|o| !(o.len() > name.len() + 1 && o.starts_with(name) && o.as_bytes()[name.len()] == b'-'))
+        .filter(|o| {
+            !(o.len() > name.len() + 1 && o.starts_with(name) && o.as_bytes()[name.len()] == b'-')
+        })
         .collect();
     for (at, _) in name.char_indices().skip(1) {
         // A signposted old name is never an abbreviation (see `resolve`).
@@ -2515,7 +2756,9 @@ pub fn pick<'a>(typed: &str, from: &'a [Word]) -> Option<&'a Word> {
         return Some(exact);
     }
     let lower = typed.to_ascii_lowercase();
-    let mut starting = from.iter().filter(|w| w.name.to_ascii_lowercase().starts_with(&lower));
+    let mut starting = from
+        .iter()
+        .filter(|w| w.name.to_ascii_lowercase().starts_with(&lower));
     match (starting.next(), starting.next()) {
         (Some(only), None) => Some(only),
         _ => None,
@@ -2647,7 +2890,8 @@ impl Choice {
     /// [`QUIET`] ones, which a shorter spelling beside them already stands for.
     pub fn spelt(&self) -> Option<String> {
         let worth = |spelling: &str| {
-            !QUIET.contains(&spelling) && (spelling.chars().count() <= 2 || !self.name.starts_with(spelling))
+            !QUIET.contains(&spelling)
+                && (spelling.chars().count() <= 2 || !self.name.starts_with(spelling))
         };
         let declared: Vec<&str> = self
             .alias
@@ -2792,8 +3036,12 @@ fn deep_from_root(typed: &str) -> Vec<Choice> {
     }
     let about = |c: &Choice| c.under.starts_with("help");
     out.sort_by(|a, b| {
-        (about(a), a.under.split(' ').count(), &a.under, a.name)
-            .cmp(&(about(b), b.under.split(' ').count(), &b.under, b.name))
+        (about(a), a.under.split(' ').count(), &a.under, a.name).cmp(&(
+            about(b),
+            b.under.split(' ').count(),
+            &b.under,
+            b.name,
+        ))
     });
     out
 }
@@ -2864,8 +3112,16 @@ const RENDER: &[Word] = &[
 
 /// `:preview-fit` takes one of these.
 const PREVIEW_FIT: &[Word] = &[
-    Word { name: "width", help: "cmd.preview-fit.width", needs: &[] },
-    Word { name: "page", help: "cmd.preview-fit.page", needs: &[] },
+    Word {
+        name: "width",
+        help: "cmd.preview-fit.width",
+        needs: &[],
+    },
+    Word {
+        name: "page",
+        help: "cmd.preview-fit.page",
+        needs: &[],
+    },
 ];
 
 /// `:view-wrap-height`'s one word: `0` follows the window.
@@ -2877,9 +3133,21 @@ const WRAP_HEIGHT: &[Word] = &[Word {
 
 /// `:line-numbers` takes one of these.
 const LINE_NUMBER_WORDS: &[Word] = &[
-    Word { name: "absolute", help: "label.line-numbers.absolute", needs: &[] },
-    Word { name: "relative", help: "label.line-numbers.relative", needs: &[] },
-    Word { name: "none", help: "label.line-numbers.none", needs: &[] },
+    Word {
+        name: "absolute",
+        help: "label.line-numbers.absolute",
+        needs: &[],
+    },
+    Word {
+        name: "relative",
+        help: "label.line-numbers.relative",
+        needs: &[],
+    },
+    Word {
+        name: "none",
+        help: "label.line-numbers.none",
+        needs: &[],
+    },
 ];
 
 /// `:view-wrap-width`'s one word: `0` follows the window.
@@ -2892,10 +3160,26 @@ const WRAP_WIDTH: &[Word] = &[Word {
 /// `:yume-annotation`'s words: off, the next, and yume's two modes. A mode
 /// the config adds is typed by name.
 const ANNOTATIONS: &[Word] = &[
-    Word { name: "off", help: "cmd.annotations.off", needs: &[] },
-    Word { name: "next", help: "cmd.annotations.next", needs: &[] },
-    Word { name: "multi", help: "cmd.annotations.multi", needs: &[] },
-    Word { name: "double", help: "cmd.annotations.double", needs: &[] },
+    Word {
+        name: "off",
+        help: "cmd.annotations.off",
+        needs: &[],
+    },
+    Word {
+        name: "next",
+        help: "cmd.annotations.next",
+        needs: &[],
+    },
+    Word {
+        name: "multi",
+        help: "cmd.annotations.multi",
+        needs: &[],
+    },
+    Word {
+        name: "double",
+        help: "cmd.annotations.double",
+        needs: &[],
+    },
 ];
 
 /// The three 上屏方式 — *when* a finished code goes to the page.
@@ -3114,7 +3398,11 @@ fn genda_top_count(p: &Parsed) -> Result<usize, CommandError> {
         None | Some("") => Ok(crate::genda::DEFAULT_TOP),
         Some(text) => match text.parse::<usize>() {
             Ok(n) if n > 0 => Ok(n),
-            _ => Err(CommandError::Wants { command: p.name, value: text.to_string(), wants: Wants::AtLeast(1) }),
+            _ => Err(CommandError::Wants {
+                command: p.name,
+                value: text.to_string(),
+                wants: Wants::AtLeast(1),
+            }),
         },
     }
 }
@@ -3144,18 +3432,54 @@ fn genda_goal_value(p: &Parsed) -> Result<u32, CommandError> {
 }
 
 /// `:genda-goal` and each of its criteria: `off`.
-const GENDA_GOAL: &[Word] = &[Word { name: "off", help: "cmd.genda-goal.off", needs: &[] }];
+const GENDA_GOAL: &[Word] = &[Word {
+    name: "off",
+    help: "cmd.genda-goal.off",
+    needs: &[],
+}];
 
 /// `:genda-length`: the presets, and `all` for 全文.
 const GENDA_LENGTHS: &[Word] = &[
-    Word { name: "10", help: "cmd.genda-lengths.n", needs: &[] },
-    Word { name: "15", help: "cmd.genda-lengths.n", needs: &[] },
-    Word { name: "25", help: "cmd.genda-lengths.n", needs: &[] },
-    Word { name: "50", help: "cmd.genda-lengths.n", needs: &[] },
-    Word { name: "100", help: "cmd.genda-lengths.n", needs: &[] },
-    Word { name: "200", help: "cmd.genda-lengths.n", needs: &[] },
-    Word { name: "500", help: "cmd.genda-lengths.n", needs: &[] },
-    Word { name: "all", help: "cmd.genda-lengths.all", needs: &[] },
+    Word {
+        name: "10",
+        help: "cmd.genda-lengths.n",
+        needs: &[],
+    },
+    Word {
+        name: "15",
+        help: "cmd.genda-lengths.n",
+        needs: &[],
+    },
+    Word {
+        name: "25",
+        help: "cmd.genda-lengths.n",
+        needs: &[],
+    },
+    Word {
+        name: "50",
+        help: "cmd.genda-lengths.n",
+        needs: &[],
+    },
+    Word {
+        name: "100",
+        help: "cmd.genda-lengths.n",
+        needs: &[],
+    },
+    Word {
+        name: "200",
+        help: "cmd.genda-lengths.n",
+        needs: &[],
+    },
+    Word {
+        name: "500",
+        help: "cmd.genda-lengths.n",
+        needs: &[],
+    },
+    Word {
+        name: "all",
+        help: "cmd.genda-lengths.all",
+        needs: &[],
+    },
 ];
 
 /// 候選擺在哪——`:yume-panel` 的三個詞。
@@ -3332,35 +3656,91 @@ const SYNTAXES: &[Word] = &[
 
 /// How much 首行縮進 is drawn — the same three levels `:render` has.
 const INDENT_LEVELS: &[Word] = &[
-    Word { name: "off", help: "cmd.indent.off", needs: &[] },
-    Word { name: "basic", help: "cmd.indent.basic", needs: &[] },
-    Word { name: "full", help: "cmd.indent.full", needs: &[] },
+    Word {
+        name: "off",
+        help: "cmd.indent.off",
+        needs: &[],
+    },
+    Word {
+        name: "basic",
+        help: "cmd.indent.basic",
+        needs: &[],
+    },
+    Word {
+        name: "full",
+        help: "cmd.indent.full",
+        needs: &[],
+    },
 ];
 
 /// The shipped keymaps (#428).
 const KEYMAPS: &[Word] = &[
-    Word { name: "helix", help: "cmd.keymaps.helix", needs: &[] },
-    Word { name: "vim", help: "cmd.keymaps.vim", needs: &[] },
+    Word {
+        name: "helix",
+        help: "cmd.keymaps.helix",
+        needs: &[],
+    },
+    Word {
+        name: "vim",
+        help: "cmd.keymaps.vim",
+        needs: &[],
+    },
 ];
 
 /// The yumete flavour's levels, as `yumete_cjk::FlavorLevel::NAMES` spells them.
 const FLAVOR_LEVELS: &[Word] = &[
-    Word { name: "off", help: "cmd.flavor.off", needs: &[] },
-    Word { name: "basic", help: "cmd.flavor.basic", needs: &[] },
-    Word { name: "full", help: "cmd.flavor.full", needs: &[] },
+    Word {
+        name: "off",
+        help: "cmd.flavor.off",
+        needs: &[],
+    },
+    Word {
+        name: "basic",
+        help: "cmd.flavor.basic",
+        needs: &[],
+    },
+    Word {
+        name: "full",
+        help: "cmd.flavor.full",
+        needs: &[],
+    },
 ];
 
 /// What Tab types in Insert mode.
 const TAB_INSERTS: &[Word] = &[
-    Word { name: "spaces", help: "cmd.tabs.spaces", needs: &[] },
-    Word { name: "tab", help: "cmd.tabs.tab", needs: &[] },
+    Word {
+        name: "spaces",
+        help: "cmd.tabs.spaces",
+        needs: &[],
+    },
+    Word {
+        name: "tab",
+        help: "cmd.tabs.tab",
+        needs: &[],
+    },
 ];
 
 const AUTO_PAIRS: &[Word] = &[
-    Word { name: "off", help: "settings.pick.auto-pairs.off", needs: &[] },
-    Word { name: "minimal", help: "settings.pick.auto-pairs.minimal", needs: &[] },
-    Word { name: "basic", help: "settings.pick.auto-pairs.basic", needs: &[] },
-    Word { name: "full", help: "settings.pick.auto-pairs.full", needs: &[] },
+    Word {
+        name: "off",
+        help: "settings.pick.auto-pairs.off",
+        needs: &[],
+    },
+    Word {
+        name: "minimal",
+        help: "settings.pick.auto-pairs.minimal",
+        needs: &[],
+    },
+    Word {
+        name: "basic",
+        help: "settings.pick.auto-pairs.basic",
+        needs: &[],
+    },
+    Word {
+        name: "full",
+        help: "settings.pick.auto-pairs.full",
+        needs: &[],
+    },
 ];
 
 const HINTS: &[Word] = &[
@@ -3390,12 +3770,24 @@ const HINTS: &[Word] = &[
 /// argument do the same thing, so a reader who has read one of them has read
 /// the other, and there is no second wording to keep true.
 const TABLE_LEVELS: &[Word] = &[
-    Word { name: "off", help: "hint.table.back-to-prose", needs: &[] },
-    Word { name: "basic", help: "hint.table.operate-it", needs: &[] },
+    Word {
+        name: "off",
+        help: "hint.table.back-to-prose",
+        needs: &[],
+    },
+    Word {
+        name: "basic",
+        help: "hint.table.operate-it",
+        needs: &[],
+    },
     // **全窗 is the third answer to the same question**: `␣tt` is
     // `table-render window`, since it does not overlap the other levels.
     // `空格 t q` stays a key with no command of its own — it acts only in 全窗.
-    Word { name: "window", help: "hint.table.whole-window", needs: &[] },
+    Word {
+        name: "window",
+        help: "hint.table.whole-window",
+        needs: &[],
+    },
 ];
 
 const RULES: &[Word] = &[
@@ -3552,28 +3944,92 @@ const EXPORT_FORMATS: &[Word] = &[
 /// `[export]` setting of the same name for this one export; the same list
 /// `ye --export` reads ([`crate::export::WORDS`]).
 const EXPORT_WORDS: &[Word] = &[
-    Word { name: "vertical", help: "cmd.export.vertical", needs: &[] },
-    Word { name: "horizontal", help: "cmd.export.horizontal", needs: &[] },
-    Word { name: "hanging", help: "cmd.export.hanging", needs: &[] },
-    Word { name: "no-hanging", help: "cmd.export.no-hanging", needs: &[] },
-    Word { name: "ruby-html", help: "cmd.export.ruby-html", needs: &[] },
-    Word { name: "no-ruby-html", help: "cmd.export.no-ruby-html", needs: &[] },
-    Word { name: "ruby-typst", help: "cmd.export.ruby-typst", needs: &[] },
-    Word { name: "no-ruby-typst", help: "cmd.export.no-ruby-typst", needs: &[] },
-    Word { name: "ruby-markdown", help: "cmd.export.ruby-markdown", needs: &[] },
-    Word { name: "no-ruby-markdown", help: "cmd.export.no-ruby-markdown", needs: &[] },
-    Word { name: "turn", help: "cmd.export.turn", needs: &[] },
-    Word { name: "jlreq", help: "cmd.export.jlreq", needs: &[] },
-    Word { name: "page=", help: "cmd.export.page", needs: &[] },
-    Word { name: "font=", help: "cmd.export.font", needs: &[] },
+    Word {
+        name: "vertical",
+        help: "cmd.export.vertical",
+        needs: &[],
+    },
+    Word {
+        name: "horizontal",
+        help: "cmd.export.horizontal",
+        needs: &[],
+    },
+    Word {
+        name: "hanging",
+        help: "cmd.export.hanging",
+        needs: &[],
+    },
+    Word {
+        name: "no-hanging",
+        help: "cmd.export.no-hanging",
+        needs: &[],
+    },
+    Word {
+        name: "ruby-html",
+        help: "cmd.export.ruby-html",
+        needs: &[],
+    },
+    Word {
+        name: "no-ruby-html",
+        help: "cmd.export.no-ruby-html",
+        needs: &[],
+    },
+    Word {
+        name: "ruby-typst",
+        help: "cmd.export.ruby-typst",
+        needs: &[],
+    },
+    Word {
+        name: "no-ruby-typst",
+        help: "cmd.export.no-ruby-typst",
+        needs: &[],
+    },
+    Word {
+        name: "ruby-markdown",
+        help: "cmd.export.ruby-markdown",
+        needs: &[],
+    },
+    Word {
+        name: "no-ruby-markdown",
+        help: "cmd.export.no-ruby-markdown",
+        needs: &[],
+    },
+    Word {
+        name: "turn",
+        help: "cmd.export.turn",
+        needs: &[],
+    },
+    Word {
+        name: "jlreq",
+        help: "cmd.export.jlreq",
+        needs: &[],
+    },
+    Word {
+        name: "page=",
+        help: "cmd.export.page",
+        needs: &[],
+    },
+    Word {
+        name: "font=",
+        help: "cmd.export.font",
+        needs: &[],
+    },
 ];
 
 /// **What `:export-as-preview` writes**: the Markdown
 /// preview as a page, the Typst preview's document as a PDF
 /// ([`crate::as_preview::Format`]).
 const PREVIEW_FORMATS: &[Word] = &[
-    Word { name: "html", help: "cmd.export-as-preview.html", needs: &[] },
-    Word { name: "pdf", help: "cmd.export-as-preview.pdf", needs: &[] },
+    Word {
+        name: "html",
+        help: "cmd.export-as-preview.html",
+        needs: &[],
+    },
+    Word {
+        name: "pdf",
+        help: "cmd.export-as-preview.pdf",
+        needs: &[],
+    },
 ];
 
 /// Dark, light, or the terminal's answer.
@@ -3636,16 +4092,40 @@ const VERTICAL_KEY_WAYS: &[Word] = &[
 
 /// How much of a reading is drawn — the same three levels `:render` has.
 const RUBY_LEVELS: &[Word] = &[
-    Word { name: "off", help: "cmd.ruby.off", needs: &[] },
-    Word { name: "basic", help: "cmd.ruby.basic", needs: &[] },
-    Word { name: "full", help: "cmd.ruby.full", needs: &[] },
+    Word {
+        name: "off",
+        help: "cmd.ruby.off",
+        needs: &[],
+    },
+    Word {
+        name: "basic",
+        help: "cmd.ruby.basic",
+        needs: &[],
+    },
+    Word {
+        name: "full",
+        help: "cmd.ruby.full",
+        needs: &[],
+    },
 ];
 
 /// The dialects `:ruby-format` writes every reading into.
 const DIALECTS: &[Word] = &[
-    Word { name: "html", help: "cmd.ruby.format.html", needs: &[] },
-    Word { name: "typst", help: "cmd.ruby.format.typst", needs: &[] },
-    Word { name: "markdown", help: "cmd.ruby.format.markdown", needs: &[] },
+    Word {
+        name: "html",
+        help: "cmd.ruby.format.html",
+        needs: &[],
+    },
+    Word {
+        name: "typst",
+        help: "cmd.ruby.format.typst",
+        needs: &[],
+    },
+    Word {
+        name: "markdown",
+        help: "cmd.ruby.format.markdown",
+        needs: &[],
+    },
 ];
 
 /// What `:word-mark` may be given: `off` and the four ways.
@@ -3681,7 +4161,6 @@ const WORD_MARKS: &[Word] = &[
     },
 ];
 
-
 /// What `:wiki-mark` takes — **how** a wiki name is marked in the prose.
 ///
 /// Warning: **These are the only wiki words, because they are the only ones that
@@ -3689,9 +4168,21 @@ const WORD_MARKS: &[Word] = &[
 /// `:wiki-edit`, `:wiki-panel`, `:wiki-reload`. `off`, not `hide`, so it reads
 /// as one family with `:wiki-panel on|off`.
 const WIKI_MARKS: &[Word] = &[
-    Word { name: "color", help: "cmd.wikis.color", needs: &[] },
-    Word { name: "line", help: "cmd.wikis.line", needs: &[] },
-    Word { name: "off", help: "cmd.wikis.off", needs: &[] },
+    Word {
+        name: "color",
+        help: "cmd.wikis.color",
+        needs: &[],
+    },
+    Word {
+        name: "line",
+        help: "cmd.wikis.line",
+        needs: &[],
+    },
+    Word {
+        name: "off",
+        help: "cmd.wikis.off",
+        needs: &[],
+    },
 ];
 
 const WORD_LEVELS: &[Word] = &[
@@ -3720,13 +4211,41 @@ const WORD_LEVELS: &[Word] = &[
 /// The two halves of a 簡繁 conversion — which writing it is now, and which
 /// it should become.
 const SIDES: &[Word] = &[
-    Word { name: "s", help: "cmd.convert.s", needs: &[] },
-    Word { name: "t", help: "cmd.convert.t", needs: &[] },
-    Word { name: "tw", help: "cmd.convert.tw", needs: &[] },
-    Word { name: "hk", help: "cmd.convert.hk", needs: &[] },
-    Word { name: "jp", help: "cmd.convert.jp", needs: &[] },
-    Word { name: "c", help: "cmd.convert.c", needs: &[] },
-    Word { name: "g", help: "cmd.convert.g", needs: &[] },
+    Word {
+        name: "s",
+        help: "cmd.convert.s",
+        needs: &[],
+    },
+    Word {
+        name: "t",
+        help: "cmd.convert.t",
+        needs: &[],
+    },
+    Word {
+        name: "tw",
+        help: "cmd.convert.tw",
+        needs: &[],
+    },
+    Word {
+        name: "hk",
+        help: "cmd.convert.hk",
+        needs: &[],
+    },
+    Word {
+        name: "jp",
+        help: "cmd.convert.jp",
+        needs: &[],
+    },
+    Word {
+        name: "c",
+        help: "cmd.convert.c",
+        needs: &[],
+    },
+    Word {
+        name: "g",
+        help: "cmd.convert.g",
+        needs: &[],
+    },
 ];
 
 /// The side `:convert` starts from.
@@ -3743,8 +4262,16 @@ const WRITE: &[Word] = &[Word {
 
 /// `:view-wrap`'s two words, said for what they do to a paragraph.
 const WRAP_WORDS: &[Word] = &[
-    Word { name: "on", help: "cmd.wrap.on", needs: &[] },
-    Word { name: "off", help: "cmd.wrap.off", needs: &[] },
+    Word {
+        name: "on",
+        help: "cmd.wrap.on",
+        needs: &[],
+    },
+    Word {
+        name: "off",
+        help: "cmd.wrap.off",
+        needs: &[],
+    },
 ];
 
 /// `:yume`'s two words: 中文 at once, or the keyboard handed back.
@@ -3754,8 +4281,16 @@ const WRAP_WORDS: &[Word] = &[
 /// `:y abc` 既是「開」又是「別出中文」，說不清它關掉了什麼。兩者解耦，所以 `:yume`
 /// 只有 on、off 兩個選項。
 const YUME_WORDS: &[Word] = &[
-    Word { name: "on", help: "cmd.yume.on", needs: &[] },
-    Word { name: "off", help: "cmd.yume.off", needs: &[] },
+    Word {
+        name: "on",
+        help: "cmd.yume.on",
+        needs: &[],
+    },
+    Word {
+        name: "off",
+        help: "cmd.yume.off",
+        needs: &[],
+    },
 ];
 
 /// The two words every switch takes — read back by [`switched`].
@@ -3773,25 +4308,60 @@ const SWITCH: &[Word] = &[
 ];
 
 /// `off`, alone: a command that has nothing to turn on.
-const OFF: &[Word] = &[Word { name: "off", help: "hint.close", needs: &[] }];
+const OFF: &[Word] = &[Word {
+    name: "off",
+    help: "hint.close",
+    needs: &[],
+}];
 
 /// The kinds of mark a scrollbar carries (`:view-scrollbar-marks`), in the
 /// order of `ScrollbarMarks::WORDS`.
 const SCROLLBAR_MARKS: &[Word] = &[
-    Word { name: "search", help: "cmd.scrollbar-marks.search", needs: &[] },
-    Word { name: "listing", help: "cmd.scrollbar-marks.listing", needs: &[] },
-    Word { name: "changes", help: "cmd.scrollbar-marks.changes", needs: &[] },
-    Word { name: "problems", help: "cmd.scrollbar-marks.problems", needs: &[] },
+    Word {
+        name: "search",
+        help: "cmd.scrollbar-marks.search",
+        needs: &[],
+    },
+    Word {
+        name: "listing",
+        help: "cmd.scrollbar-marks.listing",
+        needs: &[],
+    },
+    Word {
+        name: "changes",
+        help: "cmd.scrollbar-marks.changes",
+        needs: &[],
+    },
+    Word {
+        name: "problems",
+        help: "cmd.scrollbar-marks.problems",
+        needs: &[],
+    },
 ];
 
 /// The four margins, tightest first (`:view-margin`).
 const MARGINS: &[Word] = &[
-    Word { name: "never", help: "cmd.margins.never", needs: &[] },
-    Word { name: "dense", help: "cmd.margins.dense", needs: &[] },
-    Word { name: "loose", help: "cmd.margins.loose", needs: &[] },
-    Word { name: "always", help: "cmd.margins.always", needs: &[] },
+    Word {
+        name: "never",
+        help: "cmd.margins.never",
+        needs: &[],
+    },
+    Word {
+        name: "dense",
+        help: "cmd.margins.dense",
+        needs: &[],
+    },
+    Word {
+        name: "loose",
+        help: "cmd.margins.loose",
+        needs: &[],
+    },
+    Word {
+        name: "always",
+        help: "cmd.margins.always",
+        needs: &[],
+    },
 ];
-
 
 /// `off` 和没別的：`:view-long-line` 的參數不是開關，是一個數目，而 `off` 是那個
 /// 數目的「没有上限」那一格（vim 的 `synmaxcol=0`）。
@@ -3809,8 +4379,16 @@ const OFF_ONLY: &[Word] = &[Word {
 /// `:links` takes one of these.
 /// How much a `:check-…` reads: the file in front of you, or the whole book.
 const CHECK_SCOPES: &[Word] = &[
-    Word { name: "file", help: "label.check.file", needs: &[] },
-    Word { name: "book", help: "label.check.book", needs: &[] },
+    Word {
+        name: "file",
+        help: "label.check.file",
+        needs: &[],
+    },
+    Word {
+        name: "book",
+        help: "label.check.book",
+        needs: &[],
+    },
 ];
 
 /// Whether a `:check-…` reads the whole book. The parser has already held
@@ -3850,20 +4428,55 @@ fn table_shapes(
 }
 
 const LINKS_LOOKS: &[Word] = &[
-    Word { name: "list", help: "label.links.list", needs: &[] },
-    Word { name: "graph", help: "label.links.graph", needs: &[] },
-    Word { name: "off", help: "label.sidebar-off", needs: &[] },
+    Word {
+        name: "list",
+        help: "label.links.list",
+        needs: &[],
+    },
+    Word {
+        name: "graph",
+        help: "label.links.graph",
+        needs: &[],
+    },
+    Word {
+        name: "off",
+        help: "label.sidebar-off",
+        needs: &[],
+    },
 ];
 
 const INFO_KINDS: &[Word] = &[
-    Word { name: "character", help: "label.panel.dictionary", needs: &[] },
-    Word { name: "wiki", help: "label.panel.wiki", needs: &[] },
-    Word { name: "record", help: "label.panel.record", needs: &[] },
-    Word { name: "docs", help: "label.panel.docs", needs: &[] },
-    Word { name: "diagnostics", help: "label.panel.problems", needs: &[] },
-    Word { name: "change", help: "label.panel.change", needs: &[] },
+    Word {
+        name: "character",
+        help: "label.panel.dictionary",
+        needs: &[],
+    },
+    Word {
+        name: "wiki",
+        help: "label.panel.wiki",
+        needs: &[],
+    },
+    Word {
+        name: "record",
+        help: "label.panel.record",
+        needs: &[],
+    },
+    Word {
+        name: "docs",
+        help: "label.panel.docs",
+        needs: &[],
+    },
+    Word {
+        name: "diagnostics",
+        help: "label.panel.problems",
+        needs: &[],
+    },
+    Word {
+        name: "change",
+        help: "label.panel.change",
+        needs: &[],
+    },
 ];
-
 
 /// Every command, for the completion list.
 ///
@@ -3900,7 +4513,10 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Path],
         build: Some(|p| {
-            Ok(Command::SplitWindow { how: crate::window::Split::Beside, file: p.arg(0).map(str::to_string) })
+            Ok(Command::SplitWindow {
+                how: crate::window::Split::Beside,
+                file: p.arg(0).map(str::to_string),
+            })
         }),
     },
     Entry {
@@ -3910,7 +4526,10 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Path],
         build: Some(|p| {
-            Ok(Command::SplitWindow { how: crate::window::Split::Below, file: p.arg(0).map(str::to_string) })
+            Ok(Command::SplitWindow {
+                how: crate::window::Split::Below,
+                file: p.arg(0).map(str::to_string),
+            })
         }),
     },
     Entry {
@@ -4030,7 +4649,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.write-buffer-close",
         needs: &[],
         params: &[Param::Path],
-        build: Some(|p| Ok(Command::WriteBufferClose { path: p.arg(0).map(|s| s.to_string()), force: p.force })),
+        build: Some(|p| {
+            Ok(Command::WriteBufferClose {
+                path: p.arg(0).map(|s| s.to_string()),
+                force: p.force,
+            })
+        }),
     },
     Entry {
         name: "recover",
@@ -4046,7 +4670,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.history",
         needs: &[],
         params: &[Param::Path],
-        build: Some(|p| Ok(Command::History(crate::versions::HistoryMode::Open, p.arg(0).map(|s| s.to_string())))),
+        build: Some(|p| {
+            Ok(Command::History(
+                crate::versions::HistoryMode::Open,
+                p.arg(0).map(|s| s.to_string()),
+            ))
+        }),
     },
     Entry {
         name: "history-diff",
@@ -4054,7 +4683,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.history-diff",
         needs: &[],
         params: &[Param::Path],
-        build: Some(|p| Ok(Command::History(crate::versions::HistoryMode::Diff, p.arg(0).map(|s| s.to_string())))),
+        build: Some(|p| {
+            Ok(Command::History(
+                crate::versions::HistoryMode::Diff,
+                p.arg(0).map(|s| s.to_string()),
+            ))
+        }),
     },
     Entry {
         name: "history-changes",
@@ -4062,7 +4696,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.history-changes",
         needs: &[],
         params: &[Param::Path],
-        build: Some(|p| Ok(Command::History(crate::versions::HistoryMode::Changes, p.arg(0).map(|s| s.to_string())))),
+        build: Some(|p| {
+            Ok(Command::History(
+                crate::versions::HistoryMode::Changes,
+                p.arg(0).map(|s| s.to_string()),
+            ))
+        }),
     },
     Entry {
         name: "history-label",
@@ -4077,7 +4716,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.encoding",
         needs: &[],
-        params: &[Param::Words { of: ENCODINGS, default: None }],
+        params: &[Param::Words {
+            of: ENCODINGS,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Encoding(p.arg(0).map(str::to_string)))),
     },
     Entry {
@@ -4142,7 +4784,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.reload.auto",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| {
             // The bang answers 「throw this buffer's changes away」, which is
             // not a question `auto` asks — so `:reload-auto!` is a typo,
@@ -4162,7 +4807,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &["ro"],
         help: "cmd.commands.readonly",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetReadonly(switched(p)))),
     },
     Entry {
@@ -4244,24 +4892,45 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.check.names",
         needs: &[],
-        params: &[Param::Words { of: CHECK_SCOPES, default: Some("file") }],
-        build: Some(|p| Ok(Command::CheckNames { book: book_scope(p) })),
+        params: &[Param::Words {
+            of: CHECK_SCOPES,
+            default: Some("file"),
+        }],
+        build: Some(|p| {
+            Ok(Command::CheckNames {
+                book: book_scope(p),
+            })
+        }),
     },
     Entry {
         name: "check-spelling",
         aliases: &[],
         help: "cmd.check.spelling",
         needs: &[],
-        params: &[Param::Words { of: CHECK_SCOPES, default: Some("file") }],
-        build: Some(|p| Ok(Command::CheckSpelling { book: book_scope(p) })),
+        params: &[Param::Words {
+            of: CHECK_SCOPES,
+            default: Some("file"),
+        }],
+        build: Some(|p| {
+            Ok(Command::CheckSpelling {
+                book: book_scope(p),
+            })
+        }),
     },
     Entry {
         name: "check-typo",
         aliases: &[],
         help: "cmd.check.typo",
         needs: &[],
-        params: &[Param::Words { of: CHECK_SCOPES, default: Some("file") }],
-        build: Some(|p| Ok(Command::CheckTypo { book: book_scope(p) })),
+        params: &[Param::Words {
+            of: CHECK_SCOPES,
+            default: Some("file"),
+        }],
+        build: Some(|p| {
+            Ok(Command::CheckTypo {
+                book: book_scope(p),
+            })
+        }),
     },
     Entry {
         // `diagnostics-all`：它和 `:diagnostics`（即時開關）是一件事的兩半，跟那一家
@@ -4309,7 +4978,16 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.convert",
         needs: &[],
-        params: &[Param::Words { of: SIDES, default: None }, Param::Words { of: SIDES, default: None }],
+        params: &[
+            Param::Words {
+                of: SIDES,
+                default: None,
+            },
+            Param::Words {
+                of: SIDES,
+                default: None,
+            },
+        ],
         build: Some(|p| {
             // 簡繁 (Feature #241). Two sides, and the bang says 「連詞一起換」:
             // the pair names an opencc config (`s tw` is `s2tw`), so what the
@@ -4385,7 +5063,10 @@ pub const COMMANDS: &[Entry] = &[
                 // cut to another status without a word.
                 Some(_) => p.number_in(0, 0, 255)? as u8,
             };
-            Ok(Command::QuitError { code, force: p.force })
+            Ok(Command::QuitError {
+                code,
+                force: p.force,
+            })
         }),
     },
     Entry {
@@ -4394,7 +5075,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.write-quit",
         needs: &[],
         params: &[Param::Path],
-        build: Some(|p| Ok(Command::WriteQuit { path: p.arg(0).map(|s| s.to_string()), force: p.force })),
+        build: Some(|p| {
+            Ok(Command::WriteQuit {
+                path: p.arg(0).map(|s| s.to_string()),
+                force: p.force,
+            })
+        }),
     },
     // `:xa` beside `:wqa`, as in vim and helix: both save only what changed,
     // the way `:x` does, so the two spellings are one command here too.
@@ -4415,7 +5101,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.exit",
         needs: &[],
         params: &[Param::Path],
-        build: Some(|p| Ok(Command::Exit { path: p.arg(0).map(|s| s.to_string()), force: p.force })),
+        build: Some(|p| {
+            Ok(Command::Exit {
+                path: p.arg(0).map(|s| s.to_string()),
+                force: p.force,
+            })
+        }),
     },
     Entry {
         name: "write-if-changed",
@@ -4425,7 +5116,6 @@ pub const COMMANDS: &[Entry] = &[
         params: &[],
         build: Some(|_| Ok(Command::Update)),
     },
-
     Entry {
         name: "undo",
         aliases: &["u"],
@@ -4554,9 +5244,14 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.keymap-yumete-flavor",
         needs: &[],
-        params: &[Param::Words { of: FLAVOR_LEVELS, default: None }],
+        params: &[Param::Words {
+            of: FLAVOR_LEVELS,
+            default: None,
+        }],
         build: Some(|p| {
-            Ok(Command::KeymapYumeteFlavor(p.arg(0).and_then(yumete_cjk::FlavorLevel::parse)))
+            Ok(Command::KeymapYumeteFlavor(
+                p.arg(0).and_then(yumete_cjk::FlavorLevel::parse),
+            ))
         }),
     },
     Entry {
@@ -4564,7 +5259,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.links",
         needs: &[],
-        params: &[Param::Words { of: LINKS_LOOKS, default: None }],
+        params: &[Param::Words {
+            of: LINKS_LOOKS,
+            default: None,
+        }],
         build: Some(|p| {
             Ok(Command::Links(match p.arg(0) {
                 None => LinksCommand::Show(None),
@@ -4572,7 +5270,10 @@ pub const COMMANDS: &[Entry] = &[
                 Some("graph") => LinksCommand::Show(Some(crate::links::Look::Graph)),
                 Some("off") => LinksCommand::Off,
                 Some(other) => {
-                    return Err(CommandError::InvalidArgument { command: "links", value: other.to_string() })
+                    return Err(CommandError::InvalidArgument {
+                        command: "links",
+                        value: other.to_string(),
+                    })
                 }
             }))
         }),
@@ -4598,7 +5299,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.wiki-mark",
         needs: &[],
-        params: &[Param::Words { of: WIKI_MARKS, default: None }],
+        params: &[Param::Words {
+            of: WIKI_MARKS,
+            default: None,
+        }],
         build: Some(|p| {
             Ok(Command::Wiki(WikiCommand::Mark(match p.arg(0) {
                 None => None,
@@ -4670,7 +5374,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.word-topics.level",
         needs: &[],
-        params: &[Param::Words { of: WORD_LEVELS, default: None }],
+        params: &[Param::Words {
+            of: WORD_LEVELS,
+            default: None,
+        }],
         build: Some(|p| {
             Ok(Command::Word(WordCommand::Level(match p.arg(0) {
                 None => None,
@@ -4745,7 +5452,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.vertical",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| {
             Ok(match switched(p) {
                 Switch::To(true) => Command::SetLayout(Some(Layout::Vertical)),
@@ -4759,7 +5469,11 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &["vk"],
         help: "cmd.commands.vertical-keys",
         needs: &[],
-        params: &[Param::WordsOr { of: VERTICAL_KEY_WAYS, default: None, or: "cmd.arg.vertical-keys-other" }],
+        params: &[Param::WordsOr {
+            of: VERTICAL_KEY_WAYS,
+            default: None,
+            or: "cmd.arg.vertical-keys-other",
+        }],
         build: Some(|p| match p.arg(0) {
             None => Ok(Command::SetVerticalKeys(None)),
             Some(word) => yumete_cjk::VerticalKeys::parse(word)
@@ -4775,7 +5489,11 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.theme",
         needs: &[],
-        params: &[Param::WordsOr { of: THEMES, default: None, or: "cmd.arg.theme" }],
+        params: &[Param::WordsOr {
+            of: THEMES,
+            default: None,
+            or: "cmd.arg.theme",
+        }],
         build: Some(|p| {
             // 「墨香」 and `moxiang` are the same word. Which names exist is the
             // front end's business — it is the one holding the colours — so an
@@ -4786,7 +5504,10 @@ pub const COMMANDS: &[Entry] = &[
             // `:theme moxiang dark` would make 「主題」 mean two things on one
             // line, the inks and which way round they go. The mood is
             // `:theme-mode`'s, and this command names a theme and nothing else.
-            Ok(Command::Theme { name: p.arg(0).map(|w| w.to_string()), mood: None })
+            Ok(Command::Theme {
+                name: p.arg(0).map(|w| w.to_string()),
+                mood: None,
+            })
         }),
     },
     Entry {
@@ -4794,7 +5515,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.theme-mode",
         needs: &[],
-        params: &[Param::Words { of: MOODS, default: None }],
+        params: &[Param::Words {
+            of: MOODS,
+            default: None,
+        }],
         build: Some(|p| {
             let mood = match p.arg(0) {
                 Some("system") => Some(Mood::System),
@@ -4818,14 +5542,21 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         // `zht`, `zhs`, `en` are the names shown; `zh`, `tc`,
         // `sc` and the other spellings `Language::parse` knows still work.
-        params: &[Param::WordsOr { of: LANGUAGES, default: None, or: "cmd.arg.language" }],
+        params: &[Param::WordsOr {
+            of: LANGUAGES,
+            default: None,
+            or: "cmd.arg.language",
+        }],
         build: Some(|p| {
             // Bare, it is the question — the status line says which is on.
             match p.arg(0) {
                 None => Ok(Command::SayIn(None)),
                 Some(word) => match crate::messages::Language::parse(word) {
                     Some(language) => Ok(Command::SayIn(Some(language))),
-                    None => Err(CommandError::InvalidArgument { command: "language", value: word.to_string() }),
+                    None => Err(CommandError::InvalidArgument {
+                        command: "language",
+                        value: word.to_string(),
+                    }),
                 },
             }
         }),
@@ -4845,8 +5576,15 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.keymap",
         needs: &[],
-        params: &[Param::Words { of: KEYMAPS, default: None }],
-        build: Some(|p| Ok(Command::SetKeymap(p.arg(0).and_then(yumete_cjk::KeyPreset::parse)))),
+        params: &[Param::Words {
+            of: KEYMAPS,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::SetKeymap(
+                p.arg(0).and_then(yumete_cjk::KeyPreset::parse),
+            ))
+        }),
     },
     Entry {
         // **A name of its own, not a third word in `:keymap`**: a command, not
@@ -4892,8 +5630,15 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.info",
         needs: &[],
-        params: &[Param::Words { of: INFO_KINDS, default: None }],
-        build: Some(|p| Ok(Command::Info(p.arg(0).and_then(crate::sidebar::Info::parse)))),
+        params: &[Param::Words {
+            of: INFO_KINDS,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::Info(
+                p.arg(0).and_then(crate::sidebar::Info::parse),
+            ))
+        }),
     },
     Entry {
         name: "rulers",
@@ -4931,7 +5676,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.theme-fill",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::ThemeFill(switched(p)))),
     },
     Entry {
@@ -4987,7 +5735,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &["y"],
         help: "cmd.commands.yume",
         needs: &[],
-        params: &[Param::Words { of: YUME_WORDS, default: None }],
+        params: &[Param::Words {
+            of: YUME_WORDS,
+            default: None,
+        }],
         // **A switch**: `on` goes straight to 中文, `off` hands
         // the keyboard back, and bare turns it round as `Space z z` does;
         // 中文 or ABC is the lone Shift's.
@@ -5037,7 +5788,11 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.yume.annotation",
         needs: &[Need::Scheme],
         // 草稿: the placeholder.
-        params: &[Param::WordsOr { of: ANNOTATIONS, default: None, or: "cmd.arg.mode-name" }],
+        params: &[Param::WordsOr {
+            of: ANNOTATIONS,
+            default: None,
+            or: "cmd.arg.mode-name",
+        }],
         build: Some(|p| Ok(Command::YumeAnnotation(p.arg(0).map(str::to_string)))),
     },
     Entry {
@@ -5072,7 +5827,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.yume.charset",
         needs: &[],
-        params: &[Param::Words { of: CHARSETS, default: None }],
+        params: &[Param::Words {
+            of: CHARSETS,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::YumeCharset(p.arg(0).map(str::to_string)))),
     },
     Entry {
@@ -5080,7 +5838,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.yume.single-char",
         needs: &[],
-        params: &[Param::Words { of: SINGLE_CHARS, default: None }],
+        params: &[Param::Words {
+            of: SINGLE_CHARS,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::YumeSingleChar(p.arg(0).map(str::to_string)))),
     },
     Entry {
@@ -5088,7 +5849,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.yume.charset-sort",
         needs: &[],
-        params: &[Param::Words { of: CHARSET_SORTS, default: None }],
+        params: &[Param::Words {
+            of: CHARSET_SORTS,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::YumeCharsetSort(p.arg(0).map(str::to_string)))),
     },
     Entry {
@@ -5096,7 +5860,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.yume.lanes",
         needs: &[],
-        params: &[Param::Words { of: LANES, default: None }],
+        params: &[Param::Words {
+            of: LANES,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::YumeLanes(p.arg(0).map(str::to_string)))),
     },
     Entry {
@@ -5110,7 +5877,10 @@ pub const COMMANDS: &[Entry] = &[
         // 同一條理由放了 `:yume-inline-preedit` 與 `:yume-menu-size`。還掛着的
         // 三個（`annotation`/`commit`/`autocompletion`）動的是引擎那一頭。
         needs: &[],
-        params: &[Param::Words { of: PANELS, default: None }],
+        params: &[Param::Words {
+            of: PANELS,
+            default: None,
+        }],
         build: Some(|p| {
             // Likewise a question on its own — and one word for both halves of
             // it, because「面板」is what a reader calls the thing whether it is
@@ -5123,7 +5893,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.yume.inline-preedit",
         needs: &[],
-        params: &[Param::Words { of: PREEDITS, default: None }],
+        params: &[Param::Words {
+            of: PREEDITS,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::YumeInlinePreedit(p.arg(0).map(|w| w.to_string())))),
     },
     Entry {
@@ -5148,7 +5921,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.yume.autocompletion",
         needs: &[Need::Scheme],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::YumeAutocompletion(switched(p)))),
     },
     Entry {
@@ -5184,7 +5960,9 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.options")],
         build: Some(|p| {
-            let options = format!("{} {}", p.arg(0).unwrap_or(""), p.rest).trim().to_string();
+            let options = format!("{} {}", p.arg(0).unwrap_or(""), p.rest)
+                .trim()
+                .to_string();
             Ok(Command::VimSet(match options.is_empty() {
                 true => "ft? ts? sw? et? tw?".to_string(),
                 false => options,
@@ -5196,7 +5974,11 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &["syn", "setf", "setfiletype", "set-language"],
         help: "cmd.commands.syntax",
         needs: &[],
-        params: &[Param::WordsOr { of: SYNTAXES, default: None, or: "cmd.arg.syntax" }],
+        params: &[Param::WordsOr {
+            of: SYNTAXES,
+            default: None,
+            or: "cmd.arg.syntax",
+        }],
         build: Some(|p| Ok(Command::SetSyntax(p.arg(0).map(|w| w.to_string())))),
     },
     Entry {
@@ -5205,11 +5987,9 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.pipe",
         needs: &[],
         params: &[Param::Free("cmd.arg.command")],
-        build: Some(|p| {
-            match p.arg(0) {
-                None => Err(CommandError::MissingArgument("pipe")),
-                Some(line) => Ok(Command::Pipe(line.to_string())),
-            }
+        build: Some(|p| match p.arg(0) {
+            None => Err(CommandError::MissingArgument("pipe")),
+            Some(line) => Ok(Command::Pipe(line.to_string())),
         }),
     },
     Entry {
@@ -5218,14 +5998,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.run-shell-in-buffer",
         needs: &[],
         params: &[Param::Free("cmd.arg.command")],
-        build: Some(|p| {
-            match p.arg(0) {
-                None => Err(CommandError::MissingArgument("run-shell-in-buffer")),
-                Some(line) => Ok(Command::Shell {
-                    line: line.to_string(),
-                    interactive: false,
-                }),
-            }
+        build: Some(|p| match p.arg(0) {
+            None => Err(CommandError::MissingArgument("run-shell-in-buffer")),
+            Some(line) => Ok(Command::Shell {
+                line: line.to_string(),
+                interactive: false,
+            }),
         }),
     },
     Entry {
@@ -5251,12 +6029,18 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &["ln"],
         help: "cmd.view.line-numbers",
         needs: &[],
-        params: &[Param::Words { of: LINE_NUMBER_WORDS, default: None }],
+        params: &[Param::Words {
+            of: LINE_NUMBER_WORDS,
+            default: None,
+        }],
         build: Some(|p| {
             Ok(Command::LineNumbers(match p.arg(0) {
                 None => None,
                 Some(word) => Some(crate::editor::LineNumbers::parse(word).ok_or_else(|| {
-                    CommandError::InvalidArgument { command: "line-numbers", value: word.to_string() }
+                    CommandError::InvalidArgument {
+                        command: "line-numbers",
+                        value: word.to_string(),
+                    }
                 })?),
             }))
         }),
@@ -5267,7 +6051,10 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.view.wrap",
         needs: &[],
         // A switch; the width is `:view-wrap-width`'s.
-        params: &[Param::Words { of: WRAP_WORDS, default: None }],
+        params: &[Param::Words {
+            of: WRAP_WORDS,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetSoftWrap(switched(p)))),
     },
     Entry {
@@ -5294,7 +6081,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.centre",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetCentre(switched(p)))),
     },
     Entry {
@@ -5305,7 +6095,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.zen",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetZen(switched(p)))),
     },
     Entry {
@@ -5315,7 +6108,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.scrollbar",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetScrollbar(switched(p)))),
     },
     Entry {
@@ -5326,7 +6122,16 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.scrollbar-marks",
         needs: &[],
-        params: &[Param::Words { of: SCROLLBAR_MARKS, default: None }, Param::Words { of: SWITCH, default: None }],
+        params: &[
+            Param::Words {
+                of: SCROLLBAR_MARKS,
+                default: None,
+            },
+            Param::Words {
+                of: SWITCH,
+                default: None,
+            },
+        ],
         build: Some(|p| {
             Ok(Command::SetScrollbarMarks(p.arg(0).map(|kind| {
                 let on = match p.arg(1) {
@@ -5402,7 +6207,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.sentence",
         needs: &[Need::Vertical],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetSentences(switched(p)))),
     },
     Entry {
@@ -5410,7 +6218,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.hanging",
         needs: &[Need::Vertical, Need::Margin],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetHanging(switched(p)))),
     },
     Entry {
@@ -5419,7 +6230,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.numbers.fill",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetNumberFill(switched(p)))),
     },
     Entry {
@@ -5427,7 +6241,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.diagnostics",
         needs: &[],
-        params: &[Param::Words { of: EOL_LEVELS, default: None }],
+        params: &[Param::Words {
+            of: EOL_LEVELS,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetEolDiagnostics(p.arg(0).map(str::to_string)))),
     },
     Entry {
@@ -5438,7 +6255,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.diff",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetDiffGutter(switched(p)))),
     },
     Entry {
@@ -5447,7 +6267,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.blame",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetBlame(switched(p)))),
     },
     Entry {
@@ -5455,7 +6278,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.typewriter",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetTypewriter(switched(p)))),
     },
     Entry {
@@ -5463,7 +6289,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.focus",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetFocus(switched(p)))),
     },
     Entry {
@@ -5471,7 +6300,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.meter",
         needs: &[Need::Margin],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetMeter(switched(p)))),
     },
     Entry {
@@ -5480,7 +6312,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.punct",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetNote(switched(p)))),
     },
     Entry {
@@ -5488,7 +6323,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.code",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetCode(switched(p)))),
     },
     Entry {
@@ -5496,7 +6334,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.line-breaks",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetLineBreaks(switched(p)))),
     },
     Entry {
@@ -5548,7 +6389,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.preview",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Preview(switched(p)))),
     },
     Entry {
@@ -5556,7 +6400,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.preview-window",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::PreviewWindow(switched(p)))),
     },
     Entry {
@@ -5564,7 +6411,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.preview-browser",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::PreviewBrowser(switched(p)))),
     },
     Entry {
@@ -5572,7 +6422,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.preview-lock",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::PreviewLock(switched(p)))),
     },
     Entry {
@@ -5580,15 +6433,25 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.preview-fit",
         needs: &[],
-        params: &[Param::Words { of: PREVIEW_FIT, default: None }],
-        build: Some(|p| Ok(Command::PreviewFit(p.arg(0).and_then(crate::editor::PreviewFit::parse)))),
+        params: &[Param::Words {
+            of: PREVIEW_FIT,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::PreviewFit(
+                p.arg(0).and_then(crate::editor::PreviewFit::parse),
+            ))
+        }),
     },
     Entry {
         name: "preview-theme",
         aliases: &[],
         help: "cmd.view.preview-theme",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::PreviewTheme(switched(p)))),
     },
     Entry {
@@ -5596,7 +6459,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.view.preview-vertical",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::PreviewVertical(switched(p)))),
     },
     Entry {
@@ -5612,7 +6478,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.render",
         needs: &[],
-        params: &[Param::Words { of: RENDER, default: None }],
+        params: &[Param::Words {
+            of: RENDER,
+            default: None,
+        }],
         build: Some(|p| {
             // **The bare word reports** (#283): with three levels — and three
             // more dimensions taking their level from this one — 「which level
@@ -5630,7 +6499,11 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.indent",
         needs: &[],
-        params: &[Param::WordsOr { of: INDENT_LEVELS, default: None, or: "cmd.arg.indent-level" }],
+        params: &[Param::WordsOr {
+            of: INDENT_LEVELS,
+            default: None,
+            or: "cmd.arg.indent-level",
+        }],
         build: Some(|p| {
             // A number is the *width*; a word is the level. `:indent 4` on a
             // page at 中階 widens the indent and still does not fold, because
@@ -5650,7 +6523,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.indent.tab",
         needs: &[],
-        params: &[Param::Words { of: TAB_INSERTS, default: None }],
+        params: &[Param::Words {
+            of: TAB_INSERTS,
+            default: None,
+        }],
         build: Some(|p| {
             Ok(Command::SetTabInserts(match p.arg(0) {
                 None => None,
@@ -5706,7 +6582,11 @@ pub const COMMANDS: &[Entry] = &[
         // and the help show, and the walk's answer when that one has none.
         build: Some(|p| match p.arg(0).filter(|keys| !keys.is_empty()) {
             None => Err(CommandError::MissingArgument("normal")),
-            Some(keys) => Ok(Command::Normal { keys: keys.to_string(), plain: p.force, rows: None }),
+            Some(keys) => Ok(Command::Normal {
+                keys: keys.to_string(),
+                plain: p.force,
+                rows: None,
+            }),
         }),
     },
     Entry {
@@ -5728,7 +6608,10 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.sort-flags")],
         build: Some(|p| {
-            let mut how = SortHow { reverse: p.force, ..SortHow::default() };
+            let mut how = SortHow {
+                reverse: p.force,
+                ..SortHow::default()
+            };
             for word in p.arg(0).unwrap_or("").split_whitespace() {
                 match word {
                     "-r" | "--reverse" => how.reverse = true,
@@ -5788,7 +6671,8 @@ pub const COMMANDS: &[Entry] = &[
                     "-l" | "--levels" => {
                         let value = inline.or_else(|| words.next()).ok_or_else(|| wants(word))?;
                         let (lo, hi) = value.split_once('-').unwrap_or((value, value));
-                        let level = |v: &str| v.parse::<usize>().ok().filter(|n| (1..=6).contains(n));
+                        let level =
+                            |v: &str| v.parse::<usize>().ok().filter(|n| (1..=6).contains(n));
                         match (level(lo), level(hi)) {
                             (Some(lo), Some(hi)) if lo <= hi => order.levels = Some((lo, hi)),
                             _ => return Err(wants(value)),
@@ -5824,7 +6708,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.auto-pairs",
         needs: &[],
-        params: &[Param::Words { of: AUTO_PAIRS, default: None }],
+        params: &[Param::Words {
+            of: AUTO_PAIRS,
+            default: None,
+        }],
         build: Some(|p| {
             let Some(given) = p.arg(0) else {
                 return Ok(Command::SetAutoPairs(None));
@@ -5843,7 +6730,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.indent.hint",
         needs: &[],
-        params: &[Param::Words { of: HINTS, default: None }],
+        params: &[Param::Words {
+            of: HINTS,
+            default: None,
+        }],
         // Warning: **光打 `:indent-hint` 要答「現在是哪一檔」**。把空字串交給 `parse`
         // 的話，解不出來，答的是「不認得「」」——問的人連問了什麼都没說，而編輯器怪
         // 他說錯了。[`Param::Words`] 自己的
@@ -5908,7 +6798,10 @@ pub const COMMANDS: &[Entry] = &[
             }
             match (rows.parse::<usize>(), columns.parse::<usize>()) {
                 (Ok(r), Ok(c)) if (1..=200).contains(&r) && (1..=32).contains(&c) => {
-                    Ok(Command::NewTable { rows: r, columns: c })
+                    Ok(Command::NewTable {
+                        rows: r,
+                        columns: c,
+                    })
                 }
                 _ => Err(CommandError::Wants {
                     command: "table",
@@ -5923,7 +6816,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.table-render",
         needs: &[],
-        params: &[Param::Words { of: TABLE_LEVELS, default: None }],
+        params: &[Param::Words {
+            of: TABLE_LEVELS,
+            default: None,
+        }],
         build: Some(|p| {
             // The bare word reports, for the reason bare `:render` reports.
             Ok(match p.arg(0) {
@@ -6039,10 +6935,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.replace-buffers",
         needs: &[],
         params: &[],
-        build: Some(|p| Ok(Command::OpenReplace {
-            scope: crate::search_panel::Where::Buffers,
-            reshape: p.force,
-        })),
+        build: Some(|p| {
+            Ok(Command::OpenReplace {
+                scope: crate::search_panel::Where::Buffers,
+                reshape: p.force,
+            })
+        }),
     },
     Entry {
         name: "replace-working",
@@ -6050,10 +6948,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.replace-working",
         needs: &[],
         params: &[],
-        build: Some(|p| Ok(Command::OpenReplace {
-            scope: crate::search_panel::Where::Working,
-            reshape: p.force,
-        })),
+        build: Some(|p| {
+            Ok(Command::OpenReplace {
+                scope: crate::search_panel::Where::Working,
+                reshape: p.force,
+            })
+        }),
     },
     Entry {
         name: "replace-project",
@@ -6061,10 +6961,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.replace-project",
         needs: &[],
         params: &[],
-        build: Some(|p| Ok(Command::OpenReplace {
-            scope: crate::search_panel::Where::Project,
-            reshape: p.force,
-        })),
+        build: Some(|p| {
+            Ok(Command::OpenReplace {
+                scope: crate::search_panel::Where::Project,
+                reshape: p.force,
+            })
+        }),
     },
     Entry {
         name: "pipe-before",
@@ -6074,7 +6976,10 @@ pub const COMMANDS: &[Entry] = &[
         params: &[Param::Free("cmd.arg.command")],
         build: Some(|p| match p.arg(0) {
             None => Err(CommandError::MissingArgument("pipe-before")),
-            Some(line) => Ok(Command::PipeInto(line.to_string(), crate::editor::Put::Before)),
+            Some(line) => Ok(Command::PipeInto(
+                line.to_string(),
+                crate::editor::Put::Before,
+            )),
         }),
     },
     Entry {
@@ -6085,7 +6990,10 @@ pub const COMMANDS: &[Entry] = &[
         params: &[Param::Free("cmd.arg.command")],
         build: Some(|p| match p.arg(0) {
             None => Err(CommandError::MissingArgument("pipe-after")),
-            Some(line) => Ok(Command::PipeInto(line.to_string(), crate::editor::Put::After)),
+            Some(line) => Ok(Command::PipeInto(
+                line.to_string(),
+                crate::editor::Put::After,
+            )),
         }),
     },
     // `:read`, what `:pipe-after cat <file>` did by way of a
@@ -6098,7 +7006,11 @@ pub const COMMANDS: &[Entry] = &[
         params: &[Param::Path],
         build: Some(|p| match p.arg(0) {
             None => Err(CommandError::MissingArgument("read")),
-            Some(path) => Ok(Command::Read { what: path.to_string(), shell: false, after: None }),
+            Some(path) => Ok(Command::Read {
+                what: path.to_string(),
+                shell: false,
+                after: None,
+            }),
         }),
     },
     // vim's `:put` and `:delete`, the register named as vim names it.
@@ -6114,11 +7026,19 @@ pub const COMMANDS: &[Entry] = &[
                 Some(name) => match name.chars().collect::<Vec<_>>()[..] {
                     [one] => Some(one),
                     _ => {
-                        return Err(CommandError::Wants { command: "put", value: name.to_string(), wants: Wants::Said("cmd.takes.register") })
+                        return Err(CommandError::Wants {
+                            command: "put",
+                            value: name.to_string(),
+                            wants: Wants::Said("cmd.takes.register"),
+                        })
                     }
                 },
             };
-            Ok(Command::Put { register, above: p.force, at: None })
+            Ok(Command::Put {
+                register,
+                above: p.force,
+                at: None,
+            })
         }),
     },
     Entry {
@@ -6129,23 +7049,42 @@ pub const COMMANDS: &[Entry] = &[
         params: &[Param::Free("cmd.arg.register-count")],
         build: Some(|p| {
             let words: Vec<&str> = p.arg(0).unwrap_or("").split_whitespace().collect();
-            let wrong = |value: &str| CommandError::Wants { command: "delete", value: value.to_string(), wants: Wants::Said("cmd.takes.register-count") };
+            let wrong = |value: &str| CommandError::Wants {
+                command: "delete",
+                value: value.to_string(),
+                wants: Wants::Said("cmd.takes.register-count"),
+            };
             // A register is any one character but a digit, which starts the
             // count (vim's `:d 3`).
             let (register, rest) = match words.first() {
-                Some(word) if word.chars().count() == 1 && !word.starts_with(|c: char| c.is_ascii_digit()) => (word.chars().next(), &words[1..]),
+                Some(word)
+                    if word.chars().count() == 1
+                        && !word.starts_with(|c: char| c.is_ascii_digit()) =>
+                {
+                    (word.chars().next(), &words[1..])
+                }
                 _ => (None, &words[..]),
             };
             let count = match rest {
                 [] => None,
                 [n] => match n.parse::<usize>() {
-                    Ok(0) => return Err(CommandError::Wants { command: "delete", value: n.to_string(), wants: Wants::AtLeast(1) }),
+                    Ok(0) => {
+                        return Err(CommandError::Wants {
+                            command: "delete",
+                            value: n.to_string(),
+                            wants: Wants::AtLeast(1),
+                        })
+                    }
                     Ok(n) => Some(n),
                     Err(_) => return Err(wrong(n)),
                 },
                 [_, more, ..] => return Err(wrong(more)),
             };
-            Ok(Command::Delete { register, count, rows: None })
+            Ok(Command::Delete {
+                register,
+                count,
+                rows: None,
+            })
         }),
     },
     Entry {
@@ -6191,7 +7130,10 @@ pub const COMMANDS: &[Entry] = &[
         params: &[Param::Free("cmd.arg.expression")],
         build: Some(|p| match p.arg(0) {
             None => Err(CommandError::MissingArgument("decimo")),
-            Some(args) => Ok(Command::Decimo { args: args.to_string(), put: crate::editor::Put::Value }),
+            Some(args) => Ok(Command::Decimo {
+                args: args.to_string(),
+                put: crate::editor::Put::Value,
+            }),
         }),
     },
     Entry {
@@ -6200,7 +7142,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.decimo-replace",
         needs: &[],
         params: &[Param::Free("cmd.arg.options")],
-        build: Some(|p| Ok(Command::Decimo { args: p.arg(0).unwrap_or("").to_string(), put: crate::editor::Put::Replace })),
+        build: Some(|p| {
+            Ok(Command::Decimo {
+                args: p.arg(0).unwrap_or("").to_string(),
+                put: crate::editor::Put::Replace,
+            })
+        }),
     },
     Entry {
         name: "decimo-append",
@@ -6208,7 +7155,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.decimo-append",
         needs: &[],
         params: &[Param::Free("cmd.arg.options")],
-        build: Some(|p| Ok(Command::Decimo { args: p.arg(0).unwrap_or("").to_string(), put: crate::editor::Put::Equation })),
+        build: Some(|p| {
+            Ok(Command::Decimo {
+                args: p.arg(0).unwrap_or("").to_string(),
+                put: crate::editor::Put::Equation,
+            })
+        }),
     },
     Entry {
         name: "pipe-to",
@@ -6218,7 +7170,10 @@ pub const COMMANDS: &[Entry] = &[
         params: &[Param::Free("cmd.arg.command")],
         build: Some(|p| match p.arg(0) {
             None => Err(CommandError::MissingArgument("pipe-to")),
-            Some(line) => Ok(Command::PipeInto(line.to_string(), crate::editor::Put::Nowhere)),
+            Some(line) => Ok(Command::PipeInto(
+                line.to_string(),
+                crate::editor::Put::Nowhere,
+            )),
         }),
     },
     Entry {
@@ -6290,7 +7245,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.sidebar.explorer",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Sidebar(crate::sidebar::Panel::Files, switched(p)))),
     },
     Entry {
@@ -6298,16 +7256,32 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.sidebar.buffers",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
-        build: Some(|p| Ok(Command::Sidebar(crate::sidebar::Panel::Buffers, switched(p)))),
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::Sidebar(
+                crate::sidebar::Panel::Buffers,
+                switched(p),
+            ))
+        }),
     },
     Entry {
         name: "sidebar-outline",
         aliases: &["outline", "out", "ou"],
         help: "cmd.sidebar.outline",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
-        build: Some(|p| Ok(Command::Sidebar(crate::sidebar::Panel::Outline, switched(p)))),
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::Sidebar(
+                crate::sidebar::Panel::Outline,
+                switched(p),
+            ))
+        }),
     },
     Entry {
         name: "sidebar-outline-level",
@@ -6331,7 +7305,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.sidebar.search",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Sidebar(crate::sidebar::Panel::Search, switched(p)))),
     },
     Entry {
@@ -6339,7 +7316,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.sidebar.links",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Sidebar(crate::sidebar::Panel::Links, switched(p)))),
     },
     Entry {
@@ -6347,7 +7327,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.sidebar.info",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Sidebar(crate::sidebar::Panel::Info, switched(p)))),
     },
     Entry {
@@ -6358,7 +7341,10 @@ pub const COMMANDS: &[Entry] = &[
         // Warning: **没有 `<寬>` 那個參數**：寬度歸側欄，面板說不上話——面板只是借用了
         // 側欄這個容器。
         // 要寬要窄按 `w`，三檔。
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::ShowDetail(switched(p)))),
     },
     Entry {
@@ -6366,7 +7352,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.table.numbers",
         needs: &[Need::Table],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetTableNumbers(switched(p)))),
     },
     Entry {
@@ -6374,7 +7363,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.table.header",
         needs: &[Need::Table],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::SetTableHeader(switched(p)))),
     },
     Entry {
@@ -6382,11 +7374,16 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.table.schema",
         needs: &[Need::Table],
-        params: &[Param::Words { of: WRITE, default: None }],
+        params: &[Param::Words {
+            of: WRITE,
+            default: None,
+        }],
         build: Some(|p| {
             // 「這張表到底是怎麼讀的」 is a line; writing it down is asked for
             // by name.
-            Ok(Command::TableSchema { write: p.arg(0) == Some("write") })
+            Ok(Command::TableSchema {
+                write: p.arg(0) == Some("write"),
+            })
         }),
     },
     Entry {
@@ -6415,7 +7412,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.table.hide",
         needs: &[Need::Table],
         params: &[Param::Free("cmd.arg.column")],
-        build: Some(|p| Ok(Command::HideTableColumn { column: p.number(0)?, hide: true })),
+        build: Some(|p| {
+            Ok(Command::HideTableColumn {
+                column: p.number(0)?,
+                hide: true,
+            })
+        }),
     },
     Entry {
         name: "table-show",
@@ -6423,7 +7425,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.table.show",
         needs: &[Need::Table],
         params: &[Param::Free("cmd.arg.column")],
-        build: Some(|p| Ok(Command::HideTableColumn { column: p.number(0)?, hide: false })),
+        build: Some(|p| {
+            Ok(Command::HideTableColumn {
+                column: p.number(0)?,
+                hide: false,
+            })
+        }),
     },
     Entry {
         name: "table-jump",
@@ -6625,11 +7632,9 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.run",
         needs: &[],
         params: &[Param::Free("cmd.arg.name")],
-        build: Some(|p| {
-            match p.arg(0) {
-                None => Err(CommandError::MissingArgument("run")),
-                Some(name) => Ok(Command::Language(name.to_string())),
-            }
+        build: Some(|p| match p.arg(0) {
+            None => Err(CommandError::MissingArgument("run")),
+            Some(name) => Ok(Command::Language(name.to_string())),
         }),
     },
     Entry {
@@ -6668,11 +7673,13 @@ pub const COMMANDS: &[Entry] = &[
         // Bare, the panel; a setting's name, the panel on that row; vim's
         // option words (`ft=markdown`, `ts=4`, `et`, `tw?`), set as vim sets them.
         build: Some(|p| {
-            Ok(match p.arg(0).map(str::trim).filter(|text| !text.is_empty()) {
-                None => Command::Settings(None),
-                Some(text) if vim_options(text) => Command::VimSet(text.to_string()),
-                Some(text) => Command::Settings(Some(text.to_string())),
-            })
+            Ok(
+                match p.arg(0).map(str::trim).filter(|text| !text.is_empty()) {
+                    None => Command::Settings(None),
+                    Some(text) if vim_options(text) => Command::VimSet(text.to_string()),
+                    Some(text) => Command::Settings(Some(text.to_string())),
+                },
+            )
         }),
     },
     Entry {
@@ -6752,7 +7759,9 @@ pub const COMMANDS: &[Entry] = &[
         // A value, not an action: how long a segment is. `all` is 全文.
         build: Some(|p| match p.need(0)? {
             "all" => Ok(Command::Genda(crate::genda::Ask::Length(None))),
-            _ => Ok(Command::Genda(crate::genda::Ask::Length(Some(p.number_from(0, 1)?)))),
+            _ => Ok(Command::Genda(crate::genda::Ask::Length(Some(
+                p.number_from(0, 1)?,
+            )))),
         }),
     },
     Entry {
@@ -6760,7 +7769,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.genda-whole",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Genda(crate::genda::Ask::Whole(switched(p))))),
     },
     Entry {
@@ -6770,7 +7782,10 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.count")],
         build: Some(|p| {
-            Ok(Command::Genda(crate::genda::Ask::Top(crate::search_panel::Where::Buffer, genda_top_count(p)?)))
+            Ok(Command::Genda(crate::genda::Ask::Top(
+                crate::search_panel::Where::Buffer,
+                genda_top_count(p)?,
+            )))
         }),
     },
     Entry {
@@ -6780,7 +7795,10 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.count")],
         build: Some(|p| {
-            Ok(Command::Genda(crate::genda::Ask::Top(crate::search_panel::Where::Buffers, genda_top_count(p)?)))
+            Ok(Command::Genda(crate::genda::Ask::Top(
+                crate::search_panel::Where::Buffers,
+                genda_top_count(p)?,
+            )))
         }),
     },
     Entry {
@@ -6790,7 +7808,10 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.count")],
         build: Some(|p| {
-            Ok(Command::Genda(crate::genda::Ask::Top(crate::search_panel::Where::Working, genda_top_count(p)?)))
+            Ok(Command::Genda(crate::genda::Ask::Top(
+                crate::search_panel::Where::Working,
+                genda_top_count(p)?,
+            )))
         }),
     },
     Entry {
@@ -6800,7 +7821,10 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.count")],
         build: Some(|p| {
-            Ok(Command::Genda(crate::genda::Ask::Top(crate::search_panel::Where::Project, genda_top_count(p)?)))
+            Ok(Command::Genda(crate::genda::Ask::Top(
+                crate::search_panel::Where::Project,
+                genda_top_count(p)?,
+            )))
         }),
     },
     Entry {
@@ -6819,7 +7843,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.genda-hint",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Genda(crate::genda::Ask::Hint(switched(p))))),
     },
     Entry {
@@ -6827,7 +7854,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.genda-auto",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Genda(crate::genda::Ask::Auto(switched(p))))),
     },
     Entry {
@@ -6835,12 +7865,18 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.genda-goal",
         needs: &[],
-        params: &[Param::Words { of: GENDA_GOAL, default: None }],
+        params: &[Param::Words {
+            of: GENDA_GOAL,
+            default: None,
+        }],
         // Bare, it says the goal; `off` takes every criterion off.
         build: Some(|p| match p.arg(0) {
             None => Ok(Command::Genda(crate::genda::Ask::GoalShow)),
             Some("off") => Ok(Command::Genda(crate::genda::Ask::GoalOff)),
-            Some(word) => Err(CommandError::InvalidArgument { command: p.name, value: word.to_string() }),
+            Some(word) => Err(CommandError::InvalidArgument {
+                command: p.name,
+                value: word.to_string(),
+            }),
         }),
     },
     Entry {
@@ -6848,31 +7884,58 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.genda-goal-speed",
         needs: &[],
-        params: &[Param::WordsOr { of: GENDA_GOAL, default: None, or: "cmd.arg.per-minute" }],
-        build: Some(|p| Ok(Command::Genda(crate::genda::Ask::GoalSpeed(genda_goal_value(p)?)))),
+        params: &[Param::WordsOr {
+            of: GENDA_GOAL,
+            default: None,
+            or: "cmd.arg.per-minute",
+        }],
+        build: Some(|p| {
+            Ok(Command::Genda(crate::genda::Ask::GoalSpeed(
+                genda_goal_value(p)?,
+            )))
+        }),
     },
     Entry {
         name: "genda-goal-kps",
         aliases: &[],
         help: "cmd.commands.genda-goal-kps",
         needs: &[],
-        params: &[Param::WordsOr { of: GENDA_GOAL, default: None, or: "cmd.arg.per-second" }],
-        build: Some(|p| Ok(Command::Genda(crate::genda::Ask::GoalKps(genda_goal_value(p)?)))),
+        params: &[Param::WordsOr {
+            of: GENDA_GOAL,
+            default: None,
+            or: "cmd.arg.per-second",
+        }],
+        build: Some(|p| {
+            Ok(Command::Genda(crate::genda::Ask::GoalKps(
+                genda_goal_value(p)?,
+            )))
+        }),
     },
     Entry {
         name: "genda-goal-accuracy",
         aliases: &[],
         help: "cmd.commands.genda-goal-accuracy",
         needs: &[],
-        params: &[Param::WordsOr { of: GENDA_GOAL, default: None, or: "cmd.arg.percent" }],
-        build: Some(|p| Ok(Command::Genda(crate::genda::Ask::GoalAccuracy(genda_goal_value(p)?)))),
+        params: &[Param::WordsOr {
+            of: GENDA_GOAL,
+            default: None,
+            or: "cmd.arg.percent",
+        }],
+        build: Some(|p| {
+            Ok(Command::Genda(crate::genda::Ask::GoalAccuracy(
+                genda_goal_value(p)?,
+            )))
+        }),
     },
     Entry {
         name: "genda-goal-clean",
         aliases: &[],
         help: "cmd.commands.genda-goal-clean",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::Genda(crate::genda::Ask::GoalClean(switched(p))))),
     },
     Entry {
@@ -6984,14 +8047,22 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.heading-level",
         needs: &[],
         params: &[Param::Free("cmd.arg.level")],
-        build: Some(|p| Ok(Command::HeadingLevel(LevelChange::To(p.number_in(0, 1, 6)?)))),
+        build: Some(|p| {
+            Ok(Command::HeadingLevel(LevelChange::To(
+                p.number_in(0, 1, 6)?,
+            )))
+        }),
     },
     Entry {
         name: "help",
         aliases: &["h"],
         help: "cmd.commands.help",
         needs: &[],
-        params: &[Param::WordsOr { of: HELP_SECTIONS, default: None, or: "cmd.arg.topic" }],
+        params: &[Param::WordsOr {
+            of: HELP_SECTIONS,
+            default: None,
+            or: "cmd.arg.topic",
+        }],
         build: Some(|p| Ok(Command::Help(p.arg(0).map(|w| w.to_string())))),
     },
     Entry {
@@ -6999,7 +8070,13 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &["ex"],
         help: "cmd.commands.export",
         needs: &[],
-        params: &[Param::Words { of: EXPORT_FORMATS, default: None }, Param::Options(EXPORT_WORDS)],
+        params: &[
+            Param::Words {
+                of: EXPORT_FORMATS,
+                default: None,
+            },
+            Param::Options(EXPORT_WORDS),
+        ],
         build: Some(|p| {
             Ok(Command::Export {
                 format: p.need(0)?.to_string(),
@@ -7014,7 +8091,12 @@ pub const COMMANDS: &[Entry] = &[
         help: "cmd.commands.export-as-preview",
         needs: &[],
         params: &[Param::Options(PREVIEW_FORMATS)],
-        build: Some(|p| Ok(Command::ExportAsPreview { words: p.arg(0).unwrap_or("").to_string(), force: p.force })),
+        build: Some(|p| {
+            Ok(Command::ExportAsPreview {
+                words: p.arg(0).unwrap_or("").to_string(),
+                force: p.force,
+            })
+        }),
     },
     Entry {
         name: "diff",
@@ -7071,7 +8153,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.diff-fold",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::DiffFold(switched(p)))),
     },
     Entry {
@@ -7087,7 +8172,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.diff-align",
         needs: &[],
-        params: &[Param::Words { of: OFF, default: None }],
+        params: &[Param::Words {
+            of: OFF,
+            default: None,
+        }],
         build: Some(|p| Ok(Command::DiffAlign(p.arg(0).is_some()))),
     },
     Entry {
@@ -7165,7 +8253,10 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.commands.ruby-render",
         needs: &[],
-        params: &[Param::Words { of: RUBY_LEVELS, default: None }],
+        params: &[Param::Words {
+            of: RUBY_LEVELS,
+            default: None,
+        }],
         build: Some(|p| {
             // The bare word reports, for the reason bare `:render` reports.
             Ok(match p.arg(0) {
@@ -7197,31 +8288,58 @@ pub const COMMANDS: &[Entry] = &[
         aliases: &[],
         help: "cmd.ruby.html",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
-        build: Some(|p| Ok(Command::RenderRuby { dialect: Dialect::Html, on: switched(p) })),
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::RenderRuby {
+                dialect: Dialect::Html,
+                on: switched(p),
+            })
+        }),
     },
     Entry {
         name: "ruby-typst",
         aliases: &[],
         help: "cmd.ruby.typst",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
-        build: Some(|p| Ok(Command::RenderRuby { dialect: Dialect::Typst, on: switched(p) })),
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::RenderRuby {
+                dialect: Dialect::Typst,
+                on: switched(p),
+            })
+        }),
     },
     Entry {
         name: "ruby-markdown",
         aliases: &[],
         help: "cmd.ruby.markdown",
         needs: &[],
-        params: &[Param::Words { of: SWITCH, default: None }],
-        build: Some(|p| Ok(Command::RenderRuby { dialect: Dialect::Markdown, on: switched(p) })),
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| {
+            Ok(Command::RenderRuby {
+                dialect: Dialect::Markdown,
+                on: switched(p),
+            })
+        }),
     },
     Entry {
         name: "ruby-format",
         aliases: &[],
         help: "cmd.ruby.format",
         needs: &[],
-        params: &[Param::Words { of: DIALECTS, default: None }],
+        params: &[Param::Words {
+            of: DIALECTS,
+            default: None,
+        }],
         build: Some(|p| {
             let name = p.need(0)?;
             let dialect = Dialect::parse_name(name).ok_or(CommandError::InvalidArgument {
@@ -7352,7 +8470,10 @@ fn moved_to(word: &str) -> Option<String> {
         // **A name may have become two.** `:layout` was one command with a
         // direction for an argument, and the two directions are each a thing
         // now, so the signpost names both rather than picking one.
-        let each: Vec<String> = to.split_whitespace().map(|one| format!("`:{one}`")).collect();
+        let each: Vec<String> = to
+            .split_whitespace()
+            .map(|one| format!("`:{one}`"))
+            .collect();
         return Some(each.join(" "));
     }
     let under = |matches: fn(&str, &str) -> bool| -> Vec<String> {
@@ -7362,7 +8483,12 @@ fn moved_to(word: &str) -> Option<String> {
             // not a word after a command any more, it is half of one —
             // `:view-dense` — and 「where did `:dense` go」 is the same
             // question it always was.
-            if entry.name.split('-').skip(1).any(|part| matches(part, word)) {
+            if entry
+                .name
+                .split('-')
+                .skip(1)
+                .any(|part| matches(part, word))
+            {
                 found.push(format!("`:{}`", entry.name));
                 continue;
             }
@@ -7379,7 +8505,13 @@ fn moved_to(word: &str) -> Option<String> {
     let names_only = |matches: fn(&str, &str) -> bool| -> Vec<String> {
         COMMANDS
             .iter()
-            .filter(|entry| entry.name.split('-').skip(1).any(|part| matches(part, word)))
+            .filter(|entry| {
+                entry
+                    .name
+                    .split('-')
+                    .skip(1)
+                    .any(|part| matches(part, word))
+            })
             .map(|entry| format!("`:{}`", entry.name))
             .collect()
     };
@@ -7406,7 +8538,9 @@ fn moved_to(word: &str) -> Option<String> {
     // `:preview` says where all four are.
     let heads = found.clone();
     found.retain(|one| {
-        !heads.iter().any(|head| head != one && one.starts_with(&format!("{}-", head.trim_end_matches('`'))))
+        !heads
+            .iter()
+            .any(|head| head != one && one.starts_with(&format!("{}-", head.trim_end_matches('`'))))
     });
     if found.is_empty() || found.len() > 3 {
         return None;
@@ -7472,7 +8606,12 @@ pub fn by_segment(line: &str) -> Vec<Choice> {
     }
     COMMANDS
         .iter()
-        .filter(|e| e.name.split('-').skip(1).any(|part| part.starts_with(typed)))
+        .filter(|e| {
+            e.name
+                .split('-')
+                .skip(1)
+                .any(|part| part.starts_with(typed))
+        })
         .map(one_row)
         .collect()
 }
@@ -7482,7 +8621,13 @@ pub fn by_segment(line: &str) -> Vec<Choice> {
 /// line to the terminal: `!ls` gives 1, `pipe sort` gives 5. A word still
 /// being typed (`pipe` with no space after it) is not a verb yet.
 pub fn shell_start(line: &str) -> Option<usize> {
-    const VERBS: &[&str] = &["run-shell-in-buffer", "pipe", "pipe-before", "pipe-after", "pipe-to"];
+    const VERBS: &[&str] = &[
+        "run-shell-in-buffer",
+        "pipe",
+        "pipe-before",
+        "pipe-after",
+        "pipe-to",
+    ];
     let lead = line.len() - line.trim_start().len();
     let body = &line[lead..];
     if body.starts_with('!') {
@@ -7518,8 +8663,23 @@ pub fn expand_bang(line: &str, previous: Option<&str>) -> Option<String> {
 /// every other, each group in alphabetical order. A family's head stands for
 /// its family (`recent-`, and `write` for `write-all` and the rest).
 pub const COMMON: &[&str] = &[
-    "buffer", "count", "exit", "export", "goto", "help", "open", "preview", "quit", "recent-",
-    "replace", "search", "settings", "sidebar-outline", "theme", "vertical", "write",
+    "buffer",
+    "count",
+    "exit",
+    "export",
+    "goto",
+    "help",
+    "open",
+    "preview",
+    "quit",
+    "recent-",
+    "replace",
+    "search",
+    "settings",
+    "sidebar-outline",
+    "theme",
+    "vertical",
+    "write",
 ];
 
 /// Whether `name` is one of [`COMMON`] or of a common family.
@@ -7532,7 +8692,10 @@ pub fn is_common(name: &str) -> bool {
         Some(stem) => name.starts_with(stem) && name[stem.len()..].starts_with('-'),
         None => {
             name == *head
-                || (!head.contains('-') && name.strip_prefix(head).is_some_and(|rest| rest.starts_with('-')))
+                || (!head.contains('-')
+                    && name
+                        .strip_prefix(head)
+                        .is_some_and(|rest| rest.starts_with('-')))
         }
     })
 }
@@ -7544,7 +8707,11 @@ pub fn is_common(name: &str) -> bool {
 fn in_menu_order(typed: &str, found: &mut [&Entry]) {
     found.sort_by_cached_key(|e| {
         let named = !typed.is_empty() && (e.name == typed || e.aliases.contains(&typed));
-        (!named, !is_common(e.name), e.name.trim_start_matches('!').to_lowercase())
+        (
+            !named,
+            !is_common(e.name),
+            e.name.trim_start_matches('!').to_lowercase(),
+        )
     });
 }
 
@@ -7618,7 +8785,9 @@ fn complete_within_stripped(line: &str, folding: bool) -> (usize, Vec<Choice>) {
     // the panel's name for it may hold spaces (`first-line indent`), and a
     // space typed inside it is not the start of another argument.
     if let Some(&(_, head)) = words.first() {
-        if entry_named(head).is_some_and(|e| matches!(e.params, [Param::Settings])) && (words.len() > 1 || !typed.is_empty()) {
+        if entry_named(head).is_some_and(|e| matches!(e.params, [Param::Settings]))
+            && (words.len() > 1 || !typed.is_empty())
+        {
             if let Some(&(at, _)) = words.get(1) {
                 (start, typed) = (at, &line[at..]);
             }
@@ -7659,7 +8828,8 @@ fn complete_within_stripped(line: &str, folding: bool) -> (usize, Vec<Choice>) {
         // typed every day, so it stands with the other common ones and the
         // `sidebar-` row counts the rest.
         let common_member = |c: &Choice| c.name.contains('-') && COMMON.contains(&c.name);
-        let by_name = |c: &Choice| c.under.is_empty() && c.name.starts_with(typed) && !common_member(c);
+        let by_name =
+            |c: &Choice| c.under.is_empty() && c.name.starts_with(typed) && !common_member(c);
         let mut counted: Vec<(&str, usize)> = Vec::new();
         for c in choices.iter().filter(|c| by_name(c)) {
             let head = head_of(c.name);
@@ -7684,7 +8854,9 @@ fn complete_within_stripped(line: &str, folding: bool) -> (usize, Vec<Choice>) {
         };
         let folded: Vec<&str> = counted
             .iter()
-            .filter(|(head, n)| a_family(head, *n) && counted.len() > 1 && !typed.starts_with(*head))
+            .filter(|(head, n)| {
+                a_family(head, *n) && counted.len() > 1 && !typed.starts_with(*head)
+            })
             .map(|(head, _)| *head)
             .collect();
         if folded.is_empty() {
@@ -7694,7 +8866,9 @@ fn complete_within_stripped(line: &str, folding: bool) -> (usize, Vec<Choice>) {
         // asked before the walk, because it decides how the row is spelled.
         let heads: Vec<&str> = choices
             .iter()
-            .filter(|c| c.under.is_empty() && folded.contains(&head_of(c.name)) && c.name == head_of(c.name))
+            .filter(|c| {
+                c.under.is_empty() && folded.contains(&head_of(c.name)) && c.name == head_of(c.name)
+            })
             .map(|c| c.name)
             .collect();
         let mut out: Vec<Choice> = Vec::with_capacity(choices.len());
@@ -7708,7 +8882,10 @@ fn complete_within_stripped(line: &str, folding: bool) -> (usize, Vec<Choice>) {
             if standing.contains(&head) {
                 continue;
             }
-            let under = counted.iter().find(|(h, _)| *h == head).map_or(0, |(_, n)| *n);
+            let under = counted
+                .iter()
+                .find(|(h, _)| *h == head)
+                .map_or(0, |(_, n)| *n);
             // **A family whose head is a command of its own stands as itself**:
             // `:table` is a command, and a row saying 「and twelve more」 beside
             // it is more use than one that says only 「twelve」. A head that is
@@ -7890,7 +9067,9 @@ fn complete_within_stripped(line: &str, folding: bool) -> (usize, Vec<Choice>) {
     if words.is_empty() && !typed.is_empty() {
         let exact = |c: &Choice| {
             c.under.is_empty()
-                && COMMANDS.iter().any(|e| e.name == c.name && (e.name == typed || e.aliases.contains(&typed)))
+                && COMMANDS
+                    .iter()
+                    .any(|e| e.name == c.name && (e.name == typed || e.aliases.contains(&typed)))
         };
         if let Some(at) = choices.iter().position(exact) {
             let row = choices.remove(at);
@@ -7963,21 +9142,27 @@ pub fn needs_of(line: &str) -> &'static [Need] {
 /// 判準從 [`crate::convert::destinations`] 來，而那一支是從 `plan` 算出來的：
 /// **選單與命令永遠說同一句話**，不是第二份手抄的表。
 fn word_fits(words: &[(usize, &str)], w: &Word) -> bool {
-    let Some((_, head)) = words.first() else { return true };
+    let Some((_, head)) = words.first() else {
+        return true;
+    };
     if entry_named(head).map(|e| e.name) != Some("convert") || words.len() != 2 {
         return true;
     }
     // Warning: **第一個詞可能是簡寫。** 選單自己印的就是簡寫（`:con h ` ＝
     // `:convert hk `），所以這裏也得照 `shortest` 那條規矩按前綴認一次，
     // 認不出唯一的一個就全放行。
-    let Some((_, said)) = words.get(1) else { return true };
+    let Some((_, said)) = words.get(1) else {
+        return true;
+    };
     let Some(from) = Side::parse(said).or_else(|| {
         let mut hit = Side::ALL.into_iter().filter(|s| s.word().starts_with(said));
         hit.next().filter(|_| hit.next().is_none())
     }) else {
         return true;
     };
-    crate::convert::destinations(from).iter().any(|(to, _)| to.word() == w.name)
+    crate::convert::destinations(from)
+        .iter()
+        .any(|(to, _)| to.word() == w.name)
 }
 
 fn walk(words: &[(usize, &str)]) -> Option<&'static Param> {
@@ -7992,7 +9177,12 @@ fn walk(words: &[(usize, &str)]) -> Option<&'static Param> {
 /// The parameter in slot `at`: by position, and past the last an `Options`
 /// one again, since it takes words in any number.
 fn param_at(entry: &'static Entry, at: usize) -> Option<&'static Param> {
-    entry.params.get(at).or_else(|| entry.params.last().filter(|p| matches!(p, Param::Options(_))))
+    entry.params.get(at).or_else(|| {
+        entry
+            .params
+            .last()
+            .filter(|p| matches!(p, Param::Options(_)))
+    })
 }
 
 /// Does a line the **documents** print name something the editor has?
@@ -8016,9 +9206,10 @@ fn param_at(entry: &'static Entry, at: usize) -> Option<&'static Param> {
 /// 條，也不要在一條回不去的命令上先跑一遍。
 pub fn preview_of(line: &str) -> Option<crate::editor::Shown> {
     match parse(line) {
-        Ok(Command::Theme { name: Some(name), mood: None }) => {
-            Some(crate::editor::Shown::Theme(name))
-        }
+        Ok(Command::Theme {
+            name: Some(name),
+            mood: None,
+        }) => Some(crate::editor::Shown::Theme(name)),
         _ => None,
     }
 }
@@ -8061,12 +9252,17 @@ pub fn about_the_line(line: &str) -> Result<Described, Option<String>> {
     }
     // 這兩種在名字拆分之前就被攔下來，所以也要在這裏自己答一次。
     if line.starts_with('!') {
-        return Ok(Described { help: "cmd.commands.shell", word: None, wrong: None, spelt: None, needs: &[] });
+        return Ok(Described {
+            help: "cmd.commands.shell",
+            word: None,
+            wrong: None,
+            spelt: None,
+            needs: &[],
+        });
     }
     let head = line.split_whitespace().next().unwrap_or("");
-    let shaped = rows_before_a_substitution(line).is_some()
-        || head == "s"
-        || head.starts_with("s/");
+    let shaped =
+        rows_before_a_substitution(line).is_some() || head == "s" || head.starts_with("s/");
     if shaped {
         // **旗標逐個寫出來，自成一行**。`word` 這一格的本意
         // 正是「命令的說明之外再加一行」，而替換没有參數詞表可挑，這一行就歸它。
@@ -8103,7 +9299,8 @@ pub fn about_the_line(line: &str) -> Result<Described, Option<String>> {
     for (at, word) in line.split_whitespace().skip(1).enumerate() {
         let Some(param) = param_at(e, at) else { break };
         let Some(list) = param.words() else { break };
-        let helix = || word_from_helix(e.name, word).and_then(|name| list.iter().find(|w| w.name == name));
+        let helix =
+            || word_from_helix(e.name, word).and_then(|name| list.iter().find(|w| w.name == name));
         match pick(word.trim_end_matches('!'), list).or_else(helix) {
             // **命令的說明留着，參數的說明加在它下面**：一支函數和它的一個參數
             // 是兩句話，不是一句換掉另一句。
@@ -8262,7 +9459,11 @@ fn parse_line_address(input: &str) -> Option<LineAddress> {
     let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).count();
     let (from, mut rest, mut offset) = match input.chars().next()? {
         '.' | '$' => {
-            let from = if input.starts_with('.') { Bound::Cursor } else { Bound::Last };
+            let from = if input.starts_with('.') {
+                Bound::Cursor
+            } else {
+                Bound::Last
+            };
             let n = digits(&input[1..]);
             let offset = match n {
                 0 => 0,
@@ -8294,7 +9495,11 @@ fn parse_line_address(input: &str) -> Option<LineAddress> {
         offset = offset.checked_add(sign * step)?;
         rest = &rest[1 + n..];
     }
-    Some(LineAddress { from, offset, typed: input.to_string() })
+    Some(LineAddress {
+        from,
+        offset,
+        typed: input.to_string(),
+    })
 }
 
 /// [`Command::RangeThen`] from `input`: one or two addresses, a `|`, and
@@ -8303,29 +9508,51 @@ fn parse_line_address(input: &str) -> Option<LineAddress> {
 /// line to the last.
 fn parse_range_then(input: &str) -> Option<Command> {
     let (head, then) = match input.find('|') {
-        Some(bar) => (input[..bar].trim_end(), Some(input[bar + 1..].trim_start().to_string())),
+        Some(bar) => (
+            input[..bar].trim_end(),
+            Some(input[bar + 1..].trim_start().to_string()),
+        ),
         None => (input, None),
     };
     let address = |part: &str| -> Option<LineAddress> {
         let part = part.trim();
         if let Some(named) = part.strip_prefix('\'') {
-            let name = named.chars().next().filter(|c| c.is_ascii_alphabetic() || matches!(c, '<' | '>'))?;
+            let name = named
+                .chars()
+                .next()
+                .filter(|c| c.is_ascii_alphabetic() || matches!(c, '<' | '>'))?;
             let tail = &named[name.len_utf8()..];
             let offset = match tail.is_empty() {
                 true => 0,
                 false => parse_line_address(&format!(".{tail}"))?.offset,
             };
-            return Some(LineAddress { from: Bound::Mark(name), offset, typed: part.to_string() });
+            return Some(LineAddress {
+                from: Bound::Mark(name),
+                offset,
+                typed: part.to_string(),
+            });
         }
         match !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()) {
-            true => Some(LineAddress { from: Bound::Line(part.parse().ok()?), offset: 0, typed: part.to_string() }),
+            true => Some(LineAddress {
+                from: Bound::Line(part.parse().ok()?),
+                offset: 0,
+                typed: part.to_string(),
+            }),
             // An end left out is the cursor's line (vim's `:3,` and `:,3`).
-            false if part.is_empty() => Some(LineAddress { from: Bound::Cursor, offset: 0, typed: String::new() }),
+            false if part.is_empty() => Some(LineAddress {
+                from: Bound::Cursor,
+                offset: 0,
+                typed: String::new(),
+            }),
             false => parse_line_address(part),
         }
     };
     if head.trim() == "%" {
-        let whole = |from| LineAddress { from, offset: 0, typed: "%".to_string() };
+        let whole = |from| LineAddress {
+            from,
+            offset: 0,
+            typed: "%".to_string(),
+        };
         return Some(Command::RangeThen {
             first: Some(whole(Bound::Line(1))),
             line: whole(Bound::Last),
@@ -8373,7 +9600,9 @@ fn parse_bound(input: &str) -> Option<(Bound, usize)> {
         (_, '.') => Some((Bound::Cursor, 1)),
         (_, '$') => Some((Bound::Last, 1)),
         (_, '\'') => match chars.next()? {
-            (_, c) if c.is_ascii_alphabetic() || matches!(c, '<' | '>') => Some((Bound::Mark(c), 2)),
+            (_, c) if c.is_ascii_alphabetic() || matches!(c, '<' | '>') => {
+                Some((Bound::Mark(c), 2))
+            }
             _ => None,
         },
         (_, c) if c.is_ascii_digit() => {
@@ -8427,7 +9656,9 @@ fn parse_rows(input: &str) -> (Rows, &str) {
             rest = &rest[1 + n..];
             continue;
         }
-        let Some(after) = rest.trim_start().strip_prefix(',') else { break };
+        let Some(after) = rest.trim_start().strip_prefix(',') else {
+            break;
+        };
         let after = after.trim_start();
         match parse_bound(after) {
             Some((bound, n)) => {
@@ -8569,9 +9800,18 @@ fn parse_substitute_again(input: &str) -> Option<Result<Command, CommandError>> 
         None => (false, after.trim()),
     };
     if let Some(bad) = flags.chars().find(|c| !"ginctfyj".contains(*c)) {
-        return Some(Err(CommandError::Wants { command: "substitute", value: bad.to_string(), wants: Wants::Said("cmd.takes.substitute-flags") }));
+        return Some(Err(CommandError::Wants {
+            command: "substitute",
+            value: bad.to_string(),
+            wants: Wants::Said("cmd.takes.substitute-flags"),
+        }));
     }
-    Some(Ok(Command::SubstituteAgain { keep_flags, flags: flags.to_string(), rows, bare }))
+    Some(Ok(Command::SubstituteAgain {
+        keep_flags,
+        flags: flags.to_string(),
+        rows,
+        bare,
+    }))
 }
 
 /// Try to parse a substitution command.
@@ -8597,7 +9837,10 @@ fn parse_substitution(input: &str) -> Option<Result<Command, CommandError>> {
     // pattern and the replacement a `|` is the text's own.
     if let Some(bar) = bar_after_the_flags(body, delim) {
         let (head, then) = input.split_at(input.len() - body.len() + bar);
-        return Some(Ok(Command::Then(head.trim_end().to_string(), then[1..].trim_start().to_string())));
+        return Some(Ok(Command::Then(
+            head.trim_end().to_string(),
+            then[1..].trim_start().to_string(),
+        )));
     }
     let fields = split_escaped(body, delim);
     if fields.len() < 2 || fields.len() > 3 {
@@ -8648,8 +9891,14 @@ mod tests {
         assert_eq!(genda(":genda-auto off"), Some(Ask::Auto(Switch::To(false))));
         assert_eq!(genda(":genda-goal-speed 120"), Some(Ask::GoalSpeed(12_000)));
         assert_eq!(genda(":genda-goal-kps 6.5"), Some(Ask::GoalKps(650)));
-        assert_eq!(genda(":genda-goal-accuracy off"), Some(Ask::GoalAccuracy(0)));
-        assert_eq!(genda(":genda-goal-clean on"), Some(Ask::GoalClean(Switch::To(true))));
+        assert_eq!(
+            genda(":genda-goal-accuracy off"),
+            Some(Ask::GoalAccuracy(0))
+        );
+        assert_eq!(
+            genda(":genda-goal-clean on"),
+            Some(Ask::GoalClean(Switch::To(true)))
+        );
         assert_eq!(genda(":genda-goal"), Some(Ask::GoalShow));
         assert_eq!(genda(":genda-goal off"), Some(Ask::GoalOff));
         assert_eq!(genda(":genda-retry-wrong"), Some(Ask::RetryWrong));
@@ -8667,13 +9916,26 @@ mod tests {
             Ok(Command::Genda(ask)) => Some(ask),
             _ => None,
         };
-        assert_eq!(genda(":genda-top-chars"), Some(Ask::TopChars(1, crate::genda::DEFAULT_TOP)));
+        assert_eq!(
+            genda(":genda-top-chars"),
+            Some(Ask::TopChars(1, crate::genda::DEFAULT_TOP))
+        );
         assert_eq!(genda(":genda-top-chars 800"), Some(Ask::TopChars(1, 800)));
         assert_eq!(genda(":gtc 501-1000"), Some(Ask::TopChars(501, 1000)));
         assert_eq!(genda(":gtc 7-7"), Some(Ask::TopChars(7, 7)));
-        for refused in [":gtc 0", ":gtc 0-5", ":gtc 9-3", ":gtc many", ":gtc 3-", ":gtc -3"] {
+        for refused in [
+            ":gtc 0",
+            ":gtc 0-5",
+            ":gtc 9-3",
+            ":gtc many",
+            ":gtc 3-",
+            ":gtc -3",
+        ] {
             match parse(refused) {
-                Err(err) => assert!(err.to_string().contains(&say!("cmd.takes.ranks")), "{refused}: {err}"),
+                Err(err) => assert!(
+                    err.to_string().contains(&say!("cmd.takes.ranks")),
+                    "{refused}: {err}"
+                ),
                 Ok(other) => panic!("{refused}: {other:?}"),
             }
         }
@@ -8736,14 +9998,44 @@ mod tests {
     #[test]
     fn parses_quit_error_and_reload_all() {
         for line in [":cq", ":cquit", ":quit-error"] {
-            assert_eq!(parse(line), Ok(Command::QuitError { code: 1, force: false }), "{line}");
+            assert_eq!(
+                parse(line),
+                Ok(Command::QuitError {
+                    code: 1,
+                    force: false
+                }),
+                "{line}"
+            );
         }
-        assert_eq!(parse(":cq 0"), Ok(Command::QuitError { code: 0, force: false }));
-        assert_eq!(parse(":cquit! 7"), Ok(Command::QuitError { code: 7, force: true }));
-        assert_eq!(parse(":quit-error!"), Ok(Command::QuitError { code: 1, force: true }));
+        assert_eq!(
+            parse(":cq 0"),
+            Ok(Command::QuitError {
+                code: 0,
+                force: false
+            })
+        );
+        assert_eq!(
+            parse(":cquit! 7"),
+            Ok(Command::QuitError {
+                code: 7,
+                force: true
+            })
+        );
+        assert_eq!(
+            parse(":quit-error!"),
+            Ok(Command::QuitError {
+                code: 1,
+                force: true
+            })
+        );
         assert!(matches!(parse(":cq 256"), Err(CommandError::Wants { .. })));
         assert!(matches!(parse(":cq -1"), Err(CommandError::Wants { .. })));
-        for (line, force) in [(":rla", false), (":reload-all", false), (":rla!", true), (":reload-all!", true)] {
+        for (line, force) in [
+            (":rla", false),
+            (":reload-all", false),
+            (":rla!", true),
+            (":reload-all!", true),
+        ] {
             assert_eq!(parse(line), Ok(Command::ReloadAll { force }), "{line}");
         }
     }
@@ -8919,13 +10211,22 @@ mod tests {
     fn parses_segment_toggle() {
         // 分詞邊界 is one subject and one command now.
         assert_eq!(parse(":word"), Ok(Command::Word(WordCommand::Report)));
-        assert_eq!(parse(":word-mark"), Ok(Command::Word(WordCommand::MarkReport)));
-        assert_eq!(parse(":word-mark off"), Ok(Command::Word(WordCommand::Unmark)));
+        assert_eq!(
+            parse(":word-mark"),
+            Ok(Command::Word(WordCommand::MarkReport))
+        );
+        assert_eq!(
+            parse(":word-mark off"),
+            Ok(Command::Word(WordCommand::Unmark))
+        );
         assert_eq!(
             parse(":word-mark line"),
             Ok(Command::Word(WordCommand::Mark(yumete_cjk::WordMark::Line)))
         );
-        assert!(parse(":word-mark on").is_err(), "`on` is gone: name the way");
+        assert!(
+            parse(":word-mark on").is_err(),
+            "`on` is gone: name the way"
+        );
         assert_eq!(parse(":word-list"), Ok(Command::Word(WordCommand::List)));
         assert_eq!(
             parse(":word-list-reload"),
@@ -8945,7 +10246,11 @@ mod tests {
             (":word-discover-working", Where::Working),
             (":word-discover-project", Where::Project),
         ] {
-            assert_eq!(parse(line), Ok(Command::Word(WordCommand::Discover(want))), "{line}");
+            assert_eq!(
+                parse(line),
+                Ok(Command::Word(WordCommand::Discover(want))),
+                "{line}"
+            );
         }
         assert_eq!(parse(":word-habit"), Ok(Command::Word(WordCommand::Habit)));
         // A level nobody defined is refused by name, not silently taken.
@@ -8961,39 +10266,78 @@ mod tests {
     #[test]
     fn the_scoped_panels_have_two_letter_names() {
         use crate::search_panel::Where;
-        for (line, want) in [(":sb", Where::Buffers), (":sw", Where::Working), (":sp", Where::Project)] {
+        for (line, want) in [
+            (":sb", Where::Buffers),
+            (":sw", Where::Working),
+            (":sp", Where::Project),
+        ] {
             assert_eq!(parse(line), Ok(Command::OpenSearch(want)), "{line}");
         }
-        for (line, scope) in [(":rb", Where::Buffers), (":rw", Where::Working), (":rp", Where::Project)] {
-            assert_eq!(parse(line), Ok(Command::OpenReplace { scope, reshape: false }), "{line}");
+        for (line, scope) in [
+            (":rb", Where::Buffers),
+            (":rw", Where::Working),
+            (":rp", Where::Project),
+        ] {
+            assert_eq!(
+                parse(line),
+                Ok(Command::OpenReplace {
+                    scope,
+                    reshape: false
+                }),
+                "{line}"
+            );
         }
         assert_eq!(
             parse(":rp!"),
-            Ok(Command::OpenReplace { scope: Where::Project, reshape: true })
+            Ok(Command::OpenReplace {
+                scope: Where::Project,
+                reshape: true
+            })
         );
     }
 
     #[test]
     fn write_quit_all_answers_to_vim_and_helix_spellings() {
         for line in [":write-quit-all", ":wqa", ":xa"] {
-            assert_eq!(parse(line), Ok(Command::WriteQuitAll { force: false }), "{line}");
+            assert_eq!(
+                parse(line),
+                Ok(Command::WriteQuitAll { force: false }),
+                "{line}"
+            );
         }
         for line in [":write-quit-all!", ":wqa!", ":xa!"] {
-            assert_eq!(parse(line), Ok(Command::WriteQuitAll { force: true }), "{line}");
+            assert_eq!(
+                parse(line),
+                Ok(Command::WriteQuitAll { force: true }),
+                "{line}"
+            );
         }
         // A spelling of `write-quit` with a bang is `:wq!` (helix's
         // `write-quit!`), never `:wqa!`; one that names no single command is
         // nothing.
         for line in [":write-q!", ":write-qui!", ":wq!"] {
-            assert!(!matches!(parse(line), Ok(Command::WriteQuitAll { .. })), "{line}: {:?}", parse(line));
+            assert!(
+                !matches!(parse(line), Ok(Command::WriteQuitAll { .. })),
+                "{line}: {:?}",
+                parse(line)
+            );
         }
-        assert_eq!(parse(":wq!"), Ok(Command::WriteQuit { path: None, force: true }));
+        assert_eq!(
+            parse(":wq!"),
+            Ok(Command::WriteQuit {
+                path: None,
+                force: true
+            })
+        );
         assert!(matches!(parse(":write-!"), Err(CommandError::Unknown(_))));
         // `:x` is `exit`'s whole spelling, so it heads the menu and Tab takes
         // it; `write-quit-all`, reached by `xa`, stands as itself.
         let rows: Vec<String> = complete("x").iter().map(Choice::written).collect();
         assert_eq!(rows.first().map(String::as_str), Some("exit"));
-        assert!(rows.contains(&"write-quit-all".to_string()) && !rows.contains(&"write-".to_string()), "{rows:?}");
+        assert!(
+            rows.contains(&"write-quit-all".to_string()) && !rows.contains(&"write-".to_string()),
+            "{rows:?}"
+        );
     }
 
     #[test]
@@ -9012,8 +10356,12 @@ mod tests {
             for &alias in e.aliases {
                 let rows = complete(alias);
                 let row = rows.iter().find(|c| c.name == e.name && c.under.is_empty());
-                assert!(row.is_some(), "`:{alias}` does not show `:{}`: {:?}", e.name,
-                    rows.iter().map(Choice::shown).collect::<Vec<_>>());
+                assert!(
+                    row.is_some(),
+                    "`:{alias}` does not show `:{}`: {:?}",
+                    e.name,
+                    rows.iter().map(Choice::shown).collect::<Vec<_>>()
+                );
             }
         }
         let rows: Vec<String> = complete("sb").iter().map(Choice::shown).collect();
@@ -9024,7 +10372,10 @@ mod tests {
     fn parses_layout_commands() {
         // **一件事一種說法**：方向是 `:vertical` 這一個開關。`vertical` 是命令，
         // 所以不會被當成 `:vertical-keys` 的前綴。
-        assert_eq!(parse(":vertical on"), Ok(Command::SetLayout(Some(Layout::Vertical))));
+        assert_eq!(
+            parse(":vertical on"),
+            Ok(Command::SetLayout(Some(Layout::Vertical)))
+        );
         assert!(parse(":horizontal").is_err());
         // **`:layout` 整條没了**，連同它那個不帶參數的互換。
         assert!(parse(":layout").is_err());
@@ -9038,7 +10389,10 @@ mod tests {
     /// front end knows which copy is in force, so the parser says only that.
     #[test]
     fn single_char_takes_yumes_three_words() {
-        assert_eq!(parse(":yume-single-char"), Ok(Command::YumeSingleChar(None)));
+        assert_eq!(
+            parse(":yume-single-char"),
+            Ok(Command::YumeSingleChar(None))
+        );
         for word in ["both", "primary", "strict"] {
             assert_eq!(
                 parse(&format!(":yume-single-char {word}")),
@@ -9066,8 +10420,14 @@ mod tests {
         );
         // The flat spellings are gone: `:chaifen` said nothing about which of
         // the editor's many parts it belonged to, and `:scheme` even less.
-        assert_eq!(parse(":chaifen"), Err(CommandError::Unknown("chaifen".into())));
-        assert_eq!(parse(":scheme x"), Err(CommandError::Unknown("scheme".into())));
+        assert_eq!(
+            parse(":chaifen"),
+            Err(CommandError::Unknown("chaifen".into()))
+        );
+        assert_eq!(
+            parse(":scheme x"),
+            Err(CommandError::Unknown("scheme".into()))
+        );
         // **A switch**: bare turns it round, `on` and `off`
         // name the state; ABC is the lone Shift's, not a word here.
         assert_eq!(parse(":yume"), Ok(Command::Yume(Switch::Flip)));
@@ -9081,7 +10441,10 @@ mod tests {
         // 上屏方式 (Feature #209): the three are yume's own tags, `auto` is
         // 唯一 under the name the habit uses, and no argument is the question.
         assert_eq!(parse(":yume-commit"), Ok(Command::YumeCommit(None)));
-        assert_eq!(parse(":encoding big5"), Ok(Command::Encoding(Some("big5".into()))));
+        assert_eq!(
+            parse(":encoding big5"),
+            Ok(Command::Encoding(Some("big5".into())))
+        );
         assert_eq!(parse(":yume-charset"), Ok(Command::YumeCharset(None)));
         assert_eq!(
             parse(":yume-charset tonggui"),
@@ -9185,9 +10548,9 @@ mod tests {
                 literal: false,
                 confirm: false,
                 count_only: false,
-            reshape: false,
-            pinyin: false,
-            glyphs: false,
+                reshape: false,
+                pinyin: false,
+                glyphs: false,
                 rows: Rows::All,
             })
         );
@@ -9235,19 +10598,22 @@ mod tests {
                 literal: false,
                 confirm: false,
                 count_only: false,
-            reshape: false,
-            pinyin: false,
-            glyphs: false,
+                reshape: false,
+                pinyin: false,
+                glyphs: false,
                 rows: Rows::All,
             })
         );
         // `n` in vi means "count, change nothing" — and must not substitute.
         assert!(matches!(
             parse(":%s/a/b/n"),
-            Ok(Command::Substitute { count_only: true,
-            reshape: false,
-            pinyin: false,
-            glyphs: false, .. })
+            Ok(Command::Substitute {
+                count_only: true,
+                reshape: false,
+                pinyin: false,
+                glyphs: false,
+                ..
+            })
         ));
         // `f` — 照字面, the pattern is characters and not a regex.
         assert!(matches!(
@@ -9294,12 +10660,19 @@ mod tests {
             })
         ));
         let span = |input: &str| match parse(input) {
-            Ok(Command::Substitute { rows: Rows::Span(a, b), .. }) => (a, b),
+            Ok(Command::Substitute {
+                rows: Rows::Span(a, b),
+                ..
+            }) => (a, b),
             other => panic!("{input} is not a span: {other:?}"),
         };
         assert_eq!(span(":1,40s/a/b/"), (Bound::Line(1), Bound::Line(40)));
         assert_eq!(span(":.,$s/a/b/"), (Bound::Cursor, Bound::Last));
-        assert_eq!(span(":9,3s/a/b/"), (Bound::Line(9), Bound::Line(3)), "the question is the editor's");
+        assert_eq!(
+            span(":9,3s/a/b/"),
+            (Bound::Line(9), Bound::Line(3)),
+            "the question is the editor's"
+        );
         // More than two ends: the last two, as in vim.
         assert_eq!(span(":1,5,9s/a/b/"), (Bound::Line(5), Bound::Line(9)));
         assert_eq!(span(":1-5,9s/a/b/"), (Bound::Line(5), Bound::Line(9)));
@@ -9309,7 +10682,13 @@ mod tests {
         assert_eq!(span(":1 , 2 s/a/b/"), (Bound::Line(1), Bound::Line(2)));
         assert_eq!(span(":2,s/a/b/"), (Bound::Line(2), Bound::Cursor));
         assert_eq!(span(":,3s/a/b/"), (Bound::Cursor, Bound::Line(3)));
-        assert!(matches!(parse(":'a,'bsort"), Ok(Command::Sort { rows: Some(Rows::Span(Bound::Mark('a'), Bound::Mark('b'))), .. })));
+        assert!(matches!(
+            parse(":'a,'bsort"),
+            Ok(Command::Sort {
+                rows: Some(Rows::Span(Bound::Mark('a'), Bound::Mark('b'))),
+                ..
+            })
+        ));
     }
 
     /// 主題與深淺是兩條命令，不是一條命令的兩個位置（#449）。
@@ -9321,23 +10700,35 @@ mod tests {
         use Mood::*;
         assert_eq!(
             parse(":theme heibai"),
-            Ok(Command::Theme { name: Some("heibai".into()), mood: None })
+            Ok(Command::Theme {
+                name: Some("heibai".into()),
+                mood: None
+            })
         );
         assert_eq!(
             parse(":theme-mode light"),
-            Ok(Command::Theme { name: None, mood: Some(Light) })
+            Ok(Command::Theme {
+                name: None,
+                mood: Some(Light)
+            })
         );
         // **The mood is not a theme's name.** `light` is a word
         // `:theme` hands on to the front end as a theme nobody has,
         // which is the right answer: there is no theme called 「淺」.
         assert_eq!(
             parse(":theme light"),
-            Ok(Command::Theme { name: Some("light".into()), mood: None })
+            Ok(Command::Theme {
+                name: Some("light".into()),
+                mood: None
+            })
         );
         // …and a line that asks both is a line that asks one too many.
         assert!(matches!(
             parse(":theme moxiang dark"),
-            Err(CommandError::TakesNoArgument { command: "theme", .. })
+            Err(CommandError::TakesNoArgument {
+                command: "theme",
+                ..
+            })
         ));
 
         // The menu lists the themes under one and the moods under the other.
@@ -9358,7 +10749,10 @@ mod tests {
             ],
             "the menu lists what can be typed — ASCII, with the pinyin as an alias"
         );
-        let moods: Vec<String> = complete("theme-mode ").iter().map(Choice::written).collect();
+        let moods: Vec<String> = complete("theme-mode ")
+            .iter()
+            .map(Choice::written)
+            .collect();
         assert_eq!(moods, ["system", "dark", "light"]);
         // The shortest spelling the menu offers has to work.
         let short = shortest("theme", COMMANDS.iter().map(|c| c.name));
@@ -9425,7 +10819,11 @@ mod tests {
         // Bare is the clipboard, and `screen` is the same thing said aloud.
         assert_eq!(shot(":shot"), Shot::Screen);
         assert_eq!(shot(":shot screen"), Shot::Screen);
-        assert_eq!(shot(":shot!"), Shot::Screen, "the bang is the editor's to refuse");
+        assert_eq!(
+            shot(":shot!"),
+            Shot::Screen,
+            "the bang is the editor's to refuse"
+        );
         let file = |how, path: Option<&str>| Shot::File {
             how,
             path: path.map(str::to_string),
@@ -9515,7 +10913,10 @@ mod tests {
         // **And what the parameter itself takes is still its own.** Only a
         // word that names a command of this family is read as the hyphenated
         // one, and a word the parameter declares wins even then.
-        assert!(parse(":wiki 百科").is_ok(), "an entry whose name is not a subcommand");
+        assert!(
+            parse(":wiki 百科").is_ok(),
+            "an entry whose name is not a subcommand"
+        );
         assert!(parse(":search src/main.rs").is_ok());
         assert!(parse(":theme 墨香").is_ok());
         assert!(parse(":indent basic").is_ok(), "a level `:indent` declares");
@@ -9538,14 +10939,20 @@ mod tests {
         for line in [":table-rules line", ":table-rules line solid"] {
             assert_eq!(rules(line), Some(Rules::Line(Stroke::Solid)), "{line}");
         }
-        assert_eq!(rules(":table-rules line dash"), Some(Rules::Line(Stroke::Dash)));
+        assert_eq!(
+            rules(":table-rules line dash"),
+            Some(Rules::Line(Stroke::Dash))
+        );
         assert_eq!(
             rules(":table-rules line double"),
             Some(Rules::Line(Stroke::Double))
         );
         assert!(parse(":table-rules squiggly").is_err());
         // …and the menu lists them, the way a finished word does.
-        let words: Vec<String> = complete("table-rules ").iter().map(Choice::written).collect();
+        let words: Vec<String> = complete("table-rules ")
+            .iter()
+            .map(Choice::written)
+            .collect();
         assert_eq!(words, ["off", "color", "line"]);
     }
 
@@ -9555,14 +10962,29 @@ mod tests {
         use Mood::*;
         let theme = |line: &str| parse(line).unwrap();
         // Neither half: the way to *ask* where things stand.
-        assert_eq!(theme(":theme"), Command::Theme { name: None, mood: None });
-        assert_eq!(theme(":theme-mode"), Command::Theme { name: None, mood: None });
+        assert_eq!(
+            theme(":theme"),
+            Command::Theme {
+                name: None,
+                mood: None
+            }
+        );
+        assert_eq!(
+            theme(":theme-mode"),
+            Command::Theme {
+                name: None,
+                mood: None
+            }
+        );
         // A name the words know is canonicalised; anything else is passed on
         // as typed, because which themes exist is the front end's business.
         for line in [":theme ink", ":theme in"] {
             assert_eq!(
                 theme(line),
-                Command::Theme { name: Some("ink".into()), mood: None },
+                Command::Theme {
+                    name: Some("ink".into()),
+                    mood: None
+                },
                 "{line}"
             );
         }
@@ -9570,11 +10992,17 @@ mod tests {
         // pinyin answers for the hand that thinks in Chinese.
         assert_eq!(
             theme(":theme moxiang"),
-            Command::Theme { name: Some("moxiang".into()), mood: None }
+            Command::Theme {
+                name: Some("moxiang".into()),
+                mood: None
+            }
         );
         assert_eq!(
             theme(":theme heibai"),
-            Command::Theme { name: Some("heibai".into()), mood: None }
+            Command::Theme {
+                name: Some("heibai".into()),
+                mood: None
+            }
         );
         for (line, want) in [
             (":theme-mode light", Light),
@@ -9583,7 +11011,10 @@ mod tests {
         ] {
             assert_eq!(
                 theme(line),
-                Command::Theme { name: None, mood: Some(want) },
+                Command::Theme {
+                    name: None,
+                    mood: Some(want)
+                },
                 "{line}"
             );
         }
@@ -9591,11 +11022,17 @@ mod tests {
         // colours are.
         assert_eq!(
             theme(":theme solarized"),
-            Command::Theme { name: Some("solarized".into()), mood: None }
+            Command::Theme {
+                name: Some("solarized".into()),
+                mood: None
+            }
         );
         // And the ground behind 品色 is its own switch, off by default.
         assert_eq!(parse(":theme-fill"), Ok(Command::ThemeFill(Switch::Flip)));
-        assert_eq!(parse(":theme-fill on"), Ok(Command::ThemeFill(Switch::To(true))));
+        assert_eq!(
+            parse(":theme-fill on"),
+            Ok(Command::ThemeFill(Switch::To(true)))
+        );
     }
 
     /// What a menu row says, and what it leaves out.
@@ -9661,17 +11098,23 @@ mod tests {
     /// about `:diff` rather than about every command with a `d` in it.
     #[test]
     fn half_a_name_finds_the_command_it_is_half_of() {
-        let found = |typed: &str| -> Vec<String> {
-            complete(typed).iter().map(|c| c.written()).collect()
-        };
+        let found =
+            |typed: &str| -> Vec<String> { complete(typed).iter().map(|c| c.written()).collect() };
         // …and a word shared by a whole family answers with the family (#452).
         assert_eq!(
             found("discover"),
-            ["word-discover", "word-discover-working", "word-discover-project"]
+            [
+                "word-discover",
+                "word-discover-working",
+                "word-discover-project"
+            ]
         );
         // `close` is vim's `:close` now, its own alias.
         assert_eq!(found("close"), ["quit-window"]);
-        assert_eq!(found("footnote"), ["markdown-footnote", "markdown-footnote-inline"]);
+        assert_eq!(
+            found("footnote"),
+            ["markdown-footnote", "markdown-footnote-inline"]
+        );
         // Two commands can share a word, and then both are the answer —
         // **not** the two families they came from, which is what a fold would
         // have made of them.
@@ -9682,7 +11125,20 @@ mod tests {
         // …and a prefix that names something at the top level is answered
         // with the commands it begins, nothing dredged up from below them
         // (no `:git-diff`).
-        assert_eq!(found("diff"), ["diff", "diff-align", "diff-fold", "diff-get", "diff-mark", "diff-marked", "diff-put", "diff-report", "diff-swap"]);
+        assert_eq!(
+            found("diff"),
+            [
+                "diff",
+                "diff-align",
+                "diff-fold",
+                "diff-get",
+                "diff-mark",
+                "diff-marked",
+                "diff-put",
+                "diff-report",
+                "diff-swap"
+            ]
+        );
     }
 
     /// Print the menu the way it is drawn, for looking at.
@@ -9737,10 +11193,18 @@ mod tests {
                 "ruby-typst"
             ]
         );
-        let render: Vec<String> = complete("ruby-render").iter().map(Choice::written).collect();
+        let render: Vec<String> = complete("ruby-render")
+            .iter()
+            .map(Choice::written)
+            .collect();
         assert_eq!(
             render,
-            ["ruby-render", "ruby-render off", "ruby-render basic", "ruby-render full"]
+            [
+                "ruby-render",
+                "ruby-render off",
+                "ruby-render basic",
+                "ruby-render full"
+            ]
         );
         // Half a word narrows to the one family, and a family with nothing
         // to choose against opens (#369).
@@ -9759,8 +11223,19 @@ mod tests {
             ]
         );
         // The words a finished command takes, under the command itself.
-        let format: Vec<String> = complete("ruby-format").iter().map(Choice::written).collect();
-        assert_eq!(format, ["ruby-format", "ruby-format html", "ruby-format typst", "ruby-format markdown"]);
+        let format: Vec<String> = complete("ruby-format")
+            .iter()
+            .map(Choice::written)
+            .collect();
+        assert_eq!(
+            format,
+            [
+                "ruby-format",
+                "ruby-format html",
+                "ruby-format typst",
+                "ruby-format markdown"
+            ]
+        );
         // **An alias is another name, not a shortcut** (#363) — and once a
         // command's name is one word, that is all a short spelling has to be
         // (#368): `bc` is `buffer-close`'s declared alias, exactly as `wq` is
@@ -9771,8 +11246,20 @@ mod tests {
             complete("wq").iter().map(|e| e.name).collect::<Vec<_>>(),
             ["write-quit", "write-quit-all"]
         );
-        assert_eq!(parse(":wq"), Ok(Command::WriteQuit { path: None, force: false }));
-        assert_eq!(parse(":wq!"), Ok(Command::WriteQuit { path: None, force: true }));
+        assert_eq!(
+            parse(":wq"),
+            Ok(Command::WriteQuit {
+                path: None,
+                force: false
+            })
+        );
+        assert_eq!(
+            parse(":wq!"),
+            Ok(Command::WriteQuit {
+                path: None,
+                force: true
+            })
+        );
         assert_eq!(
             complete("bc").iter().map(|e| e.name).collect::<Vec<_>>(),
             ["buffer-close", "buffer-close-all", "buffer-close-others"]
@@ -9781,7 +11268,10 @@ mod tests {
         // …and `:b` keeps the family together.
         let under_b: Vec<&str> = complete("b").iter().map(|e| e.name).collect();
         for want in ["buffer", "buffer-close", "buffer-next", "buffer-previous"] {
-            assert!(want == "buffer" || under_b.contains(&want), "{want} missing from {under_b:?}");
+            assert!(
+                want == "buffer" || under_b.contains(&want),
+                "{want} missing from {under_b:?}"
+            );
         }
         assert!(complete("zzz").is_empty());
     }
@@ -9790,20 +11280,56 @@ mod tests {
     /// by helix's flags and vim's.
     #[test]
     fn helix_buffer_commands_and_sort_parse() {
-        assert_eq!(parse(":bco"), Ok(Command::CloseOtherBuffers { force: false }));
-        assert_eq!(parse(":buffer-close-others!"), Ok(Command::CloseOtherBuffers { force: true }));
+        assert_eq!(
+            parse(":bco"),
+            Ok(Command::CloseOtherBuffers { force: false })
+        );
+        assert_eq!(
+            parse(":buffer-close-others!"),
+            Ok(Command::CloseOtherBuffers { force: true })
+        );
         assert_eq!(parse(":bca"), Ok(Command::CloseAllBuffers { force: false }));
         assert_eq!(parse(":bca!"), Ok(Command::CloseAllBuffers { force: true }));
-        assert_eq!(parse(":bcloseother"), Ok(Command::CloseOtherBuffers { force: false }));
-        assert_eq!(parse(":bcloseother!"), Ok(Command::CloseOtherBuffers { force: true }));
-        assert_eq!(parse(":bcloseall"), Ok(Command::CloseAllBuffers { force: false }));
-        assert_eq!(parse(":bcloseall!"), Ok(Command::CloseAllBuffers { force: true }));
-        assert_eq!(parse(":wbc"), Ok(Command::WriteBufferClose { path: None, force: false }));
+        assert_eq!(
+            parse(":bcloseother"),
+            Ok(Command::CloseOtherBuffers { force: false })
+        );
+        assert_eq!(
+            parse(":bcloseother!"),
+            Ok(Command::CloseOtherBuffers { force: true })
+        );
+        assert_eq!(
+            parse(":bcloseall"),
+            Ok(Command::CloseAllBuffers { force: false })
+        );
+        assert_eq!(
+            parse(":bcloseall!"),
+            Ok(Command::CloseAllBuffers { force: true })
+        );
+        assert_eq!(
+            parse(":wbc"),
+            Ok(Command::WriteBufferClose {
+                path: None,
+                force: false
+            })
+        );
         assert_eq!(
             parse(":wbc! 二.md"),
-            Ok(Command::WriteBufferClose { path: Some("二.md".into()), force: true })
+            Ok(Command::WriteBufferClose {
+                path: Some("二.md".into()),
+                force: true
+            })
         );
-        let sort = |reverse, insensitive| Ok(Command::Sort { how: SortHow { reverse, insensitive, ..SortHow::default() }, rows: None });
+        let sort = |reverse, insensitive| {
+            Ok(Command::Sort {
+                how: SortHow {
+                    reverse,
+                    insensitive,
+                    ..SortHow::default()
+                },
+                rows: None,
+            })
+        };
         assert_eq!(parse(":sort"), sort(false, false));
         assert_eq!(parse(":sort!"), sort(true, false));
         assert_eq!(parse(":sort -r"), sort(true, false));
@@ -9812,40 +11338,107 @@ mod tests {
         assert_eq!(parse(":sort! i"), sort(true, true));
         assert_eq!(
             parse(":sort r"),
-            Err(CommandError::Wants { command: "sort", value: "r".into(), wants: Wants::Said("cmd.takes.sort") }),
+            Err(CommandError::Wants {
+                command: "sort",
+                value: "r".into(),
+                wants: Wants::Said("cmd.takes.sort")
+            }),
             "vim's `r` sorts on a match, so it is refused rather than read as reverse"
         );
-        let how = |numeric, unique| SortHow { numeric, unique, ..SortHow::default() };
-        assert_eq!(parse(":sort nu"), Ok(Command::Sort { how: how(true, true), rows: None }));
-        assert_eq!(parse(":sort n u"), Ok(Command::Sort { how: how(true, true), rows: None }));
-        assert_eq!(parse(":%sort n"), Ok(Command::Sort { how: how(true, false), rows: Some(Rows::All) }));
+        let how = |numeric, unique| SortHow {
+            numeric,
+            unique,
+            ..SortHow::default()
+        };
+        assert_eq!(
+            parse(":sort nu"),
+            Ok(Command::Sort {
+                how: how(true, true),
+                rows: None
+            })
+        );
+        assert_eq!(
+            parse(":sort n u"),
+            Ok(Command::Sort {
+                how: how(true, true),
+                rows: None
+            })
+        );
+        assert_eq!(
+            parse(":%sort n"),
+            Ok(Command::Sort {
+                how: how(true, false),
+                rows: Some(Rows::All)
+            })
+        );
         assert_eq!(
             parse(":2,3sort"),
-            Ok(Command::Sort { how: how(false, false), rows: Some(Rows::Span(Bound::Line(2), Bound::Line(3))) })
+            Ok(Command::Sort {
+                how: how(false, false),
+                rows: Some(Rows::Span(Bound::Line(2), Bound::Line(3)))
+            })
         );
         assert_eq!(
             parse(":.-$sort!"),
-            Ok(Command::Sort { how: SortHow { reverse: true, ..SortHow::default() }, rows: Some(Rows::Span(Bound::Cursor, Bound::Last)) })
+            Ok(Command::Sort {
+                how: SortHow {
+                    reverse: true,
+                    ..SortHow::default()
+                },
+                rows: Some(Rows::Span(Bound::Cursor, Bound::Last))
+            })
         );
-        assert!(matches!(parse(":%sort x"), Err(CommandError::Wants { command: "sort", .. })));
+        assert!(matches!(
+            parse(":%sort x"),
+            Err(CommandError::Wants {
+                command: "sort",
+                ..
+            })
+        ));
     }
 
     /// **`:read !cmd` and a line in front** (vim's `:r !cmd`, `:0r`,
     /// `:$r`); the shell line keeps its quotes and backslashes.
     #[test]
     fn read_takes_a_shell_command_and_a_line() {
-        let shell = |what: &str, after| Ok(Command::Read { what: what.into(), shell: true, after });
-        assert_eq!(parse(":read !printf 'a\\nb'"), shell("printf 'a\\nb'", None));
+        let shell = |what: &str, after| {
+            Ok(Command::Read {
+                what: what.into(),
+                shell: true,
+                after,
+            })
+        };
+        assert_eq!(
+            parse(":read !printf 'a\\nb'"),
+            shell("printf 'a\\nb'", None)
+        );
         assert_eq!(parse(":read! ls -l"), shell("ls -l", None));
         assert_eq!(parse(":read!ls"), shell("ls", None));
-        assert_eq!(parse(":0read !date"), shell("date", Some(Rows::Span(Bound::Line(0), Bound::Line(0)))));
+        assert_eq!(
+            parse(":0read !date"),
+            shell("date", Some(Rows::Span(Bound::Line(0), Bound::Line(0))))
+        );
         assert_eq!(
             parse(":$read notes.md"),
-            Ok(Command::Read { what: "notes.md".into(), shell: false, after: Some(Rows::Span(Bound::Last, Bound::Last)) })
+            Ok(Command::Read {
+                what: "notes.md".into(),
+                shell: false,
+                after: Some(Rows::Span(Bound::Last, Bound::Last))
+            })
         );
-        assert_eq!(parse(":read notes.md"), Ok(Command::Read { what: "notes.md".into(), shell: false, after: None }));
+        assert_eq!(
+            parse(":read notes.md"),
+            Ok(Command::Read {
+                what: "notes.md".into(),
+                shell: false,
+                after: None
+            })
+        );
         assert_eq!(parse(":read !"), Err(CommandError::MissingArgument("read")));
-        assert!(!matches!(parse(":r !ls"), Ok(Command::Read { .. })), "`:r` stays `:replace`");
+        assert!(
+            !matches!(parse(":r !ls"), Ok(Command::Read { .. })),
+            "`:r` stays `:replace`"
+        );
     }
 
     /// **helix's spellings of the buffer walk and `:reload`**.
@@ -9874,8 +11467,20 @@ mod tests {
         // (§5.2.3 ③). Ten abbreviations got shorter that way.
         // The bare name makes a table now, and its default is 3×4's smaller
         // cousin: three rows, three columns.
-        assert_eq!(parse(":tab"), Ok(Command::NewTable { rows: 3, columns: 3 }));
-        assert_eq!(parse(":ta"), Ok(Command::NewTable { rows: 3, columns: 3 }));
+        assert_eq!(
+            parse(":tab"),
+            Ok(Command::NewTable {
+                rows: 3,
+                columns: 3
+            })
+        );
+        assert_eq!(
+            parse(":ta"),
+            Ok(Command::NewTable {
+                rows: 3,
+                columns: 3
+            })
+        );
 
         // A declared alias beats the prefix rule, so the short spellings
         // people already know keep their meanings: `w` begins `write`, `wq`,
@@ -9889,10 +11494,21 @@ mod tests {
         // `:s` 開高級搜索那扇面板。`s` 本來夾在 `search`/`set`/`shot`… 中間，
         // 哪個都不算——而聲明出來的簡寫壓過前綴規則，同 `w` 之於 `write`。
         // Under helix it still does; under vim it is `:&` ([`Command::SubstituteAgain`]).
-        assert_eq!(parse(":s"), Ok(Command::SubstituteAgain { keep_flags: false, flags: String::new(), rows: None, bare: true }));
+        assert_eq!(
+            parse(":s"),
+            Ok(Command::SubstituteAgain {
+                keep_flags: false,
+                flags: String::new(),
+                rows: None,
+                bare: true
+            })
+        );
         assert_eq!(
             parse(":r"),
-            Ok(Command::OpenReplace { scope: crate::search_panel::Where::Buffer, reshape: false })
+            Ok(Command::OpenReplace {
+                scope: crate::search_panel::Where::Buffer,
+                reshape: false
+            })
         );
         // 帶分隔符的那一種還是 vi 的一次性替換，兩條路分得清。
         assert!(matches!(parse(":s/天/X/"), Ok(Command::Substitute { .. })));
@@ -9917,7 +11533,11 @@ mod tests {
         // `yum`; the menu prints `(y)` anyway, because that is a declared
         // alias and the menu lists those first.
         assert_eq!(short("yume"), Some("yum"));
-        assert_eq!(short("render"), Some("ren"), "recover and redo are in the way");
+        assert_eq!(
+            short("render"),
+            Some("ren"),
+            "recover and redo are in the way"
+        );
         assert_eq!(short("cd"), None, "nothing shorter than the whole word");
         // `r` and `ro` are both taken — the second by `:readonly`'s alias —
         // so `:table-jump` is offered with no short form at all, the way `:cd` is.
@@ -9945,8 +11565,9 @@ mod tests {
                 // command follows.
                 let named = resolve(short);
                 assert!(
-                    entry.name == "!command" ||
-                    named == entry.name || entry.aliases.contains(&named),
+                    entry.name == "!command"
+                        || named == entry.name
+                        || entry.aliases.contains(&named),
                     "the menu offers `:{short}` for `:{}`, and it names `:{named}`",
                     entry.name
                 );
@@ -9971,7 +11592,10 @@ mod tests {
             parse(":yume-s l"),
             Ok(Command::SetScheme("lingming".into()))
         );
-        assert_eq!(parse(":yume-scheme ling"), Ok(Command::SetScheme("lingming".into())));
+        assert_eq!(
+            parse(":yume-scheme ling"),
+            Ok(Command::SetScheme("lingming".into()))
+        );
         // `annotation` and `autocompletion` both start with `a`, so `yume-a`
         // alone names neither — the menu shows both, which is the answer.
         assert_eq!(parse(":yume-an"), Ok(Command::YumeAnnotation(None)));
@@ -10010,12 +11634,28 @@ mod tests {
     #[test]
     fn exit_and_write_all_take_a_bang() {
         for line in [":x!", ":xit!", ":exit!"] {
-            assert_eq!(parse(line), Ok(Command::Exit { path: None, force: true }), "{line}");
+            assert_eq!(
+                parse(line),
+                Ok(Command::Exit {
+                    path: None,
+                    force: true
+                }),
+                "{line}"
+            );
         }
-        assert_eq!(parse(":x"), Ok(Command::Exit { path: None, force: false }));
+        assert_eq!(
+            parse(":x"),
+            Ok(Command::Exit {
+                path: None,
+                force: false
+            })
+        );
         assert_eq!(
             parse(":x! 稿.md"),
-            Ok(Command::Exit { path: Some("稿.md".into()), force: true })
+            Ok(Command::Exit {
+                path: Some("稿.md".into()),
+                force: true
+            })
         );
         for line in [":wa!", ":write-all!"] {
             assert_eq!(parse(line), Ok(Command::WriteAll { force: true }), "{line}");
@@ -10038,7 +11678,10 @@ mod tests {
         for spelling in [":redraw", ":preview-redraw", ":redr"] {
             assert!(matches!(parse(spelling), Ok(Command::Redraw)), "{spelling}");
         }
-        assert!(!matches!(parse(":red"), Ok(Command::Redraw)), "`:red` stays vim's `:redo`");
+        assert!(
+            !matches!(parse(":red"), Ok(Command::Redraw)),
+            "`:red` stays vim's `:redo`"
+        );
     }
 
     #[test]
@@ -10056,10 +11699,14 @@ mod tests {
             );
             // The bracketed spellings, word by word: `outline` is a quiet
             // spelling of `sidebar-outline` and also a part of its name.
-            let row = complete(entry.name).into_iter().find(|c| c.name == entry.name);
+            let row = complete(entry.name)
+                .into_iter()
+                .find(|c| c.name == entry.name);
             let spelt = row.as_ref().map(|c| c.spelt().unwrap_or_default());
             assert!(
-                spelt.as_ref().is_some_and(|s| !s.split(' ').any(|w| w == *quiet)),
+                spelt
+                    .as_ref()
+                    .is_some_and(|s| !s.split(' ').any(|w| w == *quiet)),
                 "{quiet} is printed: {:?}",
                 row.map(|c| c.shown())
             );
@@ -10084,17 +11731,38 @@ mod tests {
         for word in [":new", ":enew", ":ene"] {
             assert_eq!(parse(word), Ok(Command::NewBuffer), "{word}");
         }
-        assert!(matches!(parse(":enew a.md"), Err(CommandError::TakesNoArgument { command: "enew", .. })));
+        assert!(matches!(
+            parse(":enew a.md"),
+            Err(CommandError::TakesNoArgument {
+                command: "enew",
+                ..
+            })
+        ));
         for word in [":tabnew", ":tabe", ":tabedit"] {
             assert!(parse(word).is_err(), "{word}");
         }
         // `:view-diagnostics` takes helix's five levels as the config does,
         // and names its own three when it refuses.
-        for (word, level) in [("off", "off"), ("disable", "off"), ("error", "basic"), ("warning", "basic"), ("info", "full"), ("hint", "full"), ("ba", "basic")] {
-            assert_eq!(parse(&format!(":view-diagnostics {word}")), Ok(Command::SetEolDiagnostics(Some(level.into()))), "{word}");
+        for (word, level) in [
+            ("off", "off"),
+            ("disable", "off"),
+            ("error", "basic"),
+            ("warning", "basic"),
+            ("info", "full"),
+            ("hint", "full"),
+            ("ba", "basic"),
+        ] {
+            assert_eq!(
+                parse(&format!(":view-diagnostics {word}")),
+                Ok(Command::SetEolDiagnostics(Some(level.into()))),
+                "{word}"
+            );
         }
         let refused = parse(":view-diagnostics loud").unwrap_err().to_string();
-        assert!(refused.contains("off") && !refused.contains("warning"), "{refused}");
+        assert!(
+            refused.contains("off") && !refused.contains("warning"),
+            "{refused}"
+        );
         assert!(about_the_line(":view-diagnostics warning").is_ok_and(|said| said.wrong.is_none()));
         // `:settings` takes vim's option words beside a setting's name.
         for word in [":settings ts=4 et", ":set ts=4 et", ":se ts=4 et"] {
@@ -10102,9 +11770,15 @@ mod tests {
         }
         assert_eq!(parse(":set tw?"), Ok(Command::VimSet("tw?".into())));
         assert_eq!(parse(":set"), Ok(Command::Settings(None)));
-        assert_eq!(parse(":settings editor.indent"), Ok(Command::Settings(Some("editor.indent".into()))));
+        assert_eq!(
+            parse(":settings editor.indent"),
+            Ok(Command::Settings(Some("editor.indent".into())))
+        );
         assert_eq!(parse(":setl ts=2"), Ok(Command::VimSet("ts=2".into())));
-        assert_eq!(parse(":setf rust"), Ok(Command::SetSyntax(Some("rust".into()))));
+        assert_eq!(
+            parse(":setf rust"),
+            Ok(Command::SetSyntax(Some("rust".into())))
+        );
         // `:sh`'s line is still a shell line under its new name.
         assert_eq!(shell_start("sh ls"), Some(3));
         assert_eq!(shell_start("run-shell-in-buffer ls"), Some(20));
@@ -10112,18 +11786,31 @@ mod tests {
 
     #[test]
     fn the_menu_lists_the_common_commands_first_each_group_alphabetical() {
-        let names = |typed: &str| complete(typed).iter().map(|c| c.name.to_string()).collect::<Vec<_>>();
+        let names = |typed: &str| {
+            complete(typed)
+                .iter()
+                .map(|c| c.name.to_string())
+                .collect::<Vec<_>>()
+        };
         let all = names("");
         let common: Vec<String> = all.iter().take_while(|n| is_common(n)).cloned().collect();
         assert_eq!(common.len(), COMMON.len(), "{all:?}");
         let key = |n: &String| n.trim_start_matches('!').to_lowercase();
         for group in [&all[..common.len()], &all[common.len()..]] {
-            assert!(group.windows(2).all(|w| key(&w[0]) <= key(&w[1])), "{group:?}");
+            assert!(
+                group.windows(2).all(|w| key(&w[0]) <= key(&w[1])),
+                "{group:?}"
+            );
         }
         assert!(all[common.len()..].iter().all(|n| !is_common(n)));
         // Every common name is a command or a family's head.
         for head in COMMON {
-            assert!(COMMANDS.iter().any(|e| e.name == *head || e.name.starts_with(head)), "{head}");
+            assert!(
+                COMMANDS
+                    .iter()
+                    .any(|e| e.name == *head || e.name.starts_with(head)),
+                "{head}"
+            );
         }
         assert_eq!(names("e").first().map(String::as_str), Some("open"));
         assert_eq!(names("w").first().map(String::as_str), Some("write"));
@@ -10135,13 +11822,32 @@ mod tests {
     #[test]
     fn scrollbar_marks_take_a_kind_and_a_switch() {
         let marks = |kind: &str, on| Ok(Command::SetScrollbarMarks(Some((kind.to_string(), on))));
-        assert_eq!(parse(":view-scrollbar-marks changes on"), marks("changes", Switch::To(true)));
-        assert_eq!(parse(":view-scrollbar-marks search off"), marks("search", Switch::To(false)));
-        assert_eq!(parse(":view-scrollbar-marks problems"), marks("problems", Switch::Flip));
-        assert_eq!(parse(":view-scrollbar-marks"), Ok(Command::SetScrollbarMarks(None)));
-        assert!(parse(":view-scrollbar-marks colours").is_err(), "no such kind");
+        assert_eq!(
+            parse(":view-scrollbar-marks changes on"),
+            marks("changes", Switch::To(true))
+        );
+        assert_eq!(
+            parse(":view-scrollbar-marks search off"),
+            marks("search", Switch::To(false))
+        );
+        assert_eq!(
+            parse(":view-scrollbar-marks problems"),
+            marks("problems", Switch::Flip)
+        );
+        assert_eq!(
+            parse(":view-scrollbar-marks"),
+            Ok(Command::SetScrollbarMarks(None))
+        );
+        assert!(
+            parse(":view-scrollbar-marks colours").is_err(),
+            "no such kind"
+        );
         let words: Vec<&str> = SCROLLBAR_MARKS.iter().map(|w| w.name).collect();
-        assert_eq!(words, crate::editor::ScrollbarMarks::WORDS, "one list of kinds");
+        assert_eq!(
+            words,
+            crate::editor::ScrollbarMarks::WORDS,
+            "one list of kinds"
+        );
     }
 
     /// **`:rulers` sets the columns for the session**: bare, 80 and 100;
@@ -10167,21 +11873,47 @@ mod tests {
     fn outline_is_the_outline_sidebars_switch() {
         use crate::sidebar::Panel;
         for word in [":sidebar-outline", ":outline", ":out", ":ou"] {
-            assert_eq!(parse(word), Ok(Command::Sidebar(Panel::Outline, Switch::Flip)), "{word}");
+            assert_eq!(
+                parse(word),
+                Ok(Command::Sidebar(Panel::Outline, Switch::Flip)),
+                "{word}"
+            );
         }
-        assert_eq!(parse(":outline off"), Ok(Command::Sidebar(Panel::Outline, Switch::To(false))));
-        assert_eq!(parse(":sidebar-outline-level 2"), Ok(Command::Outline(Some(2))));
-        assert_eq!(parse(":sidebar-outline-level 0"), Ok(Command::Outline(Some(0))));
+        assert_eq!(
+            parse(":outline off"),
+            Ok(Command::Sidebar(Panel::Outline, Switch::To(false)))
+        );
+        assert_eq!(
+            parse(":sidebar-outline-level 2"),
+            Ok(Command::Outline(Some(2)))
+        );
+        assert_eq!(
+            parse(":sidebar-outline-level 0"),
+            Ok(Command::Outline(Some(0)))
+        );
         assert_eq!(parse(":sidebar-outline-level"), Ok(Command::Outline(None)));
         assert!(parse(":outline 2").is_err(), "a level is not the switch's");
         // The row names the one short spelling; the longer ones are quiet.
         // It stands with the common commands, outside the folded `sidebar-`.
         let all = complete("");
-        let row = all.iter().find(|c| c.name == "sidebar-outline").map(|c| c.shown());
+        let row = all
+            .iter()
+            .find(|c| c.name == "sidebar-outline")
+            .map(|c| c.shown());
         assert_eq!(row.as_deref(), Some("sidebar-outline (ou)"));
-        let family = all.iter().find(|c| c.name == "sidebar-").and_then(|c| c.family);
-        let members = COMMANDS.iter().filter(|e| e.name.starts_with("sidebar-")).count();
-        assert_eq!(family, Some(members - 1), "the `sidebar-` row counts all but the outline");
+        let family = all
+            .iter()
+            .find(|c| c.name == "sidebar-")
+            .and_then(|c| c.family);
+        let members = COMMANDS
+            .iter()
+            .filter(|e| e.name.starts_with("sidebar-"))
+            .count();
+        assert_eq!(
+            family,
+            Some(members - 1),
+            "the `sidebar-` row counts all but the outline"
+        );
     }
 
     #[test]
@@ -10236,7 +11968,11 @@ mod tests {
         // A parent command is not a mechanism of its own — its subcommands are
         // simply the words it takes, and they go as deep as they like.
         assert_eq!(words("ruby-render "), ["off", "basic", "full"]);
-        assert_eq!(words("ruby-html "), ["on", "off"], "a switch takes its two words");
+        assert_eq!(
+            words("ruby-html "),
+            ["on", "off"],
+            "a switch takes its two words"
+        );
         // `:view-pages-*` take a count and no words.
         assert!(!words("view-pages-vertical ").contains(&"on"));
 
@@ -10253,7 +11989,10 @@ mod tests {
         assert_eq!(free.len(), 1);
         assert_eq!(free[0].name, "", "nothing to complete");
         assert_eq!(free[0].help, "cmd.arg.line", "but it says what to type");
-        assert!(placeholder(free[0].help).contains("行號"), "in the reader's language");
+        assert!(
+            placeholder(free[0].help).contains("行號"),
+            "in the reader's language"
+        );
 
         // A path is the caller's business, and a word nothing accepts is
         // nothing rather than the whole list again.
@@ -10263,7 +12002,13 @@ mod tests {
         assert!(complete("quit ").is_empty());
         assert_eq!(
             complete("quit").iter().map(|e| e.name).collect::<Vec<_>>(),
-            ["quit", "quit-all", "quit-error", "quit-others", "quit-window"]
+            [
+                "quit",
+                "quit-all",
+                "quit-error",
+                "quit-others",
+                "quit-window"
+            ]
         );
         // **`:qa` is in the list as itself** (#363): an alias is another name
         // for the command, not a shortcut to it, so it narrows like a name.
@@ -10287,9 +12032,8 @@ mod tests {
     /// returned an empty list.
     #[test]
     fn a_word_that_names_no_command_is_looked_for_deeper() {
-        let written = |line: &str| -> Vec<String> {
-            complete(line).iter().map(|c| c.written()).collect()
-        };
+        let written =
+            |line: &str| -> Vec<String> { complete(line).iter().map(|c| c.written()).collect() };
 
         // The case that started it. The whole path is what Tab writes, so the
         // line ends up sayable rather than clever.
@@ -10297,7 +12041,10 @@ mod tests {
         // **`vert` 不往下挖**：`:vertical` 和 `:vertical-keys` 都是頂層的真命令，
         // 而深搜的前提是「頂層一條都找不着」。`horiz` 頂層没有，往下挖到兩處。
         assert_eq!(written("vert"), ["vertical", "vertical-keys"]);
-        assert_eq!(written("horiz"), ["view-pages-horizontal", "export horizontal"]);
+        assert_eq!(
+            written("horiz"),
+            ["view-pages-horizontal", "export horizontal"]
+        );
 
         // And the fallback reaches past the first level: a scheme's name is
         // two words below `:yume`.
@@ -10316,7 +12063,9 @@ mod tests {
         // the tree that happens to start with a `t`.
         let shallow = written("t");
         assert!(
-            shallow.iter().all(|w| !w.trim_end_matches(|c: char| !c.is_whitespace()).contains(' ')
+            shallow.iter().all(|w| !w
+                .trim_end_matches(|c: char| !c.is_whitespace())
+                .contains(' ')
                 || w.contains('…')),
             "{shallow:?}"
         );
@@ -10444,7 +12193,9 @@ mod tests {
                         _ => "1",
                     }
                     .to_string(),
-                    Param::Words { .. } | Param::WordsOr { .. } | Param::Options(_) => String::new(),
+                    Param::Words { .. } | Param::WordsOr { .. } | Param::Options(_) => {
+                        String::new()
+                    }
                 };
                 if word.is_empty() {
                     break;
@@ -10466,7 +12217,12 @@ mod tests {
             // Every *word* a command offers has to parse too, not only the
             // first — completion offering a word the parser rejects is the
             // exact drift this table exists to catch.
-            for word in entry.params.first().and_then(Param::words).unwrap_or_default() {
+            for word in entry
+                .params
+                .first()
+                .and_then(Param::words)
+                .unwrap_or_default()
+            {
                 // **Either shape, because a value may have rules of its own.**
                 // `:table-find row` is a search with nothing to search for and
                 // `:shot screen a.md` is a picture the clipboard has nowhere to
@@ -10493,7 +12249,9 @@ mod tests {
                     "gr" => ":gr x".to_string(),
                     "ex" => ":ex html".to_string(),
                     "md" => ":md footnote".to_string(),
-                    "insert-output" | "append-output" | "sh" | "run-shell-command" => format!(":{alias} date"),
+                    "insert-output" | "append-output" | "sh" | "run-shell-command" => {
+                        format!(":{alias} date")
+                    }
                     "norm" => ":norm x".to_string(),
                     "dm" => ":dm 1+1".to_string(),
                     alias => format!(":{alias}"),
@@ -10509,7 +12267,10 @@ mod tests {
         // Warning: **`:open` is not in this list any more**: with no
         // path it is the picker, not a missing argument. `:write-as` stands in
         // for the shape — a command that really does need one.
-        assert_eq!(parse(":write-as"), Err(CommandError::MissingArgument("write-as")));
+        assert_eq!(
+            parse(":write-as"),
+            Err(CommandError::MissingArgument("write-as"))
+        );
         assert_eq!(parse(":bogus"), Err(CommandError::Unknown("bogus".into())));
     }
     /// §5.2.3 ④: the signpost tells the truth on both sides.
@@ -10537,7 +12298,10 @@ mod tests {
                     "the signpost sends `:{was}` to `:{one}`, which is not a command"
                 );
             }
-            let said = targets.iter().map(|one| format!("`:{one}`")).collect::<Vec<_>>();
+            let said = targets
+                .iter()
+                .map(|one| format!("`:{one}`"))
+                .collect::<Vec<_>>();
             assert_eq!(
                 moved_to(was).as_deref(),
                 Some(said.join(" ").as_str()),
@@ -10551,8 +12315,14 @@ mod tests {
     #[test]
     fn vertical_is_one_switch() {
         assert_eq!(parse(":vertical"), Ok(Command::SetLayout(None)));
-        assert_eq!(parse(":vertical on"), Ok(Command::SetLayout(Some(Layout::Vertical))));
-        assert_eq!(parse(":vertical off"), Ok(Command::SetLayout(Some(Layout::Horizontal))));
+        assert_eq!(
+            parse(":vertical on"),
+            Ok(Command::SetLayout(Some(Layout::Vertical)))
+        );
+        assert_eq!(
+            parse(":vertical off"),
+            Ok(Command::SetLayout(Some(Layout::Horizontal)))
+        );
         assert_eq!(moved_to("horizontal").as_deref(), Some("`:vertical`"));
     }
 
@@ -10561,7 +12331,10 @@ mod tests {
     #[test]
     fn the_preview_answers_to_its_old_name() {
         assert!(matches!(parse(":preview on"), Ok(Command::Preview(_))));
-        assert!(matches!(parse(":preview-vertical off"), Ok(Command::PreviewVertical(_))));
+        assert!(matches!(
+            parse(":preview-vertical off"),
+            Ok(Command::PreviewVertical(_))
+        ));
         assert_eq!(moved_to("view-preview").as_deref(), Some("`:preview`"));
     }
 
@@ -10578,7 +12351,10 @@ mod tests {
             // Three owners: `preview` is also the word that puts the first
             // candidate in the text, and `:export-as-preview` ends in it.
             // `:preview` itself is a command, so it is not among them.
-            ("preview", "`:yume-inline-preedit preview` `:export-as-preview`"),
+            (
+                "preview",
+                "`:yume-inline-preedit preview` `:export-as-preview`",
+            ),
             ("progress", "`:count-progress`"),
             ("merge", "`:check-merge`"),
         ] {
@@ -10593,7 +12369,6 @@ mod tests {
         // worse than none.
         assert_eq!(moved_to("zzz"), None);
     }
-
 
     /// **`:s/找/換/g` 畫成三色，靠的是這一支**。
     ///
@@ -10626,10 +12401,17 @@ mod tests {
         );
         // 寫到一半的三種。
         assert_eq!(parts("s/"), Some(vec![("s/".into(), Mark)]));
-        assert_eq!(parts("s/a"), Some(vec![("s/".into(), Mark), ("a".into(), Find)]));
+        assert_eq!(
+            parts("s/a"),
+            Some(vec![("s/".into(), Mark), ("a".into(), Find)])
+        );
         assert_eq!(
             parts("s/a/"),
-            Some(vec![("s/".into(), Mark), ("a".into(), Find), ("/".into(), Mark)])
+            Some(vec![
+                ("s/".into(), Mark),
+                ("a".into(), Find),
+                ("/".into(), Mark)
+            ])
         );
         // 分隔符不是斜杠也認，轉義的那一個不算分隔符。
         assert_eq!(
@@ -10687,7 +12469,10 @@ mod tests {
         assert_eq!(named(r":w 'a\ b.txt'").as_deref(), Some(r"a\ b.txt"));
         // A quote that does not open the argument is a character in a name.
         assert_eq!(named(r#":w a"b.txt"#).as_deref(), Some(r#"a"b.txt"#));
-        assert_eq!(named(r#":w pre"fix".txt"#).as_deref(), Some(r#"pre"fix".txt"#));
+        assert_eq!(
+            named(r#":w pre"fix".txt"#).as_deref(),
+            Some(r#"pre"fix".txt"#)
+        );
         // And the bare path is untouched, which is nearly every path there is.
         assert_eq!(named(":w 第三章.md").as_deref(), Some("第三章.md"));
     }
@@ -10701,11 +12486,17 @@ mod tests {
     fn an_unterminated_quote_is_refused() {
         assert!(matches!(
             parse(r#":w "a.txt"#),
-            Err(CommandError::Wants { command: "write", .. })
+            Err(CommandError::Wants {
+                command: "write",
+                ..
+            })
         ));
         assert!(matches!(
             parse(":o 'a.txt"),
-            Err(CommandError::Wants { command: "open", .. })
+            Err(CommandError::Wants {
+                command: "open",
+                ..
+            })
         ));
     }
 
@@ -10728,7 +12519,10 @@ mod tests {
         for spec in ["3x4", "3X4", "3×4", "3*4", "3,4", "3 4"] {
             assert_eq!(
                 parse(&format!(":table {spec}")),
-                Ok(Command::NewTable { rows: 3, columns: 4 }),
+                Ok(Command::NewTable {
+                    rows: 3,
+                    columns: 4
+                }),
                 "{spec}"
             );
         }
@@ -10747,7 +12541,12 @@ mod tests {
             Ok(Command::OpenReplace { reshape, .. }) => reshape,
             other => panic!("{line}: {other:?}"),
         };
-        for name in ["replace", "replace-buffers", "replace-working", "replace-project"] {
+        for name in [
+            "replace",
+            "replace-buffers",
+            "replace-working",
+            "replace-project",
+        ] {
             assert!(!reshape(&format!(":{name}")), ":{name}");
             assert!(reshape(&format!(":{name}!")), ":{name}!");
         }
@@ -10764,7 +12563,10 @@ mod tests {
     #[test]
     fn a_number_too_big_for_a_line_is_still_a_number() {
         // `usize::MAX` itself parses, and the editor clamps it to the last line.
-        assert_eq!(parse(":18446744073709551615"), Ok(Command::GotoLine(usize::MAX)));
+        assert_eq!(
+            parse(":18446744073709551615"),
+            Ok(Command::GotoLine(usize::MAX))
+        );
         // One more digit is a line too big, not a command that does not exist.
         let too_big = parse(":18446744073709551616");
         assert_eq!(
@@ -10772,7 +12574,10 @@ mod tests {
             Err(CommandError::LineTooBig("18446744073709551616".into()))
         );
         let said = too_big.unwrap_err().to_string();
-        assert!(!said.contains("命令") && !said.contains("command"), "{said}");
+        assert!(
+            !said.contains("命令") && !said.contains("command"),
+            "{said}"
+        );
     }
 
     /// A shell verb is named by the parser's prefix rule, as it runs.
@@ -10801,7 +12606,9 @@ mod which_commands_are_overloaded {
     fn list_them() {
         let mut loose = Vec::new();
         for e in super::COMMANDS {
-            let Some(first) = e.params.first() else { continue };
+            let Some(first) = e.params.first() else {
+                continue;
+            };
             let Some(words) = first.words() else { continue };
             if first.default().is_some() {
                 continue;
@@ -10817,4 +12624,5 @@ mod which_commands_are_overloaded {
             };
             println!("  {mark}  :{name}  （{n} 個詞）");
         }
-    }}
+    }
+}

@@ -25,7 +25,11 @@ fn generated_tables_speak_their_language() {
         .arg(format!("--docgen={}", dir.display()))
         .output()
         .expect("the binary to run");
-    assert!(out.status.success(), "--docgen: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "--docgen: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let read = |page: &str| std::fs::read_to_string(dir.join(page)).expect("a generated page");
 
     let commands = read("en/commands.md");
@@ -36,11 +40,22 @@ fn generated_tables_speak_their_language() {
         .copied()
         .filter(|row| row.split(" | ").nth(1).is_some_and(cjk))
         .collect();
-    assert!(chinese.is_empty(), "Chinese in the English arguments column:\n{}", chinese.join("\n"));
-    assert!(commands.contains("| `:goto` | `<line number>` |"), "{}", rows[..3].join("\n"));
+    assert!(
+        chinese.is_empty(),
+        "Chinese in the English arguments column:\n{}",
+        chinese.join("\n")
+    );
+    assert!(
+        commands.contains("| `:goto` | `<line number>` |"),
+        "{}",
+        rows[..3].join("\n")
+    );
 
     let zhs = read("zhs/commands.md");
-    assert!(zhs.contains("| 命令 | 参数 | 作用 |"), "the Simplified table's header");
+    assert!(
+        zhs.contains("| 命令 | 参数 | 作用 |"),
+        "the Simplified table's header"
+    );
     assert!(zhs.contains("| `:goto` | `<行号>` |"));
     assert!(read("zht/commands.md").contains("| `:goto` | `<行號>` |"));
     assert!(read("zhs/keymap-helix.md").contains("## 普通模式"));

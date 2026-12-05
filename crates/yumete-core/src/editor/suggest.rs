@@ -85,7 +85,9 @@ fn in_the_case_typed(word: &str, typed: &str) -> Option<String> {
 fn starts_as_typed(word: &str, typed: &str) -> bool {
     let mut letters = word.chars();
     typed.chars().all(|want| {
-        letters.next().is_some_and(|have| have == want || crate::glyphs::shapes(want).contains(have))
+        letters
+            .next()
+            .is_some_and(|have| have == want || crate::glyphs::shapes(want).contains(have))
     })
 }
 
@@ -275,7 +277,10 @@ impl Editor {
         names.truncate(MOST);
         let items: Vec<_> = names
             .into_iter()
-            .map(|(n, kind)| crate::lsp::Offer { kind, ..self.offer_over(line, typed, n) })
+            .map(|(n, kind)| crate::lsp::Offer {
+                kind,
+                ..self.offer_over(line, typed, n)
+            })
             .collect();
         (!items.is_empty()).then_some(items)
     }
@@ -293,14 +298,20 @@ impl Editor {
         let after: Vec<char> = {
             let rope = self.current_buffer().rope();
             let head = self.sel.head().min(rope.len_chars());
-            rope.chars_at(head).take(LONGEST).take_while(|&c| c != '\n').collect()
+            rope.chars_at(head)
+                .take(LONGEST)
+                .take_while(|&c| c != '\n')
+                .collect()
         };
         if latin_letter(last) {
             if !by_hand && after.first().is_some_and(|&c| latin_letter(c)) {
                 return None;
             }
             let typed: String = {
-                let from = before.iter().rposition(|&c| !latin_letter(c)).map_or(0, |i| i + 1);
+                let from = before
+                    .iter()
+                    .rposition(|&c| !latin_letter(c))
+                    .map_or(0, |i| i + 1);
                 before[from..].iter().collect()
             };
             let length = typed.chars().count();
@@ -367,7 +378,10 @@ impl Editor {
                 .chain(fuzzy.into_iter().map(|(w, _)| w))
                 .take(MOST)
                 .collect();
-            let items: Vec<_> = words.into_iter().map(|w| self.offer_over(line, length, w)).collect();
+            let items: Vec<_> = words
+                .into_iter()
+                .map(|w| self.offer_over(line, length, w))
+                .collect();
             return (!items.is_empty()).then_some(items);
         }
         if yumete_cjk::is_han(last) {
@@ -375,7 +389,11 @@ impl Editor {
             // any number does, though a tail of one is tried only when one is
             // all there is: `沈清` that goes on nowhere is not `清`.
             let k = n.div_ceil(2).max(1);
-            let run = before.iter().rev().take_while(|&&c| yumete_cjk::is_han(c)).count();
+            let run = before
+                .iter()
+                .rev()
+                .take_while(|&&c| yumete_cjk::is_han(c))
+                .count();
             let shortest = if by_hand { run.min(2) } else { k };
             if run < shortest {
                 return None;
@@ -398,9 +416,16 @@ impl Editor {
                     continue;
                 }
                 let mut found: Vec<(String, u32)> = found.into_iter().collect();
-                found.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.len().cmp(&b.0.len())).then(a.0.cmp(&b.0)));
-                let items: Vec<_> =
-                    found.into_iter().take(MOST).map(|(w, _)| self.offer_over(line, t, w)).collect();
+                found.sort_by(|a, b| {
+                    b.1.cmp(&a.1)
+                        .then(a.0.len().cmp(&b.0.len()))
+                        .then(a.0.cmp(&b.0))
+                });
+                let items: Vec<_> = found
+                    .into_iter()
+                    .take(MOST)
+                    .map(|(w, _)| self.offer_over(line, t, w))
+                    .collect();
                 return Some(items);
             }
             return None;
@@ -463,7 +488,11 @@ impl Editor {
                     continue;
                 }
                 let mut to = end;
-                for c in text[end..].chars().take(RUN_REACH).take_while(|&c| yumete_cjk::is_han(c)) {
+                for c in text[end..]
+                    .chars()
+                    .take(RUN_REACH)
+                    .take_while(|&c| yumete_cjk::is_han(c))
+                {
                     to += c.len_utf8();
                     *seen.entry(&text[at..to]).or_default() += 1;
                 }
@@ -474,7 +503,14 @@ impl Editor {
         // either. The count goes first, so only those are segmented: a run
         // written once could hide no other, since a run is written as often
         // as any run that goes on from it, at least.
-        seen.retain(|run, count| *count >= 2 && self.segmenter.segment(run).last().is_some_and(|&(a, b)| b - a >= 2));
+        seen.retain(|run, count| {
+            *count >= 2
+                && self
+                    .segmenter
+                    .segment(run)
+                    .last()
+                    .is_some_and(|&(a, b)| b - a >= 2)
+        });
         // How often the most written longer run that goes on from it is
         // written: `中华人民` always goes on to `中华人民共和国`.
         let mut longer: HashMap<&str, u32> = HashMap::new();
@@ -502,10 +538,15 @@ impl Editor {
         self.run_texts.retain(|id, _| open.contains(id));
         for buffer in &self.buffers {
             let revision = buffer.revision();
-            if self.run_texts.get(&buffer.id()).is_some_and(|(read, _)| *read == revision) {
+            if self
+                .run_texts
+                .get(&buffer.id())
+                .is_some_and(|(read, _)| *read == revision)
+            {
                 continue;
             }
-            self.run_texts.insert(buffer.id(), (revision, buffer.rope().to_string()));
+            self.run_texts
+                .insert(buffer.id(), (revision, buffer.rope().to_string()));
         }
     }
 
@@ -516,11 +557,15 @@ impl Editor {
         if !by_hand || !typed.chars().all(|c| c.is_ascii_alphabetic()) {
             return Vec::new();
         }
-        let Some(said) = crate::pinyin::atoms(typed) else { return Vec::new() };
+        let Some(said) = crate::pinyin::atoms(typed) else {
+            return Vec::new();
+        };
         let mut found: HashMap<&String, u32> = HashMap::new();
         for index in self.word_index.values() {
             for (word, &count) in &index.han {
-                let spelled = crate::pinyin::spans_of(word, &said, true).first().is_some_and(|&(from, _)| from == 0);
+                let spelled = crate::pinyin::spans_of(word, &said, true)
+                    .first()
+                    .is_some_and(|&(from, _)| from == 0);
                 let written = after.starts_with(&word.chars().collect::<Vec<_>>());
                 if spelled && !written {
                     *found.entry(word).or_default() += count;
@@ -528,7 +573,11 @@ impl Editor {
             }
         }
         let mut found: Vec<(&String, u32)> = found.into_iter().collect();
-        found.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.len().cmp(&b.0.len())).then(a.0.cmp(b.0)));
+        found.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then(a.0.len().cmp(&b.0.len()))
+                .then(a.0.cmp(b.0))
+        });
         found.into_iter().map(|(w, _)| w.clone()).collect()
     }
 
@@ -548,7 +597,11 @@ impl Editor {
         self.word_index.retain(|id, _| open.contains(id));
         for i in 0..self.buffers.len() {
             let (id, revision) = (self.buffers[i].id(), self.buffers[i].revision());
-            if self.word_index.get(&id).is_some_and(|index| index.revision == Some(revision)) {
+            if self
+                .word_index
+                .get(&id)
+                .is_some_and(|index| index.revision == Some(revision))
+            {
                 continue;
             }
             let mut now: HashMap<u64, u32> = HashMap::new();
@@ -585,9 +638,15 @@ impl Editor {
             }
             // A line that left the cache cannot be taken back out: read the
             // buffer whole instead.
-            if changes.iter().any(|(stamp, _)| !self.line_words.contains_key(stamp)) {
+            if changes
+                .iter()
+                .any(|(stamp, _)| !self.line_words.contains_key(stamp))
+            {
                 index = WordIndex::default();
-                changes = now.iter().map(|(&stamp, &count)| (stamp, count as i64)).collect();
+                changes = now
+                    .iter()
+                    .map(|(&stamp, &count)| (stamp, count as i64))
+                    .collect();
             }
             for (stamp, by) in changes {
                 let (latin, han) = &self.line_words[&stamp];
@@ -610,10 +669,17 @@ impl Editor {
         // key once the open buffers alone held that many.
         // What no open buffer has any more goes, once the cache is twice what
         // they hold; what they hold stays, so the next reading is still a diff.
-        let live: usize = self.word_index.values().map(|index| index.lines.len()).sum();
+        let live: usize = self
+            .word_index
+            .values()
+            .map(|index| index.lines.len())
+            .sum();
         if self.line_words.len() > 100_000 + 2 * live {
-            let kept: std::collections::HashSet<u64> =
-                self.word_index.values().flat_map(|index| index.lines.keys().copied()).collect();
+            let kept: std::collections::HashSet<u64> = self
+                .word_index
+                .values()
+                .flat_map(|index| index.lines.keys().copied())
+                .collect();
             self.line_words.retain(|stamp, _| kept.contains(stamp));
         }
     }
@@ -634,7 +700,9 @@ impl Editor {
             }
             let length = at - from;
             // A word, not a number.
-            if (SHORTEST..=LONGEST).contains(&length) && chars[from..at].iter().any(|c| c.is_alphabetic()) {
+            if (SHORTEST..=LONGEST).contains(&length)
+                && chars[from..at].iter().any(|c| c.is_alphabetic())
+            {
                 latin.push(chars[from..at].iter().collect());
             }
         }
@@ -644,7 +712,11 @@ impl Editor {
                 .segmenter
                 .segment(text)
                 .into_iter()
-                .filter(|&(a, b)| b - a >= 2 && b - a <= LONGEST && chars[a..b].iter().all(|&c| yumete_cjk::is_han(c)))
+                .filter(|&(a, b)| {
+                    b - a >= 2
+                        && b - a <= LONGEST
+                        && chars[a..b].iter().all(|&c| yumete_cjk::is_han(c))
+                })
                 .map(|(a, b)| chars[a..b].iter().collect())
                 .collect(),
         };

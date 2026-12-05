@@ -502,7 +502,10 @@ impl FlavorItem {
     }
 
     pub fn parse(id: &str) -> Option<FlavorItem> {
-        Self::ALL.iter().copied().find(|item| item.id() == id.trim())
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|item| item.id() == id.trim())
     }
 
     /// Its bit in a set of items, as a key table asks (see `Flavor::mask`).
@@ -550,13 +553,17 @@ impl Flavor {
             return true;
         }
         let info = item.info();
-        let by_level = !item.by_name() && info.level <= self.level && self.level != FlavorLevel::Off;
+        let by_level =
+            !item.by_name() && info.level <= self.level && self.level != FlavorLevel::Off;
         info.keymaps.contains(&keymap) && self.items.get(&item).copied().unwrap_or(by_level)
     }
 
     /// The items on under `keymap`, one bit each ([`FlavorItem::bit`]).
     pub fn mask(&self, keymap: KeyPreset) -> u64 {
-        FlavorItem::ALL.iter().filter(|item| self.on(**item, keymap)).fold(0, |mask, item| mask | item.bit())
+        FlavorItem::ALL
+            .iter()
+            .filter(|item| self.on(**item, keymap))
+            .fold(0, |mask, item| mask | item.bit())
     }
 
     /// Whether `item` was switched by name rather than by the level.
@@ -571,21 +578,33 @@ mod tests {
 
     #[test]
     fn a_level_turns_on_its_items_and_the_ones_below() {
-        let at = |level| Flavor { level, items: BTreeMap::new() };
+        let at = |level| Flavor {
+            level,
+            items: BTreeMap::new(),
+        };
         let item = FlavorItem::DeleteKeepsRegister;
         assert!(!at(FlavorLevel::Off).on(item, KeyPreset::Helix));
         assert!(!at(FlavorLevel::Basic).on(item, KeyPreset::Helix));
         assert!(at(FlavorLevel::Basic).on(FlavorItem::CaseMenu, KeyPreset::Helix));
         assert!(at(FlavorLevel::Full).on(item, KeyPreset::Helix));
-        assert!(!at(FlavorLevel::Full).on(item, KeyPreset::Vim), "helix only");
+        assert!(
+            !at(FlavorLevel::Full).on(item, KeyPreset::Vim),
+            "helix only"
+        );
     }
 
     #[test]
     fn an_item_written_by_name_beats_the_level() {
         let item = FlavorItem::DeleteKeepsRegister;
-        let on = Flavor { level: FlavorLevel::Off, items: BTreeMap::from([(item, true)]) };
+        let on = Flavor {
+            level: FlavorLevel::Off,
+            items: BTreeMap::from([(item, true)]),
+        };
         assert!(on.on(item, KeyPreset::Helix));
-        let off = Flavor { level: FlavorLevel::Full, items: BTreeMap::from([(item, false)]) };
+        let off = Flavor {
+            level: FlavorLevel::Full,
+            items: BTreeMap::from([(item, false)]),
+        };
         assert!(!off.on(item, KeyPreset::Helix));
     }
 
@@ -593,10 +612,19 @@ mod tests {
     fn an_item_on_by_name_only_is_off_at_every_level() {
         let item = FlavorItem::WindowsKeys;
         for level in FlavorLevel::ALL {
-            let at = Flavor { level, items: BTreeMap::new() };
-            assert!(!at.on(item, KeyPreset::Helix) && !at.on(item, KeyPreset::Vim), "{level:?}");
+            let at = Flavor {
+                level,
+                items: BTreeMap::new(),
+            };
+            assert!(
+                !at.on(item, KeyPreset::Helix) && !at.on(item, KeyPreset::Vim),
+                "{level:?}"
+            );
         }
-        let named = Flavor { level: FlavorLevel::Off, items: BTreeMap::from([(item, true)]) };
+        let named = Flavor {
+            level: FlavorLevel::Off,
+            items: BTreeMap::from([(item, true)]),
+        };
         assert!(named.on(item, KeyPreset::Helix) && named.on(item, KeyPreset::Vim));
     }
 
@@ -610,7 +638,11 @@ mod tests {
         assert!(FlavorItem::ALL.len() <= 64, "a mask holds them");
         for item in FlavorItem::ALL {
             assert_eq!(FlavorItem::parse(item.id()), Some(*item));
-            assert_ne!(item.info().level, FlavorLevel::Off, "an item is on at some level");
+            assert_ne!(
+                item.info().level,
+                FlavorLevel::Off,
+                "an item is on at some level"
+            );
         }
         for level in FlavorLevel::ALL {
             assert_eq!(FlavorLevel::parse(level.name()), Some(level));

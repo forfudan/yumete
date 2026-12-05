@@ -251,7 +251,9 @@ impl<'a> Measure<'a> {
     /// **Does the caret stand past the last character of `line`?** — the one
     /// question [`Measure::caret`] is asked.
     fn caret_ends(self, rope: &Rope, line: usize) -> bool {
-        let Some((at, column)) = self.caret else { return false };
+        let Some((at, column)) = self.caret else {
+            return false;
+        };
         if at != line || line >= rope.len_lines() {
             return false;
         }
@@ -259,7 +261,9 @@ impl<'a> Measure<'a> {
         let row = rope.line(line);
         let len = row.len_chars()
             - usize::from(row.len_chars() > 0 && row.char(row.len_chars() - 1) == '\n')
-            - usize::from(row.len_chars() > 1 && row.char(row.len_chars().saturating_sub(2)) == '\r');
+            - usize::from(
+                row.len_chars() > 1 && row.char(row.len_chars().saturating_sub(2)) == '\r',
+            );
         column >= len
     }
 
@@ -302,10 +306,7 @@ impl<'a> Measure<'a> {
     }
 
     /// 交進「這一行的前綴寬度索引」那一支。見 `Measure::widths`。
-    pub fn with_widths(
-        self,
-        widths: &'a AskWidths<'a>,
-    ) -> Measure<'a> {
+    pub fn with_widths(self, widths: &'a AskWidths<'a>) -> Measure<'a> {
         Measure { widths, ..self }
     }
 
@@ -583,9 +584,28 @@ pub(crate) fn forbidden_at_row_start(c: char) -> bool {
 pub(crate) fn forbidden_at_row_end(c: char) -> bool {
     matches!(
         c,
-        '「' | '『' | '“' | '‘' | '（' | '〔' | '【' | '｛' | '［' | '《' | '〈'
-        | '〝' | '﹁' | '﹃' | '︵' | '︷' | '︹' | '︻' | '︽' | '︿'
-        | '(' | '[' | '{'
+        '「' | '『'
+            | '“'
+            | '‘'
+            | '（'
+            | '〔'
+            | '【'
+            | '｛'
+            | '［'
+            | '《'
+            | '〈'
+            | '〝'
+            | '﹁'
+            | '﹃'
+            | '︵'
+            | '︷'
+            | '︹'
+            | '︻'
+            | '︽'
+            | '︿'
+            | '('
+            | '['
+            | '{'
     )
 }
 
@@ -770,13 +790,7 @@ fn steps(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
 /// the whole page sideways. So the space has to fit, and the word it follows
 /// goes down with it — what vim's `linebreak` does. A word with nowhere to go
 /// back to (one word filling the row) keeps the plain break.
-fn adjusted_break(
-    chars: &[char],
-    cuts: &[usize],
-    widths: &[usize],
-    g: usize,
-    end: usize,
-) -> usize {
+fn adjusted_break(chars: &[char], cuts: &[usize], widths: &[usize], g: usize, end: usize) -> usize {
     let char_at = |i: usize| chars.get(cuts[i]).copied().unwrap_or(' ');
     let drawn = |i: usize| widths.get(i).copied().unwrap_or(0) > 0;
     let last_seen = (g..end).rev().find(|&i| drawn(i));
@@ -796,13 +810,7 @@ fn adjusted_break(
 
 /// [`adjusted_break`]'s 禁則 and word rules, for a row that stops fitting at
 /// `end`.
-fn break_within(
-    chars: &[char],
-    cuts: &[usize],
-    widths: &[usize],
-    g: usize,
-    end: usize,
-) -> usize {
+fn break_within(chars: &[char], cuts: &[usize], widths: &[usize], g: usize, end: usize) -> usize {
     // **The character the reader sees.** A grapheme that is not drawn has no
     // width, and 禁則 is about what stands at a row's head and foot — so a
     // retreat onto a hidden `` ` `` must not stop there, having moved nothing,
@@ -867,13 +875,19 @@ fn break_within(
         // **A word glued to a 漢字 starts after it**, even with a space
         // earlier on the row: `x 甲乙丙English` breaks before `English`, not
         // after `x`, which would leave the `x` (or a list's `-`) alone.
-        let word = (g + 1..cut).rev().find(|&i| !latin_word_char(char_at(i - 1)));
-        let glued = word.filter(|&w| widths.get(w - 1).is_some_and(|&n| n >= 2) && (w - g) * 2 >= end - g);
+        let word = (g + 1..cut)
+            .rev()
+            .find(|&i| !latin_word_char(char_at(i - 1)));
+        let glued =
+            word.filter(|&w| widths.get(w - 1).is_some_and(|&n| n >= 2) && (w - g) * 2 >= end - g);
         if let Some(word) = glued {
             cut = word;
         } else if let Some(space) = (g + 1..cut).rev().find(|&i| char_at(i - 1) == ' ') {
             cut = space;
-        } else if let Some(word) = (g + 1..cut).rev().find(|&i| !latin_word_char(char_at(i - 1))) {
+        } else if let Some(word) = (g + 1..cut)
+            .rev()
+            .find(|&i| !latin_word_char(char_at(i - 1)))
+        {
             // …and in Chinese prose there is no space, because the word
             // follows a 漢字: 一二三四五六Helix七八 has one word in it and
             // nowhere to break. Retreat to where the word begins instead —
@@ -1093,8 +1107,14 @@ fn carried_on(rope: &Rope, line: usize, m: Measure) -> Option<Vec<(usize, usize)
     #[cfg(not(test))]
     fn note(_why: &str) {}
 
-    let Some((buffer, revision)) = m.version else { note("no version"); return None };
-    let Some((at, delta)) = m.edit else { note("no edit"); return None };
+    let Some((buffer, revision)) = m.version else {
+        note("no version");
+        return None;
+    };
+    let Some((at, delta)) = m.edit else {
+        note("no edit");
+        return None;
+    };
     // One edit between the two answers, or the `edit` we were handed is not
     // the one that tells them apart.
     let old = LAST.with(|cache| {
@@ -1104,7 +1124,10 @@ fn carried_on(rope: &Rope, line: usize, m: Measure) -> Option<Vec<(usize, usize)
             .find(|e| e.0 == buffer && e.1 == line && e.2 == m.width && e.3 + 1 == revision)
             .map(|e| e.4.clone())
     });
-    let Some(old) = old else { note("no last"); return None };
+    let Some(old) = old else {
+        note("no last");
+        return None;
+    };
     if old.is_empty() || delta == 0 {
         note("empty or no delta");
         return None;
@@ -1113,7 +1136,10 @@ fn carried_on(rope: &Rope, line: usize, m: Measure) -> Option<Vec<(usize, usize)
     let end = start + line_text(rope, line).chars().count();
     // The edit has to be *inside* this paragraph, and has to have left it a
     // paragraph: a newline either way makes this a different question.
-    let Some(col) = at.checked_sub(start) else { note("before the line"); return None };
+    let Some(col) = at.checked_sub(start) else {
+        note("before the line");
+        return None;
+    };
     // **The edit begins at `at` in both texts.** Nothing before it moved,
     // whichever way it went — an insert pushes what follows along and a
     // removal pulls it back, and neither touches what came first.
@@ -1143,7 +1169,10 @@ fn carried_on(rope: &Rope, line: usize, m: Measure) -> Option<Vec<(usize, usize)
         note("nothing before it");
         return None;
     }
-    let Some(&(from, _)) = old.get(resume) else { note("no resume row"); return None };
+    let Some(&(from, _)) = old.get(resume) else {
+        note("no resume row");
+        return None;
+    };
     if from > col {
         note("resume past the edit");
         return None;
@@ -1192,7 +1221,10 @@ fn carried_on(rope: &Rope, line: usize, m: Measure) -> Option<Vec<(usize, usize)
             if let Ok(k) = old[touched..].binary_search_by_key(&want, |&(s, _)| s) {
                 let k = touched + k;
                 out.extend(old[k..].iter().map(|&(s, e)| {
-                    (s.saturating_add_signed(delta), e.saturating_add_signed(delta))
+                    (
+                        s.saturating_add_signed(delta),
+                        e.saturating_add_signed(delta),
+                    )
                 }));
                 note("carried, resynced");
                 return Some(out);
@@ -1276,7 +1308,13 @@ fn clean_cut(before: char) -> bool {
 ///
 /// 索引算得出來的那一支（[`Widths::width`]）逐格與這一支相同，而這一支是
 /// [`position`] 不靠索引時的量法：答案以它為準。
-pub fn walk_width(rope: &Rope, line: usize, a: usize, b: usize, hidden: &[(usize, usize)]) -> usize {
+pub fn walk_width(
+    rope: &Rope,
+    line: usize,
+    a: usize,
+    b: usize,
+    hidden: &[(usize, usize)],
+) -> usize {
     if b <= a {
         return 0;
     }
@@ -1388,7 +1426,10 @@ impl Widths {
     /// 由呼叫方自己走——見 `Editor::cursor_grapheme`。第一條切點恆為 `(0, 0)`，所以
     /// 這一支永遠答得出。
     pub fn clusters_before(&self, at: usize) -> (usize, usize) {
-        let i = self.cuts.partition_point(|&(c, _)| c <= at).saturating_sub(1);
+        let i = self
+            .cuts
+            .partition_point(|&(c, _)| c <= at)
+            .saturating_sub(1);
         (self.cuts[i].0, self.clusters[i])
     }
 
@@ -1429,9 +1470,8 @@ impl Widths {
             return walk_width(rope, line, a, b, hidden);
         }
         let hidden = merged(hidden);
-        let mut total = wq - wp
-            + walk_width(rope, line, a, p, &hidden)
-            + walk_width(rope, line, q, b, &hidden);
+        let mut total =
+            wq - wp + walk_width(rope, line, a, p, &hidden) + walk_width(rope, line, q, b, &hidden);
         // 中間那一段的淨寬是連 `hidden` 一起算進去的，所以要把落在 `hidden` 裏的
         // 字素減掉。區間少（多半一個都沒有）而且短，所以一段一段地走就夠。
         for &(h0, h1) in &hidden {
@@ -1620,7 +1660,10 @@ pub fn rows_from(rope: &Rope, anchor: Anchor, m: Measure, n: usize) -> Vec<Row> 
         while index < count && out.len() < n {
             // A filler row stands at the edge of the line it is beside, and
             // holds none of it.
-            let row = match index.checked_sub(lead).and_then(|i| rows.get(i).map(|&r| (i, r))) {
+            let row = match index
+                .checked_sub(lead)
+                .and_then(|i| rows.get(i).map(|&r| (i, r)))
+            {
                 Some((i, (s, e))) => Row {
                     line,
                     index_in_line: index,
@@ -1635,7 +1678,15 @@ pub fn rows_from(rope: &Rope, anchor: Anchor, m: Measure, n: usize) -> Vec<Row> 
                         true => start,
                         false => start + rows.last().map_or(0, |r| r.1),
                     };
-                    Row { line, index_in_line: index, start: at, end: at, ends_line: false, filler: true, first: false }
+                    Row {
+                        line,
+                        index_in_line: index,
+                        start: at,
+                        end: at,
+                        ends_line: false,
+                        filler: true,
+                        first: false,
+                    }
                 }
             };
             out.push(row);
@@ -1739,7 +1790,9 @@ fn char_at_column(
     let start = rope.line_to_char(line);
     let rows = rows_of_line(rope, line, m);
     // Counted from the first text row: a filler row holds nothing to land on.
-    let index_in_line = index_in_line.saturating_sub(m.lead_on(line)).min(rows.len() - 1);
+    let index_in_line = index_in_line
+        .saturating_sub(m.lead_on(line))
+        .min(rows.len() - 1);
     let (s, e) = rows[index_in_line];
     // The caret may rest one past the last character of a paragraph, but not
     // one past a wrap point in the middle of one — there it would land on the
@@ -1852,7 +1905,10 @@ mod tests {
 
     /// **Filler rows** (#518): a lead of one before line 0, two after it.
     fn padded() -> (Rope, impl Fn(usize) -> usize) {
-        (Rope::from_str("ab\ncd\nef"), |line: usize| if line == 0 { 2 } else { 0 })
+        (
+            Rope::from_str("ab\ncd\nef"),
+            |line: usize| if line == 0 { 2 } else { 0 },
+        )
     }
 
     #[test]
@@ -1860,18 +1916,60 @@ mod tests {
         let (rope, pads) = padded();
         let m = Measure::plain(10).with_pads(&pads, Lead::top(1));
         let rows = rows_from(&rope, Anchor::default(), m, 10);
-        let shape: Vec<(usize, usize, bool, bool)> = rows.iter().map(|r| (r.line, r.index_in_line, r.filler, r.first)).collect();
+        let shape: Vec<(usize, usize, bool, bool)> = rows
+            .iter()
+            .map(|r| (r.line, r.index_in_line, r.filler, r.first))
+            .collect();
         assert_eq!(
             shape,
-            vec![(0, 0, true, false), (0, 1, false, true), (0, 2, true, false), (0, 3, true, false), (1, 0, false, true), (2, 0, false, true)]
+            vec![
+                (0, 0, true, false),
+                (0, 1, false, true),
+                (0, 2, true, false),
+                (0, 3, true, false),
+                (1, 0, false, true),
+                (2, 0, false, true)
+            ]
         );
         // A filler row holds nothing, at the edge of the line it is beside.
         assert_eq!((rows[0].start, rows[0].end), (0, 0));
         assert_eq!((rows[2].start, rows[2].end), (2, 2));
         assert_eq!(row_count_in_line(&rope, 0, m), 4);
-        assert_eq!(advance(&rope, Anchor::default(), m, 4), Anchor { line: 1, index_in_line: 0 });
-        assert_eq!(retreat(&rope, Anchor { line: 1, index_in_line: 0 }, m, 2), Anchor { line: 0, index_in_line: 2 });
-        assert_eq!(distance(&rope, Anchor::default(), Anchor { line: 2, index_in_line: 0 }, m, 10), Some(5));
+        assert_eq!(
+            advance(&rope, Anchor::default(), m, 4),
+            Anchor {
+                line: 1,
+                index_in_line: 0
+            }
+        );
+        assert_eq!(
+            retreat(
+                &rope,
+                Anchor {
+                    line: 1,
+                    index_in_line: 0
+                },
+                m,
+                2
+            ),
+            Anchor {
+                line: 0,
+                index_in_line: 2
+            }
+        );
+        assert_eq!(
+            distance(
+                &rope,
+                Anchor::default(),
+                Anchor {
+                    line: 2,
+                    index_in_line: 0
+                },
+                m,
+                10
+            ),
+            Some(5)
+        );
     }
 
     #[test]
@@ -1893,8 +1991,13 @@ mod tests {
     fn a_lead_stands_before_the_first_line_on_the_page() {
         let (rope, none) = (Rope::from_str("ab\ncd\nef"), |_: usize| 0);
         let folded = |line: usize| line == 0;
-        let m = Measure::plain(10).with_folds(&folded).with_pads(&none, Lead { line: 1, rows: 1 });
-        let shape: Vec<(usize, usize, bool)> = rows_from(&rope, Anchor::default(), m, 10).iter().map(|r| (r.line, r.index_in_line, r.filler)).collect();
+        let m = Measure::plain(10)
+            .with_folds(&folded)
+            .with_pads(&none, Lead { line: 1, rows: 1 });
+        let shape: Vec<(usize, usize, bool)> = rows_from(&rope, Anchor::default(), m, 10)
+            .iter()
+            .map(|r| (r.line, r.index_in_line, r.filler))
+            .collect();
         assert_eq!(shape, vec![(1, 0, true), (1, 1, false), (2, 0, false)]);
         assert_eq!(position(&rope, 3, m).index_in_line, 1);
         assert_eq!(prev_row(&rope, 3, m, 0), 3, "nothing above to stand on");
@@ -1904,11 +2007,20 @@ mod tests {
     fn no_filler_rows_change_nothing() {
         let rope = Rope::from_str("春夏秋冬春夏秋冬\n短\n");
         let none = |_: usize| 0;
-        let (plain, padded) = (Measure::plain(6), Measure::plain(6).with_pads(&none, Lead::top(0)));
-        assert_eq!(rows_from(&rope, Anchor::default(), plain, 20), rows_from(&rope, Anchor::default(), padded, 20));
+        let (plain, padded) = (
+            Measure::plain(6),
+            Measure::plain(6).with_pads(&none, Lead::top(0)),
+        );
+        assert_eq!(
+            rows_from(&rope, Anchor::default(), plain, 20),
+            rows_from(&rope, Anchor::default(), padded, 20)
+        );
         for at in 0..rope.len_chars() {
             assert_eq!(position(&rope, at, plain), position(&rope, at, padded));
-            assert_eq!(next_row(&rope, at, plain, 2), next_row(&rope, at, padded, 2));
+            assert_eq!(
+                next_row(&rope, at, plain, 2),
+                next_row(&rope, at, padded, 2)
+            );
         }
     }
 
@@ -2027,7 +2139,13 @@ mod tests {
         let rows = line_rows("一二三四五六Helix七八", 16);
         let text: Vec<String> = rows
             .iter()
-            .map(|&(a, b)| "一二三四五六Helix七八".chars().skip(a).take(b - a).collect())
+            .map(|&(a, b)| {
+                "一二三四五六Helix七八"
+                    .chars()
+                    .skip(a)
+                    .take(b - a)
+                    .collect()
+            })
             .collect();
         assert_eq!(text[0], "一二三四五六");
         assert!(text[1].starts_with("Helix"), "{text:?}");
@@ -2039,9 +2157,17 @@ mod tests {
     fn a_short_token_before_a_glued_word_keeps_its_row() {
         for head in ["x ", "- "] {
             let text = format!("{head}甲乙丙丁戊己庚辛壬癸English mixed");
-            let rows: Vec<String> =
-                line_rows(&text, 28).iter().map(|&(a, b)| text.chars().skip(a).take(b - a).collect()).collect();
-            assert_eq!(rows, [format!("{head}甲乙丙丁戊己庚辛壬癸"), "English mixed".to_string()]);
+            let rows: Vec<String> = line_rows(&text, 28)
+                .iter()
+                .map(|&(a, b)| text.chars().skip(a).take(b - a).collect())
+                .collect();
+            assert_eq!(
+                rows,
+                [
+                    format!("{head}甲乙丙丁戊己庚辛壬癸"),
+                    "English mixed".to_string()
+                ]
+            );
         }
     }
 
@@ -2078,7 +2204,10 @@ mod tests {
         // not open a row and the word may not be split.
         let text = "Most of the objections concerned cost rather than substance; a few more";
         let rows = wrapped(text, 60);
-        assert_eq!(rows[0], "Most of the objections concerned cost rather than ");
+        assert_eq!(
+            rows[0],
+            "Most of the objections concerned cost rather than "
+        );
         assert!(rows.iter().all(|r| !r.starts_with(' ')), "{rows:?}");
     }
 
@@ -2098,10 +2227,14 @@ mod tests {
         assert_eq!(wrapped("中文中文。 next", 10), vec!["中文中", "文。 next"]);
         // No space, nothing changes: CJK still fills the row to the cell.
         assert_eq!(wrapped("春夏秋冬春夏秋冬", 8), vec!["春夏秋冬", "春夏秋冬"]);
-        let mixed = "中文裏夾着 Helix 和 Vim 兩個名字，再寫一句 soft wrap 的說明，看看行首有沒有空格。";
+        let mixed =
+            "中文裏夾着 Helix 和 Vim 兩個名字，再寫一句 soft wrap 的說明，看看行首有沒有空格。";
         for width in 12..40 {
             let rows = wrapped(mixed, width);
-            assert!(rows.iter().all(|r| !r.starts_with(' ')), "{width}: {rows:?}");
+            assert!(
+                rows.iter().all(|r| !r.starts_with(' ')),
+                "{width}: {rows:?}"
+            );
             assert_eq!(rows.concat(), mixed);
         }
     }
@@ -2164,7 +2297,10 @@ mod tests {
     fn a_paragraph_that_exactly_fills_a_row_opens_one_more_for_the_caret() {
         // Four 漢字 in eight cells leave the caret no column to stand in on
         // that row — the ninth cell is off the row — so it gets the next one.
-        assert_eq!(line_rows_for_caret("春夏秋冬", 8, &[], 0, &[], true), vec![(0, 4), (4, 4)]);
+        assert_eq!(
+            line_rows_for_caret("春夏秋冬", 8, &[], 0, &[], true),
+            vec![(0, 4), (4, 4)]
+        );
         // Warning: **而光標不在那裏的時候，那一格不許開**：一段話正好
         // 排滿一行，屏幕上就會憑空多一個空行，讀起來是分了段。
         assert_eq!(line_rows("春夏秋冬", 8), vec![(0, 4)], "没人要就別開");
@@ -2277,7 +2413,11 @@ mod tests {
         assert_eq!(char_at_column(&rope, 0, 1, Measure::plain(8), 99), 8);
         // 光標真在段末的時候，它自己那一行在第 2 行上。
         let m = Measure::plain(8).with_caret(Some((0, 8)));
-        assert_eq!(char_at_column(&rope, 0, 1, m, 99), 7, "中間的行停在最後一個字上");
+        assert_eq!(
+            char_at_column(&rope, 0, 1, m, 99),
+            7,
+            "中間的行停在最後一個字上"
+        );
         assert_eq!(char_at_column(&rope, 0, 2, m, 99), 8);
     }
 
@@ -2289,7 +2429,8 @@ mod tests {
     }
     /// The rows of `text` with drawn runs standing in it — Feature #210.
     fn drawn_rows(text: &str, width: usize, drawn: &[(usize, &str)]) -> Vec<(usize, usize)> {
-        let drawn: Vec<(usize, String)> = drawn.iter().map(|(at, t)| (*at, t.to_string())).collect();
+        let drawn: Vec<(usize, String)> =
+            drawn.iter().map(|(at, t)| (*at, t.to_string())).collect();
         line_rows_drawing(text, width, &[], 0, &drawn)
     }
 
@@ -2298,7 +2439,10 @@ mod tests {
         // Five 漢字 in eight cells is four and one. Two cells of candidate at
         // the head of the line leave room for three.
         assert_eq!(drawn_rows("春夏秋冬春", 8, &[]), vec![(0, 4), (4, 5)]);
-        assert_eq!(drawn_rows("春夏秋冬春", 8, &[(0, "候")]), vec![(0, 3), (3, 5)]);
+        assert_eq!(
+            drawn_rows("春夏秋冬春", 8, &[(0, "候")]),
+            vec![(0, 3), (3, 5)]
+        );
     }
 
     #[test]
@@ -2306,7 +2450,10 @@ mod tests {
         // The run is anchored at the fifth character, which is on the second
         // row. Leaving it at the foot of the first would put a candidate above
         // the character it is a candidate *for*.
-        assert_eq!(drawn_rows("春夏秋冬春", 8, &[(4, "候")]), vec![(0, 4), (4, 5)]);
+        assert_eq!(
+            drawn_rows("春夏秋冬春", 8, &[(4, "候")]),
+            vec![(0, 4), (4, 5)]
+        );
     }
 
     #[test]
@@ -2361,26 +2508,46 @@ mod tests {
     /// 也正是 [`clean_cut`] 存在的理由。
     const TOKENS: &[&str] = &[
         // ASCII：一個 `char`、一個字素、一格
-        "a", "Z", "7", " ", "-", "(",
+        "a",
+        "Z",
+        "7",
+        " ",
+        "-",
+        "(",
         // 製表符：`grapheme_width` 走 ASCII 那條快路，也是一格
         "\t",
         // 漢字與全角標點：兩格
-        "天", "地", "玄", "黃", "宇", "，", "。", "」", "（",
+        "天",
+        "地",
+        "玄",
+        "黃",
+        "宇",
+        "，",
+        "。",
+        "」",
+        "（",
         // 歧義寬度那幾個（這個進程裏是一格，索引與逐字素走問的是同一支）
-        "—", "…", "“",
+        "—",
+        "…",
+        "“",
         // 組合符號：兩三個 `char` 一個字素，寬度記在頭一個上
-        "e\u{0301}", "a\u{0300}\u{0301}", "o\u{0308}",
+        "e\u{0301}",
+        "a\u{0300}\u{0301}",
+        "o\u{0308}",
         // 繪文字 ＋ 變體選擇符：頭一個單看一格，合起來兩格
-        "\u{26A0}\u{FE0F}", "\u{2764}\u{FE0F}",
+        "\u{26A0}\u{FE0F}",
+        "\u{2764}\u{FE0F}",
         // 漢字 ＋ 異體字選擇符
         "葛\u{E0101}",
         // ZWJ 連成的一家子（男 ZWJ 女 ZWJ 女孩）：五個 `char`，一個字素
         "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
         // 區域指示符：兩個一對，而「對」是從左邊數起的——落單的那個會把它後面的
         // 配對整個挪一位，所以切點一旦記在這中間，兩邊的分段就不是同一回事
-        "\u{1F1E6}\u{1F1E6}", "\u{1F1FF}",
+        "\u{1F1E6}\u{1F1E6}",
+        "\u{1F1FF}",
         // 寬繪文字
-        "\u{1F004}", "\u{1F642}",
+        "\u{1F004}",
+        "\u{1F642}",
     ];
 
     /// 混出至少 `upto` 個字符的一段（用完整的 token，所以可能多出幾個）。
@@ -2594,11 +2761,16 @@ mod tests {
         let mut editor = crate::editor::Editor::new();
         editor.replace_everything(&format!("{}\n", made(161803, 100)));
         let rope = editor.current_buffer().rope().clone();
-        assert!(editor.line_widths(&rope, 0, 200).is_none(), "一百個字用不上索引");
+        assert!(
+            editor.line_widths(&rope, 0, 200).is_none(),
+            "一百個字用不上索引"
+        );
         editor.replace_everything(&format!("{}\n", made(161803, BLOCK * 2)));
         let rope = editor.current_buffer().rope().clone();
         let len = line_len_chars(&rope, 0);
-        let index = editor.line_widths(&rope, 0, len).expect("兩塊長的行建得出索引");
+        let index = editor
+            .line_widths(&rope, 0, len)
+            .expect("兩塊長的行建得出索引");
         // 問得短也不建——建它比逐字素走那一小段貴。
         assert!(
             editor.line_widths(&rope, 0, BLOCK).is_none(),
@@ -2620,8 +2792,14 @@ mod tests {
         let one = |_: usize| vec![(0usize, "候".to_string())];
         let two = |_: usize| vec![(0usize, "候補".to_string())];
         let rows = |m: Measure| rows_of_line(&rope, 0, m);
-        assert_eq!(rows(Measure::plain(8).with_drawn(&one)), vec![(0, 3), (3, 5)]);
-        assert_eq!(rows(Measure::plain(8).with_drawn(&two)), vec![(0, 2), (2, 5)]);
+        assert_eq!(
+            rows(Measure::plain(8).with_drawn(&one)),
+            vec![(0, 3), (3, 5)]
+        );
+        assert_eq!(
+            rows(Measure::plain(8).with_drawn(&two)),
+            vec![(0, 2), (2, 5)]
+        );
     }
 
     /// **禁則 does not get to shorten a row it cannot fix.**
@@ -2637,7 +2815,11 @@ mod tests {
         for mark in ['—', '…'] {
             let run: String = std::iter::repeat_n(mark, 40).collect();
             let first = &wrapped(&run, 22)[0];
-            assert_eq!(first.chars().count(), 22, "{mark} filled the row: {first:?}");
+            assert_eq!(
+                first.chars().count(),
+                22,
+                "{mark} filled the row: {first:?}"
+            );
         }
         // The neighbours it was being measured against, unchanged.
         assert_eq!(wrapped(&"字".repeat(40), 22)[0].chars().count(), 11);

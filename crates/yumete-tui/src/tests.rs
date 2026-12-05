@@ -10,7 +10,14 @@
 #[test]
 fn a_passing_pointer_keeps_the_composition_and_draws_nothing() {
     use ratatui::crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-    let mouse = |kind| Event::Mouse(MouseEvent { kind, column: 3, row: 4, modifiers: KeyModifiers::NONE });
+    let mouse = |kind| {
+        Event::Mouse(MouseEvent {
+            kind,
+            column: 3,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
     let moved = mouse(MouseEventKind::Moved);
     let click = mouse(MouseEventKind::Down(MouseButton::Left));
     let wheel = mouse(MouseEventKind::ScrollDown);
@@ -31,15 +38,41 @@ fn a_passing_pointer_keeps_the_composition_and_draws_nothing() {
 #[test]
 fn the_reader_passes_the_pointer_only_into_a_new_cell_and_only_for_hover() {
     use ratatui::crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-    let at = |kind, column, row| Event::Mouse(MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE });
+    let at = |kind, column, row| {
+        Event::Mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
     let moved = |column, row| at(MouseEventKind::Moved, column, row);
     let mut last = None;
-    assert!(super::worth_a_pass(&moved(3, 4), true, &mut last), "a new cell");
-    assert!(!super::worth_a_pass(&moved(3, 4), true, &mut last), "the same cell");
-    assert!(super::worth_a_pass(&moved(4, 4), true, &mut last), "the next cell");
-    assert!(super::worth_a_pass(&at(MouseEventKind::Down(MouseButton::Left), 6, 4), true, &mut last));
-    assert!(!super::worth_a_pass(&moved(6, 4), true, &mut last), "where it was clicked");
-    assert!(!super::worth_a_pass(&moved(9, 9), false, &mut last), "hover off: a new cell is nothing");
+    assert!(
+        super::worth_a_pass(&moved(3, 4), true, &mut last),
+        "a new cell"
+    );
+    assert!(
+        !super::worth_a_pass(&moved(3, 4), true, &mut last),
+        "the same cell"
+    );
+    assert!(
+        super::worth_a_pass(&moved(4, 4), true, &mut last),
+        "the next cell"
+    );
+    assert!(super::worth_a_pass(
+        &at(MouseEventKind::Down(MouseButton::Left), 6, 4),
+        true,
+        &mut last
+    ));
+    assert!(
+        !super::worth_a_pass(&moved(6, 4), true, &mut last),
+        "where it was clicked"
+    );
+    assert!(
+        !super::worth_a_pass(&moved(9, 9), false, &mut last),
+        "hover off: a new cell is nothing"
+    );
     assert!(!super::worth_a_pass(&moved(9, 8), false, &mut last));
 }
 
@@ -63,17 +96,38 @@ fn resting_on_the_file_name_shows_the_whole_path() {
     let mut seats = Seats::default();
     let screen = |terminal: &Terminal<TestBackend>| -> Vec<String> {
         let buf = terminal.backend().buffer();
-        (0..h).map(|y| (0..w).filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string())).collect()).collect()
+        (0..h)
+            .map(|y| {
+                (0..w)
+                    .filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string()))
+                    .collect()
+            })
+            .collect()
     };
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     let rows = screen(&terminal);
-    let (y, line) = rows.iter().enumerate().rev().find(|(_, r)| r.contains("draft-one.md")).unwrap_or_else(|| panic!("the name on the status line: {rows:#?}"));
-    let x = line.split("draft-one.md").next().map(|before| yumete_cjk::str_width(before) as u16).unwrap();
+    let (y, line) = rows
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, r)| r.contains("draft-one.md"))
+        .unwrap_or_else(|| panic!("the name on the status line: {rows:#?}"));
+    let x = line
+        .split("draft-one.md")
+        .next()
+        .map(|before| yumete_cjk::str_width(before) as u16)
+        .unwrap();
     let t = std::time::Instant::now();
-    seats.hover.configure(true, std::time::Duration::from_millis(500));
+    seats
+        .hover
+        .configure(true, std::time::Duration::from_millis(500));
     seats.hover.moved(Some((x + 1, y as u16)), t);
     seats.hover.tick(t + std::time::Duration::from_millis(500));
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     assert!(seats.hover.on_screen(), "the panel was drawn");
     // The panel's inside, row by row: it stands at the pointer, above
     // the status line, between two walls.
@@ -83,7 +137,11 @@ fn resting_on_the_file_name_shows_the_whole_path() {
         .filter(|&row| buf.cell((left, row)).is_some_and(|c| c.symbol() == "│"))
         .map(|row| {
             (left + 1..w)
-                .map(|col| buf.cell((col, row)).map(|c| c.symbol().to_string()).unwrap_or_default())
+                .map(|col| {
+                    buf.cell((col, row))
+                        .map(|c| c.symbol().to_string())
+                        .unwrap_or_default()
+                })
                 .take_while(|s| s != "│")
                 .collect::<String>()
                 .trim()
@@ -91,22 +149,45 @@ fn resting_on_the_file_name_shows_the_whole_path() {
         })
         .collect();
     assert!(!inside.is_empty(), "a panel above the status line");
-    let title_row = (0..y as u16).find(|&row| buf.cell((left, row)).is_some_and(|c| c.symbol() == "╭" || c.symbol() == "┌"));
+    let title_row = (0..y as u16).find(|&row| {
+        buf.cell((left, row))
+            .is_some_and(|c| c.symbol() == "╭" || c.symbol() == "┌")
+    });
     let title: String = title_row
-        .map(|row| (left..w).map(|col| buf.cell((col, row)).map(|c| c.symbol().to_string()).unwrap_or_default()).collect())
+        .map(|row| {
+            (left..w)
+                .map(|col| {
+                    buf.cell((col, row))
+                        .map(|c| c.symbol().to_string())
+                        .unwrap_or_default()
+                })
+                .collect()
+        })
         .unwrap_or_default();
-    assert!(title.replace(' ', "").contains(&yumete_core::say!("file.title")), "{title}");
+    assert!(
+        title
+            .replace(' ', "")
+            .contains(&yumete_core::say!("file.title")),
+        "{title}"
+    );
     // The file as the editor holds it: links resolved, and on Windows the
     // long name of an 8.3 temp directory.
     let whole = yumete_core::buffer::plain_spelling(&std::fs::canonicalize(&file).unwrap());
     assert!(inside.concat().contains(&whole), "{whole} in {inside:#?}");
-    assert!(inside.concat().contains("UTF-8") && inside.concat().contains("LF"), "{inside:#?}");
+    assert!(
+        inside.concat().contains("UTF-8") && inside.concat().contains("LF"),
+        "{inside:#?}"
+    );
 
     // On the text: nothing.
-    seats.hover.moved(Some((8, 0)), t + std::time::Duration::from_millis(1000));
+    seats
+        .hover
+        .moved(Some((8, 0)), t + std::time::Duration::from_millis(1000));
     seats.hover.tick(t + std::time::Duration::from_millis(2000));
     assert_eq!(seats.hover.showing(), Some((8, 0)));
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     assert!(!seats.hover.on_screen(), "the text has no panel");
     assert!(!screen(&terminal).concat().contains(&whole));
     let _ = std::fs::remove_dir_all(&dir);
@@ -116,9 +197,17 @@ fn resting_on_the_file_name_shows_the_whole_path() {
 /// decimo writes `Error:` in bold red even into a pipe.
 #[test]
 fn a_complaint_loses_its_terminal_colours() {
-    let said = "\u{1b}[1m\u{1b}[91mError\u{1b}[0m\u{1b}[1m: \u{1b}[0msqrt() is undefined\n  sqrt(-1)\n";
-    assert_eq!(super::without_escapes(said), "Error: sqrt() is undefined\n  sqrt(-1)\n");
-    let ran = super::Ran { said: String::new(), complained: said.to_string(), ok: false };
+    let said =
+        "\u{1b}[1m\u{1b}[91mError\u{1b}[0m\u{1b}[1m: \u{1b}[0msqrt() is undefined\n  sqrt(-1)\n";
+    assert_eq!(
+        super::without_escapes(said),
+        "Error: sqrt() is undefined\n  sqrt(-1)\n"
+    );
+    let ran = super::Ran {
+        said: String::new(),
+        complained: said.to_string(),
+        ok: false,
+    };
     assert_eq!(ran.why(), "Error: sqrt() is undefined");
 }
 
@@ -141,7 +230,10 @@ fn a_missing_program_is_named_on_every_route() {
         Some(say!("shell.program-not-runnable", "sample-tool"))
     );
     let other = super::failed_run("sample-tool", &ended(3)).unwrap();
-    assert!(other.contains("sample-tool") && other.contains('3'), "{other}");
+    assert!(
+        other.contains("sample-tool") && other.contains('3'),
+        "{other}"
+    );
 }
 
 /// **A program run without a shell is named the same way** when it is not
@@ -160,18 +252,31 @@ fn a_missing_program_run_without_a_shell_is_named_as_by_the_shell() {
     editor.open_file(&file).unwrap();
     let mut config = Config::default();
     for kind in [yumete_config::RunKind::Filter, yumete_config::RunKind::Once] {
-        config.language.entry("markdown".to_string()).or_default().insert(
-            "format".to_string(),
-            yumete_config::Runner { run: format!("{absent} {{file}}"), kind },
-        );
+        config
+            .language
+            .entry("markdown".to_string())
+            .or_default()
+            .insert(
+                "format".to_string(),
+                yumete_config::Runner {
+                    run: format!("{absent} {{file}}"),
+                    kind,
+                },
+            );
         let run = yumete_core::editor::LanguageRun {
             verb: "format".to_string(),
             language: "markdown".to_string(),
             path: file.clone(),
         };
-        assert_eq!(super::run_for_language(&mut editor, &config, &run), want, "{kind:?}");
+        assert_eq!(
+            super::run_for_language(&mut editor, &config, &run),
+            want,
+            "{kind:?}"
+        );
     }
-    let server = super::Job::server(absent, &[], &file).err().expect("nothing to start");
+    let server = super::Job::server(absent, &[], &file)
+        .err()
+        .expect("nothing to start");
     assert_eq!(server, want);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -239,8 +344,8 @@ fn a_long_manuscript_survives_the_pipe() {
 #[test]
 fn a_filter_that_reads_only_the_first_line_is_not_an_error() {
     let text = "第一行\n".to_string() + &"後面的\n".repeat(200_000);
-    let ran = super::run_capturing("head -1", Some(&text), std::path::Path::new("."))
-        .expect("no error");
+    let ran =
+        super::run_capturing("head -1", Some(&text), std::path::Path::new(".")).expect("no error");
     assert!(ran.ok);
     assert_eq!(ran.said, "第一行\n");
 }
@@ -257,19 +362,36 @@ fn a_filter_that_reads_only_the_first_line_is_not_an_error() {
 #[test]
 fn a_browser_preview_that_cannot_start_is_not_said_to_be_open() {
     let mut config = Config::default();
-    let runner = yumete_config::Runner { run: "/nonexistent/yumete-no-typesetter {file}".to_string(), kind: yumete_config::RunKind::Server };
-    config.language.insert("typst".to_string(), [("preview".to_string(), runner)].into_iter().collect());
+    let runner = yumete_config::Runner {
+        run: "/nonexistent/yumete-no-typesetter {file}".to_string(),
+        kind: yumete_config::RunKind::Server,
+    };
+    config.language.insert(
+        "typst".to_string(),
+        [("preview".to_string(), runner)].into_iter().collect(),
+    );
     let mut editor = yumete_core::Editor::new();
-    editor.show_in_the_browser(std::path::PathBuf::from("/nowhere/book.typ"), yumete_core::buffer::PreviewKind::Typst, false);
+    editor.show_in_the_browser(
+        std::path::PathBuf::from("/nowhere/book.typ"),
+        yumete_core::buffer::PreviewKind::Typst,
+        false,
+    );
     let (mut job, mut md_page) = (None, None);
     let why = "the terminal draws no pictures".to_string();
     let mut owed = Some(why.clone());
     follow_in_the_browser(&mut editor, &config, &mut job, &mut md_page, &mut owed);
     assert!(job.is_none());
     assert_ne!(editor.status(), say!("preview.in-the-browser", why));
-    assert!(editor.status().contains("yumete-no-typesetter"), "{}", editor.status());
+    assert!(
+        editor.status().contains("yumete-no-typesetter"),
+        "{}",
+        editor.status()
+    );
     assert_eq!(editor.browser_preview(), None, "the browser shows nothing");
-    assert!(editor.previews().is_empty(), "the preview opened for it went with it");
+    assert!(
+        editor.previews().is_empty(),
+        "the preview opened for it went with it"
+    );
 }
 
 /// **The browser's Markdown page is written again as the document
@@ -285,13 +407,22 @@ fn the_browser_s_markdown_page_is_written_again() {
     std::fs::write(&note, "# 甲\n").unwrap();
     let mut editor = yumete_core::Editor::new();
     editor.open_file(&note).unwrap();
-    let id = editor.show_in_the_browser(note.clone(), yumete_core::buffer::PreviewKind::Markdown, false);
+    let id = editor.show_in_the_browser(
+        note.clone(),
+        yumete_core::buffer::PreviewKind::Markdown,
+        false,
+    );
     let mut page = MdPage::start(&editor, id, &note).unwrap();
     let html = std::fs::read_to_string(&page.page).unwrap();
     let first = format!("{}-1", std::process::id());
-    assert!(html.contains("甲") && html.contains(&format!("var seen = \"{first}\"")), "{html}");
+    assert!(
+        html.contains("甲") && html.contains(&format!("var seen = \"{first}\"")),
+        "{html}"
+    );
     assert!(html.contains("location.reload()"));
-    assert!(std::fs::read_to_string(&page.stamp).unwrap().contains(&first));
+    assert!(std::fs::read_to_string(&page.stamp)
+        .unwrap()
+        .contains(&first));
     // An edit: written once the typing has been still.
     editor.on_key(yumete_core::input::Key::Char('i'));
     editor.on_key(yumete_core::input::Key::Char('乙'));
@@ -302,7 +433,9 @@ fn the_browser_s_markdown_page_is_written_again() {
     page.follow(&mut editor);
     let second = format!("{}-2", std::process::id());
     assert!(std::fs::read_to_string(&page.page).unwrap().contains("乙"));
-    assert!(std::fs::read_to_string(&page.stamp).unwrap().contains(&second));
+    assert!(std::fs::read_to_string(&page.stamp)
+        .unwrap()
+        .contains(&second));
     assert_eq!(page.due_in(), None);
     let (html, stamp) = (page.page.clone(), page.stamp.clone());
     page.remove();
@@ -314,7 +447,12 @@ fn the_browser_s_markdown_page_is_written_again() {
 fn an_empty_second_answer_does_not_undo_the_first() {
     use yumete_core::discover::Found;
     let mut editor = yumete_core::Editor::new();
-    let found = vec![Found { word: "宇夢".to_string(), count: 24, cohesion: 1.0, entropy: 1.0 }];
+    let found = vec![Found {
+        word: "宇夢".to_string(),
+        count: 24,
+        cohesion: 1.0,
+        entropy: 1.0,
+    }];
     super::install_detected(&mut editor, &found);
     assert_eq!(editor.detected_word_count(), 1, "第一條答案裝上了");
     assert!(editor.joins_as_one("宇夢"), "裝上了就併得起來");
@@ -340,14 +478,22 @@ fn a_diff_listing_paints_what_changed_and_shows_no_markers() {
 
     let mut editor = Editor::new();
     editor.open_file(&new).unwrap();
-    editor.execute(&format!(":diff-report {}", old.display())).unwrap();
+    editor
+        .execute(&format!(":diff-report {}", old.display()))
+        .unwrap();
 
     let config = Config::default();
     let buf = render(&editor, &config, 60, 8);
     let rows: Vec<String> = (0..8).map(|y| row_text(&buf, y)).collect();
     // **兩稿各一行**：舊的在上，新的在下。
-    let was = rows.iter().position(|r| r.contains('很')).expect("舊稿那一行");
-    let now = rows.iter().position(|r| r.contains('極')).expect("新稿那一行");
+    let was = rows
+        .iter()
+        .position(|r| r.contains('很'))
+        .expect("舊稿那一行");
+    let now = rows
+        .iter()
+        .position(|r| r.contains('極'))
+        .expect("新稿那一行");
     assert_eq!(now, was + 1, "{rows:#?}");
     // 記號一個都不在頁面上，行頭那個 `-`/`+` 也不在。
     for marker in ["[-", "-]", "{+", "+}"] {
@@ -407,11 +553,26 @@ fn a_side_by_side_diff_lines_the_two_texts_up() {
     let rows: Vec<String> = (0..h).map(|y| row_text(&buf, y)).collect();
     let ink = crate::theme::Palette::of(&config);
 
-    let morning = rows.iter().position(|r| r.contains("grey") && r.contains("bright")).expect("the edited pair on one row");
+    let morning = rows
+        .iter()
+        .position(|r| r.contains("grey") && r.contains("bright"))
+        .expect("the edited pair on one row");
     let title = &rows[morning - 1];
-    assert!(title.trim_start().starts_with(&say!("diff.title-saved", "notes.md")) && title.trim_end().ends_with("notes.md"), "{rows:#?}");
-    let river = rows.iter().position(|r| r.contains("river")).expect("the added line");
-    let bed = rows.iter().position(|r| r.matches("bed at ten").count() == 2).expect("the last pair on one row");
+    assert!(
+        title
+            .trim_start()
+            .starts_with(&say!("diff.title-saved", "notes.md"))
+            && title.trim_end().ends_with("notes.md"),
+        "{rows:#?}"
+    );
+    let river = rows
+        .iter()
+        .position(|r| r.contains("river"))
+        .expect("the added line");
+    let bed = rows
+        .iter()
+        .position(|r| r.matches("bed at ten").count() == 2)
+        .expect("the last pair on one row");
     assert_eq!(bed, river + 1, "the pair below stays level: {rows:#?}");
 
     // Beside the added line, the left column is a filler row.
@@ -419,7 +580,10 @@ fn a_side_by_side_diff_lines_the_two_texts_up() {
     let grey = column_of(&rows[morning], "grey");
     let filler = buf[(grey, ry)].style().bg;
     assert_eq!(filler, Some(ink.at(yumete_config::rung::BAND)), "{rows:#?}");
-    assert!(rows[river][..grey as usize].trim().is_empty(), "no number on a filler row: {rows:#?}");
+    assert!(
+        rows[river][..grey as usize].trim().is_empty(),
+        "no number on a filler row: {rows:#?}"
+    );
     // The changed words a step louder than their line.
     let gone = buf[(grey, gy)].style().bg;
     let gone_row = buf[(column_of(&rows[morning], "morning"), gy)].style().bg;
@@ -428,8 +592,15 @@ fn a_side_by_side_diff_lines_the_two_texts_up() {
     assert_eq!(gone_row, Some(ink.washed(crate::theme::Accent::Mark)));
     assert_eq!(added, Some(ink.vcs(crate::theme::Accent::Green)));
     // An unchanged line is on the page.
-    let soup = buf[(column_of(&rows[morning + 1], "soup"), gy + 1)].style().bg;
-    assert_eq!(soup, buf[(column_of(&rows[morning + 1], "lunch"), gy + 1)].style().bg);
+    let soup = buf[(column_of(&rows[morning + 1], "soup"), gy + 1)]
+        .style()
+        .bg;
+    assert_eq!(
+        soup,
+        buf[(column_of(&rows[morning + 1], "lunch"), gy + 1)]
+            .style()
+            .bg
+    );
     assert_ne!(soup, gone_row);
 
     std::fs::remove_dir_all(&dir).ok();
@@ -453,7 +624,9 @@ fn a_folded_side_by_side_diff_draws_one_row_a_run() {
     new[14] = "entry fifteen, reworded".to_string();
     new.insert(2, "the moved line stays whole".to_string());
     let len = editor.current_buffer().char_count();
-    let _ = editor.current_buffer_mut().replace(0..len, &(new.join("\n") + "\n"));
+    let _ = editor
+        .current_buffer_mut()
+        .replace(0..len, &(new.join("\n") + "\n"));
     editor.execute(":diff").unwrap();
     editor.execute(":diff-fold on").unwrap();
     editor.execute(":15").unwrap();
@@ -470,17 +643,42 @@ fn a_folded_side_by_side_diff_draws_one_row_a_run() {
     // Below the change, lines 20 to 28 of the new text are one row, and
     // the same run of the old text beside it, a line higher.
     let folded = say!("diff.folded", 9);
-    let run = rows.iter().position(|r| r.matches(folded.as_str()).count() == 2).unwrap_or_else(|| panic!("one row a run, in both columns: {rows:#?}"));
-    assert_eq!(rows[run - 1].matches("entry 18 of the list").count(), 2, "{rows:#?}");
-    assert!(!rows.iter().any(|r| r.contains("entry 20 of the list")), "the run is off the page: {rows:#?}");
-    let moved = rows.iter().position(|r| r.contains("the moved line")).expect("the moved line");
-    let wash = buf[(column_of(&rows[moved], "moved"), moved as u16)].style().bg;
-    assert_eq!(wash, Some(ink.washed(crate::theme::Accent::Azure)), "{rows:#?}");
+    let run = rows
+        .iter()
+        .position(|r| r.matches(folded.as_str()).count() == 2)
+        .unwrap_or_else(|| panic!("one row a run, in both columns: {rows:#?}"));
+    assert_eq!(
+        rows[run - 1].matches("entry 18 of the list").count(),
+        2,
+        "{rows:#?}"
+    );
+    assert!(
+        !rows.iter().any(|r| r.contains("entry 20 of the list")),
+        "the run is off the page: {rows:#?}"
+    );
+    let moved = rows
+        .iter()
+        .position(|r| r.contains("the moved line"))
+        .expect("the moved line");
+    let wash = buf[(column_of(&rows[moved], "moved"), moved as u16)]
+        .style()
+        .bg;
+    assert_eq!(
+        wash,
+        Some(ink.washed(crate::theme::Accent::Azure)),
+        "{rows:#?}"
+    );
 
     editor.execute(":diff-swap").unwrap();
     let buf = render(&editor, &config, w, h);
     let title = row_text(&buf, page.y);
-    assert!(title.trim_start().starts_with("notes.md") && title.trim_end().ends_with(&say!("diff.title-saved", "notes.md")), "{title:?}");
+    assert!(
+        title.trim_start().starts_with("notes.md")
+            && title
+                .trim_end()
+                .ends_with(&say!("diff.title-saved", "notes.md")),
+        "{title:?}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -512,11 +710,20 @@ fn the_history_preview_paints_the_word_diff() {
     let rows: Vec<String> = (0..24).map(|y| row_text(&buf, y)).collect();
     // In the panel, not on the page behind it.
     let boxed = |r: &String, s: &str| r.contains('│') && r.contains(s);
-    let was = rows.iter().position(|r| boxed(r, "很好")).expect("the version's row");
-    let now = rows.iter().position(|r| boxed(r, "不好")).expect("the buffer's row");
+    let was = rows
+        .iter()
+        .position(|r| boxed(r, "很好"))
+        .expect("the version's row");
+    let now = rows
+        .iter()
+        .position(|r| boxed(r, "不好"))
+        .expect("the buffer's row");
     assert_eq!(now, was + 1, "{rows:#?}");
     for marker in ["[-", "-]", "{+", "+}"] {
-        assert!(!rows[was].contains(marker) && !rows[now].contains(marker), "{rows:#?}");
+        assert!(
+            !rows[was].contains(marker) && !rows[now].contains(marker),
+            "{rows:#?}"
+        );
     }
     let gone = buf[(column_of(&rows[was], "很"), was as u16)].style().bg;
     let plain = buf[(column_of(&rows[was], "今"), was as u16)].style().bg;
@@ -545,7 +752,11 @@ fn the_history_list_rules_its_blocks_and_heads_a_commit() {
             .env("GIT_COMMITTER_EMAIL", "ann@example.org")
             .output()
             .expect("git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     };
     git(&["init", "-q", "-b", "main", "."]);
@@ -573,24 +784,54 @@ fn the_history_list_rules_its_blocks_and_heads_a_commit() {
     let rows: Vec<String> = (0..30).map(|y| row_text(&buf, y)).collect();
     let rules = rows.iter().filter(|r| r.contains("┄┄┄")).count();
     assert_eq!(rules, 2, "{rows:#?}");
-    let listed = rows.iter().position(|r| r.contains("add the page") && r.contains(&say!("history.commit"))).expect("the commit's row");
+    let listed = rows
+        .iter()
+        .position(|r| r.contains("add the page") && r.contains(&say!("history.commit")))
+        .expect("the commit's row");
     let hash_at = column_of(&rows[listed], &short);
     // The highlighted row keeps its own two colours; one row up is a
     // rule, so the quiet ink is read off a list without the highlight.
     editor.on_key(Key::Up);
     let buf = render_with(&editor, &config, no_ime(), 120, 30);
-    assert_eq!(buf[(hash_at, listed as u16)].style().fg, Some(ink.quiet()), "{rows:#?}");
-    assert_ne!(buf[(column_of(&rows[listed], "add"), listed as u16)].style().fg, Some(ink.quiet()));
+    assert_eq!(
+        buf[(hash_at, listed as u16)].style().fg,
+        Some(ink.quiet()),
+        "{rows:#?}"
+    );
+    assert_ne!(
+        buf[(column_of(&rows[listed], "add"), listed as u16)]
+            .style()
+            .fg,
+        Some(ink.quiet())
+    );
     // The preview, back on the commit: its heading rows, then its text.
     editor.on_key(Key::Down);
     let buf = render_with(&editor, &config, no_ime(), 120, 30);
     let rows: Vec<String> = (0..30).map(|y| row_text(&buf, y)).collect();
-    let who = rows.iter().position(|r| r.contains(&format!("{short}  Ann Writer"))).expect("the hash and the author");
-    assert!(rows[who + 1].matches("add the page").count() >= 1, "the message under them: {rows:#?}");
-    let text = rows.iter().position(|r| r.contains('│') && r.contains("A title")).expect("the commit's text");
-    assert!(text > who + 2, "a blank row between the heading and the text: {rows:#?}");
-    let title = buf[(column_of(&rows[text], "A title"), text as u16)].style().fg;
-    assert_ne!(title, Some(ink.text()), "a Markdown heading in a heading's ink: {rows:#?}");
+    let who = rows
+        .iter()
+        .position(|r| r.contains(&format!("{short}  Ann Writer")))
+        .expect("the hash and the author");
+    assert!(
+        rows[who + 1].matches("add the page").count() >= 1,
+        "the message under them: {rows:#?}"
+    );
+    let text = rows
+        .iter()
+        .position(|r| r.contains('│') && r.contains("A title"))
+        .expect("the commit's text");
+    assert!(
+        text > who + 2,
+        "a blank row between the heading and the text: {rows:#?}"
+    );
+    let title = buf[(column_of(&rows[text], "A title"), text as u16)]
+        .style()
+        .fg;
+    assert_ne!(
+        title,
+        Some(ink.text()),
+        "a Markdown heading in a heading's ink: {rows:#?}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -635,10 +876,16 @@ fn a_notice_in_the_history_preview_is_wrapped_to_the_pane() {
     };
     // Wide enough for the sentence: one row holds it.
     let wide = preview_of(140);
-    assert!(wide.iter().any(|row| squeezed(row) == squeezed(&said)), "{wide:#?}");
+    assert!(
+        wide.iter().any(|row| squeezed(row) == squeezed(&said)),
+        "{wide:#?}"
+    );
     // Too narrow for it: it runs on to the next row, and no part is lost.
     let narrow = preview_of(82);
-    assert!(!narrow.iter().any(|row| squeezed(row) == squeezed(&said)), "it does not fit one row here: {narrow:#?}");
+    assert!(
+        !narrow.iter().any(|row| squeezed(row) == squeezed(&said)),
+        "it does not fit one row here: {narrow:#?}"
+    );
     assert_eq!(squeezed(&narrow.concat()), squeezed(&said), "{narrow:#?}");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -696,7 +943,10 @@ fn the_hue_mark_keeps_one_half_in_plain_ink_at_one_brightness() {
         };
         0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
     };
-    let (hi, lo) = (lum(seen[0]).max(lum(seen[1])), lum(seen[0]).min(lum(seen[1])));
+    let (hi, lo) = (
+        lum(seen[0]).max(lum(seen[1])),
+        lum(seen[0]).min(lum(seen[1])),
+    );
     let apart = (hi + 0.05) / (lo + 0.05);
     assert!(apart < 1.05, "明度幾乎不動，量到 {apart:.3}:1：{seen:?}");
 
@@ -712,7 +962,11 @@ fn the_hue_mark_keeps_one_half_in_plain_ink_at_one_brightness() {
         "標題一種墨，沒有詞界：{head:?}"
     );
     // Its level's own colour (`##` is 墨香's second, not 金).
-    assert_eq!(gold, ink(&config).prose(|p| p.headings[1]), "and still the heading's own colour");
+    assert_eq!(
+        gold,
+        ink(&config).prose(|p| p.headings[1]),
+        "and still the heading's own colour"
+    );
 }
 
 /// 線：字本身一點不動，只在詞下畫一條（#501）。
@@ -755,7 +1009,11 @@ fn a_wiki_name_inside_a_link_takes_no_gold() {
     std::fs::write(dir.join(".yumete/wiki.md"), "## 辭典\n一部書。\n").unwrap();
     std::fs::write(dir.join("辭典上卷.md"), "# 卷首\n").unwrap();
     let file = dir.join("雨夜.md");
-    std::fs::write(&file, "他翻開辭典。\n見[[辭典上卷|宗門]]與[[辭典上卷]]，[[辭典上卷#卷首]]，[[宗門|辭典上卷]]。\n").unwrap();
+    std::fs::write(
+        &file,
+        "他翻開辭典。\n見[[辭典上卷|宗門]]與[[辭典上卷]]，[[辭典上卷#卷首]]，[[宗門|辭典上卷]]。\n",
+    )
+    .unwrap();
     let mut editor = Editor::new();
     editor.set_root(&dir);
     editor.open_file(&file).unwrap();
@@ -769,18 +1027,34 @@ fn a_wiki_name_inside_a_link_takes_no_gold() {
 
     let prose = row_text(&buffer, 0);
     let x = column_of(&prose, "辭典");
-    assert_eq!(buffer[(x, 0)].style().fg, Some(gold), "the name in prose is gold: {prose:?}");
-    assert_eq!(buffer[(x + 2, 0)].style().fg, Some(gold), "both characters: {prose:?}");
+    assert_eq!(
+        buffer[(x, 0)].style().fg,
+        Some(gold),
+        "the name in prose is gold: {prose:?}"
+    );
+    assert_eq!(
+        buffer[(x + 2, 0)].style().fg,
+        Some(gold),
+        "both characters: {prose:?}"
+    );
 
     let links = row_text(&buffer, 1);
     let at: Vec<u16> = links
         .match_indices("辭典")
         .map(|(i, _)| yumete_cjk::str_width(&links[..i]) as u16)
         .collect();
-    assert_eq!(at.len(), 4, "the target twice, the page with a heading, the alias: {links:?}");
+    assert_eq!(
+        at.len(),
+        4,
+        "the target twice, the page with a heading, the alias: {links:?}"
+    );
     for x in at {
         for cell in [x, x + 2] {
-            assert_ne!(buffer[(cell, 1)].style().fg, Some(gold), "column {cell} inside a link: {links:?}");
+            assert_ne!(
+                buffer[(cell, 1)].style().fg,
+                Some(gold),
+                "column {cell} inside a link: {links:?}"
+            );
         }
     }
     std::fs::remove_dir_all(&dir).ok();
@@ -795,8 +1069,13 @@ fn the_layout_moving_redraws_once_and_typing_never() {
     let config = Config::default();
     let mut repaint = Repaint::default();
     let size = ratatui::layout::Size::new(80, 24);
-    let mut turn = |editor: &mut Editor, size| repaint.due(layout_of(editor, &config, size), editor.take_redraw());
-    assert!(!turn(&mut editor, size), "the first frame only notes the layout");
+    let mut turn = |editor: &mut Editor, size| {
+        repaint.due(layout_of(editor, &config, size), editor.take_redraw())
+    };
+    assert!(
+        !turn(&mut editor, size),
+        "the first frame only notes the layout"
+    );
     assert!(!turn(&mut editor, size), "nothing moved");
     for c in "ihello".chars() {
         editor.on_key(Key::Char(c));
@@ -845,7 +1124,10 @@ fn one_window_keeps_one_status_line_above_the_command_row() {
     assert!(areas.dividers.is_empty());
     let buffer = render(&editor, &config, 60, 8);
     let line = status_line(&buffer);
-    assert!(line.starts_with(" NOR   [scratch] [+]   行 1, 列 1, 字 1"), "{line:?}");
+    assert!(
+        line.starts_with(" NOR   [scratch] [+]   行 1, 列 1, 字 1"),
+        "{line:?}"
+    );
     assert!(line.trim_end().ends_with("U+90A3"), "{line:?}");
 }
 
@@ -859,25 +1141,49 @@ fn two_windows_side_by_side_have_a_line_each_and_the_rule_between() {
     editor.execute(":vsplit").unwrap();
     let areas = page_areas(&editor, &config, Rect::new(0, 0, 81, 10), 0);
     assert_eq!(areas.lines.len(), 2);
-    assert!(areas.lines.iter().all(|l| l.y == 8), "both lines at the windows' foot: {:?}", areas.lines);
+    assert!(
+        areas.lines.iter().all(|l| l.y == 8),
+        "both lines at the windows' foot: {:?}",
+        areas.lines
+    );
     assert_eq!(areas.dividers.len(), 1);
     let rule = areas.dividers[0];
-    assert_eq!((rule.y, rule.height), (0, 9), "the rule runs through the line row");
+    assert_eq!(
+        (rule.y, rule.height),
+        (0, 9),
+        "the rule runs through the line row"
+    );
     let buffer = render(&editor, &config, 81, 10);
     assert_eq!(at(&buffer, rule.x, 8), "│");
     let live = areas.lines[editor.live_pane()];
     let other = areas.lines[1 - editor.live_pane()];
-    let text = |r: Rect| (r.x..r.x + r.width).map(|x| at(&buffer, x, r.y)).collect::<String>();
+    let text = |r: Rect| {
+        (r.x..r.x + r.width)
+            .map(|x| at(&buffer, x, r.y))
+            .collect::<String>()
+    };
     assert!(text(live).starts_with(" NOR"), "{:?}", text(live));
     let quiet = text(other);
-    assert!(quiet.starts_with("       [scratch] [+]"), "the mode's place is blank: {quiet:?}");
-    assert!(!quiet.contains("行") && !quiet.contains("U+"), "only the name: {quiet:?}");
+    assert!(
+        quiet.starts_with("       [scratch] [+]"),
+        "the mode's place is blank: {quiet:?}"
+    );
+    assert!(
+        !quiet.contains("行") && !quiet.contains("U+"),
+        "only the name: {quiet:?}"
+    );
     // Same ground as the live line, fainter ink.
     let bar = status_bar_style(&config);
     assert_eq!(buffer[(other.x + 7, other.y)].style().bg, bar.bg);
-    assert_ne!(buffer[(other.x + 7, other.y)].style().fg, buffer[(live.x + 7, live.y)].style().fg);
+    assert_ne!(
+        buffer[(other.x + 7, other.y)].style().fg,
+        buffer[(live.x + 7, live.y)].style().fg
+    );
     // No rule carries a window's name.
-    assert!((0..10).all(|y| !row_text(&buffer, y).contains("──")), "no caption row");
+    assert!(
+        (0..10).all(|y| !row_text(&buffer, y).contains("──")),
+        "no caption row"
+    );
 }
 
 /// **Three windows, two of them stacked**: no row between the stacked
@@ -897,12 +1203,25 @@ fn a_stack_has_no_rule_row_the_upper_line_is_the_boundary() {
     assert_eq!(ys[2], 18, "two lines at the foot");
     assert_eq!(ys[1], 18);
     let upper = ys[0];
-    let stacked: Vec<usize> = (0..3).filter(|&i| areas.panes[i].x == areas.panes[editor.live_pane()].x).collect();
+    let stacked: Vec<usize> = (0..3)
+        .filter(|&i| areas.panes[i].x == areas.panes[editor.live_pane()].x)
+        .collect();
     assert_eq!(stacked.len(), 2);
-    let below = stacked.iter().map(|&i| areas.panes[i]).max_by_key(|p| p.y).unwrap();
-    assert_eq!(below.y, upper + 1, "the lower window starts right under the upper line");
+    let below = stacked
+        .iter()
+        .map(|&i| areas.panes[i])
+        .max_by_key(|p| p.y)
+        .unwrap();
+    assert_eq!(
+        below.y,
+        upper + 1,
+        "the lower window starts right under the upper line"
+    );
     let rows: u16 = stacked.iter().map(|&i| areas.panes[i].height + 1).sum();
-    assert_eq!(rows, 19, "the two windows and their lines fill the column: {areas:?}");
+    assert_eq!(
+        rows, 19,
+        "the two windows and their lines fill the column: {areas:?}"
+    );
 }
 
 /// **縱書 windows stand side by side**, each with its line at the foot.
@@ -916,7 +1235,11 @@ fn vertical_windows_have_their_lines_at_the_foot() {
     let line = row_text(&buffer, 14);
     assert!(line.contains("NOR") && line.contains("縱 1"), "{line:?}");
     assert!(line.contains('│'), "the rule runs through it: {line:?}");
-    assert_eq!(line.matches("[scratch]").count(), 2, "a name on each: {line:?}");
+    assert_eq!(
+        line.matches("[scratch]").count(),
+        2,
+        "a name on each: {line:?}"
+    );
 }
 
 /// **Zen leaves the page alone**: no sidebar, tab bar, status line or
@@ -926,25 +1249,48 @@ fn vertical_windows_have_their_lines_at_the_foot() {
 fn zen_leaves_the_page_alone_and_says_a_mode_other_than_normal() {
     let mut editor = editor_with("那年冬天\n");
     let config = Config::default();
-    assert!(config.editor.command_line, "the command row is where the mode goes");
+    assert!(
+        config.editor.command_line,
+        "the command row is where the mode goes"
+    );
     editor.toggle_sidebar(Side::Left);
     editor.execute(":view-zen").unwrap();
     let areas = page_areas(&editor, &config, Rect::new(0, 0, 120, 12), 0);
     assert_eq!(areas.panels.map(|p| p.width), [0, 0], "no sidebar");
     assert_eq!(areas.tabs.height, 0, "no tab bar");
     assert_eq!(areas.lines[0].height, 0, "no status line");
-    assert_eq!(areas.panes[0].height, 11, "the page down to the command row");
-    assert_eq!(numbers(&editor, &config), LineNumbers::None, "no line numbers");
-    assert_eq!((editor.measure(), editor.centre()), (Some(yumete_core::editor::ZEN_MEASURE), true));
+    assert_eq!(
+        areas.panes[0].height, 11,
+        "the page down to the command row"
+    );
+    assert_eq!(
+        numbers(&editor, &config),
+        LineNumbers::None,
+        "no line numbers"
+    );
+    assert_eq!(
+        (editor.measure(), editor.centre()),
+        (Some(yumete_core::editor::ZEN_MEASURE), true)
+    );
     let buffer = render(&editor, &config, 120, 12);
-    assert!(!(0..12).any(|y| row_text(&buffer, y).contains("NOR")), "Normal says nothing");
+    assert!(
+        !(0..12).any(|y| row_text(&buffer, y).contains("NOR")),
+        "Normal says nothing"
+    );
     editor.on_key(Key::Char('i'));
     let buffer = render(&editor, &config, 120, 12);
-    assert!(row_text(&buffer, 11).contains("INS"), "{:?}", row_text(&buffer, 11));
+    assert!(
+        row_text(&buffer, 11).contains("INS"),
+        "{:?}",
+        row_text(&buffer, 11)
+    );
     editor.on_key(Key::Esc);
     editor.execute(":view-zen off").unwrap();
     let buffer = render(&editor, &config, 120, 12);
-    assert!(status_line(&buffer).contains("NOR"), "the status line is back");
+    assert!(
+        status_line(&buffer).contains("NOR"),
+        "the status line is back"
+    );
 }
 
 /// **A sidebar keeps its frame and gets no line**: its box reaches the
@@ -958,10 +1304,17 @@ fn a_sidebar_reaches_the_command_row_and_has_no_line() {
     let areas = page_areas(&editor, &config, Rect::new(0, 0, 100, 12), 0);
     let panel = areas.panels[Side::Left as usize];
     assert_eq!(panel.y + panel.height, 11, "down to the command row");
-    assert_eq!(areas.lines[0].x, panel.x + panel.width, "the line starts beside it");
+    assert_eq!(
+        areas.lines[0].x,
+        panel.x + panel.width,
+        "the line starts beside it"
+    );
     let buffer = render(&editor, &config, 100, 12);
     let corner = at(&buffer, panel.x, 10);
-    assert!(["╚", "└", "╰", "┗"].contains(&corner.as_str()), "the box's corner on the line row: {corner:?}");
+    assert!(
+        ["╚", "└", "╰", "┗"].contains(&corner.as_str()),
+        "the box's corner on the line row: {corner:?}"
+    );
     assert!(status_line(&buffer).contains("NOR"));
     // The keys into the sidebar: no window has them.
     editor.on_key(Key::Ctrl('w'));
@@ -969,7 +1322,10 @@ fn a_sidebar_reaches_the_command_row_and_has_no_line() {
     assert!(editor.sidebar_focused());
     let buffer = render(&editor, &config, 100, 12);
     let line = status_line(&buffer);
-    assert!(!line.contains("NOR") && line.contains("[scratch]"), "{line:?}");
+    assert!(
+        !line.contains("NOR") && line.contains("[scratch]"),
+        "{line:?}"
+    );
 }
 
 /// **A grid in one window and prose in another** each get a line; the
@@ -980,13 +1336,22 @@ fn a_table_window_has_its_own_line() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("t.csv"), "名,數\n甲,1\n乙,2\n").unwrap();
     let mut editor = Editor::new();
-    editor.execute(&format!(":open {}", dir.join("t.csv").display())).unwrap();
+    editor
+        .execute(&format!(":open {}", dir.join("t.csv").display()))
+        .unwrap();
     editor.execute(":vsplit").unwrap();
     let config = Config::default();
     let buffer = render(&editor, &config, 81, 10);
     let line = status_line(&buffer);
-    assert!(line.contains("TBL.NOR") && line.contains("[名]"), "{line:?}");
-    assert_eq!(line.matches("t.csv").count(), 2, "both windows name the file: {line:?}");
+    assert!(
+        line.contains("TBL.NOR") && line.contains("[名]"),
+        "{line:?}"
+    );
+    assert_eq!(
+        line.matches("t.csv").count(),
+        2,
+        "both windows name the file: {line:?}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -1010,9 +1375,14 @@ fn a_narrow_window_gives_way_in_order() {
     let buffer = render(&editor, &config, 31, 8);
     let areas = page_areas(&editor, &config, Rect::new(0, 0, 31, 8), 0);
     let other = areas.lines[1 - editor.live_pane()];
-    let quiet = (other.x..other.x + other.width).map(|x| at(&buffer, x, other.y)).collect::<String>();
+    let quiet = (other.x..other.x + other.width)
+        .map(|x| at(&buffer, x, other.y))
+        .collect::<String>();
     assert!(quiet.contains("[+]"), "{quiet:?}");
-    assert!(quiet.trim_start().starts_with("[scr") || quiet.trim_start().starts_with('…'), "{quiet:?}");
+    assert!(
+        quiet.trim_start().starts_with("[scr") || quiet.trim_start().starts_with('…'),
+        "{quiet:?}"
+    );
 }
 
 /// **A long message keeps its point**: a path in it is shortened in the
@@ -1025,16 +1395,31 @@ fn a_long_message_shortens_its_path_before_its_sentence() {
     assert_eq!(fit_said(&said, 200), said, "room enough: as it is");
     let fitted = fit_said(&said, 80);
     assert!(yumete_cjk::str_width(&fitted) <= 80, "{fitted:?}");
-    assert!(fitted.starts_with("/priv"), "where it starts from: {fitted:?}");
-    assert!(fitted.contains("…") && fitted.contains("/book.pdf already exists"), "{fitted:?}");
-    assert!(fitted.ends_with("overwrites it"), "the sentence is whole: {fitted:?}");
+    assert!(
+        fitted.starts_with("/priv"),
+        "where it starts from: {fitted:?}"
+    );
+    assert!(
+        fitted.contains("…") && fitted.contains("/book.pdf already exists"),
+        "{fitted:?}"
+    );
+    assert!(
+        fitted.ends_with("overwrites it"),
+        "the sentence is whole: {fitted:?}"
+    );
     let quoted = format!("exported `{path}`");
     let fitted = fit_said(&quoted, 40);
-    assert!(fitted.ends_with("/book.pdf`") && yumete_cjk::str_width(&fitted) <= 40, "{fitted:?}");
+    assert!(
+        fitted.ends_with("/book.pdf`") && yumete_cjk::str_width(&fitted) <= 40,
+        "{fitted:?}"
+    );
     // `up/down` is not a path: nothing to shorten, so the end is cut.
     let plain = "jk up/down, hl list, / search, d delete, u put back, q close";
     let fitted = fit_said(plain, 30);
-    assert!(fitted.contains("up/down") && fitted.ends_with('…'), "{fitted:?}");
+    assert!(
+        fitted.contains("up/down") && fitted.ends_with('…'),
+        "{fitted:?}"
+    );
     assert!(yumete_cjk::str_width(&fitted) <= 30, "{fitted:?}");
     // On the command row, through the editor.
     let mut editor = editor_with("");
@@ -1061,10 +1446,16 @@ fn the_language_tag_is_the_last_field_to_give_way() {
         bare |= line.contains("[中]");
         if !line.contains("U+") && line.contains("1, ") {
             let run = line.split(|c| c != ' ').map(str::len).max().unwrap_or(0);
-            assert!(run < "U+7B46".len() + 3, "{w} columns: room left blank: {line:?}");
+            assert!(
+                run < "U+7B46".len() + 3,
+                "{w} columns: room left blank: {line:?}"
+            );
         }
         if line.contains("[中]") {
-            assert!(!line.contains("U+") && !line.contains("字 1"), "{w}: the name went before these: {line:?}");
+            assert!(
+                !line.contains("U+") && !line.contains("字 1"),
+                "{w}: the name went before these: {line:?}"
+            );
         }
     }
     assert!(bare, "some width shows the tag without the scheme's name");
@@ -1081,10 +1472,19 @@ fn the_rule_setting_draws_other_windows_as_a_thin_rule() {
     let buffer = render(&editor, &config, 81, 10);
     let areas = page_areas(&editor, &config, Rect::new(0, 0, 81, 10), 0);
     let other = areas.lines[1 - editor.live_pane()];
-    let quiet = (other.x..other.x + other.width).map(|x| at(&buffer, x, other.y)).collect::<String>();
+    let quiet = (other.x..other.x + other.width)
+        .map(|x| at(&buffer, x, other.y))
+        .collect::<String>();
     assert!(quiet.starts_with("── [scratch] [+] ──"), "{quiet:?}");
-    assert_eq!(buffer[(other.x, other.y)].style().bg, ink(&config).page().bg, "on the page's ground");
-    assert!(status_line(&buffer).contains("NOR"), "the live line is the full one");
+    assert_eq!(
+        buffer[(other.x, other.y)].style().bg,
+        ink(&config).page().bg,
+        "on the page's ground"
+    );
+    assert!(
+        status_line(&buffer).contains("NOR"),
+        "the live line is the full one"
+    );
 }
 
 /// **`2/5`, `[CRLF]` and `[3/17]` appear only when they say something**:
@@ -1095,7 +1495,10 @@ fn the_line_shows_selections_line_ending_and_search_index_when_they_matter() {
     let config = Config::default();
     let mut editor = editor_with("甲乙\n甲乙\n甲乙\n");
     let line = status_line(&render(&editor, &config, 100, 8));
-    assert!(!line.contains("1/1") && !line.contains("CRLF") && !line.contains("/3]"), "{line:?}");
+    assert!(
+        !line.contains("1/1") && !line.contains("CRLF") && !line.contains("/3]"),
+        "{line:?}"
+    );
     // Two selections: `C` copies the caret down.
     editor.on_key(Key::Char('C'));
     assert!(editor.has_many_selections());
@@ -1121,7 +1524,9 @@ fn the_line_shows_selections_line_ending_and_search_index_when_they_matter() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("w.txt"), "a\r\nb\r\n").unwrap();
     let mut editor = Editor::new();
-    editor.execute(&format!(":open {}", dir.join("w.txt").display())).unwrap();
+    editor
+        .execute(&format!(":open {}", dir.join("w.txt").display()))
+        .unwrap();
     let line = status_line(&render(&editor, &config, 100, 8));
     assert!(line.contains("w.txt [CRLF]"), "{line:?}");
     std::fs::remove_dir_all(&dir).ok();
@@ -1140,12 +1545,20 @@ fn recording_and_pending_keys_stand_on_the_command_row() {
     editor.on_key(Key::Char('a'));
     assert_eq!(editor.recording_register(), Some('a'));
     let buffer = render(&editor, &config, 80, 8);
-    assert!(command_line(&buffer).trim_end().ends_with("@a"), "{:?}", command_line(&buffer));
+    assert!(
+        command_line(&buffer).trim_end().ends_with("@a"),
+        "{:?}",
+        command_line(&buffer)
+    );
     assert!(!status_line(&buffer).contains("@a"));
     // A half-typed `g` stands beside it.
     editor.on_key(Key::Char('g'));
     let buffer = render(&editor, &config, 80, 8);
-    assert!(command_line(&buffer).trim_end().ends_with("g  @a"), "{:?}", command_line(&buffer));
+    assert!(
+        command_line(&buffer).trim_end().ends_with("g  @a"),
+        "{:?}",
+        command_line(&buffer)
+    );
     assert!(!status_line(&buffer).trim_end().ends_with('g'));
     editor.on_key(Key::Esc);
     // A prompt takes the whole row.
@@ -1156,7 +1569,10 @@ fn recording_and_pending_keys_stand_on_the_command_row() {
     config.editor.command_line = false;
     editor.on_key(Key::Char('g'));
     let line = row_text(&render(&editor, &config, 80, 8), 7);
-    assert!(line.contains(" @a") && line.trim_end().ends_with('g'), "{line:?}");
+    assert!(
+        line.contains(" @a") && line.trim_end().ends_with('g'),
+        "{line:?}"
+    );
 }
 
 /// **A click gives the window under it the keys**: `window_at` names
@@ -1182,7 +1598,10 @@ fn a_click_finds_the_window_under_it() {
     let seats = Seats::default();
     let leaves = editor.windows().leaves();
     let other = leaves.iter().position(|&w| w == one).unwrap();
-    assert_eq!(window_at(&editor, &config, size, &seats, click(areas.panes[other])), Some(one));
+    assert_eq!(
+        window_at(&editor, &config, size, &seats, click(areas.panes[other])),
+        Some(one)
+    );
     editor.focus_window(one);
     assert_eq!(editor.live_window(), one, "the clicked window has the keys");
 }
@@ -1198,7 +1617,11 @@ fn the_tab_line_ends_open_and_close_the_sidebars() {
     let mut config = Config::default();
     let areas = page_areas(&editor, &config, Rect::new(0, 0, 100, 20), 0);
     assert_eq!(areas.blocks.map(|r| r.width), [BLOCK, BLOCK]);
-    assert_eq!(areas.tabs.x, areas.blocks[0].x + BLOCK, "the tabs start after the left block");
+    assert_eq!(
+        areas.tabs.x,
+        areas.blocks[0].x + BLOCK,
+        "the tabs start after the left block"
+    );
     let click = |r: Rect| MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: r.x,
@@ -1207,12 +1630,23 @@ fn the_tab_line_ends_open_and_close_the_sidebars() {
     };
     let size = Some(ratatui::layout::Size::new(100, 20));
     let left = areas.blocks[Side::Left as usize];
-    assert_eq!(sidebar_block_at(&editor, &config, size, click(left)), Some(Side::Left));
-    let closed = render(&editor, &config, 100, 20)[(left.x, left.y)].style().bg;
+    assert_eq!(
+        sidebar_block_at(&editor, &config, size, click(left)),
+        Some(Side::Left)
+    );
+    let closed = render(&editor, &config, 100, 20)[(left.x, left.y)]
+        .style()
+        .bg;
     editor.toggle_sidebar(Side::Left);
-    assert!(editor.panel(Side::Left).is_some(), "the click opens the left sidebar");
-    let left = page_areas(&editor, &config, Rect::new(0, 0, 100, 20), 0).blocks[Side::Left as usize];
-    let open = render(&editor, &config, 100, 20)[(left.x, left.y)].style().bg;
+    assert!(
+        editor.panel(Side::Left).is_some(),
+        "the click opens the left sidebar"
+    );
+    let left =
+        page_areas(&editor, &config, Rect::new(0, 0, 100, 20), 0).blocks[Side::Left as usize];
+    let open = render(&editor, &config, 100, 20)[(left.x, left.y)]
+        .style()
+        .bg;
     assert_ne!(closed, open, "open and closed look different");
     config.editor.sidebar_buttons = false;
     let areas = page_areas(&editor, &config, Rect::new(0, 0, 100, 20), 0);
@@ -1234,33 +1668,83 @@ fn a_block_is_an_arrow_in_one_cell_over_the_windows_edge() {
     let config = Config::default();
     let (w, h) = (100u16, 20u16);
     let size = Some(ratatui::layout::Size::new(w, h));
-    let click = |x: u16, y: u16| MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: x, row: y, modifiers: KeyModifiers::NONE };
+    let click = |x: u16, y: u16| MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: x,
+        row: y,
+        modifiers: KeyModifiers::NONE,
+    };
     let arrows = |editor: &Editor| {
         let areas = page_areas(editor, &config, Rect::new(0, 0, w, h), 0);
         let buffer = render(editor, &config, w, h);
         let [l, r] = areas.blocks;
-        (buffer[(l.x, l.y)].symbol().to_string(), buffer[(r.x + r.width - 1, r.y)].symbol().to_string())
+        (
+            buffer[(l.x, l.y)].symbol().to_string(),
+            buffer[(r.x + r.width - 1, r.y)].symbol().to_string(),
+        )
     };
-    assert_eq!(arrows(&editor), (">".to_string(), "<".to_string()), "both closed: each opens toward the page");
+    assert_eq!(
+        arrows(&editor),
+        (">".to_string(), "<".to_string()),
+        "both closed: each opens toward the page"
+    );
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
     let [left, right] = areas.blocks;
     assert_eq!(left.x, areas.panes[0].x, "over the window's first column");
-    assert_eq!(right.x + right.width - 1, areas.bars[0].x, "over the window's scrollbar");
+    assert_eq!(
+        right.x + right.width - 1,
+        areas.bars[0].x,
+        "over the window's scrollbar"
+    );
     assert_eq!(areas.tabs.x, left.x + BLOCK, "the first tab after the air");
     let buffer = render(&editor, &config, w, h);
     let palette = ink(&config);
-    assert_eq!(buffer[(left.x, left.y)].fg, palette.paper(), "the arrow knocked out in the paper's colour");
-    assert_eq!(buffer[(left.x, left.y)].bg, palette.at(yumete_config::rung::RULE), "on the closed block's grey");
-    assert_eq!(buffer[(left.x + 1, left.y)].symbol(), " ", "the air cell is blank");
-    assert_eq!(buffer[(left.x + 1, left.y)].bg, palette.at(yumete_config::rung::CHROME), "on the tab line's ground");
-    assert_eq!(sidebar_block_at(&editor, &config, size, click(left.x + 1, left.y)), Some(Side::Left), "the air answers a click");
-    assert_eq!(sidebar_block_at(&editor, &config, size, click(right.x, right.y)), Some(Side::Right));
-    assert_eq!(sidebar_block_at(&editor, &config, size, click(left.x + 2, left.y)), None, "the first tab is not the block");
+    assert_eq!(
+        buffer[(left.x, left.y)].fg,
+        palette.paper(),
+        "the arrow knocked out in the paper's colour"
+    );
+    assert_eq!(
+        buffer[(left.x, left.y)].bg,
+        palette.at(yumete_config::rung::RULE),
+        "on the closed block's grey"
+    );
+    assert_eq!(
+        buffer[(left.x + 1, left.y)].symbol(),
+        " ",
+        "the air cell is blank"
+    );
+    assert_eq!(
+        buffer[(left.x + 1, left.y)].bg,
+        palette.at(yumete_config::rung::CHROME),
+        "on the tab line's ground"
+    );
+    assert_eq!(
+        sidebar_block_at(&editor, &config, size, click(left.x + 1, left.y)),
+        Some(Side::Left),
+        "the air answers a click"
+    );
+    assert_eq!(
+        sidebar_block_at(&editor, &config, size, click(right.x, right.y)),
+        Some(Side::Right)
+    );
+    assert_eq!(
+        sidebar_block_at(&editor, &config, size, click(left.x + 2, left.y)),
+        None,
+        "the first tab is not the block"
+    );
     editor.toggle_sidebar(Side::Left);
     editor.toggle_sidebar(Side::Right);
-    assert_eq!(arrows(&editor), ("<".to_string(), ">".to_string()), "both open: each closes back to the edge");
+    assert_eq!(
+        arrows(&editor),
+        ("<".to_string(), ">".to_string()),
+        "both open: each closes back to the edge"
+    );
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
-    assert_eq!(areas.blocks[0].x, areas.panes[0].x, "beside the open sidebar, over the window's first column");
+    assert_eq!(
+        areas.blocks[0].x, areas.panes[0].x,
+        "beside the open sidebar, over the window's first column"
+    );
     assert_eq!(areas.blocks[1].x + 1, areas.bars[0].x, "over the scrollbar");
     editor.toggle_sidebar(Side::Left);
     editor.toggle_sidebar(Side::Right);
@@ -1269,7 +1753,11 @@ fn a_block_is_an_arrow_in_one_cell_over_the_windows_edge() {
     assert_eq!(areas.panes.len(), 2, "two windows side by side");
     let first = areas.panes.iter().map(|p| p.x).min().unwrap();
     let last_bar = areas.bars.iter().map(|b| b.x).max().unwrap();
-    assert_eq!((areas.blocks[0].x, areas.blocks[1].x + 1), (first, last_bar), "a split: the outer window's edges");
+    assert_eq!(
+        (areas.blocks[0].x, areas.blocks[1].x + 1),
+        (first, last_bar),
+        "a split: the outer window's edges"
+    );
 }
 
 /// **A dragged border lands on the step whose real columns are nearest**,
@@ -1288,26 +1776,71 @@ fn a_dragged_border_snaps_to_the_nearest_step_it_would_really_get() {
     // Two hundred columns, one side: 20, 40, 60, 80 and 100.
     for side in Side::BOTH {
         assert_eq!(snap_width(200, side, one(side), step(3), 58), step(3));
-        assert_eq!(snap_width(200, side, one(side), step(3), 75), step(4), "80 is nearer than 60");
-        assert_eq!(snap_width(200, side, one(side), step(3), 300), step(5), "past the widest, the widest");
+        assert_eq!(
+            snap_width(200, side, one(side), step(3), 75),
+            step(4),
+            "80 is nearer than 60"
+        );
+        assert_eq!(
+            snap_width(200, side, one(side), step(3), 300),
+            step(5),
+            "past the widest, the widest"
+        );
         assert_eq!(snap_width(200, side, one(side), step(3), 19), step(1));
-        assert_eq!(snap_width(200, side, one(side), step(3), 0), step(1), "at the window's edge, the narrowest");
+        assert_eq!(
+            snap_width(200, side, one(side), step(3), 0),
+            step(1),
+            "at the window's edge, the narrowest"
+        );
     }
     // Forty columns keep twenty-four for the text: 4/10 and 5/10 both
     // come to sixteen, and the one set stays.
-    assert_eq!(columns_for(40, [Some(step(4)), None]), columns_for(40, [Some(step(5)), None]));
-    assert_eq!(snap_width(40, Side::Left, [Some(step(5)), None], step(5), 40), step(5), "the same columns: kept");
-    assert_eq!(snap_width(40, Side::Left, [Some(step(4)), None], step(4), 40), step(4));
-    assert_eq!(snap_width(40, Side::Left, [Some(step(2)), None], step(2), 40), step(4), "the nearer of two alike");
+    assert_eq!(
+        columns_for(40, [Some(step(4)), None]),
+        columns_for(40, [Some(step(5)), None])
+    );
+    assert_eq!(
+        snap_width(40, Side::Left, [Some(step(5)), None], step(5), 40),
+        step(5),
+        "the same columns: kept"
+    );
+    assert_eq!(
+        snap_width(40, Side::Left, [Some(step(4)), None], step(4), 40),
+        step(4)
+    );
+    assert_eq!(
+        snap_width(40, Side::Left, [Some(step(2)), None], step(2), 40),
+        step(4),
+        "the nearer of two alike"
+    );
     // The other side's share counts: with the right at 5/10 in a hundred
     // columns the left's steps are squeezed, and the drag is judged by
     // what it would get.
     let both = |left: usize| [Some(step(left)), Some(step(5))];
-    let gets: Vec<u16> = [1, 2, 3, 4, 5].iter().map(|&n| columns_for(100, both(n))[0]).collect();
-    assert_eq!(gets, vec![10, 19, 25, 29, 33], "squeezed beside the other side");
-    assert_eq!(snap_width(100, Side::Left, both(2), step(2), 28), step(4), "29, not the 40 that 4/10 is of a hundred");
-    assert_eq!(snap_width(100, Side::Left, both(2), step(2), 22), step(2), "as near 19 as 25: the step set");
-    assert_eq!(snap_width(100, Side::Left, both(2), step(2), 2), step(1), "the narrowest, never closed");
+    let gets: Vec<u16> = [1, 2, 3, 4, 5]
+        .iter()
+        .map(|&n| columns_for(100, both(n))[0])
+        .collect();
+    assert_eq!(
+        gets,
+        vec![10, 19, 25, 29, 33],
+        "squeezed beside the other side"
+    );
+    assert_eq!(
+        snap_width(100, Side::Left, both(2), step(2), 28),
+        step(4),
+        "29, not the 40 that 4/10 is of a hundred"
+    );
+    assert_eq!(
+        snap_width(100, Side::Left, both(2), step(2), 22),
+        step(2),
+        "as near 19 as 25: the step set"
+    );
+    assert_eq!(
+        snap_width(100, Side::Left, both(2), step(2), 2),
+        step(1),
+        "the narrowest, never closed"
+    );
 }
 
 /// **No step squeezes an open side out of sight**: 1/10 beside 5/10 in a
@@ -1319,19 +1852,33 @@ fn no_step_squeezes_an_open_side_out_of_sight() {
     use yumete_core::sidebar::Width;
     let step = |n: usize| Width::every().find(|w| w.fraction().0 == n).unwrap();
     assert_eq!(columns_for(40, [Some(step(1)), Some(step(5))]), [3, 12]);
-    assert_eq!(columns_for(40, [Some(step(5)), Some(step(1))]), [12, 3], "mirrored");
+    assert_eq!(
+        columns_for(40, [Some(step(5)), Some(step(1))]),
+        [12, 3],
+        "mirrored"
+    );
     for total in 36..=240u16 {
         for left in Width::every() {
             for right in Width::every() {
-                for asked in [[Some(left), Some(right)], [Some(left), None], [None, Some(right)]] {
+                for asked in [
+                    [Some(left), Some(right)],
+                    [Some(left), None],
+                    [None, Some(right)],
+                ] {
                     let got = columns_for(total, asked);
                     for side in [0, 1] {
                         if asked[side].is_some() {
-                            assert!(got[side] as usize >= LEAST_PANEL, "{total} {asked:?}: {got:?}");
+                            assert!(
+                                got[side] as usize >= LEAST_PANEL,
+                                "{total} {asked:?}: {got:?}"
+                            );
                         }
                     }
                     let keep = (total / 3).max(24);
-                    assert!(got[0] + got[1] + keep <= total, "{total} {asked:?}: {got:?} leaves the text its keep");
+                    assert!(
+                        got[0] + got[1] + keep <= total,
+                        "{total} {asked:?}: {got:?} leaves the text its keep"
+                    );
                 }
             }
         }
@@ -1363,8 +1910,22 @@ fn a_click_inside_a_sidebar_gives_it_the_keys() {
     let mut pointer = Pointer::default();
     let click = |editor: &mut Editor, x: u16, y: u16| {
         let (mut seats, mut pointer) = (Seats::default(), Pointer::default());
-        left_button(editor, &config, size, &mut seats, &mut pointer, button("down", x, y));
-        left_button(editor, &config, size, &mut seats, &mut pointer, button("up", x, y));
+        left_button(
+            editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", x, y),
+        );
+        left_button(
+            editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", x, y),
+        );
     };
     let panels = |editor: &Editor| page_areas(editor, &config, Rect::new(0, 0, w, h), 0).panels;
     let pane = |editor: &Editor| page_areas(editor, &config, Rect::new(0, 0, w, h), 0).panes[0];
@@ -1379,25 +1940,66 @@ fn a_click_inside_a_sidebar_gives_it_the_keys() {
     let rows = editor.panel(Side::Left).unwrap().rows().len();
     assert!(rows >= 3, "three files listed");
     click(&mut editor, left.x + 3, left.y + 3);
-    assert_eq!(editor.panel_focus(), Some(Side::Left), "the click gives the tree the keys");
-    assert_eq!(editor.panel(Side::Left).unwrap().selected(), 2, "on the row clicked");
+    assert_eq!(
+        editor.panel_focus(),
+        Some(Side::Left),
+        "the click gives the tree the keys"
+    );
+    assert_eq!(
+        editor.panel(Side::Left).unwrap().selected(),
+        2,
+        "on the row clicked"
+    );
     assert_eq!(editor.buffer_count(), buffers, "nothing opened");
     let buffer = render(&editor, &config, w, h);
-    assert_eq!(buffer[(left.x, left.y + 1)].fg, ink(&config).gold(), "the frame lights gold");
+    assert_eq!(
+        buffer[(left.x, left.y + 1)].fg,
+        ink(&config).gold(),
+        "the frame lights gold"
+    );
     // The title takes the keys and moves nothing.
     click(&mut editor, text.x + 2, text.y + 1);
     click(&mut editor, left.x + 3, left.y);
-    assert_eq!((editor.panel_focus(), editor.panel(Side::Left).unwrap().selected()), (Some(Side::Left), 2), "the title");
+    assert_eq!(
+        (
+            editor.panel_focus(),
+            editor.panel(Side::Left).unwrap().selected()
+        ),
+        (Some(Side::Left), 2),
+        "the title"
+    );
     // Past the last row: the keys, the highlight where it was.
     click(&mut editor, left.x + 3, left.y + left.height - 3);
-    assert_eq!(editor.panel(Side::Left).unwrap().selected(), 2, "below the rows");
+    assert_eq!(
+        editor.panel(Side::Left).unwrap().selected(),
+        2,
+        "below the rows"
+    );
 
     // The wall facing the page holds the border, and focuses nothing.
     click(&mut editor, text.x + 2, text.y + 1);
     let wall = left.x + left.width - 1;
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", wall, left.y + 4));
-    assert_eq!((pointer.border, editor.panel_focus()), (Some(Side::Left), None), "the border, not the keys");
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", wall, left.y + 4));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", wall, left.y + 4),
+    );
+    assert_eq!(
+        (pointer.border, editor.panel_focus()),
+        (Some(Side::Left), None),
+        "the border, not the keys"
+    );
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("up", wall, left.y + 4),
+    );
 
     // The info panel on the right, opened without the keys: a click
     // gives them to it.
@@ -1405,7 +2007,11 @@ fn a_click_inside_a_sidebar_gives_it_the_keys() {
     let right = panels(&editor)[Side::Right as usize];
     assert_eq!(editor.panel_focus(), None);
     click(&mut editor, right.x + 4, right.y + 3);
-    assert_eq!(editor.panel_focus(), Some(Side::Right), "the info panel takes the keys");
+    assert_eq!(
+        editor.panel_focus(),
+        Some(Side::Right),
+        "the info panel takes the keys"
+    );
     let text = pane(&editor);
     click(&mut editor, text.x + 2, text.y + 1);
     assert_eq!(editor.panel_focus(), None, "and gives them back");
@@ -1417,12 +2023,19 @@ fn a_click_inside_a_sidebar_gives_it_the_keys() {
     assert_eq!(editor.panel_focus(), None);
     let left = panels(&editor)[Side::Left as usize];
     click(&mut editor, left.x + 4, left.y + 1);
-    assert_eq!(editor.panel_focus(), Some(Side::Left), "the search panel's box takes the keys");
+    assert_eq!(
+        editor.panel_focus(),
+        Some(Side::Left),
+        "the search panel's box takes the keys"
+    );
 
     // The block at the end of the tab line still opens and closes.
     let block = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).blocks[Side::Right as usize];
     click(&mut editor, block.x, block.y);
-    assert!(editor.panel(Side::Right).is_none(), "the block closes the right side");
+    assert!(
+        editor.panel(Side::Right).is_none(),
+        "the block closes the right side"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -1462,40 +2075,154 @@ fn dragging_a_sidebars_border_sets_its_step_or_closes_it() {
         let (x, panel) = border(&editor);
         assert_eq!(panel.width, 60, "3/10 out of the box");
         let buffer = render(&editor, &config, w, h);
-        let gripped: Vec<u16> = (panel.y..panel.y + panel.height).filter(|&y| buffer[(x, y)].symbol() == BORDER_GRIP).collect();
+        let gripped: Vec<u16> = (panel.y..panel.y + panel.height)
+            .filter(|&y| buffer[(x, y)].symbol() == BORDER_GRIP)
+            .collect();
         let middle = panel.y + (panel.height - 2) / 2;
-        assert_eq!(gripped, vec![middle, middle + 1], "{side:?}: two rows at the middle");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", x, panel.y + 3));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", x, panel.y + 3));
-        assert_eq!(editor.width_of(side), step(3), "{side:?}: a press let go changes nothing");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", x, panel.y + 7));
+        assert_eq!(
+            gripped,
+            vec![middle, middle + 1],
+            "{side:?}: two rows at the middle"
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", x, panel.y + 3),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", x, panel.y + 3),
+        );
+        assert_eq!(
+            editor.width_of(side),
+            step(3),
+            "{side:?}: a press let go changes nothing"
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", x, panel.y + 7),
+        );
         assert_eq!(pointer.border, Some(side), "any row of the wall holds it");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", at(78), 0));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", at(78), 0),
+        );
         assert_eq!(editor.width_of(side), step(4), "{side:?}: nearest 80");
         assert_eq!(border(&editor).1.width, 80);
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", at(97), 15));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", at(97), 15),
+        );
         assert_eq!(editor.width_of(side), step(5), "live, as the pointer moves");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", at(45), 15));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", at(45), 15),
+        );
         assert_eq!(editor.width_of(side), step(2));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", at(45), 15));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", at(45), 15),
+        );
         assert_eq!(pointer.border, None, "the release lets go");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", at(100), 15));
-        assert_eq!(editor.width_of(side), step(2), "{side:?}: a drag after the release moves nothing");
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", at(100), 15),
+        );
+        assert_eq!(
+            editor.width_of(side),
+            step(2),
+            "{side:?}: a drag after the release moves nothing"
+        );
         // Back to the window's edge: the narrowest step, still open.
         let (x, panel) = border(&editor);
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", x, panel.y + 2));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", at(1), 2));
-        assert!(editor.panel(side).is_some(), "{side:?}: a drag never closes the side");
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", x, panel.y + 2),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", at(1), 2),
+        );
+        assert!(
+            editor.panel(side).is_some(),
+            "{side:?}: a drag never closes the side"
+        );
         assert_eq!(editor.width_of(side), step(1));
         assert_eq!(border(&editor).1.width, 20);
         assert_eq!(pointer.border, Some(side), "still held");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", at(1), 2));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", at(1), 2),
+        );
         // A closed side has no border to take.
         editor.toggle_sidebar(side);
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", x, panel.y + 2));
-        assert_eq!(pointer.border, None, "{side:?}: nothing to hold on a closed side");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", at(100), 2));
-        assert!(editor.panel(side).is_none(), "{side:?}: a drag never opens a side");
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", x, panel.y + 2),
+        );
+        assert_eq!(
+            pointer.border, None,
+            "{side:?}: nothing to hold on a closed side"
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", at(100), 2),
+        );
+        assert!(
+            editor.panel(side).is_none(),
+            "{side:?}: a drag never opens a side"
+        );
     }
 }
 
@@ -1511,7 +2238,10 @@ fn the_signature_sits_on_an_empty_row_only() {
     assert_eq!(row.trim(), "yumete", "nothing else said: {row:?}");
     editor.execute(":view-wrap").unwrap();
     let row = row_text(&render(&editor, &config, 80, 8), 7);
-    assert!(!row.trim().is_empty() && !row.contains("yumete"), "a word on the row, no name: {row:?}");
+    assert!(
+        !row.trim().is_empty() && !row.contains("yumete"),
+        "a word on the row, no name: {row:?}"
+    );
     config.editor.signature = false;
     let row = row_text(&render(&editor_with("那年冬天。\n"), &config, 80, 8), 7);
     assert_eq!(row.trim(), "", "off: {row:?}");
@@ -1532,7 +2262,9 @@ fn the_search_box_is_drawn_as_a_box() {
     let config = Config::default();
     let (buf, _) = render_caret(&ed, &config, 60, 16);
     let row = |y: u16| -> String {
-        (0..60).filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string())).collect()
+        (0..60)
+            .filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string()))
+            .collect()
     };
     // 標題、搜 —— 這個次序就是「這裏能打字」的全部說法。
     // Warning: **「位置」在開關那一列的末尾、包含/排除的上面，號碼 `6`**——那四格說的
@@ -1544,11 +2276,15 @@ fn the_search_box_is_drawn_as_a_box() {
     assert!(row(1).contains(query), "搜緊跟標題：{:?}", row(1));
     assert!(!row(1).contains("──"), "那兩道線去掉了：{:?}", row(1));
     let scope = say!("search.label.scope").chars().next().unwrap();
-    let at = (0..16).find(|&y| row(y).contains(scope)).expect("位置那一行在");
+    let at = (0..16)
+        .find(|&y| row(y).contains(scope))
+        .expect("位置那一行在");
     // Warning: **行首那一格是框的牆**（有焦點是 `║`，沒焦點是 `│`），不是空格，
     // 所以不寫 `starts_with(" 6 ")`。
     assert!(
-        row(at).trim_start_matches(['║', '│', ' ']).starts_with("6 "),
+        row(at)
+            .trim_start_matches(['║', '│', ' '])
+            .starts_with("6 "),
         "號碼是 6：{:?}",
         row(at)
     );
@@ -1565,7 +2301,10 @@ fn the_search_box_is_drawn_as_a_box() {
     let lead = tag.chars().next().expect("名字不是空的");
     let column = |buf: &ratatui::buffer::Buffer, y: u16, ch: char| -> u16 {
         (0..60)
-            .find(|x| buf.cell((*x, y)).is_some_and(|c| c.symbol().starts_with(ch)))
+            .find(|x| {
+                buf.cell((*x, y))
+                    .is_some_and(|c| c.symbol().starts_with(ch))
+            })
             .unwrap_or_else(|| panic!("第 {y} 行上找得到 {ch}"))
     };
     let label_at = column(&buf, 1, lead);
@@ -1614,7 +2353,11 @@ fn the_search_box_is_drawn_as_a_box() {
     };
     // 光標在末尾（「冬天」佔四格），壓着的是第五格那個空位。
     assert!(reversed(&buf, box_at + 4), "光標那一格反白");
-    assert_eq!(buf.cell((box_at, 1)).expect("冬").style().bg, plain, "Warning: 整條不再反白");
+    assert_eq!(
+        buf.cell((box_at, 1)).expect("冬").style().bg,
+        plain,
+        "Warning: 整條不再反白"
+    );
     assert_eq!(buf.cell((box_at + 2, 1)).expect("天").style().bg, plain);
 
     // `h` 挪一格，反白跟着走——這就是 `hl` 在框裏挪光標的樣子。
@@ -1622,7 +2365,11 @@ fn the_search_box_is_drawn_as_a_box() {
     let (buf, _) = render_caret(&ed, &config, 60, 16);
     assert!(reversed(&buf, box_at + 2), "退到「天」上");
     assert!(!reversed(&buf, box_at + 4), "原來那一格讓出來了");
-    assert_eq!(buf.cell((box_at, 1)).expect("冬").style().bg, plain, "隔壁那個字沒跟着反");
+    assert_eq!(
+        buf.cell((box_at, 1)).expect("冬").style().bg,
+        plain,
+        "隔壁那個字沒跟着反"
+    );
     // Warning: **全角字的第二格在這裏永遠是 `Reset`，別去斷言它。** ratatui 的
     // `Buffer::diff` 跳過寬字形的後半格（那一格的 symbol 是空的），所以它
     // 根本沒送到 `TestBackend` 的緩衝區裏——`put_text` 明明寫過的「冬」的
@@ -1665,7 +2412,9 @@ fn a_list_only_scrolls_when_the_highlight_would_leave_it() {
 #[test]
 fn walking_up_the_results_moves_the_highlight_before_it_moves_the_list() {
     let mut ed = editor_with(
-        &(1..=40).map(|i| format!("第{i}行　這一行有一個這字\n")).collect::<String>(),
+        &(1..=40)
+            .map(|i| format!("第{i}行　這一行有一個這字\n"))
+            .collect::<String>(),
     );
     let config = Config::default();
     let mut seats = Seats::default();
@@ -1688,7 +2437,10 @@ fn walking_up_the_results_moves_the_highlight_before_it_moves_the_list() {
     // **往上按三下：窗口一動不動，選中的那一行自己往上走。**
     keep_drawing(&mut ed, &config, &mut seats, 40, 24, "kkk");
     assert_eq!(ed.search().selected, at - 3, "亮條走了三行");
-    assert_eq!(seats.listed[0], deep, "Warning: 窗口不許跟着動——這就是報的那一條");
+    assert_eq!(
+        seats.listed[0], deep,
+        "Warning: 窗口不許跟着動——這就是報的那一條"
+    );
 
     // 一直往上，走到窗口頂上就該翻了。
     keep_drawing(&mut ed, &config, &mut seats, 40, 24, &"k".repeat(30));
@@ -1725,7 +2477,9 @@ fn the_settings_page_covers_the_footer_and_parks_no_cursor() {
     // 狀態行報的是一個此刻沒人在看的緩衝區，那是一句假話。
     let buf = terminal.backend().buffer().clone();
     let row = |y: u16| -> String {
-        (0..w).filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string())).collect()
+        (0..w)
+            .filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string()))
+            .collect()
     };
     let last = row(h - 1);
     assert!(!last.contains("NORMAL"), "狀態行不該露出來：{last:?}");
@@ -1736,11 +2490,21 @@ fn the_settings_page_covers_the_footer_and_parks_no_cursor() {
     // **Two rows at the foot**: the last is the command row,
     // blank while nothing is said, and the page's keys stand above it.
     assert!(last.trim().is_empty(), "the command row is blank: {last:?}");
-    assert!(row(h - 2).contains("TBL.NOR"), "the page's own status line above it: {:?}", row(h - 2));
-    assert!((3..6).any(|up| row(h - up).contains("jk")), "the keys above that");
+    assert!(
+        row(h - 2).contains("TBL.NOR"),
+        "the page's own status line above it: {:?}",
+        row(h - 2)
+    );
+    assert!(
+        (3..6).any(|up| row(h - up).contains("jk")),
+        "the keys above that"
+    );
     // **On the panel's ground.**
     let panel_bg = buf.cell((w - 1, h - 3)).unwrap().bg;
-    assert!((0..w).all(|x| buf.cell((x, h - 1)).unwrap().bg == panel_bg), "the blank row is the panel's");
+    assert!(
+        (0..w).all(|x| buf.cell((x, h - 1)).unwrap().bg == panel_bg),
+        "the blank row is the panel's"
+    );
 
     // A message goes on the command row and leaves the keys alone.
     let mut ed = ed;
@@ -1750,12 +2514,24 @@ fn the_settings_page_covers_the_footer_and_parks_no_cursor() {
         .unwrap();
     let buf = terminal.backend().buffer().clone();
     let row = |y: u16| -> String {
-        (0..w).filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string())).collect()
+        (0..w)
+            .filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string()))
+            .collect()
     };
     assert!(row(h - 1).contains("saved"), "{:?}", row(h - 1));
-    assert!((2..5).any(|up| row(h - up).contains("jk")), "the keys are still there");
-    assert!((0..w).all(|x| buf.cell((x, h - 1)).unwrap().bg == panel_bg), "a message is on the panel's ground");
-    assert_ne!(panel_bg, crate::theme::Palette::of(&config).paper(), "the panel's ground is not the page's");
+    assert!(
+        (2..5).any(|up| row(h - up).contains("jk")),
+        "the keys are still there"
+    );
+    assert!(
+        (0..w).all(|x| buf.cell((x, h - 1)).unwrap().bg == panel_bg),
+        "a message is on the panel's ground"
+    );
+    assert_ne!(
+        panel_bg,
+        crate::theme::Palette::of(&config).paper(),
+        "the panel's ground is not the page's"
+    );
 }
 
 /// **With no command row, what the settings page says is on its own
@@ -1772,13 +2548,27 @@ fn with_no_command_row_the_settings_page_says_it_on_its_bottom_row() {
     let mut viewport = Seats::default();
     let last = |terminal: &Terminal<TestBackend>| -> String {
         let buf = terminal.backend().buffer();
-        (0..w).filter_map(|x| buf.cell((x, h - 1)).map(|c| c.symbol().to_string())).collect()
+        (0..w)
+            .filter_map(|x| buf.cell((x, h - 1)).map(|c| c.symbol().to_string()))
+            .collect()
     };
-    terminal.draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page))).unwrap();
-    assert!(!last(&terminal).contains("written to"), "{:?}", last(&terminal));
+    terminal
+        .draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page)))
+        .unwrap();
+    assert!(
+        !last(&terminal).contains("written to"),
+        "{:?}",
+        last(&terminal)
+    );
     ed.set_status("written to config.toml, in force".to_string());
-    terminal.draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page))).unwrap();
-    assert!(last(&terminal).contains("written to config.toml"), "{:?}", last(&terminal));
+    terminal
+        .draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page)))
+        .unwrap();
+    assert!(
+        last(&terminal).contains("written to config.toml"),
+        "{:?}",
+        last(&terminal)
+    );
 }
 
 /// 那份測試文檔叫什麼——`editor_with` 開的是一個沒有名字的草稿。
@@ -1803,7 +2593,10 @@ fn where_names_every_layer_it_looked_in() {
     // Every layer that exists on this machine is numbered and labelled.
     let numbered: Vec<&str> = report
         .lines()
-        .filter(|l| l.split_once(". ").is_some_and(|(n, _)| n.parse::<u32>().is_ok()))
+        .filter(|l| {
+            l.split_once(". ")
+                .is_some_and(|(n, _)| n.parse::<u32>().is_ok())
+        })
         .collect();
     assert!(numbered.len() >= 4, "too few layers:\n{report}");
     for (nth, line) in numbered.iter().enumerate() {
@@ -1830,7 +2623,10 @@ fn where_names_every_layer_it_looked_in() {
         assert!(report.contains(name), "出廠自帶要寫出 {name}\n{report}");
     }
     // A directory with nothing in it says so rather than being left blank.
-    assert!(report.contains(&crate::say!("yume.where.nothing")), "{report}");
+    assert!(
+        report.contains(&crate::say!("yume.where.nothing")),
+        "{report}"
+    );
 }
 
 /// #220: an installed data file the core refuses names the *version*, not
@@ -1852,8 +2648,12 @@ fn yume_names_a_data_file_the_core_will_not_have() {
     let ime = ImeSession::new(Scheme::LINGMING, vec![dir]);
     let said = data_faults(&ime);
     assert!(said.contains("chaifen.ydiv"), "names the file: {said}");
-    assert!(said.contains("YDV20260828"), "names what the file says: {said}");
-    let want = yumete_ime::expected_magic(yumete_ime::DataKind::Annotations).expect("拆分 has a magic");
+    assert!(
+        said.contains("YDV20260828"),
+        "names what the file says: {said}"
+    );
+    let want =
+        yumete_ime::expected_magic(yumete_ime::DataKind::Annotations).expect("拆分 has a magic");
     assert!(
         said.contains(&String::from_utf8_lossy(want).into_owned()),
         "names what this build wants: {said}"
@@ -1865,7 +2665,10 @@ fn yume_names_a_data_file_the_core_will_not_have() {
 /// screen for every writer who has not installed the optional data.
 #[test]
 fn nothing_installed_is_not_a_fault_worth_saying() {
-    let ime = ImeSession::new(Scheme::LINGMING, vec![std::path::PathBuf::from("/no/such/dir")]);
+    let ime = ImeSession::new(
+        Scheme::LINGMING,
+        vec![std::path::PathBuf::from("/no/such/dir")],
+    );
     assert_eq!(data_faults(&ime), "");
 }
 
@@ -1913,14 +2716,20 @@ fn the_candidates_of_a_value_show_over_the_settings_page() {
     ed.open_value_line("paragraph mark symbol: ", "");
     let page = yumete_config::panel::Panel::open(None, None);
     let config = Config::default();
-    for display in [PanelDisplay::Box, PanelDisplay::Bottom, PanelDisplay::Inline] {
+    for display in [
+        PanelDisplay::Box,
+        PanelDisplay::Bottom,
+        PanelDisplay::Inline,
+    ] {
         let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八\n");
         ime.set_panel_display(display);
         ime.input('b');
         let (w, h) = (80u16, 24u16);
         let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
         let mut viewport = Seats::default();
-        terminal.draw(|frame| draw(frame, &ed, &config, &ime, &mut viewport, Some(&page))).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &ed, &config, &ime, &mut viewport, Some(&page)))
+            .unwrap();
         let text = buffer_to_text(terminal.backend().buffer());
         assert!(text.contains('吧'), "{display:?}:\n{text}");
     }
@@ -1957,7 +2766,10 @@ fn the_name_line_over_a_pickers_list_composes() {
     }
     assert!(!composes_here(&ed), "the list walks with letters");
     ed.on_key(Key::Char('a'));
-    assert!(composes_here(&ed), "the name of a new entry takes the input method");
+    assert!(
+        composes_here(&ed),
+        "the name of a new entry takes the input method"
+    );
     ed.on_key(Key::Esc);
     assert!(!composes_here(&ed), "back on the list");
     ed.on_key(Key::Char('G'));
@@ -1989,9 +2801,21 @@ fn a_macro_replays_what_the_input_method_committed_in_normal_mode() {
         }
         (ed.current_buffer().text().to_string(), ed.cursor())
     };
-    assert_eq!(run("天地天地天地\n", "qafdi q@a").1, 3, "`f` finds the next 地");
-    assert_eq!(run("天地天地天地\n", "qatdi lq@a").1, 3, "`t` stops short of the next 地");
-    assert_eq!(run("天地\n天地\n", "qarxr jq@a").0, "玄地\n玄地\n", "`r` writes 玄 again");
+    assert_eq!(
+        run("天地天地天地\n", "qafdi q@a").1,
+        3,
+        "`f` finds the next 地"
+    );
+    assert_eq!(
+        run("天地天地天地\n", "qatdi lq@a").1,
+        3,
+        "`t` stops short of the next 地"
+    );
+    assert_eq!(
+        run("天地\n天地\n", "qarxr jq@a").0,
+        "玄地\n玄地\n",
+        "`r` writes 玄 again"
+    );
 }
 
 /// **What the IME is composing counts in fitting a value line**, so a
@@ -2038,16 +2862,35 @@ fn a_value_line_leaves_room_for_the_language_tag() {
         for w in 6..60u16 {
             let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
             let mut viewport = Seats::default();
-            terminal.draw(|frame| draw(frame, &ed, &config, &ime, &mut viewport, Some(&page))).unwrap();
+            terminal
+                .draw(|frame| draw(frame, &ed, &config, &ime, &mut viewport, Some(&page)))
+                .unwrap();
             let text = buffer_to_text(terminal.backend().buffer());
             let caret = caret_of(&mut terminal, &config);
-            let row: String = text.lines().nth(caret.y as usize).unwrap_or_default().to_string();
-            assert!(row.contains("hij"), "{w}x{h}: the value's end shows: {row:?}");
+            let row: String = text
+                .lines()
+                .nth(caret.y as usize)
+                .unwrap_or_default()
+                .to_string();
+            assert!(
+                row.contains("hij"),
+                "{w}x{h}: the value's end shows: {row:?}"
+            );
             if w as usize > tw + 1 + 4 {
                 assert!(row.trim_end().ends_with(tag.as_str()), "{w}x{h}: {row:?}");
-                assert!(caret.x as usize + 1 + tw < w as usize, "{w}x{h}: the caret {caret:?} is under the tag: {row:?}");
-                let line: String = row.trim_end().strip_suffix(tag.as_str()).unwrap_or_default().to_string();
-                assert!(line.ends_with(' '), "{w}x{h}: a space before the tag: {row:?}");
+                assert!(
+                    caret.x as usize + 1 + tw < w as usize,
+                    "{w}x{h}: the caret {caret:?} is under the tag: {row:?}"
+                );
+                let line: String = row
+                    .trim_end()
+                    .strip_suffix(tag.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                assert!(
+                    line.ends_with(' '),
+                    "{w}x{h}: a space before the tag: {row:?}"
+                );
             } else {
                 assert!(caret.x < w, "{w}x{h}: {caret:?}");
             }
@@ -2069,12 +2912,18 @@ fn a_value_typed_in_the_settings_panel_stays_in_sight_on_a_tiny_window() {
         for h in 1..10u16 {
             let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
             let mut viewport = Seats::default();
-            terminal.draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page))).unwrap();
+            terminal
+                .draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page)))
+                .unwrap();
             if w < 6 {
                 continue;
             }
             let text = buffer_to_text(terminal.backend().buffer());
-            let last = text.lines().nth(h as usize - 1).unwrap_or_default().to_string();
+            let last = text
+                .lines()
+                .nth(h as usize - 1)
+                .unwrap_or_default()
+                .to_string();
             assert!(last.contains("bxyz"), "{w}x{h}: {last:?}\n{text}");
             let caret = caret_of(&mut terminal, &config);
             assert_eq!(caret.y, h - 1, "{w}x{h}");
@@ -2085,9 +2934,14 @@ fn a_value_typed_in_the_settings_panel_stays_in_sight_on_a_tiny_window() {
     ed.open_value_line("export fonts: ", &"serif, ".repeat(10));
     let mut terminal = Terminal::new(TestBackend::new(20, 4)).unwrap();
     let mut viewport = Seats::default();
-    terminal.draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page))).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &ed, &config, no_ime(), &mut viewport, Some(&page)))
+        .unwrap();
     let text = buffer_to_text(terminal.backend().buffer());
-    assert!(text.lines().nth(3).unwrap_or_default().contains("serif,"), "{text}");
+    assert!(
+        text.lines().nth(3).unwrap_or_default().contains("serif,"),
+        "{text}"
+    );
     assert!(caret_of(&mut terminal, &config).x < 20);
 }
 
@@ -2156,7 +3010,10 @@ fn a_picture_is_of_the_frame_draw_hands_back_not_the_one_it_reset() {
     assert!(buffer_to_text(&drawn).contains("有字"));
     let next = buffer_to_text(terminal.current_buffer_mut());
     let page: String = next.lines().take(2).collect();
-    assert!(page.trim().is_empty(), "the next frame's paper is blank: {page:?}");
+    assert!(
+        page.trim().is_empty(),
+        "the next frame's paper is blank: {page:?}"
+    );
 }
 
 /// Render with an unavailable IME (the common case for non-IME tests).
@@ -2167,12 +3024,7 @@ fn render(editor: &Editor, config: &Config, w: u16, h: u16) -> ratatui::buffer::
 /// Render horizontally, settling the wrap width from the terminal width
 /// first exactly as the event loop does, so `j` and the page agree on where
 /// a row begins.
-fn render_wrapped(
-    editor: &mut Editor,
-    config: &Config,
-    w: u16,
-    h: u16,
-) -> ratatui::buffer::Buffer {
+fn render_wrapped(editor: &mut Editor, config: &Config, w: u16, h: u16) -> ratatui::buffer::Buffer {
     // The window's writing, less the scrollbar's column when it keeps one.
     let w_text = page_areas(editor, config, Rect::new(0, 0, w, h), 0).panes[0].width;
     let gutter = gutter_in(
@@ -2285,8 +3137,7 @@ fn painted_caret(buffer: &ratatui::buffer::Buffer, config: &Config) -> Option<Po
         (0..buffer.area.width)
             .find(|&x| {
                 let cell = &buffer[(x, y)];
-                cell.bg == block.bg.expect("the block has a ground")
-                    && Some(cell.fg) == block.fg
+                cell.bg == block.bg.expect("the block has a ground") && Some(cell.fg) == block.fg
             })
             .map(|x| Position::new(x, y))
     })
@@ -2427,23 +3278,35 @@ fn every_cursor_is_drawn_in_insert_mode_and_on_a_line_end() {
     // `A` on three lines: the two secondaries sit on line breaks.
     let mut editor = editor_with("ab\nabcd\nabc\n");
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::None);
-    press(&mut editor, &[Key::Char('%'), Key::Alt('s'), Key::Char('A')]);
+    press(
+        &mut editor,
+        &[Key::Char('%'), Key::Alt('s'), Key::Char('A')],
+    );
     assert!(lit_after(&editor, "abcd", 4), "insert mode, on the break");
     assert!(lit_after(&editor, "abc", 3), "insert mode, on the break");
 
     // `i` on cursors: the cell after each caret.
     let mut editor = editor_with("ab\nabcd\nabc\n");
-    press(&mut editor, &[Key::Char('j'), Key::Char('C'), Key::Char('i')]);
+    press(
+        &mut editor,
+        &[Key::Char('j'), Key::Char('C'), Key::Char('i')],
+    );
     assert!(lit_after(&editor, "abcd", 0), "insert mode, on a character");
     assert!(!lit_after(&editor, "abcd", 1), "one cell, not two");
     // `i` on selections keeps them, drawn whole while typing, as helix.
     let mut editor = editor_with("ab\nabcd\nabc\n");
-    press(&mut editor, &[Key::Char('%'), Key::Alt('s'), Key::Char('i')]);
+    press(
+        &mut editor,
+        &[Key::Char('%'), Key::Alt('s'), Key::Char('i')],
+    );
     assert!(lit_after(&editor, "abcd", 0) && lit_after(&editor, "abcd", 3));
 
     // Normal mode: `C` from a line's break puts the first cursor there.
     let mut editor = editor_with("ab\nabcd\nabc\n");
-    press(&mut editor, &[Key::Char('l'), Key::Char('l'), Key::Char('C')]);
+    press(
+        &mut editor,
+        &[Key::Char('l'), Key::Char('l'), Key::Char('C')],
+    );
     assert!(lit_after(&editor, "ab", 2), "normal mode, on the break");
 }
 
@@ -2455,18 +3318,32 @@ fn the_primary_keeps_its_block_in_select_mode() {
     let config = Config::default();
     let ink = ink(&config);
     let mut editor = editor_with("a2\nb2\nc2\n");
-    for key in [Key::Char('v'), Key::Char('j'), Key::Char('j'), Key::Char('l'), Key::Char('s'), Key::Char('2'), Key::Enter] {
+    for key in [
+        Key::Char('v'),
+        Key::Char('j'),
+        Key::Char('j'),
+        Key::Char('l'),
+        Key::Char('s'),
+        Key::Char('2'),
+        Key::Enter,
+    ] {
         editor.on_key(key);
     }
     assert!(editor.is_extending());
     let mut seats = Seats::default();
     let mut terminal = Terminal::new(TestBackend::new(30, 6)).unwrap();
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     let at = caret_of(&mut terminal, &config);
     let buffer = terminal.backend().buffer().clone();
     let cell = &buffer[(at.x, at.y)];
     assert_eq!(cell.symbol(), "2");
-    assert_eq!(cell.style().bg, ink.reversed(Style::default()).bg, "the primary's block");
+    assert_eq!(
+        cell.style().bg,
+        ink.reversed(Style::default()).bg,
+        "the primary's block"
+    );
 }
 
 /// **全窗裏一行記錄選起來是一條，不是幾段**。
@@ -2482,7 +3359,8 @@ fn a_record_selected_in_the_pane_lights_as_one_band() {
     // **ASCII only.** `TestBackend` leaves the second cell of a wide
     // glyph `Reset`, so a 漢字 row reads as 「第 二 條」 and every other
     // cell of the band looks unlit.
-    let mut editor = editor_with("| who | verb |\n| --- | --- |\n| ann | sings |\n| bob | reads |\n");
+    let mut editor =
+        editor_with("| who | verb |\n| --- | --- |\n| ann | sings |\n| bob | reads |\n");
     let mut seats = Seats::default();
     let (w, h) = (40u16, 8u16);
     let row_of = |editor: &Editor, seats: &mut Seats| -> (String, Vec<bool>) {
@@ -2516,10 +3394,14 @@ fn a_record_selected_in_the_pane_lights_as_one_band() {
     assert!(
         lit[first..=last].iter().all(|&on| on),
         "中間斷了：\n{text}\n{}",
-        lit.iter().map(|&on| if on { '#' } else { '.' }).collect::<String>()
+        lit.iter()
+            .map(|&on| if on { '#' } else { '.' })
+            .collect::<String>()
     );
     // 兩格都在裏面——牆兩邊的字都亮着。
-    let band: String = (first..=last).map(|x| text[..].chars().nth(x).unwrap_or(' ')).collect();
+    let band: String = (first..=last)
+        .map(|x| text[..].chars().nth(x).unwrap_or(' '))
+        .collect();
     // 光標那一格畫的是光標,不是選中的底,所以帶子停在它前面一格。
     assert!(
         band.contains("bob") && band.contains("rea"),
@@ -2563,7 +3445,10 @@ fn the_stripes_count_records_not_lines() {
     let rows: Vec<(usize, u16)> = (0..h)
         .filter_map(|y| {
             let text: String = (0..w).map(|x| buffer[(x, y)].symbol()).collect();
-            let n: String = text.chars().take_while(|c| *c == ' ' || c.is_ascii_digit()).collect();
+            let n: String = text
+                .chars()
+                .take_while(|c| *c == ' ' || c.is_ascii_digit())
+                .collect();
             n.trim().parse::<usize>().ok().map(|n| (n, y))
         })
         .collect();
@@ -2575,7 +3460,11 @@ fn the_stripes_count_records_not_lines() {
         let (m, next) = pair[1];
         assert_ne!(ground(y), ground(next), "記錄 {n} 和 {m} 同色");
         for inner in (y + 1)..next {
-            assert_eq!(ground(inner), ground(y), "記錄 {n} 自己的第 {inner} 行變了色");
+            assert_eq!(
+                ground(inner),
+                ground(y),
+                "記錄 {n} 自己的第 {inner} 行變了色"
+            );
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -2623,18 +3512,42 @@ fn a_caret_on_an_empty_cell_lights_no_cell_at_all() {
     // **這一條問的是光標塊**，而頂層没有光標——整格是單位，記號是縫裏那兩
     // 道金邊。所以先下到中層。
     editor.on_key(Key::Enter);
-    assert_eq!(editor.cell_position().map(|(_, c)| c), Some(1), "{}", editor.status());
+    assert_eq!(
+        editor.cell_position().map(|(_, c)| c),
+        Some(1),
+        "{}",
+        editor.status()
+    );
     let (lit, cursor) = look(&editor, &mut seats);
-    let band = |lit: &[bool]| lit.iter().map(|&on| if on { '#' } else { '.' }).collect::<String>();
+    let band = |lit: &[bool]| {
+        lit.iter()
+            .map(|&on| if on { '#' } else { '.' })
+            .collect::<String>()
+    };
     assert!(cursor, "站着的那一格看得見");
-    assert_eq!(lit.iter().filter(|&&on| on).count(), 0, "一格都没上底：{}", band(&lit));
+    assert_eq!(
+        lit.iter().filter(|&&on| on).count(),
+        0,
+        "一格都没上底：{}",
+        band(&lit)
+    );
 
     // 隔壁那一格也是空的——牆兩邊不許一起亮。
     editor.on_key(Key::Tab);
-    assert_eq!(editor.cell_position().map(|(_, c)| c), Some(2), "{}", editor.status());
+    assert_eq!(
+        editor.cell_position().map(|(_, c)| c),
+        Some(2),
+        "{}",
+        editor.status()
+    );
     let (lit, cursor) = look(&editor, &mut seats);
     assert!(cursor, "站着的那一格看得見");
-    assert_eq!(lit.iter().filter(|&&on| on).count(), 0, "一格都没上底：{}", band(&lit));
+    assert_eq!(
+        lit.iter().filter(|&&on| on).count(),
+        0,
+        "一格都没上底：{}",
+        band(&lit)
+    );
 }
 
 /// #726: the cursor location in a table in insert mode.
@@ -2661,7 +3574,12 @@ fn a_cell_scrolls_inside_itself_so_the_caret_cannot_be_typed_off_the_page() {
         let row: String = (0..w)
             .map(|x| terminal.backend().buffer()[(x, at.y)].symbol())
             .collect();
-        (row, terminal.backend().buffer()[(at.x, at.y)].symbol().to_string())
+        (
+            row,
+            terminal.backend().buffer()[(at.x, at.y)]
+                .symbol()
+                .to_string(),
+        )
     };
     // 全窗, into the second column, and type far past its width.
     //
@@ -2685,8 +3603,7 @@ fn a_cell_scrolls_inside_itself_so_the_caret_cannot_be_typed_off_the_page() {
         // **And the cursor is not standing on a mark.** A cell is reserved
         // at each end for them, so the caret has its own.
         assert!(
-            under != yumete_core::mdtable::FOLD_MARK
-                && under != yumete_core::mdtable::HEAD_MARK,
+            under != yumete_core::mdtable::FOLD_MARK && under != yumete_core::mdtable::HEAD_MARK,
             "the caret is sitting on the {under} that says the cell is cut:\n{row}"
         );
     }
@@ -2721,7 +3638,11 @@ fn a_wrapped_cell_keeps_everything_typed_on_the_page() {
     for key in [' ', 't', 't', 'l', 'i'] {
         editor.on_key(Key::Char(key));
     }
-    assert!(editor.cell_wrap(), "the pane opens on 軟折行: {}", editor.status());
+    assert!(
+        editor.cell_wrap(),
+        "the pane opens on 軟折行: {}",
+        editor.status()
+    );
     let typed = "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸";
     for key in typed.chars() {
         editor.on_key(Key::Char(key));
@@ -2731,7 +3652,11 @@ fn a_wrapped_cell_keeps_everything_typed_on_the_page() {
         .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
         .unwrap();
     let page: String = (0..h)
-        .map(|y| (0..w).map(|x| terminal.backend().buffer()[(x, y)].symbol()).collect::<String>())
+        .map(|y| {
+            (0..w)
+                .map(|x| terminal.backend().buffer()[(x, y)].symbol())
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n");
     for c in typed.chars() {
@@ -2751,19 +3676,29 @@ fn a_wrapped_column_the_edge_cuts_keeps_every_character_on_the_page() {
     let config = Config::default();
     let _ = ink(&config);
     let long = "子丑寅卯辰巳午未申酉戌亥".repeat(3) + "金木水火土";
-    let mut editor = editor_with(&format!("| 名 | 說明 |\n| --- | --- |\n| A | 短 |\n| B | {long} |\n"));
+    let mut editor = editor_with(&format!(
+        "| 名 | 說明 |\n| --- | --- |\n| A | 短 |\n| B | {long} |\n"
+    ));
     let mut seats = Seats::default();
     let (w, h) = (36u16, 12u16);
     for key in [' ', 't', 't'] {
         editor.on_key(Key::Char(key));
     }
-    assert!(editor.cell_wrap(), "the pane opens on 軟折行: {}", editor.status());
+    assert!(
+        editor.cell_wrap(),
+        "the pane opens on 軟折行: {}",
+        editor.status()
+    );
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     terminal
         .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
         .unwrap();
     let page: String = (0..h - 2)
-        .map(|y| (0..w).map(|x| terminal.backend().buffer()[(x, y)].symbol()).collect::<String>())
+        .map(|y| {
+            (0..w)
+                .map(|x| terminal.backend().buffer()[(x, y)].symbol())
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n");
     // Read back in order: a character the edge swallowed leaves a gap
@@ -2781,14 +3716,20 @@ fn a_row_past_the_cap_is_cut_and_the_cursors_row_opens_whole() {
     let config = Config::default();
     let _ = ink(&config);
     let long = "子丑寅卯辰巳午未申酉戌亥".repeat(6) + "金木水火土";
-    let mut editor = editor_with(&format!("| 名 | 說明 |\n| --- | --- |\n| A | 短 |\n| B | {long} |\n| C | 尾 |\n"));
+    let mut editor = editor_with(&format!(
+        "| 名 | 說明 |\n| --- | --- |\n| A | 短 |\n| B | {long} |\n| C | 尾 |\n"
+    ));
     editor.set_table_row_lines(2);
     let mut seats = Seats::default();
     let (w, h) = (60u16, 12u16);
     for key in [' ', 't', 't'] {
         editor.on_key(Key::Char(key));
     }
-    assert!(editor.cell_wrap(), "the pane opens on 軟折行: {}", editor.status());
+    assert!(
+        editor.cell_wrap(),
+        "the pane opens on 軟折行: {}",
+        editor.status()
+    );
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     let mut page = |editor: &Editor| -> String {
         terminal
@@ -2796,12 +3737,22 @@ fn a_row_past_the_cap_is_cut_and_the_cursors_row_opens_whole() {
             .unwrap();
         // The grid only: the status line cuts a long file name with `…`.
         (0..h - 2)
-            .map(|y| (0..w).map(|x| terminal.backend().buffer()[(x, y)].symbol()).collect::<String>())
+            .map(|y| {
+                (0..w)
+                    .map(|x| terminal.backend().buffer()[(x, y)].symbol())
+                    .collect::<String>()
+            })
             .collect::<Vec<_>>()
             .join("\n")
     };
     let cut = page(&editor);
-    assert_eq!(editor.cell_position().map(|(row, _)| editor.table_row_start(row)), Some(2), "on A:\n{cut}");
+    assert_eq!(
+        editor
+            .cell_position()
+            .map(|(row, _)| editor.table_row_start(row)),
+        Some(2),
+        "on A:\n{cut}"
+    );
     assert!(cut.contains('…'), "B is cut:\n{cut}");
     assert!(!cut.contains('土'), "B's last line is not drawn:\n{cut}");
     assert!(cut.contains('尾'), "C is still on the page:\n{cut}");
@@ -2815,7 +3766,10 @@ fn a_row_past_the_cap_is_cut_and_the_cursors_row_opens_whole() {
     editor.set_table_row_lines(0);
     editor.on_key(Key::Char('k'));
     let whole = page(&editor);
-    assert!(whole.contains('土') && !whole.contains('…'), "no cap, nothing cut:\n{whole}");
+    assert!(
+        whole.contains('土') && !whole.contains('…'),
+        "no cap, nothing cut:\n{whole}"
+    );
 }
 
 /// Type `text` into a fresh editor and return to Normal mode.
@@ -2850,7 +3804,14 @@ fn the_frame_says_so_when_the_caret_is_drawn_off_its_character() {
     let seats = Seats::default();
     // The caret is on line 1; row 0 of the page is where it is drawn. Row
     // 1 holds a different character, which is the whole complaint.
-    let at = (gutter_width(editor.current_buffer().line_count(), config.editor.line_numbers, false) as u16, 1);
+    let at = (
+        gutter_width(
+            editor.current_buffer().line_count(),
+            config.editor.line_numbers,
+            false,
+        ) as u16,
+        1,
+    );
     the_caret_reads_back(&editor, &config, area, &seats, at, None);
 }
 
@@ -2878,15 +3839,14 @@ fn the_status_line_holds_nothing_the_terminal_would_act_on() {
         );
         // What the terminal will consume is what the line was measured at;
         // the two must not differ by the width of a tab stop.
-        assert_eq!(
-            yumete_cjk::drawn_width(&row),
-            w as usize,
-            "w={w}: {row:?}"
-        );
+        assert_eq!(yumete_cjk::drawn_width(&row), w as usize, "w={w}: {row:?}");
         // Narrow, the readout gives way altogether — that is the two
         // stages of giving way doing their job, not this bug.
         if w >= 60 {
-            assert!(row.contains("U+0009"), "w={w}: and it still names it: {row:?}");
+            assert!(
+                row.contains("U+0009"),
+                "w={w}: and it still names it: {row:?}"
+            );
         }
     }
 }
@@ -3046,7 +4006,10 @@ fn the_readout_is_the_code_point_alone() {
     let buffer = render_with(&editor, &Config::default(), no_ime(), 80, 8);
     let row = status_line(&buffer);
     assert!(row.trim_end().ends_with("  U+9310"), "{row:?}");
-    assert!(!row.contains("錐 U+9310") && !row.contains("CJK"), "{row:?}");
+    assert!(
+        !row.contains("錐 U+9310") && !row.contains("CJK"),
+        "{row:?}"
+    );
 }
 
 /// #379, the design: 「在顶部预留一个信息栏（两行：列号+列名）。
@@ -3073,8 +4036,14 @@ fn a_table_scrolled_past_its_head_is_given_a_bar_over_its_columns() {
     let numbers = row_text(&buffer, 0);
     let names = row_text(&buffer, 1);
     let row = row_text(&buffer, 2);
-    assert!(names.contains("地名") && names.contains("年代"), "{names:?}");
-    assert!(numbers.contains('1') && numbers.contains('3'), "{numbers:?}");
+    assert!(
+        names.contains("地名") && names.contains("年代"),
+        "{names:?}"
+    );
+    assert!(
+        numbers.contains('1') && numbers.contains('3'),
+        "{numbers:?}"
+    );
 
     // Each label ends where its column does, on the row under the bar.
     // The row opens with a wall of its own, so column 1 ends at the
@@ -3116,7 +4085,10 @@ fn the_bar_is_ordered_the_way_the_table_top_is() {
     editor.execute("36").unwrap();
     let buffer = render_with(&editor, &Config::default(), no_ime(), 44, 12);
     let (upper, lower) = (row_text(&buffer, 0), row_text(&buffer, 1));
-    assert!(upper.contains('1') && !upper.contains("地名"), "numbers above: {upper:?}");
+    assert!(
+        upper.contains('1') && !upper.contains("地名"),
+        "numbers above: {upper:?}"
+    );
     assert!(lower.contains("地名"), "names under them: {lower:?}");
 }
 
@@ -3196,8 +4168,14 @@ fn the_panel_opens_only_in_the_pane_and_never_unasked_on_a_page() {
     };
     assert!(!at("to").detail_visible(), "源碼 leaves it shut");
     assert!(!at("tb").detail_visible(), "基本 leaves it shut");
-    assert!(!at("tf").detail_visible(), "全 too — it is still a page of prose");
-    assert!(!at("tt").detail_visible(), "and the window, since 2026-10-20");
+    assert!(
+        !at("tf").detail_visible(),
+        "全 too — it is still a page of prose"
+    );
+    assert!(
+        !at("tt").detail_visible(),
+        "and the window, since 2026-10-20"
+    );
 
     // Asked for, it opens at 基本 too…
     let mut editor = at("tb");
@@ -3209,7 +4187,10 @@ fn the_panel_opens_only_in_the_pane_and_never_unasked_on_a_page() {
     for c in "tftb".chars() {
         editor.on_key(Key::Char(c));
     }
-    assert!(editor.detail_visible(), "the reader's answer outlives the level");
+    assert!(
+        editor.detail_visible(),
+        "the reader's answer outlives the level"
+    );
 
     // The other way round: asked for at 全 and it opens there, which is
     // the whole of what 「按 ti 自己打开」 buys.
@@ -3246,8 +4227,14 @@ fn 基本_numbers_the_columns_and_源碼_does_not() {
     // The numbers stand over their columns, so they are the row's whole
     // content — nothing of the file is on it.
     let basic = strip("tb");
-    assert!(basic.contains('1') && basic.contains('2'), "基本: {basic:?}");
-    assert!(!basic.contains("ch"), "and it is not the table's first row: {basic:?}");
+    assert!(
+        basic.contains('1') && basic.contains('2'),
+        "基本: {basic:?}"
+    );
+    assert!(
+        !basic.contains("ch"),
+        "and it is not the table's first row: {basic:?}"
+    );
     // **`t f` 併進了 `t b`**，所以「基本數得和全一樣」這句沒有第二邊可比。
     // 剩下的那一句纔是這一條的名字：源碼不數。
     let source = strip("to");
@@ -3300,7 +4287,10 @@ fn a_code_table_puts_every_character_in_the_same_column() {
         .map(|(y, ch)| column_of(&row_text(&buffer, y as u16), ch))
         .collect();
     assert_eq!(at[0], at[1], "two letters and three reach the same stop");
-    assert_eq!(at[1], at[2], "and four, which needs a whole stop of its own");
+    assert_eq!(
+        at[1], at[2],
+        "and four, which needs a whole stop of its own"
+    );
     // The stop is eight, and the gutter is furniture in front of it.
     let gutter = column_of(&row_text(&buffer, 0), "c");
     assert_eq!(at[0] - gutter, 8, "{:?}", row_text(&buffer, 0));
@@ -3331,8 +4321,8 @@ fn the_cost_of_drawing_a_grid() {
     let fat = std::env::temp_dir().join("yumete-bench-fat-cells.md");
     {
         let mut text = String::from("| # | 名 | 備註 |\n| --- | --- | --- |\n");
-        let para = "這一格是一整段話，長到沒有任何視窗裝得下它，所以折行會把它攤成很多行。"
-            .repeat(200);
+        let para =
+            "這一格是一整段話，長到沒有任何視窗裝得下它，所以折行會把它攤成很多行。".repeat(200);
         for i in 0..300 {
             text.push_str(&format!("| {i} | 第 {i} 條 | {para} |\n"));
         }
@@ -3351,7 +4341,10 @@ fn the_cost_of_drawing_a_grid() {
         for key in [' ', 't', 't'] {
             editor.on_key(Key::Char(key));
         }
-        assert!(editor.grid_has_the_pane(), "t t did not hand the grid the pane");
+        assert!(
+            editor.grid_has_the_pane(),
+            "t t did not hand the grid the pane"
+        );
         // **折行 is what the pane opens on**, so this is the other case
         // that needs a key: one `␣t w` takes the ring from 軟折行 to 摺起.
         if wrap {
@@ -3389,8 +4382,14 @@ fn the_cost_of_drawing_a_grid() {
     };
 
     let fat = fat.to_string_lossy().to_string();
-    println!("\n{:<20}{:>12}{:>12}{:>12}", "", "keys", "draw 摺", "draw 折行");
-    for (name, file) in [("roadmap", "../../local/development.md"), ("7,000 字一格", fat.as_str())] {
+    println!(
+        "\n{:<20}{:>12}{:>12}{:>12}",
+        "", "keys", "draw 摺", "draw 折行"
+    );
+    for (name, file) in [
+        ("roadmap", "../../local/development.md"),
+        ("7,000 字一格", fat.as_str()),
+    ] {
         for jump in [false, true] {
             let off = run(file, false, jump);
             let on = run(file, true, jump);
@@ -3531,9 +4530,7 @@ fn the_fold_mark_is_not_in_the_ink_of_the_writing_it_stands_after() {
         let frame = render(&editor, &config, 60, 10);
         // The grid alone: the pane's panel prints the whole cell down the
         // right, and the mark is never drawn in it.
-        let rows: Vec<String> = (0..10)
-            .map(|y| grid_half(&frame, y))
-            .collect();
+        let rows: Vec<String> = (0..10).map(|y| grid_half(&frame, y)).collect();
         let y = rows
             .iter()
             // **The row this test is about**: the one that has the name
@@ -3557,7 +4554,10 @@ fn the_fold_mark_is_not_in_the_ink_of_the_writing_it_stands_after() {
             !word.add_modifier.contains(Modifier::BOLD),
             "and the writing beside it is not ({how}): {word:?}"
         );
-        assert_ne!(mark.fg, word.fg, "and it is not in the writing's ink ({how})");
+        assert_ne!(
+            mark.fg, word.fg,
+            "and it is not in the writing's ink ({how})"
+        );
     }
 }
 
@@ -3581,7 +4581,10 @@ fn a_row_panel_goes_down_the_right_in_prose_too() {
     }
     let config = Config::default();
     let frame = render(&editor, &config, 76, 24);
-    let page: String = (0..24).map(|y| row_text(&frame, y)).collect::<Vec<_>>().join("\n");
+    let page: String = (0..24)
+        .map(|y| row_text(&frame, y))
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(page.contains(" 5 E"), "every field is there:\n{page}");
 }
 
@@ -3632,7 +4635,10 @@ fn the_grid_marks_a_cut_cell_t_w_lifts_the_cap_and_the_caret_reads_whole() {
 
     // The caret is in 地名, so 備註 is cut — and says so.
     let folded = tight(&editor);
-    assert!(!folded.contains("玄黃"), "the tail is off the grid:\n{folded}");
+    assert!(
+        !folded.contains("玄黃"),
+        "the tail is off the grid:\n{folded}"
+    );
     assert!(
         folded.contains(&format!("{} >", "甲乙丙丁戊己庚辛壬癸子丑寅卯辰")),
         "and a mark stands where it stopped:\n{folded}"
@@ -3680,7 +4686,11 @@ fn the_grid_marks_a_cut_cell_t_w_lifts_the_cap_and_the_caret_reads_whole() {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    assert_eq!(grid(&stood_in), grid(&folded), "and the grid is exactly as it was");
+    assert_eq!(
+        grid(&stood_in),
+        grid(&folded),
+        "and the grid is exactly as it was"
+    );
 
     // …and it is still readable, three ways. The panel down the right has
     // it whole — asked for with `␣i`.
@@ -3688,7 +4698,10 @@ fn the_grid_marks_a_cut_cell_t_w_lifts_the_cap_and_the_caret_reads_whole() {
         editor.on_key(Key::Char(key));
     }
     let frame = render(&editor, &config, 120, 10);
-    let whole_page: String = (0..10).map(|y| row_text(&frame, y)).collect::<Vec<_>>().join("");
+    let whole_page: String = (0..10)
+        .map(|y| row_text(&frame, y))
+        .collect::<Vec<_>>()
+        .join("");
     assert!(
         long.chars().all(|c| whole_page.contains(c)),
         "the panel is showing it:\n{whole_page}"
@@ -3696,7 +4709,10 @@ fn the_grid_marks_a_cut_cell_t_w_lifts_the_cap_and_the_caret_reads_whole() {
     // Typing in it opens it in place, the way it does in prose.
     editor.on_key(Key::Char('i'));
     let typing = page(&editor);
-    assert!(typing.contains(long), "the cell being typed in is whole:\n{typing}");
+    assert!(
+        typing.contains(long),
+        "the cell being typed in is whole:\n{typing}"
+    );
 }
 
 /// **Under 摺起 and 折行 the cap rises with the window**: a table that fits
@@ -3729,13 +4745,35 @@ fn the_capped_grid_gives_a_wide_windows_spare_width_to_the_cut_columns() {
         (0..10).map(|y| grid_half(&frame, y)).collect()
     };
     let narrow = lines(&editor, 60);
-    let first = narrow.iter().find(|l| l.contains("A harbour")).expect("the row is on the page");
-    assert!(first.contains("A harbour town on seven hills "), "wrapped at the cap:\n{}", narrow.join("\n"));
-    assert!(!first.contains("with"), "and no wider:\n{}", narrow.join("\n"));
+    let first = narrow
+        .iter()
+        .find(|l| l.contains("A harbour"))
+        .expect("the row is on the page");
+    assert!(
+        first.contains("A harbour town on seven hills "),
+        "wrapped at the cap:\n{}",
+        narrow.join("\n")
+    );
+    assert!(
+        !first.contains("with"),
+        "and no wider:\n{}",
+        narrow.join("\n")
+    );
     let wide = lines(&editor, 200);
-    let at = wide.iter().position(|l| l.contains("A harbour")).expect("the row is on the page");
-    assert!(wide[at].contains(&format!("{note}┆{place}┆")), "whole on one row:\n{}", wide.join("\n"));
-    assert!(wide[at + 1].contains("short"), "the next record right under it:\n{}", wide.join("\n"));
+    let at = wide
+        .iter()
+        .position(|l| l.contains("A harbour"))
+        .expect("the row is on the page");
+    assert!(
+        wide[at].contains(&format!("{note}┆{place}┆")),
+        "whole on one row:\n{}",
+        wide.join("\n")
+    );
+    assert!(
+        wide[at + 1].contains("short"),
+        "the next record right under it:\n{}",
+        wide.join("\n")
+    );
     for key in [' ', 't', 'w'] {
         editor.on_key(Key::Char(key));
     }
@@ -3743,11 +4781,17 @@ fn the_capped_grid_gives_a_wide_windows_spare_width_to_the_cut_columns() {
 
     // Too narrow for the capped table: the cap alone.
     let narrow = row(&editor, 60);
-    assert!(narrow.contains(&cut_at(note, 31)), "cut at the cap:\n{narrow}");
+    assert!(
+        narrow.contains(&cut_at(note, 31)),
+        "cut at the cap:\n{narrow}"
+    );
 
     // Room for everything: every column at its widest cell and no wider.
     let wide = row(&editor, 200);
-    assert!(wide.contains(&format!("{note}┆{place}┆")), "whole, and no wider:\n{wide}");
+    assert!(
+        wide.contains(&format!("{note}┆{place}┆")),
+        "whole, and no wider:\n{wide}"
+    );
     assert!(!wide.contains('>'), "nothing left cut:\n{wide}");
 
     // Between the two: 100 cells less a gutter of three leave 97, and the
@@ -3755,9 +4799,19 @@ fn the_capped_grid_gives_a_wide_windows_spare_width_to_the_cut_columns() {
     // walls). Of the 27 over, the place needs 13 and is given all 13, and
     // the note has the other 14 — so the table reaches the right edge.
     let between = row(&editor, 100);
-    assert!(between.contains(&cut_at(note, 45)), "the note is given the rest:\n{between}");
-    assert!(between.contains(&format!("{place}┆")), "the place needs less and has it all:\n{between}");
-    assert_eq!(yumete_cjk::str_width(between.trim_end()), 100, "the table fills the window:\n{between}");
+    assert!(
+        between.contains(&cut_at(note, 45)),
+        "the note is given the rest:\n{between}"
+    );
+    assert!(
+        between.contains(&format!("{place}┆")),
+        "the place needs less and has it all:\n{between}"
+    );
+    assert_eq!(
+        yumete_cjk::str_width(between.trim_end()),
+        100,
+        "the table fills the window:\n{between}"
+    );
 }
 
 /// **`j` in a wrapped cell lands where the next drawn row starts**, at
@@ -3774,13 +4828,20 @@ fn j_in_a_wrapped_cell_lands_where_the_grid_drew_the_next_row() {
             editor.on_key(Key::Char(key));
         }
         assert!(editor.grid_has_the_pane(), "{}", editor.status());
-        assert_eq!(editor.cell_position().map(|(_, c)| c), Some(1), "in the note");
+        assert_eq!(
+            editor.cell_position().map(|(_, c)| c),
+            Some(1),
+            "in the note"
+        );
         editor.on_key(Key::Enter);
         // The note's drawn rows, read off the frame: its column of every
         // line from the record's first down to the next record.
         let frame = render(&editor, &config, wide, 14);
         let page: Vec<String> = (0..14).map(|y| grid_half(&frame, y)).collect();
-        let first = page.iter().position(|l| l.contains("A harbour")).expect("on the page");
+        let first = page
+            .iter()
+            .position(|l| l.contains("A harbour"))
+            .expect("on the page");
         let drawn: Vec<String> = page[first..]
             .iter()
             .take_while(|l| !l.contains("short"))
@@ -3790,7 +4851,12 @@ fn j_in_a_wrapped_cell_lands_where_the_grid_drew_the_next_row() {
         let whole = page.join("\n");
         // Wrapped only while the window cannot hold it: the spare width goes
         // to the wrapped column.
-        assert_eq!(drawn.len() > 1, wide < 100, "{wide}: {} rows:\n{whole}", drawn.len());
+        assert_eq!(
+            drawn.len() > 1,
+            wide < 100,
+            "{wide}: {} rows:\n{whole}",
+            drawn.len()
+        );
         let into = |editor: &Editor| -> String {
             let (line, cell) = editor.cell_position().expect("in a cell");
             let (a, b) = editor.cell_span(line, cell).expect("a cell");
@@ -3799,7 +4865,10 @@ fn j_in_a_wrapped_cell_lands_where_the_grid_drew_the_next_row() {
         };
         for row in &drawn[1..] {
             editor.on_key(Key::Char('j'));
-            assert!(into(&editor).starts_with(row.as_str()), "{wide}: `j` onto 「{row}」:\n{whole}");
+            assert!(
+                into(&editor).starts_with(row.as_str()),
+                "{wide}: `j` onto 「{row}」:\n{whole}"
+            );
         }
         editor.on_key(Key::Char('j'));
         assert_eq!(editor.cell_position().map(|(_, c)| c), Some(1), "{wide}");
@@ -3834,9 +4903,7 @@ fn the_grid_opens_wrapped_and_one_turn_of_the_ring_cuts_the_rows_back() {
     // widen the cut column out of wrapping or folding (`table::share_spare`).
     let page = |editor: &Editor| -> Vec<String> {
         let frame = render(editor, &config, 41, 12);
-        (0..12)
-            .map(|y| grid_half(&frame, y))
-            .collect()
+        (0..12).map(|y| grid_half(&frame, y)).collect()
     };
 
     let row_of = |page: &[String], needle: &str| {
@@ -3866,7 +4933,9 @@ fn the_grid_opens_wrapped_and_one_turn_of_the_ring_cuts_the_rows_back() {
     // The row is numbered once: the lines under it are the same row.
     let carried = &wrapped[row_of(&wrapped, "洛陽") + 1];
     assert!(
-        carried.trim_start().starts_with(|c: char| !c.is_ascii_digit()),
+        carried
+            .trim_start()
+            .starts_with(|c: char| !c.is_ascii_digit()),
         "no second row number on the wrapped line: {carried:?}"
     );
 
@@ -3908,10 +4977,16 @@ fn the_detail_panel_wraps_a_value_too_long_for_its_width() {
     }
     let config = Config::default();
     let frame = render(&editor, &config, 120, 12);
-    let page: String = (0..12).map(|y| row_text(&frame, y)).collect::<Vec<_>>().join("\n");
+    let page: String = (0..12)
+        .map(|y| row_text(&frame, y))
+        .collect::<Vec<_>>()
+        .join("\n");
     // The caret is in 地名, so the grid has cut 備註 — the last character
     // of it can only be on the page because the panel wrapped to it.
-    assert!(page.contains('黃'), "the tail is readable in the panel:\n{page}");
+    assert!(
+        page.contains('黃'),
+        "the tail is readable in the panel:\n{page}"
+    );
 }
 
 /// #283. The ruler and the names stop at the same column the rows do:
@@ -3933,9 +5008,7 @@ fn the_ruler_and_the_names_stop_where_the_rows_stop() {
     // The grid alone: the panel down the right names every field, so
     // reading the two together would let the panel answer for the ruler.
     let frame = render(&editor, &config, 96, 10);
-    let grid: Vec<String> = (0..10)
-        .map(|y| grid_half(&frame, y))
-        .collect();
+    let grid: Vec<String> = (0..10).map(|y| grid_half(&frame, y)).collect();
     let heading = grid
         .iter()
         .position(|row| row.contains("地名"))
@@ -4000,7 +5073,9 @@ fn the_window_says_how_far_the_replacing_has_got() {
     let config = Config::default();
     let page = |editor: &Editor| -> Vec<String> {
         let buffer = render_with(editor, &config, no_ime(), 100, 30);
-        (0..buffer.area.height).map(|y| row_text(&buffer, y)).collect()
+        (0..buffer.area.height)
+            .map(|y| row_text(&buffer, y))
+            .collect()
     };
     let shown = page(&editor);
     let said = |page: &[String], needle: &str| page.iter().any(|row| row.contains(needle));
@@ -4010,14 +5085,30 @@ fn the_window_says_how_far_the_replacing_has_got() {
         "{}",
         shown.join("\n")
     );
-    assert!(said(&shown, &name), "此刻動的那一個：{name}\n{}", shown.join("\n"));
-    assert!(said(&shown, &say!("hint.replacing.stop")), "{}", shown.join("\n"));
+    assert!(
+        said(&shown, &name),
+        "此刻動的那一個：{name}\n{}",
+        shown.join("\n")
+    );
+    assert!(
+        said(&shown, &say!("hint.replacing.stop")),
+        "{}",
+        shown.join("\n")
+    );
 
     // **按了 Esc 之後那一扇讓位給問句**——兩扇疊在同一個落點上只剩一團亂碼。
     editor.ask_whether_to_stop_replacing();
     let asking = page(&editor);
-    assert!(said(&asking, &say!("search.abort-what", done)), "{}", asking.join("\n"));
-    assert!(!said(&asking, &say!("hint.replacing.stop")), "{}", asking.join("\n"));
+    assert!(
+        said(&asking, &say!("search.abort-what", done)),
+        "{}",
+        asking.join("\n")
+    );
+    assert!(
+        !said(&asking, &say!("hint.replacing.stop")),
+        "{}",
+        asking.join("\n")
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -4034,8 +5125,12 @@ fn a_change_taller_than_the_band_says_how_much_is_hidden() {
     let mut editor = editor_with(&format!("{}\n", now.join("\n")));
     let diff = format!(
         "@@ -1,60 +1,60 @@\n{}{}",
-        was.iter().map(|one| format!("-{one}\n")).collect::<String>(),
-        now.iter().map(|one| format!("+{one}\n")).collect::<String>(),
+        was.iter()
+            .map(|one| format!("-{one}\n"))
+            .collect::<String>(),
+        now.iter()
+            .map(|one| format!("+{one}\n"))
+            .collect::<String>(),
     );
     let lines = editor.current_buffer().rope().len_lines();
     editor.set_vcs(yumete_core::vcs::Changes::from_diff(&diff, lines));
@@ -4045,19 +5140,27 @@ fn a_change_taller_than_the_band_says_how_much_is_hidden() {
     let config = Config::default();
     let page = |editor: &Editor| -> Vec<String> {
         let buffer = render_with(editor, &config, no_ime(), 60, 24);
-        (0..buffer.area.height).map(|y| row_text(&buffer, y)).collect()
+        (0..buffer.area.height)
+            .map(|y| row_text(&buffer, y))
+            .collect()
     };
     let shown = page(&editor);
     let joined = shown.join("\n");
     assert!(joined.contains("/120"), "說得出藏了多少：\n{joined}");
-    assert!(joined.contains("第1行 原來的樣子"), "從舊的那一側起：\n{joined}");
+    assert!(
+        joined.contains("第1行 原來的樣子"),
+        "從舊的那一側起：\n{joined}"
+    );
 
     // `C-f` 那一族翻得到最後一條——新的那一側不是看不見的。
     for _ in 0..20 {
         editor.on_key(Key::Ctrl('f'));
     }
     let joined = page(&editor).join("\n");
-    assert!(joined.contains("第60行 改過的樣子"), "翻得到新的那一側：\n{joined}");
+    assert!(
+        joined.contains("第60行 改過的樣子"),
+        "翻得到新的那一側：\n{joined}"
+    );
     assert!(joined.contains("120/120"), "翻到底就停住：\n{joined}");
 }
 
@@ -4076,9 +5179,8 @@ fn command_line(buffer: &ratatui::buffer::Buffer) -> String {
 /// The pane's separator is the one that stands in the **same column on
 /// every line**; a cell's edge is on one line only.
 fn grid_half(frame: &ratatui::buffer::Buffer, y: u16) -> String {
-    let column = (0..frame.area.width).find(|&x| {
-        (0..frame.area.height).all(|row| frame[(x, row)].symbol() == "\u{2502}")
-    });
+    let column = (0..frame.area.width)
+        .find(|&x| (0..frame.area.height).all(|row| frame[(x, row)].symbol() == "\u{2502}"));
     let row = row_text(frame, y);
     match column {
         Some(at) => row.chars().take(at as usize).collect(),
@@ -4111,12 +5213,29 @@ fn the_reference_panel_stands_under_the_caret_and_the_row_says_its_keys() {
     let config = Config::default();
     let (w, h) = (60u16, 16u16);
     let buf = render(&ed, &config, w, h);
-    let caret_row = (0..h).find(|&y| row_text(&buf, y).contains("正文[^舊註]。[^舊註]")).expect("the line");
+    let caret_row = (0..h)
+        .find(|&y| row_text(&buf, y).contains("正文[^舊註]。[^舊註]"))
+        .expect("the line");
     let under = row_text(&buf, caret_row + 1);
-    assert!(under.contains("› 舊註") && under.contains("從前的話"), "under the caret: {under:?}");
+    assert!(
+        under.contains("› 舊註") && under.contains("從前的話"),
+        "under the caret: {under:?}"
+    );
     let ground = crate::status_bar_style(&config).bg.unwrap();
-    let at = under.find('›').map(|i| under[..i].chars().map(|c| grapheme_width(&c.to_string()).max(1)).sum::<usize>()).unwrap() as u16;
-    assert_eq!(buf[(at, caret_row + 1)].bg, ground, "the status bar's ground");
+    let at = under
+        .find('›')
+        .map(|i| {
+            under[..i]
+                .chars()
+                .map(|c| grapheme_width(&c.to_string()).max(1))
+                .sum::<usize>()
+        })
+        .unwrap() as u16;
+    assert_eq!(
+        buf[(at, caret_row + 1)].bg,
+        ground,
+        "the status bar's ground"
+    );
     let last = row_text(&buf, h - 1);
     assert!(last.contains("Tab"), "the command row: {last:?}");
     assert!(last.contains("1/2"), "where the choice is: {last:?}");
@@ -4336,7 +5455,12 @@ fn relative_numbers_count_from_the_head_and_the_primary_cursor() {
     // The rows below are counted at the old default of three.
     config.editor.scrolloff = 3;
     let gutter = |buffer: &ratatui::buffer::Buffer, row: u16| -> String {
-        row_text(buffer, row).chars().take(3).collect::<String>().trim().to_string()
+        row_text(buffer, row)
+            .chars()
+            .take(3)
+            .collect::<String>()
+            .trim()
+            .to_string()
     };
     // Cursor on line 5: its own number, the others their distance.
     for _ in 0..4 {
@@ -4344,7 +5468,10 @@ fn relative_numbers_count_from_the_head_and_the_primary_cursor() {
     }
     let buffer = render(&editor, &config, 30, 13);
     assert_eq!(gutter(&buffer, 4), "5");
-    assert_eq!((gutter(&buffer, 3), gutter(&buffer, 5)), ("1".into(), "1".into()));
+    assert_eq!(
+        (gutter(&buffer, 3), gutter(&buffer, 5)),
+        ("1".into(), "1".into())
+    );
     assert_eq!(gutter(&buffer, 0), "4");
     // Lines 5 to 8 selected downward: the count runs from the head, 8.
     for _ in 0..4 {
@@ -4365,7 +5492,11 @@ fn relative_numbers_count_from_the_head_and_the_primary_cursor() {
     }
     let buffer = render(&editor, &config, 30, 13);
     assert_eq!(gutter(&buffer, 7), "8");
-    assert_eq!(gutter(&buffer, 4), "3", "line 5, the first cursor, is three above the primary");
+    assert_eq!(
+        gutter(&buffer, 4),
+        "3",
+        "line 5, the first cursor, is three above the primary"
+    );
     assert_eq!(gutter(&buffer, 8), "1");
 }
 
@@ -4380,7 +5511,10 @@ fn the_gutter_stays_where_it_is_while_the_writing_slides() {
     editor.on_key(Key::Char('l'));
     let buffer = render(&editor, &config, 14, 4);
     let row = row_text(&buffer, 0);
-    assert!(row.trim_start().starts_with('1'), "the number is still there: {row:?}");
+    assert!(
+        row.trim_start().starts_with('1'),
+        "the number is still there: {row:?}"
+    );
     assert!(
         row.trim_end().ends_with("xyz"),
         "and the tail of the line beside it: {row:?}"
@@ -4396,8 +5530,14 @@ fn two_presses_on_one_cell_close_together_are_a_double_click() {
     let soon = t0 + std::time::Duration::from_millis(150);
     let late = t0 + DOUBLE_CLICK + std::time::Duration::from_millis(1);
     assert!(is_double_click(Some((t0, 10, 4)), soon, 10, 4));
-    assert!(!is_double_click(Some((t0, 10, 4)), soon, 11, 4), "another column");
-    assert!(!is_double_click(Some((t0, 10, 4)), soon, 10, 5), "another row");
+    assert!(
+        !is_double_click(Some((t0, 10, 4)), soon, 11, 4),
+        "another column"
+    );
+    assert!(
+        !is_double_click(Some((t0, 10, 4)), soon, 10, 5),
+        "another row"
+    );
     assert!(!is_double_click(Some((t0, 10, 4)), late, 10, 4), "too slow");
     assert!(!is_double_click(None, soon, 10, 4), "no first press");
 }
@@ -4421,7 +5561,10 @@ fn the_caret_stays_on_a_page_when_rows_take_two() {
         .map(|h| {
             let mut editor = editor_with(&text);
             editor.set_pages_horizontal(2);
-            (h, page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).panes[0])
+            (
+                h,
+                page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).panes[0],
+            )
         })
         .find(|(_, page)| page.height % 2 == 1)
         .expect("an odd page height");
@@ -4434,13 +5577,20 @@ fn the_caret_stays_on_a_page_when_rows_take_two() {
     let per_page = page.height as usize / 2;
     for _ in 0..2 * per_page {
         editor.on_key(Key::Char('j'));
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
     }
     let caret = caret_of(&mut terminal, &config);
     let buffer = terminal.backend().buffer().clone();
-    let line: String = (0..w).map(|x| buffer[(x, caret.y)].symbol().to_string()).collect();
+    let line: String = (0..w)
+        .map(|x| buffer[(x, caret.y)].symbol().to_string())
+        .collect();
     let want = format!("line{:02}", 2 * per_page + 1);
-    assert!(line.contains(&want), "the caret's row shows {want}: {line:?}");
+    assert!(
+        line.contains(&want),
+        "the caret's row shows {want}: {line:?}"
+    );
 }
 
 /// **Only the page the caret is on slides sideways**: with the caret at
@@ -4464,25 +5614,49 @@ fn only_the_caret_page_slides_sideways() {
     settle_the_pages(&mut editor, &config, page);
     let mut seats = Seats::default();
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     // Walked, not jumped, to line 15, a table row past the left page's
     // rows (a jump lands mid-chain, on the left page's last row).
     assert!(page.height < 14, "line 15 is on the right page");
     for _ in 0..14 {
         editor.on_key(Key::Char('j'));
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
     }
     editor.on_key(Key::Char('g'));
     editor.on_key(Key::Char('l'));
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     let caret = caret_of(&mut terminal, &config);
     let buffer = terminal.backend().buffer().clone();
-    let [left, right] = horizontal_pages(&editor, &config, page)[..] else { panic!("two pages") };
-    let row = |r: Rect, y: u16| -> String { (r.x..r.x + r.width).map(|x| buffer[(x, y)].symbol().to_string()).collect() };
-    assert!(row(left, left.y).contains("line"), "the left page keeps its text: {:?}", row(left, left.y));
-    assert!(caret.x >= right.x && caret.x < right.x + right.width, "the caret is drawn on the right page: {caret:?}");
-    let shown: String = (left.y..left.y + left.height).map(|y| row(right, y)).collect();
-    assert!(shown.contains("end"), "the right page slid to the line's end");
+    let [left, right] = horizontal_pages(&editor, &config, page)[..] else {
+        panic!("two pages")
+    };
+    let row = |r: Rect, y: u16| -> String {
+        (r.x..r.x + r.width)
+            .map(|x| buffer[(x, y)].symbol().to_string())
+            .collect()
+    };
+    assert!(
+        row(left, left.y).contains("line"),
+        "the left page keeps its text: {:?}",
+        row(left, left.y)
+    );
+    assert!(
+        caret.x >= right.x && caret.x < right.x + right.width,
+        "the caret is drawn on the right page: {caret:?}"
+    );
+    let shown: String = (left.y..left.y + left.height)
+        .map(|y| row(right, y))
+        .collect();
+    assert!(
+        shown.contains("end"),
+        "the right page slid to the line's end"
+    );
 }
 
 #[test]
@@ -4500,14 +5674,17 @@ fn two_horizontal_pages_carry_one_text_left_to_right() {
     let mut seats = Seats::default();
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     let mut frame_of = |editor: &Editor, seats: &mut Seats| {
-        terminal.draw(|frame| draw(frame, editor, &config, no_ime(), seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), seats, None))
+            .unwrap();
         let caret = caret_of(&mut terminal, &config);
         (terminal.backend().buffer().clone(), caret)
     };
     let (buffer, _) = frame_of(&editor, &mut seats);
     let right = horizontal_pages(&editor, &config, page)[1];
-    let first_right: String =
-        (right.x..right.x + right.width).map(|x| buffer[(x, right.y)].symbol().to_string()).collect();
+    let first_right: String = (right.x..right.x + right.width)
+        .map(|x| buffer[(x, right.y)].symbol().to_string())
+        .collect();
     let rows = page.height as usize;
     assert!(
         first_right.contains(&format!("line{:02}", rows + 1)),
@@ -4522,9 +5699,13 @@ fn two_horizontal_pages_carry_one_text_left_to_right() {
         furthest = furthest.max(caret.x);
         last = buffer;
     }
-    assert!(furthest >= right.x, "the caret reached the right page: x {furthest}");
-    let shown: String =
-        (right.x..right.x + right.width).map(|x| last[(x, right.y)].symbol().to_string()).collect();
+    assert!(
+        furthest >= right.x,
+        "the caret reached the right page: x {furthest}"
+    );
+    let shown: String = (right.x..right.x + right.width)
+        .map(|x| last[(x, right.y)].symbol().to_string())
+        .collect();
     let shown_line = shown
         .split("line")
         .nth(1)
@@ -4543,7 +5724,10 @@ fn two_horizontal_pages_carry_one_text_left_to_right() {
     };
     let at = text_at(&editor, &config, Some((w, h).into()), &seats, mouse).expect("a character");
     let line = editor.current_buffer().rope().char_to_line(at);
-    assert_eq!(line, shown_line, "the click lands on the line drawn there: {shown:?}");
+    assert_eq!(
+        line, shown_line,
+        "the click lands on the line drawn there: {shown:?}"
+    );
     // Too narrow for two pages of thirty cells: one.
     let narrow = Rect::new(0, 0, 50, 8);
     assert_eq!(horizontal_pages(&editor, &config, narrow).len(), 1);
@@ -4554,18 +5738,34 @@ fn two_horizontal_pages_carry_one_text_left_to_right() {
 #[test]
 fn a_centred_block_splits_the_spare_width_odd_cell_right() {
     assert_eq!(centred_margin(60, 20), 20, "even spare: equal margins");
-    assert_eq!(centred_margin(61, 20), 20, "odd spare: the right margin takes the odd cell");
+    assert_eq!(
+        centred_margin(61, 20),
+        20,
+        "odd spare: the right margin takes the odd cell"
+    );
     assert_eq!(centred_margin(20, 20), 0, "no spare");
-    assert_eq!(centred_margin(15, 20), 0, "narrower than the block: no margin");
+    assert_eq!(
+        centred_margin(15, 20),
+        0,
+        "narrower than the block: no margin"
+    );
 }
 
 /// One frame of `editor` at `w`×`h`, settled as the loop settles it,
 /// with the caret where the frame put it.
-fn centred_frame(editor: &mut Editor, config: &Config, w: u16, h: u16, seats: &mut Seats) -> (ratatui::buffer::Buffer, Position) {
+fn centred_frame(
+    editor: &mut Editor,
+    config: &Config,
+    w: u16,
+    h: u16,
+    seats: &mut Seats,
+) -> (ratatui::buffer::Buffer, Position) {
     let page = page_areas(editor, config, Rect::new(0, 0, w, h), 0).panes[editor.live_pane()];
     settle_the_pages(editor, config, page);
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
-    terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, editor, config, no_ime(), seats, None))
+        .unwrap();
     let caret = caret_of(&mut terminal, config);
     (terminal.backend().buffer().clone(), caret)
 }
@@ -4590,36 +5790,71 @@ fn a_page_at_a_measure_stands_centred_with_its_numbers() {
     editor.execute(":view-wrap-width 20").unwrap();
     assert!(editor.centre(), "on out of the box");
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(first_ink(&buffer, 0), Some(20), "no gutter: (60 - 20) / 2:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        first_ink(&buffer, 0),
+        Some(20),
+        "no gutter: (60 - 20) / 2:\n{}",
+        buffer_to_text(&buffer)
+    );
     let status = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).status;
-    assert_eq!((status.x, status.width), (0, w), "the status line is the window's width");
+    assert_eq!(
+        (status.x, status.width),
+        (0, w),
+        "the status line is the window's width"
+    );
     // Numbers on: a gutter of three goes with the text, and the block of
     // 23 leaves 37, eighteen on the left and the odd cell on the right.
     config.editor.line_numbers = LineNumbers::Absolute;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::Absolute);
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(first_ink(&buffer, 0), Some(18), "the number leads the block:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        first_ink(&buffer, 0),
+        Some(18),
+        "the number leads the block:\n{}",
+        buffer_to_text(&buffer)
+    );
     assert_eq!(buffer[(18, 0)].symbol(), "1");
-    assert_eq!(first_ink(&buffer, 1), Some(21), "a wrapped row starts past the gutter");
+    assert_eq!(
+        first_ink(&buffer, 1),
+        Some(21),
+        "a wrapped row starts past the gutter"
+    );
     // Off: back to the left edge.
     editor.execute(":view-centre").unwrap();
     assert!(!editor.centre());
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(first_ink(&buffer, 0), Some(0), "left aligned:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        first_ink(&buffer, 0),
+        Some(0),
+        "left aligned:\n{}",
+        buffer_to_text(&buffer)
+    );
     // On again, and no width: nothing to centre.
     editor.execute(":view-centre on").unwrap();
     editor.execute(":view-wrap-width 0").unwrap();
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(first_ink(&buffer, 0), Some(0), "the window's width:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        first_ink(&buffer, 0),
+        Some(0),
+        "the window's width:\n{}",
+        buffer_to_text(&buffer)
+    );
     // Narrower than the width: no margin.
     editor.execute(":view-wrap-width 80").unwrap();
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(first_ink(&buffer, 0), Some(0), "no room for a margin:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        first_ink(&buffer, 0),
+        Some(0),
+        "no room for a margin:\n{}",
+        buffer_to_text(&buffer)
+    );
 }
 
 fn left_click(x: u16, y: u16) -> ratatui::crossterm::event::MouseEvent {
     ratatui::crossterm::event::MouseEvent {
-        kind: ratatui::crossterm::event::MouseEventKind::Down(ratatui::crossterm::event::MouseButton::Left),
+        kind: ratatui::crossterm::event::MouseEventKind::Down(
+            ratatui::crossterm::event::MouseButton::Left,
+        ),
         column: x,
         row: y,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
@@ -4641,29 +5876,59 @@ fn a_centred_page_maps_the_caret_and_clicks_through_its_margins() {
     // 61 - 20 = 41: twenty on the left, twenty-one on the right.
     let (buffer, caret) = centred_frame(&mut editor, &config, w, h, &mut seats);
     assert_eq!(first_ink(&buffer, 0), Some(20));
-    assert_eq!(caret, Position::new(20, 0), "the caret on the first character");
+    assert_eq!(
+        caret,
+        Position::new(20, 0),
+        "the caret on the first character"
+    );
     for _ in 0..8 {
         editor.on_key(Key::Char('l'));
     }
     let (buffer, caret) = centred_frame(&mut editor, &config, w, h, &mut seats);
     assert_eq!(editor.cursor(), 8, "on `three`");
-    assert_eq!((caret.x, caret.y), (28, 0), "drawn on it:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        (caret.x, caret.y),
+        (28, 0),
+        "drawn on it:\n{}",
+        buffer_to_text(&buffer)
+    );
     editor.on_key(Key::Char('j'));
     let (buffer, caret) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    let row: String = (0..w).map(|x| buffer[(x, 1)].symbol().to_string()).collect();
+    let row: String = (0..w)
+        .map(|x| buffer[(x, 1)].symbol().to_string())
+        .collect();
     assert_eq!(caret.y, 1, "`j` goes down one drawn row");
-    assert!(caret.x >= 20 && caret.x < 40, "inside the column: {caret:?} {row:?}");
+    assert!(
+        caret.x >= 20 && caret.x < 40,
+        "inside the column: {caret:?} {row:?}"
+    );
     let rope = editor.current_buffer().rope().clone();
-    let under = |x: u16, y: u16| text_at(&editor, &config, Some((w, h).into()), &seats, left_click(x, y));
+    let under = |x: u16, y: u16| {
+        text_at(
+            &editor,
+            &config,
+            Some((w, h).into()),
+            &seats,
+            left_click(x, y),
+        )
+    };
     let at = under(28, 0).expect("a character");
     assert_eq!(rope.char(at), 't', "a click on `three` lands on it");
-    assert_eq!(under(3, 0), Some(0), "the left margin is the row's first character");
+    assert_eq!(
+        under(3, 0),
+        Some(0),
+        "the left margin is the row's first character"
+    );
     let end = under(w - 2, 0).expect("the right margin is on the row");
     assert_eq!(rope.char_to_line(end), 0);
     assert!(end > at, "past the click inside the row: {end}");
     let word = row.trim_start().split(' ').next().unwrap().to_string();
     let first_of_row = rope.to_string().find(&word).unwrap();
-    assert_eq!(under(5, 1), Some(first_of_row), "the left margin of a wrapped row is that row's start: {row:?}");
+    assert_eq!(
+        under(5, 1),
+        Some(first_of_row),
+        "the left margin of a wrapped row is that row's start: {row:?}"
+    );
 }
 
 /// **Each window centres in its own width**: two side by side, the same
@@ -4680,7 +5945,8 @@ fn windows_side_by_side_each_centre_in_their_own_width() {
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
     assert_eq!(areas.panes.len(), 2, "side by side");
     for pane in &areas.panes {
-        let from = (pane.x..pane.x + pane.width).find(|&x| !buffer[(x, pane.y)].symbol().trim().is_empty());
+        let from = (pane.x..pane.x + pane.width)
+            .find(|&x| !buffer[(x, pane.y)].symbol().trim().is_empty());
         assert_eq!(
             from,
             Some(pane.x + centred_margin(pane.width, 20)),
@@ -4703,13 +5969,23 @@ fn two_pages_at_a_measure_are_centred_as_one_spread() {
     editor.set_pages_horizontal(2);
     editor.execute(":view-wrap-width 30").unwrap();
     let page = Rect::new(0, 0, 100, 8);
-    let [left, right] = horizontal_pages(&editor, &config, page)[..] else { panic!("two pages") };
+    let [left, right] = horizontal_pages(&editor, &config, page)[..] else {
+        panic!("two pages")
+    };
     // 30 + 2 + 30 = 62 of 100: nineteen cells either side.
     assert_eq!(left, Rect::new(19, 0, 30, 8));
     assert_eq!(right.x, 19 + 30 + PAGE_GAP, "the gap between them");
-    assert_eq!(right.x + right.width, 100, "the last page keeps the window's right edge");
+    assert_eq!(
+        right.x + right.width,
+        100,
+        "the last page keeps the window's right edge"
+    );
     editor.execute(":view-centre off").unwrap();
-    assert_eq!(horizontal_pages(&editor, &config, page)[0].x, 0, "off: from the left edge");
+    assert_eq!(
+        horizontal_pages(&editor, &config, page)[0].x,
+        0,
+        "off: from the left edge"
+    );
 }
 
 /// **The thumb's maths**: as long as the view is of the whole, at least
@@ -4721,11 +5997,31 @@ fn the_thumb_is_as_long_as_the_view_and_where_it_is() {
     assert_eq!(span_thumb(10, (0, 20), 100), Some((0, 2)), "at the top");
     assert_eq!(span_thumb(10, (40, 60), 100), Some((4, 2)), "in the middle");
     assert_eq!(span_thumb(10, (80, 100), 100), Some((8, 2)), "at the end");
-    assert_eq!(span_thumb(10, (1, 21), 100), Some((0, 2)), "one unit down is not yet a cell");
-    assert_eq!(span_thumb(10, (79, 99), 100), Some((8, 2)), "the last cell only at the very end, rounded");
-    assert_eq!(span_thumb(10, (0, 1), 10_000), Some((0, 1)), "never less than a cell");
-    assert_eq!(span_thumb(10, (5, 99), 100), Some((0, 10)), "never more than the bar");
-    assert_eq!(span_thumb(10, (0, 100), 100), None, "the whole in view: no thumb");
+    assert_eq!(
+        span_thumb(10, (1, 21), 100),
+        Some((0, 2)),
+        "one unit down is not yet a cell"
+    );
+    assert_eq!(
+        span_thumb(10, (79, 99), 100),
+        Some((8, 2)),
+        "the last cell only at the very end, rounded"
+    );
+    assert_eq!(
+        span_thumb(10, (0, 1), 10_000),
+        Some((0, 1)),
+        "never less than a cell"
+    );
+    assert_eq!(
+        span_thumb(10, (5, 99), 100),
+        Some((0, 10)),
+        "never more than the bar"
+    );
+    assert_eq!(
+        span_thumb(10, (0, 100), 100),
+        None,
+        "the whole in view: no thumb"
+    );
     assert_eq!(span_thumb(10, (0, 120), 100), None, "past the end too");
     assert_eq!(span_thumb(0, (0, 20), 100), None, "no bar to put it in");
     assert_eq!(span_thumb(10, (0, 0), 0), None, "nothing to scroll");
@@ -4735,7 +6031,15 @@ fn the_thumb_is_as_long_as_the_view_and_where_it_is() {
 /// cells carry the thumb's tint.
 fn thumb_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> String {
     let tint = ink(config).scrollbar();
-    (bar.y..bar.y + bar.height).map(|y| if buffer[(bar.x, y)].bg == tint { '#' } else { '.' }).collect()
+    (bar.y..bar.y + bar.height)
+        .map(|y| {
+            if buffer[(bar.x, y)].bg == tint {
+                '#'
+            } else {
+                '.'
+            }
+        })
+        .collect()
 }
 
 /// **Every text window keeps its last column for the scrollbar**: the
@@ -4749,16 +6053,35 @@ fn the_scrollbar_keeps_a_column_and_the_rows_fold_short_of_it() {
     let mut editor = editor_with(&"word ".repeat(40));
     assert!(editor.scrollbar(), "on out of the box");
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
-    assert_eq!((areas.panes[0].width, areas.bars[0]), (29, Rect::new(29, 0, 1, areas.panes[0].height)));
+    assert_eq!(
+        (areas.panes[0].width, areas.bars[0]),
+        (29, Rect::new(29, 0, 1, areas.panes[0].height))
+    );
     settle_the_pages(&mut editor, &config, areas.panes[0]);
-    assert_eq!(editor.wrap_width(), Some(29), "folded at the window less the column");
+    assert_eq!(
+        editor.wrap_width(),
+        Some(29),
+        "folded at the window less the column"
+    );
     let seats = Seats::default();
     let click = left_click(29, 1);
-    assert_eq!(window_at(&editor, &config, Some((w, h).into()), &seats, click), Some(editor.live_window()), "the column is the window's");
-    assert_eq!(text_at(&editor, &config, Some((w, h).into()), &seats, click), None, "a click in it does nothing");
+    assert_eq!(
+        window_at(&editor, &config, Some((w, h).into()), &seats, click),
+        Some(editor.live_window()),
+        "the column is the window's"
+    );
+    assert_eq!(
+        text_at(&editor, &config, Some((w, h).into()), &seats, click),
+        None,
+        "a click in it does nothing"
+    );
     editor.execute(":view-scrollbar off").unwrap();
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
-    assert_eq!((areas.panes[0].width, areas.bars[0].width), (30, 0), "off: the whole width");
+    assert_eq!(
+        (areas.panes[0].width, areas.bars[0].width),
+        (30, 0),
+        "off: the whole width"
+    );
     settle_the_pages(&mut editor, &config, areas.panes[0]);
     assert_eq!(editor.wrap_width(), Some(30));
     // 竪排 keeps no column: its bar lies along the page's foot.
@@ -4767,7 +6090,11 @@ fn the_scrollbar_keeps_a_column_and_the_rows_fold_short_of_it() {
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
     let pane = areas.panes[0];
     assert_eq!(pane.width, 30, "vertical: the whole width");
-    assert_eq!(areas.bars[0], Rect::new(0, pane.y + pane.height - 1, 30, 1), "vertical: the foot row");
+    assert_eq!(
+        areas.bars[0],
+        Rect::new(0, pane.y + pane.height - 1, 30, 1),
+        "vertical: the foot row"
+    );
 }
 
 /// **The thumb says where the page is in the file**, by rows: at
@@ -4784,17 +6111,41 @@ fn the_thumb_follows_the_page_down_the_file() {
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
     assert_eq!(bar.height, 9, "nine rows of writing");
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(thumb_cells(&buffer, &config, bar), "##.......", "nine of forty rows, at the top:\n{}", buffer_to_text(&buffer));
-    assert!((0..bar.height).all(|y| buffer[(bar.x, bar.y + y)].symbol() == " "), "a tint, not a glyph");
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar),
+        "##.......",
+        "nine of forty rows, at the top:\n{}",
+        buffer_to_text(&buffer)
+    );
+    assert!(
+        (0..bar.height).all(|y| buffer[(bar.x, bar.y + y)].symbol() == " "),
+        "a tint, not a glyph"
+    );
     editor.on_key(Key::Char('G'));
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(thumb_cells(&buffer, &config, bar), ".......##", "at the end, at the bottom:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar),
+        ".......##",
+        "at the end, at the bottom:\n{}",
+        buffer_to_text(&buffer)
+    );
     let mut short = editor_with("one\ntwo\n");
     let (buffer, _) = centred_frame(&mut short, &config, w, h, &mut seats);
-    assert_eq!(thumb_cells(&buffer, &config, bar), ".........", "the whole file in view: no thumb");
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar),
+        ".........",
+        "the whole file in view: no thumb"
+    );
     let track = ink(&config).scrollbar_track();
-    assert!((0..bar.height).all(|y| buffer[(bar.x, bar.y + y)].bg == track), "the track all the way down");
-    assert_ne!(buffer[(bar.x - 1, 0)].bg, track, "the page beside it keeps its own ground");
+    assert!(
+        (0..bar.height).all(|y| buffer[(bar.x, bar.y + y)].bg == track),
+        "the track all the way down"
+    );
+    assert_ne!(
+        buffer[(bar.x - 1, 0)].bg,
+        track,
+        "the page beside it keeps its own ground"
+    );
 }
 
 /// **The track fills the column, the thumb stands on it, and a mark
@@ -4819,15 +6170,34 @@ fn the_track_fills_the_column_under_the_thumb_and_the_marks() {
             _ => '?',
         })
         .collect();
-    assert!(!grounds.contains('?') && grounds.contains('#') && grounds.contains('.'), "{grounds}\n{}", buffer_to_text(&buffer));
+    assert!(
+        !grounds.contains('?') && grounds.contains('#') && grounds.contains('.'),
+        "{grounds}\n{}",
+        buffer_to_text(&buffer)
+    );
     let off_the_thumb: Vec<u16> = (bar.y..bar.y + bar.height)
-        .filter(|&y| buffer[(bar.x, y)].symbol() == scrollbar::MARK && buffer[(bar.x, y)].bg != palette.scrollbar())
+        .filter(|&y| {
+            buffer[(bar.x, y)].symbol() == scrollbar::MARK
+                && buffer[(bar.x, y)].bg != palette.scrollbar()
+        })
         .collect();
-    assert!(!off_the_thumb.is_empty(), "hits off the thumb: {}", mark_cells(&buffer, &config, bar));
+    assert!(
+        !off_the_thumb.is_empty(),
+        "hits off the thumb: {}",
+        mark_cells(&buffer, &config, bar)
+    );
     for y in off_the_thumb {
         let cell = &buffer[(bar.x, y)];
-        assert_eq!(cell.bg, palette.scrollbar_track(), "a mark on the track keeps the track's ground");
-        assert_eq!(cell.fg, scrollbar::colour(scrollbar::Mark::Search, palette), "in the mark's ink");
+        assert_eq!(
+            cell.bg,
+            palette.scrollbar_track(),
+            "a mark on the track keeps the track's ground"
+        );
+        assert_eq!(
+            cell.fg,
+            scrollbar::colour(scrollbar::Mark::Search, palette),
+            "in the mark's ink"
+        );
     }
 }
 
@@ -4845,13 +6215,30 @@ fn a_centred_pages_scrollbar_stands_in_its_right_margin() {
     let mut editor = editor_with(&text);
     editor.execute(":view-wrap-width 20").unwrap();
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(first_ink(&buffer, 0), Some(20), "(60 - 20) / 2:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        first_ink(&buffer, 0),
+        Some(20),
+        "(60 - 20) / 2:\n{}",
+        buffer_to_text(&buffer)
+    );
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
     assert_eq!(bar.x, 60, "the window's last column");
-    assert_eq!(thumb_cells(&buffer, &config, bar).chars().next(), Some('#'), "the thumb at the top");
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar).chars().next(),
+        Some('#'),
+        "the thumb at the top"
+    );
     let band = ink(&config).at(yumete_config::rung::BAND);
-    assert_eq!(buffer[(bar.x, bar.y + bar.height - 1)].bg, ink(&config).scrollbar_track(), "outside the thumb, the track");
-    assert_eq!(buffer[(59, bar.y + bar.height - 1)].bg, band, "the margin beside it keeps its tint");
+    assert_eq!(
+        buffer[(bar.x, bar.y + bar.height - 1)].bg,
+        ink(&config).scrollbar_track(),
+        "outside the thumb, the track"
+    );
+    assert_eq!(
+        buffer[(59, bar.y + bar.height - 1)].bg,
+        band,
+        "the margin beside it keeps its tint"
+    );
 }
 
 /// **Two pages side by side have one bar, for the spread**, at the
@@ -4872,16 +6259,29 @@ fn two_pages_have_one_bar_for_the_spread() {
     assert_eq!(strips.len(), 2, "two pages");
     assert_eq!(areas.bars[0].x, 100, "one bar, at the window's edge");
     // Ten of fifty rows on the spread, five rows tall: a single cell.
-    assert_eq!(thumb_cells(&buffer, &config, areas.bars[0]), "#....", "{}", buffer_to_text(&buffer));
+    assert_eq!(
+        thumb_cells(&buffer, &config, areas.bars[0]),
+        "#....",
+        "{}",
+        buffer_to_text(&buffer)
+    );
     let gap = strips[0].x + strips[0].width;
-    assert!((0..areas.bars[0].height).all(|y| buffer[(gap, y)].bg != ink(&config).scrollbar()), "none in the gap");
+    assert!(
+        (0..areas.bars[0].height).all(|y| buffer[(gap, y)].bg != ink(&config).scrollbar()),
+        "none in the gap"
+    );
 }
 
 /// A document whose screens hold very different amounts of text: a
 /// heading, a run of blank lines, a paragraph that wraps to several rows.
 fn uneven_document() -> String {
     (1..=12)
-        .map(|n| format!("# Part {n}\n\n\n\n{}\n\n", "words in a long paragraph ".repeat(5)))
+        .map(|n| {
+            format!(
+                "# Part {n}\n\n\n\n{}\n\n",
+                "words in a long paragraph ".repeat(5)
+            )
+        })
         .collect()
 }
 
@@ -4901,16 +6301,28 @@ fn the_thumb_keeps_its_length_down_an_uneven_file() {
     editor.on_key(Key::Char('g'));
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
     let mut seen = Vec::new();
-    for key in std::iter::repeat_n(Key::Char('j'), 80).chain(std::iter::repeat_n(Key::Char('k'), 30)) {
+    for key in
+        std::iter::repeat_n(Key::Char('j'), 80).chain(std::iter::repeat_n(Key::Char('k'), 30))
+    {
         editor.on_key(key);
         let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
         let cells = thumb_cells(&buffer, &config, bar);
-        seen.push((cells.find('#').expect("a thumb"), cells.matches('#').count(), cells));
+        seen.push((
+            cells.find('#').expect("a thumb"),
+            cells.matches('#').count(),
+            cells,
+        ));
     }
     let length = seen[0].1;
-    assert!(seen.iter().all(|(_, n, _)| *n == length), "one length all the way: {seen:?}");
+    assert!(
+        seen.iter().all(|(_, n, _)| *n == length),
+        "one length all the way: {seen:?}"
+    );
     let downs: Vec<usize> = seen[..80].iter().map(|(at, _, _)| *at).collect();
-    assert!(downs.windows(2).all(|p| p[0] <= p[1]), "only ever down on the way down: {downs:?}");
+    assert!(
+        downs.windows(2).all(|p| p[0] <= p[1]),
+        "only ever down on the way down: {downs:?}"
+    );
     assert!(downs[79] > downs[0], "and it does go down");
 }
 
@@ -4926,12 +6338,19 @@ fn gg_and_g_put_the_thumb_at_the_ends() {
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
     editor.on_key(Key::Char('G'));
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert!(thumb_cells(&buffer, &config, bar).ends_with('#'), "G: at the bottom:\n{}", buffer_to_text(&buffer));
+    assert!(
+        thumb_cells(&buffer, &config, bar).ends_with('#'),
+        "G: at the bottom:\n{}",
+        buffer_to_text(&buffer)
+    );
     editor.on_key(Key::Char('g'));
     editor.on_key(Key::Char('g'));
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
     let cells = thumb_cells(&buffer, &config, bar);
-    assert!(cells.starts_with('#') && !cells.ends_with('#'), "gg: at the top: {cells}");
+    assert!(
+        cells.starts_with('#') && !cells.ends_with('#'),
+        "gg: at the top: {cells}"
+    );
 }
 
 /// **The rows are counted once for a text and a width**: scrolling the
@@ -4968,7 +6387,11 @@ fn the_rows_are_counted_again_only_for_a_new_text_or_width() {
         centred_frame(&mut editor, &config, w, h, &mut seats);
         centred_frame(&mut editor, &config, w + 10, h, &mut seats);
     }
-    assert_eq!(seats.rows.builds, built + 2, "two widths of one text are both kept");
+    assert_eq!(
+        seats.rows.builds,
+        built + 2,
+        "two widths of one text are both kept"
+    );
 }
 
 /// **A table slow to count waits for the typing to stop**: typed into,
@@ -4994,7 +6417,11 @@ fn a_slow_table_waits_for_the_typing_to_stop() {
     assert!(seats.rows.due_in().is_some(), "and a wake owed");
     seats.rows.as_if(false, true);
     centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(seats.rows.builds, built + 1, "counted once the typing is still");
+    assert_eq!(
+        seats.rows.builds,
+        built + 1,
+        "counted once the typing is still"
+    );
     assert_eq!(seats.rows.due_in(), None, "nothing owed after");
     // A new width is not typing: counted at once, slow or not.
     seats.rows.as_if(true, false);
@@ -5005,7 +6432,10 @@ fn a_slow_table_waits_for_the_typing_to_stop() {
     seats.rows.as_if(true, false);
     editor.on_key(Key::Char('z'));
     centred_frame(&mut editor, &config, w + 10, h, &mut seats);
-    assert!(seats.rows.due_in().is_some(), "a wake owed while the pause runs");
+    assert!(
+        seats.rows.due_in().is_some(),
+        "a wake owed while the pause runs"
+    );
     seats.rows.as_if(false, true);
     assert_eq!(seats.rows.due_in(), None, "and none once it is over");
 }
@@ -5028,7 +6458,11 @@ fn mark_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> S
         .map(|y| {
             let cell = &buffer[(bar.x, y)];
             match cell.symbol() == MARK {
-                true => letters.iter().find(|(m, _)| colour(*m, ink) == cell.fg).map(|(_, c)| *c).unwrap_or('?'),
+                true => letters
+                    .iter()
+                    .find(|(m, _)| colour(*m, ink) == cell.fg)
+                    .map(|(_, c)| *c)
+                    .unwrap_or('?'),
                 false => '.',
             }
         })
@@ -5037,7 +6471,13 @@ fn mark_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> S
 
 /// A frame, and the marks on its live window's bar, the bar asked of
 /// the layout as it stands after the frame.
-fn frame_marks(editor: &mut Editor, config: &Config, w: u16, h: u16, seats: &mut Seats) -> (String, String) {
+fn frame_marks(
+    editor: &mut Editor,
+    config: &Config,
+    w: u16,
+    h: u16,
+    seats: &mut Seats,
+) -> (String, String) {
     let (buffer, _) = centred_frame(editor, config, w, h, seats);
     let bar = page_areas(editor, config, Rect::new(0, 0, w, h), 0).bars[editor.live_pane()];
     (mark_cells(&buffer, config, bar), buffer_to_text(&buffer))
@@ -5072,30 +6512,49 @@ fn search_hits_mark_the_bar_while_they_are_counted() {
     let mut editor = editor_with(&harbour_lines());
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(mark_cells(&buffer, &config, bar), ".".repeat(bar.height as usize), "nothing searched");
+    assert_eq!(
+        mark_cells(&buffer, &config, bar),
+        ".".repeat(bar.height as usize),
+        "nothing searched"
+    );
     search_for(&mut editor, "harbour");
     assert!(editor.search_index().is_some());
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
     let cells = mark_cells(&buffer, &config, bar);
     // Seven hits, lines 17, 34 … 119, in twelve cells of 121 rows.
     let want: String = (0..bar.height as usize)
-        .map(|cell| match [16usize, 33, 50, 67, 84, 101, 118].iter().any(|l| l * 12 / 121 == cell) {
-            true => 's',
-            false => '.',
+        .map(|cell| {
+            match [16usize, 33, 50, 67, 84, 101, 118]
+                .iter()
+                .any(|l| l * 12 / 121 == cell)
+            {
+                true => 's',
+                false => '.',
+            }
         })
         .collect();
     assert_eq!(cells, want, "{}", buffer_to_text(&buffer));
     editor.on_key(Key::Char('j'));
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert!(!mark_cells(&buffer, &config, bar).contains('s'), "the caret left the hit");
+    assert!(
+        !mark_cells(&buffer, &config, bar).contains('s'),
+        "the caret left the hit"
+    );
     editor.on_key(Key::Char('n'));
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(mark_cells(&buffer, &config, bar), want, "`n` counts them again");
+    assert_eq!(
+        mark_cells(&buffer, &config, bar),
+        want,
+        "`n` counts them again"
+    );
     for key in [Key::Char('i'), Key::Char('x'), Key::Esc] {
         editor.on_key(key);
     }
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert!(!mark_cells(&buffer, &config, bar).contains('s'), "an edit takes them away");
+    assert!(
+        !mark_cells(&buffer, &config, bar).contains('s'),
+        "an edit takes them away"
+    );
 }
 
 /// **A visible line's mark lands on the thumb**: the bar places lines in
@@ -5117,8 +6576,15 @@ fn a_visible_hits_mark_lands_on_the_thumb() {
         let cell = line * bar.height as usize / 121;
         let thumb = thumb_cells(&buffer, &config, bar);
         let (first, last) = (thumb.find('#').unwrap(), thumb.rfind('#').unwrap());
-        assert!(first.saturating_sub(1) <= cell && cell <= last + 1, "line {line}: cell {cell}, thumb {thumb}");
-        assert_eq!(mark_cells(&buffer, &config, bar).chars().nth(cell), Some('s'), "line {line}");
+        assert!(
+            first.saturating_sub(1) <= cell && cell <= last + 1,
+            "line {line}: cell {cell}, thumb {thumb}"
+        );
+        assert_eq!(
+            mark_cells(&buffer, &config, bar).chars().nth(cell),
+            Some('s'),
+            "line {line}"
+        );
     }
 }
 
@@ -5142,17 +6608,26 @@ fn a_listings_rows_mark_their_own_file_until_it_is_closed() {
     assert_ne!(editor.current_buffer().id(), listing);
     let (cells, shown) = frame_marks(&mut editor, &config, w, h, &mut seats);
     let want: String = (0..cells.len())
-        .map(|cell| match [9usize, 89].iter().any(|l| l * cells.len() / 121 == cell) {
-            true => 'l',
-            false => '.',
-        })
+        .map(
+            |cell| match [9usize, 89].iter().any(|l| l * cells.len() / 121 == cell) {
+                true => 'l',
+                false => '.',
+            },
+        )
         .collect();
     assert_eq!(cells, want, "{shown}");
     // Another file: nothing of the listing's.
-    let other = std::env::temp_dir().join(format!("yumete-problem-{}", std::process::id())).join("listing-other.md");
+    let other = std::env::temp_dir()
+        .join(format!("yumete-problem-{}", std::process::id()))
+        .join("listing-other.md");
     std::fs::write(&other, &text).unwrap();
     editor.open_file(&other).unwrap();
-    assert!(!frame_marks(&mut editor, &config, w, h, &mut seats).0.contains('l'), "not this file's listing");
+    assert!(
+        !frame_marks(&mut editor, &config, w, h, &mut seats)
+            .0
+            .contains('l'),
+        "not this file's listing"
+    );
     editor.execute(":buffer-close").unwrap();
     // Close the listing, and the marks go with it.
     while editor.current_buffer().id() != listing {
@@ -5161,7 +6636,10 @@ fn a_listings_rows_mark_their_own_file_until_it_is_closed() {
     editor.execute(":buffer-close").unwrap();
     assert_ne!(editor.current_buffer().id(), listing);
     let (cells, shown) = frame_marks(&mut editor, &config, w, h, &mut seats);
-    assert!(cells.chars().all(|c| c == '.'), "the listing is closed: {shown}");
+    assert!(
+        cells.chars().all(|c| c == '.'),
+        "the listing is closed: {shown}"
+    );
 }
 
 /// **Changes and the servers' complaints are off out of the box**, and
@@ -5178,20 +6656,39 @@ fn changes_and_problems_wait_to_be_asked_for() {
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
     editor.set_diff_gutter(true);
     let lines = editor.current_buffer().rope().len_lines();
-    editor.set_vcs(yumete_core::vcs::Changes::from_diff("@@ -0,0 +1,20 @@\n", lines));
+    editor.set_vcs(yumete_core::vcs::Changes::from_diff(
+        "@@ -0,0 +1,20 @@\n",
+        lines,
+    ));
     editor.set_problems(
         path,
         "test".into(),
-        vec![said(60, Severity::Error), said(100, Severity::Warn), said(80, Severity::Note)],
+        vec![
+            said(60, Severity::Error),
+            said(100, Severity::Warn),
+            said(80, Severity::Note),
+        ],
     );
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(mark_cells(&buffer, &config, bar), ".".repeat(bar.height as usize), "off out of the box");
+    assert_eq!(
+        mark_cells(&buffer, &config, bar),
+        ".".repeat(bar.height as usize),
+        "off out of the box"
+    );
     editor.execute(":view-scrollbar-marks changes on").unwrap();
     editor.execute(":view-scrollbar-marks problems").unwrap();
-    assert_eq!(editor.scrollbar_marks().words(), ["search", "listing", "changes", "problems"]);
+    assert_eq!(
+        editor.scrollbar_marks().words(),
+        ["search", "listing", "changes", "problems"]
+    );
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
     // Twenty added lines of 121 rows in twelve cells: the first two.
-    assert_eq!(mark_cells(&buffer, &config, bar), "aa...e...w..", "{}", buffer_to_text(&buffer));
+    assert_eq!(
+        mark_cells(&buffer, &config, bar),
+        "aa...e...w..",
+        "{}",
+        buffer_to_text(&buffer)
+    );
     editor.execute(":view-scrollbar-marks changes off").unwrap();
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
     assert_eq!(mark_cells(&buffer, &config, bar), ".....e...w..");
@@ -5205,7 +6702,11 @@ fn the_loudest_mark_takes_a_shared_cell() {
     use crate::scrollbar::Mark;
     use yumete_core::problem::Severity;
     assert!(Mark::Error > Mark::Search && Mark::Search > Mark::Listing);
-    assert!(Mark::Listing > Mark::Warning && Mark::Warning > Mark::Changed && Mark::Changed > Mark::Added);
+    assert!(
+        Mark::Listing > Mark::Warning
+            && Mark::Warning > Mark::Changed
+            && Mark::Changed > Mark::Added
+    );
     let config = bare();
     let (w, h) = (30u16, 14u16);
     let mut seats = Seats::default();
@@ -5225,11 +6726,23 @@ fn the_loudest_mark_takes_a_shared_cell() {
     assert_eq!(at(&mut editor, &mut seats), Some('l'), "the listing's row");
     editor.execute(":view-scrollbar-marks problems on").unwrap();
     editor.set_problems(path.clone(), "test".into(), vec![said(49, Severity::Warn)]);
-    assert_eq!(at(&mut editor, &mut seats), Some('l'), "a listing's row over a warning");
+    assert_eq!(
+        at(&mut editor, &mut seats),
+        Some('l'),
+        "a listing's row over a warning"
+    );
     search_for(&mut editor, "他说");
-    assert_eq!(at(&mut editor, &mut seats), Some('s'), "a hit over a listing's row");
+    assert_eq!(
+        at(&mut editor, &mut seats),
+        Some('s'),
+        "a hit over a listing's row"
+    );
     editor.set_problems(path, "test".into(), vec![said(49, Severity::Error)]);
-    assert_eq!(at(&mut editor, &mut seats), Some('e'), "an error over a hit");
+    assert_eq!(
+        at(&mut editor, &mut seats),
+        Some('e'),
+        "an error over a hit"
+    );
 }
 
 /// **No marks while the file fits**: no thumb, and nowhere else for a
@@ -5244,8 +6757,14 @@ fn a_file_that_fits_has_no_marks() {
     search_for(&mut editor, "harbour");
     assert!(editor.search_index().is_some());
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(mark_cells(&buffer, &config, bar), ".".repeat(bar.height as usize));
-    assert_eq!(thumb_cells(&buffer, &config, bar), ".".repeat(bar.height as usize));
+    assert_eq!(
+        mark_cells(&buffer, &config, bar),
+        ".".repeat(bar.height as usize)
+    );
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar),
+        ".".repeat(bar.height as usize)
+    );
 }
 
 /// **A window each, a bar each**: side by side, each bar at its own
@@ -5264,8 +6783,16 @@ fn each_window_of_a_split_has_its_own_bar() {
         let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
         assert_eq!(areas.bars.len(), 2, "{split}");
         for (pane, bar) in areas.panes.iter().zip(&areas.bars) {
-            assert_eq!((bar.x, bar.y, bar.width, bar.height), (pane.x + pane.width, pane.y, 1, pane.height), "{split}");
-            assert!(thumb_cells(&buffer, &config, *bar).starts_with('#'), "{split}: {}", buffer_to_text(&buffer));
+            assert_eq!(
+                (bar.x, bar.y, bar.width, bar.height),
+                (pane.x + pane.width, pane.y, 1, pane.height),
+                "{split}"
+            );
+            assert!(
+                thumb_cells(&buffer, &config, *bar).starts_with('#'),
+                "{split}: {}",
+                buffer_to_text(&buffer)
+            );
         }
     }
 }
@@ -5278,14 +6805,22 @@ fn button(kind: &str, x: u16, y: u16) -> ratatui::crossterm::event::MouseEvent {
         "drag" => MouseEventKind::Drag(MouseButton::Left),
         _ => MouseEventKind::Up(MouseButton::Left),
     };
-    ratatui::crossterm::event::MouseEvent { kind, column: x, row: y, modifiers: ratatui::crossterm::event::KeyModifiers::NONE }
+    ratatui::crossterm::event::MouseEvent {
+        kind,
+        column: x,
+        row: y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    }
 }
 
 /// The lines the live window's last frame drew, first and last.
 fn lines_shown(editor: &Editor, seats: &Seats) -> (usize, usize) {
     let (a, b) = seats[editor.live_pane()].drawn_span.expect("a frame");
     let rope = editor.current_buffer().rope();
-    (rope.char_to_line(a), rope.char_to_line(b.min(rope.len_chars())))
+    (
+        rope.char_to_line(a),
+        rope.char_to_line(b.min(rope.len_chars())),
+    )
 }
 
 /// Whether the caret's line is among the lines drawn.
@@ -5298,13 +6833,23 @@ fn caret_shown(editor: &Editor, seats: &Seats) -> bool {
 /// buffer in both or a second buffer in one, the window without the keys
 /// scrolled down to line 25 and the live one at the top — so a page
 /// pulled along by the other's scroll has somewhere to go.
-fn two_windows_framed(same_buffer: bool, config: &Config, (w, h): (u16, u16), seats: &mut Seats) -> Editor {
+fn two_windows_framed(
+    same_buffer: bool,
+    config: &Config,
+    (w, h): (u16, u16),
+    seats: &mut Seats,
+) -> Editor {
     let mut editor = two_windows(same_buffer);
     centred_frame(&mut editor, config, w, h, seats);
     let first = editor.live_window();
     editor.execute(":25").unwrap();
     centred_frame(&mut editor, config, w, h, seats);
-    let second = editor.windows().leaves().into_iter().find(|&id| id != first).expect("two windows");
+    let second = editor
+        .windows()
+        .leaves()
+        .into_iter()
+        .find(|&id| id != first)
+        .expect("two windows");
     editor.focus_window(second);
     centred_frame(&mut editor, config, w, h, seats);
     centred_frame(&mut editor, config, w, h, seats);
@@ -5355,13 +6900,33 @@ fn dragging_one_windows_thumb_leaves_the_other_window_where_it_was() {
         let other = 1 - live;
         let before = spans(&seats, 2);
         let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[live];
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", bar.x, bar.y + bar.height / 2));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", bar.x, bar.y + bar.height / 2),
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
         centred_frame(&mut editor, &config, w, h, &mut seats);
         let after = spans(&seats, 2);
-        assert_ne!(after[live], before[live], "same buffer {same}: the dragged window scrolls");
-        assert_eq!(after[other], before[other], "same buffer {same}: the other window keeps its page");
+        assert_ne!(
+            after[live], before[live],
+            "same buffer {same}: the dragged window scrolls"
+        );
+        assert_eq!(
+            after[other], before[other],
+            "same buffer {same}: the other window keeps its page"
+        );
     }
 }
 
@@ -5389,22 +6954,58 @@ fn the_wheel_scrolls_the_window_under_the_pointer_and_no_other() {
         let other = 1 - live;
         let panes = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).panes;
         let before = spans(&seats, 2);
-        wheel_scroll(&mut editor, &config, size, &mut seats, wheel(panes[live].x + 2, panes[live].y + 2), 4, false);
+        wheel_scroll(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            wheel(panes[live].x + 2, panes[live].y + 2),
+            4,
+            false,
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
         centred_frame(&mut editor, &config, w, h, &mut seats);
         let after = spans(&seats, 2);
-        assert_ne!(after[live], before[live], "same buffer {same}: the live window scrolls");
-        assert_eq!(after[other], before[other], "same buffer {same}: the other keeps its page");
+        assert_ne!(
+            after[live], before[live],
+            "same buffer {same}: the live window scrolls"
+        );
+        assert_eq!(
+            after[other], before[other],
+            "same buffer {same}: the other keeps its page"
+        );
         let before = after;
         let line = editor.cursor_line();
-        wheel_scroll(&mut editor, &config, size, &mut seats, wheel(panes[other].x + 2, panes[other].y + 2), 4, false);
-        assert_eq!(editor.cursor_line(), line, "same buffer {same}: the live caret stays");
+        wheel_scroll(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            wheel(panes[other].x + 2, panes[other].y + 2),
+            4,
+            false,
+        );
+        assert_eq!(
+            editor.cursor_line(),
+            line,
+            "same buffer {same}: the live caret stays"
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
         centred_frame(&mut editor, &config, w, h, &mut seats);
         let after = spans(&seats, 2);
-        assert_eq!(editor.live_window(), window, "same buffer {same}: the keys stay where they were");
-        assert_ne!(after[other], before[other], "same buffer {same}: the window under the pointer scrolls");
-        assert_eq!(after[live], before[live], "same buffer {same}: the live window keeps its page");
+        assert_eq!(
+            editor.live_window(),
+            window,
+            "same buffer {same}: the keys stay where they were"
+        );
+        assert_ne!(
+            after[other], before[other],
+            "same buffer {same}: the window under the pointer scrolls"
+        );
+        assert_eq!(
+            after[live], before[live],
+            "same buffer {same}: the live window keeps its page"
+        );
     }
 }
 
@@ -5426,20 +7027,56 @@ fn the_wheel_holds_the_live_window_while_a_code_is_half_typed() {
     let before = (spans(&seats, 2), editor.selection());
     for at in [Some(over(live)), None] {
         let (x, y) = at.unwrap_or((w - 1, h - 1));
-        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, x, y), 4, true);
+        wheel_scroll(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            notch(false, x, y),
+            4,
+            true,
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
-        assert_eq!((spans(&seats, 2), editor.selection()), before, "over {at:?}: nothing moves");
+        assert_eq!(
+            (spans(&seats, 2), editor.selection()),
+            before,
+            "over {at:?}: nothing moves"
+        );
     }
     let (x, y) = over(other);
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, x, y), 1, true);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, x, y),
+        1,
+        true,
+    );
     centred_frame(&mut editor, &config, w, h, &mut seats);
     let after = spans(&seats, 2);
     assert_ne!(after[other], before.0[other], "the other window scrolls");
-    assert_eq!((after[live], editor.selection()), (before.0[live], before.1), "the live window stays");
+    assert_eq!(
+        (after[live], editor.selection()),
+        (before.0[live], before.1),
+        "the live window stays"
+    );
     let (x, y) = over(live);
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, x, y), 4, false);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, x, y),
+        4,
+        false,
+    );
     centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_ne!(spans(&seats, 2)[live], before.0[live], "done composing: the live page scrolls");
+    assert_ne!(
+        spans(&seats, 2)[live],
+        before.0[live],
+        "done composing: the live page scrolls"
+    );
     assert_ne!(editor.selection(), before.1, "…and pushes the caret in");
 }
 
@@ -5475,7 +7112,9 @@ fn loop_frame(editor: &mut Editor, config: &Config, seats: &mut Seats) {
 
 /// The live window's top line and the cursor's, counted from one.
 fn top_and_cursor(editor: &Editor, seats: &Seats) -> (Option<usize>, usize) {
-    let top = seats[editor.live_pane()].drawn_span.map(|(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
+    let top = seats[editor.live_pane()]
+        .drawn_span
+        .map(|(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
     (top, editor.cursor_line() + 1)
 }
 
@@ -5492,17 +7131,33 @@ fn the_wheel_moves_the_page_and_the_cursor_only_at_scrolloff() {
         let (mut editor, config, mut seats) = two_hundred_lines(vim);
         editor.scroll(3, true);
         loop_frame(&mut editor, &config, &mut seats);
-        assert_eq!(top_and_cursor(&editor, &seats), (Some(1), 1), "vim {vim}: the wheel up at the top");
+        assert_eq!(
+            top_and_cursor(&editor, &seats),
+            (Some(1), 1),
+            "vim {vim}: the wheel up at the top"
+        );
         for _ in 0..3 {
             editor.scroll(3, false);
         }
         loop_frame(&mut editor, &config, &mut seats);
-        assert_eq!(top_and_cursor(&editor, &seats), (Some(10), 15), "vim {vim}: three notches down");
+        assert_eq!(
+            top_and_cursor(&editor, &seats),
+            (Some(10), 15),
+            "vim {vim}: three notches down"
+        );
         editor.scroll(3, true);
         loop_frame(&mut editor, &config, &mut seats);
-        assert_eq!(top_and_cursor(&editor, &seats), (Some(7), 15), "vim {vim}: a notch back");
+        assert_eq!(
+            top_and_cursor(&editor, &seats),
+            (Some(7), 15),
+            "vim {vim}: a notch back"
+        );
         loop_frame(&mut editor, &config, &mut seats);
-        assert_eq!(top_and_cursor(&editor, &seats), (Some(7), 15), "vim {vim}: the page stays");
+        assert_eq!(
+            top_and_cursor(&editor, &seats),
+            (Some(7), 15),
+            "vim {vim}: the page stays"
+        );
     }
 }
 
@@ -5512,14 +7167,22 @@ fn the_wheel_moves_the_page_and_the_cursor_only_at_scrolloff() {
 fn the_wheel_steps_the_rows_a_folded_line_is_drawn_in() {
     let (mut editor, config, mut seats) = two_hundred_lines(false);
     let long = format!("line 1 {}\n", "word ".repeat(30));
-    let text = editor.current_buffer().rope().to_string().replacen("line 1\n", &long, 1);
+    let text = editor
+        .current_buffer()
+        .rope()
+        .to_string()
+        .replacen("line 1\n", &long, 1);
     editor.replace_everything(&text);
     editor.on_key(Key::Char('g'));
     editor.on_key(Key::Char('g'));
     loop_frame(&mut editor, &config, &mut seats);
     editor.scroll(3, false);
     loop_frame(&mut editor, &config, &mut seats);
-    assert_eq!(top_and_cursor(&editor, &seats).0, Some(2), "three rows of line 1, then line 2 at the top");
+    assert_eq!(
+        top_and_cursor(&editor, &seats).0,
+        Some(2),
+        "three rows of line 1, then line 2 at the top"
+    );
 }
 
 /// **The window under the pointer moves its own page**: a notch over the
@@ -5547,24 +7210,58 @@ fn the_wheel_moves_the_page_of_the_window_under_the_pointer_in_place() {
             let pane = editor.pane_of(id).expect("the other window");
             let _viewing = editor.view_pane(pane);
             let rope = editor.current_buffer().rope();
-            (rope.char_to_line(seats[other].drawn_span.expect("a frame").0), rope.char_to_line(pane.cursor()))
+            (
+                rope.char_to_line(seats[other].drawn_span.expect("a frame").0),
+                rope.char_to_line(pane.cursor()),
+            )
         };
         let (top, _) = shown(&editor, &seats);
         let before = (spans(&seats, 2)[live], editor.selection());
         let (x, y) = (panes[other].x + 2, panes[other].y + 2);
-        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, x, y), 1, false);
+        wheel_scroll(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            notch(false, x, y),
+            1,
+            false,
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
         let (now, caret) = shown(&editor, &seats);
         assert_eq!(now, top + 3, "same buffer {same}: a notch is three lines");
-        assert!(caret >= now + so && caret + so < now + rows, "same buffer {same}: the caret inside scrolloff");
+        assert!(
+            caret >= now + so && caret + so < now + rows,
+            "same buffer {same}: the caret inside scrolloff"
+        );
         for _ in 0..2 {
-            wheel_scroll(&mut editor, &config, size, &mut seats, notch(true, x, y), 1, false);
+            wheel_scroll(
+                &mut editor,
+                &config,
+                size,
+                &mut seats,
+                notch(true, x, y),
+                1,
+                false,
+            );
         }
         centred_frame(&mut editor, &config, w, h, &mut seats);
         centred_frame(&mut editor, &config, w, h, &mut seats);
-        assert_eq!(shown(&editor, &seats), (top - 3, top - 3 + rows - 1 - so), "same buffer {same}: two notches back, the caret pushed up from the foot");
-        assert_eq!((spans(&seats, 2)[live], editor.selection()), before, "same buffer {same}: the live window as it was");
-        assert_eq!(editor.live_window(), window, "same buffer {same}: the keys stay");
+        assert_eq!(
+            shown(&editor, &seats),
+            (top - 3, top - 3 + rows - 1 - so),
+            "same buffer {same}: two notches back, the caret pushed up from the foot"
+        );
+        assert_eq!(
+            (spans(&seats, 2)[live], editor.selection()),
+            before,
+            "same buffer {same}: the live window as it was"
+        );
+        assert_eq!(
+            editor.live_window(),
+            window,
+            "same buffer {same}: the keys stay"
+        );
     }
 }
 
@@ -5587,7 +7284,10 @@ fn the_wheel_turns_a_vertical_page_and_leaves_the_cursor() {
         let look = vertical::Look::of(editor, &config);
         let page = page_areas(editor, &config, Rect::new(0, 0, w, h), 0).panes[0];
         editor.set_zong_length(vertical::zong_length_for(&config, page.height, lines, look));
-        editor.set_page(page.height as usize, vertical::Metrics::new(&config, page.height, lines, look).capacity(page.width));
+        editor.set_page(
+            page.height as usize,
+            vertical::Metrics::new(&config, page.height, lines, look).capacity(page.width),
+        );
         caret_over_time(editor, &config, seats, w, h);
         if let Some((a, b)) = seats[0].drawn_span {
             editor.set_page_span(a, b);
@@ -5595,12 +7295,19 @@ fn the_wheel_turns_a_vertical_page_and_leaves_the_cursor() {
     };
     let first = |editor: &Editor, seats: &Seats| {
         let rope = editor.current_buffer().rope();
-        (rope.char_to_line(seats[0].drawn_span.expect("a frame").0), editor.cursor_line())
+        (
+            rope.char_to_line(seats[0].drawn_span.expect("a frame").0),
+            editor.cursor_line(),
+        )
     };
     frame(&mut editor, &mut seats);
     editor.scroll(3, true);
     frame(&mut editor, &mut seats);
-    assert_eq!(first(&editor, &seats), (0, 0), "the wheel back at the start moves nothing");
+    assert_eq!(
+        first(&editor, &seats),
+        (0, 0),
+        "the wheel back at the start moves nothing"
+    );
     for _ in 0..3 {
         editor.scroll(3, false);
     }
@@ -5608,7 +7315,11 @@ fn the_wheel_turns_a_vertical_page_and_leaves_the_cursor() {
     assert_eq!(first(&editor, &seats), (9, 14), "three notches on");
     editor.scroll(3, true);
     frame(&mut editor, &mut seats);
-    assert_eq!(first(&editor, &seats), (6, 14), "a notch back leaves the cursor");
+    assert_eq!(
+        first(&editor, &seats),
+        (6, 14),
+        "a notch back leaves the cursor"
+    );
 }
 
 /// The wheel, one notch down or up, at a cell.
@@ -5617,7 +7328,12 @@ fn notch(back: bool, x: u16, y: u16) -> ratatui::crossterm::event::MouseEvent {
         true => MouseEventKind::ScrollUp,
         false => MouseEventKind::ScrollDown,
     };
-    ratatui::crossterm::event::MouseEvent { kind, column: x, row: y, modifiers: KeyModifiers::NONE }
+    ratatui::crossterm::event::MouseEvent {
+        kind,
+        column: x,
+        row: y,
+        modifiers: KeyModifiers::NONE,
+    }
 }
 
 /// Forty lines under three headings, the outline open on the left of a
@@ -5651,7 +7367,10 @@ fn an_open_picker_takes_the_mouse_from_everything_behind_it() {
     let size = Some(ratatui::layout::Size::new(w, h));
     let mut seats = Seats::default();
     let mut editor = headings_with_the_outline(&config, (w, h), &mut seats);
-    let side = Side::BOTH.into_iter().find(|&s| editor.panel(s).is_some()).expect("the outline is open");
+    let side = Side::BOTH
+        .into_iter()
+        .find(|&s| editor.panel(s).is_some())
+        .expect("the outline is open");
     editor.on_key(Key::Char(' '));
     editor.on_key(Key::Char('b'));
     assert!(editor.picker().is_some(), "the picker is open");
@@ -5662,7 +7381,12 @@ fn an_open_picker_takes_the_mouse_from_everything_behind_it() {
         Side::Left => panel.x + panel.width - 1,
         Side::Right => panel.x,
     };
-    let before = (editor.selection(), editor.panel_focus(), editor.width_of(side), editor.panel(side).map(|p| p.selected()));
+    let before = (
+        editor.selection(),
+        editor.panel_focus(),
+        editor.width_of(side),
+        editor.panel(side).map(|p| p.selected()),
+    );
     let mut pointer = Pointer::default();
     let presses = [
         (panel.x + panel.width / 2, panel.y + 2),
@@ -5671,20 +7395,75 @@ fn an_open_picker_takes_the_mouse_from_everything_behind_it() {
         (pane.x + pane.width / 2, pane.y + 3),
     ];
     for (x, y) in presses {
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", x, y));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", pane.x + 4, pane.y + 6));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", 2, pane.y + 6));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", 2, pane.y + 6));
-        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, x, y), 3, false);
-        let now = (editor.selection(), editor.panel_focus(), editor.width_of(side), editor.panel(side).map(|p| p.selected()));
-        assert_eq!(now, before, "a press at ({x}, {y}) reached behind the picker");
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", x, y),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", pane.x + 4, pane.y + 6),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", 2, pane.y + 6),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", 2, pane.y + 6),
+        );
+        wheel_scroll(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            notch(false, x, y),
+            3,
+            false,
+        );
+        let now = (
+            editor.selection(),
+            editor.panel_focus(),
+            editor.width_of(side),
+            editor.panel(side).map(|p| p.selected()),
+        );
+        assert_eq!(
+            now, before,
+            "a press at ({x}, {y}) reached behind the picker"
+        );
         assert!(editor.picker().is_some(), "the picker stays open");
     }
     editor.on_key(Key::Esc);
     assert!(editor.picker().is_none());
     centred_frame(&mut editor, &config, w, h, &mut seats);
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", pane.x + pane.width / 2, pane.y + 3));
-    assert_ne!(editor.selection(), before.0, "with the picker shut, a press in the text moves the caret");
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", pane.x + pane.width / 2, pane.y + 3),
+    );
+    assert_ne!(
+        editor.selection(),
+        before.0,
+        "with the picker shut, a press in the text moves the caret"
+    );
 }
 
 /// **The wheel over a sidebar scrolls no window**: a sidebar keeps its
@@ -5698,11 +7477,25 @@ fn the_wheel_over_a_sidebar_leaves_the_page_where_it_is() {
     let size = Some(ratatui::layout::Size::new(w, h));
     let mut seats = Seats::default();
     let mut editor = headings_with_the_outline(&config, (w, h), &mut seats);
-    let side = Side::BOTH.into_iter().find(|&s| editor.panel(s).is_some()).expect("the outline is open");
+    let side = Side::BOTH
+        .into_iter()
+        .find(|&s| editor.panel(s).is_some())
+        .expect("the outline is open");
     let panel = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).panels[side as usize];
     let before = (editor.selection(), editor.panel(side).map(|p| p.selected()));
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, panel.x + panel.width / 2, panel.y + 3), 3, false);
-    assert_eq!((editor.selection(), editor.panel(side).map(|p| p.selected())), before);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, panel.x + panel.width / 2, panel.y + 3),
+        3,
+        false,
+    );
+    assert_eq!(
+        (editor.selection(), editor.panel(side).map(|p| p.selected())),
+        before
+    );
 }
 
 /// **A press or the wheel on the `:` menu stops there**: the menu takes
@@ -5723,9 +7516,31 @@ fn the_command_menu_keeps_the_mouse_off_the_text_under_it() {
     let at = (menu.x + menu.width / 2, menu.y + menu.height / 2);
     let before = editor.selection();
     let mut pointer = Pointer::default();
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", at.0, at.1));
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", at.0, at.1));
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, at.0, at.1), 3, false);
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", at.0, at.1),
+    );
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("up", at.0, at.1),
+    );
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, at.0, at.1),
+        3,
+        false,
+    );
     assert_eq!(editor.selection(), before, "nothing under the menu moved");
     assert!(editor.prompt().is_some(), "the line is still open");
 }
@@ -5747,20 +7562,51 @@ fn a_drag_selects_only_from_a_press_in_the_text() {
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
     let (pane, bar) = (areas.panes[0], areas.bars[0]);
     let mut pointer = Pointer::default();
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y + 1));
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", pane.x + pane.width / 2, pane.y + 2));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", bar.x, bar.y + 1),
+    );
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", pane.x + pane.width / 2, pane.y + 2),
+    );
     assert!(!editor.has_selection(), "from the bar of a file that fits");
 
     let mut seats = Seats::default();
     let mut editor = headings_with_the_outline(&config, (w, h), &mut seats);
-    let side = Side::BOTH.into_iter().find(|&s| editor.panel(s).is_some()).expect("the outline is open");
+    let side = Side::BOTH
+        .into_iter()
+        .find(|&s| editor.panel(s).is_some())
+        .expect("the outline is open");
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
     let (panel, pane) = (areas.panels[side as usize], areas.panes[0]);
     let mut pointer = Pointer::default();
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", panel.x + panel.width / 2, panel.y + 2));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", panel.x + panel.width / 2, panel.y + 2),
+    );
     let live = editor.live_window();
     editor.focus_window(live);
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", pane.x + pane.width / 2, pane.y + 5));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", pane.x + pane.width / 2, pane.y + 5),
+    );
     assert!(!editor.has_selection(), "from a sidebar's row");
 
     let mut seats = Seats::default();
@@ -5768,14 +7614,36 @@ fn a_drag_selects_only_from_a_press_in_the_text() {
     let panes = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).panes;
     let live = editor.live_pane();
     let mut pointer = Pointer::default();
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", panes[live].x + 6, panes[live].y + 1));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", panes[live].x + 6, panes[live].y + 1),
+    );
     editor.on_key(Key::Ctrl('w'));
     editor.on_key(Key::Char('w'));
-    assert_ne!(editor.live_pane(), live, "the keys went to the other window");
+    assert_ne!(
+        editor.live_pane(),
+        live,
+        "the keys went to the other window"
+    );
     let before = editor.selection();
     let into = panes[1 - live];
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", into.x + 6, into.y + 4));
-    assert_eq!(editor.selection(), before, "from a window that gave the keys away");
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", into.x + 6, into.y + 4),
+    );
+    assert_eq!(
+        editor.selection(),
+        before,
+        "from a window that gave the keys away"
+    );
 }
 
 /// **The thumb dragged to the foot of its bar shows the end** — the
@@ -5795,30 +7663,85 @@ fn dragging_the_thumb_scrolls_from_end_to_end() {
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
     assert_eq!(thumb_cells(&buffer, &config, bar), "##.......");
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y));
-    assert_eq!(lines_shown(&editor, &seats).0, 0, "a press on the thumb moves nothing");
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", bar.x, bar.y),
+    );
+    assert_eq!(
+        lines_shown(&editor, &seats).0,
+        0,
+        "a press on the thumb moves nothing"
+    );
     // Down past the bar's foot, and across the text on the way.
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", 3, bar.y + 4));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", 3, bar.y + 4),
+    );
     centred_frame(&mut editor, &config, w, h, &mut seats);
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", bar.x, bar.y + bar.height + 3));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", bar.x, bar.y + bar.height + 3),
+    );
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(thumb_cells(&buffer, &config, bar), ".......##", "{}", buffer_to_text(&buffer));
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar),
+        ".......##",
+        "{}",
+        buffer_to_text(&buffer)
+    );
     let last = editor.current_buffer().rope().len_lines() - 1;
-    assert_eq!(lines_shown(&editor, &seats), (last - 8, last), "a full page, ending on the last line");
+    assert_eq!(
+        lines_shown(&editor, &seats),
+        (last - 8, last),
+        "a full page, ending on the last line"
+    );
     assert!(caret_shown(&editor, &seats), "the caret on the page");
     let (from, to) = editor.selection();
     assert!(to - from <= 1, "nothing picked out: {from}..{to}");
     // Back up to the top.
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", bar.x, 0));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", bar.x, 0),
+    );
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
     assert_eq!(thumb_cells(&buffer, &config, bar), "##.......");
     assert_eq!(lines_shown(&editor, &seats).0, 0);
     assert!(caret_shown(&editor, &seats));
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", bar.x, 0));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("up", bar.x, 0),
+    );
     assert!(pointer.bar.is_none(), "let go");
     // A drag after the release is a drag in the text again.
     let before = lines_shown(&editor, &seats);
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", bar.x, bar.y + 8));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", bar.x, bar.y + 8),
+    );
     centred_frame(&mut editor, &config, w, h, &mut seats);
     assert_eq!(lines_shown(&editor, &seats), before, "no thumb held");
 }
@@ -5841,29 +7764,106 @@ fn the_thumb_keeps_its_grab_and_a_press_off_it_jumps() {
         let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
         centred_frame(&mut editor, &config, w, h, &mut seats);
         // Taken by its second cell and dragged four down.
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y + 1));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", bar.x, bar.y + 5));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y + 1),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", bar.x, bar.y + 5),
+        );
         let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-        assert_eq!(thumb_cells(&buffer, &config, bar), "....##...", "{keymap}: the second cell under the pointer:\n{}", buffer_to_text(&buffer));
+        assert_eq!(
+            thumb_cells(&buffer, &config, bar),
+            "....##...",
+            "{keymap}: the second cell under the pointer:\n{}",
+            buffer_to_text(&buffer)
+        );
         assert!(caret_shown(&editor, &seats), "{keymap}");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", bar.x, bar.y + 5));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", bar.x, bar.y + 5),
+        );
         // A press on the thumb where it stands moves nothing.
         let shown = lines_shown(&editor, &seats);
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y + 4));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", bar.x, bar.y + 4));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y + 4),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", bar.x, bar.y + 4),
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
-        assert_eq!(lines_shown(&editor, &seats), shown, "{keymap}: a press on the thumb");
+        assert_eq!(
+            lines_shown(&editor, &seats),
+            shown,
+            "{keymap}: a press on the thumb"
+        );
         // A press below it: centred on the press.
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y + 7));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y + 7),
+        );
         let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-        assert_eq!(thumb_cells(&buffer, &config, bar), "......##.", "{keymap}: jumped:\n{}", buffer_to_text(&buffer));
+        assert_eq!(
+            thumb_cells(&buffer, &config, bar),
+            "......##.",
+            "{keymap}: jumped:\n{}",
+            buffer_to_text(&buffer)
+        );
         // …and held there: one up takes it one up.
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", bar.x, bar.y + 6));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("drag", bar.x, bar.y + 6),
+        );
         let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
         assert_eq!(thumb_cells(&buffer, &config, bar), ".....##..", "{keymap}");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", bar.x, bar.y + 6));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", bar.x, bar.y + 6),
+        );
         // A press above it, at the top cell: the top.
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y),
+        );
         let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
         assert_eq!(thumb_cells(&buffer, &config, bar), "##.......", "{keymap}");
         assert_eq!(lines_shown(&editor, &seats).0, 0, "{keymap}");
@@ -5887,12 +7887,33 @@ fn a_click_after_the_bar_leaves_the_page() {
         let mut pointer = Pointer::default();
         let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
         centred_frame(&mut editor, &config, w, h, &mut seats);
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y + 12));
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", bar.x, bar.y + 12));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y + 12),
+        );
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", bar.x, bar.y + 12),
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
         let shown = lines_shown(&editor, &seats);
         assert!(shown.0 > 0, "{keymap}: scrolled");
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", 2, 11));
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", 2, 11),
+        );
         centred_frame(&mut editor, &config, w, h, &mut seats);
         assert_eq!(lines_shown(&editor, &seats), shown, "{keymap}");
         assert_eq!(editor.cursor_line(), shown.0 + 11, "{keymap}");
@@ -5914,19 +7935,54 @@ fn the_text_takes_clicks_beside_the_bar() {
     let mut pointer = Pointer::default();
     centred_frame(&mut editor, &config, w, h, &mut seats);
     let at = text_at(&editor, &config, size, &seats, button("down", 2, 3)).expect("a character");
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", 2, 3));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", 2, 3),
+    );
     assert_eq!(editor.cursor(), at);
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", 5, 6));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", 5, 6),
+    );
     let (from, to) = editor.selection();
     assert!(to - from > 1, "a range: {from}..{to}");
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", 5, 6));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("up", 5, 6),
+    );
     let mut short = editor_with("one\ntwo\n");
     let mut seats = Seats::default();
     centred_frame(&mut short, &config, w, h, &mut seats);
     let bar = page_areas(&short, &config, Rect::new(0, 0, w, h), 0).bars[0];
     let caret = short.cursor();
-    left_button(&mut short, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y + 5));
-    left_button(&mut short, &config, size, &mut seats, &mut pointer, button("drag", bar.x, bar.y + 7));
+    left_button(
+        &mut short,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", bar.x, bar.y + 5),
+    );
+    left_button(
+        &mut short,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", bar.x, bar.y + 7),
+    );
     assert!(pointer.bar.is_none(), "no thumb to hold");
     assert_eq!(short.cursor(), caret);
 }
@@ -5952,12 +8008,30 @@ fn a_press_on_another_windows_bar_scrolls_that_window() {
         let other = 1 - live;
         let leaves = editor.windows().leaves();
         let bar = areas.bars[other];
-        left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y + bar.height - 1));
-        assert_eq!(editor.live_window(), leaves[other], "{split}: the keys go to it");
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y + bar.height - 1),
+        );
+        assert_eq!(
+            editor.live_window(),
+            leaves[other],
+            "{split}: the keys go to it"
+        );
         let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
         let moved = thumb_cells(&buffer, &config, bar);
-        assert!(moved.ends_with('#') && !moved.starts_with('#'), "{split}: {moved}\n{}", buffer_to_text(&buffer));
-        assert!(thumb_cells(&buffer, &config, areas.bars[live]).starts_with('#'), "{split}: the first window stays");
+        assert!(
+            moved.ends_with('#') && !moved.starts_with('#'),
+            "{split}: {moved}\n{}",
+            buffer_to_text(&buffer)
+        );
+        assert!(
+            thumb_cells(&buffer, &config, areas.bars[live]).starts_with('#'),
+            "{split}: the first window stays"
+        );
         assert_eq!(seats[live].top.line, 0, "{split}");
         assert!(seats[other].top.line > 0, "{split}");
     }
@@ -5978,12 +8052,35 @@ fn the_spreads_bar_scrolls_the_spread() {
     let mut pointer = Pointer::default();
     centred_frame(&mut editor, &config, w, h, &mut seats);
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y));
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", bar.x, bar.y + bar.height - 1));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", bar.x, bar.y),
+    );
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", bar.x, bar.y + bar.height - 1),
+    );
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(thumb_cells(&buffer, &config, bar), "....#", "{}", buffer_to_text(&buffer));
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar),
+        "....#",
+        "{}",
+        buffer_to_text(&buffer)
+    );
     let rope = editor.current_buffer().rope();
-    assert_eq!(seats[0].top.line, rope.len_lines() - 10, "ten rows to the spread, the last of them the last line");
+    assert_eq!(
+        seats[0].top.line,
+        rope.len_lines() - 10,
+        "ten rows to the spread, the last of them the last line"
+    );
     assert!(caret_shown(&editor, &seats));
 }
 
@@ -5999,8 +8096,17 @@ fn the_caret_after_a_full_row_stands_in_the_scrollbars_column() {
     let mut editor = editor_with(&format!("{}\nnext\n", "x".repeat(20)));
     editor.on_key(Key::Char('A'));
     let (buffer, caret) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(caret, Position::new(20, 0), "in the column, on the row:\n{}", buffer_to_text(&buffer));
-    assert_eq!(row_text(&buffer, 1).trim_end(), "next", "no row opened for it");
+    assert_eq!(
+        caret,
+        Position::new(20, 0),
+        "in the column, on the row:\n{}",
+        buffer_to_text(&buffer)
+    );
+    assert_eq!(
+        row_text(&buffer, 1).trim_end(),
+        "next",
+        "no row opened for it"
+    );
     editor.on_key(Key::Esc);
     editor.execute(":view-scrollbar off").unwrap();
     // Without the column the row is one cell wider, so fill it again.
@@ -6008,7 +8114,12 @@ fn the_caret_after_a_full_row_stands_in_the_scrollbars_column() {
     editor.set_scrollbar(false);
     editor.on_key(Key::Char('A'));
     let (buffer, caret) = centred_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(caret, Position::new(0, 1), "off: a row of its own:\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        caret,
+        Position::new(0, 1),
+        "off: a row of its own:\n{}",
+        buffer_to_text(&buffer)
+    );
 }
 
 #[test]
@@ -6289,7 +8400,11 @@ fn view_margin_decides_which_zong_buy_the_lane() {
     };
     // Six to a 縱 here, and a half-width `*` is a square of its own:
     // 「*甲*乙丙丁」 then 「戊己庚辛」 — the emphasis is in the first alone.
-    assert_eq!(lefts(Margin::Never), (vec![18, 16, 14], false), "nothing bought, no dots");
+    assert_eq!(
+        lefts(Margin::Never),
+        (vec![18, 16, 14], false),
+        "nothing bought, no dots"
+    );
     assert_eq!(
         lefts(Margin::Dense),
         (vec![17, 15, 13], true),
@@ -6558,7 +8673,11 @@ fn the_change_bar_colours_the_cell_between_the_number_and_the_writing() {
     // 距離）。`▍` 只佔格子的八分之五又靠左，右邊那條縫
     // 是字形自己留的。所以驗的是**墨**和**那個字**，底色一路是紙。
     assert_eq!(buffer[(bar, 0)].symbol(), " ", "第 1 行没動過");
-    assert_eq!(buffer[(bar, 1)].symbol(), super::CHANGE_BAR, "第 2 行是新添的");
+    assert_eq!(
+        buffer[(bar, 1)].symbol(),
+        super::CHANGE_BAR,
+        "第 2 行是新添的"
+    );
     assert_eq!(
         buffer[(bar, 1)].style().fg,
         Some(ink.vcs(crate::theme::Accent::Green)),
@@ -6604,7 +8723,10 @@ fn the_cut_falls_back_to_ascii_where_a_block_would_take_two_cells() {
     assert_eq!(cut_glyph(true, false), "-");
     assert_eq!(cut_glyph(false, false), "_");
     for glyph in [cut_glyph(true, false), cut_glyph(false, false)] {
-        assert!(glyph.is_ascii(), "退路要是任何字體都只佔一格的東西：{glyph}");
+        assert!(
+            glyph.is_ascii(),
+            "退路要是任何字體都只佔一格的東西：{glyph}"
+        );
     }
 }
 
@@ -6620,8 +8742,7 @@ fn is_rule(b: &ratatui::buffer::Buffer, x: u16, y: u16) -> bool {
     matches!(
         cell.symbol(),
         "│" | "┃" | "╭" | "╮" | "╰" | "╯" | "║" | "╔" | "╗" | "╚" | "╝" | BORDER_GRIP
-    ) || (cell.symbol() == " "
-        && cell.style().bg == Some(ink(&Config::default()).gold()))
+    ) || (cell.symbol() == " " && cell.style().bg == Some(ink(&Config::default()).gold()))
 }
 
 /// 一行裏牆後面那一半——右邊那一欄的面板正文。
@@ -6686,7 +8807,11 @@ fn said(line: usize, severity: yumete_core::problem::Severity) -> yumete_core::p
 fn a_servers_complaint_takes_the_leftmost_column_the_way_helix_orders_them() {
     use yumete_core::problem::Severity;
     let (mut editor, path) = editor_on_disk("a.rs", "一\n二\n三\n四\n");
-    editor.set_problems(path, "test".into(), vec![said(1, Severity::Error), said(2, Severity::Warn)]);
+    editor.set_problems(
+        path,
+        "test".into(),
+        vec![said(1, Severity::Error), said(2, Severity::Warn)],
+    );
     // The lane is the subject: the message after the line is not.
     editor.set_end_of_line_diagnostics(None);
     let config = Config::default();
@@ -6695,7 +8820,11 @@ fn a_servers_complaint_takes_the_leftmost_column_the_way_helix_orders_them() {
     let ink = ink(&config);
     let cell = PROBLEM_COLUMN;
     assert_eq!(buffer[(cell, 0)].style().bg, ink.page().bg, "第 1 行没話說");
-    assert_eq!(buffer[(cell, 1)].style().bg, Some(ink.mark()), "第 2 行有個錯：朱");
+    assert_eq!(
+        buffer[(cell, 1)].style().bg,
+        Some(ink.mark()),
+        "第 2 行有個錯：朱"
+    );
     assert_eq!(
         buffer[(cell, 2)].style().bg,
         Some(ink.short_wash(crate::theme::Accent::Amber)),
@@ -6707,7 +8836,11 @@ fn a_servers_complaint_takes_the_leftmost_column_the_way_helix_orders_them() {
     assert_eq!(at(&buffer, cell, 2), "!", "警告有個字");
     // 診斷和號碼中間有一格空氣，那也是 helix 的（`Spacer`）。
     assert_eq!(row_text(&buffer, 1).trim_end(), "  2  二");
-    assert_eq!(row_text(&buffer, 0).trim_end(), "  1  一", "没話說的那一行照舊");
+    assert_eq!(
+        row_text(&buffer, 0).trim_end(),
+        "  1  一",
+        "没話說的那一行照舊"
+    );
 }
 
 /// Warning: **散文稿一格都不多花。** 那兩欄是從正文身上要的，而中文裏兩格是一個
@@ -6719,8 +8852,16 @@ fn a_manuscript_does_not_pay_for_a_column_it_can_never_use() {
     let (prose, _) = editor_on_disk("第一章.md", "一\n二\n三\n四\n");
     let (code, _) = editor_on_disk("c.rs", "一\n二\n三\n四\n");
     let mode = LineNumbers::Absolute;
-    assert_eq!(gutter_width(4, mode, prose.writes_code()), 3, "號碼 ＋ 兩格空氣");
-    assert_eq!(gutter_width(4, mode, code.writes_code()), 5, "再加診斷那一欄");
+    assert_eq!(
+        gutter_width(4, mode, prose.writes_code()),
+        3,
+        "號碼 ＋ 兩格空氣"
+    );
+    assert_eq!(
+        gutter_width(4, mode, code.writes_code()),
+        5,
+        "再加診斷那一欄"
+    );
 
     let config = Config::default();
     let buffer = render(&prose, &config, 20, 8);
@@ -6745,7 +8886,9 @@ fn the_preview_address_is_the_one_that_serves_the_page() {
 [INFO  tinymist::tool::preview] Data plane server listening on: 127.0.0.1:23625
 [INFO  tinymist::tool::preview] Static file server listening on: 127.0.0.1:23625";
     assert_eq!(
-        super::server_addresses(real.lines().map(str::to_string)).page.as_deref(),
+        super::server_addresses(real.lines().map(str::to_string))
+            .page
+            .as_deref(),
         Some("http://127.0.0.1:23625"),
         "Warning: 不是先印出來的 23626——那是控制面板，對 GET / 什麽都不回"
     );
@@ -6753,10 +8896,16 @@ fn the_preview_address_is_the_one_that_serves_the_page() {
     // 別的服務器不說這句話，那就還是第一個地址（舊行為）。
     let other = "serving on http://127.0.0.1:8080\nready";
     assert_eq!(
-        super::server_addresses(other.lines().map(str::to_string)).page.as_deref(),
+        super::server_addresses(other.lines().map(str::to_string))
+            .page
+            .as_deref(),
         Some("http://127.0.0.1:8080")
     );
-    assert_eq!(super::server_addresses(std::iter::empty()).page, None, "一個字都没說");
+    assert_eq!(
+        super::server_addresses(std::iter::empty()).page,
+        None,
+        "一個字都没說"
+    );
 
     // **同一趟也要認出控制面板那一個**：頁面給瀏覽器，控制面
     // 板是編輯器自己去連的 websocket，正文從那裏推過去而不必存盤。
@@ -6802,12 +8951,24 @@ fn the_cursor_line_says_who_committed_it() {
     let buffer = render(&editor, &config, 80, 6);
     let first = row_text(&buffer, 0);
     assert!(first.contains("apples  Lin Qiu"), "{first:?}");
-    assert!(first.contains("Plant the orchard by the old stone wall"), "{first:?}");
-    assert!(!row_text(&buffer, 1).contains("Lin Qiu"), "only the cursor's line");
+    assert!(
+        first.contains("Plant the orchard by the old stone wall"),
+        "{first:?}"
+    );
+    assert!(
+        !row_text(&buffer, 1).contains("Lin Qiu"),
+        "only the cursor's line"
+    );
     let narrow = row_text(&render(&editor, &config, 40, 6), 0);
-    assert!(narrow.contains("Lin Qiu") && narrow.trim_end().ends_with('…'), "{narrow:?}");
+    assert!(
+        narrow.contains("Lin Qiu") && narrow.trim_end().ends_with('…'),
+        "{narrow:?}"
+    );
     let tight = row_text(&render(&editor, &config, 20, 6), 0);
-    assert!(!tight.contains("Lin"), "no room for the name and the date: {tight:?}");
+    assert!(
+        !tight.contains("Lin"),
+        "no room for the name and the date: {tight:?}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -6834,7 +8995,11 @@ fn a_complaint_is_written_after_its_line() {
             one(0, Severity::Note, "only a note"),
             one(1, Severity::Hint, "just a hint"),
             one(1, Severity::Error, "unknown thing"),
-            one(2, Severity::Warn, "a warning long enough that it cannot fit on a narrow page"),
+            one(
+                2,
+                Severity::Warn,
+                "a warning long enough that it cannot fit on a narrow page",
+            ),
             one(3, Severity::Hint, "only a hint"),
         ],
     );
@@ -6844,35 +9009,76 @@ fn a_complaint_is_written_after_its_line() {
     // way; the subject is the text written after each line.
     let after = |b: &ratatui::buffer::Buffer, y: u16, line: &str| {
         let row = row(b, y);
-        row.split_once(line).map(|(_, rest)| rest.trim_start().to_string()).unwrap_or_default()
+        row.split_once(line)
+            .map(|(_, rest)| rest.trim_start().to_string())
+            .unwrap_or_default()
     };
     let plain = ["fn a() {}", "fn b() {}", "fn c() {}", "fn d() {}"];
     let buffer = render(&editor, &config, 60, 8);
     for (y, line) in plain.iter().enumerate() {
         let rest = after(&buffer, y as u16, line);
-        assert!(rest.is_empty() || rest.starts_with('╭') || rest.starts_with('│'), "off out of the factory: {:?}", row(&buffer, y as u16));
+        assert!(
+            rest.is_empty() || rest.starts_with('╭') || rest.starts_with('│'),
+            "off out of the factory: {:?}",
+            row(&buffer, y as u16)
+        );
     }
 
     editor.execute("view-diagnostics basic").unwrap();
     let buffer = render(&editor, &config, 60, 8);
-    assert!(!row(&buffer, 0).contains("only a note"), "basic draws no note: {:?}", row(&buffer, 0));
-    assert!(row(&buffer, 1).contains("fn b() {}  unknown thing"), "the loudest: {:?}", row(&buffer, 1));
+    assert!(
+        !row(&buffer, 0).contains("only a note"),
+        "basic draws no note: {:?}",
+        row(&buffer, 0)
+    );
+    assert!(
+        row(&buffer, 1).contains("fn b() {}  unknown thing"),
+        "the loudest: {:?}",
+        row(&buffer, 1)
+    );
     assert!(!row(&buffer, 1).contains("just a hint"));
-    assert!(row(&buffer, 2).contains("a warning"), "basic draws a warning: {:?}", row(&buffer, 2));
-    assert!(!row(&buffer, 3).contains("only a hint"), "basic draws no hint: {:?}", row(&buffer, 3));
+    assert!(
+        row(&buffer, 2).contains("a warning"),
+        "basic draws a warning: {:?}",
+        row(&buffer, 2)
+    );
+    assert!(
+        !row(&buffer, 3).contains("only a hint"),
+        "basic draws no hint: {:?}",
+        row(&buffer, 3)
+    );
     let narrow = render(&editor, &config, 40, 8);
-    assert!(row(&narrow, 2).trim_end().ends_with('…'), "cut at the edge: {:?}", row(&narrow, 2));
+    assert!(
+        row(&narrow, 2).trim_end().ends_with('…'),
+        "cut at the edge: {:?}",
+        row(&narrow, 2)
+    );
 
     editor.execute("view-diagnostics full").unwrap();
     let buffer = render(&editor, &config, 60, 8);
-    assert!(row(&buffer, 0).contains("fn a() {}  only a note"), "{:?}", row(&buffer, 0));
-    assert!(row(&buffer, 1).contains("fn b() {}  unknown thing"), "still the loudest: {:?}", row(&buffer, 1));
+    assert!(
+        row(&buffer, 0).contains("fn a() {}  only a note"),
+        "{:?}",
+        row(&buffer, 0)
+    );
+    assert!(
+        row(&buffer, 1).contains("fn b() {}  unknown thing"),
+        "still the loudest: {:?}",
+        row(&buffer, 1)
+    );
     assert!(row(&buffer, 2).contains("a warning"));
-    assert!(row(&buffer, 3).contains("fn d() {}  only a hint"), "{:?}", row(&buffer, 3));
+    assert!(
+        row(&buffer, 3).contains("fn d() {}  only a hint"),
+        "{:?}",
+        row(&buffer, 3)
+    );
     editor.execute("view-diagnostics off").unwrap();
     assert!(!row(&render(&editor, &config, 60, 8), 1).contains("unknown"));
     editor.execute("view-diagnostics").unwrap();
-    assert!(!row(&render(&editor, &config, 60, 8), 1).contains("unknown"), "the bare word reports, it does not cycle");
+    assert!(
+        !row(&render(&editor, &config, 60, 8), 1).contains("unknown"),
+        "the bare word reports, it does not cycle"
+    );
     editor.execute("view-diagnostics full").unwrap();
 
     // Typing on line 2: not there while it is typed; a line opened above
@@ -6884,7 +9090,11 @@ fn a_complaint_is_written_after_its_line() {
     editor.on_key(yumete_core::input::Key::Char('O'));
     editor.on_key(yumete_core::input::Key::Esc);
     let buffer = render(&editor, &config, 60, 8);
-    assert!(row(&buffer, 2).contains("fn b() {}  unknown thing"), "moved down: {:?}", row(&buffer, 2));
+    assert!(
+        row(&buffer, 2).contains("fn b() {}  unknown thing"),
+        "moved down: {:?}",
+        row(&buffer, 2)
+    );
 }
 
 /// **vim's `C-d` pages through a Markdown table**: it counts the grid's
@@ -6911,12 +9121,26 @@ fn indent_guides_stand_at_each_level_and_mark_the_cursor_s_block() {
     let row = |y: u16| row_text(&buffer, y);
     let x0 = row(0).find("fn").unwrap() as u16;
     let glyph = |x: u16, y: u16| buffer[(x, y)].symbol().to_string();
-    assert_eq!((glyph(x0, 1), glyph(x0 + 4, 1)), ("│".into(), "i".into()), "one level: a rule at 0\n{}", row(1));
-    assert_eq!((glyph(x0, 2), glyph(x0 + 4, 2)), ("│".into(), "│".into()), "two levels\n{}", row(2));
+    assert_eq!(
+        (glyph(x0, 1), glyph(x0 + 4, 1)),
+        ("│".into(), "i".into()),
+        "one level: a rule at 0\n{}",
+        row(1)
+    );
+    assert_eq!(
+        (glyph(x0, 2), glyph(x0 + 4, 2)),
+        ("│".into(), "│".into()),
+        "two levels\n{}",
+        row(2)
+    );
     assert_eq!(glyph(x0 + 4, 3), "│", "a blank line takes the line above's");
     assert_eq!(glyph(x0, 0), "f", "no indent, no rule");
     // The cursor is on the blank line inside `if`: that block's rule is darker.
-    assert_eq!(buffer[(x0 + 4, 2)].fg, palette.furniture(), "the block's rule");
+    assert_eq!(
+        buffer[(x0 + 4, 2)].fg,
+        palette.furniture(),
+        "the block's rule"
+    );
     assert_eq!(buffer[(x0, 2)].fg, palette.rule(), "the outer one");
 
     config.editor.indent_guides = false;
@@ -6927,7 +9151,11 @@ fn indent_guides_stand_at_each_level_and_mark_the_cursor_s_block() {
     prose.execute(":syntax markdown").unwrap();
     config.editor.indent_guides = true;
     let buffer = render_with(&prose, &config, no_ime(), 40, 6);
-    assert!(!row_text(&buffer, 0).contains('│'), "not in prose: {}", row_text(&buffer, 0));
+    assert!(
+        !row_text(&buffer, 0).contains('│'),
+        "not in prose: {}",
+        row_text(&buffer, 0)
+    );
 }
 
 /// **A tag in a comment takes the diagnostics' colours** (as
@@ -6938,21 +9166,36 @@ fn a_todo_in_a_comment_is_marked_and_a_note_in_a_sentence_is_not() {
     let config = Config::default();
     let palette = ink(&config);
     let at = |buffer: &ratatui::buffer::Buffer, word: &str| {
-        let row = (0..buffer.area.height).find(|&y| row_text(buffer, y).contains(word)).expect("drawn");
+        let row = (0..buffer.area.height)
+            .find(|&y| row_text(buffer, y).contains(word))
+            .expect("drawn");
         let x = row_text(buffer, row).find(word).unwrap() as u16;
         buffer[(x, row)].style()
     };
-    let (editor, _path) = editor_on_disk("a.rs", "fn one() {} // TODO: later\n// FIXME(ann): now\n");
+    let (editor, _path) =
+        editor_on_disk("a.rs", "fn one() {} // TODO: later\n// FIXME(ann): now\n");
     let buffer = render_with(&editor, &config, no_ime(), 60, 8);
     assert_eq!(at(&buffer, "TODO").fg, Some(palette.azure()), "info");
     assert!(at(&buffer, "TODO").add_modifier.contains(Modifier::BOLD));
     assert_eq!(at(&buffer, "FIXME").fg, Some(palette.mark()), "error");
-    assert_ne!(at(&buffer, "later").fg, Some(palette.azure()), "only the tag");
+    assert_ne!(
+        at(&buffer, "later").fg,
+        Some(palette.azure()),
+        "only the tag"
+    );
 
     let editor = editor_with("NOTE: a sentence.\n\nText %%TODO: check%% more.\n");
     let buffer = render_with(&editor, &config, no_ime(), 60, 8);
-    assert_ne!(at(&buffer, "NOTE").fg, Some(palette.azure()), "a sentence's word");
-    assert_eq!(at(&buffer, "TODO").fg, Some(palette.azure()), "a note to oneself");
+    assert_ne!(
+        at(&buffer, "NOTE").fg,
+        Some(palette.azure()),
+        "a sentence's word"
+    );
+    assert_eq!(
+        at(&buffer, "TODO").fg,
+        Some(palette.azure()),
+        "a note to oneself"
+    );
 }
 
 /// **What a yank copied wears the selection's ground for a moment**, and
@@ -6989,9 +9232,17 @@ fn a_yank_is_lit_only_when_the_setting_is_on() {
         buffer[(x, 0)].style().bg
     };
     let selected = ground(&config);
-    assert_eq!(selected, Some(ink(&config).selection()), "selected, flash off");
+    assert_eq!(
+        selected,
+        Some(ink(&config).selection()),
+        "selected, flash off"
+    );
     config.editor.yank_flash = true;
-    assert_ne!(ground(&config), selected, "the flash is seen over the selection");
+    assert_ne!(
+        ground(&config),
+        selected,
+        "the flash is seen over the selection"
+    );
 }
 
 /// **The selection's other copies wear the search panel's faint ground**
@@ -7001,7 +9252,9 @@ fn a_yank_is_lit_only_when_the_setting_is_on() {
 fn a_selection_s_copies_are_lit_only_when_the_setting_is_on() {
     // Where each `word` starts on row `y`, by cell.
     let starts = |buffer: &ratatui::buffer::Buffer, y: u16, word: &str| -> Vec<u16> {
-        let row: Vec<String> = (0..buffer.area.width).map(|x| buffer[(x, y)].symbol().to_string()).collect();
+        let row: Vec<String> = (0..buffer.area.width)
+            .map(|x| buffer[(x, y)].symbol().to_string())
+            .collect();
         let want: Vec<String> = word.chars().map(String::from).collect();
         (0..row.len().saturating_sub(want.len()))
             .filter(|&x| row[x..x + want.len()] == want[..])
@@ -7025,10 +9278,18 @@ fn a_selection_s_copies_are_lit_only_when_the_setting_is_on() {
             let second = starts(&buffer, 1, "rain");
             assert_eq!((first.len(), second.len()), (2, 1), "{keymap}: drawn");
             let ground = |x: u16, y: u16| buffer[(x + 1, y)].style().bg;
-            assert_eq!(ground(first[0], 0), Some(ink.selection()), "{keymap}: the selection's own");
+            assert_eq!(
+                ground(first[0], 0),
+                Some(ink.selection()),
+                "{keymap}: the selection's own"
+            );
             [ground(first[1], 0), ground(second[0], 1)].map(|bg| bg == Some(ink.faint_wash()))
         };
-        assert_eq!(grounds(true), [true, true], "{keymap}: lit with the setting on");
+        assert_eq!(
+            grounds(true),
+            [true, true],
+            "{keymap}: lit with the setting on"
+        );
         assert_eq!(grounds(false), [false, false], "{keymap}: dark with it off");
     }
 }
@@ -7072,11 +9333,27 @@ fn whitespace_marks_follow_their_mode() {
     let mut editor = editor_with("ab\tc d  e \n");
     let room = editor.tab_stop() - 2 % editor.tab_stop();
     let tab = format!("\u{21e5}{}", " ".repeat(room - 1));
-    assert_eq!(row_with_blanks(&editor, "off", 0), format!("ab{}c d  e", " ".repeat(room)));
-    assert_eq!(row_with_blanks(&editor, "all", 0), format!("ab{tab}c\u{22c5}d\u{22c5}\u{22c5}e\u{22c5}"));
-    assert_eq!(row_with_blanks(&editor, "boundary", 0), format!("ab{tab}c d\u{22c5}\u{22c5}e\u{22c5}"));
-    assert_eq!(row_with_blanks(&editor, "trailing", 0), format!("ab{}c d  e\u{22c5}", " ".repeat(room)));
-    assert_eq!(row_with_blanks(&editor, "selection", 0), format!("ab{}c d  e", " ".repeat(room)), "a bare cursor");
+    assert_eq!(
+        row_with_blanks(&editor, "off", 0),
+        format!("ab{}c d  e", " ".repeat(room))
+    );
+    assert_eq!(
+        row_with_blanks(&editor, "all", 0),
+        format!("ab{tab}c\u{22c5}d\u{22c5}\u{22c5}e\u{22c5}")
+    );
+    assert_eq!(
+        row_with_blanks(&editor, "boundary", 0),
+        format!("ab{tab}c d\u{22c5}\u{22c5}e\u{22c5}")
+    );
+    assert_eq!(
+        row_with_blanks(&editor, "trailing", 0),
+        format!("ab{}c d  e\u{22c5}", " ".repeat(room))
+    );
+    assert_eq!(
+        row_with_blanks(&editor, "selection", 0),
+        format!("ab{}c d  e", " ".repeat(room)),
+        "a bare cursor"
+    );
     // `v` on one space: a selection of one character, marked.
     for keymap in ["helix", "vim"] {
         let mut one = editor_with("ab\tc d  e \n");
@@ -7084,20 +9361,39 @@ fn whitespace_marks_follow_their_mode() {
         for c in "0llllv".chars() {
             one.on_key(Key::Char(c));
         }
-        assert_eq!(row_with_blanks(&one, "selection", 0), format!("ab{}c\u{22c5}d  e", " ".repeat(room)), "{keymap}: v on a space");
+        assert_eq!(
+            row_with_blanks(&one, "selection", 0),
+            format!("ab{}c\u{22c5}d  e", " ".repeat(room)),
+            "{keymap}: v on a space"
+        );
         one.on_key(Key::Esc);
-        assert_eq!(row_with_blanks(&one, "selection", 0), format!("ab{}c d  e", " ".repeat(room)), "{keymap}: a bare cursor on a space");
+        assert_eq!(
+            row_with_blanks(&one, "selection", 0),
+            format!("ab{}c d  e", " ".repeat(room)),
+            "{keymap}: a bare cursor on a space"
+        );
     }
     for c in "vllll".chars() {
         editor.on_key(Key::Char(c));
     }
-    assert_eq!(editor.selection(), (0, 5), "ab, the tab, c and a space selected");
-    assert_eq!(row_with_blanks(&editor, "selection", 0), format!("ab{tab}c\u{22c5}d  e"));
+    assert_eq!(
+        editor.selection(),
+        (0, 5),
+        "ab, the tab, c and a space selected"
+    );
+    assert_eq!(
+        row_with_blanks(&editor, "selection", 0),
+        format!("ab{tab}c\u{22c5}d  e")
+    );
     // A glyph the page could not draw in one cell is the factory's.
     let mut config = Config::default();
     config.editor.whitespace_space_character = "\u{6c34}".to_string();
     assert_eq!(BlankMarks::of(&config, false, Vec::new()).space, '\u{22c5}');
-    assert_eq!(BlankMarks::of(&config, true, Vec::new()).show, yumete_core::whitespace::Show::Off, "a peek");
+    assert_eq!(
+        BlankMarks::of(&config, true, Vec::new()).show,
+        yumete_core::whitespace::Show::Off,
+        "a peek"
+    );
 }
 
 /// **A mark changes a blank cell's glyph and ink and nothing else**: with
@@ -7129,27 +9425,55 @@ fn whitespace_marks_leave_every_ground_and_the_caret_alone() {
             assert_eq!(a.bg, b.bg, "the ground at {x},{y}");
             if a.symbol() != b.symbol() {
                 assert_eq!(a.symbol(), " ", "only a blank cell changes, at {x},{y}");
-                assert!(["\u{22c5}", "\u{21e5}"].contains(&b.symbol()), "{x},{y}: {:?}", b.symbol());
+                assert!(
+                    ["\u{22c5}", "\u{21e5}"].contains(&b.symbol()),
+                    "{x},{y}: {:?}",
+                    b.symbol()
+                );
                 assert_eq!(b.fg, ink.rule(), "the guide's ink at {x},{y}");
                 changed += 1;
             }
         }
     }
-    assert_eq!(changed, 8, "six spaces on the first line, a tab and two spaces on the second");
-    assert!(bare.content().iter().any(|c| c.bg == ink.selection()), "a selection drawn");
-    assert!(bare.content().iter().any(|c| c.bg == ink.faint_wash()), "copies drawn");
+    assert_eq!(
+        changed, 8,
+        "six spaces on the first line, a tab and two spaces on the second"
+    );
+    assert!(
+        bare.content().iter().any(|c| c.bg == ink.selection()),
+        "a selection drawn"
+    );
+    assert!(
+        bare.content().iter().any(|c| c.bg == ink.faint_wash()),
+        "copies drawn"
+    );
 }
 
 /// **A vertical page marks its blanks too**, a slot each.
 #[test]
 fn a_vertical_page_marks_its_blanks() {
-    let count = |buffer: &ratatui::buffer::Buffer, glyph: &str| buffer.content().iter().filter(|c| c.symbol() == glyph).count();
+    let count = |buffer: &ratatui::buffer::Buffer, glyph: &str| {
+        buffer
+            .content()
+            .iter()
+            .filter(|c| c.symbol() == glyph)
+            .count()
+    };
     let mut editor = editor_with("\u{6c34} \u{706b}  \u{6728}\t\u{91d1} \n");
     let mut config = vertical_config();
-    for (word, spaces, tabs) in [("off", 0, 0), ("all", 4, 1), ("boundary", 3, 1), ("trailing", 1, 0)] {
+    for (word, spaces, tabs) in [
+        ("off", 0, 0),
+        ("all", 4, 1),
+        ("boundary", 3, 1),
+        ("trailing", 1, 0),
+    ] {
         config.editor.whitespace = word.to_string();
         let buffer = render_vertical(&mut editor, &config, 30, 12);
-        assert_eq!((count(&buffer, "\u{22c5}"), count(&buffer, "\u{21e5}")), (spaces, tabs), "{word}");
+        assert_eq!(
+            (count(&buffer, "\u{22c5}"), count(&buffer, "\u{21e5}")),
+            (spaces, tabs),
+            "{word}"
+        );
     }
 }
 
@@ -7169,16 +9493,29 @@ fn a_float_drawn_whole_lets_the_page_turn() {
     editor.on_key(yumete_core::input::Key::Char('k'));
     editor.show_hover("fn one()\n\nThe first.");
     assert!(editor.hover_afloat().is_some(), "afloat");
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     editor.on_key(yumete_core::input::Key::Ctrl('d'));
-    assert!(editor.cursor_line() > 0, "C-d pages the text: {}", editor.cursor_line());
+    assert!(
+        editor.cursor_line() > 0,
+        "C-d pages the text: {}",
+        editor.cursor_line()
+    );
 }
 
 /// The rows of a frame as text, top to bottom.
 /// Spaces are left out: a wide character's second cell is drawn as one.
 fn frame_rows(buffer: &ratatui::buffer::Buffer) -> Vec<String> {
     let area = buffer.area;
-    (0..area.height).map(|y| (0..area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().replace(' ', "")).collect()
+    (0..area.height)
+        .map(|y| {
+            (0..area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+                .replace(' ', "")
+        })
+        .collect()
 }
 
 /// **The float's bottom edge keeps its count and nothing more**; how to page
@@ -7196,13 +9533,24 @@ fn the_float_s_floor_keeps_its_count_and_the_row_says_how_to_page_it() {
     editor.show_hover((1..=40).map(|i| format!("第{i}行\n")).collect::<String>());
     // The frame the key lands on, then the one that row is drawn from.
     for _ in 0..2 {
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
     }
     let rows = frame_rows(terminal.backend().buffer());
-    let floor = rows.iter().find(|row| row.contains("/41")).unwrap_or_else(|| panic!("a count on the float's edge: {rows:#?}"));
-    assert!(!floor.contains("PgDn") && !floor.contains(&paging), "the edge says no keys: {floor:?}");
+    let floor = rows
+        .iter()
+        .find(|row| row.contains("/41"))
+        .unwrap_or_else(|| panic!("a count on the float's edge: {rows:#?}"));
+    assert!(
+        !floor.contains("PgDn") && !floor.contains(&paging),
+        "the edge says no keys: {floor:?}"
+    );
     let row = rows.last().unwrap();
-    assert!(row.contains(&paging), "the command line says how to page it: {row:?}");
+    assert!(
+        row.contains(&paging),
+        "the command line says how to page it: {row:?}"
+    );
 
     // One that shows whole: no count on its edge, and no paging on the row.
     editor.on_key(Key::Char('l'));
@@ -7211,11 +9559,17 @@ fn the_float_s_floor_keeps_its_count_and_the_row_says_how_to_page_it() {
     editor.on_key(Key::Char('k'));
     editor.show_hover("fn one()");
     for _ in 0..2 {
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
     }
     let rows = frame_rows(terminal.backend().buffer());
     assert!(editor.hover_afloat().is_some(), "afloat");
-    assert!(!rows.last().unwrap().contains(&paging), "nothing to page: {:?}", rows.last());
+    assert!(
+        !rows.last().unwrap().contains(&paging),
+        "nothing to page: {:?}",
+        rows.last()
+    );
 }
 
 /// **The sidebar's floor keeps its count and nothing more**: with the docs
@@ -7235,7 +9589,9 @@ fn the_sidebar_s_floor_keeps_its_count_and_the_row_says_how_to_page_it() {
     editor.show_hover("一句很長的話".repeat(60));
     assert!(editor.info_in_the_sidebar().is_some() && editor.panel_focus().is_none());
     for _ in 0..2 {
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
     }
     let rows = frame_rows(terminal.backend().buffer());
     let floor = rows
@@ -7243,12 +9599,22 @@ fn the_sidebar_s_floor_keeps_its_count_and_the_row_says_how_to_page_it() {
         .find(|row| row.contains('╰') || row.contains('╯'))
         .filter(|row| row.contains('/'))
         .unwrap_or_else(|| panic!("a count on the sidebar's floor: {rows:#?}"));
-    assert!(!floor.contains("PgDn") && !floor.contains(&paging), "the floor says no keys: {floor:?}");
+    assert!(
+        !floor.contains("PgDn") && !floor.contains(&paging),
+        "the floor says no keys: {floor:?}"
+    );
     let row = rows.last().unwrap();
-    assert!(row.contains(&paging), "the command line says how to page it: {row:?}");
+    assert!(
+        row.contains(&paging),
+        "the command line says how to page it: {row:?}"
+    );
     // And the keys do what the row says, by the rows the sidebar drew.
     editor.on_key(Key::Ctrl('d'));
-    assert_eq!((editor.panel_scroll(), editor.cursor_line()), (4, 0), "C-d paged the sidebar");
+    assert_eq!(
+        (editor.panel_scroll(), editor.cursor_line()),
+        (4, 0),
+        "C-d paged the sidebar"
+    );
 
     // A short answer shows whole: the row says nothing of paging.
     editor.on_key(Key::Char('l'));
@@ -7257,16 +9623,24 @@ fn the_sidebar_s_floor_keeps_its_count_and_the_row_says_how_to_page_it() {
     editor.on_key(Key::Char('k'));
     editor.show_hover("fn one()");
     for _ in 0..2 {
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
     }
-    assert!(!frame_rows(terminal.backend().buffer()).last().unwrap().contains(&paging));
+    assert!(!frame_rows(terminal.backend().buffer())
+        .last()
+        .unwrap()
+        .contains(&paging));
 }
 
 /// A hover answer as a server writes it, Markdown with code fences in it.
 fn markdown_told(value: &str) -> yumete_core::lsp::Told {
-    let message = serde_json::json!({"id": 3, "result": {"contents": {"kind": "markdown", "value": value}}});
+    let message =
+        serde_json::json!({"id": 3, "result": {"contents": {"kind": "markdown", "value": value}}});
     match yumete_core::lsp::read(&message.to_string(), 1) {
-        yumete_core::lsp::Notice::Answer { told: Some(told), .. } => told,
+        yumete_core::lsp::Notice::Answer {
+            told: Some(told), ..
+        } => told,
         other => panic!("an answer: {other:?}"),
     }
 }
@@ -7301,12 +9675,17 @@ fn a_hover_s_code_is_drawn_in_its_grammar_s_colours() {
     let ink = ink(&config);
     let types = markup_style(Kind::Token(Token::Type), ink).fg;
     let code = markup_style(Kind::Code, ink).fg;
-    assert_ne!(types, code, "the two inks differ, or the test proves nothing");
+    assert_ne!(
+        types, code,
+        "the two inks differ, or the test proves nothing"
+    );
     let value = "```python\ndef tally(words: int) -> str\n```\n\n```\npub fn tally(words: &[String]) -> usize\n```\n\n```klingon\nbortaS bIr jablu'DI'\n```\n\nCounts the words.";
     let drawn = |editor: &yumete_core::editor::Editor| {
         let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
         let mut seats = Seats::default();
-        terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
         terminal.backend().buffer().clone()
     };
 
@@ -7315,22 +9694,52 @@ fn a_hover_s_code_is_drawn_in_its_grammar_s_colours() {
     editor.show_hover(markdown_told(value));
     assert!(editor.hover_afloat().is_some(), "afloat");
     let float = drawn(&editor);
-    assert_eq!(word_ink(&float, "int)"), Some(types.unwrap()), "the fence's own language");
-    assert_eq!(word_ink(&float, "usize"), Some(types.unwrap()), "a bare fence is the page's language");
-    assert_eq!(word_ink(&float, "bortaS"), Some(code.unwrap()), "no grammar: inline code, as before");
+    assert_eq!(
+        word_ink(&float, "int)"),
+        Some(types.unwrap()),
+        "the fence's own language"
+    );
+    assert_eq!(
+        word_ink(&float, "usize"),
+        Some(types.unwrap()),
+        "a bare fence is the page's language"
+    );
+    assert_eq!(
+        word_ink(&float, "bortaS"),
+        Some(code.unwrap()),
+        "no grammar: inline code, as before"
+    );
     let text: String = float.content().iter().map(|c| c.symbol()).collect();
-    assert!(!text.contains("`pub") && !text.contains("usize`"), "the backticks are not drawn");
+    assert!(
+        !text.contains("`pub") && !text.contains("usize`"),
+        "the backticks are not drawn"
+    );
 
     // `Space K`: the same answer in the side panel, a row a line.
     editor.on_key(yumete_core::input::Key::Esc);
     editor.on_key(yumete_core::input::Key::Char(' '));
     editor.on_key(yumete_core::input::Key::Char('K'));
     editor.show_hover(markdown_told(value));
-    assert!(editor.hover_afloat().is_none(), "in the side panel, not afloat");
+    assert!(
+        editor.hover_afloat().is_none(),
+        "in the side panel, not afloat"
+    );
     let side = drawn(&editor);
-    assert_eq!(word_ink(&side, "int)"), Some(types.unwrap()), "side panel: the fence's own language");
-    assert_eq!(word_ink(&side, "usize"), Some(types.unwrap()), "side panel: the page's language");
-    assert_eq!(word_ink(&side, "bortaS"), Some(code.unwrap()), "side panel: inline code");
+    assert_eq!(
+        word_ink(&side, "int)"),
+        Some(types.unwrap()),
+        "side panel: the fence's own language"
+    );
+    assert_eq!(
+        word_ink(&side, "usize"),
+        Some(types.unwrap()),
+        "side panel: the page's language"
+    );
+    assert_eq!(
+        word_ink(&side, "bortaS"),
+        Some(code.unwrap()),
+        "side panel: inline code"
+    );
 }
 
 /// **The signature float, in every language**: the label in the page's
@@ -7350,20 +9759,53 @@ fn a_signature_is_drawn_in_its_grammar_s_colours() {
     // of the label and its grammar's token (none: no grammar).
     type Case<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, Option<Token>);
     let cases: &[Case] = &[
-        ("sig.rs", "let a = 1;\n", "fn push(&mut self, value: *mut T)", "value: *mut T", "fn", Some(Token::Keyword)),
-        ("sig.py", "x = 1\n", "def tally(words, limit=8)", "limit=8", "def", Some(Token::Keyword)),
-        ("sig.typ", "= T\n", "text(fill: color, body: content)", "body: content", "text", Some(Token::Function)),
-        ("sig.txt", "plain\n", "tally(*words, **limit)", "**limit", "tally", None),
+        (
+            "sig.rs",
+            "let a = 1;\n",
+            "fn push(&mut self, value: *mut T)",
+            "value: *mut T",
+            "fn",
+            Some(Token::Keyword),
+        ),
+        (
+            "sig.py",
+            "x = 1\n",
+            "def tally(words, limit=8)",
+            "limit=8",
+            "def",
+            Some(Token::Keyword),
+        ),
+        (
+            "sig.typ",
+            "= T\n",
+            "text(fill: color, body: content)",
+            "body: content",
+            "text",
+            Some(Token::Function),
+        ),
+        (
+            "sig.txt",
+            "plain\n",
+            "tally(*words, **limit)",
+            "**limit",
+            "tally",
+            None,
+        ),
     ];
     let drawn = |editor: &yumete_core::editor::Editor, config: &Config| {
         let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
         let mut seats = Seats::default();
-        terminal.draw(|frame| draw(frame, editor, config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, config, no_ime(), &mut seats, None))
+            .unwrap();
         terminal.backend().buffer().clone()
     };
     let row_of = |buffer: &ratatui::buffer::Buffer, word: &str| {
         (0..buffer.area.height).find(|&y| {
-            (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains(word)
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+                .contains(word)
         })
     };
     for &(name, page, label, active, word, token) in cases {
@@ -7375,11 +9817,23 @@ fn a_signature_is_drawn_in_its_grammar_s_colours() {
         let one = yumete_core::lsp::Signature {
             label: label.to_string(),
             active: Some((from, from + active.chars().count())),
-            param_doc: Some(yumete_core::lsp::Doc { text: "How many at most.".into(), markdown: false }),
-            doc: Some(yumete_core::lsp::Doc { text: "Counts the words.\n\nMore below.".into(), markdown: true }),
+            param_doc: Some(yumete_core::lsp::Doc {
+                text: "How many at most.".into(),
+                markdown: false,
+            }),
+            doc: Some(yumete_core::lsp::Doc {
+                text: "Counts the words.\n\nMore below.".into(),
+                markdown: true,
+            }),
         };
-        let others = yumete_core::lsp::Signature { label: "fn other()".into(), ..Default::default() };
-        editor.show_signature(Some(yumete_core::lsp::SignatureHelp { all: vec![one, others.clone(), others], active: None }));
+        let others = yumete_core::lsp::Signature {
+            label: "fn other()".into(),
+            ..Default::default()
+        };
+        editor.show_signature(Some(yumete_core::lsp::SignatureHelp {
+            all: vec![one, others.clone(), others],
+            active: None,
+        }));
         assert!(editor.signature_here().is_some(), "{name}: up");
         config.editor.signature_help_docs = true;
         let buffer = drawn(&editor, &config);
@@ -7387,28 +9841,52 @@ fn a_signature_is_drawn_in_its_grammar_s_colours() {
             Some(token) => markup_style(Kind::Token(token), ink).fg,
             None => markup_style(Kind::Code, ink).fg,
         };
-        assert_eq!(word_ink(&buffer, word), want, "{name}: `{word}` in the grammar's ink");
-        let y = row_of(&buffer, label).unwrap_or_else(|| panic!("{name}: the label is drawn whole"));
+        assert_eq!(
+            word_ink(&buffer, word),
+            want,
+            "{name}: `{word}` in the grammar's ink"
+        );
+        let y =
+            row_of(&buffer, label).unwrap_or_else(|| panic!("{name}: the label is drawn whole"));
         let on: String = (0..buffer.area.width)
             .map(|x| &buffer[(x, y)])
             .filter(|c| c.bg == ink.selection() && c.modifier.contains(Modifier::BOLD))
             .map(|c| c.symbol())
             .collect();
         assert_eq!(on, active, "{name}: the parameter being filled, alone");
-        assert!(row_of(&buffer, "How many at most.").is_some_and(|d| d > y), "{name}: the parameter's docs under it");
-        assert!(row_of(&buffer, "Counts the words.").is_some(), "{name}: the first paragraph");
-        assert!(row_of(&buffer, "More below.").is_none(), "{name}: only the first paragraph");
-        assert!(row_of(&buffer, "1/3").is_some(), "{name}: which overload, of how many");
+        assert!(
+            row_of(&buffer, "How many at most.").is_some_and(|d| d > y),
+            "{name}: the parameter's docs under it"
+        );
+        assert!(
+            row_of(&buffer, "Counts the words.").is_some(),
+            "{name}: the first paragraph"
+        );
+        assert!(
+            row_of(&buffer, "More below.").is_none(),
+            "{name}: only the first paragraph"
+        );
+        assert!(
+            row_of(&buffer, "1/3").is_some(),
+            "{name}: which overload, of how many"
+        );
 
         config.editor.signature_help_docs = false;
         let bare = drawn(&editor, &config);
         assert!(row_of(&bare, label).is_some(), "{name}: the label");
-        assert!(row_of(&bare, "How many at most.").is_none() && row_of(&bare, "Counts the words.").is_none(), "{name}: no docs");
+        assert!(
+            row_of(&bare, "How many at most.").is_none()
+                && row_of(&bare, "Counts the words.").is_none(),
+            "{name}: no docs"
+        );
 
         // `println!(`'s fallback has no signature, only words: shown
         // with the docs off too, as it is the only answer.
         editor.show_signature_from_doc("Prints to the standard output.");
-        assert!(row_of(&drawn(&editor, &config), "Prints to the standard output.").is_some(), "{name}: the fallback");
+        assert!(
+            row_of(&drawn(&editor, &config), "Prints to the standard output.").is_some(),
+            "{name}: the fallback"
+        );
     }
 }
 
@@ -7418,7 +9896,10 @@ fn vims_half_page_walks_down_a_markdown_table() {
     for i in 0..150 {
         // Wider than the window: as text each row wraps, while the grid
         // draws it as one.
-        text.push_str(&format!("| row{i} | {} |\n", "a long cell of text ".repeat(6)));
+        text.push_str(&format!(
+            "| row{i} | {} |\n",
+            "a long cell of text ".repeat(6)
+        ));
     }
     let (mut editor, _path) = editor_on_disk("t.md", &text);
     editor.execute(":keymap vim").unwrap();
@@ -7427,16 +9908,26 @@ fn vims_half_page_walks_down_a_markdown_table() {
     let config = Config::default();
     crate::theme::settle(&config, None);
     let (w, h) = (80u16, 24u16);
-    editor.set_wrap_width((w as usize).saturating_sub(gutter_in(w as usize, editor.current_buffer().line_count(), config.editor.line_numbers, false)));
+    editor.set_wrap_width((w as usize).saturating_sub(gutter_in(
+        w as usize,
+        editor.current_buffer().line_count(),
+        config.editor.line_numbers,
+        false,
+    )));
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     let mut seats = Seats::default();
     let mut seen = Vec::new();
     for _ in 0..7 {
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
         editor.on_key(yumete_core::input::Key::Ctrl('d'));
         seen.push(editor.cursor_line());
     }
-    assert!(seen.windows(2).all(|w| w[1] > w[0]), "each C-d goes further down: {seen:?}");
+    assert!(
+        seen.windows(2).all(|w| w[1] > w[0]),
+        "each C-d goes further down: {seen:?}"
+    );
 }
 
 /// **Prose too, after the paragraph's last row**, as
@@ -7461,8 +9952,16 @@ fn a_complaint_follows_a_paragraphs_last_row() {
     );
     editor.execute("view-diagnostics basic").unwrap();
     let buffer = render_wrapped(&mut editor, &Config::default(), 50, 8);
-    assert!(!row_text(&buffer, 0).contains("spelling"), "{:?}", row_text(&buffer, 0));
-    assert!(row_text(&buffer, 1).contains("  spelling"), "{:?}", row_text(&buffer, 1));
+    assert!(
+        !row_text(&buffer, 0).contains("spelling"),
+        "{:?}",
+        row_text(&buffer, 0)
+    );
+    assert!(
+        row_text(&buffer, 1).contains("  spelling"),
+        "{:?}",
+        row_text(&buffer, 1)
+    );
 }
 
 #[test]
@@ -7476,7 +9975,10 @@ fn the_complaint_does_not_float_while_you_are_typing() {
     let says = |buffer: &ratatui::buffer::Buffer| -> bool {
         (0..buffer.area.height).any(|y| row_text(buffer, y).contains(&say!("problem.error")))
     };
-    assert!(says(&render(&editor, &config, 40, 10)), "Normal 模式下浮窗在");
+    assert!(
+        says(&render(&editor, &config, 40, 10)),
+        "Normal 模式下浮窗在"
+    );
 
     editor.on_key(yumete_core::input::Key::Char('i'));
     let buffer = render(&editor, &config, 40, 10);
@@ -7507,7 +10009,10 @@ fn a_complaint_and_a_change_sit_in_their_own_cells() {
         Some(ink.mark()),
         "診斷是一塊朱"
     );
-    assert_eq!(at(&buffer, bar_column(&editor, &config), 1), super::CHANGE_BAR);
+    assert_eq!(
+        at(&buffer, bar_column(&editor, &config), 1),
+        super::CHANGE_BAR
+    );
     assert_eq!(row_text(&buffer, 1).trim_end(), "  2 ▍二");
 }
 
@@ -7542,21 +10047,39 @@ fn the_error_block_is_louder_than_the_other_three() {
         );
     }
     // …而每一格都是一塊真的顏色，不是紙——四檔都要看得見。
-    for any in [Severity::Error, Severity::Warn, Severity::Note, Severity::Hint] {
+    for any in [
+        Severity::Error,
+        Severity::Warn,
+        Severity::Note,
+        Severity::Hint,
+    ] {
         assert_ne!(ground(any), paper, "{any:?} 畫在紙上等於没畫");
     }
     // Warning: **安靜的三檔靠字認，朱靠顏色認。** 底淡到分不出是哪一檔的時候，
     // 字是唯一還說得出話的東西。
-    let glyph = |s: Severity| super::problem_cell(s, ink, Style::default()).content.to_string();
+    let glyph = |s: Severity| {
+        super::problem_cell(s, ink, Style::default())
+            .content
+            .to_string()
+    };
     assert_eq!(glyph(Severity::Error), " ", "朱不寫字");
     for quiet in [Severity::Warn, Severity::Note, Severity::Hint] {
         assert_ne!(glyph(quiet), " ", "{quiet:?} 要有個字");
         // 一格，不管終端把 `·` 算幾格——那個退路（`.`）就是為這件事寫的。
-        assert_eq!(yumete_cjk::str_width(&glyph(quiet)), 1, "{quiet:?} 只許佔一格");
+        assert_eq!(
+            yumete_cjk::str_width(&glyph(quiet)),
+            1,
+            "{quiet:?} 只許佔一格"
+        );
     }
     // Warning: **四檔要兩兩分得開。** 把 `Note` 與 `Hint` 改成和 `Warn` 逐字
     // 相同，別的測試照樣全綠——而這一節的整個立論正是「三檔彼此認得出」。
-    let all = [Severity::Error, Severity::Warn, Severity::Note, Severity::Hint];
+    let all = [
+        Severity::Error,
+        Severity::Warn,
+        Severity::Note,
+        Severity::Hint,
+    ];
     for (i, a) in all.iter().enumerate() {
         for b in &all[i + 1..] {
             assert_ne!(
@@ -7579,14 +10102,21 @@ fn the_server_cell_says_the_loudest_of_seven_states() {
     // (busy, [errors, warnings, info], missing) → state.
     let cases = [
         ((Some(now), [3, 2, 1], true), ServerCell::Busy(now)),
-        ((None, [1, 4, 2], true), ServerCell::Problem(Severity::Error)),
+        (
+            (None, [1, 4, 2], true),
+            ServerCell::Problem(Severity::Error),
+        ),
         ((None, [0, 1, 5], true), ServerCell::Problem(Severity::Warn)),
         ((None, [0, 0, 1], true), ServerCell::Problem(Severity::Note)),
         ((None, [0, 0, 0], false), ServerCell::Blank),
         ((None, [0, 0, 0], true), ServerCell::Missing),
     ];
     for ((busy, counts, missing), want) in cases {
-        assert_eq!(ServerCell::of(busy, counts, missing), want, "{busy:?} {counts:?} {missing}");
+        assert_eq!(
+            ServerCell::of(busy, counts, missing),
+            want,
+            "{busy:?} {counts:?} {missing}"
+        );
     }
 
     let config = Config::default();
@@ -7600,17 +10130,42 @@ fn the_server_cell_says_the_loudest_of_seven_states() {
     for severity in [Severity::Error, Severity::Warn, Severity::Note] {
         let lane = super::problem_cell(severity, ink, bar);
         let cell = drawn(ServerCell::Problem(severity));
-        assert_eq!((cell.content, cell.style), (lane.content, lane.style), "{severity:?}");
+        assert_eq!(
+            (cell.content, cell.style),
+            (lane.content, lane.style),
+            "{severity:?}"
+        );
     }
-    assert_eq!(drawn(ServerCell::Problem(Severity::Error)).style.bg, Some(ink.mark()), "錯是一塊朱");
+    assert_eq!(
+        drawn(ServerCell::Problem(Severity::Error)).style.bg,
+        Some(ink.mark()),
+        "錯是一塊朱"
+    );
     assert_eq!(drawn(ServerCell::Problem(Severity::Warn)).content, "!");
     assert_eq!(drawn(ServerCell::Problem(Severity::Note)).content, "i");
     let missing = drawn(ServerCell::Missing);
-    assert_eq!((missing.content.as_ref(), missing.style.fg), ("?", Some(ink.furniture())), "暗的問號");
+    assert_eq!(
+        (missing.content.as_ref(), missing.style.fg),
+        ("?", Some(ink.furniture())),
+        "暗的問號"
+    );
     assert_eq!(drawn(ServerCell::Blank).content, " ");
-    assert_eq!(drawn(ServerCell::Blank).style, bar, "空的那一格就是狀態欄本身");
-    for cell in [ServerCell::Busy(now), ServerCell::Problem(Severity::Error), ServerCell::Missing, ServerCell::Blank] {
-        assert_eq!(yumete_cjk::str_width(&drawn(cell).content), 1, "{cell:?} 只佔一格");
+    assert_eq!(
+        drawn(ServerCell::Blank).style,
+        bar,
+        "空的那一格就是狀態欄本身"
+    );
+    for cell in [
+        ServerCell::Busy(now),
+        ServerCell::Problem(Severity::Error),
+        ServerCell::Missing,
+        ServerCell::Blank,
+    ] {
+        assert_eq!(
+            yumete_cjk::str_width(&drawn(cell).content),
+            1,
+            "{cell:?} 只佔一格"
+        );
     }
 }
 
@@ -7674,14 +10229,29 @@ fn the_status_line_carries_the_server_cell_beside_the_mode() {
 
     editor.set_problems(path.clone(), "test".into(), vec![said(0, Severity::Note)]);
     assert_eq!(cell(&editor).0, "i", "a note outranks the missing server");
-    editor.set_problems(path.clone(), "test".into(), vec![said(0, Severity::Hint), said(1, Severity::Warn)]);
+    editor.set_problems(
+        path.clone(),
+        "test".into(),
+        vec![said(0, Severity::Hint), said(1, Severity::Warn)],
+    );
     assert_eq!(cell(&editor).0, "!");
-    editor.set_problems(path.clone(), "test".into(), vec![said(1, Severity::Warn), said(2, Severity::Error)]);
+    editor.set_problems(
+        path.clone(),
+        "test".into(),
+        vec![said(1, Severity::Warn), said(2, Severity::Error)],
+    );
     let (glyph, style) = cell(&editor);
-    assert_eq!((glyph.as_str(), style.bg), (" ", Some(ink.mark())), "errors: a solid 朱 cell");
+    assert_eq!(
+        (glyph.as_str(), style.bg),
+        (" ", Some(ink.mark())),
+        "errors: a solid 朱 cell"
+    );
     assert_eq!(editor.problem_counts(), [1, 1, 0]);
     editor.note_the_server_is_busy(Some(std::time::Instant::now()));
-    assert!(spinner::FRAMES.contains(&cell(&editor).0.as_str()), "busy outranks everything");
+    assert!(
+        spinner::FRAMES.contains(&cell(&editor).0.as_str()),
+        "busy outranks everything"
+    );
 
     // A second window: its line has the name, never the cell.
     editor.note_the_server_is_busy(None);
@@ -7689,10 +10259,19 @@ fn the_status_line_carries_the_server_cell_beside_the_mode() {
     let buffer = render(&editor, &config, 80, 8);
     let y = buffer.area.height - 2;
     let line = row_text(&buffer, y);
-    assert_eq!(line.matches("NOR").count(), 1, "one window has the keys: {line:?}");
+    assert_eq!(
+        line.matches("NOR").count(),
+        1,
+        "one window has the keys: {line:?}"
+    );
     let mark = Some(ink.mark());
-    let filled = (0..buffer.area.width).filter(|&x| buffer[(x, y)].style().bg == mark).count();
-    assert_eq!(filled, 1, "one 朱 cell on the row, the live window's: {line:?}");
+    let filled = (0..buffer.area.width)
+        .filter(|&x| buffer[(x, y)].style().bg == mark)
+        .count();
+    assert_eq!(
+        filled, 1,
+        "one 朱 cell on the row, the live window's: {line:?}"
+    );
 }
 
 /// **`:info`'s language-server row in plain words**: which server, and
@@ -7700,19 +10279,46 @@ fn the_status_line_carries_the_server_cell_beside_the_mode() {
 /// start, never answered, or exited. No row where none is expected.
 #[test]
 fn info_says_where_the_file_stands_with_its_server() {
-    use crate::server::{Lost, Standing};
     use super::standing_in_words as words;
-    assert_eq!(words(&Standing::Unserved), None, "no server in question, no row");
+    use crate::server::{Lost, Standing};
+    assert_eq!(
+        words(&Standing::Unserved),
+        None,
+        "no server in question, no row"
+    );
     assert_eq!(words(&Standing::Unsaved), Some(say!("lsp.buffer-unsaved")));
-    let both = words(&Standing::Serving(vec![("alpha-ls".into(), true), ("beta-ls".into(), false)])).unwrap();
-    assert!(both.contains(&say!("file.server-ready", "alpha-ls")), "{both}");
-    assert!(both.contains(&say!("file.server-starting", "beta-ls")), "{both}");
-    assert_ne!(say!("file.server-ready", "x"), say!("file.server-starting", "x"));
+    let both = words(&Standing::Serving(vec![
+        ("alpha-ls".into(), true),
+        ("beta-ls".into(), false),
+    ]))
+    .unwrap();
+    assert!(
+        both.contains(&say!("file.server-ready", "alpha-ls")),
+        "{both}"
+    );
+    assert!(
+        both.contains(&say!("file.server-starting", "beta-ls")),
+        "{both}"
+    );
+    assert_ne!(
+        say!("file.server-ready", "x"),
+        say!("file.server-starting", "x")
+    );
     let missing = words(&Standing::NotFound("alpha-ls".into())).unwrap();
     assert_eq!(missing, say!("file.server-not-found", "alpha-ls"));
-    assert!(missing.contains("alpha-ls"), "says the command it looked for: {missing}");
-    let failed = words(&Standing::Lost(Lost::CannotStart { command: "alpha-ls".into(), why: "denied".into() })).unwrap();
-    assert!(failed.contains("alpha-ls") && failed.contains("denied"), "{failed}");
+    assert!(
+        missing.contains("alpha-ls"),
+        "says the command it looked for: {missing}"
+    );
+    let failed = words(&Standing::Lost(Lost::CannotStart {
+        command: "alpha-ls".into(),
+        why: "denied".into(),
+    }))
+    .unwrap();
+    assert!(
+        failed.contains("alpha-ls") && failed.contains("denied"),
+        "{failed}"
+    );
     let mute = words(&Standing::Lost(Lost::NoAnswer("alpha-ls".into()))).unwrap();
     let exited = words(&Standing::Lost(Lost::Exited("alpha-ls".into()))).unwrap();
     assert!(mute.contains("alpha-ls") && exited.contains("alpha-ls"));
@@ -7747,7 +10353,11 @@ fn a_wrapped_paragraph_carries_the_bar_the_whole_way_down() {
     let page = ink.page().bg;
     // 第 1 段折成四列，四列都是它。
     for y in 0..4 {
-        assert_eq!(buffer[(bar, y)].symbol(), super::CHANGE_BAR, "折出來的第 {y} 列");
+        assert_eq!(
+            buffer[(bar, y)].symbol(),
+            super::CHANGE_BAR,
+            "折出來的第 {y} 列"
+        );
         assert_eq!(buffer[(bar, y)].style().fg, changed, "折出來的第 {y} 列");
     }
     assert_eq!(buffer[(bar, 4)].symbol(), " ", "下一段不是它");
@@ -7781,7 +10391,12 @@ fn the_change_bar_draws_nothing_until_it_is_asked_for() {
 
 /// The screen after the pointer has rested on `at`, and whether a hover
 /// panel was drawn.
-fn rested_on(editor: &Editor, ime: &ImeSession, size: (u16, u16), at: (u16, u16)) -> (bool, String) {
+fn rested_on(
+    editor: &Editor,
+    ime: &ImeSession,
+    size: (u16, u16),
+    at: (u16, u16),
+) -> (bool, String) {
     rested_on_with(editor, &Config::default(), ime, size, at)
 }
 
@@ -7798,11 +10413,18 @@ fn rested_on_with(
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     let mut seats = Seats::default();
     let t = std::time::Instant::now();
-    seats.hover.configure(true, std::time::Duration::from_millis(500));
+    seats
+        .hover
+        .configure(true, std::time::Duration::from_millis(500));
     seats.hover.moved(Some(at), t);
     seats.hover.tick(t + std::time::Duration::from_millis(500));
-    terminal.draw(|frame| draw(frame, editor, config, ime, &mut seats, None)).unwrap();
-    (seats.hover.on_screen(), buffer_to_text(terminal.backend().buffer()))
+    terminal
+        .draw(|frame| draw(frame, editor, config, ime, &mut seats, None))
+        .unwrap();
+    (
+        seats.hover.on_screen(),
+        buffer_to_text(terminal.backend().buffer()),
+    )
 }
 
 /// A book with one 百科 entry, 青石渡, and a chapter that names it on
@@ -7811,8 +10433,16 @@ fn a_book_naming_a_place(tag: &str) -> (Editor, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("yumete-hover-text-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join(".yumete")).unwrap();
-    std::fs::write(dir.join(".yumete/wiki.md"), "# 地名\n## 青石渡\n河邊的一個渡口，只有一條船。\n").unwrap();
-    std::fs::write(dir.join("第一章.md"), "船到青石渡的時候天還沒亮。\n青石渡的船夫姓何。\n").unwrap();
+    std::fs::write(
+        dir.join(".yumete/wiki.md"),
+        "# 地名\n## 青石渡\n河邊的一個渡口，只有一條船。\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("第一章.md"),
+        "船到青石渡的時候天還沒亮。\n青石渡的船夫姓何。\n",
+    )
+    .unwrap();
     let mut editor = Editor::new();
     editor.set_root(&dir);
     editor.open_file(dir.join("第一章.md")).unwrap();
@@ -7835,8 +10465,16 @@ fn rest_on_the_text(
     seats.hover.lost_focus();
     seats.hover.moved(Some(cell), t);
     seats.hover.tick(t + std::time::Duration::from_millis(500));
-    ask_the_text(editor, config, Some(size), seats, &mut crate::server::Servers::default());
-    terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+    ask_the_text(
+        editor,
+        config,
+        Some(size),
+        seats,
+        &mut crate::server::Servers::default(),
+    );
+    terminal
+        .draw(|frame| draw(frame, editor, config, no_ime(), seats, None))
+        .unwrap();
     let buffer = terminal.backend().buffer();
     (0..size.height).map(|y| row_text(buffer, y)).collect()
 }
@@ -7855,13 +10493,27 @@ fn resting_on_a_name_shows_its_entry_and_moves_nothing() {
     let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
     let size = terminal.size().unwrap();
     let mut seats = Seats::default();
-    seats.hover.configure(true, std::time::Duration::from_millis(500));
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
-    let plain: Vec<String> = (0..size.height).map(|y| row_text(terminal.backend().buffer(), y)).collect();
-    let before = (editor.cursor(), editor.selection(), editor.status().to_string(), editor.info_afloat());
+    seats
+        .hover
+        .configure(true, std::time::Duration::from_millis(500));
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
+    let plain: Vec<String> = (0..size.height)
+        .map(|y| row_text(terminal.backend().buffer(), y))
+        .collect();
+    let before = (
+        editor.cursor(),
+        editor.selection(),
+        editor.status().to_string(),
+        editor.info_afloat(),
+    );
     // 石, the middle of the name on the first line.
     let cell = cell_on(&editor, &config, size, &seats, 3).expect("石 is on the page");
-    assert!(plain[cell.1 as usize].contains("船到青石渡的時候天還沒亮。"), "{plain:#?}");
+    assert!(
+        plain[cell.1 as usize].contains("船到青石渡的時候天還沒亮。"),
+        "{plain:#?}"
+    );
 
     // Off: the rest asks nothing and the frame is the one before it.
     let off = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
@@ -7871,26 +10523,59 @@ fn resting_on_a_name_shows_its_entry_and_moves_nothing() {
     seats.hover.configure_text(true);
     let on = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
     assert!(seats.hover.on_screen(), "the entry was drawn:\n{on:#?}");
-    assert_eq!(seats.hover.word().map(|word| word.over.clone()), Some(2..5), "the whole name");
-    let said = on.iter().position(|row| row.contains("河邊的一個渡口")).unwrap_or_else(|| panic!("the entry's words: {on:#?}"));
-    assert!(said > cell.1 as usize, "under the line the name is on: {on:#?}");
-    assert_eq!(on[cell.1 as usize], plain[cell.1 as usize], "the line itself is not covered");
-    assert!(on.iter().any(|row| row.contains("地名")), "its 章節 line: {on:#?}");
-    let after = (editor.cursor(), editor.selection(), editor.status().to_string(), editor.info_afloat());
+    assert_eq!(
+        seats.hover.word().map(|word| word.over.clone()),
+        Some(2..5),
+        "the whole name"
+    );
+    let said = on
+        .iter()
+        .position(|row| row.contains("河邊的一個渡口"))
+        .unwrap_or_else(|| panic!("the entry's words: {on:#?}"));
+    assert!(
+        said > cell.1 as usize,
+        "under the line the name is on: {on:#?}"
+    );
+    assert_eq!(
+        on[cell.1 as usize], plain[cell.1 as usize],
+        "the line itself is not covered"
+    );
+    assert!(
+        on.iter().any(|row| row.contains("地名")),
+        "its 章節 line: {on:#?}"
+    );
+    let after = (
+        editor.cursor(),
+        editor.selection(),
+        editor.status().to_string(),
+        editor.info_afloat(),
+    );
     assert_eq!(after, before, "nothing of the editor moved");
 
     // A place a click would read as the name, and the pointer is not on
     // it: past the first line's end, and in the gutter of the second,
     // which opens with the name.
     let end = cell_on(&editor, &config, size, &seats, 12).expect("the 。 that ends the first line");
-    let second = cell_on(&editor, &config, size, &seats, 14).expect("青, the head of the second line");
+    let second =
+        cell_on(&editor, &config, size, &seats, 14).expect("青, the head of the second line");
     assert!(second.0 > 0, "a gutter left of the text");
     // 的, which the segmenter leaves by itself and no entry names.
     let particle = cell_on(&editor, &config, size, &seats, 5).expect("的");
-    for (what, at) in [("past the end", (end.0 + 6, end.1)), ("the gutter", (0, second.1)), ("no entry", particle)] {
+    for (what, at) in [
+        ("past the end", (end.0 + 6, end.1)),
+        ("the gutter", (0, second.1)),
+        ("no entry", particle),
+    ] {
         let rows = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, at);
-        assert!(!seats.hover.on_screen() && seats.hover.word().is_none(), "{what}");
-        assert_eq!(seats.hover.text_owed(), None, "{what}: asked once, and that is all");
+        assert!(
+            !seats.hover.on_screen() && seats.hover.word().is_none(),
+            "{what}"
+        );
+        assert_eq!(
+            seats.hover.text_owed(),
+            None,
+            "{what}: asked once, and that is all"
+        );
         assert_eq!(rows, plain, "{what}");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -7907,21 +10592,46 @@ fn the_entry_stays_while_the_pointer_is_on_its_word() {
     let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
     let size = terminal.size().unwrap();
     let mut seats = Seats::default();
-    seats.hover.configure(true, std::time::Duration::from_millis(500));
+    seats
+        .hover
+        .configure(true, std::time::Duration::from_millis(500));
     seats.hover.configure_text(true);
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     let cell = |at: usize| cell_on(&editor, &config, size, &seats, at).expect("on the page");
     let (first, last, next) = (cell(2), cell(4), cell(5));
     rest_on_the_text(&mut terminal, &editor, &config, &mut seats, first);
     assert!(seats.hover.on_screen());
     let moved = |(column, row): (u16, u16)| {
-        Event::Mouse(ratatui::crossterm::event::MouseEvent { kind: MouseEventKind::Moved, column, row, modifiers: KeyModifiers::NONE })
+        Event::Mouse(ratatui::crossterm::event::MouseEvent {
+            kind: MouseEventKind::Moved,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        })
     };
     let now = std::time::Instant::now();
-    hear_for_the_hover(&editor, &config, Some(size), &mut seats, &moved(last), false, now);
+    hear_for_the_hover(
+        &editor,
+        &config,
+        Some(size),
+        &mut seats,
+        &moved(last),
+        false,
+        now,
+    );
     assert_eq!(seats.hover.showing(), Some(first), "still the rest it was");
     assert!(seats.hover.word_said().is_some());
-    hear_for_the_hover(&editor, &config, Some(size), &mut seats, &moved(next), false, now);
+    hear_for_the_hover(
+        &editor,
+        &config,
+        Some(size),
+        &mut seats,
+        &moved(next),
+        false,
+        now,
+    );
     assert!(seats.hover.word().is_none(), "off the word, the panel goes");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -7938,23 +10648,42 @@ fn on_a_vertical_page_the_entry_stands_beside_the_names_zong() {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let size = terminal.size().unwrap();
     let mut seats = Seats::default();
-    seats.hover.configure(true, std::time::Duration::from_millis(500));
+    seats
+        .hover
+        .configure(true, std::time::Duration::from_millis(500));
     seats.hover.configure_text(true);
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     let column = |buffer: &ratatui::buffer::Buffer, x: u16| -> String {
-        (0..size.height).map(|y| buffer[(x, y)].symbol().to_string()).collect()
+        (0..size.height)
+            .map(|y| buffer[(x, y)].symbol().to_string())
+            .collect()
     };
     let cell = cell_on(&editor, &config, size, &seats, 3).expect("石 is on the page");
     let plain = column(terminal.backend().buffer(), cell.0);
-    assert!(plain.contains("青") && plain.contains("石") && plain.contains("渡"), "{plain}");
+    assert!(
+        plain.contains("青") && plain.contains("石") && plain.contains("渡"),
+        "{plain}"
+    );
     let rows = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
     assert!(seats.hover.on_screen(), "{rows:#?}");
-    assert!(rows.iter().any(|row| row.contains("河邊的一個渡口")), "{rows:#?}");
-    let (from, to) = seats.hover.word().and_then(|word| word.zong).expect("the 縱's cells");
+    assert!(
+        rows.iter().any(|row| row.contains("河邊的一個渡口")),
+        "{rows:#?}"
+    );
+    let (from, to) = seats
+        .hover
+        .word()
+        .and_then(|word| word.zong)
+        .expect("the 縱's cells");
     assert!(from <= cell.0 && cell.0 < to);
     for x in from..to {
         let now = column(terminal.backend().buffer(), x);
-        assert!(!now.contains('│') && !now.contains('─'), "the panel is not over the 縱: {now}");
+        assert!(
+            !now.contains('│') && !now.contains('─'),
+            "the panel is not over the 縱: {now}"
+        );
     }
     assert_eq!(column(terminal.backend().buffer(), cell.0), plain);
     let _ = std::fs::remove_dir_all(&dir);
@@ -7974,12 +10703,21 @@ fn a_servers_answer_about_the_word_under_the_pointer_is_drawn() {
     let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
     let size = terminal.size().unwrap();
     let mut seats = Seats::default();
-    seats.hover.configure(true, std::time::Duration::from_millis(500));
+    seats
+        .hover
+        .configure(true, std::time::Duration::from_millis(500));
     seats.hover.configure_text(true);
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     let cell = cell_on(&editor, &config, size, &seats, 5).expect("the u of four");
     let over = match editor.what_is_at(5) {
-        Some(Pointed::Code { over, line: 0, utf16: 5, .. }) => over,
+        Some(Pointed::Code {
+            over,
+            line: 0,
+            utf16: 5,
+            ..
+        }) => over,
         other => panic!("a question for the server about the name: {other:?}"),
     };
     assert_eq!(over, 3..7, "the whole name");
@@ -7987,7 +10725,10 @@ fn a_servers_answer_about_the_word_under_the_pointer_is_drawn() {
 
     // No server runs: the rest asks nothing and settles.
     let rows = rest_on_the_text(&mut terminal, &editor, &config, &mut seats, cell);
-    assert!(!seats.hover.on_screen() && seats.hover.word().is_none(), "{rows:#?}");
+    assert!(
+        !seats.hover.on_screen() && seats.hover.word().is_none(),
+        "{rows:#?}"
+    );
 
     // The answer, as the loop hands it over.
     let mut drawn = |markdown: bool| {
@@ -7995,25 +10736,48 @@ fn a_servers_answer_about_the_word_under_the_pointer_is_drawn() {
         seats.hover.lost_focus();
         seats.hover.moved(Some(cell), t);
         seats.hover.tick(t + std::time::Duration::from_millis(500));
-        seats.hover.text_waits(crate::hover::Word { over: over.clone(), zong: None });
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
-        assert!(!seats.hover.on_screen(), "nothing while the server has not answered");
-        let text = "```rust\nfn four() -> u8\n```\n\nAlways **four**, whatever is asked.".to_string();
-        assert!(seats.hover.text_answered(Some(yumete_core::lsp::Told { text, markdown, ..Default::default() })));
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        seats.hover.text_waits(crate::hover::Word {
+            over: over.clone(),
+            zong: None,
+        });
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
+        assert!(
+            !seats.hover.on_screen(),
+            "nothing while the server has not answered"
+        );
+        let text =
+            "```rust\nfn four() -> u8\n```\n\nAlways **four**, whatever is asked.".to_string();
+        assert!(seats.hover.text_answered(Some(yumete_core::lsp::Told {
+            text,
+            markdown,
+            ..Default::default()
+        })));
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
         assert!(seats.hover.on_screen());
         terminal.backend().buffer().clone()
     };
     let marked = drawn(true);
     let rows: Vec<String> = (0..size.height).map(|y| row_text(&marked, y)).collect();
-    assert!(rows[cell.1 as usize].contains("fn four() -> u8 {"), "the line is not covered: {rows:#?}");
+    assert!(
+        rows[cell.1 as usize].contains("fn four() -> u8 {"),
+        "the line is not covered: {rows:#?}"
+    );
     let title = yumete_core::messages::say(Info::Docs.tag(), &[]);
-    let head = rows.iter().position(|row| row.contains(&title)).unwrap_or_else(|| panic!("{title}: {rows:#?}"));
+    let head = rows
+        .iter()
+        .position(|row| row.contains(&title))
+        .unwrap_or_else(|| panic!("{title}: {rows:#?}"));
     assert!(head > cell.1 as usize, "under the line: {rows:#?}");
     // The emphasis is ink in the one and only asterisks in the other.
     let plain = drawn(false);
     let emphasis = |buffer: &ratatui::buffer::Buffer| {
-        let y = (0..size.height).find(|&y| row_text(buffer, y).contains("Always")).expect("the sentence");
+        let y = (0..size.height)
+            .find(|&y| row_text(buffer, y).contains("Always"))
+            .expect("the sentence");
         let x = (0..size.width - 1)
             .find(|&x| buffer[(x, y)].symbol() == "f" && buffer[(x + 1, y)].symbol() == "o")
             .expect("four");
@@ -8031,12 +10795,18 @@ fn a_servers_answer_about_the_word_under_the_pointer_is_drawn() {
 fn resting_on_a_change_bar_shows_the_text_before_it() {
     let mut editor = editor_with("one\ntwo\nthree\nfour");
     editor.on_key(Key::Esc);
-    with_diff(&mut editor, "@@ -1,0 +2,1 @@\n+two\n@@ -3 +3 @@\n-the old third line\n+three\n");
+    with_diff(
+        &mut editor,
+        "@@ -1,0 +2,1 @@\n+two\n@@ -3 +3 @@\n-the old third line\n+three\n",
+    );
     let bar = bar_column(&editor, &Config::default());
     let (shown, screen) = rested_on(&editor, no_ime(), (60, 12), (bar, 2));
     assert!(shown, "a panel on the changed line's bar:\n{screen}");
     assert!(screen.contains("the old third line"), "{screen}");
-    assert!(screen.contains(&yumete_core::say!("hover.change-was")), "{screen}");
+    assert!(
+        screen.contains(&yumete_core::say!("hover.change-was")),
+        "{screen}"
+    );
     let (shown, screen) = rested_on(&editor, no_ime(), (60, 12), (bar, 1));
     assert!(!shown, "an added line has no old text:\n{screen}");
     let (shown, _) = rested_on(&editor, no_ime(), (60, 12), (bar, 0));
@@ -8051,7 +10821,10 @@ fn resting_on_a_vertical_change_bar_shows_the_text_before_it() {
     let mut config = vertical_config();
     config.editor.line_numbers = LineNumbers::Absolute;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::Absolute);
-    with_diff(&mut editor, "@@ -2 +2 @@\n-an older second line\n+潮水\n@@ -3,0 +3,1 @@\n+明月\n");
+    with_diff(
+        &mut editor,
+        "@@ -2 +2 @@\n-an older second line\n+潮水\n@@ -3,0 +3,1 @@\n+明月\n",
+    );
     let (w, h) = (30u16, 12u16);
     let buffer = render_vertical(&mut editor, &config, w, h);
     let lane = vertical::number_rows(LineNumbers::Absolute, 3);
@@ -8061,7 +10834,10 @@ fn resting_on_a_vertical_change_bar_shows_the_text_before_it() {
         let (shown, screen) = rested_on_with(&editor, &config, no_ime(), (w, h), (x, lane));
         assert!(shown, "a panel on the changed 縱's bar at {x}:\n{screen}");
         assert!(screen.contains("an older second line"), "{screen}");
-        assert!(screen.contains(&yumete_core::say!("hover.change-was")), "{screen}");
+        assert!(
+            screen.contains(&yumete_core::say!("hover.change-was")),
+            "{screen}"
+        );
     }
     let (shown, screen) = rested_on_with(&editor, &config, no_ime(), (w, h), (24, lane));
     assert!(!shown, "an added 縱 has no old text:\n{screen}");
@@ -8071,7 +10847,13 @@ fn resting_on_a_vertical_change_bar_shows_the_text_before_it() {
 
 /// A vertical frame, the 縱 length and the page settled first and the
 /// span drawn told after, as the loop does around a frame.
-fn vertical_frame(editor: &mut Editor, config: &Config, w: u16, h: u16, seats: &mut Seats) -> ratatui::buffer::Buffer {
+fn vertical_frame(
+    editor: &mut Editor,
+    config: &Config,
+    w: u16,
+    h: u16,
+    seats: &mut Seats,
+) -> ratatui::buffer::Buffer {
     crate::theme::settle(config, None);
     editor.set_layout(WritingLayout::Vertical);
     editor.set_ruby(yumete_core::ruby::Dialects::NONE);
@@ -8079,9 +10861,14 @@ fn vertical_frame(editor: &mut Editor, config: &Config, w: u16, h: u16, seats: &
     let lines = editor.current_buffer().line_count();
     let look = vertical::Look::of(editor, config);
     editor.set_zong_length(vertical::zong_length_for(config, page.height, lines, look));
-    editor.set_page(page.height as usize, vertical::Metrics::new(config, page.height, lines, look).capacity(page.width));
+    editor.set_page(
+        page.height as usize,
+        vertical::Metrics::new(config, page.height, lines, look).capacity(page.width),
+    );
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
-    terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, editor, config, no_ime(), seats, None))
+        .unwrap();
     if let Some((a, b)) = seats[editor.live_pane()].drawn_span {
         editor.set_page_span(a, b);
     }
@@ -8103,7 +10890,9 @@ fn along_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> 
 
 /// Paragraphs enough to fill several vertical pages.
 fn long_vertical_text() -> String {
-    (1..=60).map(|n| format!("第{n}段寫在這裏，長短不一。\n")).collect()
+    (1..=60)
+        .map(|n| format!("第{n}段寫在這裏，長短不一。\n"))
+        .collect()
 }
 
 /// **A vertical page keeps its scrollbar along its foot**: the pane's
@@ -8119,29 +10908,49 @@ fn a_vertical_page_keeps_its_scrollbar_along_its_foot() {
     editor.set_layout(WritingLayout::Vertical);
     let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
     let (pane, bar) = (areas.panes[0], areas.bars[0]);
-    assert_eq!(bar, Rect::new(pane.x, pane.y + pane.height - 1, pane.width, 1), "the foot row, inside the pane");
+    assert_eq!(
+        bar,
+        Rect::new(pane.x, pane.y + pane.height - 1, pane.width, 1),
+        "the foot row, inside the pane"
+    );
     assert_eq!(areas.with_bar(0), pane, "nothing beside it");
     let lines = editor.current_buffer().line_count();
     let look = vertical::Look::of(&editor, &config);
     let rows = vertical::Metrics::new(&config, pane.height, lines, look).zong_len;
-    assert_eq!(rows, pane.height as usize - 1, "the 縱 as long as before: the bar takes the spare row");
+    assert_eq!(
+        rows,
+        pane.height as usize - 1,
+        "the 縱 as long as before: the bar takes the spare row"
+    );
 
     let mut seats = Seats::default();
     editor.on_key(Key::Esc);
     vertical_frame(&mut editor, &config, w, h, &mut seats);
     let buffer = vertical_frame(&mut editor, &config, w, h, &mut seats);
     let at_start = along_cells(&buffer, &config, bar);
-    assert!(at_start.starts_with('#') && at_start.ends_with('.'), "{at_start}\n{}", buffer_to_text(&buffer));
+    assert!(
+        at_start.starts_with('#') && at_start.ends_with('.'),
+        "{at_start}\n{}",
+        buffer_to_text(&buffer)
+    );
     assert!(seats[0].held > 1, "the page says how many 縱 it held");
     editor.on_key(Key::Char('G'));
     vertical_frame(&mut editor, &config, w, h, &mut seats);
     let buffer = vertical_frame(&mut editor, &config, w, h, &mut seats);
     let at_end = along_cells(&buffer, &config, bar);
-    assert!(at_end.ends_with('#') && at_end.starts_with('.'), "{at_end}\n{}", buffer_to_text(&buffer));
+    assert!(
+        at_end.ends_with('#') && at_end.starts_with('.'),
+        "{at_end}\n{}",
+        buffer_to_text(&buffer)
+    );
 
     let mut short = editor_with("短短一段。");
     let buffer = vertical_frame(&mut short, &config, w, h, &mut Seats::default());
-    assert_eq!(along_cells(&buffer, &config, bar), ".".repeat(bar.width as usize), "fits: the track alone");
+    assert_eq!(
+        along_cells(&buffer, &config, bar),
+        ".".repeat(bar.width as usize),
+        "fits: the track alone"
+    );
 
     short.execute(":view-scrollbar off").unwrap();
     let areas = page_areas(&short, &config, Rect::new(0, 0, w, h), 0);
@@ -8171,13 +10980,36 @@ fn search_hits_mark_a_vertical_pages_bar_and_say_so() {
     let marked: Vec<usize> = (0..bar.width as usize)
         .filter(|&n| buffer[(vertical::along_x(bar, n), bar.y)].symbol() == scrollbar::MARK)
         .collect();
-    assert_eq!(marked.len(), 1, "one hit, one mark\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        marked.len(),
+        1,
+        "one hit, one mark\n{}",
+        buffer_to_text(&buffer)
+    );
     let n = marked[0];
-    assert!(n > bar.width as usize / 2, "line 45 of 60, past the middle from the right: {n}");
-    let (shown, screen) = rested_on_with(&editor, &config, no_ime(), (w, h), (vertical::along_x(bar, n), bar.y));
+    assert!(
+        n > bar.width as usize / 2,
+        "line 45 of 60, past the middle from the right: {n}"
+    );
+    let (shown, screen) = rested_on_with(
+        &editor,
+        &config,
+        no_ime(),
+        (w, h),
+        (vertical::along_x(bar, n), bar.y),
+    );
     assert!(shown, "a panel on the mark:\n{screen}");
-    assert!(screen.contains(&yumete_core::say!("hover.scrollbar")), "{screen}");
-    let (shown, _) = rested_on_with(&editor, &config, no_ime(), (w, h), (vertical::along_x(bar, 0), bar.y));
+    assert!(
+        screen.contains(&yumete_core::say!("hover.scrollbar")),
+        "{screen}"
+    );
+    let (shown, _) = rested_on_with(
+        &editor,
+        &config,
+        no_ime(),
+        (w, h),
+        (vertical::along_x(bar, 0), bar.y),
+    );
     assert!(!shown, "an unmarked cell says nothing");
 }
 
@@ -8198,25 +11030,74 @@ fn a_vertical_pages_bar_turns_the_page() {
     vertical_frame(&mut editor, &config, w, h, &mut seats);
     vertical_frame(&mut editor, &config, w, h, &mut seats);
     let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", bar.x, bar.y));
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", bar.x, bar.y));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", bar.x, bar.y),
+    );
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("up", bar.x, bar.y),
+    );
     vertical_frame(&mut editor, &config, w, h, &mut seats);
     let buffer = vertical_frame(&mut editor, &config, w, h, &mut seats);
     let len = editor.current_buffer().rope().len_chars();
     let (a, b) = seats[0].drawn_span.expect("a frame");
-    assert!(a > 0 && b >= len, "the page shows the end: {a}..{b} of {len}\n{}", buffer_to_text(&buffer));
-    assert!((a..=b).contains(&editor.cursor()), "the caret is on the page");
+    assert!(
+        a > 0 && b >= len,
+        "the page shows the end: {a}..{b} of {len}\n{}",
+        buffer_to_text(&buffer)
+    );
+    assert!(
+        (a..=b).contains(&editor.cursor()),
+        "the caret is on the page"
+    );
     assert!(along_cells(&buffer, &config, bar).ends_with('#'));
 
     let right = bar.x + bar.width - 1;
-    let (at, _) = held_bar(&mut editor, &config, size, &mut seats).map(|held| held.thumb).expect("a thumb");
+    let (at, _) = held_bar(&mut editor, &config, size, &mut seats)
+        .map(|held| held.thumb)
+        .expect("a thumb");
     let x = vertical::along_x(bar, at);
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("down", x, bar.y));
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("drag", right, bar.y));
-    left_button(&mut editor, &config, size, &mut seats, &mut pointer, button("up", right, bar.y));
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("down", x, bar.y),
+    );
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("drag", right, bar.y),
+    );
+    left_button(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        &mut pointer,
+        button("up", right, bar.y),
+    );
     vertical_frame(&mut editor, &config, w, h, &mut seats);
     let buffer = vertical_frame(&mut editor, &config, w, h, &mut seats);
-    assert_eq!(seats[0].drawn_span.map(|(a, _)| a), Some(0), "back at the start\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        seats[0].drawn_span.map(|(a, _)| a),
+        Some(0),
+        "back at the start\n{}",
+        buffer_to_text(&buffer)
+    );
     assert!(along_cells(&buffer, &config, bar).starts_with('#'));
 }
 
@@ -8247,9 +11128,18 @@ fn a_vertical_page_signs_its_diagnostics_above_the_numbers() {
     let buffer = vertical_frame(&mut editor, &config, w, h, &mut seats);
     let palette = ink(&config);
     // Right to left, two cells a 縱: the second paragraph's at 26.
-    assert_eq!(buffer[(26, 0)].bg, palette.mark(), "the error's sign over the second 縱\n{}", buffer_to_text(&buffer));
+    assert_eq!(
+        buffer[(26, 0)].bg,
+        palette.mark(),
+        "the error's sign over the second 縱\n{}",
+        buffer_to_text(&buffer)
+    );
     assert_eq!(buffer[(27, 0)].bg, palette.mark());
-    assert_ne!(buffer[(28, 0)].bg, palette.mark(), "the first paragraph has none");
+    assert_ne!(
+        buffer[(28, 0)].bg,
+        palette.mark(),
+        "the first paragraph has none"
+    );
     assert_eq!(at(&buffer, 27, 1), "2", "the number under the sign");
     let (shown, screen) = rested_on_with(&editor, &config, no_ime(), (w, h), (27, 0));
     assert!(shown, "a panel on the sign:\n{screen}");
@@ -8260,7 +11150,11 @@ fn a_vertical_page_signs_its_diagnostics_above_the_numbers() {
     config.editor.line_numbers = LineNumbers::None;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::None);
     let look = vertical::Look::of(&editor, &config);
-    assert_eq!(vertical::Metrics::new(&config, 12, 3, look).problem_row, 0, "gone with the numbers");
+    assert_eq!(
+        vertical::Metrics::new(&config, 12, 3, look).problem_row,
+        0,
+        "gone with the numbers"
+    );
 }
 
 /// **Resting on the status line's input-method cell names the scheme**
@@ -8280,7 +11174,8 @@ fn resting_on_the_input_method_cell_names_the_scheme() {
             let (_, screen) = rested_on(&editor, &ime, (w, h), (0, 0));
             screen.lines().enumerate().find_map(|(y, row)| {
                 let at = row.find(&bare)?;
-                (!row.contains(&name)).then(|| (w, y as u16, yumete_cjk::str_width(&row[..at]) as u16))
+                (!row.contains(&name))
+                    .then(|| (w, y as u16, yumete_cjk::str_width(&row[..at]) as u16))
             })
         })
         .expect("a width that cuts the scheme's name");
@@ -8304,7 +11199,11 @@ fn the_change_bar_goes_with_the_numbers() {
 
     let ink = ink(&config);
     assert_eq!(gutter_width(2, LineNumbers::None, false), 0);
-    assert_eq!(gutter_width(2, LineNumbers::None, true), 0, "没有號碼帶就什麼都没有");
+    assert_eq!(
+        gutter_width(2, LineNumbers::None, true),
+        0,
+        "没有號碼帶就什麼都没有"
+    );
     assert_ne!(
         buffer[(0, 0)].style().bg,
         Some(ink.vcs(crate::theme::Accent::Green)),
@@ -8353,7 +11252,11 @@ fn a_deletion_in_the_vertical_page_is_the_right_half_of_the_slot() {
     let ink = ink(&config);
     let lane = vertical::number_rows(LineNumbers::Absolute, 2);
     assert_eq!(buffer[(27, lane)].style().bg, Some(ink.mark()), "右半格");
-    assert_ne!(buffer[(26, lane)].style().bg, Some(ink.mark()), "左半格不上");
+    assert_ne!(
+        buffer[(26, lane)].style().bg,
+        Some(ink.mark()),
+        "左半格不上"
+    );
 }
 
 #[test]
@@ -8459,7 +11362,9 @@ fn the_number_band_is_a_gutter_of_its_own_colour() {
 
 /// The rows of a horizontal page as text, the gutter included.
 fn page_rows(buffer: &ratatui::buffer::Buffer) -> Vec<String> {
-    (0..buffer.area.height).map(|y| row_text(buffer, y).trim_end().to_string()).collect()
+    (0..buffer.area.height)
+        .map(|y| row_text(buffer, y).trim_end().to_string())
+        .collect()
 }
 
 /// **`[editor] show_line_breaks`**: the table's `␊` after every line that
@@ -8475,7 +11380,11 @@ fn a_line_break_is_marked_with_the_tables_glyph_when_asked() {
     crate::settings::view_back_to_config(&mut editor, &config);
     assert!(!editor.line_breaks(), "off out of the box");
     let off = render_wrapped(&mut editor, &config, 30, 8);
-    assert!(page_rows(&off).iter().all(|row| !row.contains(mark)), "{:#?}", page_rows(&off));
+    assert!(
+        page_rows(&off).iter().all(|row| !row.contains(mark)),
+        "{:#?}",
+        page_rows(&off)
+    );
 
     config.editor.show_line_breaks = true;
     crate::settings::view_back_to_config(&mut editor, &config);
@@ -8487,14 +11396,22 @@ fn a_line_break_is_marked_with_the_tables_glyph_when_asked() {
     assert!(ends(&rows[1]) && rows[1].contains("second"), "{rows:#?}");
     assert!(ends(&rows[2]), "a blank line has its break too: {rows:#?}");
     // **No mark after a last line with no line break.**
-    assert!(rows[3].contains("last") && !rows[3].contains(mark), "{rows:#?}");
+    assert!(
+        rows[3].contains("last") && !rows[3].contains(mark),
+        "{rows:#?}"
+    );
     // The rows are the same rows, mark aside.
-    let stripped: Vec<String> = rows.iter().map(|r| r.replace(mark, "").trim_end().to_string()).collect();
+    let stripped: Vec<String> = rows
+        .iter()
+        .map(|r| r.replace(mark, "").trim_end().to_string())
+        .collect();
     assert_eq!(stripped, page_rows(&off));
 
     // Quiet: the gutter's ink, the way a line number is drawn.
     let y = 0;
-    let x = (0..30).find(|&x| on[(x, y)].symbol() == mark.to_string()).expect("the mark");
+    let x = (0..30)
+        .find(|&x| on[(x, y)].symbol() == mark.to_string())
+        .expect("the mark");
     assert_eq!(on[(x, y)].style().fg, Some(ink(&config).furniture()));
 
     // `:view-line-breaks` flips it, and the `:` line reads the switch.
@@ -8532,20 +11449,40 @@ fn the_line_break_mark_does_not_change_the_wrap() {
         let on = page_rows(&buffer);
 
         assert_eq!(on.len(), off.len(), "no row added: {on:#?}");
-        let stripped: Vec<String> = on.iter().map(|r| r.replace(mark, "").trim_end().to_string()).collect();
+        let stripped: Vec<String> = on
+            .iter()
+            .map(|r| r.replace(mark, "").trim_end().to_string())
+            .collect();
         assert_eq!(stripped, off, "every row breaks where it did");
-        assert!(stripped[0].ends_with(&full), "a full row keeps its last character: {on:#?}");
-        assert!(stripped[1].ends_with(&wide), "a wide last character too: {on:#?}");
+        assert!(
+            stripped[0].ends_with(&full),
+            "a full row keeps its last character: {on:#?}"
+        );
+        assert!(
+            stripped[1].ends_with(&wide),
+            "a wide last character too: {on:#?}"
+        );
         match bar {
             true => {
                 // In the scrollbar's column, the window's last.
                 for y in [0, 1] {
-                    assert_eq!(buffer[(w - 1, y)].symbol(), mark.to_string(), "row {y} marks past the page: {on:#?}");
+                    assert_eq!(
+                        buffer[(w - 1, y)].symbol(),
+                        mark.to_string(),
+                        "row {y} marks past the page: {on:#?}"
+                    );
                 }
-                assert_eq!(buffer[(w - 1, 0)].style().fg, Some(ink(&config).furniture()), "in the quiet ink");
+                assert_eq!(
+                    buffer[(w - 1, 0)].style().fg,
+                    Some(ink(&config).furniture()),
+                    "in the quiet ink"
+                );
             }
             false => {
-                assert!(!on[0].contains(mark) && !on[1].contains(mark), "no room for the mark: {on:#?}");
+                assert!(
+                    !on[0].contains(mark) && !on[1].contains(mark),
+                    "no room for the mark: {on:#?}"
+                );
             }
         }
         // The long line's own last row carries it, and only that one.
@@ -8573,7 +11510,11 @@ fn a_line_break_is_marked_under_the_zong_that_ends_it() {
     };
     assert!(cells(&off).is_empty());
     let marks = cells(&on);
-    assert_eq!(marks.len(), 1, "the first line breaks, the last does not: {marks:?}");
+    assert_eq!(
+        marks.len(),
+        1,
+        "the first line breaks, the last does not: {marks:?}"
+    );
     let (x, y) = marks[0];
     // Under 「江」, in the same 縱 (hung right, so one of its two cells).
     let above = |at: u16| on[(at, y - 1)].symbol().to_string();
@@ -8612,8 +11553,14 @@ fn the_insert_caret_does_not_repaint_the_character() {
     let buffer = render_vertical(&mut editor, &config, 20, 12);
 
     let style = buffer[(18, 1)].style();
-    assert!(!style.add_modifier.contains(Modifier::REVERSED), "no block in Insert");
-    assert!(!style.add_modifier.contains(Modifier::UNDERLINED), "the rule is not on it");
+    assert!(
+        !style.add_modifier.contains(Modifier::REVERSED),
+        "no block in Insert"
+    );
+    assert!(
+        !style.add_modifier.contains(Modifier::UNDERLINED),
+        "the rule is not on it"
+    );
     assert_eq!(
         style.fg,
         ink(&config).page().fg,
@@ -8645,12 +11592,24 @@ fn the_insert_caret_marks_the_boundary_text_arrives_at() {
     // 乙 is row 1, and the rule is the underline on 甲's slot above it.
     assert_eq!(at(&buffer, 18, 1), "乙");
     let underlined = |y: u16| {
-        (0..20u16).any(|x| buffer[(x, y)].style().add_modifier.contains(Modifier::UNDERLINED))
+        (0..20u16).any(|x| {
+            buffer[(x, y)]
+                .style()
+                .add_modifier
+                .contains(Modifier::UNDERLINED)
+        })
     };
     assert!(underlined(0), "the rule is on the boundary above 乙");
-    assert!(!underlined(1), "and not under 乙, which would read as 「after it」");
+    assert!(
+        !underlined(1),
+        "and not under 乙, which would read as 「after it」"
+    );
     // The anchor is on 乙 — where what you type will appear.
-    assert_eq!(caret.map(|p| p.y), Some(1), "on the character, not above it");
+    assert_eq!(
+        caret.map(|p| p.y),
+        Some(1),
+        "on the character, not above it"
+    );
     assert_eq!(caret.map(|p| p.x), Some(18));
 }
 
@@ -8756,7 +11715,11 @@ fn candidates_are_numbered_in_the_column_the_candidate_stands_in() {
     assert_eq!(find("２").map(|(_, y)| y), Some(y1), "２ on the same row");
     // A blank row separates the number from the candidate it labels.
     assert_eq!(at(&buffer, x1, y1 + 1), " ", "gap under the number");
-    assert_eq!(at(&buffer, x1, y1 + 2), "吧", "and the number is over its own candidate");
+    assert_eq!(
+        at(&buffer, x1, y1 + 2),
+        "吧",
+        "and the number is over its own candidate"
+    );
 }
 
 #[test]
@@ -8843,18 +11806,29 @@ fn the_annotations_line_up_and_give_way_by_fields() {
         comment: comment.into(),
         ..Candidate::default()
     };
-    let cands = [cand("相", "", "木目 · xj · xiāng · U+76F8"), cand("想", "k", "相心 · xjk · xiǎng · U+60F3")];
+    let cands = [
+        cand("相", "", "木目 · xj · xiāng · U+76F8"),
+        cand("想", "k", "相心 · xjk · xiǎng · U+60F3"),
+    ];
     let config = Config::default();
     let start = |row: &str, glyph: char| yumete_cjk::str_width(&row[..row.find(glyph).unwrap()]);
-    let wide: Vec<String> = candidate_rows(&config, &cands, 80).iter().map(PanelRow::text).collect();
+    let wide: Vec<String> = candidate_rows(&config, &cands, 80)
+        .iter()
+        .map(PanelRow::text)
+        .collect();
     assert_eq!(start(&wide[0], '木'), start(&wide[1], '相'), "{wide:?}");
     assert!(wide[0].ends_with("U+76F8"), "{wide:?}");
     // Room for two fields: the rest goes whole, and `…` says so.
     let left = start(&wide[0], '木');
-    let narrow: Vec<String> =
-        candidate_rows(&config, &cands, (left + 2 + 14) as u16).iter().map(PanelRow::text).collect();
+    let narrow: Vec<String> = candidate_rows(&config, &cands, (left + 2 + 14) as u16)
+        .iter()
+        .map(PanelRow::text)
+        .collect();
     assert!(narrow[0].ends_with("木目 · xj · …"), "{narrow:?}");
-    assert!(narrow.iter().all(|r| yumete_cjk::str_width(r) <= left + 14), "{narrow:?}");
+    assert!(
+        narrow.iter().all(|r| yumete_cjk::str_width(r) <= left + 14),
+        "{narrow:?}"
+    );
 }
 
 /// Two candidates in neutral text, the second owing a key and both
@@ -8866,7 +11840,10 @@ fn coloured_candidates() -> [Candidate; 2] {
         comment: comment.into(),
         ..Candidate::default()
     };
-    [cand("一", "", "甲 · a · U+4E00"), cand("二", "q", "丙丁 · ab · U+4E8C")]
+    [
+        cand("一", "", "甲 · a · U+4E00"),
+        cand("二", "q", "丙丁 · ab · U+4E8C"),
+    ]
 }
 
 /// Where `symbol` is drawn, first row first.
@@ -8905,19 +11882,45 @@ fn the_box_colours_a_row_by_its_parts_and_lights_it_border_to_border() {
 
     // The row that is not highlighted.
     let (_, y2) = cell_of(&shot, "二");
-    assert_eq!(fg(cell_of(&shot, "２")), Some(skin.helper()), "the number is quiet");
-    assert_eq!(fg(cell_of(&shot, "二")), Some(skin.text()), "the candidate is in the text's ink");
-    assert_eq!(fg(cell_of(&shot, "q")), Some(skin.completion()), "the keys still owed are 金");
+    assert_eq!(
+        fg(cell_of(&shot, "２")),
+        Some(skin.helper()),
+        "the number is quiet"
+    );
+    assert_eq!(
+        fg(cell_of(&shot, "二")),
+        Some(skin.text()),
+        "the candidate is in the text's ink"
+    );
+    assert_eq!(
+        fg(cell_of(&shot, "q")),
+        Some(skin.completion()),
+        "the keys still owed are 金"
+    );
     assert_eq!(skin.completion(), crate::theme::Palette::of(&config).gold());
-    assert_eq!(fg(cell_of(&shot, "丙")), Some(skin.helper()), "the annotation is quiet");
-    let dot = (0..40).find(|&x| shot[(x, y2)].symbol() == "·").expect("a separator on that row");
-    assert_eq!(fg((dot, y2)), Some(skin.helper()), "and so are its separators");
+    assert_eq!(
+        fg(cell_of(&shot, "丙")),
+        Some(skin.helper()),
+        "the annotation is quiet"
+    );
+    let dot = (0..40)
+        .find(|&x| shot[(x, y2)].symbol() == "·")
+        .expect("a separator on that row");
+    assert_eq!(
+        fg((dot, y2)),
+        Some(skin.helper()),
+        "and so are its separators"
+    );
     assert_eq!(bg(cell_of(&shot, "二")), Some(skin.paper()));
 
     // The highlighted row, from the left border to the right one.
     let (_, y1) = cell_of(&shot, "一");
-    let left = (0..40).find(|&x| shot[(x, y1)].symbol() == "│").expect("the left border");
-    let right = (left + 1..40).find(|&x| shot[(x, y1)].symbol() == "│").expect("the right border");
+    let left = (0..40)
+        .find(|&x| shot[(x, y1)].symbol() == "│")
+        .expect("the left border");
+    let right = (left + 1..40)
+        .find(|&x| shot[(x, y1)].symbol() == "│")
+        .expect("the right border");
     assert!(right - left > 20, "the box is as wide as the longer row");
     for x in left + 1..right {
         let cell = &shot[(x, y1)];
@@ -8925,11 +11928,23 @@ fn the_box_colours_a_row_by_its_parts_and_lights_it_border_to_border() {
         if x > left + 1 && yumete_cjk::str_width(shot[(x - 1, y1)].symbol()) == 2 {
             continue;
         }
-        assert_eq!(cell.style().bg, Some(skin.highlight()), "column {x} of the highlighted row");
-        assert_eq!(cell.style().fg, Some(skin.on_highlight()), "column {x} of the highlighted row");
+        assert_eq!(
+            cell.style().bg,
+            Some(skin.highlight()),
+            "column {x} of the highlighted row"
+        );
+        assert_eq!(
+            cell.style().fg,
+            Some(skin.on_highlight()),
+            "column {x} of the highlighted row"
+        );
     }
     assert_eq!(skin.highlight(), crate::theme::Palette::of(&config).gold());
-    assert_eq!(shot[(right - 1, y1)].symbol(), " ", "the last inner column is the bar, not text");
+    assert_eq!(
+        shot[(right - 1, y1)].symbol(),
+        " ",
+        "the last inner column is the bar, not text"
+    );
 }
 
 /// **快捷符號 and the seek list keep one colour**: the parts are the
@@ -8972,9 +11987,18 @@ fn with_the_code_inline_the_first_row_is_the_first_candidate() {
     let config = Config::default();
     let buffer = render_with(&editor, &config, &ime, 40, 12);
     let skin = vertical::Skin::from(&config);
-    assert_eq!(buffer[cell_of(&buffer, "１")].style().bg, Some(skin.highlight()));
-    assert_eq!(buffer[cell_of(&buffer, "２")].style().bg, Some(skin.paper()));
-    assert_eq!(buffer[cell_of(&buffer, "２")].style().fg, Some(skin.helper()));
+    assert_eq!(
+        buffer[cell_of(&buffer, "１")].style().bg,
+        Some(skin.highlight())
+    );
+    assert_eq!(
+        buffer[cell_of(&buffer, "２")].style().bg,
+        Some(skin.paper())
+    );
+    assert_eq!(
+        buffer[cell_of(&buffer, "２")].style().fg,
+        Some(skin.helper())
+    );
 }
 
 /// The vertical panel wears the box's colours a quarter turn round: the
@@ -8997,27 +12021,62 @@ fn the_vertical_panel_colours_a_column_by_its_parts_and_lights_it_ring_to_ring()
     let fg = |at: (u16, u16)| shot[at].style().fg;
 
     // The column that is not highlighted.
-    assert_eq!(fg(cell_of(&shot, "２")), Some(skin.helper()), "the number is quiet");
-    assert_eq!(fg(cell_of(&shot, "二")), Some(skin.text()), "the candidate is in the text's ink");
-    assert_eq!(fg(cell_of(&shot, "q")), Some(skin.completion()), "the keys still owed are 金");
-    assert_eq!(fg(cell_of(&shot, "丙")), Some(skin.helper()), "the annotation is quiet");
+    assert_eq!(
+        fg(cell_of(&shot, "２")),
+        Some(skin.helper()),
+        "the number is quiet"
+    );
+    assert_eq!(
+        fg(cell_of(&shot, "二")),
+        Some(skin.text()),
+        "the candidate is in the text's ink"
+    );
+    assert_eq!(
+        fg(cell_of(&shot, "q")),
+        Some(skin.completion()),
+        "the keys still owed are 金"
+    );
+    assert_eq!(
+        fg(cell_of(&shot, "丙")),
+        Some(skin.helper()),
+        "the annotation is quiet"
+    );
 
     // The highlighted column, from the top of the ring to the bottom.
     let (x1, _) = cell_of(&shot, "一");
-    let top = (0..30).find(|&y| shot[(x1, y)].symbol() == "─").expect("the top of the ring");
-    let bottom = (top + 1..30).find(|&y| shot[(x1, y)].symbol() == "─").expect("the bottom");
-    assert!(bottom - top > 8, "the panel is as deep as the annotated column");
+    let top = (0..30)
+        .find(|&y| shot[(x1, y)].symbol() == "─")
+        .expect("the top of the ring");
+    let bottom = (top + 1..30)
+        .find(|&y| shot[(x1, y)].symbol() == "─")
+        .expect("the bottom");
+    assert!(
+        bottom - top > 8,
+        "the panel is as deep as the annotated column"
+    );
     for y in top + 1..bottom {
         for x in [x1, x1 + 1] {
             if yumete_cjk::str_width(shot[(x - 1, y)].symbol()) == 2 && x == x1 + 1 {
                 continue;
             }
-            assert_eq!(shot[(x, y)].style().bg, Some(skin.highlight()), "({x}, {y})");
-            assert_eq!(shot[(x, y)].style().fg, Some(skin.on_highlight()), "({x}, {y})");
+            assert_eq!(
+                shot[(x, y)].style().bg,
+                Some(skin.highlight()),
+                "({x}, {y})"
+            );
+            assert_eq!(
+                shot[(x, y)].style().fg,
+                Some(skin.on_highlight()),
+                "({x}, {y})"
+            );
         }
     }
     assert_eq!(fg(cell_of(&shot, "１")), Some(skin.on_highlight()));
-    assert_eq!(fg(cell_of(&shot, "甲")), Some(skin.on_highlight()), "its annotation too");
+    assert_eq!(
+        fg(cell_of(&shot, "甲")),
+        Some(skin.on_highlight()),
+        "its annotation too"
+    );
 }
 
 /// The strips light a whole cell, its number included, and set the other
@@ -9046,12 +12105,32 @@ fn the_strips_light_the_whole_cell_and_quiet_the_other_numbers() {
         let shot = terminal.backend().buffer().clone();
         let style = |s: &str| shot[cell_of(&shot, s)].style();
         for lit in ["１", "一"] {
-            assert_eq!(style(lit).bg, Some(skin.highlight()), "{lit} vertical: {vertical_strip}");
-            assert_eq!(style(lit).fg, Some(skin.on_highlight()), "{lit} vertical: {vertical_strip}");
+            assert_eq!(
+                style(lit).bg,
+                Some(skin.highlight()),
+                "{lit} vertical: {vertical_strip}"
+            );
+            assert_eq!(
+                style(lit).fg,
+                Some(skin.on_highlight()),
+                "{lit} vertical: {vertical_strip}"
+            );
         }
-        assert_eq!(style("２").fg, Some(skin.helper()), "vertical: {vertical_strip}");
-        assert_eq!(style("２").bg, Some(skin.paper()), "vertical: {vertical_strip}");
-        assert_eq!(style("二").fg, Some(skin.text()), "vertical: {vertical_strip}");
+        assert_eq!(
+            style("２").fg,
+            Some(skin.helper()),
+            "vertical: {vertical_strip}"
+        );
+        assert_eq!(
+            style("２").bg,
+            Some(skin.paper()),
+            "vertical: {vertical_strip}"
+        );
+        assert_eq!(
+            style("二").fg,
+            Some(skin.text()),
+            "vertical: {vertical_strip}"
+        );
     }
 }
 
@@ -9163,8 +12242,14 @@ fn a_narrow_status_line_drops_fields_rather_than_cutting_one() {
     // it lines up with the row under it, and a cell after `NOR` for the
     // spinner (which holds its place even when nothing is turning).
     let narrow = status(22);
-    assert!(narrow.contains("行 1, 列 1"), "the position stays: {narrow:?}");
-    assert!(!narrow.contains("long.csv"), "the name gave way: {narrow:?}");
+    assert!(
+        narrow.contains("行 1, 列 1"),
+        "the position stays: {narrow:?}"
+    );
+    assert!(
+        !narrow.contains("long.csv"),
+        "the name gave way: {narrow:?}"
+    );
     assert!(narrow.contains("NOR"), "{narrow:?}");
     assert!(
         yumete_cjk::str_width(&narrow) <= 22,
@@ -9376,7 +12461,11 @@ fn the_shortcut_table_is_laid_out_in_columns() {
 #[test]
 fn a_page_never_holds_more_candidates_than_the_window_draws() {
     // 面板是 2 行框 ＋ 1 行編碼 ＋ 候選。
-    assert_eq!(super::page_for_window(6, 9), 6, "放得下就是使用者要的那個數");
+    assert_eq!(
+        super::page_for_window(6, 9),
+        6,
+        "放得下就是使用者要的那個數"
+    );
     assert_eq!(super::page_for_window(6, 8), 5);
     assert_eq!(super::page_for_window(6, 4), 1);
     // 矮到連一個都放不下，還是給一個——零個候選的面板不是面板。
@@ -9534,8 +12623,11 @@ fn bare_puts_the_candidate_in_the_text_and_draws_no_panel() {
     // 出廠是 `full`, and this asks about the candidate.
     editor.set_hud(Hud::Basic);
     editor.on_key(Key::Char('i'));
-    let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴
-");
+    let mut ime = ImeSession::from_table_text(
+        Scheme::LINGMING,
+        "b 吧 八 巴
+",
+    );
     ime.set_panel_display(PanelDisplay::Bottom);
     ime.set_inline_preedit(InlinePreedit::Preview);
     ime.input('b');
@@ -9615,7 +12707,10 @@ fn the_panel_stays_up_while_the_first_candidate_stands_in_the_text() {
 
     assert!(ime.panel_is_full(), "面板歸 :yume-panel 管，內嵌動不了它");
     assert_eq!(editor.drawn_on_line(0), vec![(0, "吧".to_string())]);
-    assert!(!ime.panel_shows_the_code(), "碼在正文那一頭，面板不再寫一遍");
+    assert!(
+        !ime.panel_shows_the_code(),
+        "碼在正文那一頭，面板不再寫一遍"
+    );
 
     let config = Config::default();
     let buffer = render_with(&editor, &config, &ime, 40, 12);
@@ -9627,14 +12722,20 @@ fn the_panel_stays_up_while_the_first_candidate_stands_in_the_text() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(page.contains('八') && page.contains('巴'), "候選要看得見：{page}");
+    assert!(
+        page.contains('八') && page.contains('巴'),
+        "候選要看得見：{page}"
+    );
 }
 
 /// #213: a locked buffer says so standing, not once.
 #[test]
 fn a_locked_buffer_wears_it_on_the_status_line() {
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, "讀一讀\n").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "讀一讀\n")
+        .expect("the fixture buffer is writable");
     let config = Config::default();
 
     let rows = |editor: &Editor| -> String {
@@ -9681,7 +12782,11 @@ fn the_candidates_run_across_the_command_row() {
     let page = buffer_text(&buffer);
     assert!(!page.contains('╭') && !page.contains('┌'), "{page}");
     // 狀態行還是狀態行，編碼不在上面再寫一遍。
-    assert!(!status_line(&buffer).contains('b'), "{:?}", status_line(&buffer));
+    assert!(
+        !status_line(&buffer).contains('b'),
+        "{:?}",
+        status_line(&buffer)
+    );
 }
 
 /// **內嵌的時候底行不再寫一遍編碼**，同框裏那一列的規矩。
@@ -9698,7 +12803,10 @@ fn the_row_drops_the_code_when_the_text_has_it() {
     let buffer = render_with(&editor, &Config::default(), &ime, 40, 10);
     let foot = command_line(&buffer);
     assert!(foot.contains('吧'), "候選照畫：{foot:?}");
-    assert!(!foot.trim_start().starts_with('b'), "碼在正文裏了：{foot:?}");
+    assert!(
+        !foot.trim_start().starts_with('b'),
+        "碼在正文裏了：{foot:?}"
+    );
 }
 
 /// **底行畫得下幾個，就是一頁幾個**。
@@ -9718,11 +12826,18 @@ fn the_row_holds_as_many_as_the_width_allows() {
     assert_eq!(wide, config.panel.page_size, "寬窗口給到上限");
     fit_the_page(&mut ime, &mut editor, &config, 20, 10);
     let narrow = ime.page_size();
-    assert!(narrow < wide && narrow >= 1, "窄窗口要縮：{narrow} vs {wide}");
+    assert!(
+        narrow < wide && narrow >= 1,
+        "窄窗口要縮：{narrow} vs {wide}"
+    );
     // 畫出來的和頁裏的一樣多——數字鍵問的是頁，眼睛看的是畫面。
     let buffer = render_with(&editor, &config, &ime, 20, 10);
     let foot = command_line(&buffer);
-    let drawn = ime.page_candidates().iter().filter(|c| foot.contains(&c.text)).count();
+    let drawn = ime
+        .page_candidates()
+        .iter()
+        .filter(|c| foot.contains(&c.text))
+        .count();
     assert_eq!(drawn, narrow, "{foot:?}");
 }
 
@@ -9754,27 +12869,117 @@ fn an_arrow_walks_the_list_the_way_it_is_drawn() {
     use CandidateStep::{Next, NextPage, Previous, PreviousPage};
     let table = [
         // 框，橫排：一列，從上往下。
-        (PanelDisplay::Box, WritingLayout::Horizontal, KeyCode::Down, Next),
-        (PanelDisplay::Box, WritingLayout::Horizontal, KeyCode::Up, Previous),
-        (PanelDisplay::Box, WritingLayout::Horizontal, KeyCode::Right, NextPage),
-        (PanelDisplay::Box, WritingLayout::Horizontal, KeyCode::Left, PreviousPage),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Horizontal,
+            KeyCode::Down,
+            Next,
+        ),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Horizontal,
+            KeyCode::Up,
+            Previous,
+        ),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Horizontal,
+            KeyCode::Right,
+            NextPage,
+        ),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Horizontal,
+            KeyCode::Left,
+            PreviousPage,
+        ),
         // 框，竪排：首選在最右，所以往左是往下一個。
-        (PanelDisplay::Box, WritingLayout::Vertical, KeyCode::Left, Next),
-        (PanelDisplay::Box, WritingLayout::Vertical, KeyCode::Right, Previous),
-        (PanelDisplay::Box, WritingLayout::Vertical, KeyCode::Down, NextPage),
-        (PanelDisplay::Box, WritingLayout::Vertical, KeyCode::Up, PreviousPage),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Vertical,
+            KeyCode::Left,
+            Next,
+        ),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Vertical,
+            KeyCode::Right,
+            Previous,
+        ),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Vertical,
+            KeyCode::Down,
+            NextPage,
+        ),
+        (
+            PanelDisplay::Box,
+            WritingLayout::Vertical,
+            KeyCode::Up,
+            PreviousPage,
+        ),
         // 底行：自左往右，竪排也一樣。
-        (PanelDisplay::Bottom, WritingLayout::Horizontal, KeyCode::Right, Next),
-        (PanelDisplay::Bottom, WritingLayout::Vertical, KeyCode::Right, Next),
-        (PanelDisplay::Bottom, WritingLayout::Vertical, KeyCode::Left, Previous),
-        (PanelDisplay::Bottom, WritingLayout::Vertical, KeyCode::Down, NextPage),
+        (
+            PanelDisplay::Bottom,
+            WritingLayout::Horizontal,
+            KeyCode::Right,
+            Next,
+        ),
+        (
+            PanelDisplay::Bottom,
+            WritingLayout::Vertical,
+            KeyCode::Right,
+            Next,
+        ),
+        (
+            PanelDisplay::Bottom,
+            WritingLayout::Vertical,
+            KeyCode::Left,
+            Previous,
+        ),
+        (
+            PanelDisplay::Bottom,
+            WritingLayout::Vertical,
+            KeyCode::Down,
+            NextPage,
+        ),
         // 行中在頁面上，所以跟着頁面轉：橫排一行，竪排一縱。
-        (PanelDisplay::Inline, WritingLayout::Horizontal, KeyCode::Right, Next),
-        (PanelDisplay::Inline, WritingLayout::Horizontal, KeyCode::Down, NextPage),
-        (PanelDisplay::Inline, WritingLayout::Vertical, KeyCode::Down, Next),
-        (PanelDisplay::Inline, WritingLayout::Vertical, KeyCode::Up, Previous),
-        (PanelDisplay::Inline, WritingLayout::Vertical, KeyCode::Left, NextPage),
-        (PanelDisplay::Inline, WritingLayout::Vertical, KeyCode::Right, PreviousPage),
+        (
+            PanelDisplay::Inline,
+            WritingLayout::Horizontal,
+            KeyCode::Right,
+            Next,
+        ),
+        (
+            PanelDisplay::Inline,
+            WritingLayout::Horizontal,
+            KeyCode::Down,
+            NextPage,
+        ),
+        (
+            PanelDisplay::Inline,
+            WritingLayout::Vertical,
+            KeyCode::Down,
+            Next,
+        ),
+        (
+            PanelDisplay::Inline,
+            WritingLayout::Vertical,
+            KeyCode::Up,
+            Previous,
+        ),
+        (
+            PanelDisplay::Inline,
+            WritingLayout::Vertical,
+            KeyCode::Left,
+            NextPage,
+        ),
+        (
+            PanelDisplay::Inline,
+            WritingLayout::Vertical,
+            KeyCode::Right,
+            PreviousPage,
+        ),
     ];
     for (display, layout, key, want) in table {
         let mut editor = Editor::new();
@@ -9794,7 +12999,10 @@ fn an_arrow_walks_the_list_the_way_it_is_drawn() {
 #[test]
 fn the_inline_strip_covers_the_line_under_the_caret() {
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, "第一行\n第二行\n第三行\n").expect("fresh buffer");
+    editor
+        .current_buffer_mut()
+        .insert(0, "第一行\n第二行\n第三行\n")
+        .expect("fresh buffer");
     editor.on_key(Key::Char('i'));
     let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴\n");
     ime.set_panel_display(PanelDisplay::Inline);
@@ -9806,11 +13014,18 @@ fn the_inline_strip_covers_the_line_under_the_caret() {
         .collect();
     assert!(rows[0].contains("第一行"), "{rows:#?}");
     // 第二行 is gone under the strip; 第三行 is where it was.
-    assert!(rows[1].contains('吧') && rows[1].contains('八'), "{rows:#?}");
+    assert!(
+        rows[1].contains('吧') && rows[1].contains('八'),
+        "{rows:#?}"
+    );
     assert!(!rows[1].contains("第二行"), "{rows:#?}");
     assert!(rows[2].contains("第三行"), "{rows:#?}");
     // 底行那一條不在：這一檔不佔命令行。
-    assert!(!command_line(&buffer).contains('吧'), "{:?}", command_line(&buffer));
+    assert!(
+        !command_line(&buffer).contains('吧'),
+        "{:?}",
+        command_line(&buffer)
+    );
 }
 
 /// **竪排的行中是一縱**：光標左邊那一縱，候選自上往下。
@@ -9818,7 +13033,10 @@ fn the_inline_strip_covers_the_line_under_the_caret() {
 fn the_inline_strip_is_a_zong_in_vertical() {
     let mut editor = Editor::new();
     editor.set_layout(WritingLayout::Vertical);
-    editor.current_buffer_mut().insert(0, "第一行\n第二行\n").expect("fresh buffer");
+    editor
+        .current_buffer_mut()
+        .insert(0, "第一行\n第二行\n")
+        .expect("fresh buffer");
     editor.on_key(Key::Char('i'));
     let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴\n");
     ime.set_panel_display(PanelDisplay::Inline);
@@ -9866,14 +13084,22 @@ fn an_arrow_runs_on_into_the_next_page() {
 fn tab_does_not_summon_a_box_any_more() {
     let mut editor = Editor::new();
     editor.on_key(Key::Char('i'));
-    let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴
-");
+    let mut ime = ImeSession::from_table_text(
+        Scheme::LINGMING,
+        "b 吧 八 巴
+",
+    );
     ime.set_panel_display(PanelDisplay::Bottom);
     ime.set_inline_preedit(InlinePreedit::Preview);
     ime.input('b');
     assert!(!ime.panel_is_full());
 
-    assert!(ime_handle(&mut ime, &mut editor, KeyCode::Tab, KeyModifiers::NONE));
+    assert!(ime_handle(
+        &mut ime,
+        &mut editor,
+        KeyCode::Tab,
+        KeyModifiers::NONE
+    ));
     assert!(!ime.panel_is_full(), "Tab 不再把框叫出來");
     assert_eq!(editor.take_dictionary_query(), Some("吧".to_string()));
     // Warning: **正文裏那一個照舊站着**。`Tab` 動的是字典那一格，
@@ -9899,13 +13125,16 @@ fn the_dictionary_panel_lines_its_columns_up() {
     editor.on_key(Key::Char('g'));
     editor.look_up("那");
     editor.take_dictionary_query();
-    editor.set_dictionary("那", yumete_core::editor::Found {
-        rows: vec![
-            ("拆分", "刀二阝".to_string()),
-            ("分節編碼", "vf-b".to_string()),
-        ],
-        divided: true,
-    });
+    editor.set_dictionary(
+        "那",
+        yumete_core::editor::Found {
+            rows: vec![
+                ("拆分", "刀二阝".to_string()),
+                ("分節編碼", "vf-b".to_string()),
+            ],
+            divided: true,
+        },
+    );
 
     let ime = ImeSession::from_table_text(Scheme::LINGMING, "a 啊\n");
     // Warning: **100 欄，不是 60**：寬度只看檔位，面板說不上話，
@@ -9946,21 +13175,30 @@ fn a_dictionary_value_too_long_for_the_slot_says_it_was_cut() {
     editor.look_up("那");
     editor.take_dictionary_query();
     let long = "nà_nā_nuó_nuò_né_ne_nèi_nǎ_něi".to_string();
-    editor.set_dictionary("那", yumete_core::editor::Found {
-        rows: vec![
-            ("讀音", long.clone()),
-            ("編碼", "WSGu".to_string()),
-        ],
-        divided: true,
-    });
+    editor.set_dictionary(
+        "那",
+        yumete_core::editor::Found {
+            rows: vec![("讀音", long.clone()), ("編碼", "WSGu".to_string())],
+            divided: true,
+        },
+    );
     let ime = ImeSession::from_table_text(Scheme::LINGMING, "a 啊\n");
     let buffer = render_with(&editor, &Config::default(), &ime, 100, 8);
     let rows: Vec<String> = (0..6).map(|y| past_the_wall(&buffer, y)).collect();
-    let reading = rows.iter().find(|r| r.contains("讀音")).unwrap_or_else(|| panic!("{rows:?}"));
-    assert!(!reading.contains(&long), "整串放不下，不該整串都在：{reading:?}");
+    let reading = rows
+        .iter()
+        .find(|r| r.contains("讀音"))
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    assert!(
+        !reading.contains(&long),
+        "整串放不下，不該整串都在：{reading:?}"
+    );
     assert!(reading.contains('…'), "切了要說一聲：{reading:?}");
     // 放得下的那一行一個記號都不加。
-    let code = rows.iter().find(|r| r.contains("編碼")).unwrap_or_else(|| panic!("{rows:?}"));
+    let code = rows
+        .iter()
+        .find(|r| r.contains("編碼"))
+        .unwrap_or_else(|| panic!("{rows:?}"));
     assert!(code.contains("WSGu") && !code.contains('…'), "{code:?}");
 }
 
@@ -10010,7 +13248,10 @@ fn the_commit_method_can_be_handed_back_to_the_scheme() {
     assert!(said.contains(&commit_name(scheme_says)), "{said}");
     // 打錯的字照舊是打錯的字，而名單上多了一個。
     let said = commit_method(&mut ime, "defualt");
-    assert!(said.contains("defualt") && said.contains("default"), "{said}");
+    assert!(
+        said.contains("defualt") && said.contains("default"),
+        "{said}"
+    );
 }
 
 /// **離屏那一支答得出哪幾句**。
@@ -10041,7 +13282,10 @@ fn the_offscreen_path_answers_every_setting_request() {
     assert_eq!(ime.inline_preedit(), InlinePreedit::Preview);
     // 換方案要讀磁碟，報告要印幾行——那些留給循環。
     for tag in ["?", "~", "!", "where", "xingchen", "=/tmp/x.txt"] {
-        assert!(settings_request(&mut ime, tag).is_none(), "{tag} 不該在這裏答");
+        assert!(
+            settings_request(&mut ime, tag).is_none(),
+            "{tag} 不該在這裏答"
+        );
     }
 }
 
@@ -10052,7 +13296,10 @@ fn the_charset_dials_say_what_they_are() {
     let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "a 啊\n");
     assert_eq!(*ime.charsets(), yumete_ime::Charsets::default());
     let said = charset_method(&mut ime, "tonggui");
-    assert_eq!(ime.charsets().filter, yumete_ime::CharsetFilterMode::Tonggui);
+    assert_eq!(
+        ime.charsets().filter,
+        yumete_ime::CharsetFilterMode::Tonggui
+    );
     assert!(said.contains(&say!("ime.charset.tonggui")), "{said}");
     let said = charset_sort_method(&mut ime, "harmonic");
     assert_eq!(ime.charsets().sort, yumete_ime::CharsetSortMode::Harmonic);
@@ -10066,10 +13313,16 @@ fn the_charset_dials_say_what_they_are() {
     // A word yume does not have changes nothing.
     let said = charset_method(&mut ime, "custom");
     assert!(said.contains("custom"), "{said}");
-    assert_eq!(ime.charsets().filter, yumete_ime::CharsetFilterMode::Tonggui);
+    assert_eq!(
+        ime.charsets().filter,
+        yumete_ime::CharsetFilterMode::Tonggui
+    );
     // A new scheme keeps them: the session re-applies them to its engine.
     ime.set_scheme(Scheme::XINGCHEN);
-    assert_eq!(ime.charsets().filter, yumete_ime::CharsetFilterMode::Tonggui);
+    assert_eq!(
+        ime.charsets().filter,
+        yumete_ime::CharsetFilterMode::Tonggui
+    );
 }
 
 /// **單字派**: bare steps the copy for the 上屏方式 in force in Yume's
@@ -10092,13 +13345,19 @@ fn single_char_steps_and_says_yumes_names() {
     let said = single_char_method(&mut ime, "both");
     assert_eq!(ime.single_chars().sentence, M::Both);
     assert_eq!(ime.single_chars().char_by_char, M::Both);
-    assert!(said.contains(&say!("ime.single-char.copy.sentence")), "{said}");
+    assert!(
+        said.contains(&say!("ime.single-char.copy.sentence")),
+        "{said}"
+    );
     let said = single_char_method(&mut ime, "");
     assert!(said.contains(&say!("ime.single-char.both")), "{said}");
     let said = single_char_method(&mut ime, "words");
     assert!(said.contains("words"), "{said}");
     let said = switch_scheme(&mut ime, "?", &Config::default());
-    assert!(said.contains(&say!("ime.single-char-state", say!("ime.single-char.both"))), "{said}");
+    assert!(
+        said.contains(&say!("ime.single-char-state", say!("ime.single-char.both"))),
+        "{said}"
+    );
     // 拼音 does not filter: set all the same, and said so.
     let mut pinyin = ImeSession::from_table_text(Scheme::PINYIN, "a 啊\n");
     let said = single_char_method(&mut pinyin, "strict");
@@ -10116,7 +13375,11 @@ fn where_lists_the_word_files_without_their_words() {
     let _ = std::fs::remove_dir_all(&base);
     let (app, own) = (base.join("app"), base.join("own"));
     std::fs::create_dir_all(app.join("data")).unwrap();
-    std::fs::write(app.join("data/lingming_user_dict.txt"), "你们\tjk\n他们\tdf\n").unwrap();
+    std::fs::write(
+        app.join("data/lingming_user_dict.txt"),
+        "你们\tjk\n他们\tdf\n",
+    )
+    .unwrap();
     std::fs::create_dir_all(own.join("lingming")).unwrap();
     std::fs::write(own.join("lingming/user_dict.txt"), "她们\tdf\n").unwrap();
     let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "jk 你\n");
@@ -10129,12 +13392,23 @@ fn where_lists_the_word_files_without_their_words() {
     let page = where_report(&ime);
     assert!(page.contains(&say!("yume.where.words-app")), "{page}");
     assert!(page.contains(&say!("yume.where.words-own")), "{page}");
-    assert!(page.contains(&say!("yume.where.learn-off")), "learning, off by default: {page}");
+    assert!(
+        page.contains(&say!("yume.where.learn-off")),
+        "learning, off by default: {page}"
+    );
     // The path as this system writes it: `data\\…` on Windows.
     let native = |a: &str, b: &str| std::path::Path::new(a).join(b).display().to_string();
-    let app_line = say!("yume.where.words-file", native("data", "lingming_user_dict.txt"), 2);
+    let app_line = say!(
+        "yume.where.words-file",
+        native("data", "lingming_user_dict.txt"),
+        2
+    );
     assert!(page.contains(&app_line), "{page}");
-    let own_line = say!("yume.where.words-file", native("lingming", "user_dict.txt"), 1);
+    let own_line = say!(
+        "yume.where.words-file",
+        native("lingming", "user_dict.txt"),
+        1
+    );
     assert!(page.contains(&own_line), "{page}");
     for word in ["你们", "他们", "她们"] {
         assert!(!page.contains(word), "an entry leaked: {word}");
@@ -10145,8 +13419,11 @@ fn where_lists_the_word_files_without_their_words() {
 /// #211: the setting, the command, and the question, in the writer's words.
 #[test]
 fn the_panel_says_which_way_it_is_drawing() {
-    let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "a 啊
-");
+    let mut ime = ImeSession::from_table_text(
+        Scheme::LINGMING,
+        "a 啊
+",
+    );
     let said = panel_method(&mut ime, "");
     assert!(said.contains("候選框"), "{said}");
     let said = panel_method(&mut ime, "bottom");
@@ -10161,7 +13438,10 @@ fn the_panel_says_which_way_it_is_drawing() {
     assert_eq!(ime.panel_display(), PanelDisplay::Inline);
     // A word it cannot read names the three rather than picking one.
     let said = panel_method(&mut ime, "invisible");
-    assert!(said.contains("invisible") && said.contains("bottom"), "{said}");
+    assert!(
+        said.contains("invisible") && said.contains("bottom"),
+        "{said}"
+    );
     assert_eq!(ime.panel_display(), PanelDisplay::Inline, "unchanged");
 }
 
@@ -10174,7 +13454,10 @@ fn the_bang_takes_a_scheme_name() {
     // 寫錯的方案名給的是方案清單，和不帶 `!` 的那條路一個字不差——同一支
     // `no_such_scheme`。
     let said = switch_scheme(&mut ime, "!nosuch", &config);
-    assert!(said.contains("nosuch") && said.contains("xingchen"), "{said}");
+    assert!(
+        said.contains("nosuch") && said.contains("xingchen"),
+        "{said}"
+    );
     assert_eq!(ime.scheme(), Scheme::LINGMING, "沒換成半個方案");
     // 帶不帶表是編譯時決定的，所以斷言跟着二進制走：有表就該真換過去，沒
     // 表就該照實說這個二進制不帶。
@@ -10183,9 +13466,15 @@ fn the_bang_takes_a_scheme_name() {
         match ImeSession::builtin(want).is_some() {
             true => {
                 assert_eq!(ime.scheme(), want, "{tag}: {said}");
-                assert!(said.contains(&say!("ime.builtin-scheme", ime.scheme_name())), "{tag}: {said}");
+                assert!(
+                    said.contains(&say!("ime.builtin-scheme", ime.scheme_name())),
+                    "{tag}: {said}"
+                );
             }
-            false => assert!(said.contains(&say!("ime.no-builtin-table")), "{tag}: {said}"),
+            false => assert!(
+                said.contains(&say!("ime.no-builtin-table")),
+                "{tag}: {said}"
+            ),
         }
     }
 }
@@ -10197,14 +13486,26 @@ fn the_preedit_says_where_it_is_writing() {
     let said = inline_preedit_method(&mut ime, "");
     assert!(said.contains(&say!("inline-preedit.name.off")), "{said}");
     let said = inline_preedit_method(&mut ime, "preview");
-    assert!(said.contains(&say!("inline-preedit.name.preview")), "{said}");
+    assert!(
+        said.contains(&say!("inline-preedit.name.preview")),
+        "{said}"
+    );
     assert_eq!(ime.inline_preedit(), InlinePreedit::Preview);
     let said = switch_scheme(&mut ime, "?", &Config::default());
-    assert!(said.contains(&say!("scheme.preedit-is", say!("inline-preedit.name.preview"))), "{said}");
+    assert!(
+        said.contains(&say!(
+            "scheme.preedit-is",
+            say!("inline-preedit.name.preview")
+        )),
+        "{said}"
+    );
     // 面板那一格沒被動過——這正是分成兩格的意思。
     assert_eq!(ime.panel_display(), PanelDisplay::Box);
     let said = inline_preedit_method(&mut ime, "inline");
-    assert!(said.contains("inline") && said.contains("composition"), "{said}");
+    assert!(
+        said.contains("inline") && said.contains("composition"),
+        "{said}"
+    );
     assert_eq!(ime.inline_preedit(), InlinePreedit::Preview, "unchanged");
 }
 
@@ -10215,8 +13516,11 @@ fn the_preedit_says_where_it_is_writing() {
 fn a_prompt_keeps_its_panel_even_under_bare() {
     let mut editor = Editor::new();
     editor.on_key(Key::Char('/'));
-    let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴
-");
+    let mut ime = ImeSession::from_table_text(
+        Scheme::LINGMING,
+        "b 吧 八 巴
+",
+    );
     ime.set_panel_display(PanelDisplay::Bottom);
     ime.set_inline_preedit(InlinePreedit::Preview);
     ime.input('b');
@@ -10251,7 +13555,11 @@ fn the_candidate_panel_wears_the_theme() {
         .find(|&(x, y)| buffer[(x, y)].symbol() == "\u{256d}")
         .expect("rounded top-left corner");
     assert_eq!(buffer[corner].style().fg, Some(ink.rule()), "the ring");
-    assert_eq!(buffer[corner].style().bg, Some(crate::chrome::panel_ground(ink)), "the ground");
+    assert_eq!(
+        buffer[corner].style().bg,
+        Some(crate::chrome::panel_ground(ink)),
+        "the ground"
+    );
 
     let cand = (0..buffer.area.height)
         .flat_map(|y| (0..buffer.area.width).map(move |x| (x, y)))
@@ -10259,7 +13567,10 @@ fn the_candidate_panel_wears_the_theme() {
         .expect("first candidate");
     // The highlighted candidate stands on the theme's 金.
     assert_eq!(buffer[cand].style().bg, Some(ink.gold()), "highlight");
-    assert_eq!(buffer[cand].style().fg, Some(crate::chrome::panel_ground(ink)));
+    assert_eq!(
+        buffer[cand].style().fg,
+        Some(crate::chrome::panel_ground(ink))
+    );
 }
 
 #[test]
@@ -10269,8 +13580,11 @@ fn a_vertical_panel_does_not_grow_a_row_for_every_letter() {
     // the panel came out taller than the page it was covering.
     let mut editor = Editor::new();
     editor.on_key(Key::Char('i'));
-    let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "dydn 靈 聯絡員
-");
+    let mut ime = ImeSession::from_table_text(
+        Scheme::LINGMING,
+        "dydn 靈 聯絡員
+",
+    );
     for c in "dydn".chars() {
         ime.input(c);
     }
@@ -10285,7 +13599,10 @@ fn a_vertical_panel_does_not_grow_a_row_for_every_letter() {
     // The code is still all there, two letters to a slot.
     let text = buffer_text(&buffer);
     assert!(text.contains("dy") && text.contains("dn"), "{text:?}");
-    assert!(text.contains('靈') && text.contains('聯'), "candidates: {text:?}");
+    assert!(
+        text.contains('靈') && text.contains('聯'),
+        "candidates: {text:?}"
+    );
 }
 
 #[test]
@@ -10452,7 +13769,13 @@ fn a_control_character_is_drawn_as_its_picture() {
 
     // …and on the 縱書 page, where the same character had the same nothing.
     let config = vertical_config();
-    let down = buffer_text(&render_vertical_with(&mut editor, &config, no_ime(), 30, 12));
+    let down = buffer_text(&render_vertical_with(
+        &mut editor,
+        &config,
+        no_ime(),
+        30,
+        12,
+    ));
     assert!(down.contains('␀'), "{down:?}");
 
     // The buffer is unchanged: this is a face, not an edit.
@@ -10484,8 +13807,8 @@ fn the_vertical_status_line_names_its_directions() {
     editor.set_layout(WritingLayout::Vertical);
     // 走字用方向鍵，理由同 `the_cursor_is_drawn_as_a_block_over_its_slot`。
     editor.on_key(Key::Down); // down the 縱
-    // Wide enough for all three fields **and** the readout — narrower, 字
-    // gives way to it on purpose (#500).
+                              // Wide enough for all three fields **and** the readout — narrower, 字
+                              // gives way to it on purpose (#500).
     let buffer = render_vertical(&mut editor, &config, 80, 12);
 
     // A wide glyph leaves its continuation cell blank in the test backend,
@@ -10580,17 +13903,31 @@ fn the_measure_is_tinted_and_never_ruled() {
     // does not fill as well as in those it does.
     editor.set_soft_wrap(false);
     let buffer = render_wrapped(&mut editor, &config, 40, 8);
-    assert!((0..8).all(|y| at(&buffer, 20, y) != "│"), "no line with wrap off either");
-    assert_eq!(buffer[(20, 4)].style().bg, tint, "the blank past it is tinted");
-    assert_ne!(buffer[(18, 4)].style().bg, tint, "the blank before it is not");
+    assert!(
+        (0..8).all(|y| at(&buffer, 20, y) != "│"),
+        "no line with wrap off either"
+    );
+    assert_eq!(
+        buffer[(20, 4)].style().bg,
+        tint,
+        "the blank past it is tinted"
+    );
+    assert_ne!(
+        buffer[(18, 4)].style().bg,
+        tint,
+        "the blank before it is not"
+    );
 
     // The measure is counted in writing, not in cells: turning the gutter
     // on moves the tint over rather than eating twenty columns of text.
     config.editor.line_numbers = LineNumbers::Absolute;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::Absolute);
     let buffer = render_wrapped(&mut editor, &config, 40, 8);
-    let gutter =
-        gutter_width(editor.current_buffer().line_count(), LineNumbers::Absolute, false);
+    let gutter = gutter_width(
+        editor.current_buffer().line_count(),
+        LineNumbers::Absolute,
+        false,
+    );
     assert_eq!(buffer[(20 + gutter as u16, 4)].style().bg, tint);
     assert_ne!(buffer[(18 + gutter as u16, 4)].style().bg, tint);
 }
@@ -10633,7 +13970,8 @@ fn every_step_of_a_grid_walk_draws_the_row_it_says() {
     // What the page says: (row number, the first field drawn in it).
     let read = |terminal: &mut Terminal<TestBackend>,
                 editor: &Editor,
-                seats: &mut Seats| -> Vec<(usize, String)> {
+                seats: &mut Seats|
+     -> Vec<(usize, String)> {
         terminal
             .draw(|frame| draw(frame, editor, &config, ime, seats, None))
             .unwrap();
@@ -10760,9 +14098,7 @@ fn the_grid_never_starts_a_page_inside_a_record() {
     let mut terminal = Terminal::new(TestBackend::new(72, 8)).unwrap();
     let mut seats = Seats::default();
     let ime = no_ime();
-    let frame_now = |terminal: &mut Terminal<TestBackend>,
-                     editor: &Editor,
-                     seats: &mut Seats| {
+    let frame_now = |terminal: &mut Terminal<TestBackend>, editor: &Editor, seats: &mut Seats| {
         terminal
             .draw(|frame| draw(frame, editor, &config, ime, seats, None))
             .unwrap();
@@ -10778,8 +14114,10 @@ fn the_grid_never_starts_a_page_inside_a_record() {
         // read — otherwise every check below quietly skips that one row.
         let rows: Vec<String> = (0..buffer.area.height)
             .map(|y| {
-                row_text(&buffer, y)
-                    .replace(['\u{2502}', '\u{2590}', '\u{258c}', '\u{2595}', '\u{258f}'], "┆")
+                row_text(&buffer, y).replace(
+                    ['\u{2502}', '\u{2590}', '\u{258c}', '\u{2595}', '\u{258f}'],
+                    "┆",
+                )
             })
             .collect();
         // Record 7 appears on the page once. Read from the middle of
@@ -10789,7 +14127,11 @@ fn the_grid_never_starts_a_page_inside_a_record() {
         // right prints the same field with spaces around it, and counting
         // that would test the assertion rather than the code.
         let sevens = rows.iter().filter(|r| r.contains("r7a┆")).count();
-        assert!(sevens <= 1, "step {nth}: record 7 drawn twice:\n{}", rows.join("\n"));
+        assert!(
+            sevens <= 1,
+            "step {nth}: record 7 drawn twice:\n{}",
+            rows.join("\n")
+        );
         for row in &rows {
             // A row read from the middle of a record puts the cell's second
             // written line where the record's first field belongs — so it
@@ -10843,7 +14185,11 @@ fn a_frame_too_narrow_for_the_gutter_gives_the_writing_the_whole_width() {
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::Absolute);
 
     let buffer = render_wrapped(&mut editor, &config, 4, 6);
-    assert_eq!(row_text(&buffer, 0), "春夏", "the gutter went, the 漢字 stayed");
+    assert_eq!(
+        row_text(&buffer, 0),
+        "春夏",
+        "the gutter went, the 漢字 stayed"
+    );
     assert_eq!(row_text(&buffer, 1), "秋冬");
 
     // One more cell and the gutter fits beside two cells of writing.
@@ -10875,8 +14221,16 @@ fn a_measure_wrapping_stopped_at_rules_nothing() {
     editor.execute("view-wrap-width 20").unwrap();
     let buffer = render_wrapped(&mut editor, &config, 41, 8);
     assert_eq!(buffer[(30, 0)].style().bg, tint, "the measure is in force");
-    assert_eq!(buffer[(5, 0)].style().bg, tint, "on the left of the centred page too");
-    assert_eq!(at(&buffer, 10, 0), "字", "which starts after the left margin");
+    assert_eq!(
+        buffer[(5, 0)].style().bg,
+        tint,
+        "on the left of the centred page too"
+    );
+    assert_eq!(
+        at(&buffer, 10, 0),
+        "字",
+        "which starts after the left margin"
+    );
 
     // `:view-wrap` (off): the rows are not folded at twenty, so nothing on
     // the page may claim they are — no margin, and the page against the
@@ -10960,7 +14314,9 @@ fn w_walks_the_five_widths_and_wraps() {
     // 畫在最後一欄上，所以它的座標是寬度減一。
     let inner = |editor: &Editor| -> u16 {
         let buffer = render_with(editor, &config, no_ime(), 80, 12);
-        (0..80u16).rfind(|&x| is_rule(&buffer, x, 1)).expect("a rule somewhere")
+        (0..80u16)
+            .rfind(|&x| is_rule(&buffer, x, 1))
+            .expect("a rule somewhere")
     };
     assert_eq!(inner(&editor), 23, "出廠 3/10");
     for want in [31, 39, 7, 15, 23] {
@@ -10978,7 +14334,10 @@ fn w_walks_the_five_widths_and_wraps() {
         .map(|x| at(&buffer, x, 1))
         .collect::<String>()
         .replace(' ', "");
-    assert!(name.contains("洞庭湖之舊硯臺"), "the whole name is readable: {name:?}");
+    assert!(
+        name.contains("洞庭湖之舊硯臺"),
+        "the whole name is readable: {name:?}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -11009,7 +14368,11 @@ fn a_measure_set_by_hand_folds_the_rows_and_leaves_a_margin() {
     assert_ne!(buffer[(19, 0)].style().bg, tint, "inside the measure");
     assert_eq!(buffer[(20, 0)].style().bg, tint, "the first cell past it");
     assert_eq!(buffer[(38, 0)].style().bg, tint, "out to the scrollbar");
-    assert_eq!(buffer[(39, 0)].style().bg, Some(ink(&config).scrollbar_track()), "the bar's column is its track");
+    assert_eq!(
+        buffer[(39, 0)].style().bg,
+        Some(ink(&config).scrollbar_track()),
+        "the bar's column is its track"
+    );
     assert_eq!(buffer[(20, 5)].style().bg, tint, "and down the empty rows");
 
     // Giving the window back takes the margin with it.
@@ -11103,7 +14466,10 @@ fn the_caret_walks_a_cells_own_lines_and_is_drawn_on_the_character_it_is_on() {
         (buffer[(at.x, at.y)].symbol().to_string(), at)
     };
     let (glyph, first) = on(&editor, &config);
-    assert_eq!(glyph, "頭", "the caret is drawn on the cell's first character");
+    assert_eq!(
+        glyph, "頭",
+        "the caret is drawn on the cell's first character"
+    );
     for want in ["一", "行"] {
         editor.on_key(Key::Char('l'));
         assert_eq!(on(&editor, &config).0, want);
@@ -11160,10 +14526,18 @@ fn the_band_inside_a_cell_covers_what_the_selection_covers() {
             .filter(|s| s.trim() != "")
             .collect()
     };
-    assert_eq!(lit(&editor, &config), ["頭"], "a caret covers one character");
+    assert_eq!(
+        lit(&editor, &config),
+        ["頭"],
+        "a caret covers one character"
+    );
     editor.on_key(Key::Char('v'));
     editor.on_key(Key::Char('l'));
-    assert_eq!(lit(&editor, &config), ["頭", "一"], "and a selection covers two");
+    assert_eq!(
+        lit(&editor, &config),
+        ["頭", "一"],
+        "and a selection covers two"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -11182,18 +14556,22 @@ fn a_grid_lines_its_columns_up_and_freezes_the_header() {
     // grid counts columns, and a 28-column 拆分表 gives no other way to
     // count to seventeen.
     let numbers = row(0);
-    assert!(numbers.contains('1') && numbers.contains('2') && numbers.contains('3'), "{numbers:?}");
+    assert!(
+        numbers.contains('1') && numbers.contains('2') && numbers.contains('3'),
+        "{numbers:?}"
+    );
 
     // The header is under them and names the columns; both are frozen.
     let head = row(1);
-    assert!(head.starts_with("char"), "the header is frozen on top: {head:?}");
+    assert!(
+        head.starts_with("char"),
+        "the header is frozen on top: {head:?}"
+    );
     assert!(head.contains("ids_y") && head.contains("note"));
 
     // Every row's second column starts in the same terminal column — which
     // is the entire point of drawing a CSV as a grid.
-    let column_of = |y: u16, want: &str| {
-        (0..60u16).find(|&x| at(&buffer, x, y) == want)
-    };
+    let column_of = |y: u16, want: &str| (0..60u16).find(|&x| at(&buffer, x, y) == want);
     let a = column_of(2, "⿰").expect("一's 拆分");
     let b = column_of(3, "⿰").expect("齾's 拆分");
     assert_eq!(a, b, "the same field of two rows starts in the same column");
@@ -11234,7 +14612,11 @@ fn the_cell_the_cursor_is_in_is_a_box_not_a_word() {
     // This grid draws its seams, so the mark is that same `┆` turned 金
     // — in either layer, see
     // `the_edges_round_the_cell_are_the_same_mark_in_either_layer`.
-    assert_eq!(at(&buffer, left, 2), "\u{2506}", "the seam before it, in 金");
+    assert_eq!(
+        at(&buffer, left, 2),
+        "\u{2506}",
+        "the seam before it, in 金"
+    );
     assert_eq!(at(&buffer, right, 2), "\u{2506}", "and the one after");
     assert_eq!(at(&buffer, left + 1, 2), "\u{2ff0}", "it is the 拆分 cell");
     // The brackets stand at the *column's* edges, not the text's — a cell
@@ -11244,9 +14626,11 @@ fn the_cell_the_cursor_is_in_is_a_box_not_a_word() {
         right > left + 5,
         "the box is the column's width, not the text's: {left}..{right}"
     );
-    let text_ends =
-        (left..60).find(|&x| at(&buffer, x, 2) == " " && at(&buffer, x - 1, 2) == " ");
-    assert!(text_ends.is_some_and(|e| right >= e), "the padding is inside it");
+    let text_ends = (left..60).find(|&x| at(&buffer, x, 2) == " " && at(&buffer, x - 1, 2) == " ");
+    assert!(
+        text_ends.is_some_and(|e| right >= e),
+        "the padding is inside it"
+    );
     // …and no other **data** row is bracketed. The frozen rows above are
     // a different matter: the column's number and its heading are lit in
     // the same 金 up there, which is the second and third place the grid
@@ -11297,11 +14681,15 @@ fn the_top_layer_washes_its_cell_and_draws_no_caret() {
     // other column and only the first cell of each can be asserted on.
     let grounds = |editor: &Editor, config: &Config, bg| -> Vec<u16> {
         let buffer = render(editor, config, 60, 10);
-        (0..60u16).filter(|&x| buffer[(x, 2)].style().bg == Some(bg)).collect()
+        (0..60u16)
+            .filter(|&x| buffer[(x, 2)].style().bg == Some(bg))
+            .collect()
     };
     let edges = |editor: &Editor, config: &Config| -> Vec<u16> {
         let buffer = render(editor, config, 60, 10);
-        (0..60u16).filter(|&x| buffer[(x, 2)].style().fg == Some(ink.gold())).collect()
+        (0..60u16)
+            .filter(|&x| buffer[(x, 2)].style().fg == Some(ink.gold()))
+            .collect()
     };
 
     let washed = grounds(&editor, &config, ink.faint_wash());
@@ -11318,7 +14706,10 @@ fn the_top_layer_washes_its_cell_and_draws_no_caret() {
             })
             .collect()
     };
-    assert_eq!(washed, whole, "one block, edges included, and nothing outside it");
+    assert_eq!(
+        washed, whole,
+        "one block, edges included, and nothing outside it"
+    );
     assert!(washed.len() > 2, "not just the two edges: {washed:?}");
     assert_eq!(
         grounds(&editor, &config, ink.selection()),
@@ -11329,9 +14720,8 @@ fn the_top_layer_washes_its_cell_and_draws_no_caret() {
     // back to the terminal's own cursor, which a `TestBackend` reports at
     // `(0, 0)` whether or not anybody set it, so it can never answer
     // 「nobody set one this frame」.
-    let block = |editor: &Editor, config: &Config| {
-        painted_caret(&render(editor, config, 60, 10), config)
-    };
+    let block =
+        |editor: &Editor, config: &Config| painted_caret(&render(editor, config, 60, 10), config);
     assert_eq!(
         block(&editor, &config),
         None,
@@ -11340,13 +14730,20 @@ fn the_top_layer_washes_its_cell_and_draws_no_caret() {
 
     // Inside the cell it is an ordinary page again: caret, and no wash.
     editor.on_key(Key::Enter);
-    assert!(block(&editor, &config).is_some(), "and inside one, the caret is back");
+    assert!(
+        block(&editor, &config).is_some(),
+        "and inside one, the caret is back"
+    );
     assert_eq!(
         grounds(&editor, &config, ink.faint_wash()),
         Vec::<u16>::new(),
         "the cell is not what is selected once you are typing in it"
     );
-    assert_eq!(edges(&editor, &config).len(), 2, "and the edges have not moved");
+    assert_eq!(
+        edges(&editor, &config).len(),
+        2,
+        "and the edges have not moved"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -11402,8 +14799,15 @@ fn the_edges_round_the_cell_are_the_same_mark_in_either_layer() {
     // …and one `Enter` down nothing about them changes. What changes is
     // the ground, and that is the other test's to say.
     editor.on_key(Key::Enter);
-    assert_eq!(editor.table_layer(), yumete_core::table::layer::Layer::Inside);
-    assert_eq!(edges(&editor, &config), hair(), "the same eighth, inside the cell");
+    assert_eq!(
+        editor.table_layer(),
+        yumete_core::table::layer::Layer::Inside
+    );
+    assert_eq!(
+        edges(&editor, &config),
+        hair(),
+        "the same eighth, inside the cell"
+    );
 
     // **With the grid drawing its own rule, both layers only recolour
     // it.** Read against a seam the cell does not touch, so this says
@@ -11417,7 +14821,9 @@ fn the_edges_round_the_cell_are_the_same_mark_in_either_layer() {
             .map(|x| (x, at(&buffer, x, 2)))
             .find(|(x, g)| {
                 buffer[(*x, 2)].style().fg != Some(gold)
-                    && g.chars().next().is_some_and(|c| ('\u{2500}'..='\u{257f}').contains(&c))
+                    && g.chars()
+                        .next()
+                        .is_some_and(|c| ('\u{2500}'..='\u{257f}').contains(&c))
             })
             .map(|(_, g)| g)
             .expect("an untouched seam on the row")
@@ -11429,7 +14835,10 @@ fn the_edges_round_the_cell_are_the_same_mark_in_either_layer() {
         "inside a cell, the drawn rule is only recoloured"
     );
     editor.on_key(Key::Esc);
-    assert_eq!(editor.table_layer(), yumete_core::table::layer::Layer::Whole);
+    assert_eq!(
+        editor.table_layer(),
+        yumete_core::table::layer::Layer::Whole
+    );
     assert_eq!(
         edges(&editor, &config),
         vec![rule.clone(), rule.clone()],
@@ -11456,18 +14865,14 @@ fn a_pipe_tables_cell_carries_a_ground_too() {
     editor
         .current_buffer_mut()
         .insert(0, "前文\n| 字 | 讀音 |\n| --- | --- |\n| 木 | mu |\n")
-            .expect("the fixture buffer is writable");
+        .expect("the fixture buffer is writable");
     // Onto the `木` row. By line number, not by counting `j`: which rows a
     // `j` steps over depends on the layer, and this test is about how a
     // cell is drawn.
     editor.execute("4").unwrap();
     // 表格操作 (#275): the pipes stay on the page, which is what the
     // assertions below read. `t t` re-glyphs them into a grid instead.
-    assert!(
-        editor.enter_table_as(false),
-        "{}",
-        editor.status()
-    );
+    assert!(editor.enter_table_as(false), "{}", editor.status());
     // 跨格是 `Tab` 的事：`t b` 是文檔，那裏 `l` 走的是字。
     editor.on_key(Key::Tab);
     let (line, at) = editor.cell_position().expect("in a cell");
@@ -11484,7 +14889,11 @@ fn a_pipe_tables_cell_carries_a_ground_too() {
     // — so those cells carry the block's ground, not the
     // cell's. Every other column of the cell still answers.
     for x in (mu..mu + 2).filter(|&x| !under_the_caret(&buf, &config, x, row)) {
-        assert_eq!(buf[(x, row)].bg, want, "column {x} of {text:?} is in the cell");
+        assert_eq!(
+            buf[(x, row)].bg,
+            want,
+            "column {x} of {text:?} is in the cell"
+        );
     }
     // The pipe that closes the cell is not in it.
     let bar = last_column_of(&text, "|");
@@ -11492,7 +14901,10 @@ fn a_pipe_tables_cell_carries_a_ground_too() {
     // And the cell on the same row that the cursor is *not* in stays plain.
     let mu_cell = editor.cell_box(line, at).expect("a box");
     let other = editor.cell_box(line, 0).expect("a box");
-    assert!(other.1 <= mu_cell.0, "the first cell ends before the second");
+    assert!(
+        other.1 <= mu_cell.0,
+        "the first cell ends before the second"
+    );
     let wood = column_of(&text, "木");
     assert_ne!(buf[(wood, row)].bg, want, "the other cell is not tinted");
 }
@@ -11513,10 +14925,13 @@ fn the_cell_ground_survives_a_callout_but_not_a_highlight() {
     let want = ink.at(yumete_config::rung::HEAD);
     let mut editor = Editor::new();
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::None);
-    editor.current_buffer_mut().insert(
-        0,
-        "::: danger\n| 字頭 | 讀音 |\n| --- | --- |\n| 木頭 | ==mu== |\n:::\n",
-    ).expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(
+            0,
+            "::: danger\n| 字頭 | 讀音 |\n| --- | --- |\n| 木頭 | ==mu== |\n:::\n",
+        )
+        .expect("the fixture buffer is writable");
     // **The line, said out loud.** Since #283 the level builds the view
     // on its own, so `j` on a table row is a step down the *column*; this
     // setup means a line of the file.
@@ -11535,7 +14950,10 @@ fn the_cell_ground_survives_a_callout_but_not_a_highlight() {
         (0..8u16)
             .find(|&y| row_text(buf, y).contains(needle))
             .unwrap_or_else(|| {
-                panic!("{needle:?}: {:?}", (0..8).map(|y| row_text(buf, y)).collect::<Vec<_>>())
+                panic!(
+                    "{needle:?}: {:?}",
+                    (0..8).map(|y| row_text(buf, y)).collect::<Vec<_>>()
+                )
             })
     };
     // **Inside the callout, and the cell has no ground of its own**:
@@ -11545,7 +14963,11 @@ fn the_cell_ground_survives_a_callout_but_not_a_highlight() {
     let buf = render(&editor, &config, 30, 8);
     let y = row_with(&buf, "木頭");
     let text = row_text(&buf, y);
-    assert_ne!(buf[(column_of(&text, "頭"), y)].bg, want, "格子不該有自己的底：{text:?}");
+    assert_ne!(
+        buf[(column_of(&text, "頭"), y)].bg,
+        want,
+        "格子不該有自己的底：{text:?}"
+    );
 
     // Now into the highlighted cell. A highlighter's ground is the answer
     // to「this is marked」and nothing may rub it out.
@@ -11580,8 +15002,11 @@ fn no_cell_is_drawn_off_the_rows() {
         // no ground there would pass the assertion below on the very bug
         // it is written to catch. A line that has a pipe but does not open
         // with one is a paragraph, and it must not be given a cell.
-        .insert(0, "| 字 | 讀音 |\n| --- | --- |\n| 木 | mu |\n見上表 | 附註")
-            .expect("the fixture buffer is writable");
+        .insert(
+            0,
+            "| 字 | 讀音 |\n| --- | --- |\n| 木 | mu |\n見上表 | 附註",
+        )
+        .expect("the fixture buffer is writable");
     // **The line, said out loud.** Since #283 the level builds the view
     // on its own, so `j` on a table row is a step down the *column*; this
     // setup means a line of the file.
@@ -11590,11 +15015,7 @@ fn no_cell_is_drawn_off_the_rows() {
     editor.on_key(Key::Enter);
     // 表格操作 (#275): the pipes stay on the page, which is what the
     // assertions below read. `t t` re-glyphs them into a grid instead.
-    assert!(
-        editor.enter_table_as(false),
-        "{}",
-        editor.status()
-    );
+    assert!(editor.enter_table_as(false), "{}", editor.status());
     // Found, not counted: `G` scrolls the header off, so a hard-coded
     // screen row would be asserting about a different line of the file
     // after the motion than before it.
@@ -11602,7 +15023,10 @@ fn no_cell_is_drawn_off_the_rows() {
         (0..8u16)
             .find(|&y| row_text(buf, y).contains(needle))
             .unwrap_or_else(|| {
-                panic!("{needle:?}: {:?}", (0..8).map(|y| row_text(buf, y)).collect::<Vec<_>>())
+                panic!(
+                    "{needle:?}: {:?}",
+                    (0..8).map(|y| row_text(buf, y)).collect::<Vec<_>>()
+                )
             })
     };
     // 金牆數一數：這一行上有，別的行上一道都沒有。
@@ -11652,17 +15076,13 @@ fn a_selection_inside_the_cell_still_reads_first() {
     editor
         .current_buffer_mut()
         .insert(0, "| 字 | 讀音 |\n| --- | --- |\n| 木 | mu |\n")
-            .expect("the fixture buffer is writable");
+        .expect("the fixture buffer is writable");
     // Onto the `木` row by line number: which rows a `j` steps over depends
     // on the layer, and this test is about how a cell is drawn.
     editor.execute("3").unwrap();
     // 表格操作 (#275): the pipes stay on the page, which is what the
     // assertions below read. `t t` re-glyphs them into a grid instead.
-    assert!(
-        editor.enter_table_as(false),
-        "{}",
-        editor.status()
-    );
+    assert!(editor.enter_table_as(false), "{}", editor.status());
     // 跨格是 `Tab` 的事：`t b` 是文檔，那裏 `l` 走的是字。
     editor.on_key(Key::Tab);
     assert_eq!(editor.cell_position().map(|(_, c)| c), Some(1), "on `mu`");
@@ -11705,8 +15125,11 @@ fn the_padding_inside_the_cell_is_part_of_the_cell() {
     // padded by two columns the file does not hold.
     editor
         .current_buffer_mut()
-        .insert(0, "| 字 | 讀音 |\n| --- | --- |\n| 木 | mu |\n| 目 | miao |\n")
-            .expect("the fixture buffer is writable");
+        .insert(
+            0,
+            "| 字 | 讀音 |\n| --- | --- |\n| 木 | mu |\n| 目 | miao |\n",
+        )
+        .expect("the fixture buffer is writable");
     // **The line, said out loud.** Since #283 the level builds the view
     // on its own, so `j` on a table row is a step down the *column*; this
     // setup means a line of the file.
@@ -11715,11 +15138,7 @@ fn the_padding_inside_the_cell_is_part_of_the_cell() {
     editor.on_key(Key::Enter);
     // 表格操作 (#275): the pipes stay on the page, which is what the
     // assertions below read. `t t` re-glyphs them into a grid instead.
-    assert!(
-        editor.enter_table_as(false),
-        "{}",
-        editor.status()
-    );
+    assert!(editor.enter_table_as(false), "{}", editor.status());
     // 跨格是 `Tab` 的事：`t b` 是文檔，那裏 `l` 走的是字。
     editor.on_key(Key::Tab);
     assert_eq!(editor.cell_position().map(|(_, c)| c), Some(1));
@@ -11747,9 +15166,7 @@ fn the_padding_inside_the_cell_is_part_of_the_cell() {
 /// 是真的：它那一層底是「這裏標過」的答案，誰都不許抹掉。
 #[test]
 fn the_vertical_page_grounds_nothing_but_a_highlight() {
-    let mut editor = editor_with(
-        "| 字 | 讀音 |\n| --- | --- |\n| 木頭 | ==mu== |\n見上表 | 附註",
-    );
+    let mut editor = editor_with("| 字 | 讀音 |\n| --- | --- |\n| 木頭 | ==mu== |\n見上表 | 附註");
     editor.set_layout(WritingLayout::Vertical);
     editor.on_key(Key::Char('g'));
     editor.on_key(Key::Char('g'));
@@ -11775,7 +15192,11 @@ fn the_vertical_page_grounds_nothing_but_a_highlight() {
     assert_eq!(editor.cell_position(), Some((2, 1)), "in the marked cell");
     let buffer = render_vertical(&mut editor, &config, 24, 14);
     let (x, y) = find(&buffer, "m");
-    assert_eq!(buffer[(x, y)].bg, ink.wash(), "the highlight keeps its ground");
+    assert_eq!(
+        buffer[(x, y)].bg,
+        ink.wash(),
+        "the highlight keeps its ground"
+    );
 
     // Onto the rule row: drawn, not edited.
     editor.on_key(Key::Char(':'));
@@ -11818,12 +15239,12 @@ fn the_vertical_page_draws_no_cell_ground() {
     editor.on_key(Key::Char('g'));
     editor.on_key(Key::Left);
     editor.on_key(Key::Left);
-    assert!(
-        editor.enter_table_as(false),
-        "{}",
-        editor.status()
+    assert!(editor.enter_table_as(false), "{}", editor.status());
+    assert_eq!(
+        editor.layout(),
+        WritingLayout::Vertical,
+        "the page is not turned"
     );
-    assert_eq!(editor.layout(), WritingLayout::Vertical, "the page is not turned");
     let (line, cell) = editor.cell_position().expect("in a cell");
     assert_eq!(cell, 0, "the first cell, on 木頭");
     assert!(editor.cell_box(line, cell).is_some(), "the cell has a box");
@@ -11848,11 +15269,7 @@ fn the_vertical_page_draws_no_cell_ground() {
 fn a_row_the_schema_cannot_account_for_is_marked_not_hidden() {
     let (dir, csv) = a_table_file("torn");
     // A hand edit left a row with four fields where the schema says three.
-    std::fs::write(
-        &csv,
-        "char,ids_y,note\n一,⿰木目,x\n二,土,a,b\n",
-    )
-    .unwrap();
+    std::fs::write(&csv, "char,ids_y,note\n一,⿰木目,x\n二,土,a,b\n").unwrap();
     let mut editor = Editor::new();
     editor.open_file(&csv).unwrap();
     assert!(editor.row_is_ragged(2), "four fields, three columns");
@@ -12013,7 +15430,10 @@ fn what_has_been_typed_shows_beside_the_caret_and_in_the_corner() {
             .join("\n")
             .replace(' ', "")
     };
-    assert!(!page(&editor).contains("╰"), "nothing pending, nothing drawn");
+    assert!(
+        !page(&editor).contains("╰"),
+        "nothing pending, nothing drawn"
+    );
 
     editor.on_key(Key::Char('3'));
     let drawn = page(&editor);
@@ -12025,10 +15445,7 @@ fn what_has_been_typed_shows_beside_the_caret_and_in_the_corner() {
         let rows: Vec<&str> = page.split('\n').collect();
         rows[rows.len() - 2].to_string()
     };
-    assert!(
-        status(&drawn).ends_with('3'),
-        "and in the corner: {drawn}"
-    );
+    assert!(status(&drawn).ends_with('3'), "and in the corner: {drawn}");
 
     // `30` is not `3`, which is the whole point.
     editor.on_key(Key::Char('0'));
@@ -12199,8 +15616,10 @@ fn the_pinned_hud_still_keeps_off_the_other_panels() {
     // Warning: **問的是每一行完不完整，不是有幾行**。數「收尾是 `│` 的行有幾行」
     // 的話，`空格 t` 的單子一多出一條、鋪成兩欄、行數反而變少，這一條就紅了——
     // 而它要防的那件事（HUD 蓋掉右邊那一豎）一點沒發生。
-    let walls: Vec<&String> =
-        drawn.iter().filter(|row| row.trim_start().starts_with('│')).collect();
+    let walls: Vec<&String> = drawn
+        .iter()
+        .filter(|row| row.trim_start().starts_with('│'))
+        .collect();
     assert!(!walls.is_empty(), "the menu is drawn: {drawn:#?}");
     assert!(
         walls.iter().all(|row| row.trim_end().ends_with('│')),
@@ -12268,7 +15687,9 @@ fn the_panel_lists_what_would_finish_the_sequence() {
     };
 
     // Nothing pending: no panel.
-    assert!(!drawn(&editor).iter().any(|row| row.contains(&say!("hint.match.pair"))));
+    assert!(!drawn(&editor)
+        .iter()
+        .any(|row| row.contains(&say!("hint.match.pair"))));
 
     editor.on_key(Key::Char('m'));
     let page = drawn(&editor);
@@ -12276,7 +15697,9 @@ fn the_panel_lists_what_would_finish_the_sequence() {
     assert!(!panel.is_empty(), "a bordered panel: {page:?}");
     assert!(
         page.iter().any(|r| r.contains(&say!("hint.match.pair")))
-            && page.iter().any(|r| r.contains(&say!("hint.match.surround"))),
+            && page
+                .iter()
+                .any(|r| r.contains(&say!("hint.match.surround"))),
         "{page:?}"
     );
     // Its title is in its own border.
@@ -12323,7 +15746,10 @@ fn the_tab_bar_scrolls_to_the_file_you_are_in() {
     let config = Config::default();
     let buffer = render(&editor, &config, 40, 10);
     let bar: String = (0..40u16).map(|x| at(&buffer, x, 0)).collect();
-    assert!(bar.contains("20"), "the tab you are in is on the bar: {bar:?}");
+    assert!(
+        bar.contains("20"),
+        "the tab you are in is on the bar: {bar:?}"
+    );
     // …and the status line says the fraction again, because the bar cannot
     // show them all.
     let status: String = (0..40u16).map(|x| at(&buffer, x, 8)).collect();
@@ -12442,10 +15868,15 @@ fn the_cursor_walks_from_the_top_band_into_the_lower_one() {
     let mut lowest = 0;
     for _ in 0..40 {
         editor.on_key(Key::Char('h'));
-        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
         lowest = lowest.max(caret_of(&mut terminal, &config).y);
     }
-    assert!(lowest >= h / 2, "the caret reached the lower band: lowest row {lowest}");
+    assert!(
+        lowest >= h / 2,
+        "the caret reached the lower band: lowest row {lowest}"
+    );
 }
 
 #[test]
@@ -12495,7 +15926,11 @@ fn the_indent_takes_the_blank_line_off_the_page() {
     assert!(row(1).ends_with("第二段"), "{:?}", row(1));
     assert!(row(2).ends_with("第三段"), "{:?}", row(2));
     assert!(row(0).starts_with('1'), "{:?}", row(0));
-    assert!(row(1).starts_with('3'), "the file's own numbers: {:?}", row(1));
+    assert!(
+        row(1).starts_with('3'),
+        "the file's own numbers: {:?}",
+        row(1)
+    );
     assert!(row(2).starts_with('5'), "{:?}", row(2));
 
     // `j` steps over it rather than onto it — a row nobody can see is not
@@ -12565,7 +16000,9 @@ fn what_a_frame_costs() {
     let mut editor = editor_with("那年冬天");
     println!("empty page: {:.2?} a frame", frame(&mut editor, 200));
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, &a_book_of(20_000))
+    editor
+        .current_buffer_mut()
+        .insert(0, &a_book_of(20_000))
         .expect("the fixture buffer is writable");
     println!("a book:     {:.2?} a frame", frame(&mut editor, 200));
     editor.set_segmentation_visible(true);
@@ -12588,7 +16025,9 @@ fn what_a_frame_costs() {
         .current_buffer_mut()
         .insert(0, &a_book_of(20_000))
         .expect("the fixture buffer is writable");
-    editor.execute(&format!(":open {}", other.display())).unwrap();
+    editor
+        .execute(&format!(":open {}", other.display()))
+        .unwrap();
     editor.on_key(Key::Char(' '));
     editor.on_key(Key::Char('w'));
     editor.on_key(Key::Char('w'));
@@ -12602,7 +16041,10 @@ fn what_a_frame_costs() {
 #[ignore]
 fn opening_a_book_of_ten_million_characters() {
     use std::time::Instant;
-    println!("{:>10}  {:>10}  {:>12}  {:>12}  {:>10}", "字", "open", "first frame", "40 × j", "G");
+    println!(
+        "{:>10}  {:>10}  {:>12}  {:>12}  {:>10}",
+        "字", "open", "first frame", "40 × j", "G"
+    );
     for chars in [10_000usize, 100_000, 1_000_000, 10_000_000] {
         let dir = tmp().join(format!("yumete-open-{chars}"));
         std::fs::create_dir_all(&dir).unwrap();
@@ -12695,10 +16137,15 @@ fn the_hit_you_are_standing_on_is_told_apart_from_the_rest() {
     let rows = buffer.area.height;
     // The hit's row is banded: a ground the plain row beside it has not.
     let grounds = |y: u16| -> Vec<Option<ratatui::style::Color>> {
-        (0..buffer.area.width).map(|x| buffer[(x, y)].style().bg).collect()
+        (0..buffer.area.width)
+            .map(|x| buffer[(x, y)].style().bg)
+            .collect()
     };
     let plain = grounds(1);
-    assert!(grounds(2).iter().any(|bg| !plain.contains(bg)), "the hit's row is banded");
+    assert!(
+        grounds(2).iter().any(|bg| !plain.contains(bg)),
+        "the hit's row is banded"
+    );
     let numbered = (0..rows).any(|y| buffer[(0, y)].style().fg == Some(ink.mark()));
     assert!(numbered, "and the line number of the one stood on is 朱");
 }
@@ -12801,7 +16248,11 @@ fn set_horizontally_the_meter_goes_in_the_row_above_the_line() {
     config.editor.command_line = false;
     config.editor.show_segmentation = false;
     let buffer = render_wrapped(&mut editor, &config, 30, 8);
-    assert!(row_text(&buffer, 1).starts_with("春眠不覺曉。"), "{:?}", row_text(&buffer, 1));
+    assert!(
+        row_text(&buffer, 1).starts_with("春眠不覺曉。"),
+        "{:?}",
+        row_text(&buffer, 1)
+    );
     // One mark per character, each over the character it belongs to — so
     // the marks sit in the odd columns a full-width 漢字 begins at.
     let above = row_text(&buffer, 0);
@@ -12924,9 +16375,8 @@ fn focus_stands_the_rest_of_the_page_back_and_leaves_the_paragraph_lit() {
     let lit = render_wrapped(&mut editor, &config, 30, 8);
     // Warning: **Past the caret** — its block is painted into the page, so the
     // cell it stands on carries the block's ink, not the row's.
-    let ink = |b: &ratatui::buffer::Buffer, y: u16| {
-        style_at(b, &config, 0, y).fg.unwrap_or(Color::Reset)
-    };
+    let ink =
+        |b: &ratatui::buffer::Buffer, y: u16| style_at(b, &config, 0, y).fg.unwrap_or(Color::Reset);
     // Nothing is stood back until it is asked for.
     assert_eq!(ink(&lit, 0), ink(&lit, 1), "{:?}", ink(&lit, 0));
 
@@ -12963,9 +16413,8 @@ fn focus_is_not_a_no_op_on_a_page_that_kept_the_terminal_ground() {
 
     let lit = render_wrapped(&mut editor, &config, 30, 8);
     // Warning: **Past the caret** — see the twin test above.
-    let ink = |b: &ratatui::buffer::Buffer, y: u16| {
-        style_at(b, &config, 0, y).fg.unwrap_or(Color::Reset)
-    };
+    let ink =
+        |b: &ratatui::buffer::Buffer, y: u16| style_at(b, &config, 0, y).fg.unwrap_or(Color::Reset);
     // The reader's own ink, on the reader's own ground.
     assert_eq!(ink(&lit, 0), ratatui::style::Color::Reset);
 
@@ -12975,7 +16424,11 @@ fn focus_is_not_a_no_op_on_a_page_that_kept_the_terminal_ground() {
     // setting makes — and the rest of the page is now a colour.
     assert_eq!(ink(&focused, 1), ratatui::style::Color::Reset);
     assert_ne!(ink(&focused, 0), ratatui::style::Color::Reset);
-    assert_eq!(ink(&focused, 0), ink(&focused, 2), "one rung, not a gradient");
+    assert_eq!(
+        ink(&focused, 0),
+        ink(&focused, 2),
+        "one rung, not a gradient"
+    );
 }
 
 /// The same, set vertically — where the unit is the 縱 the 段 is written
@@ -13002,7 +16455,11 @@ fn focus_lights_the_whole_paragraph_even_where_it_wraps() {
     let ink = |x: u16, y: u16| buffer[(x, y)].fg;
     assert_eq!(at(&buffer, 18, 1), "長");
     assert_eq!(at(&buffer, 15, 0), "長", "the same 段, wrapped");
-    assert_eq!(ink(18, 1), ink(15, 0), "a wrap point is not a unit of writing");
+    assert_eq!(
+        ink(18, 1),
+        ink(15, 0),
+        "a wrap point is not a unit of writing"
+    );
     // The next paragraph is another one, and stands back.
     assert_eq!(at(&buffer, 12, 0), "短");
     assert_ne!(ink(12, 0), ink(18, 1));
@@ -13058,7 +16515,9 @@ fn the_panel_stands_back_except_the_box_being_typed_in() {
     // 就隨模式變（「三檔底色」）。退後是**往紙色混**，而打字態那一檔比紙還
     // 暗，所以「仍然比紙暗」就說明沒被混過。
     let ink = crate::theme::Palette::of(&config);
-    let Color::Rgb(pr, pg, pb) = ink.paper() else { panic!("主題的紙色該是 RGB") };
+    let Color::Rgb(pr, pg, pb) = ink.paper() else {
+        panic!("主題的紙色該是 RGB")
+    };
     let paper = pr as u32 + pg as u32 + pb as u32;
     let box_at = (x + 3..24)
         .find(|&x| !at(&typing, x, y).trim().is_empty())
@@ -13104,8 +16563,9 @@ fn focus_leaves_the_number_band_where_it_is_digits_and_all() {
             .map(|y| (b[(x, y)].fg, b[(x, y)].bg))
     };
     // The rightmost 縱 is the cursor's; the next 縱 leftward is not.
-    let columns: Vec<u16> =
-        (0..lit.area.width).filter(|&x| digit(&lit, x).is_some()).collect();
+    let columns: Vec<u16> = (0..lit.area.width)
+        .filter(|&x| digit(&lit, x).is_some())
+        .collect();
     let x = columns[columns.len() - 2];
     assert!(digit(&lit, x).is_some(), "a number is on the band");
     assert_eq!(
@@ -13210,7 +16670,9 @@ fn the_offscreen_keys_page_from_the_frame_the_loop_draws() {
         let mut frame = |editor: &mut Editor, ime: &mut ImeSession, seats: &mut Seats| {
             measure_for_the_keys(editor, &config, ime, w, h, seats);
             fit_the_page(ime, editor, &config, w, h);
-            terminal.draw(|f| draw(f, editor, &config, ime, seats, Pages::default())).unwrap();
+            terminal
+                .draw(|f| draw(f, editor, &config, ime, seats, Pages::default()))
+                .unwrap();
             if let Some((a, b)) = seats[editor.live_pane()].drawn_span {
                 editor.set_page_span(a, b);
             }
@@ -13227,10 +16689,24 @@ fn the_offscreen_keys_page_from_the_frame_the_loop_draws() {
         editor.on_key(key);
         let picture = screen.shot(&mut editor, &config, &mut ime, Form::Text, Pages::default());
         let shot = (top(&editor, &screen.seats), editor.cursor_line());
-        assert_eq!(shot, looped, "{keymap}: --shot and the loop see different pages");
+        assert_eq!(
+            shot, looped,
+            "{keymap}: --shot and the loop see different pages"
+        );
         assert_eq!(looped.0, want, "{keymap}: the top line nvim and helix show");
-        let first: usize = picture.lines().next().unwrap().split_whitespace().next().unwrap().parse().unwrap();
-        assert_eq!(first, want, "{keymap}: the picture starts where the page does\n{picture}");
+        let first: usize = picture
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            first, want,
+            "{keymap}: the picture starts where the page does\n{picture}"
+        );
     }
 }
 
@@ -13243,7 +16719,9 @@ fn the_offscreen_keys_page_from_the_frame_the_loop_draws() {
 /// `PROBE_NOEOL` drops the file's closing newline.
 #[test]
 fn vim_view_probe() {
-    let Ok(file) = std::env::var("PROBE") else { return };
+    let Ok(file) = std::env::var("PROBE") else {
+        return;
+    };
     let mut report = String::new();
     for row in std::fs::read_to_string(&file).unwrap().lines() {
         let mut parts = row.splitn(4, ' ');
@@ -13294,8 +16772,15 @@ fn vim_view_probe() {
             editor.on_key(key);
             frame(&mut editor, &mut seats);
         }
-        let top = seats[editor.live_pane()].drawn_span.map_or(0, |(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
-        report.push_str(&format!("{} {} {}\n", editor.cursor_line() + 1, editor.cursor_column() + 1, top));
+        let top = seats[editor.live_pane()].drawn_span.map_or(0, |(a, _)| {
+            editor.current_buffer().rope().char_to_line(a) + 1
+        });
+        report.push_str(&format!(
+            "{} {} {}\n",
+            editor.cursor_line() + 1,
+            editor.cursor_column() + 1,
+            top
+        ));
     }
     std::fs::write(format!("{file}.out"), report).unwrap();
 }
@@ -13326,19 +16811,32 @@ fn under_vim_a_short_window_pages_with_less_overlap() {
             }
         };
         frame(&mut editor, &mut seats);
-        let goto = format!("{start}G").chars().map(Key::Char).collect::<Vec<_>>();
+        let goto = format!("{start}G")
+            .chars()
+            .map(Key::Char)
+            .collect::<Vec<_>>();
         for &key in goto.iter().chain(keys) {
             editor.on_key(key);
             frame(&mut editor, &mut seats);
         }
-        let top = seats[editor.live_pane()].drawn_span.map(|(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
+        let top = seats[editor.live_pane()]
+            .drawn_span
+            .map(|(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
         (editor.cursor_line() + 1, top)
     };
     let f = Key::Ctrl('f');
     let b = Key::Ctrl('b');
-    assert_eq!(after(3, 0, 1, &[f, f]), (7, Some(7)), "three rows: no overlap");
+    assert_eq!(
+        after(3, 0, 1, &[f, f]),
+        (7, Some(7)),
+        "three rows: no overlap"
+    );
     assert_eq!(after(4, 0, 1, &[f, f]), (7, Some(7)), "four rows: one line");
-    assert_eq!(after(5, 0, 1, &[f, f]), (7, Some(7)), "five rows: two lines");
+    assert_eq!(
+        after(5, 0, 1, &[f, f]),
+        (7, Some(7)),
+        "five rows: two lines"
+    );
     assert_eq!(after(4, 0, 50, &[b]), (49, Some(46)));
     assert_eq!(after(8, 5, 5, &[b]), (4, Some(1)), "pulled in by scrolloff");
     assert_eq!(after(8, 5, 3, &[b]), (3, Some(1)));
@@ -13375,13 +16873,23 @@ fn under_helix_a_page_scrolls_the_view_and_leaves_the_cursor() {
             editor.on_key(key);
             frame(&mut editor, &mut seats);
         }
-        let top = seats[editor.live_pane()].drawn_span.map(|(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
+        let top = seats[editor.live_pane()]
+            .drawn_span
+            .map(|(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
         (editor.cursor_line() + 1, top)
     };
     let (f, b) = (Key::Ctrl('f'), Key::Ctrl('b'));
     assert_eq!(after(&[f]), (28, Some(23)), "hx: lines 23–44, cursor 28");
-    assert_eq!(after(&[f, f, b]), (39, Some(23)), "hx: C-f C-f C-b, cursor 39");
-    assert_eq!(after(&[Key::PageDown, Key::PageDown, Key::PageUp]), (39, Some(23)), "hx: PgDn PgDn PgUp");
+    assert_eq!(
+        after(&[f, f, b]),
+        (39, Some(23)),
+        "hx: C-f C-f C-b, cursor 39"
+    );
+    assert_eq!(
+        after(&[Key::PageDown, Key::PageDown, Key::PageUp]),
+        (39, Some(23)),
+        "hx: PgDn PgDn PgUp"
+    );
 }
 
 /// **A picker box no wider than 72 columns draws no preview** (helix's
@@ -13400,10 +16908,22 @@ fn a_narrow_picker_draws_no_preview() {
             editor.on_key(Key::Ctrl('t'));
         }
         let (frame, _) = render_caret(&editor, &config, w, 24);
-        buffer_to_text(&frame).lines().map(|l| l.matches('╭').count()).max().unwrap_or(0)
+        buffer_to_text(&frame)
+            .lines()
+            .map(|l| l.matches('╭').count())
+            .max()
+            .unwrap_or(0)
     };
-    assert_eq!(boxes(80, false), 1, "80 columns: a 72-column box, the list alone");
-    assert_eq!(boxes(100, false), 2, "100 columns: the list and the preview");
+    assert_eq!(
+        boxes(80, false),
+        1,
+        "80 columns: a 72-column box, the list alone"
+    );
+    assert_eq!(
+        boxes(100, false),
+        2,
+        "100 columns: the list and the preview"
+    );
     assert_eq!(boxes(100, true), 1, "C-t put the preview away");
 }
 
@@ -13435,7 +16955,13 @@ fn under_vim_a_page_to_the_last_line_can_take_the_cursor_to_its_end() {
             }
         };
         frame(&mut editor, &mut seats);
-        for key in keys.chars().map(|c| if c == 'F' { Key::Ctrl('f') } else { Key::Char(c) }) {
+        for key in keys.chars().map(|c| {
+            if c == 'F' {
+                Key::Ctrl('f')
+            } else {
+                Key::Char(c)
+            }
+        }) {
             editor.on_key(key);
             frame(&mut editor, &mut seats);
         }
@@ -13518,10 +17044,18 @@ fn under_vim_a_jump_to_the_end_fills_the_page() {
     editor.set_page_span(0, twelve);
     editor.on_key(Key::Char('L'));
     let caret = caret_over_time(&editor, &config, &mut seats, 30, rows);
-    assert_eq!(caret.map(|p| p.y), Some(11 - config.editor.scrolloff as u16), "L keeps the page");
+    assert_eq!(
+        caret.map(|p| p.y),
+        Some(11 - config.editor.scrolloff as u16),
+        "L keeps the page"
+    );
     editor.on_key(Key::Char('G'));
     let caret = caret_over_time(&editor, &config, &mut seats, 30, rows);
-    assert_eq!(caret.map(|p| p.y), Some(11), "the last line on the last row");
+    assert_eq!(
+        caret.map(|p| p.y),
+        Some(11),
+        "the last line on the last row"
+    );
 }
 
 /// **A scrolloff over half the window pins vim's cursor to the upper
@@ -13551,7 +17085,11 @@ fn under_vim_a_big_scrolloff_pins_the_cursor_to_the_middle() {
         }
         y
     };
-    assert_eq!(row_after(&mut editor, "jjj"), 3, "line 4: the fourth row, the page still");
+    assert_eq!(
+        row_after(&mut editor, "jjj"),
+        3,
+        "line 4: the fourth row, the page still"
+    );
     assert_eq!(row_after(&mut editor, "j"), 2, "line 5: the third");
     assert_eq!(row_after(&mut editor, "50G"), 2);
     assert_eq!(row_after(&mut editor, "j"), 2, "j mid-file");
@@ -13646,8 +17184,12 @@ fn the_other_half_draws_the_file_its_caption_names() {
     std::fs::write(dir.join("jia.md"), "甲甲甲\n").unwrap();
     std::fs::write(dir.join("yi.md"), "乙乙乙\n").unwrap();
     let mut editor = Editor::new();
-    editor.execute(&format!(":open {}", dir.join("jia.md").display())).unwrap();
-    editor.execute(&format!(":open {}", dir.join("yi.md").display())).unwrap();
+    editor
+        .execute(&format!(":open {}", dir.join("jia.md").display()))
+        .unwrap();
+    editor
+        .execute(&format!(":open {}", dir.join("yi.md").display()))
+        .unwrap();
     let mut config = Config::default();
     config.editor.line_numbers = yumete_config::LineNumbers::None;
 
@@ -13664,21 +17206,39 @@ fn the_other_half_draws_the_file_its_caption_names() {
 
     // …and then the live half goes back to 甲, leaving the other half
     // looking at a file that is not the current one.
-    editor.execute(":buffer-previous").expect("two buffers to walk between");
+    editor
+        .execute(":buffer-previous")
+        .expect("two buffers to walk between");
     assert_eq!(editor.current_buffer().text(), "甲甲甲\n");
 
     let buffer = render(&editor, &config, 40, 9);
-    let rows: Vec<String> = (0..9).map(|y| row_text(&buffer, y).trim_end().to_string()).collect();
+    let rows: Vec<String> = (0..9)
+        .map(|y| row_text(&buffer, y).trim_end().to_string())
+        .collect();
     // The upper window's own status line is the boundary; the lower
     // window's line, at the bottom, names 乙 的檔.
-    let divider = rows.iter().position(|r| r.contains("NOR")).expect("the live window's line");
-    assert!(rows[divider].contains("jia.md"), "the live line names 甲: {:?}", rows[divider]);
+    let divider = rows
+        .iter()
+        .position(|r| r.contains("NOR"))
+        .expect("the live window's line");
+    assert!(
+        rows[divider].contains("jia.md"),
+        "the live line names 甲: {:?}",
+        rows[divider]
+    );
     assert!(
         rows[..divider].iter().any(|r| r == "甲甲甲"),
         "the live half is where the keys are: {rows:?}"
     );
-    assert_eq!(rows[divider + 1], "乙乙乙", "and the other half is what it says it is: {rows:?}");
-    assert!(rows[7].contains("yi.md") && !rows[7].contains("NOR"), "the other line names 乙: {rows:?}");
+    assert_eq!(
+        rows[divider + 1],
+        "乙乙乙",
+        "and the other half is what it says it is: {rows:?}"
+    );
+    assert!(
+        rows[7].contains("yi.md") && !rows[7].contains("NOR"),
+        "the other line names 乙: {rows:?}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -13691,7 +17251,10 @@ fn wrapping_a_panel_keeps_ascii_words_whole() {
     }
     let joined = lines.join("|");
     assert!(joined.contains("1204"), "a number is never cut: {lines:?}");
-    assert!(!joined.contains("12|04") && !joined.contains("colu|mn"), "{lines:?}");
+    assert!(
+        !joined.contains("12|04") && !joined.contains("colu|mn"),
+        "{lines:?}"
+    );
 }
 
 #[test]
@@ -13706,7 +17269,9 @@ fn the_question_is_drawn_in_the_middle_with_its_three_answers() {
     std::fs::write(&chapter, "第一稿。\n".repeat(2_000)).unwrap();
 
     let mut editor = Editor::new();
-    editor.execute(&format!(":open {}", chapter.display())).unwrap();
+    editor
+        .execute(&format!(":open {}", chapter.display()))
+        .unwrap();
     editor.paste_text(&"甲乙丙丁戊己庚辛。\n".repeat(40_000));
     editor.execute(":w").unwrap();
     assert!(editor.query().is_some(), "the save stopped to ask");
@@ -13714,19 +17279,30 @@ fn the_question_is_drawn_in_the_middle_with_its_three_answers() {
     let mut config = Config::default();
     config.editor.line_numbers = yumete_config::LineNumbers::None;
     let buffer = render(&editor, &config, 72, 20);
-    let rows: Vec<String> =
-        (0..20).map(|y| row_text(&buffer, y).trim_end().to_string()).collect();
+    let rows: Vec<String> = (0..20)
+        .map(|y| row_text(&buffer, y).trim_end().to_string())
+        .collect();
     let page = rows.join("\n");
 
-    assert!(page.contains(&say!("write.oversize-title")), "the panel is named: {page}");
-    for answer in [say!("write.oversize-go"), say!("write.oversize-look"), say!("write.oversize-no")] {
+    assert!(
+        page.contains(&say!("write.oversize-title")),
+        "the panel is named: {page}"
+    );
+    for answer in [
+        say!("write.oversize-go"),
+        say!("write.oversize-look"),
+        say!("write.oversize-no"),
+    ] {
         assert!(page.contains(&answer), "{answer} is offered: {page}");
     }
     assert!(page.contains("MB"), "the sizes are on the page: {page}");
     // Middle, not a corner: the top and bottom rows of the window are the
     // manuscript's, and the ring is somewhere between them.
     let ring = rows.iter().position(|r| r.contains('─')).expect("a border");
-    assert!(ring > 1 && ring < 18, "the panel is in the middle, at row {ring}: {page}");
+    assert!(
+        ring > 1 && ring < 18,
+        "the panel is in the middle, at row {ring}: {page}"
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -13757,12 +17333,21 @@ fn the_other_work_area_is_a_second_place_on_the_same_page() {
     assert!(editor.other_pane().is_some());
     assert_eq!(editor.live_pane(), 1, "點名就過去了");
     let buffer = render(&editor, &config, 40, 9);
-    let rows: Vec<String> = (0..9).map(|y| row_text(&buffer, y).trim_end().to_string()).collect();
+    let rows: Vec<String> = (0..9)
+        .map(|y| row_text(&buffer, y).trim_end().to_string())
+        .collect();
     // The upper window's status line is the boundary, quiet: the keys
     // are below.
-    let divider = rows.iter().position(|r| r.contains("[scratch]")).expect("the upper window's line");
+    let divider = rows
+        .iter()
+        .position(|r| r.contains("[scratch]"))
+        .expect("the upper window's line");
     assert!(divider > 0 && divider + 1 < 9, "an equal cut: {rows:?}");
-    assert!(!rows[divider].contains("NOR"), "the upper line is the quiet kind: {:?}", rows[divider]);
+    assert!(
+        !rows[divider].contains("NOR"),
+        "the upper line is the quiet kind: {:?}",
+        rows[divider]
+    );
     // Both halves show the file.
     assert_eq!(rows[0], "第一行");
     assert_eq!(rows[divider + 1], "第一行");
@@ -13830,7 +17415,11 @@ fn a_reading_keeps_its_column_after_a_two_char_glyph() {
     config.editor.line_numbers = yumete_config::LineNumbers::None;
     let buffer = render_with_ruby(&mut editor, &config, 40, 8);
 
-    assert_eq!(row_text(&buffer, 1).trim_end(), "\u{26a0}\u{fe0f}韋字。", "正文");
+    assert_eq!(
+        row_text(&buffer, 1).trim_end(),
+        "\u{26a0}\u{fe0f}韋字。",
+        "正文"
+    );
     // Warning: 佔兩格，所以 韋 從第 2 格起，它的注音也從第 2 格起——和上面那一條
     // 「那韋字。」完全同一個算法，只是把 那 換成了一個兩個 `char` 的字簇。
     let reading = row_text(&buffer, 0);
@@ -13845,7 +17434,9 @@ fn a_reading_keeps_its_column_after_a_two_char_glyph() {
 /// six at the factory, as the input method's candidates.
 #[test]
 fn the_completion_list_shows_its_page_size() {
-    let words: Vec<String> = (0..10).map(|n| format!("wordy{}", char::from(b'a' + n))).collect();
+    let words: Vec<String> = (0..10)
+        .map(|n| format!("wordy{}", char::from(b'a' + n)))
+        .collect();
     let mut editor = editor_with(&format!("{}\n", words.join(" ")));
     let mut config = Config::default();
     config.editor.command_line = false;
@@ -13980,7 +17571,10 @@ fn jump_labels_fill_a_縱_on_the_vertical_page() {
     // 這一屏四處，所以標籤是一個字母。
     assert_eq!(editor.jump_labels().len(), 4, "四處：\n{shot}");
     assert!(
-        editor.jump_labels().iter().all(|(_, l)| l.chars().count() == 1),
+        editor
+            .jump_labels()
+            .iter()
+            .all(|(_, l)| l.chars().count() == 1),
         "單字母標籤：{:?}",
         editor.jump_labels()
     );
@@ -13994,8 +17588,10 @@ fn jump_labels_fill_a_縱_on_the_vertical_page() {
     let page_rows = buffer.area.height.saturating_sub(3);
     let grounds: std::collections::BTreeSet<String> = (0..buffer.area.width)
         .flat_map(|x| (0..page_rows).map(move |y| (x, y)))
-        .filter(|&(x, y)| at(&buffer, x, y).chars().all(|c| c.is_ascii_lowercase())
-            && !at(&buffer, x, y).is_empty())
+        .filter(|&(x, y)| {
+            at(&buffer, x, y).chars().all(|c| c.is_ascii_lowercase())
+                && !at(&buffer, x, y).is_empty()
+        })
         // Warning: **整個 style，不只是 `bg`**：光標那一塊是 `Modifier::REVERSED`，
         // 它不動存下來的底色，是畫的時候纔把前景背景對調——只比 `bg` 的話這條
         // 測試照樣綠（試過）。
@@ -14033,14 +17629,24 @@ fn jump_labels_fill_a_縱_on_the_vertical_page() {
 fn a_picture_carries_the_font_that_keeps_its_columns() {
     let mut editor = editor_with("春江潮水連海平，海上明月共潮生。\n");
     editor.on_key(yumete_core::input::Key::Char(' '));
-    let html = frame_to_html(&mut editor, &Config::default(), &ImeSession::empty(Scheme::LINGMING), 60, 14, None);
+    let html = frame_to_html(
+        &mut editor,
+        &Config::default(),
+        &ImeSession::empty(Scheme::LINGMING),
+        60,
+        14,
+        None,
+    );
     let sheet = html.split("</style>").next().unwrap_or_default();
     assert!(sheet.contains("font-family"), "沒有聲明字體：{sheet}");
     assert!(sheet.contains("LXGW WenKai Mono"), "不是文楷等寬：{sheet}");
     // 一條退路都沒有的話，別的機器上會掉到正文字體去。
     assert!(sheet.contains("monospace"), "沒有兜底的等寬：{sheet}");
     shot_html::tests::check(&html);
-    assert!(html.contains("<i style=\"--x:3;--w:2\">春</i>"), "一個漢字佔兩格，按欄號擺");
+    assert!(
+        html.contains("<i style=\"--x:3;--w:2\">春</i>"),
+        "一個漢字佔兩格，按欄號擺"
+    );
     assert!(html.contains("class=\"bx\""), "菜單的框是畫出來的綫");
     assert!(!html.contains("-- yumete"), "圖上沒有版本那一行");
 }
@@ -14056,7 +17662,10 @@ fn two_readings_in_a_row_both_get_drawn() {
     let buffer = render_with_ruby(&mut editor, &config, 40, 8);
     let reading = row_text(&buffer, 0);
     assert!(reading.contains("ㄩㄥˇ"), "{reading:?}");
-    assert!(reading.contains("ㄏㄜˊ"), "the second reading too: {reading:?}");
+    assert!(
+        reading.contains("ㄏㄜˊ"),
+        "the second reading too: {reading:?}"
+    );
     assert_eq!(row_text(&buffer, 1).trim_end(), "永和九年");
 }
 
@@ -14088,14 +17697,24 @@ fn a_group_reading_is_centred_over_its_word() {
     let buffer = render_with_ruby(&mut editor, &config, 40, 8);
     // The base is six cells wide, the reading six — nothing to centre.
     assert_eq!(row_text(&buffer, 1).trim_end(), "上海話很好聽");
-    assert_eq!(row_text(&buffer, 0).trim_end(), "zaonhe", "{:?}", row_text(&buffer, 0));
+    assert_eq!(
+        row_text(&buffer, 0).trim_end(),
+        "zaonhe",
+        "{:?}",
+        row_text(&buffer, 0)
+    );
 
     // A short reading over a wide base is centred: 「zon」 is three cells
     // over six, so it starts one cell in — the half cell an exact centre
     // would want is not a thing a terminal has.
     let mut editor = editor_with("<ruby>上海話<rt>zon</rt></ruby>很好聽");
     let buffer = render_with_ruby(&mut editor, &config, 40, 8);
-    assert_eq!(row_text(&buffer, 0).trim_end(), " zon", "{:?}", row_text(&buffer, 0));
+    assert_eq!(
+        row_text(&buffer, 0).trim_end(),
+        " zon",
+        "{:?}",
+        row_text(&buffer, 0)
+    );
 }
 
 #[test]
@@ -14107,7 +17726,11 @@ fn a_row_with_no_reading_costs_no_row() {
     config.editor.line_numbers = yumete_config::LineNumbers::None;
     let buffer = render_with_ruby(&mut editor, &config, 40, 8);
     assert_eq!(row_text(&buffer, 0).trim_end(), "第一行");
-    assert_eq!(row_text(&buffer, 1).trim_end(), "      jiǎ", "over 甲, six cells in");
+    assert_eq!(
+        row_text(&buffer, 1).trim_end(),
+        "      jiǎ",
+        "over 甲, six cells in"
+    );
     assert_eq!(row_text(&buffer, 2).trim_end(), "第二行甲");
     assert_eq!(row_text(&buffer, 3).trim_end(), "第三行");
 }
@@ -14137,7 +17760,11 @@ fn the_paragraph_the_cursor_is_in_is_shown_as_the_file_has_it() {
     let buffer = render(&editor, &config, 40, 8);
     assert_eq!(row_text(&buffer, 0).trim_end(), "  第一段");
     assert_eq!(row_text(&buffer, 1).trim_end(), "");
-    assert_eq!(row_text(&buffer, 2).trim_end(), "第二段", "the one stood in");
+    assert_eq!(
+        row_text(&buffer, 2).trim_end(),
+        "第二段",
+        "the one stood in"
+    );
     assert_eq!(row_text(&buffer, 3).trim_end(), "  第三段");
 
     // …and Insert changes nothing: it is the same page, being typed into.
@@ -14166,10 +17793,19 @@ fn a_message_never_takes_away_where_you_are() {
     editor.on_key(Key::Char('y'));
     let buffer = render(&editor, &config, 100, 10);
     let hint = command_line(&buffer);
-    assert!(hint.contains(&say!("edit.yanked-characters", 1)), "the message is below: {hint:?}");
+    assert!(
+        hint.contains(&say!("edit.yanked-characters", 1)),
+        "the message is below: {hint:?}"
+    );
     let status = row(&buffer, 100);
-    assert!(squeezed(&status).contains("行 1, 列 3"), "position kept: {status:?}");
-    assert!(!status.contains(&say!("edit.yanked-characters", 1)), "and not repeated: {status:?}");
+    assert!(
+        squeezed(&status).contains("行 1, 列 3"),
+        "position kept: {status:?}"
+    );
+    assert!(
+        !status.contains(&say!("edit.yanked-characters", 1)),
+        "and not repeated: {status:?}"
+    );
 
     // With the command row off the message comes back to the status line —
     // a message nobody can see is not a message. And the status line is
@@ -14177,7 +17813,11 @@ fn a_message_never_takes_away_where_you_are() {
     let mut plain = config.clone();
     plain.editor.command_line = false;
     let status = row_text(&render(&editor, &plain, 100, 10), 9);
-    assert!(status.contains(&say!("edit.yanked-characters", 1)) && squeezed(&status).contains("行 1, 列 3"), "{status:?}");
+    assert!(
+        status.contains(&say!("edit.yanked-characters", 1))
+            && squeezed(&status).contains("行 1, 列 3"),
+        "{status:?}"
+    );
 }
 
 #[test]
@@ -14219,21 +17859,33 @@ fn the_status_line_names_the_character_under_the_cursor() {
     for width in 44u16..=90 {
         let line = row(&render_with(&editor, &config, &ime, width, 10), width);
         if line.contains("U+51AC") {
-            assert!(line.contains("靈"), "{width}: the code point goes before the tag: {line:?}");
+            assert!(
+                line.contains("靈"),
+                "{width}: the code point goes before the tag: {line:?}"
+            );
         }
         assert!(line.contains("[中"), "{width}: the tag stays: {line:?}");
         if line.contains("U+51AC") {
-            assert!(squeezed(&line).contains("行 1, 列 5"), "{width}: position kept: {line:?}");
+            assert!(
+                squeezed(&line).contains("行 1, 列 5"),
+                "{width}: position kept: {line:?}"
+            );
         }
     }
     let buffer = render_with(&editor, &config, &ime, 60, 10);
     let line = row(&buffer, 60);
     assert!(line.contains("U+51AC"), "the code point survives: {line:?}");
-    assert!(squeezed(&line).contains("行 1, 列 5"), "position kept: {line:?}");
+    assert!(
+        squeezed(&line).contains("行 1, 列 5"),
+        "position kept: {line:?}"
+    );
 
     // Narrower still and it says nothing rather than truncating.
     let buffer = render_with(&editor, &config, &ime, 44, 10);
-    assert!(!row(&buffer, 44).contains("U+"), "nothing rather than a stub");
+    assert!(
+        !row(&buffer, 44).contains("U+"),
+        "nothing rather than a stub"
+    );
 }
 
 #[test]
@@ -14278,7 +17930,10 @@ fn a_vertical_page_colours_its_markup_the_way_a_horizontal_one_does() {
         .find(|&(x, y)| at(&buffer, x, y) == "卷")
         .expect("the heading is on the page");
     assert!(
-        buffer[heading].style().add_modifier.contains(Modifier::BOLD),
+        buffer[heading]
+            .style()
+            .add_modifier
+            .contains(Modifier::BOLD),
         "a heading is set bold vertically too"
     );
 }
@@ -14401,18 +18056,18 @@ fn a_candidate_too_wide_for_the_panel_says_it_was_cut() {
         .draw(|frame| {
             let area = Rect::new(0, 0, 14, 10);
             draw_panel_rows(
-                    frame,
-                    &config,
-                    area,
-                    0,
-                    0,
-                    Floating {
-                        head: Some(rows[0].clone()),
-                        rows: rows[1..].iter().cloned().map(PanelRow::from).collect(),
-                        lit: Some(1),
-                        keep_off_the_caret: false,
-                    },
-                );
+                frame,
+                &config,
+                area,
+                0,
+                0,
+                Floating {
+                    head: Some(rows[0].clone()),
+                    rows: rows[1..].iter().cloned().map(PanelRow::from).collect(),
+                    lit: Some(1),
+                    keep_off_the_caret: false,
+                },
+            );
         })
         .unwrap();
     let shot = terminal.backend().buffer().clone();
@@ -14537,7 +18192,10 @@ fn a_zong_number_is_two_digits_to_a_row_and_its_neighbour_is_a_rung_back() {
     // run of four digits.
     let ink11 = buffer[(rightmost - 10 * 2, head)].style().fg;
     let ink12 = buffer[(x12, head)].style().fg;
-    assert_ne!(ink11, ink12, "neighbouring numbers are told apart by colour");
+    assert_ne!(
+        ink11, ink12,
+        "neighbouring numbers are told apart by colour"
+    );
 }
 
 #[test]
@@ -14610,7 +18268,10 @@ fn the_caret_inside_a_緃中横_group_marks_one_character() {
         let marked = reversed(&buffer, 52, 12);
         assert_eq!(marked.len(), 1, "l×{n}：只反白一格，{marked:?}");
         assert_eq!(marked[0].2, want, "l×{n}");
-        assert!(!seen.contains(&marked[0]), "l×{n}：和前一步是同一格，等於沒反饋");
+        assert!(
+            !seen.contains(&marked[0]),
+            "l×{n}：和前一步是同一格，等於沒反饋"
+        );
         seen.push(marked[0].clone());
     }
 }
@@ -14782,9 +18443,8 @@ fn the_word_overlay_is_the_quietest_layer() {
 /// markers in 朱, because an unresolved conflict is 這裏不對.
 #[test]
 fn the_two_sides_of_a_merge_are_two_grounds() {
-    let mut editor = editor_with(
-        "第一段\n<<<<<<< HEAD\n我方寫的\n=======\n他方寫的\n>>>>>>> 枝\n最後一段",
-    );
+    let mut editor =
+        editor_with("第一段\n<<<<<<< HEAD\n我方寫的\n=======\n他方寫的\n>>>>>>> 枝\n最後一段");
     let mut config = Config::default();
     config.editor.line_numbers = LineNumbers::None;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::None);
@@ -14798,8 +18458,16 @@ fn the_two_sides_of_a_merge_are_two_grounds() {
     assert_ne!(ours, prose, "our side sits on a ground of its own");
     assert_ne!(theirs, prose, "and so does theirs");
     assert_ne!(ours, theirs, "which is the whole point of drawing them");
-    assert_eq!(ground_at(&buffer, &config, 38, 4), theirs, "all the way across");
-    assert_eq!(buffer[(0, 6)].style().bg, prose, "and it ends where it says");
+    assert_eq!(
+        ground_at(&buffer, &config, 38, 4),
+        theirs,
+        "all the way across"
+    );
+    assert_eq!(
+        buffer[(0, 6)].style().bg,
+        prose,
+        "and it ends where it says"
+    );
 
     // The markers are 朱 — the one thing on the page that says 這裏不對.
     assert_eq!(buffer[(0, 1)].style().fg, Some(ink(&config).mark()));
@@ -14832,7 +18500,11 @@ fn a_block_grounds_the_whole_row_and_the_runs_keep_their_weight() {
     let prose = ground_at(&buffer, &config, 0, 0);
     let aside = ground_at(&buffer, &config, 0, 2);
     assert_ne!(aside, prose, "the container has a ground of its own");
-    assert_eq!(ground_at(&buffer, &config, 38, 2), aside, "all the way across");
+    assert_eq!(
+        ground_at(&buffer, &config, 38, 2),
+        aside,
+        "all the way across"
+    );
     assert_eq!(
         ground_at(&buffer, &config, 0, 4),
         prose,
@@ -14871,12 +18543,24 @@ fn a_table_in_a_chapter_has_a_ground_of_its_own() {
     // alternates so one row's cells can be told from the next's when a cell
     // wraps; the header and the `---` under it are one thing and take the
     // page, because the header is told apart by its **ink**.
-    assert_eq!(ground_at(&buffer, &config, 0, 1), prose, "the header is not banded");
+    assert_eq!(
+        ground_at(&buffer, &config, 0, 1),
+        prose,
+        "the header is not banded"
+    );
     assert_eq!(buffer[(0, 2)].style().bg, prose, "…nor the rule under it");
     assert_ne!(buffer[(0, 3)].style().bg, prose, "the body is");
     let ink = ink(&config);
-    assert_eq!(buffer[(2, 1)].style().fg, Some(ink.gold()), "the header is 金");
-    assert_ne!(buffer[(2, 3)].style().fg, Some(ink.gold()), "a body row is not");
+    assert_eq!(
+        buffer[(2, 1)].style().fg,
+        Some(ink.gold()),
+        "the header is 金"
+    );
+    assert_ne!(
+        buffer[(2, 3)].style().fg,
+        Some(ink.gold()),
+        "a body row is not"
+    );
     // **And the ground stops where the table does** (#460): a table is a
     // shape *on* the page with a width of its own, not a block *of* the
     // page taking the window's.
@@ -14885,7 +18569,11 @@ fn a_table_in_a_chapter_has_a_ground_of_its_own() {
         prose,
         "the band must not run past the last `|`"
     );
-    assert_eq!(buffer[(0, 4)].style().bg, prose, "and it ends where it ends");
+    assert_eq!(
+        buffer[(0, 4)].style().bg,
+        prose,
+        "and it ends where it ends"
+    );
 
     // With the colouring off it is prose again, like every other block.
     editor.set_render(yumete_core::editor::Render::Off);
@@ -14935,9 +18623,15 @@ fn a_selection_keeps_the_weight_of_what_it_covers() {
 #[test]
 fn the_tabs_name_the_open_files_and_light_the_one_being_written() {
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, "第一篇").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "第一篇")
+        .expect("the fixture buffer is writable");
     editor.execute(":new").unwrap();
-    editor.current_buffer_mut().insert(0, "第二篇").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "第二篇")
+        .expect("the fixture buffer is writable");
     assert_eq!(editor.buffer_count(), 2);
     let mut config = Config::default();
     config.editor.line_numbers = LineNumbers::None;
@@ -14961,7 +18655,10 @@ fn the_tabs_name_the_open_files_and_light_the_one_being_written() {
 
     // …and with one file open the bar costs nothing.
     let mut alone = Editor::new();
-    alone.current_buffer_mut().insert(0, "第一篇").expect("the fixture buffer is writable");
+    alone
+        .current_buffer_mut()
+        .insert(0, "第一篇")
+        .expect("the fixture buffer is writable");
     let buffer = render_with(&alone, &config, no_ime(), 40, 8);
     assert_eq!(at(&buffer, 0, 0), "第", "no bar for a single file");
 }
@@ -14985,7 +18682,10 @@ fn the_pane_holding_the_keys_says_how_to_give_them_back() {
     // 兩種按法，而這一行是硬砍的。
     assert!(hint.contains("\u{2423}w"), "how to get back: {hint:?}");
     let status = status_line(&buffer);
-    assert!(status.contains("[scratch]"), "still says the file: {status:?}");
+    assert!(
+        status.contains("[scratch]"),
+        "still says the file: {status:?}"
+    );
 
     // With the keys back in the text it says what it always said.
     editor.on_key(Key::Ctrl('w'));
@@ -15040,7 +18740,9 @@ fn the_key_menu_waits_its_delay_and_the_row_names_the_group() {
         crate::theme::settle(config, None);
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         seats.key_menu.configure(config.editor.key_menu_delay);
-        terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, config, no_ime(), seats, None))
+            .unwrap();
         terminal.backend().buffer().clone()
     };
     let open_file: String = say!("hint.space.open-file").chars().take(4).collect();
@@ -15056,9 +18758,18 @@ fn the_key_menu_waits_its_delay_and_the_row_names_the_group() {
     let text = page_text(&held);
     assert!(!text.contains(&open_file), "the menu waits: {text:?}");
     let last = row_text(&held, 23);
-    assert!(last.contains(&title), "the command row names the group: {last:?}");
-    assert!(!last.contains(&open_file), "and lists none of its keys: {last:?}");
-    assert!(seats.key_menu.due_in(std::time::Instant::now()).is_some(), "an alarm is owed");
+    assert!(
+        last.contains(&title),
+        "the command row names the group: {last:?}"
+    );
+    assert!(
+        !last.contains(&open_file),
+        "and lists none of its keys: {last:?}"
+    );
+    assert!(
+        seats.key_menu.due_in(std::time::Instant::now()).is_some(),
+        "an alarm is owed"
+    );
     // The keys never wait: Esc ends the sequence the menu never showed.
     editor.on_key(Key::Esc);
     assert!(editor.pending_menu().is_none());
@@ -15072,7 +18783,11 @@ fn the_key_menu_waits_its_delay_and_the_row_names_the_group() {
     editor.on_key(Key::Char(','));
     let deeper = draw_live(&editor, &config, &mut seats);
     let (deeper_title, _) = editor.pending_menu().expect("空格 , is a menu");
-    assert!(page_text(&deeper).contains(&deeper_title), "the next level at once: {:?}", page_text(&deeper));
+    assert!(
+        page_text(&deeper).contains(&deeper_title),
+        "the next level at once: {:?}",
+        page_text(&deeper)
+    );
     editor.on_key(Key::Esc);
     editor.on_key(Key::Esc);
 
@@ -15085,7 +18800,10 @@ fn the_key_menu_waits_its_delay_and_the_row_names_the_group() {
     editor.on_key(Key::Esc);
     editor.on_key(Key::Char('/'));
     let regex: String = say!("ui.search-is-a-regex").chars().take(4).collect();
-    assert!(page_text(&render_with(&editor, &config, no_ime(), 80, 24)).contains(&regex), "the / note is not a key menu");
+    assert!(
+        page_text(&render_with(&editor, &config, no_ime(), 80, 24)).contains(&regex),
+        "the / note is not a key menu"
+    );
 }
 
 /// **A menu with no room rings the loop once, not forever**: a pending
@@ -15102,19 +18820,34 @@ fn a_key_menu_with_no_room_owes_no_alarm_after_its_wait() {
         let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
         let mut seats = Seats::default();
         seats.key_menu.configure(config.editor.key_menu_delay);
-        terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(5));
-        terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
         seats.key_menu.due_in(std::time::Instant::now())
     };
     let mut editor = editor_with("那年冬天");
     editor.on_key(Key::Char(':'));
     editor.on_key(Key::Ctrl('r'));
-    assert!(editor.pending_menu().is_some(), "C-r on the : line waits for a register");
-    assert_eq!(owed_after_the_wait(&editor, (100, 30)), None, "under the : menu");
+    assert!(
+        editor.pending_menu().is_some(),
+        "C-r on the : line waits for a register"
+    );
+    assert_eq!(
+        owed_after_the_wait(&editor, (100, 30)),
+        None,
+        "under the : menu"
+    );
     let mut editor = editor_with("那年冬天");
     editor.on_key(Key::Char(' '));
-    assert_eq!(owed_after_the_wait(&editor, (6, 6)), None, "in a terminal too small for it");
+    assert_eq!(
+        owed_after_the_wait(&editor, (6, 6)),
+        None,
+        "in a terminal too small for it"
+    );
 
     config.editor.key_menu_delay = 5000;
     crate::theme::settle(&config, None);
@@ -15123,9 +18856,14 @@ fn a_key_menu_with_no_room_owes_no_alarm_after_its_wait() {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let mut seats = Seats::default();
     seats.key_menu.configure(config.editor.key_menu_delay);
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None))
+        .unwrap();
     let last = row_text(terminal.backend().buffer(), 23);
-    assert!(last.matches('3').count() <= 1, "a count is not said twice: {last:?}");
+    assert!(
+        last.matches('3').count() <= 1,
+        "a count is not said twice: {last:?}"
+    );
 }
 
 #[test]
@@ -15148,7 +18886,10 @@ fn space_lists_what_it_offers_and_the_picker_replaces_it() {
     assert!(text.contains(&open_file), "{text:?}");
     assert!(text.contains("緩衝區"), "{text:?}");
     // 新來的那兩個也要在上面——這張表是 which-key，列不出就等於没有。
-    assert!(text.contains("下一頁") && text.contains("上一頁"), "{text:?}");
+    assert!(
+        text.contains("下一頁") && text.contains("上一頁"),
+        "{text:?}"
+    );
 
     // `b` replaces it with the picker, which names where you are in a list
     // it does not have to show all of.
@@ -15237,7 +18978,10 @@ fn the_command_menu_lists_and_narrows() {
     );
     // …written on the bottom border, as every floating panel writes its
     // count, and not on a row of its own.
-    assert!(text.contains(&format!("╰ 1/{total} ─")), "the count stands on the floor");
+    assert!(
+        text.contains(&format!("╰ 1/{total} ─")),
+        "the count stands on the floor"
+    );
     // The menu is a handful of rows, not the screen: **two thirds of the
     // window is the ceiling**, rings included (#372).
     let (rows, _) = menu_shape(&buffer);
@@ -15262,13 +19006,22 @@ fn the_command_menu_lists_and_narrows() {
     editor.on_key(Key::Char(' '));
     let buffer = render_with(&editor, &config, no_ime(), 90, 24);
     let text = buffer_text(&buffer);
-    assert!(text.contains("basic"), "the words `:ruby-render` takes: {text:?}");
-    assert!(!text.contains(":basic"), "a word is not a command, so no colon");
+    assert!(
+        text.contains("basic"),
+        "the words `:ruby-render` takes: {text:?}"
+    );
+    assert!(
+        !text.contains(":basic"),
+        "a word is not a command, so no colon"
+    );
     // **說明說的是按下 Enter 會發生什麼**。`:ruby ` 末尾那一個空格還沒挑中任何
     // 一個詞，按下 Enter 跑的是**裸** `:ruby`——所以那一段說的是裸命令的事，
     // 不是單子上第一個詞（`off`）的事。
     let squashed = text.replace(' ', "");
-    assert!(squashed.contains(&say!("cmd.commands.ruby-render").replace(' ', "")), "裸命令的事: {squashed:?}");
+    assert!(
+        squashed.contains(&say!("cmd.commands.ruby-render").replace(' ', "")),
+        "裸命令的事: {squashed:?}"
+    );
 
     // 挑中一個詞之後纔說那個詞的事。
     for c in "off".chars() {
@@ -15276,7 +19029,10 @@ fn the_command_menu_lists_and_narrows() {
     }
     let buffer = render_with(&editor, &config, no_ime(), 90, 24);
     let squashed = buffer_text(&buffer).replace(' ', "");
-    assert!(squashed.contains("顯示源碼"), "挑中 off 之後說 off 的事: {squashed:?}");
+    assert!(
+        squashed.contains("顯示源碼"),
+        "挑中 off 之後說 off 的事: {squashed:?}"
+    );
 }
 
 /// **The shape is two caps, and a taller window does not change them**.
@@ -15299,7 +19055,11 @@ fn the_command_menu_is_the_same_shape_however_tall_the_window() {
     // Twenty-eight rows: the shortest that holds all 85.
     let short = render_with(&editor, &config, no_ime(), 160, 28);
     let (deep, wide) = menu_shape(&tall);
-    assert_eq!(wide.len(), MENU_COLUMNS, "six columns at this width: {wide:?}");
+    assert_eq!(
+        wide.len(),
+        MENU_COLUMNS,
+        "six columns at this width: {wide:?}"
+    );
     assert_eq!(
         deep.len(),
         total.div_ceil(MENU_COLUMNS),
@@ -15316,7 +19076,10 @@ fn the_command_menu_is_the_same_shape_however_tall_the_window() {
     // it stops: on twelve rows, ten and a footer would leave nothing of
     // the page the menu is *for*.
     let squat = render_with(&editor, &config, no_ime(), 160, 12);
-    assert!(menu_shape(&squat).0.len() < deep.len(), "two thirds of twelve");
+    assert!(
+        menu_shape(&squat).0.len() < deep.len(),
+        "two thirds of twelve"
+    );
 
     // **Typing narrows the panel without moving its rows**, which is what
     // measuring the shape off the whole list buys.
@@ -15331,7 +19094,9 @@ fn the_command_menu_is_the_same_shape_however_tall_the_window() {
             .find(|y| wall(*y) == "╭")
             .expect("a panel");
         let rule = (top..buffer.area.height).find(|y| wall(*y) == "├");
-        let foot = (top..buffer.area.height).find(|y| wall(*y) == "╰").expect("a floor");
+        let foot = (top..buffer.area.height)
+            .find(|y| wall(*y) == "╰")
+            .expect("a floor");
         match rule {
             // 有說明塊：橫線到下邊框之間全是條目。
             Some(rule) => (foot - rule - 1) as usize,
@@ -15363,7 +19128,10 @@ fn the_command_menu_leaves_a_short_window_something_to_look_at() {
     let buffer = render_with(&editor, &config, no_ime(), 120, 12);
     let (rows, _) = menu_shape(&buffer);
     assert!(!rows.is_empty(), "a menu at all");
-    assert!(rows.len() <= 6, "at most two thirds, rings and all: {rows:?}");
+    assert!(
+        rows.len() <= 6,
+        "at most two thirds, rings and all: {rows:?}"
+    );
 }
 
 /// A real 碼表 in each table mode, for looking at (#374).
@@ -15476,7 +19244,9 @@ fn two_halves(buffer: &ratatui::buffer::Buffer) -> (String, String) {
     let mut left = String::new();
     let mut right = String::new();
     for y in 0..rows {
-        let row: Vec<&str> = (0..buffer.area.width).map(|x| buffer[(x, y + 1)].symbol()).collect();
+        let row: Vec<&str> = (0..buffer.area.width)
+            .map(|x| buffer[(x, y + 1)].symbol())
+            .collect();
         left.push_str(&row[..at].concat());
         left.push('\n');
         right.push_str(&row[at + 1..].concat());
@@ -15493,29 +19263,45 @@ fn a_csv_window_is_drawn_as_its_grid_without_the_keys() {
     let dir = tmp().join(format!("yumete-grid-windows-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("list.csv"), "name,qty,note\napple,3,red fruit\npear,12,green\n").unwrap();
+    std::fs::write(
+        dir.join("list.csv"),
+        "name,qty,note\napple,3,red fruit\npear,12,green\n",
+    )
+    .unwrap();
     std::fs::write(dir.join("b.csv"), "city,pop\nOslo,700\nRome,2800\n").unwrap();
-    std::fs::write(dir.join("notes.txt"), "Some prose here.\nSecond line of text.\n").unwrap();
+    std::fs::write(
+        dir.join("notes.txt"),
+        "Some prose here.\nSecond line of text.\n",
+    )
+    .unwrap();
     let config = Config::default();
     let beside = |other: &str| {
         let mut editor = Editor::new();
         editor.open_file(dir.join("list.csv")).unwrap();
         editor.on_key(Key::Ctrl('w'));
         editor.on_key(Key::Char('v'));
-        editor.execute(&format!(":e {}", dir.join(other).display())).unwrap();
+        editor
+            .execute(&format!(":e {}", dir.join(other).display()))
+            .unwrap();
         editor
     };
 
     let mut editor = beside("b.csv");
     let (left, right) = two_halves(&render(&editor, &config, 100, 12));
-    assert!(left.contains("\u{2506}apple\u{2506}3  \u{2506}"), "the left window is its own grid:\n{left}");
+    assert!(
+        left.contains("\u{2506}apple\u{2506}3  \u{2506}"),
+        "the left window is its own grid:\n{left}"
+    );
     assert!(!left.contains("apple,"), "not the source:\n{left}");
     assert!(right.contains("\u{2506}Oslo\u{2506}"), "{right}");
     editor.on_key(Key::Ctrl('w'));
     editor.on_key(Key::Char('w'));
     let (left, right) = two_halves(&render(&editor, &config, 100, 12));
     assert!(left.contains("\u{2506}apple\u{2506}"), "{left}");
-    assert!(right.contains("\u{2506}Oslo\u{2506}700 \u{2506}"), "and so is the right one:\n{right}");
+    assert!(
+        right.contains("\u{2506}Oslo\u{2506}700 \u{2506}"),
+        "and so is the right one:\n{right}"
+    );
 
     let mut editor = beside("notes.txt");
     let (left, right) = two_halves(&render(&editor, &config, 100, 12));
@@ -15524,9 +19310,15 @@ fn a_csv_window_is_drawn_as_its_grid_without_the_keys() {
     editor.on_key(Key::Ctrl('w'));
     editor.on_key(Key::Char('w'));
     let (_, right) = two_halves(&render(&editor, &config, 100, 12));
-    assert!(right.contains("Some prose here."), "the page is drawn as written:\n{right}");
+    assert!(
+        right.contains("Some prose here."),
+        "the page is drawn as written:\n{right}"
+    );
     assert!(!right.contains('\u{2506}'), "with no grid in it:\n{right}");
-    assert!(right.lines().next().unwrap_or("").contains("Some prose"), "and no ruler over it:\n{right}");
+    assert!(
+        right.lines().next().unwrap_or("").contains("Some prose"),
+        "and no ruler over it:\n{right}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -15550,8 +19342,14 @@ fn two_windows_on_one_csv_scroll_on_their_own() {
         editor.on_key(Key::Char(c));
     }
     let (left, right) = two_halves(&render(&editor, &Config::default(), 100, 12));
-    assert!(right.contains("row51"), "the right window at its row:\n{right}");
-    assert!(left.contains("row1\u{2506}") && !left.contains("row51"), "the left one at its own:\n{left}");
+    assert!(
+        right.contains("row51"),
+        "the right window at its row:\n{right}"
+    );
+    assert!(
+        left.contains("row1\u{2506}") && !left.contains("row51"),
+        "the left one at its own:\n{left}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -15569,7 +19367,9 @@ fn a_private_use_character_is_drawn_two_cells_wide() {
     let cells = |text: &str| -> Vec<String> {
         let editor = editor_with(text);
         let buffer = render(&editor, &Config::default(), 24, 4);
-        (0..8).map(|x| buffer[(x, 0)].symbol().to_string()).collect()
+        (0..8)
+            .map(|x| buffer[(x, 0)].symbol().to_string())
+            .collect()
     };
     let han = cells("A\u{4e00}B");
     let root = cells("A\u{e000}B");
@@ -15599,14 +19399,21 @@ fn the_vertical_insert_rule_sits_above_the_character_the_caret_is_on() {
     let (buffer, caret) = render_vertical_caret(&mut editor, &config, 20, 8);
     let rows: Vec<String> = (0..8).map(|y| row_text(&buffer, y)).collect();
     let row_of = |c: &str| {
-        (0..8u16).find(|&y| rows[y as usize].contains(c)).unwrap_or_else(|| panic!("{rows:?}"))
+        (0..8u16)
+            .find(|&y| rows[y as usize].contains(c))
+            .unwrap_or_else(|| panic!("{rows:?}"))
     };
     let (egg, cake) = (row_of("蛋"), row_of("餅"));
     assert_eq!(cake, egg + 1, "餅 is the slot under 蛋: {rows:?}");
     // The rule is an underline on 蛋 — the boundary 餅 will be pushed down
     // from — and it is in the page, so a photograph has it.
     let underlined = |y: u16| {
-        (0..20u16).any(|x| buffer[(x, y)].style().add_modifier.contains(Modifier::UNDERLINED))
+        (0..20u16).any(|x| {
+            buffer[(x, y)]
+                .style()
+                .add_modifier
+                .contains(Modifier::UNDERLINED)
+        })
     };
     assert!(underlined(egg), "the rule is on 蛋's slot: {rows:?}");
     assert!(!underlined(cake), "and not on 餅's: {rows:?}");
@@ -15630,8 +19437,9 @@ fn the_status_readout_lines_up_on_a_private_use_character() {
     let readout = |text: &str| -> (Vec<String>, u16) {
         let editor = editor_with(text);
         let buffer = render(&editor, &config, 80, 6);
-        let cells: Vec<String> =
-            (0..80).map(|x| buffer[(x, 4)].symbol().to_string()).collect();
+        let cells: Vec<String> = (0..80)
+            .map(|x| buffer[(x, 4)].symbol().to_string())
+            .collect();
         let last = (0..80)
             .rev()
             .find(|&x| !cells[x as usize].trim().is_empty())
@@ -15646,7 +19454,12 @@ fn the_status_readout_lines_up_on_a_private_use_character() {
     // The code point alone, the same shape for either kind.
     for (cells, end, point) in [(&han, han_end, "U+9FB4"), (&root, root_end, "U+F860")] {
         let from = end as usize + 1 - point.len();
-        assert_eq!(cells[from..=end as usize].concat(), point, "{:?}", &cells[from - 3..=end as usize]);
+        assert_eq!(
+            cells[from..=end as usize].concat(),
+            point,
+            "{:?}",
+            &cells[from - 3..=end as usize]
+        );
         assert_eq!(cells[from - 1].trim(), "", "a blank before it");
     }
 }
@@ -15719,7 +19532,10 @@ fn a_block_cursor_on_a_private_use_character_covers_both_cells() {
     // Cell 5 is the second half of the character at cell 4.
     let plain = painted("A\u{e000}B", &[]);
     let under = painted("A\u{e000}B", &[Key::Char('l')]);
-    assert_ne!(under, plain, "the other half is painted when the caret is on it");
+    assert_ne!(
+        under, plain,
+        "the other half is painted when the caret is on it"
+    );
     // Warning: **Only under a block.** In Insert the caret is a bar, and half a
     // block beside a bar says something that is not true.
     let typing = painted("A\u{e000}B", &[Key::Char('l'), Key::Char('i')]);
@@ -15764,8 +19580,14 @@ fn the_command_menu_spreads_across_a_wide_window() {
     let buffer = render_with(&wide, &config, no_ime(), 140, 28);
     let text = buffer_text(&buffer);
     assert!(text.contains(":open"), "{text:?}");
-    assert!(text.contains(":render"), "a command from the far end of the list");
-    assert!(text.contains(&format!("1/{total}")), "the count is still there");
+    assert!(
+        text.contains(":render"),
+        "a command from the far end of the list"
+    );
+    assert!(
+        text.contains(&format!("1/{total}")),
+        "the count is still there"
+    );
 
     // The list runs *down* first and then across, like a list of files:
     // more than one column, and no taller than a menu is allowed to be on
@@ -15800,7 +19622,10 @@ fn the_command_menu_spreads_across_a_wide_window() {
     let buffer = render_with(&narrow, &config, no_ime(), 30, 24);
     let text = buffer_text(&buffer);
     assert!(text.contains(":open"));
-    assert!(!text.contains(":render"), "no room for the far end: {text:?}");
+    assert!(
+        !text.contains(":render"),
+        "no room for the far end: {text:?}"
+    );
 }
 
 #[test]
@@ -15814,10 +19639,8 @@ fn tab_inks_its_pick_in_the_menu() {
     // Above the footing: the status line is the page turned over and is
     // inked along its whole length whether or not anything is picked.
     let inked = |b: &ratatui::buffer::Buffer| {
-        (0..b.area.height - 2).any(|y| {
-            (0..b.area.width)
-                .any(|x| b[(x, y)].style().bg == Some(ink(&config).text()))
-        })
+        (0..b.area.height - 2)
+            .any(|y| (0..b.area.width).any(|x| b[(x, y)].style().bg == Some(ink(&config).text())))
     };
     assert!(!inked(&plain), "nothing picked until Tab is pressed");
 
@@ -15846,9 +19669,15 @@ fn the_command_menu_sits_above_the_command_line() {
         .map(|x| buffer[(x, buffer.area.height - 2)].symbol())
         .collect();
     assert!(rule.contains('/'), "計數寫在下邊框上: {rule:?}");
-    assert!(rule.starts_with('╰') || rule.starts_with('└'), "那一行是框: {rule:?}");
+    assert!(
+        rule.starts_with('╰') || rule.starts_with('└'),
+        "那一行是框: {rule:?}"
+    );
     // **撑滿終端的寬度**：右邊那片空白是留給說明的。
-    assert!(rule.ends_with('╯') || rule.ends_with('┘'), "一直畫到最右邊: {rule:?}");
+    assert!(
+        rule.ends_with('╯') || rule.ends_with('┘'),
+        "一直畫到最右邊: {rule:?}"
+    );
     let text = buffer_text(&buffer);
     assert!(text.contains("ruby") || text.contains("redo"), "{text:?}");
 }
@@ -15883,15 +19712,26 @@ fn the_command_menu_wears_the_same_ring_as_the_which_key_panel() {
         editor.on_key(Key::Char(c));
     }
     let buffer = render_with(&editor, &config, no_ime(), 90, 24);
-    let top = *menu_shape(&buffer).0.iter().next().expect("a menu was drawn");
-    assert_eq!(buffer[(0, top - 1)].symbol(), "├", "a rule under the description");
+    let top = *menu_shape(&buffer)
+        .0
+        .iter()
+        .next()
+        .expect("a menu was drawn");
+    assert_eq!(
+        buffer[(0, top - 1)].symbol(),
+        "├",
+        "a rule under the description"
+    );
     let corner = (0..top)
         .rev()
         .find(|y| buffer[(0, *y)].symbol() == "╭")
         .expect("a corner above the description");
     assert!(corner < top - 1, "說明塊夾在角和橫線之間");
     let said = buffer_text(&buffer).replace(" ", "");
-    assert!(said.contains(&say!("cmd.commands.cd").replace(' ', "")), "說的是 cd 的事: {said:?}");
+    assert!(
+        said.contains(&say!("cmd.commands.cd").replace(' ', "")),
+        "說的是 cd 的事: {said:?}"
+    );
 }
 
 /// A search prompt is not a command line and gets no menu.
@@ -15922,9 +19762,8 @@ fn a_search_prompt_gets_the_panel_the_page_uses() {
     assert!(text.contains('１'), "vertical panel expected: {text:?}");
     let paper = crate::chrome::panel_ground(crate::theme::Palette::of(&config));
     assert!(
-        (0..buffer.area.height).any(|y| {
-            (0..buffer.area.width).any(|x| buffer[(x, y)].style().bg == Some(paper))
-        }),
+        (0..buffer.area.height)
+            .any(|y| { (0..buffer.area.width).any(|x| buffer[(x, y)].style().bg == Some(paper)) }),
         "panel should wear the floats' ground"
     );
 }
@@ -16122,7 +19961,10 @@ fn the_note_panel_keeps_right_and_flips_up_only_to_get_off_the_caret() {
     // left corner is nowhere near the middle of the screen.
     let ((x, y), page) = corner(&note(40, 0, 0));
     assert!(x > 0, "panel should be off the left wall: {x}, {page:?}");
-    assert!(flush_right(&page, y), "panel should be flush right: {page:?}");
+    assert!(
+        flush_right(&page, y),
+        "panel should be flush right: {page:?}"
+    );
     assert!(y > 20 / 2, "panel should be low: {y}, {page:?}");
 
     // **Caret low but still at the start of its line: the panel stays
@@ -16195,7 +20037,9 @@ fn the_prompt_shows_the_preedit_and_the_language_tag() {
         "the prompt says its name: {status:?}"
     );
     assert!(
-        status.replace(' ', "").contains(&format!("{}b", label.trim_end())),
+        status
+            .replace(' ', "")
+            .contains(&format!("{}b", label.trim_end())),
         "preedit missing: {status:?}"
     );
     assert!(status.contains("[中"), "language tag missing: {status:?}");
@@ -16231,10 +20075,15 @@ fn the_language_requests_are_spelled_the_way_the_loop_reads_them() {
     // `:yume` is a plain toggle and sends what `空格 空格`
     // sends, `lang:toggle`.
     editor.execute("yume").unwrap();
-    let tag = editor.take_scheme_request().expect("yume asked the front end nothing");
+    let tag = editor
+        .take_scheme_request()
+        .expect("yume asked the front end nothing");
     assert_eq!(tag, "lang:toggle");
     assert!(answers_the_language(&tag), "yume sent {tag:?}");
-    assert!(answers_the_language("lang:toggle"), "`空格 空格` 發的那一個");
+    assert!(
+        answers_the_language("lang:toggle"),
+        "`空格 空格` 發的那一個"
+    );
     // …and the requests about the 碼表 are not answers about the
     // language: putting the borrow back after one of those is right.
     for line in ["yume-scheme", "yume-panel", "yume-commit"] {
@@ -16252,7 +20101,13 @@ fn the_language_requests_are_spelled_the_way_the_loop_reads_them() {
 /// in nor gave anything back on the way out.
 #[test]
 fn every_prompt_borrows_the_language_and_gives_it_back() {
-    for prompt in [Mode::Command, Mode::Lookfor, Mode::Search, Mode::Ruby, Mode::Picker] {
+    for prompt in [
+        Mode::Command,
+        Mode::Lookfor,
+        Mode::Search,
+        Mode::Ruby,
+        Mode::Picker,
+    ] {
         // Out of 中文 Insert and into the prompt: the composition is
         // ended either way, and only `:` and `::` force 英.
         let mut borrow = Borrow::default();
@@ -16280,7 +20135,11 @@ fn every_prompt_borrows_the_language_and_gives_it_back() {
 #[test]
 fn the_command_line_and_its_lookup_are_one_prompt() {
     let mut borrow = Borrow::default();
-    assert!(borrow.crossing(Some(Mode::Insert), Mode::Command, true).toggle);
+    assert!(
+        borrow
+            .crossing(Some(Mode::Insert), Mode::Command, true)
+            .toggle
+    );
     let across = borrow.crossing(Some(Mode::Command), Mode::Lookfor, false);
     assert_eq!(across, AtTheDoor::default(), "not a door at all");
     let out = borrow.crossing(Some(Mode::Lookfor), Mode::Normal, false);
@@ -16296,7 +20155,11 @@ fn the_command_line_and_its_lookup_are_one_prompt() {
 fn a_tap_on_the_command_line_does_not_end_the_borrow() {
     let mut borrow = Borrow::default();
     // 英 Insert opens `:` — nothing to force, it is already 英.
-    assert!(!borrow.crossing(Some(Mode::Insert), Mode::Command, false).toggle);
+    assert!(
+        !borrow
+            .crossing(Some(Mode::Insert), Mode::Command, false)
+            .toggle
+    );
     // The tap that turns the file name 中文 is about this line only.
     borrow.answered_in(Mode::Command);
     let out = borrow.crossing(Some(Mode::Command), Mode::Insert, true);
@@ -16357,9 +20220,16 @@ fn a_key_waiting_for_a_character_composes_in_normal_mode() {
     // …while the keys waiting for the *name* of something are still keys.
     // `mi`/`ma` are in this list, not the one above: what follows them is
     // `w`、`p`、`s`、`m` or a bracket — a name, which the engine would eat.
-    for keys in
-        [&["\""][..], &["m"], &["Z"], &["z"], &["g"], &[" "], &["m", "i"], &["m", "a"]]
-    {
+    for keys in [
+        &["\""][..],
+        &["m"],
+        &["Z"],
+        &["z"],
+        &["g"],
+        &[" "],
+        &["m", "i"],
+        &["m", "a"],
+    ] {
         let mut editor = Editor::new();
         for key in keys {
             editor.on_key(Key::Char(key.chars().next().unwrap()));
@@ -16410,7 +20280,11 @@ fn the_changed_files_picker_letters_what_git_says_and_marks_what_is_unsaved() {
     editor.on_key(Key::Char('g'));
     let picker = editor.picker().expect("Space g opens it");
     let labels: Vec<&str> = picker.items().iter().map(|i| i.label()).collect();
-    assert_eq!(labels, ["edited.md", "staged.md", "clean.md"], "git's, then the unsaved");
+    assert_eq!(
+        labels,
+        ["edited.md", "staged.md", "clean.md"],
+        "git's, then the unsaved"
+    );
 
     let config = Config::default();
     let buf = render_with(&editor, &config, no_ime(), 100, 24);
@@ -16421,20 +20295,35 @@ fn the_changed_files_picker_letters_what_git_says_and_marks_what_is_unsaved() {
     let find = |name: &str| -> (u16, u16) {
         (0..22u16)
             .filter_map(|y| {
-                let row: String = (0..100u16).map(|x| buf.cell((x, y)).map_or(" ", |c| c.symbol())).collect();
-                row.find(name).map(|at| (row[..at].chars().count() as u16, y))
+                let row: String = (0..100u16)
+                    .map(|x| buf.cell((x, y)).map_or(" ", |c| c.symbol()))
+                    .collect();
+                row.find(name)
+                    .map(|at| (row[..at].chars().count() as u16, y))
             })
             .min()
             .unwrap_or_else(|| panic!("{name} not drawn"))
     };
     let (x, y) = find("staged.md");
     let letter = buf.cell((x - 2, y)).unwrap();
-    assert_eq!((letter.symbol(), letter.fg), ("M", ink.green()), "all staged: green");
+    assert_eq!(
+        (letter.symbol(), letter.fg),
+        ("M", ink.green()),
+        "all staged: green"
+    );
     let (x, y) = find("edited.md");
     let letter = buf.cell((x - 2, y)).unwrap();
-    assert_eq!((letter.symbol(), letter.fg), ("M", ink.gold()), "not staged: gold");
+    assert_eq!(
+        (letter.symbol(), letter.fg),
+        ("M", ink.gold()),
+        "not staged: gold"
+    );
     let (x, y) = find("clean.md");
-    assert_eq!(buf.cell((x - 3, y)).unwrap().symbol(), "+", "unsaved, git sees nothing");
+    assert_eq!(
+        buf.cell((x - 3, y)).unwrap().symbol(),
+        "+",
+        "unsaved, git sees nothing"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -16444,8 +20333,11 @@ fn leftmost(buf: &ratatui::buffer::Buffer, name: &str, rows: u16) -> (u16, u16) 
     let width = buf.area.width;
     (0..rows)
         .filter_map(|y| {
-            let row: String = (0..width).map(|x| buf.cell((x, y)).map_or(" ", |c| c.symbol())).collect();
-            row.find(name).map(|at| (row[..at].chars().count() as u16, y))
+            let row: String = (0..width)
+                .map(|x| buf.cell((x, y)).map_or(" ", |c| c.symbol()))
+                .collect();
+            row.find(name)
+                .map(|at| (row[..at].chars().count() as u16, y))
         })
         .min()
         .unwrap_or_else(|| panic!("{name} not drawn"))
@@ -16453,7 +20345,9 @@ fn leftmost(buf: &ratatui::buffer::Buffer, name: &str, rows: u16) -> (u16, u16) 
 
 /// The symbols of cells `from..to` on row `y`, joined.
 fn cells(buf: &ratatui::buffer::Buffer, from: u16, to: u16, y: u16) -> String {
-    (from..to).map(|x| buf.cell((x, y)).map_or("", |c| c.symbol())).collect()
+    (from..to)
+        .map(|x| buf.cell((x, y)).map_or("", |c| c.symbol()))
+        .collect()
 }
 
 fn icon_fixture(tag: &str) -> std::path::PathBuf {
@@ -16480,10 +20374,17 @@ fn icons_stand_in_a_column_of_their_own_in_the_file_picker() {
     editor.wait_for_the_picker();
     let picker = editor.picker().unwrap();
     let chosen = picker.matches()[picker.selected()].label().to_string();
-    assert!(picker.items().iter().all(|i| !i.label().contains("MD")), "the label stays the name");
+    assert!(
+        picker.items().iter().all(|i| !i.label().contains("MD")),
+        "the label stays the name"
+    );
 
     let plain_config = Config::default();
-    assert_eq!(plain_config.editor.icons, yumete_config::Icons::None, "off by default");
+    assert_eq!(
+        plain_config.editor.icons,
+        yumete_config::Icons::None,
+        "off by default"
+    );
     let plain = render_with(&editor, &plain_config, no_ime(), 100, 24);
     let mut ascii_config = Config::default();
     ascii_config.editor.icons = yumete_config::Icons::Ascii;
@@ -16500,7 +20401,11 @@ fn icons_stand_in_a_column_of_their_own_in_the_file_picker() {
         ("plain", "  ", yumete_core::icons::FILE),
     ] {
         let (px, py) = leftmost(&plain, name, 22);
-        assert_ne!(cells(&plain, px.saturating_sub(3), px, py), format!("{tag} "), "{name}: no tag when off");
+        assert_ne!(
+            cells(&plain, px.saturating_sub(3), px, py),
+            format!("{tag} "),
+            "{name}: no tag when off"
+        );
         let (x, y) = leftmost(&ascii, name, 22);
         assert_eq!((x, y), (px + 3, py), "{name}: three cells further in");
         assert_eq!(cells(&ascii, x - 3, x, y), format!("{tag} "), "{name}");
@@ -16512,16 +20417,36 @@ fn icons_stand_in_a_column_of_their_own_in_the_file_picker() {
             continue;
         }
         assert_eq!(ascii.cell((x - 3, y)).unwrap().fg, tint, "{name}: one ink");
-        assert_eq!(ascii.cell((x, y)).unwrap().fg, ink.text(), "{name}: the name keeps its own");
+        assert_eq!(
+            ascii.cell((x, y)).unwrap().fg,
+            ink.text(),
+            "{name}: the name keeps its own"
+        );
 
         let (x, y) = leftmost(&nerd, name, 22);
-        assert_eq!((x, y), (px + 3, py), "{name}: a glyph is two cells and a space");
-        assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), glyph.to_string(), "{name}");
-        assert_eq!(cells(&nerd, x - 2, x, y), "  ", "{name}: the pad cell, then the space");
+        assert_eq!(
+            (x, y),
+            (px + 3, py),
+            "{name}: a glyph is two cells and a space"
+        );
+        assert_eq!(
+            nerd.cell((x - 3, y)).unwrap().symbol(),
+            glyph.to_string(),
+            "{name}"
+        );
+        assert_eq!(
+            cells(&nerd, x - 2, x, y),
+            "  ",
+            "{name}: the pad cell, then the space"
+        );
         assert_eq!(nerd.cell((x - 3, y)).unwrap().fg, tint, "{name}");
     }
     let (x, y) = leftmost(&nerd, "plain", 22);
-    assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), yumete_core::icons::FILE.to_string(), "an unknown type");
+    assert_eq!(
+        nerd.cell((x - 3, y)).unwrap().symbol(),
+        yumete_core::icons::FILE.to_string(),
+        "an unknown type"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -16544,7 +20469,11 @@ fn icons_mark_the_entries_in_a_folders_preview() {
         editor.on_key(Key::Char(c));
     }
     let picker = editor.picker().unwrap();
-    assert_eq!(picker.matches()[picker.selected()].label(), "shelf/", "the folder is highlighted");
+    assert_eq!(
+        picker.matches()[picker.selected()].label(),
+        "shelf/",
+        "the folder is highlighted"
+    );
 
     let plain = render_with(&editor, &Config::default(), no_ime(), 100, 24);
     let mut ascii_config = Config::default();
@@ -16560,14 +20489,26 @@ fn icons_mark_the_entries_in_a_folders_preview() {
         let (x, y) = leftmost(&ascii, name, 22);
         assert_eq!((x, y), (px + 3, py), "{name}: three cells further in");
         assert_eq!(cells(&ascii, x - 3, x, y), tag, "{name}");
-        assert_eq!(ascii.cell((x, y)).unwrap().fg, ink.text(), "{name}: the name keeps its own ink");
+        assert_eq!(
+            ascii.cell((x, y)).unwrap().fg,
+            ink.text(),
+            "{name}: the name keeps its own ink"
+        );
         if tag.trim().is_empty() {
             continue;
         }
-        assert_eq!(ascii.cell((x - 3, y)).unwrap().fg, ink.quiet(), "{name}: the quiet ink");
+        assert_eq!(
+            ascii.cell((x - 3, y)).unwrap().fg,
+            ink.quiet(),
+            "{name}: the quiet ink"
+        );
     }
     let (x, y) = leftmost(&nerd, "sub/", 22);
-    assert_eq!(nerd.cell((x - 3, y)).unwrap().symbol(), yumete_core::icons::FOLDER.to_string(), "a folder's glyph");
+    assert_eq!(
+        nerd.cell((x - 3, y)).unwrap().symbol(),
+        yumete_core::icons::FOLDER.to_string(),
+        "a folder's glyph"
+    );
     assert_eq!(nerd.cell((x - 3, y)).unwrap().fg, ink.quiet());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -16580,7 +20521,8 @@ fn icons_mark_the_entries_in_a_folders_preview() {
 fn the_picker_preview_colours_markdown_as_the_page_does() {
     use yumete_core::markdown::Kind;
     let dir = icon_fixture("markdown-preview");
-    let text = "# Title\n\nsome **bold** and *slant* and `code` here\n\n```sh\n# not a title\nls\n```\n";
+    let text =
+        "# Title\n\nsome **bold** and *slant* and `code` here\n\n```sh\n# not a title\nls\n```\n";
     std::fs::write(dir.join("chapter.md"), text).unwrap();
     let mut editor = Editor::new();
     editor.set_root(&dir);
@@ -16598,8 +20540,15 @@ fn the_picker_preview_colours_markdown_as_the_page_does() {
     };
     let wears = |words: &str, kind: Kind| {
         let (cell, style) = (at(words), markup_style(kind, ink));
-        assert_eq!(Some(cell.fg), style.fg.or(Some(ink.text())), "{words}: its ink");
-        assert!(cell.modifier.contains(style.add_modifier), "{words}: its weight");
+        assert_eq!(
+            Some(cell.fg),
+            style.fg.or(Some(ink.text())),
+            "{words}: its ink"
+        );
+        assert!(
+            cell.modifier.contains(style.add_modifier),
+            "{words}: its weight"
+        );
     };
     wears("bold", Kind::Strong);
     wears("slant", Kind::Emphasis);
@@ -16611,7 +20560,11 @@ fn the_picker_preview_colours_markdown_as_the_page_does() {
     assert_eq!(at("some").fg, ink.text());
     // The fence's own line, and a line of its code that begins with `#`.
     wears("```sh", Kind::Marker);
-    assert_ne!(at("# not a title").fg, at("Title").fg, "a comment of the code, not a heading");
+    assert_ne!(
+        at("# not a title").fg,
+        at("Title").fg,
+        "a comment of the code, not a heading"
+    );
     assert!(!at("# not a title").modifier.contains(Modifier::BOLD));
     // Writing that is no markup is plain, `#` or not.
     std::fs::write(dir.join("plain"), "#1 of the notes\nand a line\n").unwrap();
@@ -16635,7 +20588,9 @@ fn the_picker_preview_colours_a_string_that_closes_below_it() {
     let dir = icon_fixture("long-docstring");
     let mut text = String::from("\"\"\"Adds two numbers.\n\n");
     for n in 0..60 {
-        text.push_str(&format!("The sum is not large, and row {n} says so for 10 rows.\n"));
+        text.push_str(&format!(
+            "The sum is not large, and row {n} says so for 10 rows.\n"
+        ));
     }
     text.push_str("\"\"\"\n\ndef add(a, b):\n    return a + b\n");
     std::fs::write(dir.join("sums.py"), text).unwrap();
@@ -16649,11 +20604,22 @@ fn the_picker_preview_colours_a_string_that_closes_below_it() {
     let config = Config::default();
     let drawn = render_with(&editor, &config, no_ime(), 100, 24);
     let string = drawn.cell(leftmost(&drawn, "Adds two", 24)).unwrap().fg;
-    assert_ne!(string, ink(&config).text(), "a string has an ink of its own");
+    assert_ne!(
+        string,
+        ink(&config).text(),
+        "a string has an ink of its own"
+    );
     for words in ["The sum", "not large", "and row 3 ", "for 10 rows"] {
-        assert_eq!(drawn.cell(leftmost(&drawn, words, 24)).unwrap().fg, string, "{words}: a string's ink");
+        assert_eq!(
+            drawn.cell(leftmost(&drawn, words, 24)).unwrap().fg,
+            string,
+            "{words}: a string's ink"
+        );
     }
-    assert!((0..24).all(|y| !cells(&drawn, 0, 100, y).contains("row 30 ")), "the rows read on are not drawn");
+    assert!(
+        (0..24).all(|y| !cells(&drawn, 0, 100, y).contains("row 30 ")),
+        "the rows read on are not drawn"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -16662,7 +20628,9 @@ fn the_picker_preview_colours_a_string_that_closes_below_it() {
 fn frame_kept(editor: &Editor, config: &Config, seats: &mut Seats) -> ratatui::buffer::Buffer {
     crate::theme::settle(config, None);
     let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
-    terminal.draw(|frame| draw(frame, editor, config, no_ime(), seats, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, editor, config, no_ime(), seats, None))
+        .unwrap();
     terminal.backend().buffer().clone()
 }
 
@@ -16704,17 +20672,28 @@ fn a_paged_preview_is_parsed_once_and_keeps_a_string_a_string() {
     }
     let paged = frame_kept(&editor, &config, &mut seats);
     let first = editor.picker_preview_page().expect("paged").first;
-    assert!(first > 22 + PREVIEW_READS_ON, "past what the head read on to: {first}");
+    assert!(
+        first > 22 + PREVIEW_READS_ON,
+        "past what the head read on to: {first}"
+    );
     let row = format!("row {:03} ", first);
     let string = paged.cell(leftmost(&paged, &row, 24)).unwrap().fg;
-    assert_ne!(string, ink(&config).text(), "{row}: a string has an ink of its own");
+    assert_ne!(
+        string,
+        ink(&config).text(),
+        "{row}: a string has an ink of its own"
+    );
     assert_eq!(seats.picker.parses, 1);
 
     // Frames, and a keystroke in the query that keeps the entry.
     frame_kept(&editor, &config, &mut seats);
     editor.on_key(Key::Char('.'));
     let typed = frame_kept(&editor, &config, &mut seats);
-    assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(first), "the page stays");
+    assert_eq!(
+        editor.picker_preview_page().map(|p| p.first),
+        Some(first),
+        "the page stays"
+    );
     assert_eq!(typed.cell(leftmost(&typed, &row, 24)).unwrap().fg, string);
     assert_eq!(seats.picker.parses, 1, "nothing parsed again");
     assert_eq!(editor.preview_texts_read(), 1, "and nothing read again");
@@ -16724,8 +20703,16 @@ fn a_paged_preview_is_parsed_once_and_keeps_a_string_a_string() {
         editor.on_key(Key::Ctrl('f'));
     }
     let foot = frame_kept(&editor, &config, &mut seats);
-    assert_ne!(foot.cell(leftmost(&foot, "return a + b", 24)).unwrap().fg, string, "code after the string");
-    assert_eq!(foot.cell(leftmost(&foot, "row 599 ", 24)).unwrap().fg, string, "and the string up to its close");
+    assert_ne!(
+        foot.cell(leftmost(&foot, "return a + b", 24)).unwrap().fg,
+        string,
+        "code after the string"
+    );
+    assert_eq!(
+        foot.cell(leftmost(&foot, "row 599 ", 24)).unwrap().fg,
+        string,
+        "and the string up to its close"
+    );
     // The head again, from the same parse: one string from its first
     // row to its last.
     for _ in 0..80 {
@@ -16749,7 +20736,11 @@ fn a_file_past_the_limit_is_previewed_plain() {
     let plain = ink(&config).text();
     let head = frame_kept(&editor, &config, &mut seats);
     let (x, y) = leftmost(&head, "def add", 24);
-    assert_eq!(head.cell((x, y)).unwrap().fg, plain, "a keyword in the page's own ink");
+    assert_eq!(
+        head.cell((x, y)).unwrap().fg,
+        plain,
+        "a keyword in the page's own ink"
+    );
     assert_eq!(head.cell((x + 4, y)).unwrap().fg, plain);
 
     editor.on_key(Key::Ctrl('f'));
@@ -16767,7 +20758,9 @@ fn a_file_past_the_limit_is_previewed_plain() {
 /// and anywhere else it moves nothing.
 #[test]
 fn the_wheel_over_a_picker_moves_the_pane_under_the_pointer() {
-    let text: String = (0..400).map(|n| format!("row {n:03} of the text\n")).collect();
+    let text: String = (0..400)
+        .map(|n| format!("row {n:03} of the text\n"))
+        .collect();
     let (dir, mut editor) = browsing("wheel-picker", "long.txt", &text);
     // The whole folder listed, the highlight wherever it falls.
     for _ in 0..4 {
@@ -16784,23 +20777,79 @@ fn the_wheel_over_a_picker_moves_the_pane_under_the_pointer() {
 
     // The list: down to the foot and no further, up to the head.
     let (lx, ly) = (list.x + 2, list.y + 4);
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 1, false);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, lx, ly),
+        1,
+        false,
+    );
     assert_eq!(editor.picker().unwrap().selected(), 1, "one entry a notch");
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 99, false);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, lx, ly),
+        99,
+        false,
+    );
     assert_eq!(editor.picker().unwrap().selected(), count - 1);
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 1, false);
-    assert_eq!(editor.picker().unwrap().selected(), count - 1, "the foot is the foot");
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(true, lx, ly), 99, false);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, lx, ly),
+        1,
+        false,
+    );
+    assert_eq!(
+        editor.picker().unwrap().selected(),
+        count - 1,
+        "the foot is the foot"
+    );
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(true, lx, ly),
+        99,
+        false,
+    );
     assert_eq!(editor.picker().unwrap().selected(), 0);
     // With a register awaited (`C-r`) the wheel moves the list all the
     // same, and the wait goes on: the next letter names the register
     // and is not typed.
     editor.on_key(Key::Ctrl('r'));
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, lx, ly), 1, false);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, lx, ly),
+        1,
+        false,
+    );
     assert_eq!(editor.picker().unwrap().selected(), 1);
     editor.on_key(Key::Char('q'));
-    assert_eq!(editor.picker().unwrap().query(), "", "the letter was the register's name");
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(true, lx, ly), 9, false);
+    assert_eq!(
+        editor.picker().unwrap().query(),
+        "",
+        "the letter was the register's name"
+    );
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(true, lx, ly),
+        9,
+        false,
+    );
     assert_eq!(editor.picker().unwrap().selected(), 0);
 
     // The preview of the long file: by the text's own step.
@@ -16810,23 +20859,72 @@ fn the_wheel_over_a_picker_moves_the_pane_under_the_pointer() {
     frame_kept(&editor, &config, &mut seats);
     let (px, py) = (pane.x + 3, pane.y + 3);
     let step = editor.wheel_step();
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, px, py), 2, false);
-    assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(2 * step));
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, px, py),
+        2,
+        false,
+    );
+    assert_eq!(
+        editor.picker_preview_page().map(|p| p.first),
+        Some(2 * step)
+    );
     let drawn = frame_kept(&editor, &config, &mut seats);
-    assert_eq!(leftmost(&drawn, &format!("row {:03} ", 2 * step), 24).1, pane.y + 1, "the pane's first row");
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(true, px, py), 9, false);
-    assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(0), "the head is the head");
+    assert_eq!(
+        leftmost(&drawn, &format!("row {:03} ", 2 * step), 24).1,
+        pane.y + 1,
+        "the pane's first row"
+    );
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(true, px, py),
+        9,
+        false,
+    );
+    assert_eq!(
+        editor.picker_preview_page().map(|p| p.first),
+        Some(0),
+        "the head is the head"
+    );
 
     // While a code is half-typed in the query the pane still moves: the
     // caret is in the query and stays there.
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, px, py), 1, true);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, px, py),
+        1,
+        true,
+    );
     assert_eq!(editor.picker_preview_page().map(|p| p.first), Some(step));
 
     // Off both panes: the frame's corner, and the row under the box.
-    let was = (editor.picker().unwrap().selected(), editor.picker_preview_page().map(|p| p.first));
+    let was = (
+        editor.picker().unwrap().selected(),
+        editor.picker_preview_page().map(|p| p.first),
+    );
     for (x, y) in [(0, 0), (99, 23), (list.x, list.y + list.height)] {
-        wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, x, y), 3, false);
-        let now = (editor.picker().unwrap().selected(), editor.picker_preview_page().map(|p| p.first));
+        wheel_scroll(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            notch(false, x, y),
+            3,
+            false,
+        );
+        let now = (
+            editor.picker().unwrap().selected(),
+            editor.picker_preview_page().map(|p| p.first),
+        );
         assert_eq!(now, was, "the wheel at ({x}, {y})");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -16852,18 +20950,42 @@ fn the_wheel_beside_a_picker_does_not_scroll_the_text_behind_it() {
     let list = seats.picker.list.expect("the list was drawn");
     for back in [false, true] {
         for (x, y) in [(0, 0), (59, 22), (list.x, list.y + list.height)] {
-            wheel_scroll(&mut editor, &config, size, &mut seats, notch(back, x, y), 3, false);
+            wheel_scroll(
+                &mut editor,
+                &config,
+                size,
+                &mut seats,
+                notch(back, x, y),
+                3,
+                false,
+            );
             loop_frame(&mut editor, &config, &mut seats);
             assert!(editor.picker().is_some());
-            assert_eq!(top_and_cursor(&editor, &seats), behind, "the wheel at ({x}, {y}) reached the text behind");
+            assert_eq!(
+                top_and_cursor(&editor, &seats),
+                behind,
+                "the wheel at ({x}, {y}) reached the text behind"
+            );
         }
     }
     // The same notch with the picker shut does move it.
     editor.on_key(Key::Esc);
     loop_frame(&mut editor, &config, &mut seats);
-    wheel_scroll(&mut editor, &config, size, &mut seats, notch(false, 10, 5), 1, false);
+    wheel_scroll(
+        &mut editor,
+        &config,
+        size,
+        &mut seats,
+        notch(false, 10, 5),
+        1,
+        false,
+    );
     loop_frame(&mut editor, &config, &mut seats);
-    assert_ne!(top_and_cursor(&editor, &seats).0, behind.0, "with the picker shut the wheel scrolls it");
+    assert_ne!(
+        top_and_cursor(&editor, &seats).0,
+        behind.0,
+        "with the picker shut the wheel scrolls it"
+    );
 }
 
 /// The row of `buf` the command row's hint is on, as text.
@@ -16883,7 +21005,9 @@ fn a_kept_parse_is_never_the_colours_of_another_text() {
         string.push_str(&format!("still the string, at row {n:03} of it\n"));
     }
     string.push_str("\"\"\"\n");
-    let code: String = (0..200).map(|n| format!("value_{n:03} = {n} + 1\n")).collect();
+    let code: String = (0..200)
+        .map(|n| format!("value_{n:03} = {n} + 1\n"))
+        .collect();
     for (folder, text) in [("a", &string), ("b", &code)] {
         std::fs::create_dir_all(dir.join(folder)).unwrap();
         std::fs::write(dir.join(folder).join("notes.py"), text).unwrap();
@@ -16907,7 +21031,10 @@ fn a_kept_parse_is_never_the_colours_of_another_text() {
     frame_kept(&editor, &config, &mut seats);
     editor.on_key(Key::Ctrl('f'));
     let first = frame_kept(&editor, &config, &mut seats);
-    let string_ink = first.cell(leftmost(&first, "still the string", 24)).unwrap().fg;
+    let string_ink = first
+        .cell(leftmost(&first, "still the string", 24))
+        .unwrap()
+        .fg;
     assert_ne!(string_ink, ink(&config).text());
     assert_eq!(seats.picker.parses, 1);
 
@@ -16923,7 +21050,11 @@ fn a_kept_parse_is_never_the_colours_of_another_text() {
     editor.on_key(Key::Ctrl('f'));
     let second = frame_kept(&editor, &config, &mut seats);
     let (x, y) = leftmost(&second, "value_0", 24);
-    assert_ne!(second.cell((x, y)).unwrap().fg, string_ink, "a name is not a string");
+    assert_ne!(
+        second.cell((x, y)).unwrap().fg,
+        string_ink,
+        "a name is not a string"
+    );
     assert_eq!(seats.picker.parses, 2, "parsed for itself");
 
     // And the same file written again while the highlight is away.
@@ -16932,7 +21063,10 @@ fn a_kept_parse_is_never_the_colours_of_another_text() {
         editor.on_key(Key::Backspace);
     }
     frame_kept(&editor, &config, &mut seats);
-    assert!(seats.picker.inks.is_none(), "no parse outlives the paged text it is of");
+    assert!(
+        seats.picker.inks.is_none(),
+        "no parse outlives the paged text it is of"
+    );
     std::fs::write(dir.join("b").join("notes.py"), &string).unwrap();
     for c in "notes".chars() {
         editor.on_key(Key::Char(c));
@@ -16940,7 +21074,14 @@ fn a_kept_parse_is_never_the_colours_of_another_text() {
     frame_kept(&editor, &config, &mut seats);
     editor.on_key(Key::Ctrl('f'));
     let third = frame_kept(&editor, &config, &mut seats);
-    assert_eq!(third.cell(leftmost(&third, "still the string", 24)).unwrap().fg, string_ink, "a string now");
+    assert_eq!(
+        third
+            .cell(leftmost(&third, "still the string", 24))
+            .unwrap()
+            .fg,
+        string_ink,
+        "a string now"
+    );
     assert_eq!(seats.picker.parses, 3);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -16950,7 +21091,9 @@ fn a_kept_parse_is_never_the_colours_of_another_text() {
 /// for the pane the keys are not named, and pressed they read nothing.
 #[test]
 fn the_paging_keys_are_named_with_the_pane_and_not_without_it() {
-    let text: String = (0..400).map(|n| format!("row {n:03} of the text\n")).collect();
+    let text: String = (0..400)
+        .map(|n| format!("row {n:03} of the text\n"))
+        .collect();
     let (dir, mut editor) = browsing("named-keys", "long.txt", &text);
     let config = Config::default();
     let named = |editor: &Editor| format!("{:?}", editor.hint()).contains("C-f");
@@ -16967,7 +21110,11 @@ fn the_paging_keys_are_named_with_the_pane_and_not_without_it() {
     let read = (editor.preview_texts_read(), editor.preview_bytes_read());
     editor.on_key(Key::Ctrl('f'));
     assert!(editor.picker_preview_page().is_none());
-    assert_eq!((editor.preview_texts_read(), editor.preview_bytes_read()), read, "nothing read for a pane not drawn");
+    assert_eq!(
+        (editor.preview_texts_read(), editor.preview_bytes_read()),
+        read,
+        "nothing read for a pane not drawn"
+    );
     // The pane hidden with `C-t` in a wide window: the same.
     editor.on_key(Key::Ctrl('t'));
     let hidden = render_with(&editor, &config, no_ime(), 320, 24);
@@ -17012,15 +21159,20 @@ fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
         crate::theme::settle(&config, None);
         let mut terminal = Terminal::new(TestBackend::new(100, high)).unwrap();
         let mut viewport = Seats::default();
-        terminal.draw(|frame| draw(frame, editor, &config, ime, &mut viewport, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, ime, &mut viewport, None))
+            .unwrap();
         let at = terminal.get_cursor_position().unwrap();
         (terminal.backend().buffer().clone(), at)
     };
     let frame = |editor: &Editor| frame_of(editor, no_ime(), 24);
     let rows = |buf: &ratatui::buffer::Buffer| -> Vec<String> {
-        (0..buf.area.height).map(|y| cells(buf, 0, buf.area.width, y)).collect()
+        (0..buf.area.height)
+            .map(|y| cells(buf, 0, buf.area.width, y))
+            .collect()
     };
-    let row_of = |buf: &ratatui::buffer::Buffer, what: &str| rows(buf).iter().position(|r| r.contains(what));
+    let row_of =
+        |buf: &ratatui::buffer::Buffer, what: &str| rows(buf).iter().position(|r| r.contains(what));
     // The column where `what` begins on row `y`, cell by cell.
     let column_of = |buf: &ratatui::buffer::Buffer, y: usize, what: &str| {
         (0..buf.area.width).find(|&x| cells(buf, x, buf.area.width, y as u16).starts_with(what))
@@ -17041,10 +21193,23 @@ fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
     let (buf, at) = frame(&editor);
     let first = row_of(&buf, "│../").expect("the first entry");
     let top = first - 1;
-    assert!(rows(&buf)[top].contains('╭'), "the list begins under the top border");
-    assert_eq!((at.x, at.y), (0, 0), "nobody set the cursor, so it is hidden");
-    assert!(!composes_here(&editor), "the input method would take j and k");
-    assert!(!squeezed(&rows(&buf)[bottom]).starts_with(&tag), "no filter line on the list");
+    assert!(
+        rows(&buf)[top].contains('╭'),
+        "the list begins under the top border"
+    );
+    assert_eq!(
+        (at.x, at.y),
+        (0, 0),
+        "nobody set the cursor, so it is hidden"
+    );
+    assert!(
+        !composes_here(&editor),
+        "the input method would take j and k"
+    );
+    assert!(
+        !squeezed(&rows(&buf)[bottom]).starts_with(&tag),
+        "no filter line on the list"
+    );
     assert!(no_box(&buf));
     let whole = editor.picker().map(|p| p.matches().len()).unwrap();
     let hints = rows(&buf)[bottom].clone();
@@ -17053,7 +21218,11 @@ fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
     // the list has not moved and nothing covers it; and 中文.
     editor.on_key(Key::Char('/'));
     let (buf, at) = frame(&editor);
-    assert!(squeezed(&rows(&buf)[bottom]).starts_with(&tag), "the filter line: {}", rows(&buf)[bottom]);
+    assert!(
+        squeezed(&rows(&buf)[bottom]).starts_with(&tag),
+        "the filter line: {}",
+        rows(&buf)[bottom]
+    );
     assert!(
         rows(&buf)[bottom].starts_with(label.chars().next().unwrap()),
         "from the row's first cell: {}",
@@ -17061,20 +21230,50 @@ fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
     );
     // The hint row begins with the picker's title, a folder here.
     let named = "yumete-icons-list-keys";
-    assert!(hints.contains(named), "the list's hint row names the picker: {hints}");
-    assert!(!rows(&buf)[bottom].contains(named), "the picker's hint row gives way to it: {}", rows(&buf)[bottom]);
-    assert_eq!(usize::from(at.y), bottom, "the caret left the picker for the command row");
-    assert_eq!(usize::from(at.x), yumete_cjk::str_width(&label), "after the label");
-    assert_eq!(row_of(&buf, "│../"), Some(first), "the list stands where it stood");
+    assert!(
+        hints.contains(named),
+        "the list's hint row names the picker: {hints}"
+    );
+    assert!(
+        !rows(&buf)[bottom].contains(named),
+        "the picker's hint row gives way to it: {}",
+        rows(&buf)[bottom]
+    );
+    assert_eq!(
+        usize::from(at.y),
+        bottom,
+        "the caret left the picker for the command row"
+    );
+    assert_eq!(
+        usize::from(at.x),
+        yumete_cjk::str_width(&label),
+        "after the label"
+    );
+    assert_eq!(
+        row_of(&buf, "│../"),
+        Some(first),
+        "the list stands where it stood"
+    );
     assert!(no_box(&buf));
     assert!(composes_here(&editor));
     for c in "dra".chars() {
         editor.on_key(Key::Char(c));
     }
     let (buf, at) = frame(&editor);
-    assert!(squeezed(&rows(&buf)[bottom]).starts_with(&format!("{tag}dra")), "what is typed: {}", rows(&buf)[bottom]);
-    assert_eq!((usize::from(at.x), usize::from(at.y)), (yumete_cjk::str_width(&label) + 3, bottom));
-    assert!(rows(&buf)[first].contains("│dra"), "the narrowed list from the same row: {}", rows(&buf)[first]);
+    assert!(
+        squeezed(&rows(&buf)[bottom]).starts_with(&format!("{tag}dra")),
+        "what is typed: {}",
+        rows(&buf)[bottom]
+    );
+    assert_eq!(
+        (usize::from(at.x), usize::from(at.y)),
+        (yumete_cjk::str_width(&label) + 3, bottom)
+    );
+    assert!(
+        rows(&buf)[first].contains("│dra"),
+        "the narrowed list from the same row: {}",
+        rows(&buf)[first]
+    );
     assert!(no_box(&buf));
 
     // A filter kept: the line gone, a mark with the count on the count
@@ -17084,7 +21283,10 @@ fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
     let narrowed = editor.picker().map(|p| p.matches().len()).unwrap();
     assert!(narrowed > 0 && narrowed < whole);
     let (buf, at) = frame(&editor);
-    assert!(!squeezed(&rows(&buf)[bottom]).starts_with(&tag), "the filter line is gone");
+    assert!(
+        !squeezed(&rows(&buf)[bottom]).starts_with(&tag),
+        "the filter line is gone"
+    );
     let count = format!("1/{narrowed}");
     let marked = rows(&buf)
         .iter()
@@ -17092,25 +21294,56 @@ fn a_picker_with_the_keys_on_its_list_has_no_search_row_and_no_caret() {
         .expect("the filter is said on the count row, with its count");
     assert!(marked < bottom, "inside the picker, not on the command row");
     let x = column_of(&buf, marked, "dra").unwrap();
-    assert!(!buf[(x, marked as u16)].modifier.contains(Modifier::REVERSED), "not lit");
-    assert!(rows(&buf)[marked - 1].contains('─'), "a rule over it: {}", rows(&buf)[marked - 1]);
-    assert!(rows(&buf)[first].contains("│dra"), "the list still from the same row");
+    assert!(
+        !buf[(x, marked as u16)]
+            .modifier
+            .contains(Modifier::REVERSED),
+        "not lit"
+    );
+    assert!(
+        rows(&buf)[marked - 1].contains('─'),
+        "a rule over it: {}",
+        rows(&buf)[marked - 1]
+    );
+    assert!(
+        rows(&buf)[first].contains("│dra"),
+        "the list still from the same row"
+    );
     assert_eq!((at.x, at.y), (0, 0), "and there is no caret");
     assert!(!composes_here(&editor));
     // `x` clears it: no mark.
     editor.on_key(Key::Char('x'));
     let (buf, _) = frame(&editor);
-    assert!(!rows(&buf)[marked].contains("dra"), "no mark without a filter: {}", rows(&buf)[marked]);
+    assert!(
+        !rows(&buf)[marked].contains("dra"),
+        "no mark without a filter: {}",
+        rows(&buf)[marked]
+    );
 
     // The input method's code shows on the filter line while it is
     // composed, where the caret, and so the system's candidates, stand.
     let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧 八 巴\n");
     editor.on_key(Key::Char('/'));
-    assert!(composes_here(&editor) && ime_handle(&mut ime, &mut editor, KeyCode::Char('b'), KeyModifiers::NONE));
+    assert!(
+        composes_here(&editor)
+            && ime_handle(
+                &mut ime,
+                &mut editor,
+                KeyCode::Char('b'),
+                KeyModifiers::NONE
+            )
+    );
     let (buf, at) = frame_of(&editor, &ime, 24);
-    assert!(squeezed(&rows(&buf)[bottom]).starts_with(&format!("{tag}b")), "the code on the line: {}", rows(&buf)[bottom]);
+    assert!(
+        squeezed(&rows(&buf)[bottom]).starts_with(&format!("{tag}b")),
+        "the code on the line: {}",
+        rows(&buf)[bottom]
+    );
     assert_eq!(usize::from(at.y), bottom);
-    assert!(ime_handle(&mut ime, &mut editor, KeyCode::Esc, KeyModifiers::NONE), "the code put away");
+    assert!(
+        ime_handle(&mut ime, &mut editor, KeyCode::Esc, KeyModifiers::NONE),
+        "the code put away"
+    );
     editor.on_key(Key::Esc);
 
     // A short picker types its filter on the command row too.
@@ -17150,16 +21383,22 @@ fn with_no_command_row_the_filter_line_is_on_the_status_line() {
     crate::theme::settle(&config, None);
     let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
     let mut viewport = Seats::default();
-    terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut viewport, None)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &editor, &config, no_ime(), &mut viewport, None))
+        .unwrap();
     let at = terminal.get_cursor_position().unwrap();
     let buf = terminal.backend().buffer().clone();
     let label = say!("picker.filter-label");
     let line = cells(&buf, 0, buf.area.width, 23);
     assert!(
-        line.replace(' ', "").starts_with(&format!("{}d", label.replace(' ', ""))),
+        line.replace(' ', "")
+            .starts_with(&format!("{}d", label.replace(' ', ""))),
         "the status line takes the filter: {line}"
     );
-    assert_eq!((usize::from(at.x), at.y), (yumete_cjk::str_width(&label) + 1, 23));
+    assert_eq!(
+        (usize::from(at.x), at.y),
+        (yumete_cjk::str_width(&label) + 1, 23)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -17185,19 +21424,35 @@ fn the_filter_line_never_moves_the_list() {
     let mut viewport = Seats::default();
     // Every row of the list, read off the frame.
     let mut list = |editor: &Editor| -> Vec<String> {
-        terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut viewport, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), &mut viewport, None))
+            .unwrap();
         let buf = terminal.backend().buffer().clone();
-        let rows: Vec<String> = (0..buf.area.height).map(|y| cells(&buf, 0, buf.area.width, y)).collect();
-        let top = rows.iter().position(|r| r.contains('╭')).expect("the picker's border");
+        let rows: Vec<String> = (0..buf.area.height)
+            .map(|y| cells(&buf, 0, buf.area.width, y))
+            .collect();
+        let top = rows
+            .iter()
+            .position(|r| r.contains('╭'))
+            .expect("the picker's border");
         rows[top + 1..top + 20]
             .iter()
             .map(|row| {
                 let at = row.find('│').map_or(0, |i| i + '│'.len_utf8());
-                row[at..].split_whitespace().next().unwrap_or_default().to_string()
+                row[at..]
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .to_string()
             })
             .collect()
     };
-    let chosen = |editor: &Editor| editor.picker().and_then(|p| p.chosen()).map(|i| i.label().to_string());
+    let chosen = |editor: &Editor| {
+        editor
+            .picker()
+            .and_then(|p| p.chosen())
+            .map(|i| i.label().to_string())
+    };
     // A highlight near the foot of the page, where a box would have
     // covered it, then `/`: the list is row for row the same.
     for _ in 0..19 {
@@ -17236,7 +21491,9 @@ fn the_filter_line_names_its_keys_and_the_language_at_its_right_end() {
         crate::theme::settle(&config, None);
         let mut terminal = Terminal::new(TestBackend::new(wide, 24)).unwrap();
         let mut viewport = Seats::default();
-        terminal.draw(|frame| draw(frame, editor, &config, ime, &mut viewport, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, ime, &mut viewport, None))
+            .unwrap();
         let at = terminal.get_cursor_position().unwrap();
         let buf = terminal.backend().buffer().clone();
         (cells(&buf, 0, buf.area.width, 23), buf, at)
@@ -17245,9 +21502,18 @@ fn the_filter_line_names_its_keys_and_the_language_at_its_right_end() {
     for command_line in [true, false] {
         let (line, ..) = line_of(&editor, &ime, 100, command_line);
         let squeezed = line.replace(' ', "");
-        assert!(squeezed.contains(&format!("Enter{keep}")), "Enter's cell: {line}");
-        assert!(squeezed.contains(&format!("Esc{cancel}")), "Esc's cell: {line}");
-        assert!(line.trim_end().ends_with(']') && line.contains("[中"), "the tag at the right end: {line}");
+        assert!(
+            squeezed.contains(&format!("Enter{keep}")),
+            "Enter's cell: {line}"
+        );
+        assert!(
+            squeezed.contains(&format!("Esc{cancel}")),
+            "Esc's cell: {line}"
+        );
+        assert!(
+            line.trim_end().ends_with(']') && line.contains("[中"),
+            "the tag at the right end: {line}"
+        );
         let keys_at = squeezed.find(&keep).unwrap();
         let tag_at = squeezed.find("[中").unwrap();
         assert!(keys_at < tag_at, "the keys before the tag: {line}");
@@ -17258,7 +21524,10 @@ fn the_filter_line_names_its_keys_and_the_language_at_its_right_end() {
         editor.on_key(Key::Char(c));
     }
     let (line, ..) = line_of(&editor, &ime, 80, true);
-    assert!(!line.replace(' ', "").contains(&keep), "the keys gave way: {line}");
+    assert!(
+        !line.replace(' ', "").contains(&keep),
+        "the keys gave way: {line}"
+    );
     assert!(line.contains("[中"), "the tag stays: {line}");
     // A query longer than the row: the caret after its last character,
     // on a blank cell, not on the character.
@@ -17268,8 +21537,16 @@ fn the_filter_line_names_its_keys_and_the_language_at_its_right_end() {
     let (line, buf, at) = line_of(&editor, no_ime(), 80, true);
     assert_eq!(at.y, 23);
     assert!(at.x < 80, "inside the row: {line}");
-    assert_eq!(buf[(at.x, 23)].symbol(), " ", "after the last character: {line}");
-    assert_eq!(buf[(at.x - 1, 23)].symbol(), "z", "which is drawn just before it: {line}");
+    assert_eq!(
+        buf[(at.x, 23)].symbol(),
+        " ",
+        "after the last character: {line}"
+    );
+    assert_eq!(
+        buf[(at.x - 1, 23)].symbol(),
+        "z",
+        "which is drawn just before it: {line}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -17291,7 +21568,9 @@ fn with_no_command_row_and_a_split_the_filter_line_is_the_live_windows_status_li
         crate::theme::settle(&config, None);
         let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
         let mut viewport = Seats::default();
-        terminal.draw(|frame| draw(frame, editor, &config, no_ime(), &mut viewport, None)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), &mut viewport, None))
+            .unwrap();
         let buf = terminal.backend().buffer().clone();
         cells(&buf, 0, buf.area.width, 23)
     };
@@ -17302,14 +21581,23 @@ fn with_no_command_row_and_a_split_the_filter_line_is_the_live_windows_status_li
     editor.on_key(Key::Char('/'));
     editor.on_key(Key::Char('d'));
     let typing = status_of(&editor);
-    assert!(typing.replace(' ', "").contains(&format!("{label}d")), "the live window's status line: {typing}");
+    assert!(
+        typing.replace(' ', "").contains(&format!("{label}d")),
+        "the live window's status line: {typing}"
+    );
     editor.on_key(Key::Enter);
     let kept = status_of(&editor);
-    assert!(!kept.replace(' ', "").contains(&label), "a status line again after Enter: {kept}");
+    assert!(
+        !kept.replace(' ', "").contains(&label),
+        "a status line again after Enter: {kept}"
+    );
     editor.on_key(Key::Char('/'));
     editor.on_key(Key::Esc);
     let back = status_of(&editor);
-    assert!(!back.replace(' ', "").contains(&label), "and after Esc: {back}");
+    assert!(
+        !back.replace(' ', "").contains(&label),
+        "and after Esc: {back}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -17349,8 +21637,10 @@ fn the_filter_mark_names_the_key_that_clears_it() {
     editor.set_root(&dir);
     editor.set_picker_browse(true);
     let bind = |editor: &mut Editor, pairs: &[(&str, &str)]| {
-        let lines: std::collections::HashMap<String, String> =
-            pairs.iter().map(|(k, c)| (k.to_string(), c.to_string())).collect();
+        let lines: std::collections::HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, c)| (k.to_string(), c.to_string()))
+            .collect();
         editor.set_place_bindings(yumete_core::actions::Place::PickerList, lines);
     };
     // Compared without blanks: a wide character is drawn with its
@@ -17371,10 +21661,16 @@ fn the_filter_mark_names_the_key_that_clears_it() {
     }
     editor.on_key(Key::Enter);
     let row = mark_row(&editor);
-    assert!(row.contains(&bare(&say!("picker.filter-clear", "xu"))), "both keys that clear it: {row}");
+    assert!(
+        row.contains(&bare(&say!("picker.filter-clear", "xu"))),
+        "both keys that clear it: {row}"
+    );
     // `x` given to another command: only `u` is named.
     editor.on_key(Key::Esc);
-    bind(&mut editor, &[("x", "move_line_down"), ("u", "clear_filter")]);
+    bind(
+        &mut editor,
+        &[("x", "move_line_down"), ("u", "clear_filter")],
+    );
     editor.on_key(Key::Char(' '));
     editor.on_key(Key::Char('e'));
     for c in "/dra".chars() {
@@ -17383,11 +21679,20 @@ fn the_filter_mark_names_the_key_that_clears_it() {
     editor.on_key(Key::Enter);
     let row = mark_row(&editor);
     assert!(row.contains("dra"), "the mark is there: {row}");
-    assert!(row.contains(&bare(&say!("picker.filter-clear", "u"))), "the key that still clears it: {row}");
-    assert!(!row.contains(&bare(&say!("picker.filter-clear", "xu"))), "and not the key given away: {row}");
+    assert!(
+        row.contains(&bare(&say!("picker.filter-clear", "u"))),
+        "the key that still clears it: {row}"
+    );
+    assert!(
+        !row.contains(&bare(&say!("picker.filter-clear", "xu"))),
+        "and not the key given away: {row}"
+    );
     // With no key left to clear it, the mark names none.
     editor.on_key(Key::Esc);
-    bind(&mut editor, &[("x", "move_line_down"), ("u", "move_line_up")]);
+    bind(
+        &mut editor,
+        &[("x", "move_line_down"), ("u", "move_line_up")],
+    );
     editor.on_key(Key::Char(' '));
     editor.on_key(Key::Char('e'));
     for c in "/dra".chars() {
@@ -17396,7 +21701,10 @@ fn the_filter_mark_names_the_key_that_clears_it() {
     editor.on_key(Key::Enter);
     let row = mark_row(&editor);
     assert!(row.contains("dra"), "the mark is there: {row}");
-    assert!(!row.contains(&bare(&say!("picker.filter-clear", ""))), "with no hint: {row}");
+    assert!(
+        !row.contains(&bare(&say!("picker.filter-clear", ""))),
+        "with no hint: {row}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -17421,12 +21729,27 @@ fn c_c_on_the_filter_line_drops_the_code_before_it_leaves() {
             }
         }
     };
-    press(&mut ime, &mut editor, KeyCode::Char('b'), KeyModifiers::NONE);
+    press(
+        &mut ime,
+        &mut editor,
+        KeyCode::Char('b'),
+        KeyModifiers::NONE,
+    );
     assert!(ime.is_composing());
-    press(&mut ime, &mut editor, KeyCode::Char('c'), KeyModifiers::CONTROL);
+    press(
+        &mut ime,
+        &mut editor,
+        KeyCode::Char('c'),
+        KeyModifiers::CONTROL,
+    );
     assert!(!ime.is_composing(), "the code is put away");
     assert!(editor.picker_box_is_a_search(), "and the box is still open");
-    press(&mut ime, &mut editor, KeyCode::Char('c'), KeyModifiers::CONTROL);
+    press(
+        &mut ime,
+        &mut editor,
+        KeyCode::Char('c'),
+        KeyModifiers::CONTROL,
+    );
     assert!(editor.picker_lists(), "the next press leaves for the list");
     assert!(!ime.is_composing());
     // With the setting off `C-c` is what it was: past the engine, and the
@@ -17435,8 +21758,18 @@ fn c_c_on_the_filter_line_drops_the_code_before_it_leaves() {
     editor.set_picker_browse(false);
     editor.on_key(Key::Char(' '));
     editor.on_key(Key::Char('e'));
-    press(&mut ime, &mut editor, KeyCode::Char('b'), KeyModifiers::NONE);
-    assert!(!ime_handle(&mut ime, &mut editor, KeyCode::Char('c'), KeyModifiers::CONTROL));
+    press(
+        &mut ime,
+        &mut editor,
+        KeyCode::Char('b'),
+        KeyModifiers::NONE,
+    );
+    assert!(!ime_handle(
+        &mut ime,
+        &mut editor,
+        KeyCode::Char('c'),
+        KeyModifiers::CONTROL
+    ));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -17465,7 +21798,11 @@ fn icons_mark_the_files_in_the_sidebar_tree() {
     assert_eq!((x, y), (px + 3, py), "three cells further in");
     assert_eq!(cells(&ascii, x - 3, x, y), "MD ");
     if chosen != "draft.md" {
-        assert_eq!(ascii.cell((x - 3, y)).unwrap().fg, ink.quiet(), "the quiet ink");
+        assert_eq!(
+            ascii.cell((x - 3, y)).unwrap().fg,
+            ink.quiet(),
+            "the quiet ink"
+        );
     }
     let (dx, dy) = leftmost(&ascii, "drafts", 12);
     assert_eq!(dx, x, "a folder's name lines up with a file's");
@@ -17539,7 +21876,10 @@ fn the_picker_draws_with_a_query_that_matches_nothing() {
     // **And the box keeps its shape with nothing in it** — the query
     // matches no file, and the panel is still a panel, with the reason
     // written in it.
-    assert!(text.contains(&yumete_core::say!("picker.nothing-matched")), "{text}");
+    assert!(
+        text.contains(&yumete_core::say!("picker.nothing-matched")),
+        "{text}"
+    );
 }
 
 /// **名單一頁一頁地讓，高亮不釘在最後一行**。
@@ -17627,14 +21967,24 @@ fn the_picker_keeps_its_shape_when_the_window_is_short() {
             .iter()
             .rposition(|r| r.contains('╰'))
             .unwrap_or_else(|| panic!("{height} 行：找不到下邊框\n{text}"));
-        let drawn: String =
-            rows[bottom].chars().filter(|c| !"╰╯─ ".contains(*c)).collect();
-        assert!(drawn.is_empty(), "{height} 行：下邊框上畫了「{drawn}」\n{text}");
+        let drawn: String = rows[bottom]
+            .chars()
+            .filter(|c| !"╰╯─ ".contains(*c))
+            .collect();
+        assert!(
+            drawn.is_empty(),
+            "{height} 行：下邊框上畫了「{drawn}」\n{text}"
+        );
         // 橫線那一行上也只許有橫線。
         if let Some(ruled) = rows.iter().position(|r| r.contains('├')) {
-            let on_it: String =
-                rows[ruled].chars().filter(|c| !"├┤─ ".contains(*c)).collect();
-            assert!(on_it.is_empty(), "{height} 行：橫線上畫了「{on_it}」\n{text}");
+            let on_it: String = rows[ruled]
+                .chars()
+                .filter(|c| !"├┤─ ".contains(*c))
+                .collect();
+            assert!(
+                on_it.is_empty(),
+                "{height} 行：橫線上畫了「{on_it}」\n{text}"
+            );
         }
     }
 }
@@ -17657,7 +22007,9 @@ fn the_pickers_caret_sits_on_the_character_it_is_standing_on() {
 
     // Warning: **`←` 要把它往左挪一格。**
     editor.on_key(Key::Left);
-    let moved = render_caret(&editor, &config, 80, 24).1.expect("框裏有光標");
+    let moved = render_caret(&editor, &config, 80, 24)
+        .1
+        .expect("框裏有光標");
     assert_eq!(moved.x, typing.x - 1, "← 往左一格");
     assert_eq!(moved.y, typing.y, "還在那一行");
     editor.on_key(Key::Right);
@@ -17688,22 +22040,36 @@ fn every_status_line_stands_back_behind_the_picker() {
     assert_eq!(areas.lines.len(), 2, "two windows, two status lines");
     assert_eq!(areas.command.height, 1, "a command row");
     let cells = |r: Rect| -> Vec<(u16, u16)> {
-        (r.y..r.y + r.height).flat_map(|y| (r.x..r.x + r.width).map(move |x| (x, y))).collect()
+        (r.y..r.y + r.height)
+            .flat_map(|y| (r.x..r.x + r.width).map(move |x| (x, y)))
+            .collect()
     };
     let closed = render(&ed, &config, w, h);
     ed.on_key(Key::Char(' '));
     ed.on_key(Key::Char('b'));
     assert_eq!(ed.mode(), Mode::Picker, "the buffer picker is open");
     let open = render(&ed, &config, w, h);
-    assert!(!buffer_to_text(&open).contains("PIC"), "no picker word anywhere");
+    assert!(
+        !buffer_to_text(&open).contains("PIC"),
+        "no picker word anywhere"
+    );
     for line in &areas.lines {
-        assert_eq!(row_text(&open, line.y), row_text(&closed, line.y), "the same words");
+        assert_eq!(
+            row_text(&open, line.y),
+            row_text(&closed, line.y),
+            "the same words"
+        );
         // The cell after a wide 字 is left in the terminal's colours, which
         // nothing mixes.
-        let painted = |&(x, y): &(u16, u16)| matches!(closed[(x, y)].style().fg, Some(Color::Rgb(..)));
+        let painted =
+            |&(x, y): &(u16, u16)| matches!(closed[(x, y)].style().fg, Some(Color::Rgb(..)));
         for (x, y) in cells(*line).into_iter().filter(painted) {
             let (was, now) = (closed[(x, y)].style(), open[(x, y)].style());
-            assert_ne!((was.fg, was.bg), (now.fg, now.bg), "({x},{y}) of a status line stands back");
+            assert_ne!(
+                (was.fg, was.bg),
+                (now.fg, now.bg),
+                "({x},{y}) of a status line stands back"
+            );
         }
     }
     // Its words change (the picker's keys are written there), its ground
@@ -17711,16 +22077,28 @@ fn every_status_line_stands_back_behind_the_picker() {
     let paper = ink(&config).page().bg;
     let grounds: Vec<_> = cells(areas.command)
         .into_iter()
-        .filter_map(|(x, y)| open[(x, y)].style().bg.filter(|bg| matches!(bg, Color::Rgb(..))))
+        .filter_map(|(x, y)| {
+            open[(x, y)]
+                .style()
+                .bg
+                .filter(|bg| matches!(bg, Color::Rgb(..)))
+        })
         .collect();
     assert!(!grounds.is_empty(), "the command row is painted");
-    assert!(grounds.iter().all(|bg| Some(*bg) == paper), "the command row does not stand back: {grounds:?}");
+    assert!(
+        grounds.iter().all(|bg| Some(*bg) == paper),
+        "the command row does not stand back: {grounds:?}"
+    );
     ed.on_key(Key::Esc);
     assert_eq!(ed.mode(), Mode::Normal);
     let again = render(&ed, &config, w, h);
     for line in &areas.lines {
         for (x, y) in cells(*line) {
-            assert_eq!(again[(x, y)], closed[(x, y)], "({x},{y}) comes back as it was");
+            assert_eq!(
+                again[(x, y)],
+                closed[(x, y)],
+                "({x},{y}) comes back as it was"
+            );
         }
     }
 }
@@ -17736,7 +22114,11 @@ fn the_picked_row_wears_the_selection_ground() {
     let ink = ink(&config);
     let grounds = |ed: &Editor| -> Vec<ratatui::style::Color> {
         let frame = render_with(ed, &config, no_ime(), 80, 24);
-        frame.content().iter().filter_map(|cell| cell.style().bg).collect()
+        frame
+            .content()
+            .iter()
+            .filter_map(|cell| cell.style().bg)
+            .collect()
     };
     let mut ed = Editor::new();
     ed.on_key(Key::Char(' '));
@@ -17778,14 +22160,22 @@ fn the_pickers_query_box_keeps_the_caret_inside_it() {
     // 框在哪一列：名單那一半的右牆就是 `limit`，照 `draw_picker` 自己那一套
     // 算（頁腳佔最後一行，所以它能用的那一塊高 23）。
     let room = Rect::new(0, 0, 80, 23);
-    let box_ = crate::chrome::place(room, picker_box(room).expect("面板擺得下"), crate::chrome::Anchor::Centre)
-        .expect("面板擺得下");
+    let box_ = crate::chrome::place(
+        room,
+        picker_box(room).expect("面板擺得下"),
+        crate::chrome::Anchor::Centre,
+    )
+    .expect("面板擺得下");
     let names = match box_.width > PICKER_PREVIEW_MIN_WIDTH {
         true => (box_.width * 2 / 5).max(24),
         false => box_.width,
     };
     let limit = box_.x + names - 1;
-    assert!(caret.x < limit, "光標在框裏（第 {} 欄，牆在 {limit}）", caret.x);
+    assert!(
+        caret.x < limit,
+        "光標在框裏（第 {} 欄，牆在 {limit}）",
+        caret.x
+    );
     // 而且它停在最後打進去的那個字上——窗口貼着光標往左展。
     let row = buffer_to_text(&frame)
         .lines()
@@ -17814,28 +22204,39 @@ fn a_note_wide_enough_to_be_capped_loses_no_character() {
     crate::theme::settle(&config, None);
     terminal
         .draw(|frame| {
-            panel::draw(frame, &config, area, 28, crate::chrome::Spot::cell((10, 2)), false, &panel::Panel {
-        stand: panel::Stand::Corner,
-        accent: None,
-        reading: false,
-        scroll: 0,
-                title: "岳陽樓".into(),
-                lede: None,
-                entry: false,
-                body: panel::Body::Prose(long.clone()),
-                tag: None,
-                which: None,
-                typing: false,
-                marked: false,
-                vertical_text: false,
-                code: Vec::new(),
-            });
+            panel::draw(
+                frame,
+                &config,
+                area,
+                28,
+                crate::chrome::Spot::cell((10, 2)),
+                false,
+                &panel::Panel {
+                    stand: panel::Stand::Corner,
+                    accent: None,
+                    reading: false,
+                    scroll: 0,
+                    title: "岳陽樓".into(),
+                    lede: None,
+                    entry: false,
+                    body: panel::Body::Prose(long.clone()),
+                    tag: None,
+                    which: None,
+                    typing: false,
+                    marked: false,
+                    vertical_text: false,
+                    code: Vec::new(),
+                },
+            );
         })
         .unwrap();
     let drawn = buffer_to_text(terminal.backend().buffer());
     // Every character of the source is on the screen, in order, once the
     // rows are joined — nothing fell off the right-hand edge.
-    let joined: String = drawn.chars().filter(|c| !c.is_whitespace() && *c != '│').collect();
+    let joined: String = drawn
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '│')
+        .collect();
     let mut at = 0usize;
     let hay: Vec<char> = joined.chars().collect();
     for want in long.chars().take(60) {
@@ -17858,8 +22259,8 @@ fn only_one_thing_floats_over_the_page_at_a_time() {
         let buffer = render_with(editor, &config, no_ime(), 80, 24);
         (0..buffer.area.height)
             .filter(|&y| {
-                let corner = (0..buffer.area.width)
-                    .any(|x| matches!(buffer[(x, y)].symbol(), "╭" | "┌"));
+                let corner =
+                    (0..buffer.area.width).any(|x| matches!(buffer[(x, y)].symbol(), "╭" | "┌"));
                 let wide = (0..buffer.area.width)
                     .filter(|&x| buffer[(x, y)].symbol() == "─")
                     .count()
@@ -17916,7 +22317,15 @@ fn the_command_line_never_composes() {
         }
         editor
     };
-    for text in ["", "layout ", "s/照首行", "e ", "w! ", "yume-tab ", "e 第三章.md"] {
+    for text in [
+        "",
+        "layout ",
+        "s/照首行",
+        "e ",
+        "w! ",
+        "yume-tab ",
+        "e 第三章.md",
+    ] {
         let editor = line(text);
         assert!(
             !composes_here(&editor),
@@ -17988,7 +22397,10 @@ fn convert_brings_back_the_manuscript_without_a_shell() {
     // so this only works if the table was walked backwards first.
     let mut editor = editor_with("他説内人在裏面，吴先生録了一段。\n");
     editor.execute("convert c tw").unwrap();
-    assert!(editor.take_shell_request().is_none(), "nothing is handed to a shell");
+    assert!(
+        editor.take_shell_request().is_none(),
+        "nothing is handed to a shell"
+    );
     assert_eq!(
         editor.current_buffer().rope().to_string(),
         "他說內人在裡面，吳先生錄了一段。\n"
@@ -18035,11 +22447,21 @@ fn an_escaped_pipe_is_not_a_wall_on_the_turned_page() {
     // The cell keeps both characters, and no band is drawn between them…
     let rows: Vec<&str> = shot.lines().collect();
     let at = |c: char| rows.iter().position(|r| r.contains(c));
-    let (back, pipe) = (at('\\').expect(shot.as_str()), at('|').expect(shot.as_str()));
-    assert_eq!(pipe, back + 1, "the escaped pipe follows its backslash: {shot}");
+    let (back, pipe) = (
+        at('\\').expect(shot.as_str()),
+        at('|').expect(shot.as_str()),
+    );
+    assert_eq!(
+        pipe,
+        back + 1,
+        "the escaped pipe follows its backslash: {shot}"
+    );
     // …while the real walls are still bands, one per row of the table.
     assert!(shot.contains("┼"), "the rule row still crosses: {shot}");
-    assert!(shot.matches("──").count() >= 2, "the bands are drawn: {shot}");
+    assert!(
+        shot.matches("──").count() >= 2,
+        "the bands are drawn: {shot}"
+    );
 }
 
 /// **`:-:` turns into the same wall `---` does**.
@@ -18057,7 +22479,10 @@ fn a_centred_column_turns_like_any_other() {
         frame_to_text(&mut editor, &config, &ime, 34, 9, None)
     };
     let centred = shoot(":-:");
-    assert!(!centred.contains(':'), "the markers are off the page: {centred}");
+    assert!(
+        !centred.contains(':'),
+        "the markers are off the page: {centred}"
+    );
     assert_eq!(centred, shoot("---"), "and the bands are the same depth");
 }
 
@@ -18072,15 +22497,30 @@ fn chronicle() -> String {
         "前言一段，說明下面幾張年表從何而來。\n\n| 名 | 說明 |\n| --- | --- |\n| 甲 | 注[^1] |\n| 乙 | 長\t\t\t\t\t長 |\n| 丙 | <ruby>漢<rt>ㄏㄢˋ</rt></ruby> |\n\n| 年 | 事 | 地 |\n| --- | --- | --- |\n",
     );
     let events = [
-        ("一九一一", "辛亥革命爆發於武昌，各省相繼響應，清帝退位詔書次年頒布。", "武昌"),
+        (
+            "一九一一",
+            "辛亥革命爆發於武昌，各省相繼響應，清帝退位詔書次年頒布。",
+            "武昌",
+        ),
         ("一九一二", "民國成立", "南京"),
-        ("一九一五", "**護國**運動起於雲南，討袁之聲遍及西南。", "昆明"),
-        ("一九一九", "五四運動，學生上街，要求外爭主權、內除國賊。", "北京"),
+        (
+            "一九一五",
+            "**護國**運動起於雲南，討袁之聲遍及西南。",
+            "昆明",
+        ),
+        (
+            "一九一九",
+            "五四運動，學生上街，要求外爭主權、內除國賊。",
+            "北京",
+        ),
         ("一九二一", "會議", "上海"),
     ];
     for round in 0..6 {
         for (year, what, place) in events {
-            text.push_str(&format!("| {year} | {what}{} | {place} |\n", "又".repeat(round)));
+            text.push_str(&format!(
+                "| {year} | {what}{} | {place} |\n",
+                "又".repeat(round)
+            ));
         }
     }
     for n in 0..12 {
@@ -18120,7 +22560,9 @@ impl Step {
                 editor.on_key(Key::Char('z'));
                 editor.on_key(Key::Char('R'));
             }
-            Step::Candidate(line, column) => editor.set_candidate(vec![(line, column, "候".into())]),
+            Step::Candidate(line, column) => {
+                editor.set_candidate(vec![(line, column, "候".into())])
+            }
         }
     }
 }
@@ -18140,7 +22582,12 @@ fn turned_editor(text: &str) -> Editor {
 /// every 縱, and no 縱 deeper than the page's** — asked of the layout the
 /// frame was drawn from. Hands back each table row's walls, against the
 /// room they were laid out in.
-fn tables_line_up(editor: &Editor, config: &Config, (w, h): (u16, u16), seats: &Seats) -> Vec<((usize, usize), Vec<usize>)> {
+fn tables_line_up(
+    editor: &Editor,
+    config: &Config,
+    (w, h): (u16, u16),
+    seats: &Seats,
+) -> Vec<((usize, usize), Vec<usize>)> {
     let rope = editor.current_buffer().rope();
     let lines = editor.current_buffer().line_count();
     let look = vertical::Look::of(editor, config);
@@ -18150,7 +22597,9 @@ fn tables_line_up(editor: &Editor, config: &Config, (w, h): (u16, u16), seats: &
     let folded = |l: usize| editor.line_is_folded(l);
     let drawn = |l: usize| editor.drawn_runs_on_line(l);
     let turned = |l: usize| editor.line_is_table_row(l);
-    let grid = editor.grid_with(&hidden, &folded, &drawn, &turned).with_zong_len(room);
+    let grid = editor
+        .grid_with(&hidden, &folded, &drawn, &turned)
+        .with_zong_len(room);
     let (a, b) = seats[editor.live_pane()].drawn_span.expect("a frame");
     let mut table: Option<Vec<usize>> = None;
     let mut rows = Vec::new();
@@ -18164,10 +22613,27 @@ fn tables_line_up(editor: &Editor, config: &Config, (w, h): (u16, u16), seats: &
             continue;
         }
         let count = yumete_core::zong::zong_count_in_line(rope, line, grid);
-        for z in yumete_core::zong::zongs_from(rope, yumete_core::zong::Anchor { line, index_in_line: 0 }, grid, count) {
+        for z in yumete_core::zong::zongs_from(
+            rope,
+            yumete_core::zong::Anchor {
+                line,
+                index_in_line: 0,
+            },
+            grid,
+            count,
+        ) {
             let slots = yumete_core::zong::zong_slots(rope, &z, grid);
-            assert!(slots.len() <= room, "line {line}: {} slots in a 縱 of {room}", slots.len());
-            let walls: Vec<usize> = slots.iter().enumerate().filter(|(_, s)| s.text == "|").map(|(i, _)| i).collect();
+            assert!(
+                slots.len() <= room,
+                "line {line}: {} slots in a 縱 of {room}",
+                slots.len()
+            );
+            let walls: Vec<usize> = slots
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.text == "|")
+                .map(|(i, _)| i)
+                .collect();
             // The rule row is the wall down the 縱: its walls are where
             // the bands cross it, the same depths as everyone else's.
             match &table {
@@ -18221,14 +22687,25 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
     let mut editor = fresh_like(&said, 0);
     let mut size = (60u16, 20u16);
     let mut screen = Offscreen::new(size.0, size.1);
-    let seen: std::cell::RefCell<std::collections::HashMap<(usize, usize), Vec<usize>>> = Default::default();
+    let seen: std::cell::RefCell<std::collections::HashMap<(usize, usize), Vec<usize>>> =
+        Default::default();
     let mut frames = 0;
-    let mut check = |editor: &mut Editor, screen: &mut Offscreen, said: &[Step], size: (u16, u16), alone: bool, what: &str| {
+    let mut check = |editor: &mut Editor,
+                     screen: &mut Offscreen,
+                     said: &[Step],
+                     size: (u16, u16),
+                     alone: bool,
+                     what: &str| {
         screen.between_keys(editor, &config, &mut ime, Pages::default());
         let once = screen.terminal.backend().buffer().clone();
         screen.between_keys(editor, &config, &mut ime, Pages::default());
         let twice = screen.terminal.backend().buffer().clone();
-        assert_eq!(once, twice, "{what}: a second frame unlike the first\n{}", buffer_to_text(&twice));
+        assert_eq!(
+            once,
+            twice,
+            "{what}: a second frame unlike the first\n{}",
+            buffer_to_text(&twice)
+        );
         for (row, walls) in tables_line_up(editor, &config, size, &screen.seats) {
             let mut seen = seen.borrow_mut();
             let had = seen.entry(row).or_insert_with(|| walls.clone());
@@ -18243,22 +22720,50 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
             other.seats[0].zong = screen.seats[0].zong;
             other.between_keys(&mut fresh, &config, &mut ime, Pages::default());
             let theirs = other.terminal.backend().buffer().clone();
-            assert_eq!(the_page(&theirs), the_page(&twice), "{what}: a fresh editor draws another page");
+            assert_eq!(
+                the_page(&theirs),
+                the_page(&twice),
+                "{what}: a fresh editor draws another page"
+            );
         }
         frames += 1;
         twice
     };
-    check(&mut editor, &mut screen, &said, size, true, "the first frame");
+    check(
+        &mut editor,
+        &mut screen,
+        &said,
+        size,
+        true,
+        "the first frame",
+    );
     let mut last = editor.zong_position();
     for step in 0..40 {
         editor.on_key(Key::Char('h'));
-        check(&mut editor, &mut screen, &said, size, true, &format!("h ×{}", step + 1));
+        check(
+            &mut editor,
+            &mut screen,
+            &said,
+            size,
+            true,
+            &format!("h ×{}", step + 1),
+        );
         let now = editor.zong_position();
-        assert_ne!((now.line, now.index_in_line), (last.line, last.index_in_line), "h ×{} stalled at {now:?}", step + 1);
+        assert_ne!(
+            (now.line, now.index_in_line),
+            (last.line, last.index_in_line),
+            "h ×{} stalled at {now:?}",
+            step + 1
+        );
         last = now;
         // Down into the cells of a wrapped row's later 縱, and of the row
         // whose `**` a caret would open were it allowed to.
-        let marked = editor.current_buffer().rope().line(now.line).to_string().contains("**");
+        let marked = editor
+            .current_buffer()
+            .rope()
+            .line(now.line)
+            .to_string()
+            .contains("**");
         if editor.line_is_table_row(now.line) && (now.index_in_line > 0 || marked) {
             let keys = match marked {
                 true => "jjjkkkkkkkkkkkkkkj",
@@ -18267,7 +22772,14 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
             for key in keys.chars() {
                 let (was, from) = (editor.zong_position(), editor.cursor());
                 editor.on_key(Key::Char(key));
-                check(&mut editor, &mut screen, &said, size, true, &format!("{key} in a wrapped row"));
+                check(
+                    &mut editor,
+                    &mut screen,
+                    &said,
+                    size,
+                    true,
+                    &format!("{key} in a wrapped row"),
+                );
                 let here = editor.zong_position();
                 if here.line != was.line {
                     break;
@@ -18275,7 +22787,11 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
                 // No step the reader cannot see: a caret that moved in the
                 // file moved on the page.
                 if editor.cursor() != from {
-                    assert_ne!((here.index_in_line, here.slot), (was.index_in_line, was.slot), "{key} moved off the page");
+                    assert_ne!(
+                        (here.index_in_line, here.slot),
+                        (was.index_in_line, was.slot),
+                        "{key} moved off the page"
+                    );
                 }
             }
             last = editor.zong_position();
@@ -18283,7 +22799,14 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
     }
     for step in 0..12 {
         editor.on_key(Key::Char('l'));
-        check(&mut editor, &mut screen, &said, size, true, &format!("l ×{}", step + 1));
+        check(
+            &mut editor,
+            &mut screen,
+            &said,
+            size,
+            true,
+            &format!("l ×{}", step + 1),
+        );
     }
     // **A click on a wrapped row's padding**: the year band of the 縱
     // holding 「詔」 is blank there, and a click on it lands on a character
@@ -18294,21 +22817,47 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
         .flat_map(|y| (area.x..area.x + area.width).map(move |x| (x, y)))
         .find(|&(x, y)| frame[(x, y)].symbol() == "詔")
         .expect("a wrapped row's later 縱 on the page");
-    let rule = |y: u16| frame[(at.0, y)].symbol().contains('─') || frame[(at.0 + 1, y)].symbol().contains('─');
-    let top = (area.y..at.1).find(|&y| rule(y)).expect("the head wall above");
+    let rule = |y: u16| {
+        frame[(at.0, y)].symbol().contains('─') || frame[(at.0 + 1, y)].symbol().contains('─')
+    };
+    let top = (area.y..at.1)
+        .find(|&y| rule(y))
+        .expect("the head wall above");
     let padding = top + 1;
-    assert_eq!(frame[(at.0, padding)].symbol().trim(), "", "the year band is blank in this 縱");
+    assert_eq!(
+        frame[(at.0, padding)].symbol().trim(),
+        "",
+        "the year band is blank in this 縱"
+    );
     let click = ratatui::crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(ratatui::crossterm::event::MouseButton::Left),
         column: at.0,
         row: padding,
         modifiers: KeyModifiers::NONE,
     };
-    let hit = text_at(&editor, &config, Some(ratatui::layout::Size::new(size.0, size.1)), &screen.seats, click).expect("a click on the text");
+    let hit = text_at(
+        &editor,
+        &config,
+        Some(ratatui::layout::Size::new(size.0, size.1)),
+        &screen.seats,
+        click,
+    )
+    .expect("a click on the text");
     editor.point_at(hit);
-    let drawn = check(&mut editor, &mut screen, &said, size, true, "a click on padding");
+    let drawn = check(
+        &mut editor,
+        &mut screen,
+        &said,
+        size,
+        true,
+        "a click on padding",
+    );
     let landed = editor.current_buffer().rope().char(hit).to_string();
-    assert!(editor.zong_position().index_in_line > 0, "{:?}", editor.zong_position());
+    assert!(
+        editor.zong_position().index_in_line > 0,
+        "{:?}",
+        editor.zong_position()
+    );
     assert!(
         (padding..area.y + area.height).any(|y| drawn[(at.0, y)].symbol() == landed),
         "the click landed on 「{landed}」, which is not in the clicked 縱"
@@ -18317,19 +22866,47 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
     // long forgotten by the editor, comes back as it was.
     for key in [Key::Ctrl('f'); 8].into_iter().chain([Key::Ctrl('b'); 8]) {
         editor.on_key(key);
-        check(&mut editor, &mut screen, &said, size, true, &format!("{key:?}"));
+        check(
+            &mut editor,
+            &mut screen,
+            &said,
+            size,
+            true,
+            &format!("{key:?}"),
+        );
     }
     // A candidate standing in a row, as the input method puts one: the
     // writer's, not the table's.
     let rope = editor.current_buffer().rope();
-    let row = (0..rope.len_lines()).find(|&l| editor.line_is_table_row(l) && rope.line(l).to_string().contains("一九一一")).unwrap();
-    let col = rope.line(row).to_string().find('一').map(|b| rope.line(row).to_string()[..b].chars().count()).unwrap();
+    let row = (0..rope.len_lines())
+        .find(|&l| editor.line_is_table_row(l) && rope.line(l).to_string().contains("一九一一"))
+        .unwrap();
+    let col = rope
+        .line(row)
+        .to_string()
+        .find('一')
+        .map(|b| rope.line(row).to_string()[..b].chars().count())
+        .unwrap();
     said.push(Step::Candidate(row, col));
     said.last().unwrap().clone().take(&mut editor);
-    check(&mut editor, &mut screen, &said, size, true, "a candidate in a row");
+    check(
+        &mut editor,
+        &mut screen,
+        &said,
+        size,
+        true,
+        "a candidate in a row",
+    );
     said.pop();
     editor.set_candidate(Vec::new());
-    check(&mut editor, &mut screen, &said, size, true, "the candidate gone");
+    check(
+        &mut editor,
+        &mut screen,
+        &said,
+        size,
+        true,
+        "the candidate gone",
+    );
     // The render level: the page changes, and settles at once.
     for level in [":render basic", ":render full"] {
         said.push(Step::Say(level));
@@ -18343,29 +22920,57 @@ fn a_turned_table_draws_the_same_frame_however_it_was_reached() {
     // the table is a fresh editor's.
     editor.point_at(0);
     let rope = editor.current_buffer().rope();
-    let tabbed = (0..rope.len_lines()).find(|&l| rope.line(l).to_string().contains('\t')).unwrap();
-    for step in [Step::Fold(tabbed), Step::Say(":render basic"), Step::Say(":render full"), Step::Unfold] {
+    let tabbed = (0..rope.len_lines())
+        .find(|&l| rope.line(l).to_string().contains('\t'))
+        .unwrap();
+    for step in [
+        Step::Fold(tabbed),
+        Step::Say(":render basic"),
+        Step::Say(":render full"),
+        Step::Unfold,
+    ] {
         if matches!(step, Step::Say(_)) {
             seen.borrow_mut().clear();
         }
         step.take(&mut editor);
         said.push(step);
         editor.point_at(0);
-        check(&mut editor, &mut screen, &said, size, true, "a fold on a row, and open again");
+        check(
+            &mut editor,
+            &mut screen,
+            &said,
+            size,
+            true,
+            "a fold on a row, and open again",
+        );
     }
     assert!(editor.line_is_table_row(tabbed), "the row is a row again");
     // A second window on the same file, and back to one.
     editor.execute(":vsplit").unwrap();
     check(&mut editor, &mut screen, &said, size, false, "two windows");
     editor.execute(":close").unwrap();
-    check(&mut editor, &mut screen, &said, size, true, "one window again");
+    check(
+        &mut editor,
+        &mut screen,
+        &said,
+        size,
+        true,
+        "one window again",
+    );
     // The window made shorter and narrower, and back.
     for to in [(52u16, 16u16), (60, 20)] {
         size = to;
         let seats = std::mem::take(&mut screen.seats);
         screen = Offscreen::new(size.0, size.1);
         screen.seats = seats;
-        check(&mut editor, &mut screen, &said, size, true, &format!("resized to {to:?}"));
+        check(
+            &mut editor,
+            &mut screen,
+            &said,
+            size,
+            true,
+            &format!("resized to {to:?}"),
+        );
     }
     assert!(frames > 60, "{frames} frames");
 }
@@ -18388,7 +22993,10 @@ fn a_wrapped_row_s_rules_cross_the_margin_between_its_zong() {
     assert!(rules.len() >= 3, "{shot}");
     for row in rules {
         let rule = &row[row.find('─').unwrap()..row.find('┼').unwrap()];
-        assert!(rule.chars().all(|c| c == '─'), "a gap in the rule `{row}`\n{shot}");
+        assert!(
+            rule.chars().all(|c| c == '─'),
+            "a gap in the rule `{row}`\n{shot}"
+        );
     }
 }
 
@@ -18399,7 +23007,9 @@ fn a_wrapped_row_s_rules_cross_the_margin_between_its_zong() {
 #[test]
 fn the_wheel_counts_a_page_cut_inside_a_wrapped_row() {
     let cell: String = "天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏".repeat(8);
-    let text = format!("前言一段。\n\n| 名 | 說明 |\n| --- | --- |\n| 甲 | {cell} |\n| 乙 | 短 |\n\n後記一段。\n");
+    let text = format!(
+        "前言一段。\n\n| 名 | 說明 |\n| --- | --- |\n| 甲 | {cell} |\n| 乙 | 短 |\n\n後記一段。\n"
+    );
     let mut editor = turned_editor(&text);
     let mut config = vertical_config();
     config.editor.scrolloff = 3;
@@ -18413,7 +23023,9 @@ fn the_wheel_counts_a_page_cut_inside_a_wrapped_row() {
         let drawn = |l: usize| editor.drawn_runs_on_line(l);
         let turned = |l: usize| editor.line_is_table_row(l);
         let grid = editor.grid_with(&hidden, &folded, &drawn, &turned);
-        let span = screen.seats[editor.live_pane()].drawn_span.expect("a frame");
+        let span = screen.seats[editor.live_pane()]
+            .drawn_span
+            .expect("a frame");
         yumete_core::zong::page_of(editor.current_buffer().rope(), span, grid, 64)
     };
     let index = |editor: &Editor, z: &yumete_core::zong::Zong| {
@@ -18422,8 +23034,15 @@ fn the_wheel_counts_a_page_cut_inside_a_wrapped_row() {
         let drawn = |l: usize| editor.drawn_runs_on_line(l);
         let turned = |l: usize| editor.line_is_table_row(l);
         let grid = editor.grid_with(&hidden, &folded, &drawn, &turned);
-        let all = yumete_core::zong::zongs_from(editor.current_buffer().rope(), Default::default(), grid, 256);
-        all.iter().position(|a| (a.line, a.index_in_line) == (z.line, z.index_in_line)).unwrap()
+        let all = yumete_core::zong::zongs_from(
+            editor.current_buffer().rope(),
+            Default::default(),
+            grid,
+            256,
+        );
+        all.iter()
+            .position(|a| (a.line, a.index_in_line) == (z.line, z.index_in_line))
+            .unwrap()
     };
     let mut top = index(&editor, &drawn(&editor, &screen)[0]);
     for notch in 0..6 {
@@ -18431,9 +23050,16 @@ fn the_wheel_counts_a_page_cut_inside_a_wrapped_row() {
         screen.between_keys(&mut editor, &config, &mut ime, Pages::default());
         let once = screen.terminal.backend().buffer().clone();
         screen.between_keys(&mut editor, &config, &mut ime, Pages::default());
-        assert_eq!(&once, screen.terminal.backend().buffer(), "notch {notch}: the page settles at once");
+        assert_eq!(
+            &once,
+            screen.terminal.backend().buffer(),
+            "notch {notch}: the page settles at once"
+        );
         let page = drawn(&editor, &screen);
-        assert!(page.iter().any(|z| z.line == 4 && z.index_in_line > 0), "notch {notch}: the wide row is on the page");
+        assert!(
+            page.iter().any(|z| z.line == 4 && z.index_in_line > 0),
+            "notch {notch}: the wide row is on the page"
+        );
         // A notch is three 縱, and the frame after it does not take any
         // of them back.
         let now = index(&editor, &page[0]);
@@ -18445,7 +23071,11 @@ fn the_wheel_counts_a_page_cut_inside_a_wrapped_row() {
             .position(|z| (z.line, z.index_in_line) == (here.line, here.index_in_line))
             .unwrap_or_else(|| panic!("notch {notch}: the cursor is on the page"));
         let so = config.editor.scrolloff.min((page.len() - 1) / 2);
-        assert!(at >= so.min(page.len() - 1 - so), "notch {notch}: the cursor at 縱 {at} of {}", page.len());
+        assert!(
+            at >= so.min(page.len() - 1 - so),
+            "notch {notch}: the cursor at 縱 {at} of {}",
+            page.len()
+        );
     }
 }
 
@@ -18458,34 +23088,52 @@ fn the_keys_walk_a_wrapped_table_zong_by_zong() {
     crate::theme::settle(&config, None);
     let mut ime = ImeSession::empty(Scheme::LINGMING);
     let mut screen = Offscreen::new(60, 16);
-    let mut frame = |editor: &mut Editor| screen.between_keys(editor, &config, &mut ime, Pages::default());
+    let mut frame =
+        |editor: &mut Editor| screen.between_keys(editor, &config, &mut ime, Pages::default());
     frame(&mut editor);
     let mut onward = vec![editor.zong_position()];
     loop {
         editor.on_key(Key::Char('h'));
         frame(&mut editor);
         let p = editor.zong_position();
-        if (p.line, p.index_in_line) == (onward.last().unwrap().line, onward.last().unwrap().index_in_line) {
+        if (p.line, p.index_in_line)
+            == (
+                onward.last().unwrap().line,
+                onward.last().unwrap().index_in_line,
+            )
+        {
             break;
         }
         onward.push(p);
     }
     let wide = onward.iter().filter(|p| p.line == 4).count();
     assert!(wide >= 3, "the long row is several 縱: {onward:?}");
-    assert!(onward.last().unwrap().line >= 7, "out the other side: {onward:?}");
+    assert!(
+        onward.last().unwrap().line >= 7,
+        "out the other side: {onward:?}"
+    );
     let mut back = vec![*onward.last().unwrap()];
     loop {
         editor.on_key(Key::Char('l'));
         frame(&mut editor);
         let p = editor.zong_position();
-        if (p.line, p.index_in_line) == (back.last().unwrap().line, back.last().unwrap().index_in_line) {
+        if (p.line, p.index_in_line)
+            == (
+                back.last().unwrap().line,
+                back.last().unwrap().index_in_line,
+            )
+        {
             break;
         }
         back.push(p);
     }
     let key = |p: &yumete_core::zong::Position| (p.line, p.index_in_line);
     let back: Vec<_> = back.iter().rev().map(key).collect();
-    assert_eq!(back, onward.iter().map(key).collect::<Vec<_>>(), "the same 縱 back");
+    assert_eq!(
+        back,
+        onward.iter().map(key).collect::<Vec<_>>(),
+        "the same 縱 back"
+    );
 }
 
 /// **A block's ground is a rectangle, not a staircase**.
@@ -18511,8 +23159,8 @@ fn a_callout_ground_is_a_rectangle_on_the_turned_page() {
         yumete_core::markdown::Block::Container(yumete_core::markdown::Callout::Tip),
         ink,
     )
-        .and_then(|s| s.bg)
-        .expect("a tip has a ground");
+    .and_then(|s| s.bg)
+    .expect("a tip has a ground");
     let hex = match ground {
         ratatui::style::Color::Rgb(r, g, b) => format!("background:#{r:02X}{g:02X}{b:02X}"),
         other => panic!("the ground is not an rgb colour: {other:?}"),
@@ -18526,7 +23174,14 @@ fn a_callout_ground_is_a_rectangle_on_the_turned_page() {
             row.split("<b style=\"--x:")
                 .skip(1)
                 .filter(|run| run.contains(&format!("{hex}\"")))
-                .filter_map(|run| run.split(";--w:").nth(1)?.split(';').next()?.parse::<usize>().ok())
+                .filter_map(|run| {
+                    run.split(";--w:")
+                        .nth(1)?
+                        .split(';')
+                        .next()?
+                        .parse::<usize>()
+                        .ok()
+                })
                 .sum::<usize>()
         })
         .filter(|&n| n > 0)
@@ -18555,13 +23210,19 @@ fn the_input_method_has_three_states_not_two() {
     // still has the keys.
     let said = engage(&mut ime, Engagement::Ascii, &config);
     assert!(!ime.is_chinese(), "{said}");
-    assert!(ime.engaged(), "ABC is still yume holding the keyboard: {said}");
+    assert!(
+        ime.engaged(),
+        "ABC is still yume holding the keyboard: {said}"
+    );
 
     // Outer switch: hand it back. The language is left alone on the way
     // out, so coming back comes back to what you were typing in.
     let said = engage(&mut ime, Engagement::Off, &config);
     assert!(!ime.engaged(), "{said}");
-    assert!(!ime.is_chinese(), "handing it back is not a language answer");
+    assert!(
+        !ime.is_chinese(),
+        "handing it back is not a language answer"
+    );
 
     // …and `:yume` (on) from there is 中文, not ABC: the way back in is
     // the way you meant to type.
@@ -18644,7 +23305,10 @@ fn the_stand_in_for_shift_is_the_same_key_under_either_protocol() {
         !is_language_key(want, KeyCode::Char('4'), KeyModifiers::NONE),
         "a bare 4 is a count, not a language switch"
     );
-    assert!(!is_language_key(want, KeyCode::Char('6'), KeyModifiers::CONTROL), "C-^ is vim's");
+    assert!(
+        !is_language_key(want, KeyCode::Char('6'), KeyModifiers::CONTROL),
+        "C-^ is vim's"
+    );
 
     config.editor.language_key = "A-l".to_string();
     let want = language_key(&config).expect("A- is a name too");
@@ -18812,10 +23476,19 @@ fn a_frame_is_skipped_only_when_nobody_would_have_seen_it() {
     // has been reached, or nothing is waiting.
     let skip = |waiting: bool, stale: bool, shot: bool| !(shot || !waiting || stale);
 
-    assert!(skip(true, false, false), "input waiting and the page is fresh");
+    assert!(
+        skip(true, false, false),
+        "input waiting and the page is fresh"
+    );
     assert!(!skip(false, false, false), "nothing waiting — draw");
-    assert!(!skip(true, true, false), "the floor keeps a held key visible");
-    assert!(!skip(true, false, true), ":shot must never photograph a skipped frame");
+    assert!(
+        !skip(true, true, false),
+        "the floor keeps a held key visible"
+    );
+    assert!(
+        !skip(true, false, true),
+        ":shot must never photograph a skipped frame"
+    );
 }
 
 #[test]
@@ -18826,13 +23499,23 @@ fn the_floor_gives_way_to_a_terminal_that_cannot_keep_up() {
     // afford, and after a very slow one it would wait so long that the
     // page reads as frozen. So: at least the floor, at most the ceiling,
     // and in between a multiple of what the last frame actually cost.
-    let floor = |last: std::time::Duration| {
-        (last * FRAME_SLACK).clamp(FRAME_FLOOR, FRAME_CEILING)
-    };
+    let floor = |last: std::time::Duration| (last * FRAME_SLACK).clamp(FRAME_FLOOR, FRAME_CEILING);
     use std::time::Duration;
-    assert_eq!(floor(Duration::from_millis(1)), FRAME_FLOOR, "a cheap frame keeps 10 fps");
-    assert_eq!(floor(Duration::from_millis(50)), Duration::from_millis(200), "a dear one backs off");
-    assert_eq!(floor(Duration::from_secs(2)), FRAME_CEILING, "and never backs off out of sight");
+    assert_eq!(
+        floor(Duration::from_millis(1)),
+        FRAME_FLOOR,
+        "a cheap frame keeps 10 fps"
+    );
+    assert_eq!(
+        floor(Duration::from_millis(50)),
+        Duration::from_millis(200),
+        "a dear one backs off"
+    );
+    assert_eq!(
+        floor(Duration::from_secs(2)),
+        FRAME_CEILING,
+        "and never backs off out of sight"
+    );
 }
 
 #[test]
@@ -18906,7 +23589,8 @@ fn a_long_paragraph_continues_on_the_next_row() {
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::None);
     editor
         .current_buffer_mut()
-        .insert(0, "春夏秋冬春夏秋冬春夏").expect("the fixture buffer is writable");
+        .insert(0, "春夏秋冬春夏秋冬春夏")
+        .expect("the fixture buffer is writable");
     let buf = render_wrapped(&mut editor, &wrap_config(), 8, 5);
     assert_eq!(row_text(&buf, 0), "春夏秋冬");
     assert_eq!(row_text(&buf, 1), "春夏秋冬");
@@ -18920,7 +23604,8 @@ fn without_wrapping_the_tail_of_a_paragraph_is_clipped() {
     editor.set_scrollbar(false);
     editor
         .current_buffer_mut()
-        .insert(0, "春夏秋冬春夏秋冬春夏").expect("the fixture buffer is writable");
+        .insert(0, "春夏秋冬春夏秋冬春夏")
+        .expect("the fixture buffer is writable");
     editor.set_soft_wrap(false);
     let buf = render_wrapped(&mut editor, &wrap_config(), 8, 5);
     assert_eq!(row_text(&buf, 0), "春夏秋冬");
@@ -18930,7 +23615,10 @@ fn without_wrapping_the_tail_of_a_paragraph_is_clipped() {
 #[test]
 fn a_continuation_row_carries_no_line_number() {
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, "春夏秋冬春夏").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "春夏秋冬春夏")
+        .expect("the fixture buffer is writable");
     let mut config = wrap_config();
     config.editor.line_numbers = LineNumbers::Absolute;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::Absolute);
@@ -18952,7 +23640,10 @@ fn the_row_a_final_newline_draws_is_not_numbered() {
     // 最後一行的 `\n` 不顯示爲新行：那一格是上一行的結束符畫出來的，
     // 所以它報 `~`，不報一個行號。helix 一樣。
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, "春\n").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "春\n")
+        .expect("the fixture buffer is writable");
     let mut config = wrap_config();
     config.editor.line_numbers = LineNumbers::Absolute;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::Absolute);
@@ -18970,7 +23661,10 @@ fn j_walks_the_rows_the_reader_sees() {
     let mut editor = Editor::new();
     // About the text's own cells: no scrollbar's column.
     editor.set_scrollbar(false);
-    editor.current_buffer_mut().insert(0, "春夏秋冬春夏秋冬").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "春夏秋冬春夏秋冬")
+        .expect("the fixture buffer is writable");
     let config = wrap_config();
     render_wrapped(&mut editor, &config, 8, 5);
     // One paragraph, two rows: `j` from the first character lands under it
@@ -18984,7 +23678,10 @@ fn j_walks_the_rows_the_reader_sees() {
 #[test]
 fn the_caret_follows_the_cursor_onto_the_second_row() {
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, "春夏秋冬春夏秋冬").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "春夏秋冬春夏秋冬")
+        .expect("the fixture buffer is writable");
     let config = wrap_config();
     render_wrapped(&mut editor, &config, 8, 5);
     editor.on_key(Key::Char('j'));
@@ -19006,7 +23703,10 @@ fn a_word_split_by_a_wrap_keeps_one_colour() {
         "那年 10\n冬天 10\n下雪 10\n以後 10\n",
         0,
     )));
-    editor.current_buffer_mut().insert(0, "那年冬天下雪以後").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "那年冬天下雪以後")
+        .expect("the fixture buffer is writable");
     editor.set_segmentation_visible(true);
     let mut config = wrap_config();
     config.editor.show_segmentation = true;
@@ -19025,7 +23725,10 @@ fn a_word_split_by_a_wrap_keeps_one_colour() {
 #[test]
 fn a_selection_shows_the_line_break_it_covers() {
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, "甲\n\n乙\n").expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, "甲\n\n乙\n")
+        .expect("the fixture buffer is writable");
     let config = wrap_config();
     // Select the whole file: the blank paragraph in the middle is inside
     // the selection and must look like it.
@@ -19044,7 +23747,10 @@ fn a_wrapped_paragraph_scrolls_by_row_not_by_paragraph() {
     // One paragraph of forty 漢字: five rows at width sixteen, in a
     // terminal that can show three of them.
     let text: String = "春夏秋冬".repeat(10);
-    editor.current_buffer_mut().insert(0, &text).expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, &text)
+        .expect("the fixture buffer is writable");
     let config = wrap_config();
     for _ in 0..8 {
         editor.on_key(Key::Char('j'));
@@ -19117,8 +23823,7 @@ fn view_margin_decides_which_rows_buy_the_row_above() {
 
 #[test]
 fn a_loose_page_keeps_its_air_over_the_tail_of_a_read_paragraph() {
-    let mut editor =
-        editor_with("<ruby>永<rt>ㄩㄥˇ</rt></ruby>和九年歲在癸丑暮春之初\n後面一行");
+    let mut editor = editor_with("<ruby>永<rt>ㄩㄥˇ</rt></ruby>和九年歲在癸丑暮春之初\n後面一行");
     // About the text's own cells: no scrollbar's column.
     editor.set_scrollbar(false);
     let mut config = Config::default();
@@ -19131,14 +23836,7 @@ fn a_loose_page_keeps_its_air_over_the_tail_of_a_read_paragraph() {
         .collect();
     assert_eq!(
         &rows[..6],
-        [
-            "ㄩㄥˇ",
-            "永和九年歲在癸丑",
-            "",
-            "暮春之初",
-            "",
-            "後面一行",
-        ],
+        ["ㄩㄥˇ", "永和九年歲在癸丑", "", "暮春之初", "", "後面一行",],
         "air over the tail as well as over the head: {rows:#?}"
     );
     // …and the caret is placed off the same count, so a page that lost the
@@ -19172,9 +23870,15 @@ fn a_reading_takes_its_own_row_from_the_meter_and_no_other() {
     let rows: Vec<String> = (0..buffer.area.height)
         .map(|y| row_text(&buffer, y).trim_end().to_string())
         .collect();
-    assert_eq!(rows[0], "○ ○ ● ○ ● ○", "the first row keeps its 平仄: {rows:#?}");
+    assert_eq!(
+        rows[0], "○ ○ ● ○ ● ○",
+        "the first row keeps its 平仄: {rows:#?}"
+    );
     assert_eq!(rows[1], "春眠不覺曉春", "{rows:#?}");
-    assert!(rows[2].contains('ㄔ'), "and the second row its reading: {rows:#?}");
+    assert!(
+        rows[2].contains('ㄔ'),
+        "and the second row its reading: {rows:#?}"
+    );
     assert_eq!(rows[3], "眠不覺曉春", "{rows:#?}");
 }
 
@@ -19192,7 +23896,11 @@ fn a_path_too_long_for_the_row_keeps_the_end_that_names_it() {
     let cut = elide_head(long, 18);
     assert!(cut.ends_with("find.rs"), "{cut:?}");
     assert!(cut.starts_with('…'), "and it says it was cut: {cut:?}");
-    assert_eq!(yumete_cjk::str_width(&cut), 18, "and it fills the room: {cut:?}");
+    assert_eq!(
+        yumete_cjk::str_width(&cut),
+        18,
+        "and it fills the room: {cut:?}"
+    );
     // Warning: **By display width.** A 漢字 is two cells, so cutting by `char`
     // count overruns the panel it was measured for — the same Warning: `elide`
     // carries.
@@ -19260,15 +23968,20 @@ fn the_caret_is_a_bar_wherever_a_key_is_a_character() {
     use yumete_core::input::Mode;
     // `SetCursorStyle` 沒有 `Debug`，而它 `Display` 出來的正是那串終端轉義，
     // 三種形狀三個字符串——比記住 `\x1b[5 q` 是哪一個好讀。
-    let shape = |mode, vertical, extending| {
-        format!("{}", caret_shape(mode, vertical, extending))
-    };
+    let shape = |mode, vertical, extending| format!("{}", caret_shape(mode, vertical, extending));
     let bar = format!("{}", SetCursorStyle::SteadyBar);
     let under = format!("{}", SetCursorStyle::SteadyUnderScore);
     let block = format!("{}", SetCursorStyle::SteadyBlock);
     assert_ne!(bar, block, "三個形狀真的不一樣");
     // 每一個自己佔一行打字的地方。
-    for mode in [Mode::Command, Mode::Search, Mode::Ruby, Mode::Picker, Mode::Lookfor, Mode::Field] {
+    for mode in [
+        Mode::Command,
+        Mode::Search,
+        Mode::Ruby,
+        Mode::Picker,
+        Mode::Lookfor,
+        Mode::Field,
+    ] {
         assert!(mode.is_prompt(), "{mode:?} 該是一條輸入行");
         assert_eq!(shape(mode, false, false), bar, "{mode:?}");
         // Warning: **竪排下也是豎線**：提示行、邊欄的框、挑選器都是橫的，
@@ -19294,10 +24007,22 @@ fn typing_a_setting_on_a_vertical_page_has_the_bar() {
     editor.set_layout(WritingLayout::Vertical);
     let (shown, shape) = caret_now(&editor, true);
     assert_eq!(shown, (Mode::Insert, false), "read as typing");
-    assert_eq!(format!("{shape}"), bar, "the bar, not the vertical page's underline");
-    assert_eq!(format!("{}", caret_now(&editor, false).1), block, "the page behind is in Normal");
+    assert_eq!(
+        format!("{shape}"),
+        bar,
+        "the bar, not the vertical page's underline"
+    );
+    assert_eq!(
+        format!("{}", caret_now(&editor, false).1),
+        block,
+        "the page behind is in Normal"
+    );
     editor.on_key(Key::Char('i'));
-    assert_eq!(format!("{}", caret_now(&editor, false).1), under, "the page's own Insert keeps its underline");
+    assert_eq!(
+        format!("{}", caret_now(&editor, false).1),
+        under,
+        "the page's own Insert keeps its underline"
+    );
     editor.on_key(Key::Esc);
     editor.set_layout(WritingLayout::Horizontal);
     assert_eq!(format!("{}", caret_now(&editor, true).1), bar, "and across");
@@ -19326,13 +24051,23 @@ fn the_manuscript_keeps_no_caret_while_the_keys_are_in_a_box() {
     // 說的是同一件事——而那件事正是要守的：鍵在框裏，稿子上就不許有光標。
     let (buf, at) = render_caret(&editor, &config, 60, 12);
     let at = at.expect("總有一個位置");
-    assert!(at.x < left, "整條選中：x={} 該在 {left} 左邊\n{}", at.x, buffer_text(&buf));
+    assert!(
+        at.x < left,
+        "整條選中：x={} 該在 {left} 左邊\n{}",
+        at.x,
+        buffer_text(&buf)
+    );
 
     // 打一個字，選中沒了，光標就該落在框裏——還是不在正文。
     editor.on_key(Key::Char('霜'));
     let (buf, at) = render_caret(&editor, &config, 60, 12);
     let at = at.expect("打字的時候要有光標");
-    assert!(at.x < left, "打字時：x={} 該在 {left} 左邊\n{}", at.x, buffer_text(&buf));
+    assert!(
+        at.x < left,
+        "打字時：x={} 該在 {left} 左邊\n{}",
+        at.x,
+        buffer_text(&buf)
+    );
     assert!(at.y > 0, "而且在框那一行上，不是左上角：{at:?}");
 }
 
@@ -19373,9 +24108,10 @@ fn a_glyph_made_of_two_chars_takes_both_of_the_cells_it_is_drawn_in() {
 #[test]
 fn every_row_of_a_grid_puts_its_wall_in_the_same_column() {
     let mut editor = Editor::new();
-    let _ = editor
-        .current_buffer_mut()
-        .insert(0, "名稱XX\t說明\n\u{26a0}\u{fe0f}\t有警告\nXX\t有警告\n甲\t有警告\n");
+    let _ = editor.current_buffer_mut().insert(
+        0,
+        "名稱XX\t說明\n\u{26a0}\u{fe0f}\t有警告\nXX\t有警告\n甲\t有警告\n",
+    );
     let mut config = Config::default();
     config.editor.line_numbers = LineNumbers::None;
     editor.set_line_numbers_baseline(yumete_core::editor::LineNumbers::None);
@@ -19388,7 +24124,9 @@ fn every_row_of_a_grid_puts_its_wall_in_the_same_column() {
     // Warning: **按格子數，不按字串的 char 下標**：寬字的第二格是空字串，拼起來之後
     // 下標和欄號就不是一回事了（第一版這麼寫，量出來三行都是 0）。
     let wall = |y: u16| -> Vec<u16> {
-        (0..buffer.area.width).filter(|&x| at(&buffer, x, y) == "┆").collect()
+        (0..buffer.area.width)
+            .filter(|&x| at(&buffer, x, y) == "┆")
+            .collect()
     };
     let body: Vec<u16> = (0..buffer.area.height)
         .filter(|&y| (0..buffer.area.width).any(|x| at(&buffer, x, y) == "有"))
@@ -19415,7 +24153,11 @@ fn a_row_cut_to_fit_never_overruns_and_never_splits_a_glyph() {
     // 「中間」那兩個字，按 char 數。
     let start = text.chars().take_while(|&c| c != '中').count();
     let mark = start..start + 2;
-    assert_eq!(chars[mark.clone()].iter().collect::<String>(), "中間", "靶子對");
+    assert_eq!(
+        chars[mark.clone()].iter().collect::<String>(),
+        "中間",
+        "靶子對"
+    );
 
     for room in 1..=yumete_cjk::str_width(text) + 2 {
         let (before, lit, after) = fit_around(text, mark.clone(), room);
@@ -19433,16 +24175,16 @@ fn a_row_cut_to_fit_never_overruns_and_never_splits_a_glyph() {
                 "room={room}：一段以 VS16 開頭，字簇被切開了 {piece:?}"
             );
         }
-        let kept: String =
-            whole.chars().filter(|&c| c == '\u{26a0}' || c == '\u{fe0f}').collect();
+        let kept: String = whole
+            .chars()
+            .filter(|&c| c == '\u{26a0}' || c == '\u{fe0f}')
+            .collect();
         assert!(
             kept.chars().count().is_multiple_of(2),
             "room={room}：U+26A0 和 VS16 的個數對不上 {whole:?}"
         );
     }
 }
-
-
 
 /// **底紋跱到哪個漢字就塗整個字**。
 ///
@@ -19468,7 +24210,10 @@ fn a_rule_that_lands_inside_a_han_character_tints_the_whole_of_it() {
     editor.execute(":rulers 4").unwrap();
     let shot = render(&editor, &config, 90, 6);
     let lead = band + 2;
-    assert_eq!(shot.cell((lead, 0)).map(|c| c.symbol().to_string()), Some("年".into()));
+    assert_eq!(
+        shot.cell((lead, 0)).map(|c| c.symbol().to_string()),
+        Some("年".into())
+    );
     assert!(
         shot.cell((lead, 0)).is_some_and(|c| c.bg == tint),
         "跱在後半格上，塗的是整個「年」"
@@ -19477,7 +24222,10 @@ fn a_rule_that_lands_inside_a_han_character_tints_the_whole_of_it() {
     // 第 3 欄是同一個字的前半格——塗的還是它，不是左邊那個。
     editor.execute(":rulers 3").unwrap();
     let shot = render(&editor, &config, 90, 6);
-    assert!(shot.cell((lead, 0)).is_some_and(|c| c.bg == tint), "前半格照舊");
+    assert!(
+        shot.cell((lead, 0)).is_some_and(|c| c.bg == tint),
+        "前半格照舊"
+    );
     assert!(
         shot.cell((band, 0)).is_none_or(|c| c.bg != tint),
         "不許連左邊那個「那」一起塗"
@@ -19497,7 +24245,12 @@ fn rulers_tint_the_columns_they_name() {
     let ink = ink(&config);
     let (paper, tint) = (ink.paper(), ink.at(yumete_config::rung::BAND));
     assert_ne!(paper, tint, "底紋和紙要分得出來");
-    let mut editor = editor_with(&format!("{}\n{}\n{}", "x".repeat(70), "x".repeat(70), "x".repeat(70)));
+    let mut editor = editor_with(&format!(
+        "{}\n{}\n{}",
+        "x".repeat(70),
+        "x".repeat(70),
+        "x".repeat(70)
+    ));
     let gutter = |ed: &Editor| -> u16 {
         // 行號那一條的寬度：第 1 欄畫在它右邊第一格。
         let buffer = render(ed, &config, 90, 8);
@@ -19518,7 +24271,13 @@ fn rulers_tint_the_columns_they_name() {
     // 撥兩道：正好那兩欄變色，別的不變。
     editor.execute(":rulers 5 12").unwrap();
     let after = render(&editor, &config, 90, 8);
-    for (column, want) in [(5u16, true), (12, true), (4, false), (6, false), (11, false)] {
+    for (column, want) in [
+        (5u16, true),
+        (12, true),
+        (4, false),
+        (6, false),
+        (11, false),
+    ] {
         let x = band + column - 1;
         let got = after.cell((x, 0)).map(|c| c.bg == tint).unwrap_or(false);
         assert_eq!(got, want, "第 {column} 欄（x={x}）該不該有底紋");
@@ -19539,48 +24298,60 @@ fn rulers_tint_the_columns_they_name() {
 
     // 光禿禿的 `:rulers` ＝ 第 80 和第 100 欄。
     editor.execute(":rulers").unwrap();
-    assert_eq!(editor.rulers(), &[80, 100], "光禿禿的是兩道：文檔字串一道，代碼一道");
+    assert_eq!(
+        editor.rulers(),
+        &[80, 100],
+        "光禿禿的是兩道：文檔字串一道，代碼一道"
+    );
 }
 
 /// **語言服務器在忙的時候，狀態行左邊那一格轉起來**。
-    ///
-    /// 不是一整句「rust-analyzer 正在讀這個項目……」佔滿整條命令行：它說的只是
-    /// 「在忙」——那件事一格就夠了，命令行空着纔放得下別的話。
-    ///
-    /// Warning: **不忙的時候那一格是空格，不是沒有。** 位子一直佔着，`NOR` 和它
-    /// 右邊的每一個字纔不會每八十毫秒跳一次（同 helix 的
-    /// `ui/statusline.rs`：「reserve its space to avoid elements frequently
-    /// shifting」）。這一條兩頭都驗。
-    #[test]
-    fn the_spinner_turns_in_the_slot_beside_the_mode() {
-        let config = Config::default();
-        let mut editor = Editor::new();
+///
+/// 不是一整句「rust-analyzer 正在讀這個項目……」佔滿整條命令行：它說的只是
+/// 「在忙」——那件事一格就夠了，命令行空着纔放得下別的話。
+///
+/// Warning: **不忙的時候那一格是空格，不是沒有。** 位子一直佔着，`NOR` 和它
+/// 右邊的每一個字纔不會每八十毫秒跳一次（同 helix 的
+/// `ui/statusline.rs`：「reserve its space to avoid elements frequently
+/// shifting」）。這一條兩頭都驗。
+#[test]
+fn the_spinner_turns_in_the_slot_beside_the_mode() {
+    let config = Config::default();
+    let mut editor = Editor::new();
 
-        // 不忙：那一格是空格——`NOR` 之後三格空白（留白＋點的位子＋空氣）。
-        let quiet = status_line(&render(&editor, &config, 60, 6));
-        assert!(quiet.starts_with(" NOR   "), "不忙的時候是空格：{quiet:?}");
+    // 不忙：那一格是空格——`NOR` 之後三格空白（留白＋點的位子＋空氣）。
+    let quiet = status_line(&render(&editor, &config, 60, 6));
+    assert!(quiet.starts_with(" NOR   "), "不忙的時候是空格：{quiet:?}");
 
-        // 忙：點在 `NOR` **後面**（helix 的次序也是 Mode → Spinner →
-        // FileName）。而 `NOR` 一格都沒挪。
-        editor.note_the_server_is_busy(Some(std::time::Instant::now()));
-        let busy = status_line(&render(&editor, &config, 60, 6));
-        assert!(busy.starts_with(" NOR "), "NOR 一格都沒挪：{busy:?}");
-        let mark: String = busy.chars().nth(5).into_iter().collect();
-        assert!(spinner::FRAMES.contains(&mark.as_str()), "點在 NOR 後面：{busy:?}");
-        assert_eq!(busy.chars().nth(6), Some(' '), "點的右邊也留一格：{busy:?}");
+    // 忙：點在 `NOR` **後面**（helix 的次序也是 Mode → Spinner →
+    // FileName）。而 `NOR` 一格都沒挪。
+    editor.note_the_server_is_busy(Some(std::time::Instant::now()));
+    let busy = status_line(&render(&editor, &config, 60, 6));
+    assert!(busy.starts_with(" NOR "), "NOR 一格都沒挪：{busy:?}");
+    let mark: String = busy.chars().nth(5).into_iter().collect();
+    assert!(
+        spinner::FRAMES.contains(&mark.as_str()),
+        "點在 NOR 後面：{busy:?}"
+    );
+    assert_eq!(busy.chars().nth(6), Some(' '), "點的右邊也留一格：{busy:?}");
 
-        // Warning: **換不換格這裏不驗。** 畫一幀要幾百毫秒，兩次 render 之
-        // 間那八個點本來就轉過去了——拿它當證據是在賭時鐘。走一格的規矩由
-        // `spinner::it_turns_one_step_per_tick_and_comes_round` 釘着，那一
-        // 支不畫東西，時間是它自己給的。
+    // Warning: **換不換格這裏不驗。** 畫一幀要幾百毫秒，兩次 render 之
+    // 間那八個點本來就轉過去了——拿它當證據是在賭時鐘。走一格的規矩由
+    // `spinner::it_turns_one_step_per_tick_and_comes_round` 釘着，那一
+    // 支不畫東西，時間是它自己給的。
 
-        // 而且要有人叫醒主循環，不然畫一格就睡着了。
-        assert!(spinner::due_in(editor.server_busy_since()).is_some(), "給了鬧鐘");
-        editor.note_the_server_is_busy(None);
-        assert_eq!(spinner::due_in(editor.server_busy_since()), None, "不忙就不叫");
-    }
-
-
+    // 而且要有人叫醒主循環，不然畫一格就睡着了。
+    assert!(
+        spinner::due_in(editor.server_busy_since()).is_some(),
+        "給了鬧鐘"
+    );
+    editor.note_the_server_is_busy(None);
+    assert_eq!(
+        spinner::due_in(editor.server_busy_since()),
+        None,
+        "不忙就不叫"
+    );
+}
 
 /// **一趟走得久的搜索要看得出它在動**（§5.101）。
 ///
@@ -19593,7 +24364,11 @@ fn the_panel_says_which_file_the_walk_is_on() {
     // 夠多的檔，走查纔來得及被看見還在走。
     std::fs::create_dir_all(dir.join("深")).unwrap();
     for n in 0..4000 {
-        std::fs::write(dir.join("深").join(format!("第{n:04}章.md")), "那年冬天。\n").unwrap();
+        std::fs::write(
+            dir.join("深").join(format!("第{n:04}章.md")),
+            "那年冬天。\n",
+        )
+        .unwrap();
     }
 
     let config = Config::default();
@@ -19622,7 +24397,10 @@ fn the_panel_says_which_file_the_walk_is_on() {
         "面板底下要有那一行（看過 {looked} 個，在 {at}）：{whole:?}"
     );
     // 單線，不是雙線——那一道是分隔，不是這一塊有焦點。
-    assert!(whole.contains('├') || whole.contains('╠'), "那一行上面要有一道線");
+    assert!(
+        whole.contains('├') || whole.contains('╠'),
+        "那一行上面要有一道線"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -19710,7 +24488,10 @@ fn the_vertical_page_lights_the_far_half_too() {
     let gold = gold_cells(&buffer, ink(&config), 10);
     assert_eq!(gold.len(), 1, "一格，不是兩格也不是零格：{gold:?}");
     // 竪排把括號換成竪着的那一式（`）` → `︶`，U+FE36），所以對的是那一個。
-    assert_eq!(gold[0].2, "\u{fe36}", "金的那一格畫的是閉的那一半：{gold:?}");
+    assert_eq!(
+        gold[0].2, "\u{fe36}",
+        "金的那一格畫的是閉的那一半：{gold:?}"
+    );
 }
 
 /// **走查還在跑的時候，腳注上兩個記號**。
@@ -19731,7 +24512,10 @@ fn the_pickers_footnote_says_the_walk_is_still_going() {
     ed.on_key(Key::Char(' '));
     ed.on_key(Key::Char('f'));
     let going = buffer_to_text(&render_with(&ed, &config, no_ime(), 80, 24));
-    assert!(going.contains("0/0+"), "名單還空着，而那個 + 說它會漲：{going}");
+    assert!(
+        going.contains("0/0+"),
+        "名單還空着，而那個 + 說它會漲：{going}"
+    );
     let turning = (0..8).any(|k| {
         let was = std::time::Instant::now() - crate::spinner::TICK * k;
         going.contains(crate::spinner::frame(Some(was)))
@@ -19806,8 +24590,11 @@ fn a_grid_left_alone_after_a_jump_does_not_rock() {
             if !row.contains(|c: char| ('\u{2500}'..='\u{259f}').contains(&c)) {
                 return None;
             }
-            let digits: String =
-                row.trim_start().chars().take_while(|c| c.is_ascii_digit()).collect();
+            let digits: String = row
+                .trim_start()
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
             digits.parse().ok()
         })
     };
@@ -19853,7 +24640,11 @@ fn one_dark_paints_code_and_markdown_as_one_dark_pro_does() {
     let line = "**b** [t](u)";
     let all = spans(line);
     let at = |i: usize| {
-        let span = all.iter().filter(|s| s.start <= i && i < s.end).max_by_key(|s| s.start).unwrap();
+        let span = all
+            .iter()
+            .filter(|s| s.start <= i && i < s.end)
+            .max_by_key(|s| s.start)
+            .unwrap();
         markup_style_in(span, &all, line.chars().nth(i), ink).fg
     };
     assert_eq!(at(0), Some(rgb(0xD1_9A_66)), "`**` is bold's colour");
@@ -19865,14 +24656,20 @@ fn one_dark_paints_code_and_markdown_as_one_dark_pro_does() {
     // This editor's own theme sets every mark back in one grey.
     let own = crate::theme::Palette::of_theme(&yumete_config::ThemeConfig::default(), true);
     let mark = all.iter().find(|s| s.kind == Kind::Marker).unwrap();
-    assert_eq!(markup_style_in(mark, &all, Some('*'), own), markup_style(Kind::Marker, own));
+    assert_eq!(
+        markup_style_in(mark, &all, Some('*'), own),
+        markup_style(Kind::Marker, own)
+    );
 }
 
 /// The colour the innermost run gives character `i` of `line`, as the page
 /// draws it.
 fn prose_fg(line: &str, i: usize, ink: crate::theme::Palette) -> Option<Color> {
     let all = yumete_core::markdown::spans(line);
-    let span = all.iter().filter(|s| s.start <= i && i < s.end).max_by_key(|s| s.start)?;
+    let span = all
+        .iter()
+        .filter(|s| s.start <= i && i < s.end)
+        .max_by_key(|s| s.start)?;
     markup_style_at(span, &all, i, line.chars().nth(i), ink).fg
 }
 
@@ -19888,15 +24685,23 @@ fn a_note_in_the_line_is_in_the_ink_of_an_aside() {
     assert_eq!(prose_fg(line, 6, ink), Some(ink.marker()));
     assert_ne!(ink.quiet(), ink.marker());
     assert_ne!(ink.quiet(), ink.text());
-    assert!(!markup_style(yumete_core::markdown::Kind::Jiazhu, ink).add_modifier.contains(Modifier::ITALIC));
+    assert!(!markup_style(yumete_core::markdown::Kind::Jiazhu, ink)
+        .add_modifier
+        .contains(Modifier::ITALIC));
 }
 
 /// OKLab, for asking how far apart two colours look.
 fn oklab(c: Color) -> (f64, f64, f64) {
-    let Color::Rgb(r, g, b) = c else { panic!("not rgb") };
+    let Color::Rgb(r, g, b) = c else {
+        panic!("not rgb")
+    };
     let lin = |v: u8| {
         let v = f64::from(v) / 255.0;
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     };
     let (r, g, b) = (lin(r), lin(g), lin(b));
     let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
@@ -19916,15 +24721,42 @@ fn oklab(c: Color) -> (f64, f64, f64) {
 fn ink_colours_bold_and_italic_apart_from_its_red() {
     let rgb = |(r, g, b): (u8, u8, u8)| Color::Rgb(r, g, b);
     let theme = yumete_config::ThemeConfig::default();
-    for (dark, prose) in [(true, yumete_config::INK_PROSE_DARK), (false, yumete_config::INK_PROSE_LIGHT)] {
+    for (dark, prose) in [
+        (true, yumete_config::INK_PROSE_DARK),
+        (false, yumete_config::INK_PROSE_LIGHT),
+    ] {
         let ink = crate::theme::Palette::of_theme(&theme, dark);
         let line = "**b** *i* ***x*** **a *y* c**";
-        assert_eq!(prose_fg(line, 2, ink), Some(rgb(prose.bold)), "bold, dark={dark}");
-        assert_eq!(prose_fg(line, 7, ink), Some(rgb(prose.italic)), "italic, dark={dark}");
-        assert_eq!(prose_fg(line, 13, ink), Some(rgb(prose.bold_italic)), "***x***, dark={dark}");
-        assert_eq!(prose_fg(line, 23, ink), Some(rgb(prose.bold_italic)), "*y* in bold, dark={dark}");
-        assert_eq!(prose_fg(line, 20, ink), Some(rgb(prose.bold)), "the bold around it, dark={dark}");
-        assert_eq!(prose_fg(line, 0, ink), Some(ink.marker()), "`**` stays grey, dark={dark}");
+        assert_eq!(
+            prose_fg(line, 2, ink),
+            Some(rgb(prose.bold)),
+            "bold, dark={dark}"
+        );
+        assert_eq!(
+            prose_fg(line, 7, ink),
+            Some(rgb(prose.italic)),
+            "italic, dark={dark}"
+        );
+        assert_eq!(
+            prose_fg(line, 13, ink),
+            Some(rgb(prose.bold_italic)),
+            "***x***, dark={dark}"
+        );
+        assert_eq!(
+            prose_fg(line, 23, ink),
+            Some(rgb(prose.bold_italic)),
+            "*y* in bold, dark={dark}"
+        );
+        assert_eq!(
+            prose_fg(line, 20, ink),
+            Some(rgb(prose.bold)),
+            "the bold around it, dark={dark}"
+        );
+        assert_eq!(
+            prose_fg(line, 0, ink),
+            Some(ink.marker()),
+            "`**` stays grey, dark={dark}"
+        );
         assert_ne!(prose.bold, prose.italic, "two pinks, dark={dark}");
         // Hue and distance from 朱: the measured floor is 22° and ΔE 0.10.
         let red = oklab(ink.mark());
@@ -19935,7 +24767,10 @@ fn ink_colours_bold_and_italic_apart_from_its_red() {
             let apart = (hue(p) - hue(red)).abs();
             let apart = apart.min(360.0 - apart);
             assert!(de >= 0.10, "{pink:?} is ΔE {de:.3} from 朱, dark={dark}");
-            assert!(apart >= 20.0, "{pink:?} is {apart:.0}° from 朱, dark={dark}");
+            assert!(
+                apart >= 20.0,
+                "{pink:?} is {apart:.0}° from 朱, dark={dark}"
+            );
         }
     }
 }
@@ -19946,17 +24781,33 @@ fn ink_colours_bold_and_italic_apart_from_its_red() {
 fn ink_colours_each_heading_level() {
     use yumete_core::markdown::{spans, Kind};
     let rgb = |(r, g, b): (u8, u8, u8)| Color::Rgb(r, g, b);
-    for (dark, prose) in [(true, yumete_config::INK_PROSE_DARK), (false, yumete_config::INK_PROSE_LIGHT)] {
+    for (dark, prose) in [
+        (true, yumete_config::INK_PROSE_DARK),
+        (false, yumete_config::INK_PROSE_LIGHT),
+    ] {
         let ink = crate::theme::Palette::of_theme(&yumete_config::ThemeConfig::default(), dark);
         for level in 1..=6 {
             let line = format!("{} 標題", "#".repeat(level));
             let all = spans(&line);
-            let text = all.iter().find(|s| s.kind == Kind::Heading).expect("a heading");
-            let mark = all.iter().find(|s| s.kind == Kind::HeadingMark).expect("its #s");
+            let text = all
+                .iter()
+                .find(|s| s.kind == Kind::Heading)
+                .expect("a heading");
+            let mark = all
+                .iter()
+                .find(|s| s.kind == Kind::HeadingMark)
+                .expect("its #s");
             let style = markup_style_in(text, &all, Some('標'), ink);
-            assert_eq!(style.fg, Some(rgb(prose.headings[level - 1])), "level {level}, dark={dark}");
+            assert_eq!(
+                style.fg,
+                Some(rgb(prose.headings[level - 1])),
+                "level {level}, dark={dark}"
+            );
             assert!(style.add_modifier.contains(Modifier::BOLD));
-            assert_eq!(markup_style_in(mark, &all, Some('#'), ink).fg, Some(ink.marker()));
+            assert_eq!(
+                markup_style_in(mark, &all, Some('#'), ink).fg,
+                Some(ink.marker())
+            );
         }
         assert_ne!(prose.headings[0], prose.headings[1]);
         assert_ne!(prose.headings[1], prose.headings[2]);
@@ -19966,16 +24817,25 @@ fn ink_colours_each_heading_level() {
 /// A Typst manuscript with `text` in it, for its colours.
 fn typst_editor(text: &str) -> Editor {
     let mut editor = Editor::new();
-    editor.current_buffer_mut().insert(0, text).expect("the fixture buffer is writable");
+    editor
+        .current_buffer_mut()
+        .insert(0, text)
+        .expect("the fixture buffer is writable");
     editor.set_syntax(yumete_core::syntax::Syntax::Typst);
     editor
 }
 
 /// The ink of char `at` when `runs` are laid on in order, as the page does.
-fn laid_ink(runs: &[yumete_core::markdown::Span], at: usize, ink: crate::theme::Palette) -> Option<Color> {
+fn laid_ink(
+    runs: &[yumete_core::markdown::Span],
+    at: usize,
+    ink: crate::theme::Palette,
+) -> Option<Color> {
     runs.iter()
         .filter(|r| r.start <= at && at < r.end)
-        .fold(Style::default(), |style, r| style.patch(markup_style_at(r, runs, at, None, ink)))
+        .fold(Style::default(), |style, r| {
+            style.patch(markup_style_at(r, runs, at, None, ink))
+        })
         .fg
 }
 
@@ -19988,14 +24848,34 @@ fn typst_code_is_coloured_by_its_tree() {
     let editor = typst_editor("#let price = 42 // 每斤\n#set page(paper: \"a5\", margin: 2cm)\n");
     let ink = crate::theme::Palette::of_theme(&yumete_config::ThemeConfig::default(), true);
     let runs = tree_colours(&editor, 0, ink).expect("墨香 reads the tree");
-    assert_eq!(laid_ink(&runs, 0, ink), Some(ink.purple()), "#let is a keyword");
-    assert_eq!(laid_ink(&runs, 13, ink), Some(ink.orange()), "42 is a number");
-    assert_eq!(laid_ink(&runs, 16, ink), markup_style(Kind::Token(Token::Comment), ink).fg, "the comment is grey");
+    assert_eq!(
+        laid_ink(&runs, 0, ink),
+        Some(ink.purple()),
+        "#let is a keyword"
+    );
+    assert_eq!(
+        laid_ink(&runs, 13, ink),
+        Some(ink.orange()),
+        "42 is a number"
+    );
+    assert_eq!(
+        laid_ink(&runs, 16, ink),
+        markup_style(Kind::Token(Token::Comment), ink).fg,
+        "the comment is grey"
+    );
     let runs = tree_colours(&editor, 1, ink).expect("墨香 reads the tree");
     assert_eq!(laid_ink(&runs, 5, ink), Some(ink.azure()), "page is called");
-    assert_eq!(laid_ink(&runs, 10, ink), Some(ink.text()), "paper names an argument");
+    assert_eq!(
+        laid_ink(&runs, 10, ink),
+        Some(ink.text()),
+        "paper names an argument"
+    );
     assert_eq!(laid_ink(&runs, 17, ink), Some(ink.green()), "the string");
-    assert_eq!(laid_ink(&runs, 31, ink), Some(ink.orange()), "2cm, with its unit");
+    assert_eq!(
+        laid_ink(&runs, 31, ink),
+        Some(ink.orange()),
+        "2cm, with its unit"
+    );
 }
 
 /// **A theme that sets no prose colours is left alone**: the
@@ -20005,18 +24885,34 @@ fn typst_code_is_coloured_by_its_tree() {
 fn themes_without_prose_colours_are_unchanged() {
     use yumete_core::markdown::Kind;
     let names = [
-        "one-dark", "github", "monokai", "dracula", "tokyo-night", "catppuccin", "gruvbox", "bw", "morandi",
+        "one-dark",
+        "github",
+        "monokai",
+        "dracula",
+        "tokyo-night",
+        "catppuccin",
+        "gruvbox",
+        "bw",
+        "morandi",
     ];
     for name in names {
         let theme = yumete_config::ThemeConfig::named(name).expect(name);
-        assert_eq!((theme.prose_dark, theme.prose_light), (None, None), "{name}");
+        assert_eq!(
+            (theme.prose_dark, theme.prose_light),
+            (None, None),
+            "{name}"
+        );
         let typst = typst_editor("#let x = 1\n");
         for dark in [true, false] {
             let ink = crate::theme::Palette::of_theme(&theme, dark);
             let line = "**b** *i* ***x***";
             let all = yumete_core::markdown::spans(line);
             for i in [2, 7, 13] {
-                let span = all.iter().filter(|s| s.start <= i && i < s.end).max_by_key(|s| s.start).unwrap();
+                let span = all
+                    .iter()
+                    .filter(|s| s.start <= i && i < s.end)
+                    .max_by_key(|s| s.start)
+                    .unwrap();
                 assert_eq!(
                     markup_style_at(span, &all, i, line.chars().nth(i), ink),
                     markup_style_in(span, &all, line.chars().nth(i), ink),
@@ -20028,7 +24924,10 @@ fn themes_without_prose_colours_are_unchanged() {
     }
     // bw and morandi still mark bold by weight alone.
     for name in ["bw", "morandi"] {
-        let ink = crate::theme::Palette::of_theme(&yumete_config::ThemeConfig::named(name).unwrap(), true);
+        let ink = crate::theme::Palette::of_theme(
+            &yumete_config::ThemeConfig::named(name).unwrap(),
+            true,
+        );
         assert_eq!(markup_style(Kind::Strong, ink).fg, None, "{name}");
         assert_eq!(markup_style(Kind::Emphasis, ink).fg, None, "{name}");
     }
@@ -20048,7 +24947,11 @@ fn github_paints_each_mood_with_its_own_table() {
     assert_eq!(token(dark, Token::Keyword), Some(rgb(0xFF_7B_72)));
     assert_eq!(token(light, Token::Keyword), Some(rgb(0xCF_22_2E)));
     assert_eq!(token(light, Token::Function), Some(rgb(0x82_50_DF)));
-    assert_eq!(token(light, Token::Plain), Some(rgb(0x1F_23_28)), "a name stays the text");
+    assert_eq!(
+        token(light, Token::Plain),
+        Some(rgb(0x1F_23_28)),
+        "a name stays the text"
+    );
     assert_eq!(light.paper(), Color::Rgb(0xFF, 0xFF, 0xFF));
     assert_eq!(markup_style(Kind::Heading, dark).fg, Some(rgb(0x79_C0_FF)));
 }
@@ -20068,7 +24971,9 @@ fn monokai_paints_what_vs_code_paints() {
     assert_eq!(token(Token::Number).fg, Some(rgb(0xAE_81_FF)));
     assert_eq!(token(Token::Type).fg, Some(rgb(0x66_D9_EF)));
     assert!(token(Token::Type).add_modifier.contains(Modifier::ITALIC));
-    assert!(!token(Token::Comment).add_modifier.contains(Modifier::ITALIC));
+    assert!(!token(Token::Comment)
+        .add_modifier
+        .contains(Modifier::ITALIC));
     let item = block_style(Block::Item { task: None }, ink).and_then(|s| s.fg);
     assert_eq!(item, Some(rgb(0xE6_DB_74)));
 }
@@ -20085,9 +24990,15 @@ fn dracula_paints_what_dracula_paints() {
     let token = |t| markup_style(Kind::Token(t), ink);
     assert_eq!(token(Token::Function).fg, Some(rgb(0x50_FA_7B)));
     assert_eq!(token(Token::Builtin).fg, Some(rgb(0xBD_93_F9)));
-    assert!(token(Token::Builtin).add_modifier.contains(Modifier::ITALIC));
-    assert!(token(Token::Attribute).add_modifier.contains(Modifier::ITALIC));
-    assert!(!token(Token::BuiltinFunction).add_modifier.contains(Modifier::ITALIC));
+    assert!(token(Token::Builtin)
+        .add_modifier
+        .contains(Modifier::ITALIC));
+    assert!(token(Token::Attribute)
+        .add_modifier
+        .contains(Modifier::ITALIC));
+    assert!(!token(Token::BuiltinFunction)
+        .add_modifier
+        .contains(Modifier::ITALIC));
     let quote = block_style(Block::Quote { inside: None }, ink).unwrap();
     assert_eq!(quote.fg, Some(rgb(0xF1_FA_8C)));
     assert!(quote.add_modifier.contains(Modifier::ITALIC));
@@ -20106,7 +25017,11 @@ fn tokyo_night_fades_its_headings_by_level() {
     let dark = crate::theme::Palette::of_theme(&theme, true);
     let at = |ink, line: &str, i: usize| {
         let all = spans(line);
-        let span = all.iter().filter(|s| s.start <= i && i < s.end).max_by_key(|s| s.start).unwrap();
+        let span = all
+            .iter()
+            .filter(|s| s.start <= i && i < s.end)
+            .max_by_key(|s| s.start)
+            .unwrap();
         markup_style_in(span, &all, line.chars().nth(i), ink)
     };
     assert_eq!(at(dark, "# a", 0).fg, Some(rgb(0x89_DD_FF)));
@@ -20115,9 +25030,17 @@ fn tokyo_night_fades_its_headings_by_level() {
     assert_eq!(at(dark, "### a", 4).fg, Some(rgb(0x7A_A2_F7)));
     assert_eq!(at(dark, "###### a", 0).fg, Some(rgb(0x74_7C_A1)));
     assert_eq!(at(dark, "## a", 3).fg, Some(rgb(0x61_BD_F2)));
-    assert_eq!(at(dark, "`c`", 0).fg, Some(rgb(0x89_DD_FF)), "a backtick is punctuation");
+    assert_eq!(
+        at(dark, "`c`", 0).fg,
+        Some(rgb(0x89_DD_FF)),
+        "a backtick is punctuation"
+    );
     let token = |ink, t| markup_style(Kind::Token(t), ink).fg;
-    assert_eq!(token(dark, Token::Plain), Some(rgb(0xC0_CA_F5)), "a name is `variable`'s");
+    assert_eq!(
+        token(dark, Token::Plain),
+        Some(rgb(0xC0_CA_F5)),
+        "a name is `variable`'s"
+    );
     assert_eq!(token(dark, Token::Keyword), Some(rgb(0xBB_9A_F7)));
     assert_eq!(dark.text(), Color::Rgb(0xA9, 0xB1, 0xD6));
 }
@@ -20136,13 +25059,21 @@ fn catppuccin_leans_its_functions_in_both_flavours() {
     let function = token(mocha, Token::Function);
     assert_eq!(function.fg, Some(rgb(0x89_B4_FA)));
     assert!(function.add_modifier.contains(Modifier::ITALIC));
-    assert!(token(mocha, Token::BuiltinFunction).add_modifier.contains(Modifier::ITALIC));
-    assert!(!token(mocha, Token::Keyword).add_modifier.contains(Modifier::ITALIC));
+    assert!(token(mocha, Token::BuiltinFunction)
+        .add_modifier
+        .contains(Modifier::ITALIC));
+    assert!(!token(mocha, Token::Keyword)
+        .add_modifier
+        .contains(Modifier::ITALIC));
     assert_eq!(token(latte, Token::Function).fg, Some(rgb(0x1E_66_F5)));
     assert_eq!(token(latte, Token::Keyword).fg, Some(rgb(0x88_39_EF)));
     let at = |ink, line: &str, i: usize| {
         let all = spans(line);
-        let span = all.iter().filter(|s| s.start <= i && i < s.end).max_by_key(|s| s.start).unwrap();
+        let span = all
+            .iter()
+            .filter(|s| s.start <= i && i < s.end)
+            .max_by_key(|s| s.start)
+            .unwrap();
         markup_style_in(span, &all, line.chars().nth(i), ink)
     };
     assert_eq!(at(mocha, "# a", 2).fg, Some(rgb(0xF3_8B_A8)));
@@ -20152,7 +25083,9 @@ fn catppuccin_leans_its_functions_in_both_flavours() {
     // One Dark's functions stay upright: the flag is per theme.
     let one_dark = yumete_config::ThemeConfig::named("one-dark").expect("one-dark");
     let one_dark = crate::theme::Palette::of_theme(&one_dark, true);
-    assert!(!token(one_dark, Token::Function).add_modifier.contains(Modifier::ITALIC));
+    assert!(!token(one_dark, Token::Function)
+        .add_modifier
+        .contains(Modifier::ITALIC));
 }
 
 /// **Gruvbox's `#`s are punctuation grey at every level**,
@@ -20166,7 +25099,11 @@ fn gruvbox_greys_its_heading_marks() {
     let light = crate::theme::Palette::of_theme(&theme, false);
     let at = |ink, line: &str, i: usize| {
         let all = spans(line);
-        let span = all.iter().filter(|s| s.start <= i && i < s.end).max_by_key(|s| s.start).unwrap();
+        let span = all
+            .iter()
+            .filter(|s| s.start <= i && i < s.end)
+            .max_by_key(|s| s.start)
+            .unwrap();
         markup_style_in(span, &all, line.chars().nth(i), ink)
     };
     assert_eq!(at(dark, "# a", 0).fg, Some(rgb(0xA8_99_84)));
@@ -20175,7 +25112,10 @@ fn gruvbox_greys_its_heading_marks() {
     assert_eq!(at(dark, "### a", 4).fg, Some(rgb(0xFA_BD_2F)));
     assert_eq!(at(light, "## a", 0).fg, Some(rgb(0x7C6F64)));
     assert_eq!(at(light, "## a", 3).fg, Some(rgb(0xAF_3A_03)));
-    assert_eq!(markup_style(Kind::HeadingMark, dark).fg, Some(rgb(0xA8_99_84)));
+    assert_eq!(
+        markup_style(Kind::HeadingMark, dark).fg,
+        Some(rgb(0xA8_99_84))
+    );
     // Tokyo Night still colours its `#`s with the level.
     let tokyo = yumete_config::ThemeConfig::named("tokyo-night").expect("tokyo-night");
     let tokyo = crate::theme::Palette::of_theme(&tokyo, true);
@@ -20191,7 +25131,6 @@ fn a_list_mark_is_found_where_markdown_puts_one() {
     assert_eq!(list_mark("1999 was"), None);
 }
 
-
 /// **The lines a selection touches carry a lit number**: the
 /// writing's ink, where every other number is furniture. `x` takes a line
 /// and its break, and the line after it stays unlit.
@@ -20206,14 +25145,21 @@ fn a_selected_line_has_its_number_in_the_writings_ink() {
     let number = |row: u16| {
         (0..6)
             .map(|x| buffer[(x, row)].clone())
-            .find(|cell| cell.symbol().trim().chars().all(|c| c.is_ascii_digit()) && !cell.symbol().trim().is_empty())
+            .find(|cell| {
+                cell.symbol().trim().chars().all(|c| c.is_ascii_digit())
+                    && !cell.symbol().trim().is_empty()
+            })
             .and_then(|cell| cell.style().fg)
     };
     let ink = ink(&config);
     assert_eq!(number(0), Some(ink.furniture()), "line 1 is not selected");
     assert_eq!(number(1), Some(ink.text()), "line 2 is");
     assert_eq!(number(2), Some(ink.text()), "and line 3");
-    assert_eq!(number(3), Some(ink.furniture()), "line 4 is past the break `x` took");
+    assert_eq!(
+        number(3),
+        Some(ink.furniture()),
+        "line 4 is past the break `x` took"
+    );
 }
 
 /// **Inline code's backticks take the code's colour**, in
@@ -20225,19 +25171,35 @@ fn inline_code_s_backticks_are_the_code_s_colour() {
     let line = "那 `x` 與 **重**";
     let all = yumete_core::markdown::spans(line);
     let fg = |ink: crate::theme::Palette, at: usize| {
-        let span = all.iter().filter(|s| s.start <= at && at < s.end).max_by_key(|s| s.start).unwrap();
+        let span = all
+            .iter()
+            .filter(|s| s.start <= at && at < s.end)
+            .max_by_key(|s| s.start)
+            .unwrap();
         markup_style_at(span, &all, at, line.chars().nth(at), ink).fg
     };
     for dark in [true, false] {
         let ink = crate::theme::Palette::of_theme(&yumete_config::ThemeConfig::default(), dark);
-        assert_eq!(fg(ink, 2), markup_style(Kind::Code, ink).fg, "the opening backtick");
-        assert_eq!(fg(ink, 4), markup_style(Kind::Code, ink).fg, "the closing one");
+        assert_eq!(
+            fg(ink, 2),
+            markup_style(Kind::Code, ink).fg,
+            "the opening backtick"
+        );
+        assert_eq!(
+            fg(ink, 4),
+            markup_style(Kind::Code, ink).fg,
+            "the closing one"
+        );
         assert_eq!(fg(ink, 3), markup_style(Kind::Code, ink).fg, "and the code");
         assert_eq!(fg(ink, 8), Some(ink.marker()), "a star is still a marker");
     }
     let theme = yumete_config::ThemeConfig::named("one-dark").expect("one-dark");
     let ink = crate::theme::Palette::of_theme(&theme, true);
-    assert_eq!(fg(ink, 2), ink.pinned(|p| p.code_mark), "a borrowed theme's own colour");
+    assert_eq!(
+        fg(ink, 2),
+        ink.pinned(|p| p.code_mark),
+        "a borrowed theme's own colour"
+    );
 }
 
 /// `#(1 + 2)` reads as code and a `/* note */` inside a call as a comment,
@@ -20248,13 +25210,30 @@ fn typst_tokens_take_an_expression_and_a_block_comment() {
     use yumete_core::markdown::Kind;
     let editor = typst_editor("#(1 + 2)\n#let x = 1 /* 註 */ + 2\n");
     let innermost = |line: usize, at: usize| {
-        editor.typst_colours(line).unwrap().into_iter().rfind(|r| r.start <= at && at < r.end).map(|r| r.kind)
+        editor
+            .typst_colours(line)
+            .unwrap()
+            .into_iter()
+            .rfind(|r| r.start <= at && at < r.end)
+            .map(|r| r.kind)
     };
-    assert_eq!(innermost(0, 0), Some(Kind::Token(Token::Punctuation)), "the `#` alone");
+    assert_eq!(
+        innermost(0, 0),
+        Some(Kind::Token(Token::Punctuation)),
+        "the `#` alone"
+    );
     assert_eq!(innermost(0, 2), Some(Kind::Token(Token::Number)));
     assert_eq!(innermost(1, 11), Some(Kind::Token(Token::Comment)));
-    assert_eq!(innermost(1, 17), Some(Kind::Token(Token::Comment)), "to its `*/`");
-    assert_eq!(innermost(1, 21), Some(Kind::Token(Token::Number)), "and code after it");
+    assert_eq!(
+        innermost(1, 17),
+        Some(Kind::Token(Token::Comment)),
+        "to its `*/`"
+    );
+    assert_eq!(
+        innermost(1, 21),
+        Some(Kind::Token(Token::Number)),
+        "and code after it"
+    );
 }
 /// Cursor line and top line after `keys` on 250 lines of `line N` in a
 /// view `height` rows tall, scrolloff `so`, a frame drawn between keys.
@@ -20287,7 +25266,9 @@ fn view_at_the_end(keymap: &str, height: u16, so: usize, keys: &str) -> (usize, 
         editor.on_key(key);
         frame(&mut editor, &mut seats);
     }
-    let top = seats[editor.live_pane()].drawn_span.map_or(0, |(a, _)| editor.current_buffer().rope().char_to_line(a) + 1);
+    let top = seats[editor.live_pane()].drawn_span.map_or(0, |(a, _)| {
+        editor.current_buffer().rope().char_to_line(a) + 1
+    });
     (editor.cursor_line() + 1, top)
 }
 
@@ -20304,12 +25285,20 @@ fn under_helix_the_view_at_the_end_counts_the_empty_last_line() {
     assert_eq!(at("ge"), (250, 234));
     assert_eq!(at("gegb"), (246, 234));
     assert_eq!(at("gegt"), (239, 234));
-    assert_eq!(at("geztgt"), (246, 241), "two margins on seven rows: the lower one wins");
+    assert_eq!(
+        at("geztgt"),
+        (246, 241),
+        "two margins on seven rows: the lower one wins"
+    );
     assert_eq!(at("ge^d"), (251, 245));
     assert_eq!(at("ge^d^d"), (251, 246));
     assert_eq!(at("ge^f"), (251, 246));
     assert_eq!(at(&"zj".repeat(260)), (251, 246));
-    assert_eq!(view_at_the_end("helix", 11, 5, "^d^d^d"), (16, 11), "eleven rows: five a half page");
+    assert_eq!(
+        view_at_the_end("helix", 11, 5, "^d^d^d"),
+        (16, 11),
+        "eleven rows: five a half page"
+    );
 }
 
 /// **vim's view stops with the last line at its top and keeps no
@@ -20329,12 +25318,20 @@ fn under_vim_the_view_at_the_end_keeps_no_scrolloff() {
     assert_eq!(at(10, 5, "GztH"), (249, 245));
 }
 
-
 /// **`A-Enter` is a key of its own**, for helix's picker: `ESC CR` and
 /// the Kitty protocol's `CSI 13;3u` both arrive as Enter with Alt.
 #[test]
 fn alt_enter_is_not_enter() {
-    assert_eq!(map_key(KeyCode::Enter, KeyModifiers::ALT), Some(Key::Alt('\n')));
-    assert_eq!(map_key(KeyCode::Enter, KeyModifiers::NONE), Some(Key::Enter));
-    assert_eq!(terminal_key(Key::Alt('\n')), (KeyCode::Enter, KeyModifiers::ALT));
+    assert_eq!(
+        map_key(KeyCode::Enter, KeyModifiers::ALT),
+        Some(Key::Alt('\n'))
+    );
+    assert_eq!(
+        map_key(KeyCode::Enter, KeyModifiers::NONE),
+        Some(Key::Enter)
+    );
+    assert_eq!(
+        terminal_key(Key::Alt('\n')),
+        (KeyCode::Enter, KeyModifiers::ALT)
+    );
 }

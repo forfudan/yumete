@@ -190,7 +190,9 @@ impl WordMark {
             // Taking that spelling here would put the reader on the mode they
             // did not ask for.
             "ink" | "fg" | "字色" | "文字" | "明度" => Some(WordMark::Ink),
-            "color" | "colour" | "hue" | "色相" | "顏色" | "顔色" | "颜色" => Some(WordMark::Color),
+            "color" | "colour" | "hue" | "色相" | "顏色" | "顔色" | "颜色" => {
+                Some(WordMark::Color)
+            }
             "line" | "rule" | "sep" | "separator" | "underline" | "線" | "线" => {
                 Some(WordMark::Line)
             }
@@ -541,7 +543,11 @@ impl Segmenter for DictionarySegmenter {
     }
 
     fn source(&self) -> WordSource {
-        WordSource { entries: self.word_count(), book: 0, yume: false }
+        WordSource {
+            entries: self.word_count(),
+            book: 0,
+            yume: false,
+        }
     }
 
     fn segment(&self, s: &str) -> Vec<(usize, usize)> {
@@ -666,7 +672,10 @@ impl Segmenter for WithWords {
 
     /// The dictionary underneath, and this book's own words on top of it.
     fn source(&self) -> WordSource {
-        WordSource { book: self.words.borrow().len(), ..self.inner.source() }
+        WordSource {
+            book: self.words.borrow().len(),
+            ..self.inner.source()
+        }
     }
 
     fn segment(&self, s: &str) -> Vec<(usize, usize)> {

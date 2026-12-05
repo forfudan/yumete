@@ -161,8 +161,7 @@ impl Editor {
     /// writing instead, near the cursor.
     pub(super) fn detail_is_a_panel(&self) -> bool {
         self.detail_visible()
-            && (self.detail_shows_a_row()
-                || self.table().is_some_and(|view| view.takes_the_pane()))
+            && (self.detail_shows_a_row() || self.table().is_some_and(|view| view.takes_the_pane()))
     }
 
     /// Whether that layer of that slot has anything in it to look at.
@@ -182,7 +181,6 @@ impl Editor {
         let side = self.panel_focus?;
         self.slot_showing(side).then_some(side)
     }
-
 
     /// Which slot is showing that view, if either is.
     pub(super) fn showing(&self, view: crate::sidebar::View) -> Option<crate::sidebar::Side> {
@@ -321,8 +319,6 @@ impl Editor {
         }
     }
 
-
-
     /// **`q` 在信息那一格上：把它收起來**（#426）。
     ///
     /// Warning: **連「誰叫的」一起丟，不只關容器。** 「畫在哪」是算出來的，所以
@@ -372,8 +368,12 @@ impl Editor {
         match name {
             PlaceCmd::MoveLineDown => self.panel_scroll = step(self.panel_scroll, 1, true),
             PlaceCmd::MoveLineUp => self.panel_scroll = step(self.panel_scroll, 1, false),
-            PlaceCmd::PageDown => self.panel_scroll = step(self.panel_scroll, Self::PAGE_IN_A_LIST, true),
-            PlaceCmd::PageUp => self.panel_scroll = step(self.panel_scroll, Self::PAGE_IN_A_LIST, false),
+            PlaceCmd::PageDown => {
+                self.panel_scroll = step(self.panel_scroll, Self::PAGE_IN_A_LIST, true)
+            }
+            PlaceCmd::PageUp => {
+                self.panel_scroll = step(self.panel_scroll, Self::PAGE_IN_A_LIST, false)
+            }
             PlaceCmd::GotoFileStart => self.panel_scroll = 0,
             PlaceCmd::GotoLastLine => self.panel_scroll = last,
             // **改動那一格自己的兩個鍵**（照 gitsigns／gitgutter／
@@ -385,14 +385,18 @@ impl Editor {
                 }
             }
             PlaceCmd::YankOldText if change => {
-                let Some(run) = self.change_here() else { return };
+                let Some(run) = self.change_here() else {
+                    return;
+                };
                 let text = run.was.join("\n");
                 self.clipboard_request = Some(text);
             }
             // **`y` in the character info copies the answer**: one key that
             // copies what the panel is showing, in either panel that has
             // something to copy.
-            PlaceCmd::YankOldText if self.info_in_this_sidebar(side) == Some(crate::sidebar::Info::Dictionary) => {
+            PlaceCmd::YankOldText
+                if self.info_in_this_sidebar(side) == Some(crate::sidebar::Info::Dictionary) =>
+            {
                 if let Some(text) = self.character_info_text() {
                     self.clipboard_request = Some(text);
                 }
@@ -400,7 +404,6 @@ impl Editor {
             _ => {}
         }
     }
-
 
     /// 大綱最多縮幾級。第四級起和第三級對齊——見 `outline_rows`。
     const INDENT_STOPS: usize = 2;
@@ -472,7 +475,12 @@ impl Editor {
     /// windows in tree order, then the left sidebar, then the right.
     pub(super) fn regions_open(&self) -> Vec<Region> {
         use crate::sidebar::Side;
-        let mut out: Vec<Region> = self.windows.leaves().into_iter().map(Region::Window).collect();
+        let mut out: Vec<Region> = self
+            .windows
+            .leaves()
+            .into_iter()
+            .map(Region::Window)
+            .collect();
         for side in [Side::Left, Side::Right] {
             if self.slot_showing(side) {
                 out.push(Region::Side(side));
@@ -515,9 +523,13 @@ impl Editor {
         self.go_to_region(Region::Side(side));
         let lists = |view: crate::sidebar::View| {
             use crate::sidebar::View;
-            matches!(view, View::Explorer | View::Buffers | View::Outline | View::Links)
+            matches!(
+                view,
+                View::Explorer | View::Buffers | View::Outline | View::Links
+            )
         };
-        let is_a_list = self.info_in_this_sidebar(side).is_none() && self.panel(side).is_some_and(|p| lists(p.view()));
+        let is_a_list = self.info_in_this_sidebar(side).is_none()
+            && self.panel(side).is_some_and(|p| lists(p.view()));
         if let (true, Some(row)) = (is_a_list, row) {
             if let Some(sidebar) = self.panel_mut(side).filter(|s| row < s.rows().len()) {
                 sidebar.select(row);
@@ -660,8 +672,12 @@ impl Editor {
             Region::Window(id) => match self.window_neighbour(id, direction) {
                 Some(next) => Some(Region::Window(next)),
                 None => match direction {
-                    Direction::Left if self.slot_showing(Side::Left) => Some(Region::Side(Side::Left)),
-                    Direction::Right if self.slot_showing(Side::Right) => Some(Region::Side(Side::Right)),
+                    Direction::Left if self.slot_showing(Side::Left) => {
+                        Some(Region::Side(Side::Left))
+                    }
+                    Direction::Right if self.slot_showing(Side::Right) => {
+                        Some(Region::Side(Side::Right))
+                    }
                     _ => None,
                 },
             },
@@ -680,13 +696,20 @@ impl Editor {
     }
 
     /// The window `direction` of the live one, for `C-w H` `J` `K` `L`.
-    pub(super) fn window_neighbour_for_swap(&self, direction: crate::window::Direction) -> Option<crate::window::WindowId> {
+    pub(super) fn window_neighbour_for_swap(
+        &self,
+        direction: crate::window::Direction,
+    ) -> Option<crate::window::WindowId> {
         self.window_neighbour(self.live, direction)
     }
 
     /// The windows laid on a nominal screen — the tree splits by halves, so
     /// which window is where does not depend on the real size.
-    fn window_neighbour(&self, id: crate::window::WindowId, direction: crate::window::Direction) -> Option<crate::window::WindowId> {
+    fn window_neighbour(
+        &self,
+        id: crate::window::WindowId,
+        direction: crate::window::Direction,
+    ) -> Option<crate::window::WindowId> {
         self.windows.neighbour(id, direction, Self::NOMINAL_SCREEN)
     }
 
@@ -701,10 +724,19 @@ impl Editor {
         if placed.iter().any(|p| p.id == self.live && at_edge(p)) {
             return self.live;
         }
-        placed.iter().filter(|p| at_edge(p)).min_by_key(|p| p.area.y).map_or(self.live, |p| p.id)
+        placed
+            .iter()
+            .filter(|p| at_edge(p))
+            .min_by_key(|p| p.area.y)
+            .map_or(self.live, |p| p.id)
     }
 
-    const NOMINAL_SCREEN: crate::window::Area = crate::window::Area { x: 0, y: 0, width: 1000, height: 1000 };
+    const NOMINAL_SCREEN: crate::window::Area = crate::window::Area {
+        x: 0,
+        y: 0,
+        width: 1000,
+        height: 1000,
+    };
 
     /// Go to a region, opening a sidebar that is not there yet.
     pub(super) fn go_to_region(&mut self, region: Region) {
@@ -732,9 +764,15 @@ impl Editor {
     /// The five lists take the keys, since a list is opened to pick from. The
     /// info panel leaves them in the text, as `空格 w i` does: it is read
     /// beside the text, and `空格 w I` is the way in.
-    pub(super) fn switch_panel(&mut self, panel: crate::sidebar::Panel, want: crate::command::Switch) {
+    pub(super) fn switch_panel(
+        &mut self,
+        panel: crate::sidebar::Panel,
+        want: crate::command::Switch,
+    ) {
         let side = self.side_of(panel);
-        let Some(view) = Editor::view_of(panel) else { return };
+        let Some(view) = Editor::view_of(panel) else {
+            return;
+        };
         let showing = self.showing(view).is_some();
         match (want.over(showing), showing) {
             (false, true) => return self.close_panel(side),
@@ -751,7 +789,10 @@ impl Editor {
     /// many headings that shows.
     pub(super) fn outline_report(&self) -> String {
         let all = self.outline();
-        let shown = all.iter().filter(|(_, level, _)| self.outline_shows(*level)).count();
+        let shown = all
+            .iter()
+            .filter(|(_, level, _)| self.outline_shows(*level))
+            .count();
         let depth = match self.outline_levels {
             Some(n) => say!("outline.down-to", n),
             None => say!("outline.all-levels"),
@@ -824,12 +865,19 @@ impl Editor {
     pub fn keep_the_lists_current(&mut self) {
         let owed = self.panel_owed.take();
         for side in crate::sidebar::Side::BOTH {
-            let Some(view) = self.panel(side).map(|p| p.view()) else { continue };
-            let Some(source) = self.built_from(view) else { continue };
+            let Some(view) = self.panel(side).map(|p| p.view()) else {
+                continue;
+            };
+            let Some(source) = self.built_from(view) else {
+                continue;
+            };
             if self.panel_built[side as usize].as_ref() == Some(&source) {
                 continue;
             }
-            if view == crate::sidebar::View::Outline && self.outline_cost > Self::OUTLINE_EVERY_KEY && !self.outline_never_waits {
+            if view == crate::sidebar::View::Outline
+                && self.outline_cost > Self::OUTLINE_EVERY_KEY
+                && !self.outline_never_waits
+            {
                 let since = match &owed {
                     Some((was, since)) if *was == source => *since,
                     _ => std::time::Instant::now(),
@@ -883,7 +931,10 @@ impl Editor {
                 for buffer in &self.buffers {
                     (buffer.id(), buffer.is_modified(), buffer.display_name()).hash(&mut roster);
                 }
-                Some(Built::Buffers { current: self.current, roster: roster.finish() })
+                Some(Built::Buffers {
+                    current: self.current,
+                    roster: roster.finish(),
+                })
             }
             _ => None,
         }
@@ -898,7 +949,11 @@ impl Editor {
         let built = self.built_from(view);
         if built.is_some() {
             self.panel_builds += 1;
-            if self.panel_owed.as_ref().is_some_and(|(owed, _)| Some(owed) == built.as_ref()) {
+            if self
+                .panel_owed
+                .as_ref()
+                .is_some_and(|(owed, _)| Some(owed) == built.as_ref())
+            {
                 self.panel_owed = None;
             }
         }
@@ -927,10 +982,10 @@ impl Editor {
                     depth: i,
                     is_dir: false,
                     expanded: i == self.current,
-                wash: None,
-                quiet: false,
-                marks: Vec::new(),
-                aside: None,
+                    wash: None,
+                    quiet: false,
+                    marks: Vec::new(),
+                    aside: None,
                 })
                 .collect(),
             View::Outline => {
@@ -1007,7 +1062,9 @@ impl Editor {
             //
             // Warning: **不問這一格裏裝的是什麼**：寬度歸側欄，面板只是借它。所以字典、
             // 懸停、表格詳情按 `w` 一樣管用。
-            PlaceCmd::CycleSidebarWidth => self.set_width_of(side, self.width[side as usize].next()),
+            PlaceCmd::CycleSidebarWidth => {
+                self.set_width_of(side, self.width[side as usize].next())
+            }
             // **Tab walks the views that live in *this* slot.** Which ones
             // those are is a setting, so the question belongs to the editor
             // rather than to the panel — with the outline moved across, this
@@ -1154,7 +1211,10 @@ impl Editor {
         let rope = buffer.rope();
         let (id, revision) = (buffer.id(), buffer.revision());
         let mut cache = self.line_counts.borrow_mut();
-        if !cache.as_ref().is_some_and(|(i, r, _)| (*i, *r) == (id, revision)) {
+        if !cache
+            .as_ref()
+            .is_some_and(|(i, r, _)| (*i, *r) == (id, revision))
+        {
             let mut upto = Vec::with_capacity(rope.len_lines() + 1);
             upto.push(0);
             let mut line = String::new();
@@ -1258,7 +1318,10 @@ impl Editor {
         let Some(side) = self.showing(crate::sidebar::View::Outline) else {
             return;
         };
-        if !self.panel_mut(side).is_some_and(|p| p.set_folded(key.clone(), folded)) {
+        if !self
+            .panel_mut(side)
+            .is_some_and(|p| p.set_folded(key.clone(), folded))
+        {
             return;
         }
         self.refresh_sidebar();
@@ -1304,7 +1367,13 @@ impl Editor {
     pub(super) fn change_rows(&self) -> Vec<crate::sidebar::Row> {
         let drafts = self.change_drafts();
         // 號碼靠右對齊，所以每一行的字都從同一欄起。
-        let digits = drafts.iter().map(|r| r.line).max().unwrap_or(1).to_string().len();
+        let digits = drafts
+            .iter()
+            .map(|r| r.line)
+            .max()
+            .unwrap_or(1)
+            .to_string()
+            .len();
         drafts
             .iter()
             .map(|row| {
@@ -1334,7 +1403,9 @@ impl Editor {
     }
 
     pub(super) fn problem_rows(&self) -> Vec<crate::sidebar::Row> {
-        let Some((loud, said)) = self.problem_here() else { return Vec::new() };
+        let Some((loud, said)) = self.problem_here() else {
+            return Vec::new();
+        };
         let head = match loud {
             crate::problem::Severity::Error => say!("problem.error"),
             crate::problem::Severity::Warn => say!("problem.warn"),
@@ -1469,7 +1540,11 @@ impl Editor {
         let (ch, found) = self.dictionary.as_ref()?;
         let found = found.as_ref()?;
         let mut lines = vec![ch.clone()];
-        lines.extend(Self::character_info_lines(found).into_iter().map(|(line, _)| line));
+        lines.extend(
+            Self::character_info_lines(found)
+                .into_iter()
+                .map(|(line, _)| line),
+        );
         Some(lines.join("\n"))
     }
 
@@ -1477,7 +1552,8 @@ impl Editor {
     /// answer, as `y` under the change band copies the old text. A count
     /// before it (`3y`) asks for the text's yank and gets it.
     pub(super) fn character_info_to_copy(&self, operator_count: Option<usize>) -> Option<String> {
-        if operator_count.is_some() || self.info_afloat() != Some(crate::sidebar::Info::Dictionary) {
+        if operator_count.is_some() || self.info_afloat() != Some(crate::sidebar::Info::Dictionary)
+        {
             return None;
         }
         self.character_info_text()
@@ -1593,25 +1669,70 @@ impl Editor {
         // something else, and the reader's own keys join it.
         use crate::input::Key;
         let (walk, page) = match article {
-            true => (say!("hint.sidebar.scroll"), say!("hint.sidebar.word.half-page")),
-            false => (say!("hint.sidebar.word.move"), say!("hint.sidebar.word.page")),
+            true => (
+                say!("hint.sidebar.scroll"),
+                say!("hint.sidebar.word.half-page"),
+            ),
+            false => (
+                say!("hint.sidebar.word.move"),
+                say!("hint.sidebar.word.page"),
+            ),
         };
         let mut parts: Vec<(&[(Key, PlaceCmd)], String)> = vec![
-            (&[(Key::Char('j'), PlaceCmd::MoveLineDown), (Key::Char('k'), PlaceCmd::MoveLineUp)], walk),
-            (&[(Key::Char('J'), PlaceCmd::PageDown), (Key::Char('K'), PlaceCmd::PageUp)], page),
-            (&[(Key::Char('g'), PlaceCmd::GotoFileStart), (Key::Char('G'), PlaceCmd::GotoLastLine)], say!("hint.sidebar.word.ends")),
+            (
+                &[
+                    (Key::Char('j'), PlaceCmd::MoveLineDown),
+                    (Key::Char('k'), PlaceCmd::MoveLineUp),
+                ],
+                walk,
+            ),
+            (
+                &[
+                    (Key::Char('J'), PlaceCmd::PageDown),
+                    (Key::Char('K'), PlaceCmd::PageUp),
+                ],
+                page,
+            ),
+            (
+                &[
+                    (Key::Char('g'), PlaceCmd::GotoFileStart),
+                    (Key::Char('G'), PlaceCmd::GotoLastLine),
+                ],
+                say!("hint.sidebar.word.ends"),
+            ),
         ];
         if !article {
-            parts.push((&[(Key::Char('l'), PlaceCmd::ExpandEntry)], say!("hint.sidebar.word.enter")));
-            parts.push((&[(Key::Char('h'), PlaceCmd::CollapseEntry)], say!("hint.sidebar.word.collapse")));
+            parts.push((
+                &[(Key::Char('l'), PlaceCmd::ExpandEntry)],
+                say!("hint.sidebar.word.enter"),
+            ));
+            parts.push((
+                &[(Key::Char('h'), PlaceCmd::CollapseEntry)],
+                say!("hint.sidebar.word.collapse"),
+            ));
         }
-        parts.push((&[(Key::Tab, PlaceCmd::NextSidebarView)], say!("hint.sidebar.other-view")));
-        parts.push((&[(Key::Char('w'), PlaceCmd::CycleSidebarWidth)], say!("hint.sidebar.width")));
+        parts.push((
+            &[(Key::Tab, PlaceCmd::NextSidebarView)],
+            say!("hint.sidebar.other-view"),
+        ));
+        parts.push((
+            &[(Key::Char('w'), PlaceCmd::CycleSidebarWidth)],
+            say!("hint.sidebar.width"),
+        ));
         if !article {
-            parts.push((&[(Key::Char('R'), PlaceCmd::RefreshSidebar)], say!("hint.sidebar.word.reread")));
+            parts.push((
+                &[(Key::Char('R'), PlaceCmd::RefreshSidebar)],
+                say!("hint.sidebar.word.reread"),
+            ));
         }
-        parts.push((&[(Key::Ctrl('w'), PlaceCmd::WindowMode)], say!("hint.sidebar.word.next-region")));
-        parts.push((&[(Key::Char('q'), PlaceCmd::LeaveSidebar)], say!("hint.to-the-text")));
+        parts.push((
+            &[(Key::Ctrl('w'), PlaceCmd::WindowMode)],
+            say!("hint.sidebar.word.next-region"),
+        ));
+        parts.push((
+            &[(Key::Char('q'), PlaceCmd::LeaveSidebar)],
+            say!("hint.to-the-text"),
+        ));
         parts
             .into_iter()
             .filter_map(|(spec, words)| {
@@ -1658,7 +1779,9 @@ impl Editor {
     /// **One of a sidebar's commands**, in whichever view the slot shows:
     /// what every panel answers first, then the view's own.
     fn sidebar_command(&mut self, name: PlaceCmd) {
-        let Some(side) = self.panel_focus() else { return };
+        let Some(side) = self.panel_focus() else {
+            return;
+        };
         if self.panel_command_in_common(name, side) {
             return;
         }
@@ -1682,7 +1805,12 @@ impl Editor {
 
     /// One of a list's commands: the tree, the buffers, the outline, the
     /// links.
-    fn list_command(&mut self, name: PlaceCmd, side: crate::sidebar::Side, view: crate::sidebar::View) {
+    fn list_command(
+        &mut self,
+        name: PlaceCmd,
+        side: crate::sidebar::Side,
+        view: crate::sidebar::View,
+    ) {
         // The 大綱's fold commands are answered before the borrow below,
         // because they need the whole editor: only it knows how deep each
         // heading sits (#37).
@@ -1727,7 +1855,9 @@ impl Editor {
             // `m` marks the file under the highlight to be compared with;
             // `M` opens the one under it and compares, the marked on the
             // left — VS Code's Select for Compare and Compare with Selected.
-            PlaceCmd::DiffMarkEntry | PlaceCmd::DiffMarkedEntry if view == crate::sidebar::View::Explorer => {
+            PlaceCmd::DiffMarkEntry | PlaceCmd::DiffMarkedEntry
+                if view == crate::sidebar::View::Explorer =>
+            {
                 let Some(path) = self.panel(side).and_then(|p| p.file_under_highlight()) else {
                     self.status = say!("diff.tree-not-a-file");
                     return;
@@ -1760,7 +1890,9 @@ impl Editor {
     /// The row under the highlight, gone into: a file opened, a buffer
     /// shown, a heading or a line gone to.
     fn open_the_entry(&mut self, side: crate::sidebar::Side) {
-        let outline = self.panel(side).is_some_and(|p| p.view() == crate::sidebar::View::Outline);
+        let outline = self
+            .panel(side)
+            .is_some_and(|p| p.view() == crate::sidebar::View::Outline);
         let Some(sidebar) = self.panel_mut(side) else {
             return;
         };
@@ -1793,9 +1925,7 @@ impl Editor {
                         self.goto_line(line + 1);
                         self.centre_off_the_page();
                     }
-                    Err(err) => {
-                        self.status = say!("buffer.cannot-open", path.display(), err)
-                    }
+                    Err(err) => self.status = say!("buffer.cannot-open", path.display(), err),
                 }
                 self.panel_focus = None;
                 self.refresh_sidebar();
@@ -1822,9 +1952,9 @@ impl Editor {
             Some(crate::sidebar::Info::Record) => {
                 self.detail().map_or(0, |detail| detail.rows.len())
             }
-            Some(crate::sidebar::Info::Wiki) => {
-                self.wiki_here().map_or(0, |view| view.as_prose().lines().count())
-            }
+            Some(crate::sidebar::Info::Wiki) => self
+                .wiki_here()
+                .map_or(0, |view| view.as_prose().lines().count()),
             Some(_) => self.info_rows(side).len(),
             None => 0,
         }
@@ -1859,7 +1989,10 @@ impl Editor {
         };
         let head = self.preview_head(item.clone(), want);
         let len = head.as_ref().map(|(_, lines)| lines.len());
-        self.note_the_preview_has_more(&item, pane.map(|pane| self.head_has_more(&item, len, want, pane)));
+        self.note_the_preview_has_more(
+            &item,
+            pane.map(|pane| self.head_has_more(&item, len, want, pane)),
+        );
         let (name, mut lines) = head?;
         lines.truncate(rows);
         Some((name, lines))
@@ -1867,10 +2000,17 @@ impl Editor {
 
     /// The head of an entry's preview: `rows` rows of it from its top, or
     /// around the line a place stands on.
-    pub(super) fn preview_head(&self, item: crate::picker::Item, rows: usize) -> Option<(String, Vec<String>)> {
+    pub(super) fn preview_head(
+        &self,
+        item: crate::picker::Item,
+        rows: usize,
+    ) -> Option<(String, Vec<String>)> {
         let entry = item.clone();
         let head = |text: &str| -> Vec<String> {
-            text.lines().take(rows).map(|l| l.replace('\t', "    ")).collect()
+            text.lines()
+                .take(rows)
+                .map(|l| l.replace('\t', "    "))
+                .collect()
         };
         match item {
             // 預覽一個項目：它的會話裏開着哪幾個檔。
@@ -1878,7 +2018,11 @@ impl Editor {
                 let files = self.session_files_of(Path::new(&path));
                 let shown = match files.is_empty() {
                     true => vec![say!("recent.no-session-there")],
-                    false => files.iter().take(rows).map(|p| p.display().to_string()).collect(),
+                    false => files
+                        .iter()
+                        .take(rows)
+                        .map(|p| p.display().to_string())
+                        .collect(),
                 };
                 Some((path, shown))
             }
@@ -1889,7 +2033,11 @@ impl Editor {
                     ".." => here.parent().map(Path::to_path_buf)?,
                     one => here.join(one),
                 };
-                let sieve = self.picker.as_ref().and_then(|p| p.sieve.clone()).unwrap_or_default();
+                let sieve = self
+                    .picker
+                    .as_ref()
+                    .and_then(|p| p.sieve.clone())
+                    .unwrap_or_default();
                 self.preview_reads.folder();
                 let (dirs, files) = crate::editor::list_one_level(&full, &sieve);
                 let shown: Vec<String> = dirs
@@ -1907,7 +2055,11 @@ impl Editor {
                 };
                 // Already open? Then the buffer is the truer answer: it holds
                 // what has been typed and not saved.
-                if let Some(open) = self.buffers.iter().find(|b| b.path() == Some(full.as_path())) {
+                if let Some(open) = self
+                    .buffers
+                    .iter()
+                    .find(|b| b.path() == Some(full.as_path()))
+                {
                     return Some((path, head(&open.text())));
                 }
                 // A directory, a 14 MB 碼表, a binary: read the head and
@@ -1916,7 +2068,8 @@ impl Editor {
                 // Warning: **真的只讀頭上那幾行。** `fs::read_to_string`
                 // 會把整個文件讀進內存再切掉 99.99%，用 `jk` 快速走過一張
                 // 十幾兆的碼表就會卡死十幾二十秒。
-                self.file_head(&entry, &full, rows).map(|lines| (path, lines))
+                self.file_head(&entry, &full, rows)
+                    .map(|lines| (path, lines))
             }
             crate::picker::Item::Buffer(i, name) => {
                 let buffer = self.buffers.get(i)?;
@@ -1927,7 +2080,9 @@ impl Editor {
                     let root = self.real_path(&root).unwrap_or(root);
                     let shown = main.strip_prefix(&root).unwrap_or(main);
                     let note = match buffer.preview_kind() {
-                        Some(crate::buffer::PreviewKind::Markdown) => say!("preview.picker-note-markdown", shown.display()),
+                        Some(crate::buffer::PreviewKind::Markdown) => {
+                            say!("preview.picker-note-markdown", shown.display())
+                        }
                         _ => say!("preview.picker-note", shown.display()),
                     };
                     return Some((name, vec![note]));
@@ -1972,10 +2127,14 @@ impl Editor {
             crate::picker::Item::Encoding(name, path, word) => {
                 let encoding = crate::encoding::by_name(word)?;
                 let mut head_bytes = vec![0u8; 8 * 1024];
-                let mut file = super::preview_paging::Counted::open(Path::new(&path), &self.preview_reads)?;
+                let mut file =
+                    super::preview_paging::Counted::open(Path::new(&path), &self.preview_reads)?;
                 let got = std::io::Read::read(&mut file, &mut head_bytes).ok()?;
                 head_bytes.truncate(got);
-                let text = encoding.decode_without_bom_handling(&head_bytes).0.into_owned();
+                let text = encoding
+                    .decode_without_bom_handling(&head_bytes)
+                    .0
+                    .into_owned();
                 Some((name, text.lines().take(rows).map(str::to_string).collect()))
             }
             // **A `:history` row, read as the picker reads**: the version's
@@ -2008,7 +2167,9 @@ impl Editor {
         self.picker
             .as_ref()
             .and_then(crate::picker::Picker::chosen)
-            .is_some_and(|item| matches!(item, Item::File(_) | Item::Changed(..) | Item::Buffer(..)))
+            .is_some_and(|item| {
+                matches!(item, Item::File(_) | Item::Changed(..) | Item::Buffer(..))
+            })
             || self.picker_preview_colours_as().is_some()
     }
 
@@ -2024,7 +2185,12 @@ impl Editor {
             .picker
             .as_ref()
             .and_then(crate::picker::Picker::chosen)
-            .is_some_and(|item| matches!(item, Item::File(_) | Item::Changed(..) | Item::Buffer(..) | Item::Place(..)));
+            .is_some_and(|item| {
+                matches!(
+                    item,
+                    Item::File(_) | Item::Changed(..) | Item::Buffer(..) | Item::Place(..)
+                )
+            });
         if windowed && !self.split_window(how) {
             return;
         }
@@ -2038,7 +2204,12 @@ impl Editor {
     /// that opens a picker or a prompt of its own (a folder, an action)
     /// leaves that one standing.
     fn choose_and_keep_the_picker(&mut self) {
-        if self.picker.as_ref().and_then(crate::picker::Picker::chosen).is_none() {
+        if self
+            .picker
+            .as_ref()
+            .and_then(crate::picker::Picker::chosen)
+            .is_none()
+        {
             return self.choose_from_picker();
         }
         let filling = self.filling.take();
@@ -2066,16 +2237,28 @@ impl Editor {
         // **根要在關掉挑選器之前取**：關掉就連根一起没了。The sieve too: the
         // explorer keeps what `A-h` set as it walks.
         let root = self.picker.as_ref().and_then(|p| p.root.clone());
-        let sieve = self.picker.as_ref().and_then(|p| p.sieve.clone()).unwrap_or_else(Self::explorer_sieve);
+        let sieve = self
+            .picker
+            .as_ref()
+            .and_then(|p| p.sieve.clone())
+            .unwrap_or_else(Self::explorer_sieve);
         // helix's jump list picker centres a place off the page; its other
         // pickers centre it wherever it is (`align_view`).
-        let jumps = self.picker.as_ref().is_some_and(|p| p.title == say!("picker.jumplist"));
+        let jumps = self
+            .picker
+            .as_ref()
+            .is_some_and(|p| p.title == say!("picker.jumplist"));
         let since = self.picker.as_ref().and_then(|p| p.since.clone());
         // How a `:history` row reads is asked while its list is open: the
         // version before it is found on the list.
         let reading = chosen
             .as_ref()
-            .filter(|row| matches!(row, crate::picker::Item::Version(..) | crate::picker::Item::Commit(..)))
+            .filter(|row| {
+                matches!(
+                    row,
+                    crate::picker::Item::Version(..) | crate::picker::Item::Commit(..)
+                )
+            })
             .map(|row| self.history_reading(row));
         self.close_picker();
         match chosen {
@@ -2095,7 +2278,12 @@ impl Editor {
                 if let (Some(since), Some(root)) = (since, &root) {
                     if Path::new(&path).is_relative() {
                         let encoding = self.current_buffer().encoding_on_disk();
-                        let text = crate::vcs::Changes::text_in(root, since.name_then(&path), &since.base, encoding);
+                        let text = crate::vcs::Changes::text_in(
+                            root,
+                            since.name_then(&path),
+                            &since.base,
+                            encoding,
+                        );
                         self.show_git_diff(&since.commit, text);
                     }
                 }
@@ -2140,7 +2328,9 @@ impl Editor {
                     self.open_history_row(&row, &reading);
                 }
             }
-            Some(crate::picker::Item::UndoState(_, state, revision)) => self.go_to_undo_state(state, revision),
+            Some(crate::picker::Item::UndoState(_, state, revision)) => {
+                self.go_to_undo_state(state, revision)
+            }
             None => self.status = say!("picker.nothing-matched"),
         }
     }
@@ -2245,7 +2435,11 @@ impl Editor {
     /// `[editor.file-explorer]` filters all default to off, unlike the file
     /// picker's). It lists one directory, so showing more costs nothing.
     pub(super) fn explorer_sieve() -> crate::editor::Sieve {
-        crate::editor::Sieve { hidden: true, ignored: true, ..Default::default() }
+        crate::editor::Sieve {
+            hidden: true,
+            ignored: true,
+            ..Default::default()
+        }
     }
 
     /// `空格 E` — the same, at the directory this file is in (helix's
@@ -2279,7 +2473,10 @@ impl Editor {
         if dir.parent().is_some() {
             items.push(crate::picker::Item::Dir(String::from("../")));
         }
-        items.extend(dirs.into_iter().map(|name| crate::picker::Item::Dir(name + "/")));
+        items.extend(
+            dirs.into_iter()
+                .map(|name| crate::picker::Item::Dir(name + "/")),
+        );
         items.extend(files.into_iter().map(crate::picker::Item::File));
         let mut picker = crate::picker::Picker::new(&self.browsing_title(dir), items);
         picker.root = Some(dir.to_path_buf());
@@ -2314,13 +2511,23 @@ impl Editor {
     ///
     /// Warning: **不封頂。** 挑選器那一頭的上限是走查自己的 `WALK_CEILING`（兩萬，
     /// 護的是畫面）；管道印給別的程序看，少印一條就是錯一條，所以它連那一道也不認。
-    pub fn files_matching(&self, root: &Path, query: &str, sieve: &crate::editor::Sieve) -> Vec<String> {
+    pub fn files_matching(
+        &self,
+        root: &Path,
+        query: &str,
+        sieve: &crate::editor::Sieve,
+    ) -> Vec<String> {
         let mut names = Vec::new();
         // Warning: **篩子要傳進來**。寫死 `Sieve::default()` 的話，
         // `ye --files md --hidden`、`--glob=`、`--exclude=` 三個開關**全是死的**，
         // 而 `--help` 說它們都管用。
         crate::editor::walk_with(root, sieve, &mut |path| {
-            names.push(path.strip_prefix(root).unwrap_or(path).display().to_string());
+            names.push(
+                path.strip_prefix(root)
+                    .unwrap_or(path)
+                    .display()
+                    .to_string(),
+            );
         });
         let items = names.into_iter().map(crate::picker::Item::File).collect();
         let mut picker = crate::picker::Picker::new("", items);
@@ -2330,7 +2537,11 @@ impl Editor {
         for c in query.chars() {
             picker.push(c);
         }
-        picker.matches().iter().map(|item| item.label().to_string()).collect()
+        picker
+            .matches()
+            .iter()
+            .map(|item| item.label().to_string())
+            .collect()
     }
 
     /// **`ye --files … --open`**：挑選器開着、字已經打好、單子已經篩過。
@@ -2350,7 +2561,9 @@ impl Editor {
         sieve: crate::editor::Sieve,
     ) {
         self.open_file_picker_in(root, sieve);
-        let Some(picker) = self.picker.as_mut() else { return };
+        let Some(picker) = self.picker.as_mut() else {
+            return;
+        };
         for c in query.chars() {
             picker.push(c);
         }
@@ -2369,7 +2582,9 @@ impl Editor {
     /// 打過的字留着：重走完一趟，那幾個字一個一個再 `push` 回去（`open_file_picker_with`）。
     /// 不走磁碟的那幾扇（緩衝區、百科…）没有篩子，這一下什麼都不做。
     fn cycle_what_the_picker_skips(&mut self) {
-        let Some(picker) = self.picker.as_ref() else { return };
+        let Some(picker) = self.picker.as_ref() else {
+            return;
+        };
         let (Some(root), Some(sieve)) = (picker.root.clone(), picker.sieve.clone()) else {
             return;
         };
@@ -2419,7 +2634,10 @@ impl Editor {
             return;
         }
 
-        let sieve = crate::editor::Sieve { uncapped: true, ..sieve };
+        let sieve = crate::editor::Sieve {
+            uncapped: true,
+            ..sieve
+        };
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (say, heard) = std::sync::mpsc::channel();
         let flag = std::sync::Arc::clone(&stop);
@@ -2428,8 +2646,11 @@ impl Editor {
             move || {
                 let mut batch: Vec<(PathBuf, String)> = Vec::with_capacity(Self::FILL_BATCH);
                 crate::editor::walk_until_told(&root, &sieve, &stop, &mut |path| {
-                    let shown =
-                        path.strip_prefix(&root).unwrap_or(path).display().to_string();
+                    let shown = path
+                        .strip_prefix(&root)
+                        .unwrap_or(path)
+                        .display()
+                        .to_string();
                     batch.push((path.to_path_buf(), shown));
                     // 收的那一頭走了（面板關了），自己叫停。
                     if batch.len() >= Self::FILL_BATCH
@@ -2467,12 +2688,16 @@ impl Editor {
 
     /// 主循環閒着的時候隔多久醒一次來收（同 `searching_due_in`）。
     pub fn filling_due_in(&self) -> Option<std::time::Duration> {
-        self.filling.as_ref().map(|_| std::time::Duration::from_millis(40))
+        self.filling
+            .as_ref()
+            .map(|_| std::time::Duration::from_millis(40))
     }
 
     /// **收一批回來**，每一幀叫一次。回「名單變了没有」。
     pub fn collect_picker_items(&mut self) -> bool {
-        let Some(one) = self.filling.as_ref() else { return false };
+        let Some(one) = self.filling.as_ref() else {
+            return false;
+        };
         let mut got: Vec<(PathBuf, String)> = Vec::new();
         let mut done = false;
         // 一次收一批就走，別把一幀的時間全花在這裏。
@@ -2614,8 +2839,17 @@ impl Editor {
             self.status = say!("picker.nothing-since", commit);
             return;
         }
-        let since = crate::picker::Since { commit: commit.to_string(), base, renamed };
-        self.show_changed_picker(say!("picker.changed-since", commit), root, items, Some(since));
+        let since = crate::picker::Since {
+            commit: commit.to_string(),
+            base,
+            renamed,
+        };
+        self.show_changed_picker(
+            say!("picker.changed-since", commit),
+            root,
+            items,
+            Some(since),
+        );
     }
 
     /// The changed-files picker over git's `items`, with every unsaved
@@ -2632,14 +2866,21 @@ impl Editor {
         // which is how git writes the paths it lists.
         let root = std::fs::canonicalize(&root).unwrap_or(root);
         for path in self.unsaved_paths() {
-            let Ok(inside) = path.strip_prefix(&root) else { continue };
+            let Ok(inside) = path.strip_prefix(&root) else {
+                continue;
+            };
             let shown = crate::picker::slashed(inside);
             if !items.iter().any(|i| i.label() == shown) {
                 items.push(crate::picker::Item::Changed(shown, None));
             }
         }
         // An unsaved buffer outside the repository, by its whole path.
-        for path in self.buffers.iter().filter(|b| b.is_modified()).filter_map(|b| b.path()) {
+        for path in self
+            .buffers
+            .iter()
+            .filter(|b| b.is_modified())
+            .filter_map(|b| b.path())
+        {
             let full = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
             let shown = full.display().to_string();
             if full.strip_prefix(&root).is_err() && !items.iter().any(|i| i.label() == shown) {
@@ -2657,7 +2898,12 @@ impl Editor {
     /// pickers draw beside a name.
     pub fn unsaved_paths(&self) -> Vec<PathBuf> {
         let mut out = Vec::new();
-        for path in self.buffers.iter().filter(|b| b.is_modified()).filter_map(|b| b.path()) {
+        for path in self
+            .buffers
+            .iter()
+            .filter(|b| b.is_modified())
+            .filter_map(|b| b.path())
+        {
             out.push(path.to_path_buf());
             if let Ok(full) = std::fs::canonicalize(path) {
                 if full != path {
@@ -2692,7 +2938,10 @@ impl Editor {
             self.status = say!("recent.nothing-yet");
             return;
         }
-        self.show_the_picker(crate::picker::Picker::new(&say!("picker.recent-projects"), items));
+        self.show_the_picker(crate::picker::Picker::new(
+            &say!("picker.recent-projects"),
+            items,
+        ));
     }
 
     /// **Where the front end should start again**, taken once.
@@ -2777,7 +3026,9 @@ impl Editor {
         if self.leave_the_filter_line(name) {
             return;
         }
-        let Some(picker) = self.picker.as_mut() else { return };
+        let Some(picker) = self.picker.as_mut() else {
+            return;
+        };
         use crate::picker::Caret;
         match name {
             // **一下就關。**
@@ -2896,10 +3147,9 @@ impl Editor {
     /// Whether the picker open is the one asking a file's encoding.
     fn asking_an_encoding(&self) -> bool {
         self.mode == Mode::Picker
-            && self
-                .picker
-                .as_ref()
-                .is_some_and(|p| matches!(p.items().first(), Some(crate::picker::Item::Encoding(..))))
+            && self.picker.as_ref().is_some_and(|p| {
+                matches!(p.items().first(), Some(crate::picker::Item::Encoding(..)))
+            })
     }
 
     /// Insert text that arrived from outside — the system clipboard, by way of
@@ -2954,7 +3204,9 @@ impl Editor {
             let typed: Option<String> = match self.mode {
                 Mode::Value => Some(value_paste(text)),
                 Mode::Field => Some(text.chars().filter(|c| !c.is_control()).collect()),
-                mode if mode.types_into_command_line() => Some(text.chars().filter(|c| !c.is_control()).collect()),
+                mode if mode.types_into_command_line() => {
+                    Some(text.chars().filter(|c| !c.is_control()).collect())
+                }
                 _ => None,
             };
             if let Some(typed) = typed {
@@ -3039,11 +3291,16 @@ impl Editor {
         }
         let text = match every && self.sel.is_plural() {
             true => {
-                let mut spans: Vec<(usize, usize)> = self.sel.iter().map(|one| self.drawn(*one)).collect();
+                let mut spans: Vec<(usize, usize)> =
+                    self.sel.iter().map(|one| self.drawn(*one)).collect();
                 spans.sort();
                 let rope = self.current_buffer().rope();
                 let ending = self.current_buffer().ending();
-                spans.iter().map(|&(start, end)| rope.slice(start..end).to_string()).collect::<Vec<_>>().join(ending)
+                spans
+                    .iter()
+                    .map(|&(start, end)| rope.slice(start..end).to_string())
+                    .collect::<Vec<_>>()
+                    .join(ending)
             }
             false => {
                 let (start, end) = self.selection();
@@ -3088,7 +3345,8 @@ impl Editor {
 
     /// Drag the selection's head to char index `pos`, keeping its anchor.
     pub fn drag_to(&mut self, pos: usize) {
-        self.sel.set_head(pos.min(self.current_buffer().char_count()));
+        self.sel
+            .set_head(pos.min(self.current_buffer().char_count()));
         self.refresh_goal_column();
         self.aim = None;
         self.a_drag_selects_as_windows_does();
@@ -3191,7 +3449,10 @@ impl Editor {
             self.status = say!("table.no-delimiter-in-sight");
             return None;
         };
-        Some(format!("{}\n", crate::table::recast(&lines, from, to).join("\n")))
+        Some(format!(
+            "{}\n",
+            crate::table::recast(&lines, from, to).join("\n")
+        ))
     }
 
     /// Move to the first non-blank character of line `n`, counting from 1 and
@@ -3224,8 +3485,16 @@ impl Editor {
 /// A paste into a value line: a break is a space, so a list copied over two
 /// lines reads `a, b`.
 fn value_paste(text: &str) -> String {
-    let lines: Vec<&str> = text.split(['\n', '\r']).map(str::trim).filter(|l| !l.is_empty()).collect();
-    lines.join(" ").chars().filter(|c| !c.is_control()).collect()
+    let lines: Vec<&str> = text
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    lines
+        .join(" ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect()
 }
 
 /// **The first `rows` lines of a file, and not one byte more.**
@@ -3242,7 +3511,11 @@ fn value_paste(text: &str) -> String {
 /// Warning: **Invalid UTF-8 ends the preview, it does not fail it.** A `.ytab` that
 /// is text for the first megabyte and binary after is still worth showing the
 /// head of, and `read_to_string` would have refused the whole file.
-pub(super) fn head_of_file(path: &Path, rows: usize, reads: &super::preview_paging::Reads) -> Option<Vec<String>> {
+pub(super) fn head_of_file(
+    path: &Path,
+    rows: usize,
+    reads: &super::preview_paging::Reads,
+) -> Option<Vec<String>> {
     use std::io::BufRead;
     let file = super::preview_paging::Counted::open(path, reads)?;
     let mut out = Vec::with_capacity(rows.min(64));
@@ -3262,7 +3535,11 @@ pub(super) fn head_of_file(path: &Path, rows: usize, reads: &super::preview_pagi
 
 /// The head of a file that is not UTF-8, when its first few kilobytes read
 /// plainly as GB18030, Big5 or Shift-JIS; nothing for a binary.
-fn head_in_another_encoding(path: &Path, rows: usize, reads: &super::preview_paging::Reads) -> Option<Vec<String>> {
+fn head_in_another_encoding(
+    path: &Path,
+    rows: usize,
+    reads: &super::preview_paging::Reads,
+) -> Option<Vec<String>> {
     let mut bytes = vec![0u8; 8 * 1024];
     let mut file = super::preview_paging::Counted::open(path, reads)?;
     let got = std::io::Read::read(&mut file, &mut bytes).ok()?;
@@ -3281,7 +3558,12 @@ fn head_in_another_encoding(path: &Path, rows: usize, reads: &super::preview_pag
         crate::encoding::Detected::No => return None,
     };
     let text = encoding.decode_without_bom_handling(&bytes).0.into_owned();
-    Some(text.lines().take(rows).map(|l| l.replace('\t', "    ")).collect())
+    Some(
+        text.lines()
+            .take(rows)
+            .map(|l| l.replace('\t', "    "))
+            .collect(),
+    )
 }
 
 /// **一條詞條說的頭一句，裁到一行放得下**——挑詞條那扇面板每一行的後半截。

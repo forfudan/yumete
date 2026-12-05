@@ -17,7 +17,10 @@ use std::time::{Duration, Instant};
 
 /// A directory of this test's own, emptied first so a rerun starts clean.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("yumete-import-signal-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "yumete-import-signal-{name}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -31,7 +34,12 @@ fn alive(pid: libc::pid_t) -> bool {
 /// What is left of the import's runs in `tmp`.
 fn runs_left(tmp: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(tmp)
-        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().contains("yumete-run-")).collect())
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.path())
+                .filter(|p| p.to_string_lossy().contains("yumete-run-"))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -41,7 +49,11 @@ fn a_signal_during_an_import_takes_neovim_and_the_copy_with_it() {
         eprintln!("skipped: no nvim");
         return;
     }
-    for (name, signal) in [("int", libc::SIGINT), ("term", libc::SIGTERM), ("hup", libc::SIGHUP)] {
+    for (name, signal) in [
+        ("int", libc::SIGINT),
+        ("term", libc::SIGTERM),
+        ("hup", libc::SIGHUP),
+    ] {
         let dir = scratch(name);
         let home = dir.join("home");
         let tmp = dir.join("tmp");
@@ -83,14 +95,26 @@ fn a_signal_during_an_import_takes_neovim_and_the_copy_with_it() {
         let mut yumete = command.spawn().unwrap();
         let started = Instant::now();
         let nvim = loop {
-            if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|t| t.trim().parse::<libc::pid_t>().ok()) {
+            if let Some(pid) = std::fs::read_to_string(&pid_file)
+                .ok()
+                .and_then(|t| t.trim().parse::<libc::pid_t>().ok())
+            {
                 break pid;
             }
-            assert!(started.elapsed() < Duration::from_secs(8), "{name}: Neovim never started");
-            assert!(yumete.try_wait().unwrap().is_none(), "{name}: yumete ended before Neovim started");
+            assert!(
+                started.elapsed() < Duration::from_secs(8),
+                "{name}: Neovim never started"
+            );
+            assert!(
+                yumete.try_wait().unwrap().is_none(),
+                "{name}: yumete ended before Neovim started"
+            );
             std::thread::sleep(Duration::from_millis(20));
         };
-        assert!(!runs_left(&tmp).is_empty(), "{name}: the copy is there while Neovim runs");
+        assert!(
+            !runs_left(&tmp).is_empty(),
+            "{name}: the copy is there while Neovim runs"
+        );
         let sent = Instant::now();
         // SAFETY: two integers.
         unsafe {
@@ -106,8 +130,15 @@ fn a_signal_during_an_import_takes_neovim_and_the_copy_with_it() {
             }
             std::thread::sleep(Duration::from_millis(20));
         };
-        assert_eq!(status.signal(), Some(signal), "{name}: yumete ends by the signal it was sent: {status:?}");
-        assert!(sent.elapsed() < Duration::from_secs(3), "{name}: at once, not at the 10 s limit");
+        assert_eq!(
+            status.signal(),
+            Some(signal),
+            "{name}: yumete ends by the signal it was sent: {status:?}"
+        );
+        assert!(
+            sent.elapsed() < Duration::from_secs(3),
+            "{name}: at once, not at the 10 s limit"
+        );
         let gone = (0..100).any(|_| {
             std::thread::sleep(Duration::from_millis(20));
             !alive(nvim)
@@ -117,8 +148,15 @@ fn a_signal_during_an_import_takes_neovim_and_the_copy_with_it() {
             unsafe { libc::kill(nvim, libc::SIGKILL) };
         }
         assert!(gone, "{name}: Neovim outlived yumete");
-        assert_eq!(runs_left(&tmp), Vec::<PathBuf>::new(), "{name}: the copy is removed");
-        assert!(!home.join(".config/yumete").exists(), "{name}: nothing was written");
+        assert_eq!(
+            runs_left(&tmp),
+            Vec::<PathBuf>::new(),
+            "{name}: the copy is removed"
+        );
+        assert!(
+            !home.join(".config/yumete").exists(),
+            "{name}: nothing was written"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -195,7 +195,11 @@ impl Metrics {
         let bands = bands.clamp(1, 4);
         let band_height = height / bands as u16;
         // A band too short to hold a 縱 at all is not a band; fall back to one.
-        let bands = if band_height <= head_rows + 1 { 1 } else { bands };
+        let bands = if band_height <= head_rows + 1 {
+            1
+        } else {
+            bands
+        };
         let band_height = height / bands as u16;
         let rows = band_height.saturating_sub(head_rows) as usize;
         // A 縱 is as long as the writer said, or — by default — as long as the
@@ -260,7 +264,11 @@ impl Metrics {
             true => self.ruby_width,
             false => 0,
         };
-        reading.max(u16::from(self.ticks)).max(dot).max(tone).max(forced)
+        reading
+            .max(u16::from(self.ticks))
+            .max(dot)
+            .max(tone)
+            .max(forced)
     }
 
     /// How many 縱 fit across an area `width` cells wide. Only the gaps
@@ -362,7 +370,11 @@ pub fn hit(
     let ink = placed
         .slots
         .get(slot)
-        .filter(|row| mouse.column < right && !row.is_drawn() && (head + row.start..head + row.end).contains(&at))
+        .filter(|row| {
+            mouse.column < right
+                && !row.is_drawn()
+                && (head + row.start..head + row.end).contains(&at)
+        })
         .map(|_| (left(placed), right + placed.margin_cells));
     Some(Hit { at, ink })
 }
@@ -508,14 +520,22 @@ fn layout_page(
     let mut paragraph_carries = |line: usize| -> bool {
         *whole.entry(line).or_insert_with(|| {
             let count = zong::zong_count_in_line(rope, line, grid);
-            zong::zongs_from(rope, zong::Anchor { line, index_in_line: 0 }, grid, count)
-                .iter()
-                .take_while(|z| z.line == line)
-                .any(|z| {
-                    zong::zong_slots(rope, z, grid)
-                        .iter()
-                        .any(|r| r.ruby.is_some() || r.mark.is_some())
-                })
+            zong::zongs_from(
+                rope,
+                zong::Anchor {
+                    line,
+                    index_in_line: 0,
+                },
+                grid,
+                count,
+            )
+            .iter()
+            .take_while(|z| z.line == line)
+            .any(|z| {
+                zong::zong_slots(rope, z, grid)
+                    .iter()
+                    .any(|r| r.ruby.is_some() || r.mark.is_some())
+            })
         })
     };
     let margins: Vec<Margin> = zongs
@@ -612,9 +632,15 @@ fn found_at_cursor(
     capacity: usize,
     markup: &Markup,
 ) -> usize {
-    layout_page(rope, cursor, grid, metrics, area, capacity, &|line, from, to| {
-        markup.dotted(line, from, to)
-    })
+    layout_page(
+        rope,
+        cursor,
+        grid,
+        metrics,
+        area,
+        capacity,
+        &|line, from, to| markup.dotted(line, from, to),
+    )
     .holds
 }
 
@@ -815,7 +841,11 @@ fn put_slot(buf: &mut Buffer, x: u16, y: u16, symbol: &str, style: Style) {
     // to the terminal — see `crate::drawable`. It measures zero cells, so
     // dropping it moves nothing on the page.
     let clean = crate::drawable(symbol);
-    let symbol = if clean.is_empty() { " " } else { clean.as_ref() };
+    let symbol = if clean.is_empty() {
+        " "
+    } else {
+        clean.as_ref()
+    };
     // The trailing cell first: a wide symbol makes the renderer skip it, and a
     // half-width one leaves it as the styled other half of the slot.
     if let Some(cell) = buf.cell_mut((x + 1, y)) {
@@ -840,7 +870,11 @@ fn put_slot_right(buf: &mut Buffer, x: u16, y: u16, symbol: &str, style: Style) 
     // to the terminal — see `crate::drawable`. It measures zero cells, so
     // dropping it moves nothing on the page.
     let clean = crate::drawable(symbol);
-    let symbol = if clean.is_empty() { " " } else { clean.as_ref() };
+    let symbol = if clean.is_empty() {
+        " "
+    } else {
+        clean.as_ref()
+    };
     if let Some(cell) = buf.cell_mut((x, y)) {
         cell.set_symbol(" ").set_style(style);
     }
@@ -989,12 +1023,7 @@ pub(crate) fn draw(
     // Both flags come from the **editor**, not the config: `:ruby-off` and
     // `:view-hanging` change them at runtime, and a page laid out from the config
     // would disagree with the grid the cursor moves on.
-    let metrics = Metrics::new(
-        config,
-        area.height,
-        total_lines,
-        Look::of(editor, config),
-    );
+    let metrics = Metrics::new(config, area.height, total_lines, Look::of(editor, config));
     let rope = buffer.rope();
 
     // The grid the editor navigates by, at the wrap length this page settled on.
@@ -1057,7 +1086,8 @@ pub(crate) fn draw(
     // 是眼前這幾縱有多寬，而「眼前」在跳轉那一幀是**舊的**那一頁——跳完之後畫
     // 的是另一批縱，寬度不同，於是下一幀量出另一個 `holds`、又挪一下。跳轉之後
     // 畫的就是光標周圍那幾縱，從那裏量，兩幀量的是同一批，落在哪就停在哪。
-    let holds = match found_at_cursor(rope, cursor_anchor, grid, &metrics, area, capacity, &markup) {
+    let holds = match found_at_cursor(rope, cursor_anchor, grid, &metrics, area, capacity, &markup)
+    {
         0 => holds,
         n => n,
     };
@@ -1078,37 +1108,38 @@ pub(crate) fn draw(
     // 它是第四縱，於是跳到第六縱照樣往左退兩縱。照 `holds` 算是螢幕的正中，退
     // 到頭就停在開頭，一縱都不動。
     let found = zong::distance(rope, *viewport, cursor_anchor, grid, last_column);
-    let cursor_column = match editor.page_inset(found, cursor_anchor < *viewport, last_column, scrolloff) {
-        None => found.unwrap_or(0),
-        Some(inset) => {
-            // Warning: **沒有「不許超過半頁」這一道**。`inset.min(visible / 2)` 會把
-            // **每一個落位都夾進半頁以內**：`zb` 要的是 `last - scrolloff`（30 縱的
-            // 頁上是 26），夾完成了 15，正中；走出左邊那一下要的也是 26，同樣成了
-            // 正中——下一個 `j` 和 `zb` 都會把那一縱挪到正中。
-            //
-            // 那道夾子能防的只有跳轉：跳轉落在正中，`page_inset` 自己就回
-            // `last / 2`，本來就不超過半頁。所以它對跳轉是空操作，對其餘一律是錯
-            // 的。退到頭停在開頭那一條由 `zong::retreat` 自己管，不靠這裏。
-            let inset = inset.max(match found {
-                Some(d) if d < scrolloff => scrolloff,
-                _ => 0,
-            });
-            *viewport = zong::retreat(rope, cursor_anchor, grid, inset);
-            let laid = layout_page(
-                rope,
-                *viewport,
-                grid,
-                &metrics,
-                area,
-                capacity,
-                &|line, from, to| markup.dotted(line, from, to),
-            );
-            // `holds` 不重量：它是版面的性質，而這一趟只換了視口的起點。重量
-            // 一次就是把剛纔那個迴路從兩幀縮成一幀，不是修好它。
-            page = laid.page;
-            zong::distance(rope, *viewport, cursor_anchor, grid, page.len()).unwrap_or(0)
-        }
-    };
+    let cursor_column =
+        match editor.page_inset(found, cursor_anchor < *viewport, last_column, scrolloff) {
+            None => found.unwrap_or(0),
+            Some(inset) => {
+                // Warning: **沒有「不許超過半頁」這一道**。`inset.min(visible / 2)` 會把
+                // **每一個落位都夾進半頁以內**：`zb` 要的是 `last - scrolloff`（30 縱的
+                // 頁上是 26），夾完成了 15，正中；走出左邊那一下要的也是 26，同樣成了
+                // 正中——下一個 `j` 和 `zb` 都會把那一縱挪到正中。
+                //
+                // 那道夾子能防的只有跳轉：跳轉落在正中，`page_inset` 自己就回
+                // `last / 2`，本來就不超過半頁。所以它對跳轉是空操作，對其餘一律是錯
+                // 的。退到頭停在開頭那一條由 `zong::retreat` 自己管，不靠這裏。
+                let inset = inset.max(match found {
+                    Some(d) if d < scrolloff => scrolloff,
+                    _ => 0,
+                });
+                *viewport = zong::retreat(rope, cursor_anchor, grid, inset);
+                let laid = layout_page(
+                    rope,
+                    *viewport,
+                    grid,
+                    &metrics,
+                    area,
+                    capacity,
+                    &|line, from, to| markup.dotted(line, from, to),
+                );
+                // `holds` 不重量：它是版面的性質，而這一趟只換了視口的起點。重量
+                // 一次就是把剛纔那個迴路從兩幀縮成一幀，不是修好它。
+                page = laid.page;
+                zong::distance(rope, *viewport, cursor_anchor, grid, page.len()).unwrap_or(0)
+            }
+        };
     let visible = page.len();
 
     // Lay the number band down as a band, before anything is drawn on it. In
@@ -1286,7 +1317,6 @@ pub(crate) fn draw(
     // too, but a page is forty 縱 and this saves the lookup as well as the walk.
     let mut metered: Option<(usize, Vec<yumete_core::meter::Mark>)> = None;
 
-
     let buf = frame.buffer_mut();
     for (i, placed) in page.iter().enumerate() {
         let (zong, slots, x) = (&placed.zong, &placed.slots, placed.x);
@@ -1295,7 +1325,13 @@ pub(crate) fn draw(
         // between its 縱 — a reading's lane, a hung mark's, the gap — or the
         // one row reads as two.
         let wrapped_from = match i.checked_sub(1).map(|j| &page[j]) {
-            Some(right) if zong.index_in_line > 0 && right.zong.line == zong.line && right.top == placed.top => Some(right.x),
+            Some(right)
+                if zong.index_in_line > 0
+                    && right.zong.line == zong.line
+                    && right.top == placed.top =>
+            {
+                Some(right.x)
+            }
             _ => None,
         };
         // Which palette this 縱 is drawn off. Everything below asks `ink`, so
@@ -1398,7 +1434,12 @@ pub(crate) fn draw(
                 // **The sign has every diagnostic of its line** in a hover
                 // panel, as the horizontal gutter's does.
                 crate::hover::offer(Rect::new(x, y, SLOT_WIDTH, 1), false, |_| {
-                    crate::hover::problem_words(editor.problems_here().iter().filter(|p| p.line == zong.line))
+                    crate::hover::problem_words(
+                        editor
+                            .problems_here()
+                            .iter()
+                            .filter(|p| p.line == zong.line),
+                    )
                 });
             }
         }
@@ -1432,9 +1473,17 @@ pub(crate) fn draw(
                     }
                     // **The bar has the text from before the change** in a
                     // hover panel, as the horizontal page's bar does.
-                    crate::hover::offer(Rect::new(from, y, x + SLOT_WIDTH - from, 1), false, |_| {
-                        crate::hover::change_words(editor.change_on(zong.line).map_or(&[], |run| run.was.as_slice()))
-                    });
+                    crate::hover::offer(
+                        Rect::new(from, y, x + SLOT_WIDTH - from, 1),
+                        false,
+                        |_| {
+                            crate::hover::change_words(
+                                editor
+                                    .change_on(zong.line)
+                                    .map_or(&[], |run| run.was.as_slice()),
+                            )
+                        },
+                    );
                 }
             }
         }
@@ -1450,7 +1499,10 @@ pub(crate) fn draw(
         // Asked once per 縱, not once per glyph: each answer re-reads the whole
         // line, and a long `|` line would take seconds a frame (40,000
         // characters, 12.8 s).
-        let (table_row, table_rule) = (editor.line_is_table_row(zong.line), editor.line_is_table_rule(zong.line));
+        let (table_row, table_rule) = (
+            editor.line_is_table_row(zong.line),
+            editor.line_is_table_rule(zong.line),
+        );
         // **A block's ground is a rectangle, and it is laid before the
         // writing**. Painted with each slot — and a slot exists only where
         // there is writing — a `::: tip` would lose a step off its side wherever
@@ -1483,7 +1535,11 @@ pub(crate) fn draw(
                 let runs = markup.runs(zong.line);
                 colours = crate::tree_colours(editor, zong.line, ink);
                 let painted = colours.as_deref().unwrap_or(&runs);
-                tags = crate::comment_tag_styles(|| rope.line(zong.line).chars().collect(), painted, ink);
+                tags = crate::comment_tag_styles(
+                    || rope.line(zong.line).chars().collect(),
+                    painted,
+                    ink,
+                );
                 marked = Some((zong.line, runs));
             }
             let runs: &[yumete_core::markdown::Span] = match &marked {
@@ -1604,7 +1660,9 @@ pub(crate) fn draw(
             // is looked for in `start..end` rather than at `start`: the
             // cushion in front of a `|` is off the page, and the slot that
             // draws the pipe begins at the cushion.
-            let is_wall = walls.iter().any(|&w| w >= row.start && w < row.end.max(row.start + 1));
+            let is_wall = walls
+                .iter()
+                .any(|&w| w >= row.start && w < row.end.max(row.start + 1));
             // **A wall in a wrapped row's later 縱 is the row's own `|`,
             // drawn again**, and painted as that pipe is, so the rule does not
             // change colour where the row wraps.
@@ -1693,7 +1751,12 @@ pub(crate) fn draw(
             let mut style = crate::block_style(markup.block(zong.line), ink).unwrap_or_default();
             // What the tree leaves uncoloured in a code body is writing, as on
             // the horizontal page.
-            if colours.is_some() && matches!(markup.block(zong.line), yumete_core::markdown::Block::Code { .. }) {
+            if colours.is_some()
+                && matches!(
+                    markup.block(zong.line),
+                    yumete_core::markdown::Block::Code { .. }
+                )
+            {
                 style = style.fg(ink.text());
             }
 
@@ -1701,12 +1764,18 @@ pub(crate) fn draw(
             // ruby group, or a 緃中横 pair — so it takes the style of any run it
             // overlaps. `runs` is empty when markup is not being rendered.
             let painted = colours.as_deref().unwrap_or(runs);
-            for run in painted.iter().filter(|r| r.end > column && r.start < column + len) {
+            for run in painted
+                .iter()
+                .filter(|r| r.end > column && r.start < column + len)
+            {
                 let ch = symbol.chars().next();
                 let at = column.max(run.start);
                 style = style.patch(crate::markup_style_at(run, painted, at, ch, ink));
             }
-            for &(_, _, tag) in tags.iter().filter(|&&(a, b, _)| b > column && a < column + len.max(1)) {
+            for &(_, _, tag) in tags
+                .iter()
+                .filter(|&&(a, b, _)| b > column && a < column + len.max(1))
+            {
                 style = style.patch(tag);
             }
             // The input's own colours (`ye --pager`), as on the horizontal page.
@@ -1819,7 +1888,10 @@ pub(crate) fn draw(
             // In order and apart, so the first that ends past this slot is the
             // only one that can cover it.
             let next = copies.partition_point(|&(_, to)| to <= at);
-            if copies.get(next).is_some_and(|&(from, _)| from < at + len.max(1)) {
+            if copies
+                .get(next)
+                .is_some_and(|&(from, _)| from < at + len.max(1))
+            {
                 style = style.patch(faint_style);
             }
 
@@ -1835,7 +1907,10 @@ pub(crate) fn draw(
                 style = style.patch(sel_style);
                 // A flash over the selection, reversed, as the horizontal
                 // page draws it.
-                if flashed.iter().any(|&(from, to)| at < to.min(sel_end) && at + len > from.max(sel_start)) {
+                if flashed
+                    .iter()
+                    .any(|&(from, to)| at < to.min(sel_end) && at + len > from.max(sel_start))
+                {
                     style = ink.reversed(style);
                 }
             }
@@ -1851,7 +1926,10 @@ pub(crate) fn draw(
 
             // A blank slot marked takes the glyph and the guide's faint ink,
             // and nothing else: its ground is every layer's above.
-            let symbol = match len == 1 && matches!(symbol.as_str(), " " | "\t") && blanks.binary_search(&at).is_ok() {
+            let symbol = match len == 1
+                && matches!(symbol.as_str(), " " | "\t")
+                && blanks.binary_search(&at).is_ok()
+            {
                 true => {
                     style = style.fg(ink.rule());
                     match symbol.as_str() {
@@ -1885,7 +1963,10 @@ pub(crate) fn draw(
         // `A` on several lines, makes cursors nobody sees.
         let ends_line = matches!(rope.get_char(zong.end), None | Some('\n'));
         let foot = text_top + slots.len() as u16;
-        let on_break = secondary.iter().chain(&flashed).any(|&(from, to)| from <= zong.end && to > zong.end);
+        let on_break = secondary
+            .iter()
+            .chain(&flashed)
+            .any(|&(from, to)| from <= zong.end && to > zong.end);
         // **The line break, shown** (`:view-line-breaks`), in that same slot:
         // the one past the 縱's last character, which the page keeps spare for
         // the caret, so the mark takes nothing from the writing. Hung right as
@@ -1910,8 +1991,18 @@ pub(crate) fn draw(
                 false => ink.page(),
             };
             let quiet = ground.fg(ink.furniture());
-            let style = if on_break { quiet.patch(sel_style) } else { quiet };
-            put_slot_right(buf, x, foot, &yumete_cjk::LINE_FEED_PICTURE.to_string(), style);
+            let style = if on_break {
+                quiet.patch(sel_style)
+            } else {
+                quiet
+            };
+            put_slot_right(
+                buf,
+                x,
+                foot,
+                &yumete_cjk::LINE_FEED_PICTURE.to_string(),
+                style,
+            );
         } else if ends_line && foot < area.y + area.height && on_break {
             put_slot(buf, x, foot, " ", sel_style);
         }
@@ -1925,7 +2016,17 @@ pub(crate) fn draw(
     // over it where they fall in its row.
     if let Some(bar) = bar {
         *bar.held = holds.max(1);
-        draw_the_bar(buf, editor, bar.rect, bar.rows, *viewport, holds.max(1), *span, metrics.zong_len, ink);
+        draw_the_bar(
+            buf,
+            editor,
+            bar.rect,
+            bar.rows,
+            *viewport,
+            holds.max(1),
+            *span,
+            metrics.zong_len,
+            ink,
+        );
     }
 
     // **`gw` 的標籤，蓋在它那個字所在的那一格上**（#406）。
@@ -1936,18 +2037,27 @@ pub(crate) fn draw(
     let mut labelled: Vec<(u16, u16)> = Vec::new();
     if editor.showing_labels() {
         // 金，同橫排那一頭——理由見 `lib.rs` 畫標籤那一段。
-        let mark = ink.page().fg(ink.paper()).bg(ink.gold()).add_modifier(Modifier::BOLD);
+        let mark = ink
+            .page()
+            .fg(ink.paper())
+            .bg(ink.gold())
+            .add_modifier(Modifier::BOLD);
         for (at, label) in editor.labels_on_the_page() {
             // The 縱 whose rows hold it, not the first whose range does: the
             // 縱 of a wrapped table row overlap, and the first of them spans
             // the whole row without holding all of it.
-            let found = page.iter().filter(|p| at >= p.zong.start && at < p.zong.end).find_map(|p| {
-                let line_start = rope.line_to_char(p.zong.line);
-                p.slots
-                    .iter()
-                    .position(|r| !r.is_drawn() && line_start + r.start <= at && at < line_start + r.end)
-                    .map(|slot| (p, slot))
-            });
+            let found = page
+                .iter()
+                .filter(|p| at >= p.zong.start && at < p.zong.end)
+                .find_map(|p| {
+                    let line_start = rope.line_to_char(p.zong.line);
+                    p.slots
+                        .iter()
+                        .position(|r| {
+                            !r.is_drawn() && line_start + r.start <= at && at < line_start + r.end
+                        })
+                        .map(|slot| (p, slot))
+                });
             let Some((placed, slot)) = found else {
                 continue;
             };
@@ -2035,8 +2145,8 @@ pub(crate) fn draw(
             // **開的排在基字前面，收的排在基字後面。** `曰：` 的 `：` 是這一格的最後
             // 一個字；`「學` 的 `「` 是第一個——它在等它引出來的那個字，兩個共用
             // 一格。問這一格頭上那個字自己是不是個掛得起來的標記就分得開。
-            let first = (line_at + row.start < rope.len_chars())
-                .then(|| rope.char(line_at + row.start));
+            let first =
+                (line_at + row.start < rope.len_chars()).then(|| rope.char(line_at + row.start));
             match first.is_some_and(|c| yumete_cjk::margin_form(c).is_some()) {
                 true => in_line == row.start,
                 false => in_line + 1 >= row.end,
@@ -2075,7 +2185,12 @@ pub(crate) fn draw(
                 let in_line = at.saturating_sub(line_at);
                 let nth = in_line.saturating_sub(row.start);
                 let before: usize = row.text.chars().take(nth).map(yumete_cjk::char_width).sum();
-                let own = row.text.chars().nth(nth).map_or(1, yumete_cjk::char_width).max(1);
+                let own = row
+                    .text
+                    .chars()
+                    .nth(nth)
+                    .map_or(1, yumete_cjk::char_width)
+                    .max(1);
                 (before as u16, own as u16)
             });
             let head = (from + skip).min(cursor_x + SLOT_WIDTH);
@@ -2167,9 +2282,14 @@ fn draw_the_bar(
     }
     let folds = editor.closed_folds();
     let rows = estimates.zongs(editor, zong_len);
-    let top = yumete_core::wrap::Anchor { line: top.line, index_in_line: top.index_in_line };
+    let top = yumete_core::wrap::Anchor {
+        line: top.line,
+        index_in_line: top.index_in_line,
+    };
     let (above, total) = scrollbar::rows_above_and_total(rows, &folds, top);
-    let Some((at, cells)) = scrollbar::window_thumb(length, held, above, total, b >= len) else { return };
+    let Some((at, cells)) = scrollbar::window_thumb(length, held, above, total, b >= len) else {
+        return;
+    };
     for n in at..(at + cells).min(length) {
         if let Some(cell) = buf.cell_mut((along_x(rect, n), rect.y)) {
             cell.set_bg(ink.scrollbar());
@@ -2182,8 +2302,12 @@ fn draw_the_bar(
     let marks = scrollbar::marks(editor, rows, &folds, total, length);
     for (n, mark) in marks.iter().enumerate() {
         let Some(mark) = *mark else { continue };
-        if let Some(cell) = buf.cell_mut((along_x(rect, n), rect.y)).filter(|cell| cell.symbol() == " ") {
-            cell.set_symbol(scrollbar::MARK).set_fg(scrollbar::colour(mark, ink));
+        if let Some(cell) = buf
+            .cell_mut((along_x(rect, n), rect.y))
+            .filter(|cell| cell.symbol() == " ")
+        {
+            cell.set_symbol(scrollbar::MARK)
+                .set_fg(scrollbar::colour(mark, ink));
         }
     }
     // **A mark under the pointer says what its cell holds**; an unmarked
@@ -2191,7 +2315,9 @@ fn draw_the_bar(
     crate::hover::offer(rect, false, |(x, _)| {
         let cell = along_nth(rect, x);
         marks.get(cell).copied().flatten()?;
-        crate::hover::scrollbar_words(&scrollbar::covered(editor, rows, &folds, total, length, cell))
+        crate::hover::scrollbar_words(&scrollbar::covered(
+            editor, rows, &folds, total, length, cell,
+        ))
     });
 }
 
@@ -2390,14 +2516,18 @@ pub(crate) fn draw_candidate_columns(
     let ground = Style::default().bg(skin.paper()).fg(skin.text());
     // The candidate list's ring is the editor's ring with the IME's own
     // colours in it — one shape, two palettes (`chrome`).
-    let inner = crate::chrome::draw(frame, panel, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        border: Style::default().fg(skin.border()).bg(skin.paper()),
-        ground,
-        title: None,
-    });
+    let inner = crate::chrome::draw(
+        frame,
+        panel,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            border: Style::default().fg(skin.border()).bg(skin.paper()),
+            ground,
+            title: None,
+        },
+    );
 
     let buf = frame.buffer_mut();
     let dim = ground.fg(skin.helper());
@@ -2529,7 +2659,9 @@ pub fn draw_candidate_strip(
     let skin = Skin::from(config);
     let ground = Style::default().bg(skin.paper()).fg(skin.text());
     let dim = ground.fg(skin.helper());
-    let chosen = Style::default().bg(skin.highlight()).fg(skin.on_highlight());
+    let chosen = Style::default()
+        .bg(skin.highlight())
+        .fg(skin.on_highlight());
     let highlight = ime.highlight();
 
     // 左邊那一縱；擺不下就翻到右邊去。

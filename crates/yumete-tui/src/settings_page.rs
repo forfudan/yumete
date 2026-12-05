@@ -26,7 +26,8 @@ use ratatui::widgets::Clear;
 use ratatui::Frame;
 
 use yumete_config::panel::{
-    all_rows, CellView, FlavorRow, FlavorSection, ItemFrom, Layer, Panel, Refusal, SaveError, Saved, Subpage, Typing,
+    all_rows, CellView, FlavorRow, FlavorSection, ItemFrom, Layer, Panel, Refusal, SaveError,
+    Saved, Subpage, Typing,
 };
 use yumete_config::settings_ui::{Kind, Setting, GROUPS, THEME_COLOURS, THEME_COLOURS_ROW};
 use yumete_config::Config;
@@ -141,7 +142,28 @@ fn fold(text: &str, wide: usize) -> Vec<String> {
     let mut at = 0usize;
     // Punctuation that may not open a line (禁則): it hangs at the end of
     // the line before instead.
-    let closes = |g: &str| matches!(g, "，" | "。" | "、" | "；" | "：" | "！" | "？" | "）" | "」" | "』" | "》" | "〉" | "】" | "," | "." | ";" | ":" | ")");
+    let closes = |g: &str| {
+        matches!(
+            g,
+            "，" | "。"
+                | "、"
+                | "；"
+                | "："
+                | "！"
+                | "？"
+                | "）"
+                | "」"
+                | "』"
+                | "》"
+                | "〉"
+                | "】"
+                | ","
+                | "."
+                | ";"
+                | ":"
+                | ")"
+        )
+    };
     for g in yumete_cjk::graphemes(text) {
         let w = yumete_cjk::grapheme_width(g).max(1);
         if at + w > wide && closes(g) && !line.is_empty() {
@@ -195,26 +217,44 @@ impl Columns {
         let name = area.x + groups + 2;
         let room = right.saturating_sub(name).saturating_sub(SOURCE_WIDE);
         let rows = all_rows();
-        let widest = |it: &mut dyn Iterator<Item = String>| it.map(|t| yumete_cjk::str_width(&t) as u16).max().unwrap_or(0);
+        let widest = |it: &mut dyn Iterator<Item = String>| {
+            it.map(|t| yumete_cjk::str_width(&t) as u16)
+                .max()
+                .unwrap_or(0)
+        };
         // The theme's colours count on their own page, where they are the rows.
         let colours = THEME_COLOURS.iter().filter(|_| panel.colours.is_some());
         let want_name = widest(&mut rows.iter().copied().chain(colours).map(|s| said(s.label))) + 2;
         let want_value = widest(&mut rows.iter().flat_map(|s| {
             let path = s.path();
-            let said = [Some(s.factory.to_string()), panel.global.declared(&path).cloned(), panel.local.declared(&path).cloned()];
-            said.into_iter().flatten().map(move |v| row_value(panel, s, &v))
+            let said = [
+                Some(s.factory.to_string()),
+                panel.global.declared(&path).cloned(),
+                panel.local.declared(&path).cloned(),
+            ];
+            said.into_iter()
+                .flatten()
+                .map(move |v| row_value(panel, s, &v))
         }));
         let name_wide = match want_name + want_value <= room {
             true => want_name,
             // `max` then `min`, not `clamp`: under 22 columns `room` is below
             // six, and `clamp(6, room)` panics.
-            false => room.saturating_sub(want_value.min(room / 2)).max(6).min(room),
+            false => room
+                .saturating_sub(want_value.min(room / 2))
+                .max(6)
+                .min(room),
         };
         let value = name + name_wide;
         // As wide as the longest source the rows say now (「本項目（全局也設了）」),
         // so a source is never cut.
         let source_wide = widest(&mut rows.iter().map(|s| source_of(panel, s))).max(4) + 2;
-        Columns { name, value, right, source: right.saturating_sub(source_wide).max(value + 1) }
+        Columns {
+            name,
+            value,
+            right,
+            source: right.saturating_sub(source_wide).max(value + 1),
+        }
     }
     /// How wide the value is drawn while it is typed: from the value's rule to
     /// the source's, a cell short of it.
@@ -257,7 +297,10 @@ fn hit(y: u16, from: u16, to: u16, what: Hit) {
 
 fn hit_at(x: u16, y: u16) -> Option<Hit> {
     HITS.with(|hits| {
-        hits.borrow().iter().find(|(at, from, to, _)| *at == y && (*from..*to).contains(&x)).map(|(_, _, _, what)| *what)
+        hits.borrow()
+            .iter()
+            .find(|(at, from, to, _)| *at == y && (*from..*to).contains(&x))
+            .map(|(_, _, _, what)| *what)
     })
 }
 
@@ -363,8 +406,16 @@ impl Seat {
         // setting whose own name starts with `no` is still itself.
         let word = text.trim();
         let (name, spelling) = match () {
-            _ if word.contains(char::is_whitespace) || page.go_to(word, |s| every_name(s.label)) => (word, None),
-            _ => match (word.strip_suffix('!'), word.strip_suffix('?'), word.strip_prefix("no")) {
+            _ if word.contains(char::is_whitespace)
+                || page.go_to(word, |s| every_name(s.label)) =>
+            {
+                (word, None)
+            }
+            _ => match (
+                word.strip_suffix('!'),
+                word.strip_suffix('?'),
+                word.strip_prefix("no"),
+            ) {
                 (Some(name), _, _) => (name, Some('!')),
                 (_, Some(name), _) => (name, Some('?')),
                 (_, _, Some(name)) => (name, Some('n')),
@@ -375,7 +426,11 @@ impl Seat {
             if let Some(setting) = page.here().filter(|_| !word.contains(char::is_whitespace)) {
                 // What this run reads now: an earlier `:set` over the files.
                 let path = (setting.table.to_string(), setting.key.to_string());
-                let now = self.session.get(&path).cloned().unwrap_or_else(|| page.shown(setting).value);
+                let now = self
+                    .session
+                    .get(&path)
+                    .cloned()
+                    .unwrap_or_else(|| page.shown(setting).value);
                 if spelling == Some('?') {
                     return Some(format!("{} = {}", path.1, now.trim()));
                 }
@@ -391,7 +446,10 @@ impl Seat {
         }
         let (key, value) = text.trim().split_once(char::is_whitespace)?;
         let value = value.trim();
-        let ours = page.go_to(key, |s| every_name(s.label)).then(|| page.here()).flatten();
+        let ours = page
+            .go_to(key, |s| every_name(s.label))
+            .then(|| page.here())
+            .flatten();
         // An on/off setting takes yumete's own `on`/`off` as well as the
         // config file's `true`/`false`.
         let value = match (ours.map(|s| matches!(s.kind, Kind::Tick)), value) {
@@ -402,7 +460,11 @@ impl Seat {
         let checked = ours.map(|setting| page.check(setting, value));
         let lines: Vec<(String, String, String)> = match (ours, checked) {
             (Some(setting), Some(Ok(change))) => {
-                vec![(setting.table.to_string(), setting.key.to_string(), yumete_config::panel::written(&change))]
+                vec![(
+                    setting.table.to_string(),
+                    setting.key.to_string(),
+                    yumete_config::panel::written(&change),
+                )]
             }
             (ours, checked) => match yumete_config::helix::option(key, value) {
                 Ok(lines) => lines,
@@ -419,13 +481,23 @@ impl Seat {
     }
 
     /// `(table, key, value)` given for this run, and what the status line says.
-    fn set_for_the_run(&mut self, editor: &mut Editor, lines: Vec<(String, String, String)>) -> String {
-        let said: Vec<String> = lines.iter().map(|(_, key, value)| format!("{key} = {value}")).collect();
+    fn set_for_the_run(
+        &mut self,
+        editor: &mut Editor,
+        lines: Vec<(String, String, String)>,
+    ) -> String {
+        let said: Vec<String> = lines
+            .iter()
+            .map(|(_, key, value)| format!("{key} = {value}"))
+            .collect();
         for (table, key, value) in lines {
             self.session.insert((table, key), value);
         }
         editor.set_config_reload();
-        say!("settings.set-for-the-session", said.join(&say!("label.comma")))
+        say!(
+            "settings.set-for-the-session",
+            said.join(&say!("label.comma"))
+        )
     }
     /// **那扇窗開着嗎？** 開着的時候一個鍵都到不了正文。
     pub fn open(&self) -> bool {
@@ -459,7 +531,9 @@ impl Seat {
         if !noticed {
             self.outside = false;
         }
-        let Some(page) = self.panel.as_ref() else { return false };
+        let Some(page) = self.panel.as_ref() else {
+            return false;
+        };
         let before = page.spot();
         let said = self.take(editor, key);
         // The key that found a file changed outside does not take the news
@@ -475,12 +549,18 @@ impl Seat {
     /// while the panel stands open ([`Seat::due_in`]).
     /// Gives whether it said so, for the key that found it to leave the line.
     fn notice(&mut self, editor: &mut Editor) -> bool {
-        let Some(page) = self.panel.as_mut() else { return false };
+        let Some(page) = self.panel.as_mut() else {
+            return false;
+        };
         let moved = page.refresh();
         if moved.is_empty() {
             return false;
         }
-        let names = moved.iter().map(|p| shorten(p)).collect::<Vec<_>>().join(&say!("label.comma"));
+        let names = moved
+            .iter()
+            .map(|p| shorten(p))
+            .collect::<Vec<_>>()
+            .join(&say!("label.comma"));
         editor.set_status(say!("settings.changed-outside", names));
         self.row_said = true;
         self.outside = true;
@@ -501,7 +581,12 @@ impl Seat {
     /// **What a key said, or the stale line taken away**: 「本層没有設這一項」
     /// must not stay after the row is set. A line
     /// the panel said about a row lasts until the cursor or a value moves.
-    fn say(&mut self, editor: &mut Editor, before: &yumete_config::panel::Spot, said: Option<String>) {
+    fn say(
+        &mut self,
+        editor: &mut Editor,
+        before: &yumete_config::panel::Spot,
+        said: Option<String>,
+    ) {
         let Some(page) = self.panel.as_ref() else {
             self.row_said = false;
             return;
@@ -655,7 +740,9 @@ impl Seat {
 
     /// **`:`**: the command row opens, and takes every key up to Enter or Esc.
     fn colon(&mut self, editor: &mut Editor) {
-        let Some(page) = self.panel.as_mut() else { return };
+        let Some(page) = self.panel.as_mut() else {
+            return;
+        };
         page.typing = Some(Typing::Command);
         editor.open_value_command_line(":", "");
     }
@@ -663,7 +750,9 @@ impl Seat {
     /// The theme under the list's cursor, tried: themes preview while the
     /// list is walked.
     fn try_theme(&mut self) {
-        let Some(page) = self.panel.as_ref() else { return };
+        let Some(page) = self.panel.as_ref() else {
+            return;
+        };
         if page.here().map(|s| s.path()).as_deref() != Some("theme.name") {
             return;
         }
@@ -682,7 +771,9 @@ impl Seat {
     /// **Into the row's cell** to edit its value. `text` replaces the value
     /// (a paste); else the value is there to change.
     fn edit(&mut self, editor: &mut Editor, text: Option<String>) {
-        let Some(page) = self.panel.as_mut() else { return };
+        let Some(page) = self.panel.as_mut() else {
+            return;
+        };
         let text = text.unwrap_or_else(|| page.typing_from());
         self.open_cell(editor, &text, false);
     }
@@ -691,7 +782,9 @@ impl Seat {
     /// on the value with the keys the config lays, and the unnamed register
     /// of the text, so a `p` there puts what was copied.
     fn open_cell(&mut self, editor: &mut Editor, text: &str, change: bool) {
-        let Some(page) = self.panel.as_mut() else { return };
+        let Some(page) = self.panel.as_mut() else {
+            return;
+        };
         if page.here().is_none() {
             return;
         }
@@ -718,19 +811,28 @@ impl Seat {
     /// cancel, or `Enter` with no word half-typed, writes it and goes back to
     /// the row; every other key is the cell's editor's, given back to the loop.
     fn took_in_cell(&mut self, editor: &mut Editor, key: Option<Key>) -> bool {
-        let Some(cell) = self.cell.as_ref() else { return false };
+        let Some(cell) = self.cell.as_ref() else {
+            return false;
+        };
         let Some(key) = key else { return true };
         let normal = cell.mode() == yumete_core::input::Mode::Normal;
-        let idle = normal && !cell.is_waiting_for_keys() && !cell.is_extending() && !cell.has_many_selections();
+        let idle = normal
+            && !cell.is_waiting_for_keys()
+            && !cell.is_extending()
+            && !cell.has_many_selections();
         let writes = match key {
             Key::Esc => idle,
-            Key::Enter => idle || (cell.mode() == yumete_core::input::Mode::Insert && !self.composing),
+            Key::Enter => {
+                idle || (cell.mode() == yumete_core::input::Mode::Insert && !self.composing)
+            }
             _ => false,
         };
         if !writes {
             return false;
         }
-        let Some(page) = self.panel.as_ref() else { return true };
+        let Some(page) = self.panel.as_ref() else {
+            return true;
+        };
         let before = page.spot();
         let said = self.leave_cell(editor);
         self.say(editor, &before, said);
@@ -826,7 +928,12 @@ impl Seat {
         // **A file taken away is said to be removed**, not
         // written: `u` of the change that made it.
         let removed = match &wrote {
-            Ok(Some(saved)) => saved.removed.iter().map(|p| shorten(p)).collect::<Vec<_>>().join(&say!("label.comma")),
+            Ok(Some(saved)) => saved
+                .removed
+                .iter()
+                .map(|p| shorten(p))
+                .collect::<Vec<_>>()
+                .join(&say!("label.comma")),
             _ => String::new(),
         };
         let wrote_any = matches!(&wrote, Ok(Some(saved)) if !saved.wrote.is_empty());
@@ -891,7 +998,9 @@ impl Seat {
             self.take_back_cell(cell);
             return true;
         }
-        let Some(page) = self.panel.as_ref() else { return false };
+        let Some(page) = self.panel.as_ref() else {
+            return false;
+        };
         // Text pasted into a value being typed is the line's, and what the
         // editor says of it is a row message: it goes when the value does.
         if editor.mode().is_prompt() {
@@ -933,7 +1042,9 @@ impl Seat {
             return false;
         }
         let noticed = self.notice(editor);
-        let Some(page) = self.panel.as_mut() else { return false };
+        let Some(page) = self.panel.as_mut() else {
+            return false;
+        };
         // A value in its cell keeps the keys until `Esc` or `Enter`.
         if editor.mode().is_prompt() || self.cell.is_some() {
             return true;
@@ -995,7 +1106,11 @@ impl Seat {
         let _ = self.notice(editor);
         // `:set key value` sets it and opens nothing.
         if self.panel.is_none() {
-            if let Some(said) = editor.settings_target().map(str::to_string).and_then(|text| self.set_from_the_line(editor, &text)) {
+            if let Some(said) = editor
+                .settings_target()
+                .map(str::to_string)
+                .and_then(|text| self.set_from_the_line(editor, &text))
+            {
                 editor.take_settings_request();
                 editor.take_settings_target();
                 editor.set_status(said);
@@ -1006,11 +1121,15 @@ impl Seat {
         if opening {
             // 本項目那一頁跟着工作路徑走。
             let local = Some(yumete_config::panel::local_sheet_path(&editor.root()));
-            let mut page = Panel::open(Some(yumete_config::config_dir().join("config.toml")), local);
+            let mut page =
+                Panel::open(Some(yumete_config::config_dir().join("config.toml")), local);
             // The schemes there are, as the input method reads a name.
             page.schemes = Some(yumete_config::panel::Names {
                 takes: |name| yumete_ime::Scheme::from_tag(name).is_some(),
-                names: yumete_ime::Scheme::all().into_iter().map(|s| s.tag().to_string()).collect(),
+                names: yumete_ime::Scheme::all()
+                    .into_iter()
+                    .map(|s| s.tag().to_string())
+                    .collect(),
             });
             self.panel = Some(page);
             self.row_said = false;
@@ -1034,7 +1153,9 @@ impl Seat {
                 }
             }
         }
-        let Some(page) = self.panel.as_mut() else { return };
+        let Some(page) = self.panel.as_mut() else {
+            return;
+        };
         page.redo_key = redo_key(editor);
         match (page.typing, editor.take_value_answer()) {
             // What was typed after a `:`: the habit of closing, or a word
@@ -1079,7 +1200,9 @@ impl Seat {
             }
             _ => {}
         }
-        let Some(page) = self.panel.as_mut() else { return };
+        let Some(page) = self.panel.as_mut() else {
+            return;
+        };
         // The search narrows as it is typed.
         if page.typing == Some(Typing::Search) {
             if let Some(text) = editor.value_typed() {
@@ -1137,8 +1260,18 @@ fn view_of(cell: &Editor) -> CellView {
 
 /// What to say of a write, and the reload it asks for; `None` when nothing
 /// was written. `bare` gives the files alone, for `u` and `C-r` to frame.
-fn said_of_a_write(editor: &mut Editor, wrote: Result<Option<Saved>, SaveError>, bare: bool) -> Option<String> {
-    let names = |paths: &[std::path::PathBuf]| paths.iter().map(|p| shorten(p)).collect::<Vec<_>>().join(&say!("label.comma"));
+fn said_of_a_write(
+    editor: &mut Editor,
+    wrote: Result<Option<Saved>, SaveError>,
+    bare: bool,
+) -> Option<String> {
+    let names = |paths: &[std::path::PathBuf]| {
+        paths
+            .iter()
+            .map(|p| shorten(p))
+            .collect::<Vec<_>>()
+            .join(&say!("label.comma"))
+    };
     match wrote {
         Ok(None) => None,
         Ok(Some(saved)) => {
@@ -1150,9 +1283,16 @@ fn said_of_a_write(editor: &mut Editor, wrote: Result<Option<Saved>, SaveError>,
                 (false, false) => say!("settings.saved-moved", names(&saved.wrote)),
             })
         }
-        Err(SaveError::Unread { path, line, said }) => Some(say!("settings.cannot-save-unread", shorten(&path), line + 1, said)),
+        Err(SaveError::Unread { path, line, said }) => Some(say!(
+            "settings.cannot-save-unread",
+            shorten(&path),
+            line + 1,
+            said
+        )),
         Err(SaveError::Io(why)) => Some(say!("settings.cannot-save", why)),
-        Err(SaveError::LinkToNothing(path)) => Some(say!("settings.cannot-save-link-to-nothing", shorten(&path))),
+        Err(SaveError::LinkToNothing(path)) => {
+            Some(say!("settings.cannot-save-link-to-nothing", shorten(&path)))
+        }
     }
 }
 
@@ -1175,13 +1315,25 @@ fn found(text: &str) -> Option<Vec<usize>> {
         let hay: Vec<char> = t.chars().collect();
         t.contains(&text)
             || !yumete_core::nearby::spans(&hay, &needle, true, true).is_empty()
-            || reading.as_ref().is_some_and(|r| !yumete_core::pinyin::spans_of(&t, r, true).is_empty())
+            || reading
+                .as_ref()
+                .is_some_and(|r| !yumete_core::pinyin::spans_of(&t, r, true).is_empty())
     };
     Some(
         all_rows()
             .iter()
             .enumerate()
-            .filter(|(_, s)| [said(s.label), said(s.hint), s.path(), also(s.label), also(s.hint)].iter().any(|t| matches(t)))
+            .filter(|(_, s)| {
+                [
+                    said(s.label),
+                    said(s.hint),
+                    s.path(),
+                    also(s.label),
+                    also(s.hint),
+                ]
+                .iter()
+                .any(|t| matches(t))
+            })
             .map(|(i, _)| i)
             .collect(),
     )
@@ -1193,7 +1345,10 @@ fn found(text: &str) -> Option<Vec<usize>> {
 /// flag that does it, the other script's spelling. They are the same in
 /// every language the page is drawn in.
 fn also(tag: &str) -> String {
-    yumete_core::messages::table().get(tag).map(|entry| entry.find.to_string()).unwrap_or_default()
+    yumete_core::messages::table()
+        .get(tag)
+        .map(|entry| entry.find.to_string())
+        .unwrap_or_default()
 }
 
 /// **The row a search lands on**: the setting the text
@@ -1210,7 +1365,13 @@ fn best_found(text: &str, found: Option<&[usize]>) -> Option<usize> {
             _ if name == text || s.key == text || s.path() == text => 0,
             _ if s.table == text => 1,
             _ if name.starts_with(&text) || s.key.starts_with(&text) => 2,
-            _ if also(s.label).split_whitespace().chain(also(s.hint).split_whitespace()).any(|word| word == text) => 2,
+            _ if also(s.label)
+                .split_whitespace()
+                .chain(also(s.hint).split_whitespace())
+                .any(|word| word == text) =>
+            {
+                2
+            }
             _ => 3,
         };
         (rank, i)
@@ -1221,8 +1382,17 @@ fn best_found(text: &str, found: Option<&[usize]>) -> Option<usize> {
 /// side of it, and the breaks at either end go (a whole line copied with its
 /// break is the line).
 fn one_line(text: &str) -> String {
-    let lines: Vec<&str> = text.split(['\n', '\r']).map(str::trim).filter(|l| !l.is_empty()).collect();
-    lines.join(" ").chars().map(|c| if c == '\t' { ' ' } else { c }).filter(|c| !c.is_control()).collect()
+    let lines: Vec<&str> = text
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    lines
+        .join(" ")
+        .chars()
+        .map(|c| if c == '\t' { ' ' } else { c })
+        .filter(|c| !c.is_control())
+        .collect()
 }
 
 /// 一個值畫成什麽樣。
@@ -1241,7 +1411,10 @@ fn one_line(text: &str) -> String {
 /// the whole sentence, `[moxiang: black, white-gold, …]`, so the name is cut
 /// at whichever comes first.
 fn name_of(label: String) -> String {
-    let cut = [label.find('：'), label.find(": ")].into_iter().flatten().min();
+    let cut = [label.find('：'), label.find(": ")]
+        .into_iter()
+        .flatten()
+        .min();
     match cut {
         Some(at) => label[..at].to_string(),
         None => label,
@@ -1285,11 +1458,23 @@ fn drawn(setting: &Setting, value: &str) -> String {
 fn row_value(panel: &Panel, setting: &Setting, value: &str) -> String {
     match setting.kind {
         Kind::Page if setting.path() == "ime.annotation_modes" => {
-            format!("{}  ›", say!("settings.annotation-modes.count", panel.annotation_modes().len()))
+            format!(
+                "{}  ›",
+                say!(
+                    "settings.annotation-modes.count",
+                    panel.annotation_modes().len()
+                )
+            )
         }
         Kind::Page if setting.path() == THEME_COLOURS_ROW.path() => {
-            let set = THEME_COLOURS.iter().filter(|c| panel.shown(c).from != Layer::Factory).count();
-            format!("{}  ›", say!("settings.theme.colours.count", set, THEME_COLOURS.len()))
+            let set = THEME_COLOURS
+                .iter()
+                .filter(|c| panel.shown(c).from != Layer::Factory)
+                .count();
+            format!(
+                "{}  ›",
+                say!("settings.theme.colours.count", set, THEME_COLOURS.len())
+            )
         }
         Kind::Page => {
             let (on, of, _) = panel.flavor_counts();
@@ -1315,7 +1500,9 @@ fn item_keys(keys: &[&str]) -> String {
             let mut chars = internal.chars();
             while let Some(c) = chars.next() {
                 let one = match c {
-                    yumete_core::actions::ALT => format!("{c}{}", chars.next().map(String::from).unwrap_or_default()),
+                    yumete_core::actions::ALT => {
+                        format!("{c}{}", chars.next().map(String::from).unwrap_or_default())
+                    }
                     c => c.to_string(),
                 };
                 presses.push(yumete_core::actions::spell(&one).trim().to_string());
@@ -1357,7 +1544,11 @@ fn source_of(panel: &Panel, setting: &Setting) -> String {
         Layer::Factory => None,
     };
     match other {
-        Some(other) => say!("settings.from-both", said(shown.from.label()), said(other.label())),
+        Some(other) => say!(
+            "settings.from-both",
+            said(shown.from.label()),
+            said(other.label())
+        ),
         None => layer_name(setting, shown.from),
     }
 }
@@ -1418,11 +1609,32 @@ pub fn draw(
     // names the columns, as a table's heading does.
     if panel.page.is_none() {
         let rule = ground.fg(ink.rule());
-        put_text(buf, col.name, area.y, col.value, &say!("settings.column.name"), head);
+        put_text(
+            buf,
+            col.name,
+            area.y,
+            col.value,
+            &say!("settings.column.name"),
+            head,
+        );
         put_text(buf, col.value.saturating_sub(1), area.y, right, "┆", rule);
-        put_text(buf, col.value, area.y, col.source, &say!("settings.column.value"), head);
+        put_text(
+            buf,
+            col.value,
+            area.y,
+            col.source,
+            &say!("settings.column.value"),
+            head,
+        );
         put_text(buf, col.source, area.y, right, "┆", rule);
-        put_text(buf, col.source + 1, area.y, right, &say!("settings.column.source"), head);
+        put_text(
+            buf,
+            col.source + 1,
+            area.y,
+            right,
+            &say!("settings.column.source"),
+            head,
+        );
     }
 
     // ---- 最底下一行：和正文同一條狀態行 ----------------------------------------
@@ -1441,24 +1653,39 @@ pub fn draw(
     // 取什麼值、三層各說了什麼）。說明和鍵都可以折成幾行。
     let split = area.x + groups;
     let note_wide = right.saturating_sub(split + 3) as usize;
-    let note_rows: Vec<String> = note_lines(panel).iter().flat_map(|line| fold(line, note_wide)).collect();
+    let note_rows: Vec<String> = note_lines(panel)
+        .iter()
+        .flat_map(|line| fold(line, note_wide))
+        .collect();
     // **Only the keys that work now**: the list, a page, a
     // choice's list, a value typed, a search typed.
-    let keys = match (panel.typing, panel.popup.is_some(), panel.subpage().filter(|_| panel.page.is_some())) {
+    let keys = match (
+        panel.typing,
+        panel.popup.is_some(),
+        panel.subpage().filter(|_| panel.page.is_some()),
+    ) {
         _ if panel.cell.is_some() => say!("settings.keys-cell"),
         // The `:` line takes no IME, so no `C-^`.
         (Some(Typing::Command), _, _) => say!("settings.keys-command"),
         (Some(Typing::Search), _, _) => say!("settings.keys-search"),
         (None, true, _) => say!("settings.keys-list"),
         (None, false, Some(Subpage::Flavor)) => say!("settings.keys-flavor-page", &panel.redo_key),
-        (None, false, Some(Subpage::Annotation)) => say!("settings.keys-annotation-page", &panel.redo_key),
+        (None, false, Some(Subpage::Annotation)) => {
+            say!("settings.keys-annotation-page", &panel.redo_key)
+        }
         // **Not a key that does nothing**: with no row there is
         // nothing to change or reset, and a page's row has no value to copy
         // or put back.
-        (None, false, None) if panel.colours.is_some() => say!("settings.keys-colours-page", &panel.redo_key, "\"+p"),
+        (None, false, None) if panel.colours.is_some() => {
+            say!("settings.keys-colours-page", &panel.redo_key, "\"+p")
+        }
         (None, false, None) if rows.is_empty() => say!("settings.keys-no-match", &panel.redo_key),
-        (None, false, None) if panel.here().is_some_and(|s| s.kind == Kind::Page) => say!("settings.keys-page-row", &panel.redo_key),
-        (None, false, None) if !panel.search.is_empty() => say!("settings.keys-searched", &panel.redo_key),
+        (None, false, None) if panel.here().is_some_and(|s| s.kind == Kind::Page) => {
+            say!("settings.keys-page-row", &panel.redo_key)
+        }
+        (None, false, None) if !panel.search.is_empty() => {
+            say!("settings.keys-searched", &panel.redo_key)
+        }
         (None, false, None) => say!("settings.keys", &panel.redo_key, "\"+p"),
     };
     let mut keys_rows = fold_pairs(&keys, right.saturating_sub(area.x + 2) as usize);
@@ -1469,21 +1696,29 @@ pub fn draw(
         let wide = right.saturating_sub(area.x + 2) as usize;
         // Whole pairs, as many as fit before `? 全部鍵`.
         let room = wide.saturating_sub(yumete_cjk::str_width(&more) + 2);
-        let first = fold_pairs(&keys, room).into_iter().next().unwrap_or_default();
+        let first = fold_pairs(&keys, room)
+            .into_iter()
+            .next()
+            .unwrap_or_default();
         keys_rows = vec![format!("{}  {more}", first.trim_end_matches(','))];
     }
     // Warning: **矮窗口上一塊一塊地讓**：先讓說明那一塊，鍵那一塊最後讓。
     let room = bottom.saturating_sub(area.y + 3);
     let keys_high = (keys_rows.len() as u16 + 1).min(room);
     let block = note_rows.len() as u16 + 4;
-    let fits = block < room.saturating_sub(keys_high) && bottom.saturating_sub(keys_high + block + 1) >= area.y + 2 + 4;
+    let fits = block < room.saturating_sub(keys_high)
+        && bottom.saturating_sub(keys_high + block + 1) >= area.y + 2 + 4;
     let block_high = if fits { block } else { 0 };
     let keys_at = bottom.saturating_sub(keys_high.saturating_sub(1));
     let foot = bottom.saturating_sub(keys_high).max(area.y + 2);
     let block_at = foot.saturating_sub(block_high);
     let note_at = block_at;
     let layers_at = block_at + note_rows.len() as u16 + 1;
-    let list_ends = if block_high > 0 { block_at.saturating_sub(1) } else { foot };
+    let list_ends = if block_high > 0 {
+        block_at.saturating_sub(1)
+    } else {
+        foot
+    };
     let rule = |buf: &mut ratatui::buffer::Buffer, y: u16, from: u16, join: Option<&str>| {
         for x in from..right {
             if let Some(cell) = buf.cell_mut((x, y)) {
@@ -1508,8 +1743,16 @@ pub fn draw(
         }
     }
     if block_high > 0 && block_at > area.y + 2 {
-        rule(buf, block_at.saturating_sub(1), split + (groups > 0) as u16, None);
-        if let (Some(cell), true) = (buf.cell_mut((split, block_at.saturating_sub(1))), groups > 0) {
+        rule(
+            buf,
+            block_at.saturating_sub(1),
+            split + (groups > 0) as u16,
+            None,
+        );
+        if let (Some(cell), true) = (
+            buf.cell_mut((split, block_at.saturating_sub(1))),
+            groups > 0,
+        ) {
             cell.set_symbol("├").set_style(quiet);
         }
     }
@@ -1518,7 +1761,17 @@ pub fn draw(
     let banner: Vec<String> = panel
         .unread()
         .iter()
-        .flat_map(|(which, (line, why))| fold(&say!("settings.unread", said(which.layer().label()), line + 1, why), note_wide))
+        .flat_map(|(which, (line, why))| {
+            fold(
+                &say!(
+                    "settings.unread",
+                    said(which.layer().label()),
+                    line + 1,
+                    why
+                ),
+                note_wide,
+            )
+        })
         .collect();
     let top = (area.y + 2 + banner.len() as u16).min(list_ends);
     for (i, row) in banner.iter().enumerate() {
@@ -1536,14 +1789,26 @@ pub fn draw(
         0 => 0,
         _ => here_group.saturating_sub(room_for_groups - 1),
     };
-    for (i, named) in GROUPS.iter().enumerate().skip(first_group).filter(|_| groups > 0) {
+    for (i, named) in GROUPS
+        .iter()
+        .enumerate()
+        .skip(first_group)
+        .filter(|_| groups > 0)
+    {
         let y = area.y + 2 + (i - first_group) as u16;
         if y >= foot {
             break;
         }
         let name = said(named.label);
         let pad = (groups as usize).saturating_sub(yumete_cjk::str_width(&name) + 2);
-        put_text(buf, area.x, y, split, &format!("  {name}{}", " ".repeat(pad)), if i == here_group { head } else { text });
+        put_text(
+            buf,
+            area.x,
+            y,
+            split,
+            &format!("  {name}{}", " ".repeat(pad)),
+            if i == here_group { head } else { text },
+        );
         hit(y, area.x, split, Hit::Group(i));
     }
 
@@ -1551,12 +1816,33 @@ pub fn draw(
     let from = col.name;
     if panel.page.is_some() {
         let (above, below) = match panel.subpage() {
-            Some(Subpage::Annotation) => draw_annotation_page(buf, panel, &ink, ground, from, right, top, list_ends),
+            Some(Subpage::Annotation) => {
+                draw_annotation_page(buf, panel, &ink, ground, from, right, top, list_ends)
+            }
             _ => draw_flavor_page(buf, panel, &ink, ground, from, right, top, list_ends),
         };
-        more_marks(buf, from, right, (area.y + 1, list_ends), (above, below), quiet, bottom);
+        more_marks(
+            buf,
+            from,
+            right,
+            (area.y + 1, list_ends),
+            (above, below),
+            quiet,
+            bottom,
+        );
         if block_high > 0 {
-            draw_flavor_block(buf, panel, &ink, ground, split + 3, right, note_at, &note_rows, layers_at, foot);
+            draw_flavor_block(
+                buf,
+                panel,
+                &ink,
+                ground,
+                split + 3,
+                right,
+                note_at,
+                &note_rows,
+                layers_at,
+                foot,
+            );
         }
         for (i, row) in keys_rows.iter().enumerate() {
             let y = keys_at + i as u16;
@@ -1568,7 +1854,14 @@ pub fn draw(
         return None;
     }
     if rows.is_empty() {
-        put_fit(buf, from, top, right, &say!("settings.no-match", &panel.search), quiet);
+        put_fit(
+            buf,
+            from,
+            top,
+            right,
+            &say!("settings.no-match", &panel.search),
+            quiet,
+        );
     }
     // **One list, the groups its headings**, and under the
     // row the reason a value was refused, or the list a choice opened.
@@ -1576,7 +1869,10 @@ pub fn draw(
     let mut cursor_line = 0;
     let mut cursor_end = 0;
     for (i, setting) in rows.iter().enumerate() {
-        let group = GROUPS.iter().position(|n| n.group == setting.group).unwrap_or(0);
+        let group = GROUPS
+            .iter()
+            .position(|n| n.group == setting.group)
+            .unwrap_or(0);
         if i == 0 || rows[i - 1].group != setting.group {
             lines.push(Line::Heading(group));
         }
@@ -1620,7 +1916,11 @@ pub fn draw(
             was.clamp(low.min(high), high)
         }
     };
-    if first == cursor_line && first > 0 && matches!(lines[first - 1], Line::Heading(_)) && cursor_end - first + 2 <= room {
+    if first == cursor_line
+        && first > 0
+        && matches!(lines[first - 1], Line::Heading(_))
+        && cursor_end - first + 2 <= room
+    {
         first -= 1;
     }
     FIRST.with(|f| f.set(first));
@@ -1634,7 +1934,14 @@ pub fn draw(
         last += 1;
         match line {
             Line::Heading(group) => {
-                put_text(buf, from.saturating_sub(1), y, right, &said(GROUPS[*group].label), head);
+                put_text(
+                    buf,
+                    from.saturating_sub(1),
+                    y,
+                    right,
+                    &said(GROUPS[*group].label),
+                    head,
+                );
             }
             Line::Refused(why) => {
                 let why = crate::elide(why, right.saturating_sub(from + 3) as usize);
@@ -1644,10 +1951,16 @@ pub fn draw(
                 let Some(popup) = &panel.popup else { continue };
                 let word = &popup.words[*n];
                 let setting = panel.here();
-                let line = setting.map(|s| choice_line(s, word)).unwrap_or_else(|| word.clone());
+                let line = setting
+                    .map(|s| choice_line(s, word))
+                    .unwrap_or_else(|| word.clone());
                 let line = format!(" {line}");
                 let line = crate::elide(&line, right.saturating_sub(col.value + 1) as usize);
-                let style = if *n == popup.at { on } else { ground.fg(ink.text()) };
+                let style = if *n == popup.at {
+                    on
+                } else {
+                    ground.fg(ink.text())
+                };
                 put_text(buf, col.value, y, right, &line, style);
                 hit(y, col.value, right, Hit::Choice(*n));
             }
@@ -1655,7 +1968,9 @@ pub fn draw(
                 let setting = rows[*i];
                 let here = *i == panel.row;
                 hit(y, from, right, Hit::Row(*i));
-                if let Some(at) = draw_row(buf, panel, config, setting, here, (&ink, ground), &col, y) {
+                if let Some(at) =
+                    draw_row(buf, panel, config, setting, here, (&ink, ground), &col, y)
+                {
                     caret = Some(at);
                 }
             }
@@ -1671,7 +1986,15 @@ pub fn draw(
     let rows_in = |part: &[Line]| part.iter().filter(|l| matches!(l, Line::Row(_))).count();
     let above = rows_in(&lines[..first.min(lines.len())]);
     let below = rows_in(&lines[last.min(lines.len())..]);
-    more_marks(buf, from, right, (area.y + 1, list_ends), (above, below), quiet, bottom);
+    more_marks(
+        buf,
+        from,
+        right,
+        (area.y + 1, list_ends),
+        (above, below),
+        quiet,
+        bottom,
+    );
 
     // ---- 右半邊底下那一塊：這一行是什麼，取什麼值，三層各說了什麼 ----------------
     if block_high > 0 {
@@ -1683,7 +2006,16 @@ pub fn draw(
             put_text(buf, split + 3, y, right, row, text);
         }
         if let Some(setting) = panel.here().filter(|s| s.kind != Kind::Page) {
-            draw_layers(buf, panel, setting, (&ink, ground), split + 3, right, layers_at, foot);
+            draw_layers(
+                buf,
+                panel,
+                setting,
+                (&ink, ground),
+                split + 3,
+                right,
+                layers_at,
+                foot,
+            );
         }
     }
     for (i, row) in keys_rows.iter().enumerate() {
@@ -1700,7 +2032,15 @@ pub fn draw(
 /// the mode word in gold where `NOR` stands, the page, the layer a change is
 /// written into (`Tab` turns it), its file, and how far down the list the
 /// cursor is.
-fn draw_status_line(buf: &mut ratatui::buffer::Buffer, panel: &Panel, config: &Config, x: u16, right: u16, y: u16, rows: usize) {
+fn draw_status_line(
+    buf: &mut ratatui::buffer::Buffer,
+    panel: &Panel,
+    config: &Config,
+    x: u16,
+    right: u16,
+    y: u16,
+    rows: usize,
+) {
     let ink = crate::theme::Palette::of(config);
     let bar = crate::status_bar_style(config);
     for at in x..right {
@@ -1712,16 +2052,34 @@ fn draw_status_line(buf: &mut ratatui::buffer::Buffer, panel: &Panel, config: &C
         Some(cell) => format!("CEL.{}", cell.word),
         None => "TBL.NOR".to_string(),
     };
-    let mut at = put_text(buf, x + 1, y, right, &mode, bar.fg(ink.gold()).add_modifier(Modifier::BOLD)) + 2;
-    let mut said_left = format!("{}   {}", say!("settings.title"), say!("settings.writing-into", said(panel.into.layer().label())));
+    let mut at = put_text(
+        buf,
+        x + 1,
+        y,
+        right,
+        &mode,
+        bar.fg(ink.gold()).add_modifier(Modifier::BOLD),
+    ) + 2;
+    let mut said_left = format!(
+        "{}   {}",
+        say!("settings.title"),
+        say!("settings.writing-into", said(panel.into.layer().label()))
+    );
     if panel.page.is_some() || panel.colours.is_some() {
         let label = match panel.colours {
             Some(_) => THEME_COLOURS_ROW.label,
-            None => panel.here().map(|s| s.label).unwrap_or("settings.keys.flavor-items"),
+            None => panel
+                .here()
+                .map(|s| s.label)
+                .unwrap_or("settings.keys.flavor-items"),
         };
         said_left.push_str(&format!(" › {}", said(label)));
     } else if !panel.search.is_empty() {
-        said_left.push_str(&format!("   {}{}", say!("settings.prompt-search"), panel.search));
+        said_left.push_str(&format!(
+            "   {}{}",
+            say!("settings.prompt-search"),
+            panel.search
+        ));
     }
     let position = match (panel.page.is_none(), rows) {
         (true, 1..) => say!("settings.position", panel.row + 1, rows),
@@ -1741,10 +2099,24 @@ fn draw_status_line(buf: &mut ratatui::buffer::Buffer, panel: &Panel, config: &C
     };
     let room = ends.saturating_sub(at + 3) as usize;
     if room > 4 {
-        put_text(buf, at + 3, y, ends, &crate::elide_head(&file, room), bar.fg(ink.quiet()));
+        put_text(
+            buf,
+            at + 3,
+            y,
+            ends,
+            &crate::elide_head(&file, room),
+            bar.fg(ink.quiet()),
+        );
     }
     if !position.is_empty() {
-        put_text(buf, right.saturating_sub(position_wide + 1), y, right, &position, bar);
+        put_text(
+            buf,
+            right.saturating_sub(position_wide + 1),
+            y,
+            right,
+            &position,
+            bar,
+        );
     }
 }
 
@@ -1777,11 +2149,25 @@ fn draw_row(
     }
     // **Set in this file**: a mark in the gap before the name.
     if panel.set_here(&setting.path()) {
-        put_text(buf, from.saturating_sub(1), y, from, "*", ground.fg(ink.mark()));
+        put_text(
+            buf,
+            from.saturating_sub(1),
+            y,
+            from,
+            "*",
+            ground.fg(ink.mark()),
+        );
     }
     let name = said(setting.label);
     let label = crate::elide(&name, col.value.saturating_sub(from + 1) as usize);
-    put_text(buf, from, y, col.value.saturating_sub(1), &label, band.fg(ink.text()));
+    put_text(
+        buf,
+        from,
+        y,
+        col.value.saturating_sub(1),
+        &label,
+        band.fg(ink.text()),
+    );
     // **Rules between the columns, as a table's**, gold on either side of the
     // value under the cursor: the cell a change goes into.
     let rule = match here {
@@ -1798,7 +2184,15 @@ fn draw_row(
     let source_at = col.source + 1;
     let value_style = value_style(panel, setting, ink, band);
     let caret = match panel.cell.as_ref().filter(|_| here) {
-        Some(cell) => draw_cell(buf, cell, (ink, band), col.value, col.source.saturating_sub(1), y, 0),
+        Some(cell) => draw_cell(
+            buf,
+            cell,
+            (ink, band),
+            col.value,
+            col.source.saturating_sub(1),
+            y,
+            0,
+        ),
         None => {
             let value = match here {
                 true => value_lines(panel, setting, col).swap_remove(0),
@@ -1812,10 +2206,19 @@ fn draw_row(
     // whole cell marked, rule to rule, the one look every grid has
     // ([`crate::table::tint_the_cell`]). In the cell, the caret says it.
     if here && panel.cell.is_none() {
-        crate::table::tint_the_cell(buf, ink, config, col.value.saturating_sub(1), (col.source + 1).min(right), y);
+        crate::table::tint_the_cell(
+            buf,
+            ink,
+            config,
+            col.value.saturating_sub(1),
+            (col.source + 1).min(right),
+            y,
+        );
     }
     if setting.kind == Kind::Colour && !(here && panel.cell.is_some()) {
-        if let Some((r, g, b)) = yumete_config::parse_hex(&yumete_config::panel::unwritten(&shown.value)) {
+        if let Some((r, g, b)) =
+            yumete_config::parse_hex(&yumete_config::panel::unwritten(&shown.value))
+        {
             for x in col.value..(col.value + SWATCH.chars().count() as u16).min(col.source) {
                 if let Some(cell) = buf.cell_mut((x, y)) {
                     cell.set_fg(ratatui::style::Color::Rgb(r, g, b));
@@ -1858,11 +2261,36 @@ fn draw_more(
     put_text(buf, col.value.saturating_sub(1), y, col.right, "┆", rule);
     put_text(buf, col.source, y, col.right, "┆", rule);
     if let Some(cell) = panel.cell.as_ref() {
-        return draw_cell(buf, cell, (ink, band), col.value, col.source.saturating_sub(1), y, k);
+        return draw_cell(
+            buf,
+            cell,
+            (ink, band),
+            col.value,
+            col.source.saturating_sub(1),
+            y,
+            k,
+        );
     }
-    let line = value_lines(panel, setting, col).into_iter().nth(k).unwrap_or_default();
-    put_text(buf, col.value, y, col.source, &line, value_style(panel, setting, ink, band));
-    crate::table::tint_the_cell(buf, ink, config, col.value.saturating_sub(1), (col.source + 1).min(col.right), y);
+    let line = value_lines(panel, setting, col)
+        .into_iter()
+        .nth(k)
+        .unwrap_or_default();
+    put_text(
+        buf,
+        col.value,
+        y,
+        col.source,
+        &line,
+        value_style(panel, setting, ink, band),
+    );
+    crate::table::tint_the_cell(
+        buf,
+        ink,
+        config,
+        col.value.saturating_sub(1),
+        (col.source + 1).min(col.right),
+        y,
+    );
     None
 }
 
@@ -1910,7 +2338,11 @@ const CELL_LINES: usize = 8;
 /// line), the lines drawn — at most [`CELL_LINES`], those around the caret —
 /// and which of them the caret is on.
 fn cell_shape(cell: &CellView, room: usize) -> (Vec<char>, Vec<(usize, usize)>, usize) {
-    let chars: Vec<char> = cell.text.chars().map(|c| if c == '\n' { '↵' } else { c }).collect();
+    let chars: Vec<char> = cell
+        .text
+        .chars()
+        .map(|c| if c == '\n' { '↵' } else { c })
+        .collect();
     let room = room.max(2);
     // The grid's own breaker, so a value breaks where a table's cell would.
     let text: String = chars.iter().collect();
@@ -1930,7 +2362,9 @@ fn cell_shape(cell: &CellView, room: usize) -> (Vec<char>, Vec<(usize, usize)>, 
     }
     let caret = cell.caret.min(chars.len());
     let on = lines.iter().rposition(|&(s, _)| s <= caret).unwrap_or(0);
-    let first = (on + 1).saturating_sub(CELL_LINES).min(lines.len().saturating_sub(CELL_LINES));
+    let first = (on + 1)
+        .saturating_sub(CELL_LINES)
+        .min(lines.len().saturating_sub(CELL_LINES));
     let shown: Vec<(usize, usize)> = lines.into_iter().skip(first).take(CELL_LINES).collect();
     (chars, shown, on - first)
 }
@@ -1939,7 +2373,11 @@ fn cell_shape(cell: &CellView, room: usize) -> (Vec<char>, Vec<(usize, usize)>, 
 /// on the character before it, as the breaker counts a grapheme, and takes a
 /// cell only at the start of a line.
 fn drawn_width(chars: &[char]) -> usize {
-    chars.iter().enumerate().map(|(i, &c)| cell_width(c, i == 0)).sum()
+    chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| cell_width(c, i == 0))
+        .sum()
 }
 
 fn cell_width(c: char, first: bool) -> usize {
@@ -2041,7 +2479,9 @@ fn draw_layers(
         let mut line = format!("{name}{}{value}", " ".repeat(pad));
         let mark = format!("   {}", say!("settings.layer.in-force"));
         let room = right.saturating_sub(x) as usize;
-        if *layer == shown.from && yumete_cjk::str_width(&line) + yumete_cjk::str_width(&mark) <= room {
+        if *layer == shown.from
+            && yumete_cjk::str_width(&line) + yumete_cjk::str_width(&mark) <= room
+        {
             line.push_str(&mark);
         }
         let style = match (said_value.is_some(), *layer == shown.from) {
@@ -2058,16 +2498,21 @@ fn draw_layers(
 /// name says it all (`從不  never`). An annotation mode the config adds and a
 /// scheme the input method found are their names.
 fn choice_line(setting: &Setting, word: &str) -> String {
-    let (Kind::Pick(choices) | Kind::PickOr(choices)) = setting.kind else { return word.to_string() };
+    let (Kind::Pick(choices) | Kind::PickOr(choices)) = setting.kind else {
+        return word.to_string();
+    };
     let label = match choices.iter().find(|c| c.word == word) {
         Some(choice) => said(choice.label),
         None if setting.path() == "ime.annotation" => crate::annotation_label(Some(word)),
         None => return word.to_string(),
     };
-    let cut = [label.find('：').map(|at| (at, '：'.len_utf8())), label.find(": ").map(|at| (at, 2))]
-        .into_iter()
-        .flatten()
-        .min();
+    let cut = [
+        label.find('：').map(|at| (at, '：'.len_utf8())),
+        label.find(": ").map(|at| (at, 2)),
+    ]
+    .into_iter()
+    .flatten()
+    .min();
     match cut {
         Some((at, len)) => format!("{}  {}", &label[..at], label[at + len..].trim()),
         None if label == word => label,
@@ -2084,12 +2529,19 @@ fn note_lines(panel: &Panel) -> Vec<String> {
     if panel.page.is_some() {
         return lines;
     }
-    let Some(setting) = panel.here() else { return lines };
+    let Some(setting) = panel.here() else {
+        return lines;
+    };
     let factory = drawn(setting, &panel.factory_of(setting));
     let english = yumete_core::messages::language() == yumete_core::messages::Language::English;
     let about = match setting.kind {
         Kind::Tick => say!("settings.about.tick", factory),
-        Kind::Count { low, high, zero, off } => {
+        Kind::Count {
+            low,
+            high,
+            zero,
+            off,
+        } => {
             let range = match zero.is_some() && low > 0 {
                 true => say!("settings.range-or-zero", low, high),
                 false => say!("settings.range", low, high),
@@ -2104,10 +2556,22 @@ fn note_lines(panel: &Panel) -> Vec<String> {
             about
         }
         Kind::Pick(_) | Kind::PickOr(_) => {
-            let names: Vec<String> = panel.choices(setting).iter().map(|w| drawn(setting, &format!("{w:?}"))).collect();
-            say!("settings.about.choice", names.join(&say!("label.comma")), factory)
+            let names: Vec<String> = panel
+                .choices(setting)
+                .iter()
+                .map(|w| drawn(setting, &format!("{w:?}")))
+                .collect();
+            say!(
+                "settings.about.choice",
+                names.join(&say!("label.comma")),
+                factory
+            )
         }
-        Kind::Columns { low, high } => say!("settings.about.columns", say!("settings.range", low, high), factory),
+        Kind::Columns { low, high } => say!(
+            "settings.about.columns",
+            say!("settings.range", low, high),
+            factory
+        ),
         Kind::Text => say!("settings.about.text", factory),
         Kind::Colour => say!("settings.about.colour", factory),
         Kind::Page => return lines,
@@ -2138,7 +2602,11 @@ fn draw_annotation_page(
     let text = ground.fg(ink.text());
     let quiet = ground.fg(ink.quiet());
     // One line each, headings among them: (row index, heading or field).
-    let mut lines: Vec<(Option<usize>, String, Option<yumete_config::panel::AnnotationRow>)> = Vec::new();
+    let mut lines: Vec<(
+        Option<usize>,
+        String,
+        Option<yumete_config::panel::AnnotationRow>,
+    )> = Vec::new();
     for (i, (heading, row)) in panel.annotation_rows().into_iter().enumerate() {
         if let Some(mode) = heading {
             let label = crate::annotation_label(Some(&mode));
@@ -2154,16 +2622,21 @@ fn draw_annotation_page(
         lines.push((Some(i), String::new(), Some(row)));
     }
     let here = panel.page.unwrap_or(0);
-    let at = lines.iter().position(|(i, _, _)| *i == Some(here)).unwrap_or(0);
+    let at = lines
+        .iter()
+        .position(|(i, _, _)| *i == Some(here))
+        .unwrap_or(0);
     let room = ends.saturating_sub(top) as usize;
     let first = match room {
         0 => 0,
         _ => at.saturating_sub(room - 1),
     };
     let shown = (ends.saturating_sub(top) as usize).min(lines.len().saturating_sub(first));
-    let rows_in = |part: &[(Option<usize>, String, Option<yumete_config::panel::AnnotationRow>)]| {
-        part.iter().filter(|(i, _, _)| i.is_some()).count()
-    };
+    let rows_in = |part: &[(
+        Option<usize>,
+        String,
+        Option<yumete_config::panel::AnnotationRow>,
+    )]| { part.iter().filter(|(i, _, _)| i.is_some()).count() };
     let out_of_sight = (rows_in(&lines[..first]), rows_in(&lines[first + shown..]));
     for (n, (index, head, row)) in lines.iter().enumerate().skip(first) {
         let y = top + (n - first) as u16;
@@ -2178,7 +2651,14 @@ fn draw_annotation_page(
             hit(y, from, right, Hit::PageRow(*i));
         }
         if panel.set_here(&format!("ime.annotation_modes.{}.{}", row.mode, row.field)) {
-            put_text(buf, from.saturating_sub(1), y, from, "*", ground.fg(ink.mark()));
+            put_text(
+                buf,
+                from.saturating_sub(1),
+                y,
+                from,
+                "*",
+                ground.fg(ink.mark()),
+            );
         }
         let on_it = *index == Some(here);
         let band = match on_it {
@@ -2264,14 +2744,18 @@ fn draw_flavor_page(
         lines.push(PageLine::Row(i, row));
     }
     let here = panel.page.unwrap_or(0);
-    let at = lines.iter().position(|l| matches!(l, PageLine::Row(i, _) if *i == here)).unwrap_or(0);
+    let at = lines
+        .iter()
+        .position(|l| matches!(l, PageLine::Row(i, _) if *i == here))
+        .unwrap_or(0);
     let room = ends.saturating_sub(top) as usize;
     let first = match room {
         0 => 0,
         _ => at.saturating_sub(room - 1),
     };
     // The keys column is as wide as the widest keys, at most 14.
-    let keys_of = |item: yumete_cjk::FlavorItem| item_keys(item.keys_under(panel.item_keymap(item)));
+    let keys_of =
+        |item: yumete_cjk::FlavorItem| item_keys(item.keys_under(panel.item_keymap(item)));
     let keys_wide = yumete_cjk::FlavorItem::ALL
         .iter()
         .map(|i| yumete_cjk::str_width(&keys_of(*i)))
@@ -2279,7 +2763,11 @@ fn draw_flavor_page(
         .unwrap_or(0)
         .min(14) as u16;
     let shown = (ends.saturating_sub(top) as usize).min(lines.len().saturating_sub(first));
-    let rows_in = |part: &[PageLine]| part.iter().filter(|l| matches!(l, PageLine::Row(..))).count();
+    let rows_in = |part: &[PageLine]| {
+        part.iter()
+            .filter(|l| matches!(l, PageLine::Row(..)))
+            .count()
+    };
     let out_of_sight = (rows_in(&lines[..first]), rows_in(&lines[first + shown..]));
     for (n, line) in lines.iter().enumerate().skip(first) {
         let y = top + (n - first) as u16;
@@ -2297,7 +2785,14 @@ fn draw_flavor_page(
                     FlavorRow::Item(item) => format!("keys.flavor_items.{}", item.id()),
                 };
                 if panel.set_here(&path) {
-                    put_text(buf, from.saturating_sub(1), y, from, "*", ground.fg(ink.mark()));
+                    put_text(
+                        buf,
+                        from.saturating_sub(1),
+                        y,
+                        from,
+                        "*",
+                        ground.fg(ink.mark()),
+                    );
                 }
                 let on_it = *i == here;
                 let band = match on_it {
@@ -2320,11 +2815,14 @@ fn draw_flavor_page(
                         let level = panel.flavor_level();
                         let name = format!("{} ", say!("settings.keys.flavor"));
                         put_text(buf, from, y, right, &name, lit(text));
-                        let value = format!("[{}]", match level {
-                            yumete_cjk::FlavorLevel::Off => say!("keys.flavor.off"),
-                            yumete_cjk::FlavorLevel::Basic => say!("keys.flavor.basic"),
-                            yumete_cjk::FlavorLevel::Full => say!("keys.flavor.full"),
-                        });
+                        let value = format!(
+                            "[{}]",
+                            match level {
+                                yumete_cjk::FlavorLevel::Off => say!("keys.flavor.off"),
+                                yumete_cjk::FlavorLevel::Basic => say!("keys.flavor.basic"),
+                                yumete_cjk::FlavorLevel::Full => say!("keys.flavor.full"),
+                            }
+                        );
                         let x = from + yumete_cjk::str_width(&name) as u16;
                         let style = match on_it {
                             true => band.fg(ink.gold()).add_modifier(Modifier::REVERSED),
@@ -2332,9 +2830,16 @@ fn draw_flavor_page(
                         };
                         put_text(buf, x, y, right, &value, style);
                         let (on, of, named) = panel.flavor_counts();
-                        let mut sum = format!("{}  {}", keymap.name(), say!("settings.flavor-items.count", on, of));
+                        let mut sum = format!(
+                            "{}  {}",
+                            keymap.name(),
+                            say!("settings.flavor-items.count", on, of)
+                        );
                         if named > 0 {
-                            sum.push_str(&format!("，{}", say!("settings.flavor-items.named", named)));
+                            sum.push_str(&format!(
+                                "，{}",
+                                say!("settings.flavor-items.named", named)
+                            ));
                         }
                         let x = x + yumete_cjk::str_width(&value) as u16 + 3;
                         put_fit(buf, x, y, right, &sum, lit(quiet));
@@ -2362,13 +2867,19 @@ fn draw_flavor_page(
                         let taken = panel.item_taken(*item);
                         let (note, note_style) = match (taken.is_empty(), source) {
                             (false, _) => (
-                                say!("settings.flavor.taken", item_keys(&taken), match item.info().insert {
-                                    true => "[keys.insert]",
-                                    false => "[keys.normal]",
-                                }),
+                                say!(
+                                    "settings.flavor.taken",
+                                    item_keys(&taken),
+                                    match item.info().insert {
+                                        true => "[keys.insert]",
+                                        false => "[keys.normal]",
+                                    }
+                                ),
                                 lit(ground.fg(ink.mark())),
                             ),
-                            (true, ItemFrom::Layer(layer)) => (said(layer.label()), lit(ground.fg(ink.azure()))),
+                            (true, ItemFrom::Layer(layer)) => {
+                                (said(layer.label()), lit(ground.fg(ink.azure())))
+                            }
                             (true, ItemFrom::Level) => (String::new(), body),
                         };
                         let note_wide = yumete_cjk::str_width(&note) as u16;
@@ -2419,11 +2930,35 @@ fn draw_flavor_block(
             Layer::Factory => ItemFrom::Level,
             other => ItemFrom::Layer(other),
         };
-        return draw_tick_layers(buf, ink, ground, x, right, layers_at, foot, layers, from, said(Layer::Factory.label()));
+        return draw_tick_layers(
+            buf,
+            ink,
+            ground,
+            x,
+            right,
+            layers_at,
+            foot,
+            layers,
+            from,
+            said(Layer::Factory.label()),
+        );
     }
-    let Some(FlavorRow::Item(item)) = panel.flavor_here() else { return };
+    let Some(FlavorRow::Item(item)) = panel.flavor_here() else {
+        return;
+    };
     let (_, from) = panel.item_shown(item);
-    draw_tick_layers(buf, ink, ground, x, right, layers_at, foot, panel.item_layers(item), from, say!("settings.layer.level"));
+    draw_tick_layers(
+        buf,
+        ink,
+        ground,
+        x,
+        right,
+        layers_at,
+        foot,
+        panel.item_layers(item),
+        from,
+        say!("settings.layer.level"),
+    );
 }
 
 /// A tick's three layers, one a line, the one in force in gold.
@@ -2485,10 +3020,24 @@ fn more_marks(
     bottom: u16,
 ) {
     if above > 0 {
-        put_text(buf, from, up, right, &format!(" {} ", say!("settings.more-above", above)), style);
+        put_text(
+            buf,
+            from,
+            up,
+            right,
+            &format!(" {} ", say!("settings.more-above", above)),
+            style,
+        );
     }
     if below > 0 && down < bottom && down > up {
-        put_text(buf, from, down, right, &format!(" {} ", say!("settings.more-below", below)), style);
+        put_text(
+            buf,
+            from,
+            down,
+            right,
+            &format!(" {} ", say!("settings.more-below", below)),
+            style,
+        );
     }
 }
 
@@ -2509,7 +3058,9 @@ fn refusal_said(why: &Refusal) -> String {
         }
         Refusal::Empty { names: list } if list.is_empty() => say!("settings.refused.empty"),
         Refusal::Empty { names: list } => say!("settings.refused.empty-names", names(list)),
-        Refusal::NotOneOf { word, names: list } => say!("settings.refused.not-one-of", word, names(list)),
+        Refusal::NotOneOf { word, names: list } => {
+            say!("settings.refused.not-one-of", word, names(list))
+        }
         Refusal::Loader(said) => said.clone(),
     }
 }
@@ -2534,13 +3085,16 @@ fn note_text(panel: &Panel) -> String {
     match panel.flavor_here() {
         Some(FlavorRow::Level) => return said(SETTINGS_FLAVOR_HINT),
         Some(FlavorRow::Item(item)) => {
-            let english = yumete_core::messages::language() == yumete_core::messages::Language::English;
+            let english =
+                yumete_core::messages::language() == yumete_core::messages::Language::English;
             let gap = if english { "  " } else { "　" };
             return format!("{}{gap}{}", item.id(), said(item.info().hint));
         }
         None => {}
     }
-    let Some(setting) = panel.here() else { return String::new() };
+    let Some(setting) = panel.here() else {
+        return String::new();
+    };
     let mut note = said(setting.hint);
     // A colour's name says what it paints; its key, as `config.toml` writes
     // it, goes first here, as an annotation field's and a flavour item's do.
@@ -2580,10 +3134,11 @@ mod tests {
         crate::theme::settle(&config, None);
         let backend = ratatui::backend::TestBackend::new(width, height);
         let mut terminal = ratatui::Terminal::new(backend).expect("a terminal");
-        terminal.draw(|frame| {
-            draw(frame, panel, &config, Rect::new(0, 0, width, height));
-        })
-        .expect("one frame");
+        terminal
+            .draw(|frame| {
+                draw(frame, panel, &config, Rect::new(0, 0, width, height));
+            })
+            .expect("one frame");
         crate::buffer_to_text(terminal.backend().buffer())
     }
 
@@ -2599,7 +3154,8 @@ mod tests {
 
     /// A fresh directory under the temporary one.
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-setpage-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-setpage-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -2621,7 +3177,14 @@ mod tests {
         }
         ed.on_key(Key::Esc);
         ed.set_settings_open(true);
-        (ed, Seat { panel: Some(panel), config: Some(|_| Config::default()), ..Default::default() })
+        (
+            ed,
+            Seat {
+                panel: Some(panel),
+                config: Some(|_| Config::default()),
+                ..Default::default()
+            },
+        )
     }
 
     /// Keys as the loop gives them: the panel first, the cell's editor or the
@@ -2662,17 +3225,37 @@ mod tests {
         let p = Panel::open(None, None);
         let page = shot(&p, 110, 34);
         for named in GROUPS {
-            assert!(page.contains(&said(named.label)), "{}:\n{page}", named.label);
+            assert!(
+                page.contains(&said(named.label)),
+                "{}:\n{page}",
+                named.label
+            );
         }
-        assert!(page.contains(&say!("settings.layer.global")) && page.contains(&say!("settings.layer.local")), "{page}");
+        assert!(
+            page.contains(&say!("settings.layer.global"))
+                && page.contains(&say!("settings.layer.local")),
+            "{page}"
+        );
         for row in ["排版方向", "每縱字數"] {
             assert!(page.contains(row), "{row}:\n{page}");
         }
-        assert!(page.contains('┬') && page.contains('┴') && page.contains('│'), "{page}");
-        assert!(page.contains(&say!("settings.keys").chars().take(8).collect::<String>()), "{page}");
+        assert!(
+            page.contains('┬') && page.contains('┴') && page.contains('│'),
+            "{page}"
+        );
+        assert!(
+            page.contains(&say!("settings.keys").chars().take(8).collect::<String>()),
+            "{page}"
+        );
         // The heading of the first group stands above its first row.
-        let (_, heading) = find_on(&page.lines().skip(2).collect::<Vec<_>>().join("\n"), &said(GROUPS[0].label));
-        let (_, first) = find_on(&page.lines().skip(2).collect::<Vec<_>>().join("\n"), "排版方向");
+        let (_, heading) = find_on(
+            &page.lines().skip(2).collect::<Vec<_>>().join("\n"),
+            &said(GROUPS[0].label),
+        );
+        let (_, first) = find_on(
+            &page.lines().skip(2).collect::<Vec<_>>().join("\n"),
+            "排版方向",
+        );
         assert_eq!(heading + 1, first, "{page}");
     }
 
@@ -2681,12 +3264,18 @@ mod tests {
     #[test]
     fn j_crosses_groups_and_gg_g_go_to_the_ends() {
         let dir = scratch("walk");
-        let last = all_rows().iter().rposition(|s| s.group == GROUPS[0].group).unwrap();
+        let last = all_rows()
+            .iter()
+            .rposition(|s| s.group == GROUPS[0].group)
+            .unwrap();
         let (mut ed, mut seat) = seated(&dir, "", &all_rows()[last].path());
         let last_of_layout = page(&seat).row;
         assert_eq!(page(&seat).group(), 0);
         keys(&mut seat, &mut ed, &[Key::Char('j')]);
-        assert_eq!((page(&seat).row, page(&seat).group()), (last_of_layout + 1, 1));
+        assert_eq!(
+            (page(&seat).row, page(&seat).group()),
+            (last_of_layout + 1, 1)
+        );
         keys(&mut seat, &mut ed, &[Key::Char('G')]);
         assert_eq!(page(&seat).row, all_rows().len() - 1);
         keys(&mut seat, &mut ed, &[Key::Char('g'), Key::Char('g')]);
@@ -2702,14 +3291,31 @@ mod tests {
         let dir = scratch("write");
         let (mut ed, mut seat) = seated(&dir, "# mine\n[editor]\nindent = 4\n", "editor.soft_wrap");
         keys(&mut seat, &mut ed, &[Key::Enter]);
-        assert!(file(&dir).contains("soft_wrap = false") && file(&dir).contains("# mine"), "{}", file(&dir));
+        assert!(
+            file(&dir).contains("soft_wrap = false") && file(&dir).contains("# mine"),
+            "{}",
+            file(&dir)
+        );
         assert!(ed.status().contains("config.toml"), "{}", ed.status());
         assert!(ed.take_config_reload(), "and it takes effect");
         keys(&mut seat, &mut ed, &[Key::Char(' ')]);
-        assert!(file(&dir).contains("soft_wrap = true"), "Space flips it back: {}", file(&dir));
+        assert!(
+            file(&dir).contains("soft_wrap = true"),
+            "Space flips it back: {}",
+            file(&dir)
+        );
         keys(&mut seat, &mut ed, &[Key::Char('u')]);
         assert!(file(&dir).contains("soft_wrap = false"));
-        assert!(ed.status().starts_with(&say!("settings.undone", "").chars().take(2).collect::<String>()), "{}", ed.status());
+        assert!(
+            ed.status().starts_with(
+                &say!("settings.undone", "")
+                    .chars()
+                    .take(2)
+                    .collect::<String>()
+            ),
+            "{}",
+            ed.status()
+        );
         keys(&mut seat, &mut ed, &[Key::Char('u'), Key::Char('u')]);
         assert_eq!(file(&dir), "# mine\n[editor]\nindent = 4\n");
         assert_eq!(ed.status(), say!("settings.nothing-to-undo"));
@@ -2719,10 +3325,18 @@ mod tests {
         assert!(file(&dir).contains("soft_wrap = true"), "{}", file(&dir));
         // Helix's keymap: the hints say `U`; vim's: `C-r`.
         let hint = |seat: &Seat| shot(page(seat), 200, 34);
-        assert!(hint(&seat).contains("U 重做") || hint(&seat).contains("U redo"), "{}", hint(&seat));
+        assert!(
+            hint(&seat).contains("U 重做") || hint(&seat).contains("U redo"),
+            "{}",
+            hint(&seat)
+        );
         ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
         keys(&mut seat, &mut ed, &[Key::Char('j'), Key::Char('k')]);
-        assert!(hint(&seat).contains("C-r 重做") || hint(&seat).contains("C-r redo"), "{}", hint(&seat));
+        assert!(
+            hint(&seat).contains("C-r 重做") || hint(&seat).contains("C-r redo"),
+            "{}",
+            hint(&seat)
+        );
         // `q` closes, with nothing to ask.
         keys(&mut seat, &mut ed, &[Key::Char('q')]);
         assert!(seat.panel.is_none());
@@ -2739,8 +3353,19 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert_eq!(page(&seat).popup_word(), Some("dense"));
         let drawn = shot(page(&seat), 110, 40);
-        assert!(drawn.contains("loose") && drawn.contains(&said("settings.margin.loose")), "{drawn}");
-        assert!(drawn.contains(&say!("settings.keys-list").chars().take(6).collect::<String>()), "{drawn}");
+        assert!(
+            drawn.contains("loose") && drawn.contains(&said("settings.margin.loose")),
+            "{drawn}"
+        );
+        assert!(
+            drawn.contains(
+                &say!("settings.keys-list")
+                    .chars()
+                    .take(6)
+                    .collect::<String>()
+            ),
+            "{drawn}"
+        );
         keys(&mut seat, &mut ed, &[Key::Char('j'), Key::Enter]);
         assert!(file(&dir).contains("margin = \"loose\""), "{}", file(&dir));
         assert!(page(&seat).popup.is_none());
@@ -2752,7 +3377,11 @@ mod tests {
         keys(&mut seat2, &mut ed, &[Key::Esc]);
         assert_eq!(seat2.take_preview(), Some(Preview::Undo));
         assert!(!file(&dir).contains("[theme]"));
-        keys(&mut seat2, &mut ed, &[Key::Enter, Key::Char('j'), Key::Char('j'), Key::Enter]);
+        keys(
+            &mut seat2,
+            &mut ed,
+            &[Key::Enter, Key::Char('j'), Key::Char('j'), Key::Enter],
+        );
         let _ = seat2.take_preview();
         assert!(file(&dir).contains("name = \"github\""), "{}", file(&dir));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2777,20 +3406,32 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert_eq!(page(&seat).rows().len(), 24);
         assert_eq!(page(&seat).here().map(|s| s.key), Some("ink"));
-        let (r, g, b) = yumete_config::ThemeConfig::default().colour("gold").unwrap();
+        let (r, g, b) = yumete_config::ThemeConfig::default()
+            .colour("gold")
+            .unwrap();
         let theirs = format!("#{r:02x}{g:02x}{b:02x}");
         let drawn = shot(page(&seat), 110, 40);
-        assert!(drawn.contains(&said("settings.theme.colour.lime-light")) && drawn.contains(&format!("██ {theirs}")), "{drawn}");
+        assert!(
+            drawn.contains(&said("settings.theme.colour.lime-light"))
+                && drawn.contains(&format!("██ {theirs}")),
+            "{drawn}"
+        );
         assert!(drawn.contains(&say!("settings.position", 1, 24)), "{drawn}");
         // A colour no file sets comes from the theme, and says so.
         let (_, row) = find_on(&drawn, &said("settings.theme.colour.gold"));
         let line = drawn.lines().nth(row as usize).unwrap_or_default();
-        assert!(line.trim_end().ends_with(&say!("settings.layer.theme")), "{line}");
+        assert!(
+            line.trim_end().ends_with(&say!("settings.layer.theme")),
+            "{line}"
+        );
         assert!(!line.contains(&said(Layer::Factory.label())), "{line}");
         // The key the config file writes stands on the description line.
         assert!(drawn.contains("[theme] ink"), "{drawn}");
         // 墨香 paints code with these colours, so the page has nothing to add.
-        assert!(!drawn.contains(&say!("settings.theme.colours.borrowed")), "{drawn}");
+        assert!(
+            !drawn.contains(&say!("settings.theme.colours.borrowed")),
+            "{drawn}"
+        );
         // gold, typed in its cell.
         keys(&mut seat, &mut ed, &[Key::Char('j'); 6]);
         assert_eq!(page(&seat).here().map(|s| s.key), Some("gold"));
@@ -2803,7 +3444,10 @@ mod tests {
         assert!(drawn.contains("[theme] gold"), "{drawn}");
         let (_, row) = find_on(&drawn, &said("settings.theme.colour.gold"));
         let line = drawn.lines().nth(row as usize).unwrap_or_default();
-        assert!(!line.contains(&say!("settings.layer.theme")), "set in a file, not the theme's: {line}");
+        assert!(
+            !line.contains(&say!("settings.layer.theme")),
+            "set in a file, not the theme's: {line}"
+        );
         // Empty: the line goes, and the theme's colour is back.
         keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Enter]);
         assert!(!file(&dir).contains("gold"), "{}", file(&dir));
@@ -2815,10 +3459,25 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Enter]);
         let said = yumete_config::faults::faults_in("[theme]\ngold = \"nosuch\"\n");
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(page(&seat).refusal, Some(Refusal::Loader(said[0].said.clone())));
-        assert!(page(&seat).cell.is_some() && !file(&dir).contains("gold"), "{}", file(&dir));
-        keys(&mut seat, &mut ed, &[Key::Esc, Key::Char('x'), Key::Char('c'), Key::Enter]);
-        assert!(page(&seat).cell.is_none() && !file(&dir).contains("gold"), "{}", file(&dir));
+        assert_eq!(
+            page(&seat).refusal,
+            Some(Refusal::Loader(said[0].said.clone()))
+        );
+        assert!(
+            page(&seat).cell.is_some() && !file(&dir).contains("gold"),
+            "{}",
+            file(&dir)
+        );
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Esc, Key::Char('x'), Key::Char('c'), Key::Enter],
+        );
+        assert!(
+            page(&seat).cell.is_none() && !file(&dir).contains("gold"),
+            "{}",
+            file(&dir)
+        );
         // `h` goes back to the row they were opened from.
         keys(&mut seat, &mut ed, &[Key::Char('h')]);
         assert_eq!((page(&seat).colours, page(&seat).row), (None, entry));
@@ -2833,7 +3492,10 @@ mod tests {
         let (mut ed, mut seat) = seated(&dir, "[theme]\nname = \"dracula\"\n", "theme.colours");
         keys(&mut seat, &mut ed, &[Key::Enter]);
         let drawn = shot(page(&seat), 110, 40);
-        assert!(drawn.contains(&say!("settings.theme.colours.borrowed")), "{drawn}");
+        assert!(
+            drawn.contains(&say!("settings.theme.colours.borrowed")),
+            "{drawn}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2845,15 +3507,26 @@ mod tests {
         let table = yumete_core::messages::table();
         let mut seen = std::collections::BTreeSet::new();
         for colour in THEME_COLOURS {
-            let entry = table.get(colour.label).unwrap_or_else(|| panic!("{} has no message", colour.key));
+            let entry = table
+                .get(colour.label)
+                .unwrap_or_else(|| panic!("{} has no message", colour.key));
             for (language, name) in [("zht", entry.zht), ("zhs", entry.zhs), ("en", entry.en)] {
                 assert!(!name.is_empty(), "{} has no {language} name", colour.key);
-                assert!(seen.insert((language, name)), "{} shares its {language} name {name:?}", colour.key);
+                assert!(
+                    seen.insert((language, name)),
+                    "{} shares its {language} name {name:?}",
+                    colour.key
+                );
             }
         }
         // The source of a colour no file sets.
-        let theirs = table.get("settings.layer.theme").expect("the theme's source has a message");
-        assert!(![theirs.zht, theirs.zhs, theirs.en].contains(&""), "{theirs:?}");
+        let theirs = table
+            .get("settings.layer.theme")
+            .expect("the theme's source has a message");
+        assert!(
+            ![theirs.zht, theirs.zhs, theirs.en].contains(&""),
+            "{theirs:?}"
+        );
     }
 
     /// `Esc` writes a value the config takes, and a value it refuses stays
@@ -2865,27 +3538,56 @@ mod tests {
         let (mut ed, mut seat) = seated(&dir, "", "editor.pages_vertical");
         let cell = |seat: &Seat| page(seat).cell.clone();
         keys(&mut seat, &mut ed, &[Key::Enter]);
-        assert_eq!(ed.mode(), Mode::Normal, "the editor behind the panel stays where it was");
-        assert_eq!(cell(&seat).map(|c| (c.text, c.word)), Some(("1".to_string(), "NOR".to_string())));
+        assert_eq!(
+            ed.mode(),
+            Mode::Normal,
+            "the editor behind the panel stays where it was"
+        );
+        assert_eq!(
+            cell(&seat).map(|c| (c.text, c.word)),
+            Some(("1".to_string(), "NOR".to_string()))
+        );
         let drawn = shot(page(&seat), 110, 34);
         assert!(drawn.contains("CEL.NOR"), "{drawn}");
-        assert!(drawn.contains(&say!("settings.keys-cell").chars().take(6).collect::<String>()), "{drawn}");
+        assert!(
+            drawn.contains(
+                &say!("settings.keys-cell")
+                    .chars()
+                    .take(6)
+                    .collect::<String>()
+            ),
+            "{drawn}"
+        );
         // The text's keys: helix's `c` changes the character under the caret.
         keys(&mut seat, &mut ed, &[Key::Char('c')]);
-        assert_eq!(cell(&seat).map(|c| (c.text, c.word, c.bar)), Some((String::new(), "INS".to_string(), true)));
+        assert_eq!(
+            cell(&seat).map(|c| (c.text, c.word, c.bar)),
+            Some((String::new(), "INS".to_string(), true))
+        );
         assert!(shot(page(&seat), 110, 34).contains("CEL.INS"));
         keys(&mut seat, &mut ed, &chars("99"));
         // The first Esc leaves Insert, the second writes: refused, kept.
         keys(&mut seat, &mut ed, &[Key::Esc, Key::Esc]);
-        assert_eq!(cell(&seat).map(|c| c.text), Some("99".to_string()), "kept in the cell");
+        assert_eq!(
+            cell(&seat).map(|c| c.text),
+            Some("99".to_string()),
+            "kept in the cell"
+        );
         assert!(!file(&dir).contains("pages_vertical"));
         let drawn = shot(page(&seat), 110, 34);
-        let why = say!("settings.refused.out-of-range", say!("settings.range", 1, 4));
+        let why = say!(
+            "settings.refused.out-of-range",
+            say!("settings.range", 1, 4)
+        );
         let (_, at) = find_on(&drawn, &why);
         let (_, row) = find_on(&drawn, &say!("settings.editor.pages-vertical"));
         assert_eq!(at, row + 1, "under the row:\n{drawn}");
         // `x` takes the line, `c` changes it, Enter writes from Insert.
-        keys(&mut seat, &mut ed, &[Key::Char('x'), Key::Char('c'), Key::Char('3'), Key::Enter]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char('x'), Key::Char('c'), Key::Char('3'), Key::Enter],
+        );
         assert!(cell(&seat).is_none());
         assert!(file(&dir).contains("pages_vertical = 3"), "{}", file(&dir));
         assert!(page(&seat).refusal.is_none());
@@ -2893,9 +3595,23 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Enter, Key::Esc]);
         assert!(cell(&seat).is_none());
         assert!(file(&dir).contains("pages_vertical = 3"));
-        assert!(seat.panel.is_some(), "Esc in the cell does not close the panel");
+        assert!(
+            seat.panel.is_some(),
+            "Esc in the cell does not close the panel"
+        );
         // `c` on the row: an empty cell, typed into at once.
-        keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Char('2'), Key::Char('2'), Key::Backspace, Key::Esc, Key::Esc]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &[
+                Key::Char('c'),
+                Key::Char('2'),
+                Key::Char('2'),
+                Key::Backspace,
+                Key::Esc,
+                Key::Esc,
+            ],
+        );
         assert!(file(&dir).contains("pages_vertical = 2"), "{}", file(&dir));
         // Everything done in the cell is one `u`.
         keys(&mut seat, &mut ed, &[Key::Char('u')]);
@@ -2915,18 +3631,34 @@ mod tests {
         let long = "Alpha Sans, Beta Serif, Gamma Mono, Delta Display, Epsilon Text, Zeta Round";
         keys(&mut seat, &mut ed, &chars(long));
         let drawn = shot(page(&seat), 110, 34);
-        let read: String = drawn.lines().flat_map(|l| l.split('┆').nth(1)).collect::<Vec<_>>().join("");
+        let read: String = drawn
+            .lines()
+            .flat_map(|l| l.split('┆').nth(1))
+            .collect::<Vec<_>>()
+            .join("");
         let squeezed: String = read.chars().filter(|c| !c.is_whitespace()).collect();
         let want: String = long.chars().filter(|c| !c.is_whitespace()).collect();
-        assert!(squeezed.contains(&want), "the whole value is in its cell:\n{drawn}");
+        assert!(
+            squeezed.contains(&want),
+            "the whole value is in its cell:\n{drawn}"
+        );
         let (_, row) = find_on(&drawn, &say!("settings.editor.preview-font-family"));
         let (_, last) = find_on(&drawn, "Round");
         assert!(last > row, "it took more lines than one:\n{drawn}");
         // The row under it starts below the value's last line.
-        let next = drawn.lines().enumerate().skip(row as usize + 1).find(|(_, l)| {
-            l.split('┆').nth(1).is_some_and(|v| !v.trim().is_empty()) && !l.contains("Round") && l.split('┆').next().is_some_and(|n| !n.trim().is_empty())
-        });
-        assert!(next.is_some_and(|(y, _)| y as u16 > last), "the next row is under it:\n{drawn}");
+        let next = drawn
+            .lines()
+            .enumerate()
+            .skip(row as usize + 1)
+            .find(|(_, l)| {
+                l.split('┆').nth(1).is_some_and(|v| !v.trim().is_empty())
+                    && !l.contains("Round")
+                    && l.split('┆').next().is_some_and(|n| !n.trim().is_empty())
+            });
+        assert!(
+            next.is_some_and(|(y, _)| y as u16 > last),
+            "the next row is under it:\n{drawn}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2940,7 +3672,11 @@ mod tests {
         let long: String = "e\u{301}".repeat(40) + "X";
         keys(&mut seat, &mut ed, &chars(&long));
         let drawn = shot(page(&seat), 70, 24);
-        assert_eq!(drawn.matches('\u{301}').count(), 40, "every accent is drawn:\n{drawn}");
+        assert_eq!(
+            drawn.matches('\u{301}').count(),
+            40,
+            "every accent is drawn:\n{drawn}"
+        );
         assert!(drawn.contains('X'), "the last letter is drawn:\n{drawn}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2958,7 +3694,13 @@ mod tests {
         let (_, row) = find_on(&drawn, &say!("settings.editor.preview-font-family"));
         let (_, end) = find_on(&drawn, "冬藏");
         assert!(end > row, "it took more lines than one:\n{drawn}");
-        let read: String = drawn.lines().skip(row as usize).take((end - row + 1) as usize).filter_map(|l| l.split('┆').nth(1)).map(str::trim).collect();
+        let read: String = drawn
+            .lines()
+            .skip(row as usize)
+            .take((end - row + 1) as usize)
+            .filter_map(|l| l.split('┆').nth(1))
+            .map(str::trim)
+            .collect();
         assert_eq!(read, long, "the whole value, in order:\n{drawn}");
         // The row under it starts below the value's last line, and a click
         // there selects it.
@@ -2970,8 +3712,17 @@ mod tests {
         // Off the cursor: one line, cut.
         let drawn = shot(page(&seat), 110, 34);
         let (_, row) = find_on(&drawn, &say!("settings.editor.preview-font-family"));
-        let line = drawn.lines().nth(row as usize).and_then(|l| l.split('┆').nth(1)).unwrap_or_default().trim().to_string();
-        assert!(line.starts_with('甲') && line.ends_with('…'), "{line:?}:\n{drawn}");
+        let line = drawn
+            .lines()
+            .nth(row as usize)
+            .and_then(|l| l.split('┆').nth(1))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        assert!(
+            line.starts_with('甲') && line.ends_with('…'),
+            "{line:?}:\n{drawn}"
+        );
         assert!(!drawn.contains("冬藏"), "{drawn}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3001,10 +3752,19 @@ mod tests {
         assert!(!ime.is_chinese(), "the search takes it");
         assert!(tap(&mut ime, &mut seat, &mut ed));
         assert!(ime.is_chinese(), "and back");
-        assert!(crate::ime_handle(&mut ime, &mut ed, crate::KeyCode::Char('b'), crate::KeyModifiers::NONE));
+        assert!(crate::ime_handle(
+            &mut ime,
+            &mut ed,
+            crate::KeyCode::Char('b'),
+            crate::KeyModifiers::NONE
+        ));
         assert!(ime.is_composing());
         assert!(tap(&mut ime, &mut seat, &mut ed));
-        assert_eq!(ed.value_typed(), Some("b"), "mid-code, the code is committed on the line");
+        assert_eq!(
+            ed.value_typed(),
+            Some("b"),
+            "mid-code, the code is committed on the line"
+        );
         assert_eq!(page(&seat).search, "b", "and the list narrows to it");
         keys(&mut seat, &mut ed, &[Key::Esc]);
         if !ime.is_chinese() {
@@ -3013,7 +3773,10 @@ mod tests {
 
         keys(&mut seat, &mut ed, &[Key::Char(':')]);
         assert!(tap(&mut ime, &mut seat, &mut ed));
-        assert!(!ime.is_chinese(), "the `:` line takes it, as the editor's own does");
+        assert!(
+            !ime.is_chinese(),
+            "the `:` line takes it, as the editor's own does"
+        );
         keys(&mut seat, &mut ed, &[Key::Esc]);
         ime.toggle_language();
 
@@ -3037,9 +3800,26 @@ mod tests {
         let cell = |seat: &Seat| page(seat).cell.as_ref().map(|c| c.text.clone());
         keys(&mut seat, &mut ed, &[Key::Char('c')]);
         keys(&mut seat, &mut ed, &chars("137x195"));
-        keys(&mut seat, &mut ed, &[Key::Esc, Key::Char('0'), Key::Char('f'), Key::Esc]);
-        assert_eq!(cell(&seat).as_deref(), Some("137x195"), "an Esc that cancels `f` stays in the cell");
-        keys(&mut seat, &mut ed, &[Key::Char('f'), Key::Char('x'), Key::Char('D'), Key::Char('a')]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Esc, Key::Char('0'), Key::Char('f'), Key::Esc],
+        );
+        assert_eq!(
+            cell(&seat).as_deref(),
+            Some("137x195"),
+            "an Esc that cancels `f` stays in the cell"
+        );
+        keys(
+            &mut seat,
+            &mut ed,
+            &[
+                Key::Char('f'),
+                Key::Char('x'),
+                Key::Char('D'),
+                Key::Char('a'),
+            ],
+        );
         keys(&mut seat, &mut ed, &chars("x200"));
         assert_eq!(cell(&seat).as_deref(), Some("137x200"));
         keys(&mut seat, &mut ed, &[Key::Esc, Key::Esc]);
@@ -3052,13 +3832,21 @@ mod tests {
     #[test]
     fn r_resets_to_the_layer_below() {
         let dir = scratch("reset");
-        let (mut ed, mut seat) = seated(&dir, "[editor]\nindent = 4\nmeasure = 30\n", "editor.indent");
+        let (mut ed, mut seat) = seated(
+            &dir,
+            "[editor]\nindent = 4\nmeasure = 30\n",
+            "editor.indent",
+        );
         keys(&mut seat, &mut ed, &[Key::Char('r')]);
         assert!(!file(&dir).contains("indent"), "{}", file(&dir));
         keys(&mut seat, &mut ed, &[Key::Char('r')]);
         assert_eq!(ed.status(), say!("settings.nothing-to-drop"));
         keys(&mut seat, &mut ed, &[Key::Char('j')]);
-        assert_eq!(ed.status(), "", "a line about a row goes when the cursor moves");
+        assert_eq!(
+            ed.status(),
+            "",
+            "a line about a row goes when the cursor moves"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3090,7 +3878,11 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Char('4')]);
         assert!(seat.pasted(&mut ed, "b"));
         assert_eq!(cell(&seat).as_deref(), Some("4b4"));
-        keys(&mut seat, &mut ed, &[Key::Esc, Key::Char('x'), Key::Char('c')]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Esc, Key::Char('x'), Key::Char('c')],
+        );
         assert!(seat.pasted(&mut ed, "b5"));
         assert_eq!(cell(&seat).as_deref(), Some("b5"));
         keys(&mut seat, &mut ed, &[Key::Esc, Key::Esc]);
@@ -3106,12 +3898,19 @@ mod tests {
     #[test]
     fn the_key_row_folds_between_its_pairs() {
         let english = "jk move, hl group, / search, Enter change, Space toggle, r reset, u undo, C-r redo, p paste, y copy, Tab global/project, e open file, q close";
-        for (keys, wide) in [(english.to_string(), 98), (say!("settings.keys"), 78), (say!("settings.keys"), 40)] {
+        for (keys, wide) in [
+            (english.to_string(), 98),
+            (say!("settings.keys"), 78),
+            (say!("settings.keys"), 40),
+        ] {
             let rows = super::fold_pairs(&keys, wide);
             assert!(rows.len() > 1, "{rows:?}");
             for row in &rows {
                 assert!(yumete_cjk::str_width(row) <= wide, "{row:?}");
-                assert!(row.ends_with(',') || row == rows.last().unwrap(), "a row ends after a pair: {row:?}");
+                assert!(
+                    row.ends_with(',') || row == rows.last().unwrap(),
+                    "a row ends after a pair: {row:?}"
+                );
             }
             assert_eq!(rows.join(" "), keys, "nothing lost");
         }
@@ -3126,7 +3925,10 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Char('/')]);
         keys(&mut seat, &mut ed, &chars("theme"));
         keys(&mut seat, &mut ed, &[Key::Enter]);
-        assert_eq!(page(&seat).here().map(|s| s.path()).as_deref(), Some("theme.name"));
+        assert_eq!(
+            page(&seat).here().map(|s| s.path()).as_deref(),
+            Some("theme.name")
+        );
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert!(!file(&dir).contains("preview_theme"), "{}", file(&dir));
         let _ = std::fs::remove_dir_all(&dir);
@@ -3136,12 +3938,23 @@ mod tests {
     /// description**: the words its entry is also found by.
     #[test]
     fn a_search_finds_a_setting_by_a_word_that_is_not_drawn() {
-        let session = all_rows().into_iter().find(|s| s.path() == "editor.session").unwrap();
+        let session = all_rows()
+            .into_iter()
+            .find(|s| s.path() == "editor.session")
+            .unwrap();
         for tag in [session.label, session.hint] {
-            assert!(every_name(tag).iter().all(|said| !said.contains("reopen")), "{tag} is not written with the word");
+            assert!(
+                every_name(tag).iter().all(|said| !said.contains("reopen")),
+                "{tag} is not written with the word"
+            );
         }
         let found = found("reopen").unwrap();
-        assert_eq!(best_found("reopen", Some(&found)).map(|i| all_rows()[i].path()).as_deref(), Some("editor.session"));
+        assert_eq!(
+            best_found("reopen", Some(&found))
+                .map(|i| all_rows()[i].path())
+                .as_deref(),
+            Some("editor.session")
+        );
     }
 
     /// **`/` narrows the list as it is typed**, across groups; Enter keeps
@@ -3160,8 +3973,19 @@ mod tests {
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert_eq!(page(&seat).search, "font");
         let drawn = shot(page(&seat), 110, 34);
-        assert!(drawn.contains(&format!("{}font", say!("settings.prompt-search"))), "{drawn}");
-        assert!(drawn.contains(&say!("settings.keys-searched").chars().take(6).collect::<String>()), "{drawn}");
+        assert!(
+            drawn.contains(&format!("{}font", say!("settings.prompt-search"))),
+            "{drawn}"
+        );
+        assert!(
+            drawn.contains(
+                &say!("settings.keys-searched")
+                    .chars()
+                    .take(6)
+                    .collect::<String>()
+            ),
+            "{drawn}"
+        );
         keys(&mut seat, &mut ed, &[Key::Esc]);
         assert!(page(&seat).search.is_empty() && page(&seat).found.is_none());
         // By name in the reader's language, and by key.
@@ -3191,21 +4015,58 @@ mod tests {
         assert_eq!(ed.mode(), Mode::Value);
         assert_eq!(ed.prompt_label().as_deref(), Some(":"));
         keys(&mut seat, &mut ed, &chars("e notes.md"));
-        assert!(seat.panel.is_some() && ed.mode() == Mode::Value, "still the line's");
+        assert!(
+            seat.panel.is_some() && ed.mode() == Mode::Value,
+            "still the line's"
+        );
         assert_eq!(ed.value_typed(), Some("e notes.md"));
         let drawn = shot(page(&seat), 110, 34);
-        assert!(drawn.contains(&say!("settings.keys-command").chars().take(8).collect::<String>()), "{drawn}");
+        assert!(
+            drawn.contains(
+                &say!("settings.keys-command")
+                    .chars()
+                    .take(8)
+                    .collect::<String>()
+            ),
+            "{drawn}"
+        );
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert!(seat.panel.is_some(), "the panel stays");
         assert_eq!(ed.status(), say!("settings.not-a-command", "e notes.md"));
-        assert_eq!(file(&dir), "[editor]\nindent = 4\n", "no key of the panel's ran");
-        assert_eq!(ed.current_buffer().rope().to_string(), text, "the document is not touched");
-        assert!(ed.current_buffer().path().is_none_or(|p| !p.ends_with("config.toml")));
+        assert_eq!(
+            file(&dir),
+            "[editor]\nindent = 4\n",
+            "no key of the panel's ran"
+        );
+        assert_eq!(
+            ed.current_buffer().rope().to_string(),
+            text,
+            "the document is not touched"
+        );
+        assert!(ed
+            .current_buffer()
+            .path()
+            .is_none_or(|p| !p.ends_with("config.toml")));
         // A space or `j` typed after `:` is the line's too.
-        keys(&mut seat, &mut ed, &[Key::Char(':'), Key::Char(' '), Key::Char('j'), Key::Esc]);
-        assert!(file(&dir).contains("indent = 4") && !file(&dir).contains("soft_wrap"), "{}", file(&dir));
-        assert_eq!(page(&seat).here().map(|s| s.key), Some("soft_wrap"), "the cursor did not move");
-        assert!(seat.panel.is_some(), "Esc on the line leaves the panel open");
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char(':'), Key::Char(' '), Key::Char('j'), Key::Esc],
+        );
+        assert!(
+            file(&dir).contains("indent = 4") && !file(&dir).contains("soft_wrap"),
+            "{}",
+            file(&dir)
+        );
+        assert_eq!(
+            page(&seat).here().map(|s| s.key),
+            Some("soft_wrap"),
+            "the cursor did not move"
+        );
+        assert!(
+            seat.panel.is_some(),
+            "Esc on the line leaves the panel open"
+        );
         for closing in ["q", "q!", "wq", "x", "wq!"] {
             page_mut(&mut seat).typing = None;
             keys(&mut seat, &mut ed, &[Key::Char(':')]);
@@ -3218,8 +4079,16 @@ mod tests {
         }
         // In a choice's list too.
         page_mut(&mut seat).go_to("editor.margin", |_| Vec::new());
-        keys(&mut seat, &mut ed, &[Key::Enter, Key::Char(':'), Key::Char('j'), Key::Esc]);
-        assert_eq!(page(&seat).popup_word(), Some("dense"), "j went to the line, not the list");
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Enter, Key::Char(':'), Key::Char('j'), Key::Esc],
+        );
+        assert_eq!(
+            page(&seat).popup_word(),
+            Some("dense"),
+            "j went to the line, not the list"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3235,17 +4104,30 @@ mod tests {
         assert!(ed.value_line_is_plain(), "a command, not a value: no IME");
         keys(&mut seat, &mut ed, &chars("settings editor.scrolloff"));
         keys(&mut seat, &mut ed, &[Key::Enter]);
-        assert_eq!(page(&seat).here().map(|s| s.path()).as_deref(), Some("editor.scrolloff"));
-        assert_ne!(ed.status(), say!("settings.not-a-command", "settings editor.scrolloff"));
+        assert_eq!(
+            page(&seat).here().map(|s| s.path()).as_deref(),
+            Some("editor.scrolloff")
+        );
+        assert_ne!(
+            ed.status(),
+            say!("settings.not-a-command", "settings editor.scrolloff")
+        );
         keys(&mut seat, &mut ed, &[Key::Char(':')]);
         keys(&mut seat, &mut ed, &chars("set editor.indent"));
         keys(&mut seat, &mut ed, &[Key::Enter]);
-        assert_eq!(page(&seat).here().map(|s| s.path()).as_deref(), Some("editor.indent"));
+        assert_eq!(
+            page(&seat).here().map(|s| s.path()).as_deref(),
+            Some("editor.indent")
+        );
         keys(&mut seat, &mut ed, &[Key::Char(':')]);
         keys(&mut seat, &mut ed, &chars("settings no.such"));
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert_eq!(ed.status(), say!("settings.no-such-setting", "no.such"));
-        assert_eq!(page(&seat).here().map(|s| s.path()).as_deref(), Some("editor.indent"), "stays");
+        assert_eq!(
+            page(&seat).here().map(|s| s.path()).as_deref(),
+            Some("editor.indent"),
+            "stays"
+        );
         assert!(seat.panel.is_some());
         // A value is typed in its cell, in Insert, where the IME composes.
         keys(&mut seat, &mut ed, &[Key::Enter, Key::Char('i')]);
@@ -3274,7 +4156,11 @@ mod tests {
         let drawn = shot(page(&seat), 110, 40);
         let (x, y) = find_on(&drawn, &format!("  {}", said(GROUPS[1].label)));
         assert!(seat.mouse(&mut ed, Pointer::Click, x + 2, y));
-        assert_eq!(seat.take_preview(), Some(Preview::Undo), "a click on a group");
+        assert_eq!(
+            seat.take_preview(),
+            Some(Preview::Undo),
+            "a click on a group"
+        );
         page_mut(&mut seat).go_to("theme.name", |_| Vec::new());
         keys(&mut seat, &mut ed, &[Key::Enter, Key::Char('j')]);
         let _ = seat.take_preview();
@@ -3291,36 +4177,82 @@ mod tests {
     #[test]
     fn a_file_changed_outside_is_read_again_and_said_once() {
         let dir = scratch("outside");
-        let (mut ed, mut seat) = seated(&dir, "[editor]\nscrolloff = 3 # a\nindent = 2\n", "editor.scrolloff");
+        let (mut ed, mut seat) = seated(
+            &dir,
+            "[editor]\nscrolloff = 3 # a\nindent = 2\n",
+            "editor.scrolloff",
+        );
         // A second apart, so the stamp tells it on any file system.
         std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(dir.join("config.toml"), "[editor]\nscrolloff = 9 # a\nindent = 2\ntint_past = 80\n").unwrap();
+        std::fs::write(
+            dir.join("config.toml"),
+            "[editor]\nscrolloff = 9 # a\nindent = 2\ntint_past = 80\n",
+        )
+        .unwrap();
         seat.watch(&mut ed);
-        assert_eq!(ed.status(), say!("settings.changed-outside", shorten(&dir.join("config.toml"))));
+        assert_eq!(
+            ed.status(),
+            say!(
+                "settings.changed-outside",
+                shorten(&dir.join("config.toml"))
+            )
+        );
         assert_eq!(page(&seat).shown(page(&seat).here().unwrap()).value, "9");
         seat.watch(&mut ed);
         ed.set_status(String::new());
         seat.watch(&mut ed);
         assert_eq!(ed.status(), "", "once");
         keys(&mut seat, &mut ed, &[Key::Enter]);
-        assert_eq!(page(&seat).cell.as_ref().map(|c| c.text.as_str()), Some("9"), "the cell starts from the file as it is");
-        keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Char('5'), Key::Enter]);
-        assert_eq!(file(&dir), "[editor]\nscrolloff = 5 # a\nindent = 2\ntint_past = 80\n");
+        assert_eq!(
+            page(&seat).cell.as_ref().map(|c| c.text.as_str()),
+            Some("9"),
+            "the cell starts from the file as it is"
+        );
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char('c'), Key::Char('5'), Key::Enter],
+        );
+        assert_eq!(
+            file(&dir),
+            "[editor]\nscrolloff = 5 # a\nindent = 2\ntint_past = 80\n"
+        );
         keys(&mut seat, &mut ed, &[Key::Char('u')]);
-        assert_eq!(file(&dir), "[editor]\nscrolloff = 9 # a\nindent = 2\ntint_past = 80\n", "back to 9, not 3");
+        assert_eq!(
+            file(&dir),
+            "[editor]\nscrolloff = 9 # a\nindent = 2\ntint_past = 80\n",
+            "back to 9, not 3"
+        );
         // Deleted outside: read as empty, said, and only the new line written.
         std::fs::remove_file(dir.join("config.toml")).unwrap();
         keys(&mut seat, &mut ed, &[Key::Char('j')]);
-        assert_eq!(ed.status(), say!("settings.changed-outside", shorten(&dir.join("config.toml"))));
+        assert_eq!(
+            ed.status(),
+            say!(
+                "settings.changed-outside",
+                shorten(&dir.join("config.toml"))
+            )
+        );
         assert!(!page(&seat).global.there);
         page_mut(&mut seat).go_to("editor.soft_wrap", |_| Vec::new());
         keys(&mut seat, &mut ed, &[Key::Char(' ')]);
-        assert!(file(&dir).contains("soft_wrap = false") && !file(&dir).contains("scrolloff"), "{}", file(&dir));
+        assert!(
+            file(&dir).contains("soft_wrap = false") && !file(&dir).contains("scrolloff"),
+            "{}",
+            file(&dir)
+        );
         // Found by the key that opens the cell: the write says it.
         std::fs::remove_file(dir.join("config.toml")).unwrap();
         page_mut(&mut seat).go_to("editor.tint_past", |_| Vec::new());
-        keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Char('8'), Key::Char('0'), Key::Enter]);
-        assert_eq!(ed.status(), say!("settings.saved-moved", shorten(&dir.join("config.toml"))));
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char('c'), Key::Char('8'), Key::Char('0'), Key::Enter],
+        );
+        assert_eq!(
+            ed.status(),
+            say!("settings.saved-moved", shorten(&dir.join("config.toml")))
+        );
         assert_eq!(file(&dir).trim(), "[editor]\ntint_past = 80");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3332,16 +4264,30 @@ mod tests {
     fn settings_takes_a_name_with_spaces_in_any_script() {
         let mut ed = Editor::new();
         let mut seat = Seat::default();
-        for name in ["first-line indent", "\"first-line indent\"", "First-Line Indent", "首行缩进", "首行縮進", "'首行缩进'"] {
+        for name in [
+            "first-line indent",
+            "\"first-line indent\"",
+            "First-Line Indent",
+            "首行缩进",
+            "首行縮進",
+            "'首行缩进'",
+        ] {
             ed.execute(":settings editor.scrolloff").unwrap();
             seat.settle(&mut ed);
             ed.execute(&format!(":settings {name}")).unwrap();
             seat.settle(&mut ed);
-            assert_eq!(page(&seat).here().map(|s| s.label), Some("settings.editor.indent"), "{name}");
+            assert_eq!(
+                page(&seat).here().map(|s| s.label),
+                Some("settings.editor.indent"),
+                "{name}"
+            );
         }
         ed.execute(":settings no such thing").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(ed.status(), say!("settings.no-such-setting", "no such thing"));
+        assert_eq!(
+            ed.status(),
+            say!("settings.no-such-setting", "no such thing")
+        );
         assert!(seat.panel.is_some(), "already open, it stays");
     }
 
@@ -3351,21 +4297,40 @@ mod tests {
     #[test]
     fn the_foot_lists_only_keys_that_work_here() {
         let mut p = Panel::open(None, None);
-        let foot = |p: &Panel| shot(p, 200, 34).lines().rev().take(4).collect::<Vec<_>>().join("\n");
+        let foot = |p: &Panel| {
+            shot(p, 200, 34)
+                .lines()
+                .rev()
+                .take(4)
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         p.go_to("keys.flavor_items", |_| Vec::new());
         let drawn = foot(&p);
-        assert!(drawn.contains(&say!("settings.keys-page-row", "C-r")), "{drawn}");
+        assert!(
+            drawn.contains(&say!("settings.keys-page-row", "C-r")),
+            "{drawn}"
+        );
         for gone in ["r ", "y ", "p "] {
-            assert!(!say!("settings.keys-page-row", "C-r").contains(&format!(", {gone}")), "{gone}");
+            assert!(
+                !say!("settings.keys-page-row", "C-r").contains(&format!(", {gone}")),
+                "{gone}"
+            );
         }
         p.go_to("ime.annotation_modes", |_| Vec::new());
         assert!(foot(&p).contains(&say!("settings.keys-page-row", "C-r")));
         p.search = "zzzq".into();
         p.narrow(Some(Vec::new()));
         let drawn = foot(&p);
-        assert!(drawn.contains(&say!("settings.keys-no-match", "C-r")), "{drawn}");
+        assert!(
+            drawn.contains(&say!("settings.keys-no-match", "C-r")),
+            "{drawn}"
+        );
         for gone in ["Enter", "␣", "Space", ", r "] {
-            assert!(!say!("settings.keys-no-match", "C-r").contains(gone), "{gone}");
+            assert!(
+                !say!("settings.keys-no-match", "C-r").contains(gone),
+                "{gone}"
+            );
         }
     }
 
@@ -3379,20 +4344,36 @@ mod tests {
         keys(&mut seat, &mut ed, &chars("ab"));
         keys(&mut seat, &mut ed, &[Key::Enter]);
         assert!(page(&seat).cell.is_some(), "two kept in the cell");
-        assert!(matches!(&page(&seat).refusal, Some(Refusal::Loader(said)) if said.contains("indent_symbol")));
+        assert!(
+            matches!(&page(&seat).refusal, Some(Refusal::Loader(said)) if said.contains("indent_symbol"))
+        );
         // Taken back to the value it opened with, Esc writes nothing.
         keys(&mut seat, &mut ed, &[Key::Esc, Key::Char('u'), Key::Esc]);
         assert!(page(&seat).cell.is_none());
         assert!(!file(&dir).contains("indent_symbol"), "{}", file(&dir));
-        keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Char('¶'), Key::Enter]);
-        assert!(file(&dir).contains("indent_symbol = \"¶\""), "{}", file(&dir));
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char('c'), Key::Char('¶'), Key::Enter],
+        );
+        assert!(
+            file(&dir).contains("indent_symbol = \"¶\""),
+            "{}",
+            file(&dir)
+        );
         // None at all is refused too.
         keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Enter]);
-        assert!(matches!(&page(&seat).refusal, Some(Refusal::Loader(said)) if said.contains("indent_symbol")));
+        assert!(
+            matches!(&page(&seat).refusal, Some(Refusal::Loader(said)) if said.contains("indent_symbol"))
+        );
         keys(&mut seat, &mut ed, &[Key::Esc, Key::Char('u'), Key::Esc]);
         assert!(page(&seat).cell.is_none() && file(&dir).contains("indent_symbol = \"¶\""));
         page_mut(&mut seat).go_to("editor.indent_guides_character", |_| Vec::new());
-        keys(&mut seat, &mut ed, &[Key::Char('c'), Key::Char('字'), Key::Enter]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char('c'), Key::Char('字'), Key::Enter],
+        );
         assert!(page(&seat).cell.is_some(), "a guide is one cell wide");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3411,9 +4392,19 @@ mod tests {
         let drawn = shot(page(&seat), 100, 34);
         let here = said(page(&seat).here().unwrap().label);
         let lines: Vec<&str> = drawn.lines().collect();
-        let at = lines.iter().position(|l| l.contains(&format!(" {here} "))).expect("the cursor's row is drawn");
-        let more = lines.iter().position(|l| l.contains('↓')).unwrap_or(lines.len());
-        assert!(more - at > off, "{off} rows under the cursor, not {}:\n{drawn}", more - at - 1);
+        let at = lines
+            .iter()
+            .position(|l| l.contains(&format!(" {here} ")))
+            .expect("the cursor's row is drawn");
+        let more = lines
+            .iter()
+            .position(|l| l.contains('↓'))
+            .unwrap_or(lines.len());
+        assert!(
+            more - at > off,
+            "{off} rows under the cursor, not {}:\n{drawn}",
+            more - at - 1
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3425,13 +4416,25 @@ mod tests {
         let (mut ed, mut seat) = seated(&dir, "", "editor.layout");
         let wide = shot(page(&seat), 100, 34);
         let narrow = shot(page(&seat), 70, 34);
-        assert!(wide.lines().nth(3).is_some_and(|l| l.contains('│')), "{wide}");
-        assert!(!narrow.lines().nth(3).is_some_and(|l| l.contains('│')), "{narrow}");
+        assert!(
+            wide.lines().nth(3).is_some_and(|l| l.contains('│')),
+            "{wide}"
+        );
+        assert!(
+            !narrow.lines().nth(3).is_some_and(|l| l.contains('│')),
+            "{narrow}"
+        );
         let more = say!("settings.keys-more");
         assert!(shot(page(&seat), 70, 20).contains(&more));
-        assert!(!shot(page(&seat), 70, 34).contains(&more), "a tall window has room for every key");
+        assert!(
+            !shot(page(&seat), 70, 34).contains(&more),
+            "a tall window has room for every key"
+        );
         keys(&mut seat, &mut ed, &[Key::Char('?')]);
-        assert!(!shot(page(&seat), 70, 20).contains(&more), "? shows them all");
+        assert!(
+            !shot(page(&seat), 70, 20).contains(&more),
+            "? shows them all"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3443,17 +4446,37 @@ mod tests {
         std::fs::write(dir.join("local.toml"), "[editor]\nindent = 2\n").unwrap();
         let (mut ed, mut seat) = seated(&dir, "[editor]\nindent = 4\n", "editor.indent");
         let drawn = shot(page(&seat), 110, 34);
-        let line = drawn.lines().find(|l| l.contains(&say!("settings.editor.indent"))).unwrap().to_string();
+        let line = drawn
+            .lines()
+            .find(|l| l.contains(&say!("settings.editor.indent")))
+            .unwrap()
+            .to_string();
         assert!(line.contains('*'), "set in the global file: {line}");
-        let both = say!("settings.from-both", say!("settings.layer.local"), say!("settings.layer.global"));
+        let both = say!(
+            "settings.from-both",
+            say!("settings.layer.local"),
+            say!("settings.layer.global")
+        );
         assert!(line.contains(&both), "{line}");
         keys(&mut seat, &mut ed, &[Key::Tab]);
         assert_eq!(page(&seat).into, Which::Local);
         keys(&mut seat, &mut ed, &[Key::Char('r')]);
-        assert_eq!(std::fs::read_to_string(dir.join("local.toml")).unwrap().trim(), "");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("local.toml"))
+                .unwrap()
+                .trim(),
+            ""
+        );
         let drawn = shot(page(&seat), 110, 34);
-        let line = drawn.lines().find(|l| l.contains(&say!("settings.editor.indent"))).unwrap().to_string();
-        assert!(!line.contains('*') && line.contains(&say!("settings.layer.global")), "{line}");
+        let line = drawn
+            .lines()
+            .find(|l| l.contains(&say!("settings.editor.indent")))
+            .unwrap()
+            .to_string();
+        assert!(
+            !line.contains('*') && line.contains(&say!("settings.layer.global")),
+            "{line}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3461,7 +4484,11 @@ mod tests {
     #[test]
     fn e_opens_the_file_at_the_rows_line() {
         let dir = scratch("e");
-        let (mut ed, mut seat) = seated(&dir, "[editor]\nindent = 4\nscrolloff = 8\n", "editor.scrolloff");
+        let (mut ed, mut seat) = seated(
+            &dir,
+            "[editor]\nindent = 4\nscrolloff = 8\n",
+            "editor.scrolloff",
+        );
         keys(&mut seat, &mut ed, &[Key::Char('e')]);
         assert!(seat.panel.is_none(), "the panel makes way");
         assert!(ed.current_buffer().path().unwrap().ends_with("config.toml"));
@@ -3486,7 +4513,15 @@ mod tests {
         assert!(seat.mouse(&mut ed, Pointer::Click, x + 2, y));
         assert_eq!(page(&seat).group(), 1);
         let row = page(&seat).row;
-        assert!(seat.mouse(&mut ed, Pointer::Wheel { back: false, notches: 3 }, 0, 0));
+        assert!(seat.mouse(
+            &mut ed,
+            Pointer::Wheel {
+                back: false,
+                notches: 3
+            },
+            0,
+            0
+        ));
         assert_eq!(page(&seat).row, row + 3);
         // A value in a list.
         page_mut(&mut seat).go_to("editor.margin", |_| Vec::new());
@@ -3495,7 +4530,10 @@ mod tests {
         let (x, y) = find_on(&drawn, " always");
         assert!(seat.mouse(&mut ed, Pointer::Click, x + 1, y));
         assert!(file(&dir).contains("margin = \"always\""), "{}", file(&dir));
-        assert!(seat.mouse(&mut ed, Pointer::Click, 109, 0), "taken, though nothing is there");
+        assert!(
+            seat.mouse(&mut ed, Pointer::Click, 109, 0),
+            "taken, though nothing is there"
+        );
         assert_eq!(ed.cursor(), caret, "the document's caret did not move");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3511,7 +4549,10 @@ mod tests {
         assert!(drawn.contains(&range), "{drawn}");
         p.go_to("editor.margin", |_| Vec::new());
         let drawn = shot(&p, 120, 40);
-        assert!(drawn.contains(&name_of(said("settings.margin.loose"))), "{drawn}");
+        assert!(
+            drawn.contains(&name_of(said("settings.margin.loose"))),
+            "{drawn}"
+        );
         p.go_to("editor.soft_wrap", |_| Vec::new());
         let lines = note_lines(&p);
         assert_eq!(lines[1], say!("settings.about.tick", "[x]"));
@@ -3529,7 +4570,11 @@ mod tests {
         ed.execute(":settings nosuch").unwrap();
         seat.settle(&mut ed);
         assert_eq!(ed.status(), say!("settings.no-such-setting", "nosuch"));
-        assert_eq!(page(&seat).here().map(|s| s.key), Some("scrolloff"), "where it was");
+        assert_eq!(
+            page(&seat).here().map(|s| s.key),
+            Some("scrolloff"),
+            "where it was"
+        );
     }
 
     /// **vim's `:set nu` from the text opens no panel**: a name the panel
@@ -3568,21 +4613,48 @@ mod tests {
         assert!(reload, "the config is read again with it");
         assert_eq!(said, say!("settings.set-for-the-session", "scrolloff = 3"));
         assert_eq!(set(":set scrolloff 3").0, "[editor]\nscrolloff = 3\n");
-        assert_eq!(set(":set editor.scrolloff 3").0, "[editor]\nscrolloff = 3\n");
-        assert_eq!(set(":set auto-pairs false").0, "[editor]\nauto_pairs = \"off\"\n");
-        assert_eq!(set(":set auto_pairs minimal").0, "[editor]\nauto_pairs = \"minimal\"\n");
-        assert_eq!(set(":set end-of-line-diagnostics warning").0, "[editor]\nend_of_line_diagnostics = \"basic\"\n");
-        assert_eq!(set(":set end-of-line-diagnostics hint").0, "[editor]\nend_of_line_diagnostics = \"full\"\n");
-        assert_eq!(set(":set soft-wrap.enable true").0, "[editor]\nsoft_wrap = true\n");
+        assert_eq!(
+            set(":set editor.scrolloff 3").0,
+            "[editor]\nscrolloff = 3\n"
+        );
+        assert_eq!(
+            set(":set auto-pairs false").0,
+            "[editor]\nauto_pairs = \"off\"\n"
+        );
+        assert_eq!(
+            set(":set auto_pairs minimal").0,
+            "[editor]\nauto_pairs = \"minimal\"\n"
+        );
+        assert_eq!(
+            set(":set end-of-line-diagnostics warning").0,
+            "[editor]\nend_of_line_diagnostics = \"basic\"\n"
+        );
+        assert_eq!(
+            set(":set end-of-line-diagnostics hint").0,
+            "[editor]\nend_of_line_diagnostics = \"full\"\n"
+        );
+        assert_eq!(
+            set(":set soft-wrap.enable true").0,
+            "[editor]\nsoft_wrap = true\n"
+        );
         let (toml, said, reload) = set(":set scrolloff 99");
         assert_eq!((toml.as_str(), reload), ("", false), "refused: {said}");
-        assert_eq!(said, say!("settings.refused.out-of-range", say!("settings.range", 0, 20)));
+        assert_eq!(
+            said,
+            say!(
+                "settings.refused.out-of-range",
+                say!("settings.range", 0, 20)
+            )
+        );
         let (toml, said, _) = set(":set nosuch 3");
         assert_eq!(toml, "");
         assert_eq!(said, say!("settings.no-such-setting-from-text", "nosuch"));
         // vim's `name=value` spelling of any of yumete's own settings; vim's
         // own five as before; any other name refused as vim's `:set` does.
-        assert_eq!(set(":set mouse_hover_delay=300").0, "[editor]\nmouse_hover_delay = 300\n");
+        assert_eq!(
+            set(":set mouse_hover_delay=300").0,
+            "[editor]\nmouse_hover_delay = 300\n"
+        );
         assert_eq!(set(":set scrolloff=3").0, "[editor]\nscrolloff = 3\n");
         let (toml, said, _) = set(":set foo=1");
         assert_eq!(toml, "");
@@ -3595,7 +4667,10 @@ mod tests {
         let mut seat = Seat::default();
         ed.execute(":set end-of-line-diagnostics").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(page(&seat).here().map(|s| s.key), Some("end_of_line_diagnostics"));
+        assert_eq!(
+            page(&seat).here().map(|s| s.key),
+            Some("end_of_line_diagnostics")
+        );
     }
 
     /// **`:set rulers` takes the columns as typed or as helix writes them**,
@@ -3610,8 +4685,14 @@ mod tests {
             assert!(seat.panel.is_none(), "{line}: no panel");
             (seat.session_toml(), ed.status().to_string())
         };
-        assert_eq!(set(":set rulers 100 80").0, "[editor]\nrulers = [80, 100]\n");
-        assert_eq!(set(":set rulers [72, 120]").0, "[editor]\nrulers = [72, 120]\n");
+        assert_eq!(
+            set(":set rulers 100 80").0,
+            "[editor]\nrulers = [80, 100]\n"
+        );
+        assert_eq!(
+            set(":set rulers [72, 120]").0,
+            "[editor]\nrulers = [72, 120]\n"
+        );
         let (toml, said) = set(":set rulers 80 401");
         assert_eq!(toml, "", "refused: {said}");
         assert_eq!(set(":set tint_past 72").0, "[editor]\ntint_past = 72\n");
@@ -3628,7 +4709,11 @@ mod tests {
         ed.execute(":set picker_browse").unwrap();
         seat.settle(&mut ed);
         assert!(seat.panel.is_none());
-        assert_eq!(seat.session_toml(), "[editor]\npicker_browse = true\n", "a bare :set flips it");
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\npicker_browse = true\n",
+            "a bare :set flips it"
+        );
     }
 
     /// **`[editor] selection_highlight` is an on/off setting a bare `:set`
@@ -3640,19 +4725,36 @@ mod tests {
         // Off first, so the bare flip below is the same on any machine's config.
         ed.execute(":set selection_highlight off").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(seat.session_toml(), "[editor]\nselection_highlight = false\n", "off is false");
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\nselection_highlight = false\n",
+            "off is false"
+        );
         ed.execute(":set selection_highlight on").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(seat.session_toml(), "[editor]\nselection_highlight = true\n", "on is true");
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\nselection_highlight = true\n",
+            "on is true"
+        );
         ed.execute(":set selection_highlight false").unwrap();
         seat.settle(&mut ed);
         ed.execute(":set selection_highlight").unwrap();
         seat.settle(&mut ed);
         assert!(seat.panel.is_none());
-        assert_eq!(seat.session_toml(), "[editor]\nselection_highlight = true\n");
-        ed.execute(":set selection_highlight_case by_place").unwrap();
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\nselection_highlight = true\n"
+        );
+        ed.execute(":set selection_highlight_case by_place")
+            .unwrap();
         seat.settle(&mut ed);
-        assert!(seat.session_toml().contains("selection_highlight_case = \"by_place\"\n"), "{}", seat.session_toml());
+        assert!(
+            seat.session_toml()
+                .contains("selection_highlight_case = \"by_place\"\n"),
+            "{}",
+            seat.session_toml()
+        );
         let mut ed = Editor::new();
         let mut seat = Seat::default();
         ed.execute(":set selection_highlight_case smart").unwrap();
@@ -3664,7 +4766,10 @@ mod tests {
     /// and its glyphs one character one cell wide.
     #[test]
     fn set_reaches_the_whitespace_marks() {
-        assert_eq!(yumete_config::WHITESPACE_WORDS, yumete_core::whitespace::Show::NAMES);
+        assert_eq!(
+            yumete_config::WHITESPACE_WORDS,
+            yumete_core::whitespace::Show::NAMES
+        );
         let mut ed = Editor::new();
         let mut seat = Seat::default();
         ed.execute(":set whitespace boundary").unwrap();
@@ -3682,7 +4787,10 @@ mod tests {
         assert_eq!(seat.session_toml(), "", "refused: {}", ed.status());
         ed.execute(":set whitespace_tab_character >").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(seat.session_toml(), "[editor]\nwhitespace_tab_character = \">\"\n");
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\nwhitespace_tab_character = \">\"\n"
+        );
     }
 
     /// **A bare `:set` on an on/off setting flips it** for the run, from
@@ -3700,16 +4808,28 @@ mod tests {
             assert!(ed.take_config_reload(), "the config is read again with it");
             let value = if flips % 2 == 1 { !factory } else { factory };
             assert_eq!(seat.session_toml(), format!("[editor]\nmouse = {value}\n"));
-            assert_eq!(ed.status(), say!("settings.set-for-the-session", format!("mouse = {value}")));
+            assert_eq!(
+                ed.status(),
+                say!("settings.set-for-the-session", format!("mouse = {value}"))
+            );
         }
         // vim's spellings: `!` flips, `no` turns off, `?` says the value.
         let mut ed = Editor::new();
         let mut seat = Seat::default();
-        for (line, value) in [("mouse!", !factory), ("nomouse", false), ("mouse!", true), ("noeditor.mouse", false)] {
+        for (line, value) in [
+            ("mouse!", !factory),
+            ("nomouse", false),
+            ("mouse!", true),
+            ("noeditor.mouse", false),
+        ] {
             ed.execute(&format!(":set {line}")).unwrap();
             seat.settle(&mut ed);
             assert!(seat.panel.is_none(), "{line}: no panel");
-            assert_eq!(seat.session_toml(), format!("[editor]\nmouse = {value}\n"), "{line}");
+            assert_eq!(
+                seat.session_toml(),
+                format!("[editor]\nmouse = {value}\n"),
+                "{line}"
+            );
         }
         ed.execute(":set mouse?").unwrap();
         seat.settle(&mut ed);
@@ -3717,7 +4837,10 @@ mod tests {
         assert!(seat.panel.is_none());
         ed.execute(":set scrolloff?").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(ed.status(), format!("scrolloff = {}", Config::default().editor.scrolloff));
+        assert_eq!(
+            ed.status(),
+            format!("scrolloff = {}", Config::default().editor.scrolloff)
+        );
         ed.execute(":set scrolloff!").unwrap();
         seat.settle(&mut ed);
         assert_eq!(ed.status(), say!("settings.not-on-off", "scrolloff"));
@@ -3738,7 +4861,11 @@ mod tests {
     fn what_set_gave_is_read_over_the_files() {
         let mut ed = Editor::new();
         let mut seat = Seat::default();
-        for line in [":set scrolloff 3", ":set auto-pairs false", ":set scrolloff 4"] {
+        for line in [
+            ":set scrolloff 3",
+            ":set auto-pairs false",
+            ":set scrolloff 4",
+        ] {
             ed.execute(line).unwrap();
             seat.settle(&mut ed);
         }
@@ -3755,12 +4882,20 @@ mod tests {
     #[test]
     fn an_unreadable_file_is_said_and_not_written() {
         let dir = scratch("broken");
-        let (mut ed, mut seat) = seated(&dir, "[editor]\nscrolloff = 8\nlayout = \n", "editor.soft_wrap");
+        let (mut ed, mut seat) = seated(
+            &dir,
+            "[editor]\nscrolloff = 8\nlayout = \n",
+            "editor.soft_wrap",
+        );
         let drawn = shot(page(&seat), 140, 34);
         assert!(drawn.contains("第 3 行"), "{drawn}");
         assert!(drawn.contains(&say!("settings.layer.unknown")), "{drawn}");
         keys(&mut seat, &mut ed, &[Key::Enter]);
-        assert!(ed.status().contains("config.toml") && ed.status().contains("第 3 行"), "{}", ed.status());
+        assert!(
+            ed.status().contains("config.toml") && ed.status().contains("第 3 行"),
+            "{}",
+            ed.status()
+        );
         assert_eq!(file(&dir), "[editor]\nscrolloff = 8\nlayout = \n");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3783,7 +4918,11 @@ mod tests {
         let (mut ed, mut seat) = seated(&dir, "", "export.font_family");
         let column = |p: &Panel| {
             let drawn = shot(p, 120, 34);
-            let line = drawn.lines().find(|l| l.contains(&say!("settings.export.page"))).unwrap().to_string();
+            let line = drawn
+                .lines()
+                .find(|l| l.contains(&say!("settings.export.page")))
+                .unwrap()
+                .to_string();
             line.find("a5").map(|at| yumete_cjk::str_width(&line[..at]))
         };
         let before = column(page(&seat));
@@ -3802,7 +4941,15 @@ mod tests {
         assert_eq!(page(&seat).page, Some(0));
         let drawn = shot(page(&seat), 110, 34);
         assert!(drawn.contains(&said("keys.flavor.item.tables")), "{drawn}");
-        assert!(drawn.contains(&say!("settings.keys-flavor-page").chars().take(6).collect::<String>()), "{drawn}");
+        assert!(
+            drawn.contains(
+                &say!("settings.keys-flavor-page")
+                    .chars()
+                    .take(6)
+                    .collect::<String>()
+            ),
+            "{drawn}"
+        );
         keys(&mut seat, &mut ed, &[Key::Esc]);
         assert_eq!(page(&seat).page, None);
         assert!(seat.panel.is_some(), "back on the row, not out");
@@ -3815,13 +4962,25 @@ mod tests {
     fn the_search_reads_either_script_and_pinyin() {
         let paths = |text: &str| -> Vec<String> {
             let all = all_rows();
-            found(text).unwrap_or_default().into_iter().map(|i| all[i].path()).collect()
+            found(text)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|i| all[i].path())
+                .collect()
         };
         let preview_fonts = "editor.preview_font_family".to_string();
         assert!(paths("font").contains(&preview_fonts));
         if !yumete_cjk::speaks_english() {
-            assert!(paths("預覽字體").contains(&preview_fonts), "{:?}", paths("預覽字體"));
-            assert!(paths("yulanziti").contains(&preview_fonts), "{:?}", paths("yulanziti"));
+            assert!(
+                paths("預覽字體").contains(&preview_fonts),
+                "{:?}",
+                paths("預覽字體")
+            );
+            assert!(
+                paths("yulanziti").contains(&preview_fonts),
+                "{:?}",
+                paths("yulanziti")
+            );
         }
     }
 
@@ -3834,20 +4993,38 @@ mod tests {
         let at = page(&seat).group();
         keys(&mut seat, &mut ed, &[Key::Char('l')]);
         assert_eq!(page(&seat).group(), at + 1);
-        let first = page(&seat).rows().iter().position(|s| s.group == GROUPS[at + 1].group);
+        let first = page(&seat)
+            .rows()
+            .iter()
+            .position(|s| s.group == GROUPS[at + 1].group);
         assert_eq!(Some(page(&seat).row), first, "on the group's first row");
         keys(&mut seat, &mut ed, &[Key::Char('h'), Key::Char('h')]);
         assert_eq!(page(&seat).group(), at.saturating_sub(1));
-        keys(&mut seat, &mut ed, &[Key::Char('g'), Key::Char('g'), Key::Left]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char('g'), Key::Char('g'), Key::Left],
+        );
         assert_eq!(page(&seat).group(), 0, "the first group stays");
         keys(&mut seat, &mut ed, &[Key::Char('G'), Key::Right]);
-        assert_eq!(page(&seat).group(), GROUPS.len() - 1, "the last group stays");
+        assert_eq!(
+            page(&seat).group(),
+            GROUPS.len() - 1,
+            "the last group stays"
+        );
         // A search that leaves two groups: `l` goes from one to the other.
         let all = all_rows();
         let a = all.iter().position(|s| s.group == GROUPS[0].group).unwrap();
-        let b = all.iter().position(|s| s.group == GROUPS[GROUPS.len() - 1].group).unwrap();
+        let b = all
+            .iter()
+            .position(|s| s.group == GROUPS[GROUPS.len() - 1].group)
+            .unwrap();
         seat.panel.as_mut().unwrap().narrow(Some(vec![a, b]));
-        keys(&mut seat, &mut ed, &[Key::Char('g'), Key::Char('g'), Key::Char('l')]);
+        keys(
+            &mut seat,
+            &mut ed,
+            &[Key::Char('g'), Key::Char('g'), Key::Char('l')],
+        );
         assert_eq!(page(&seat).group(), GROUPS.len() - 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3856,7 +5033,12 @@ mod tests {
     #[test]
     fn a_name_is_cut_at_either_colon() {
         assert_eq!(name_of("墨香：黑、白金".into()), "墨香");
-        assert_eq!(name_of("moxiang: black, white-gold, gold and red ink; every other shade computed".into()), "moxiang");
+        assert_eq!(
+            name_of(
+                "moxiang: black, white-gold, gold and red ink; every other shade computed".into()
+            ),
+            "moxiang"
+        );
         assert_eq!(name_of("横排".into()), "横排");
     }
 
@@ -3864,8 +5046,14 @@ mod tests {
     #[test]
     fn a_folded_line_never_opens_on_punctuation() {
         for wide in 4..30 {
-            for row in fold("在 helix/vim 键位之上的改动。基本：看得见的改动，如菜单、新键；完整：再加。", wide) {
-                assert!(!row.starts_with(['，', '。', '、', '；', '：']), "{wide}: {row:?}");
+            for row in fold(
+                "在 helix/vim 键位之上的改动。基本：看得见的改动，如菜单、新键；完整：再加。",
+                wide,
+            ) {
+                assert!(
+                    !row.starts_with(['，', '。', '、', '；', '：']),
+                    "{wide}: {row:?}"
+                );
             }
         }
     }
@@ -3873,7 +5061,12 @@ mod tests {
     /// 打勾與幾選一戴方括號，數字不戴；不認得的詞照原樣畫。
     #[test]
     fn a_tick_and_a_pick_wear_brackets() {
-        let find = |key: &str| yumete_config::settings_ui::SETTINGS.iter().find(|s| s.key == key).unwrap();
+        let find = |key: &str| {
+            yumete_config::settings_ui::SETTINGS
+                .iter()
+                .find(|s| s.key == key)
+                .unwrap()
+        };
         assert_eq!(drawn(find("soft_wrap"), "true"), "[x]");
         assert_eq!(drawn(find("pages_vertical"), "3"), "3");
         assert_eq!(drawn(find("layout"), "\"vertcal\""), "[vertcal]");
@@ -3902,7 +5095,11 @@ mod tests {
         assert_eq!(seat.session_toml(), "[editor]\nmouse = false\n");
         assert_eq!(
             yumete_config::helix::option("mouse", "false"),
-            Ok(vec![("editor".to_string(), "mouse".to_string(), "false".to_string())])
+            Ok(vec![(
+                "editor".to_string(),
+                "mouse".to_string(),
+                "false".to_string()
+            )])
         );
     }
 
@@ -3915,7 +5112,12 @@ mod tests {
         let config = Config::from_toml("[editor]\nmouse_hover = false\nmouse_hover_delay = 300\n");
         assert!(!config.editor.mouse_hover);
         assert_eq!(config.editor.mouse_hover_delay, 300);
-        assert_eq!(Config::from_toml("[editor]\nmouse_hover_delay = 99999\n").editor.mouse_hover_delay, 5000);
+        assert_eq!(
+            Config::from_toml("[editor]\nmouse_hover_delay = 99999\n")
+                .editor
+                .mouse_hover_delay,
+            5000
+        );
         let mut ed = Editor::new();
         let mut seat = Seat::default();
         ed.execute(":set mouse_hover false").unwrap();
@@ -3924,7 +5126,10 @@ mod tests {
         seat.settle(&mut ed);
         assert!(seat.panel.is_none());
         assert!(ed.take_config_reload(), "the config is read again with it");
-        assert_eq!(seat.session_toml(), "[editor]\nmouse_hover = false\nmouse_hover_delay = 300\n");
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\nmouse_hover = false\nmouse_hover_delay = 300\n"
+        );
     }
 
     /// **`[editor] key_menu_delay`**: 500 ms by default, any number below
@@ -3939,9 +5144,15 @@ mod tests {
         assert_eq!(read("[editor]\nkey_menu_delay = -7\n"), -1);
         assert_eq!(read("[editor]\nkey_menu_delay = 9000\n"), 5000);
         let (_, problems) = Config::from_toml_saying("[editor]\nkey_menu_delay = 9000\n");
-        assert!(problems.iter().any(|p| p.contains("key_menu_delay")), "a wait past the range is said");
+        assert!(
+            problems.iter().any(|p| p.contains("key_menu_delay")),
+            "a wait past the range is said"
+        );
         let (_, problems) = Config::from_toml_saying("[editor]\nkey_menu_delay = -1\n");
-        assert!(problems.is_empty(), "-1 is a value, not a mistake: {problems:?}");
+        assert!(
+            problems.is_empty(),
+            "-1 is a value, not a mistake: {problems:?}"
+        );
         let mut ed = Editor::new();
         let mut seat = Seat::default();
         ed.execute(":set key_menu_delay -1").unwrap();
@@ -3951,15 +5162,25 @@ mod tests {
         assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = -1\n");
         ed.execute(":set key_menu_delay -30").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = -1\n", "any number below zero is -1");
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\nkey_menu_delay = -1\n",
+            "any number below zero is -1"
+        );
         ed.execute(":set key_menu_delay 0").unwrap();
         seat.settle(&mut ed);
         assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = 0\n");
         ed.execute(":set key_menu_delay=-1").unwrap();
         seat.settle(&mut ed);
-        assert_eq!(seat.session_toml(), "[editor]\nkey_menu_delay = -1\n", "vim's `name=value` spelling too");
+        assert_eq!(
+            seat.session_toml(),
+            "[editor]\nkey_menu_delay = -1\n",
+            "vim's `name=value` spelling too"
+        );
         assert!(
-            yumete_config::settings_ui::SETTINGS.iter().any(|s| s.table == "editor" && s.key == "key_menu_delay"),
+            yumete_config::settings_ui::SETTINGS
+                .iter()
+                .any(|s| s.table == "editor" && s.key == "key_menu_delay"),
             "a row of the settings page"
         );
     }
@@ -3969,8 +5190,16 @@ mod tests {
     #[test]
     fn mouse_hover_text_is_a_setting_off_by_default() {
         assert!(!Config::default().editor.mouse_hover_text);
-        assert!(Config::from_toml("[editor]\nmouse_hover_text = true\n").editor.mouse_hover_text);
-        assert!(!Config::from_toml("[editor]\nmouse_hover_text = false\n").editor.mouse_hover_text);
+        assert!(
+            Config::from_toml("[editor]\nmouse_hover_text = true\n")
+                .editor
+                .mouse_hover_text
+        );
+        assert!(
+            !Config::from_toml("[editor]\nmouse_hover_text = false\n")
+                .editor
+                .mouse_hover_text
+        );
         let mut ed = Editor::new();
         let mut seat = Seat::default();
         ed.execute(":set mouse_hover_text true").unwrap();
@@ -3978,7 +5207,11 @@ mod tests {
         assert!(seat.panel.is_none());
         assert!(ed.take_config_reload(), "the config is read again with it");
         assert_eq!(seat.session_toml(), "[editor]\nmouse_hover_text = true\n");
-        assert!(Config::from_toml(&seat.session_toml()).editor.mouse_hover_text);
+        assert!(
+            Config::from_toml(&seat.session_toml())
+                .editor
+                .mouse_hover_text
+        );
         let row = yumete_config::settings_ui::SETTINGS
             .iter()
             .find(|s| s.table == "editor" && s.key == "mouse_hover_text")

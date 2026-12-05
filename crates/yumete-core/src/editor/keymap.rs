@@ -20,7 +20,9 @@
 //! pages: the ways into each group ([`ways_in`]) are found by walking its
 //! edges from the top level, not by spelling them.
 
-use super::groups::{describe, key_label, key_of, keys_label, opens, Context, Group, GROUPS, SPACE};
+use super::groups::{
+    describe, key_label, key_of, keys_label, opens, Context, Group, GROUPS, SPACE,
+};
 use super::keys::key_internal;
 use super::*;
 use crate::input::Key;
@@ -112,7 +114,11 @@ impl Node {
 
     /// Whether a run from here is longer than `held` and begins with it.
     fn runs_on(&self, held: &str) -> bool {
-        !held.is_empty() && self.runs.keys().any(|run| run.len() > held.len() && run.starts_with(held))
+        !held.is_empty()
+            && self
+                .runs
+                .keys()
+                .any(|run| run.len() > held.len() && run.starts_with(held))
     }
 }
 
@@ -163,7 +169,12 @@ const NODE_MASK: u16 = (1 << NODE_BITS) - 1;
 /// took a top-level key for, and the groups their rows open.
 fn reached(tree: &KeyTree) -> Vec<bool> {
     let mut seen = vec![false; tree.nodes.len()];
-    let mut todo: Vec<usize> = tree.over.values().chain(tree.root.values()).copied().collect();
+    let mut todo: Vec<usize> = tree
+        .over
+        .values()
+        .chain(tree.root.values())
+        .copied()
+        .collect();
     while let Some(n) = todo.pop() {
         if std::mem::replace(&mut seen[n], true) {
             continue;
@@ -187,14 +198,31 @@ fn quoted(path: &str) -> String {
 impl Lines {
     /// One more layer: its lines and how its tables were written, as the
     /// config spells them.
-    pub(super) fn add(&mut self, lines: &HashMap<String, Vec<String>>, shape: &yumete_cjk::KeyShape) {
+    pub(super) fn add(
+        &mut self,
+        lines: &HashMap<String, Vec<String>>,
+        shape: &yumete_cjk::KeyShape,
+    ) {
         let layer = self.layers;
         self.layers += 1;
-        let at = |run: &str| (layer << 21) + shape.order.iter().position(|r| r == run).unwrap_or(UNPLACED);
+        let at = |run: &str| {
+            (layer << 21)
+                + shape
+                    .order
+                    .iter()
+                    .position(|r| r == run)
+                    .unwrap_or(UNPLACED)
+        };
         let written = yumete_cjk::actions::written;
         let space = |run: &str| shape.in_space_table.contains(run);
         for (run, commands) in lines {
-            self.lines.push(Line { run: written(run), commands: commands.clone(), layer, order: at(run), space: space(run) });
+            self.lines.push(Line {
+                run: written(run),
+                commands: commands.clone(),
+                layer,
+                order: at(run),
+                space: space(run),
+            });
         }
         for group in &shape.groups {
             self.groups.push(GroupAt {
@@ -206,7 +234,8 @@ impl Lines {
                 space: space(&group.path),
             });
         }
-        self.space.extend(shape.in_space_table.iter().map(|run| written(run)));
+        self.space
+            .extend(shape.in_space_table.iter().map(|run| written(run)));
         for (run, text) in &shape.says {
             self.says.insert(written(run), text.clone());
         }
@@ -215,7 +244,8 @@ impl Lines {
     /// The groups' names, internal spelling, the later layer's over the
     /// earlier.
     pub(super) fn name(&mut self, labels: &HashMap<String, String>) {
-        self.labels.extend(labels.iter().map(|(k, v)| (k.clone(), v.clone())));
+        self.labels
+            .extend(labels.iter().map(|(k, v)| (k.clone(), v.clone())));
     }
 }
 
@@ -242,7 +272,12 @@ impl KeyTree {
         if let Some(&n) = self.over.get(&group) {
             return n;
         }
-        self.nodes.push(Node { group: Some(group), path: path.to_string(), inherit: true, ..Node::default() });
+        self.nodes.push(Node {
+            group: Some(group),
+            path: path.to_string(),
+            inherit: true,
+            ..Node::default()
+        });
         self.over.insert(group, self.nodes.len() - 1);
         self.nodes.len() - 1
     }
@@ -272,7 +307,11 @@ impl KeyTree {
             .iter()
             .map(|(k, v)| (yumete_cjk::actions::written(k), vec![v.to_string()]))
             .collect();
-        KeyTree { preset: runs.keys().cloned().collect(), runs, ..KeyTree::default() }
+        KeyTree {
+            preset: runs.keys().cloned().collect(),
+            runs,
+            ..KeyTree::default()
+        }
     }
 }
 
@@ -304,14 +343,29 @@ impl Editor {
     /// **One mode's tree**: the preset's `runs` at the top level, then the
     /// reader's tables and lines. `extend` says which mode's keys the groups
     /// are read in.
-    pub(super) fn lay_tree(&mut self, preset: &HashMap<String, Vec<String>>, lines: &Lines, extend: bool) -> KeyTree {
+    pub(super) fn lay_tree(
+        &mut self,
+        preset: &HashMap<String, Vec<String>>,
+        lines: &Lines,
+        extend: bool,
+    ) -> KeyTree {
         let was = (self.extend, self.expanding_alias, self.replaying_held);
         // The groups are opened by keys typed in that mode.
         (self.extend, self.expanding_alias, self.replaying_held) = (extend, false, false);
-        let mut tree = KeyTree { runs: preset.clone(), preset: preset.keys().cloned().collect(), ..KeyTree::default() };
+        let mut tree = KeyTree {
+            runs: preset.clone(),
+            preset: preset.keys().cloned().collect(),
+            ..KeyTree::default()
+        };
         // Tables first, shorter first: a run then walks into the groups.
         let mut groups: Vec<&GroupAt> = lines.groups.iter().collect();
-        groups.sort_by(|a, b| (split_keys(&a.path).len(), a.order, &a.path).cmp(&(split_keys(&b.path).len(), b.order, &b.path)));
+        groups.sort_by(|a, b| {
+            (split_keys(&a.path).len(), a.order, &a.path).cmp(&(
+                split_keys(&b.path).len(),
+                b.order,
+                &b.path,
+            ))
+        });
         for group in groups {
             self.lay_group(&mut tree, group);
         }
@@ -325,8 +379,17 @@ impl Editor {
                 }
             }
         }
-        let mut sorted: Vec<&Line> = kept.into_values().filter(|l| !split_keys(&l.run).is_empty()).collect();
-        sorted.sort_by(|a, b| (split_keys(&a.run).len(), a.order, &a.run).cmp(&(split_keys(&b.run).len(), b.order, &b.run)));
+        let mut sorted: Vec<&Line> = kept
+            .into_values()
+            .filter(|l| !split_keys(&l.run).is_empty())
+            .collect();
+        sorted.sort_by(|a, b| {
+            (split_keys(&a.run).len(), a.order, &a.run).cmp(&(
+                split_keys(&b.run).len(),
+                b.order,
+                &b.run,
+            ))
+        });
         for line in sorted {
             self.lay_line(&mut tree, line, lines.says.get(&line.run));
         }
@@ -343,7 +406,11 @@ impl Editor {
         // no `run`) is said, not dropped without a word.
         tree.hollow = (0..tree.nodes.len())
             .filter(|&n| reached[n])
-            .filter(|&n| tree.nodes[n].group.is_none() && tree.nodes[n].rows.is_empty() && tree.nodes[n].runs.is_empty())
+            .filter(|&n| {
+                tree.nodes[n].group.is_none()
+                    && tree.nodes[n].rows.is_empty()
+                    && tree.nodes[n].runs.is_empty()
+            })
             .map(|n| path_spelt(&tree.nodes[n].path))
             .collect();
         tree.hollow.sort();
@@ -396,7 +463,12 @@ impl Editor {
                     };
                     let node = &mut tree.nodes[n];
                     match node.rows.iter_mut().find(|r| r.key == *key) {
-                        Some(was) => *was = Mine { order: was.order, ..row },
+                        Some(was) => {
+                            *was = Mine {
+                                order: was.order,
+                                ..row
+                            }
+                        }
                         None => node.rows.push(row),
                     }
                     node.runs.retain(|run, _| !run.starts_with(key.as_str()));
@@ -419,18 +491,27 @@ impl Editor {
                 Some(commands) => Some(commands.join(", ")),
                 None => {
                     let pressed = super::keys::pressed_key(key)?;
-                    let cx = super::normal::Cx { key: pressed, count: 1, operator_count: None, continuing_zong: false };
+                    let cx = super::normal::Cx {
+                        key: pressed,
+                        count: 1,
+                        operator_count: None,
+                        continuing_zong: false,
+                    };
                     self.normal_command_for(&cx).map(str::to_string)
                 }
             },
             Some(n) => {
                 let node = &tree.nodes[n];
                 match node.row(key) {
-                    Some(Mine { to: To::Run(commands), .. }) => Some(commands.join(", ")),
+                    Some(Mine {
+                        to: To::Run(commands),
+                        ..
+                    }) => Some(commands.join(", ")),
                     Some(_) => None,
                     None if node.inherit => {
                         let group = GROUPS[node.group?];
-                        let bind = group.bind_for(super::keys::pressed_key(key)?, &self.context_in(group))?;
+                        let bind = group
+                            .bind_for(super::keys::pressed_key(key)?, &self.context_in(group))?;
                         Some(bind.run.name().to_string())
                     }
                     None => None,
@@ -466,7 +547,10 @@ impl Editor {
         // A key the top level holds for a longer run stays the run's: the
         // run is what the key waits for (vim's `Z` of `ZZ`).
         let held = tree.runs.contains_key(&line.run)
-            || tree.runs.keys().any(|r| r.len() > first.len() && r.starts_with(first.as_str()));
+            || tree
+                .runs
+                .keys()
+                .any(|r| r.len() > first.len() && r.starts_with(first.as_str()));
         // …except a line written in `[keys.<mode>.space]`, which is the
         // Space group's wherever that is opened, beside a flat `"<space>…"`
         // the top level holds.
@@ -500,9 +584,13 @@ impl Editor {
                     }
                     Some(was) => {
                         if matches!(was.to, To::Run(_)) {
-                            tree.replaced.push((path_spelt(&line.run), path_spelt(&was.run), n));
+                            tree.replaced
+                                .push((path_spelt(&line.run), path_spelt(&was.run), n));
                         }
-                        *was = Mine { order: was.order, ..row };
+                        *was = Mine {
+                            order: was.order,
+                            ..row
+                        };
                     }
                     None => node.rows.push(row),
                 }
@@ -518,7 +606,11 @@ impl Editor {
                             let rest = keys[i..].concat();
                             let node = &mut tree.nodes[n];
                             // Of two spellings, the later.
-                            if node.run_order.get(&rest).is_none_or(|was| *was <= line.order) {
+                            if node
+                                .run_order
+                                .get(&rest)
+                                .is_none_or(|was| *was <= line.order)
+                            {
                                 node.run_order.insert(rest.clone(), line.order);
                                 node.runs.insert(rest, line.commands.clone());
                             }
@@ -545,7 +637,9 @@ impl Editor {
                             tree.labels.insert(path.to_string(), label.to_string());
                         }
                         Some(n) => {
-                            tree.nodes[n].labels.insert(keys[i..].concat(), label.to_string());
+                            tree.nodes[n]
+                                .labels
+                                .insert(keys[i..].concat(), label.to_string());
                         }
                     }
                     return;
@@ -562,7 +656,14 @@ impl Editor {
     /// `[keys.normal.space]` (`space`) is the Space group's, wherever that
     /// group is opened; a flat `"<space>…"` presses the Space key, and walks
     /// into a group only where Space opens one (as in 0.18).
-    fn step(&self, tree: &mut KeyTree, at: Option<usize>, key: &str, walked: &str, space: bool) -> Option<usize> {
+    fn step(
+        &self,
+        tree: &mut KeyTree,
+        at: Option<usize>,
+        key: &str,
+        walked: &str,
+        space: bool,
+    ) -> Option<usize> {
         let group = match at {
             None => {
                 if let Some(&m) = tree.root.get(key) {
@@ -577,11 +678,17 @@ impl Editor {
             Some(n) => {
                 let node = &tree.nodes[n];
                 match node.row(key) {
-                    Some(Mine { to: To::Node(m), .. }) => return Some(*m),
-                    Some(Mine { to: To::Run(commands), .. }) => self.binding_opens(commands),
+                    Some(Mine {
+                        to: To::Node(m), ..
+                    }) => return Some(*m),
+                    Some(Mine {
+                        to: To::Run(commands),
+                        ..
+                    }) => self.binding_opens(commands),
                     None if node.inherit => {
                         let group = GROUPS[node.group?];
-                        let bind = group.bind_for(super::keys::pressed_key(key)?, &self.context_in(group))?;
+                        let bind = group
+                            .bind_for(super::keys::pressed_key(key)?, &self.context_in(group))?;
                         opens(bind.run)
                     }
                     None => None,
@@ -594,7 +701,12 @@ impl Editor {
     /// The group a key opens at the top level by the keymap's own tables.
     fn top_opens(&self, key: &str) -> Option<&'static Group> {
         let key = super::keys::pressed_key(key)?;
-        let cx = super::normal::Cx { key, count: 1, operator_count: None, continuing_zong: false };
+        let cx = super::normal::Cx {
+            key,
+            count: 1,
+            operator_count: None,
+            continuing_zong: false,
+        };
         opens(NormalCmd::from_name(self.normal_command_for(&cx)?)?)
     }
 
@@ -606,7 +718,9 @@ impl Editor {
             yumete_cjk::actions::Bound::Named(action) => opens(NormalCmd::from_name(action.name)?),
             yumete_cjk::actions::Bound::Keys(keys) => {
                 let keys = yumete_cjk::actions::written(keys);
-                (split_keys(&keys).len() == 1).then(|| self.top_opens(&keys)).flatten()
+                (split_keys(&keys).len() == 1)
+                    .then(|| self.top_opens(&keys))
+                    .flatten()
             }
             yumete_cjk::actions::Bound::Command(_) => None,
         }
@@ -651,7 +765,9 @@ impl Editor {
             return Some(n).filter(|n| *n < tree.nodes.len());
         }
         let path = &self.tree_at(id).nodes.get(n)?.path;
-        tree.nodes.iter().position(|m| m.group.is_none() && m.path == *path)
+        tree.nodes
+            .iter()
+            .position(|m| m.group.is_none() && m.path == *path)
     }
 
     /// **The keys a table took from a command**, as written (`<Space>f`).
@@ -718,7 +834,9 @@ impl Editor {
 
     /// The node a key at the top level opens, when a table took the key.
     pub(super) fn root_node(&self, typed: &str) -> Option<usize> {
-        self.reading_mine().then(|| self.tree().root.get(typed).copied()).flatten()
+        self.reading_mine()
+            .then(|| self.tree().root.get(typed).copied())
+            .flatten()
     }
 
     /// What the reader is holding in this group (`b` of `Space bd`).
@@ -733,7 +851,9 @@ impl Editor {
     /// key of theirs here, a run of theirs begun or held. Its commands then
     /// reach the cursors themselves.
     pub(super) fn node_takes(&self, key: Key) -> bool {
-        let Some(n) = self.node_here() else { return false };
+        let Some(n) = self.node_here() else {
+            return false;
+        };
         let node = &self.tree().nodes[n];
         let typed = key_internal(key);
         node.group.is_none()
@@ -762,7 +882,10 @@ impl Editor {
         let node = self.node_here().map(|n| self.tree().nodes[n].clone());
         // **Backspace goes back a level** where the group has no Backspace of
         // its own (Space's `⌫` turns the page, and it is the first level).
-        if key == Key::Backspace && self.held_here().is_empty() && !self.has_its_own_backspace(group, node.as_ref()) {
+        if key == Key::Backspace
+            && self.held_here().is_empty()
+            && !self.has_its_own_backspace(group, node.as_ref())
+        {
             // A digit typed in a group of the reader's goes first.
             if let Some(n) = self.alias_count.filter(|_| node.is_some()) {
                 self.alias_count = Some(n / 10).filter(|n| *n > 0);
@@ -780,7 +903,9 @@ impl Editor {
         }
         let Some(node) = node else {
             match group {
-                Some(group) => self.on_group_key(group, key, typed_before, continuing_zong, group.sticky),
+                Some(group) => {
+                    self.on_group_key(group, key, typed_before, continuing_zong, group.sticky)
+                }
                 None => self.pending = Pending::None,
             }
             return false;
@@ -806,7 +931,12 @@ impl Editor {
                 self.node_held = Some((self.pending, longer));
                 return false;
             }
-            if let Some(commands) = node.runs.get(&longer).filter(|_| !typed.is_empty()).cloned() {
+            if let Some(commands) = node
+                .runs
+                .get(&longer)
+                .filter(|_| !typed.is_empty())
+                .cloned()
+            {
                 self.run_mine(&commands, node.sticky);
                 return false;
             }
@@ -843,12 +973,18 @@ impl Editor {
     /// A digit typed inside a run or a group of the reader's, as a count:
     /// `true` when `key` was one.
     fn count_inside(&mut self, key: Key) -> bool {
-        let Key::Char(c @ '0'..='9') = key else { return false };
+        let Key::Char(c @ '0'..='9') = key else {
+            return false;
+        };
         if c == '0' && self.alias_count.is_none() {
             return false;
         }
         let n = self.alias_count.unwrap_or(0);
-        self.alias_count = Some(n.saturating_mul(10).saturating_add(c as usize - '0' as usize).min(1_000_000));
+        self.alias_count = Some(
+            n.saturating_mul(10)
+                .saturating_add(c as usize - '0' as usize)
+                .min(1_000_000),
+        );
         true
     }
 
@@ -948,7 +1084,9 @@ impl Editor {
         let keys = split_keys(held);
         for cut in (1..=keys.len()).rev() {
             let start = keys[..cut].concat();
-            let Some(commands) = self.tree().runs.get(&start).cloned() else { continue };
+            let Some(commands) = self.tree().runs.get(&start).cloned() else {
+                continue;
+            };
             self.settle_alias_count();
             let mine = !self.tree().preset.contains(&start);
             self.run_binding(&commands, mine);
@@ -982,9 +1120,17 @@ impl Editor {
             let mine: Vec<(String, Vec<String>, usize)> = node
                 .runs
                 .iter()
-                .map(|(k, v)| (k.clone(), v.clone(), node.run_order.get(k).copied().unwrap_or(UNPLACED)))
+                .map(|(k, v)| {
+                    (
+                        k.clone(),
+                        v.clone(),
+                        node.run_order.get(k).copied().unwrap_or(UNPLACED),
+                    )
+                })
                 .collect();
-            let rows = held_rows(held, &mine, None, &self.group_context(), |keys| node.labels.get(keys).cloned());
+            let rows = held_rows(held, &mine, None, &self.group_context(), |keys| {
+                node.labels.get(keys).cloned()
+            });
             if rows.is_empty() {
                 return None;
             }
@@ -1006,15 +1152,27 @@ impl Editor {
             .runs
             .iter()
             .filter(|(k, _)| !tree.preset.contains(*k))
-            .map(|(k, v)| (k.clone(), v.clone(), tree.order.get(k).copied().unwrap_or(UNPLACED)))
+            .map(|(k, v)| {
+                (
+                    k.clone(),
+                    v.clone(),
+                    tree.order.get(k).copied().unwrap_or(UNPLACED),
+                )
+            })
             .collect();
-        let group = (split_keys(held).len() == 1).then(|| self.top_opens(held)).flatten();
-        let rows = held_rows(held, &mine, group, &self.group_context(), |keys| tree.labels.get(keys).cloned());
+        let group = (split_keys(held).len() == 1)
+            .then(|| self.top_opens(held))
+            .flatten();
+        let rows = held_rows(held, &mine, group, &self.group_context(), |keys| {
+            tree.labels.get(keys).cloned()
+        });
         if rows.is_empty() {
             return None;
         }
         // A table over that group names it (vim's `[keys.normal.Z]`).
-        let named = group.and_then(|g| tree.node_of(g)).and_then(|n| tree.nodes[n].label.as_ref());
+        let named = group
+            .and_then(|g| tree.node_of(g))
+            .and_then(|n| tree.nodes[n].label.as_ref());
         let title = match (tree.labels.get(held).or(named), group) {
             (Some(label), _) => label.clone(),
             (None, Some(group)) => crate::messages::say(group.title, &[]),
@@ -1029,8 +1187,15 @@ impl Editor {
     /// `+` and the group's name, and a group left with no keys is not
     /// listed. Titled with the reader's name for it, the group's, or its
     /// keys.
-    fn menu_of(&self, group: Option<&'static Group>, node: Option<&Node>, memo: &Memo) -> (String, KeyRows) {
-        let mine = node.map(|node| self.mine_rows(node, memo)).unwrap_or_default();
+    fn menu_of(
+        &self,
+        group: Option<&'static Group>,
+        node: Option<&Node>,
+        memo: &Memo,
+    ) -> (String, KeyRows) {
+        let mine = node
+            .map(|node| self.mine_rows(node, memo))
+            .unwrap_or_default();
         let mut rows: Vec<(Vec<String>, Said, bool, Option<String>)> = Vec::new();
         let mut placed: HashSet<String> = HashSet::new();
         if let Some(group) = group.filter(|_| node.is_none_or(|node| node.inherit)) {
@@ -1056,20 +1221,38 @@ impl Editor {
                         let tree = self.tree();
                         let label = tree.node_of(sub).and_then(|n| tree.nodes[n].label.clone());
                         let label = label.unwrap_or_else(|| crate::messages::say(says, &[]));
-                        rows.push((vec![name], Said::Text(format!("+{label}")), false, self.menu_value(bind.run)));
+                        rows.push((
+                            vec![name],
+                            Said::Text(format!("+{label}")),
+                            false,
+                            self.menu_value(bind.run),
+                        ));
                     }
                     None => match rows.last_mut() {
                         Some((keys, Said::Msg(said), true, _)) if *said == says => keys.push(name),
-                        _ => rows.push((vec![name], Said::Msg(says), true, self.menu_value(bind.run))),
+                        _ => rows.push((
+                            vec![name],
+                            Said::Msg(says),
+                            true,
+                            self.menu_value(bind.run),
+                        )),
                     },
                 }
             }
         }
-        let mut rest: Vec<&(String, Option<String>, usize)> = mine.iter().filter(|(k, _, _)| !placed.contains(k)).collect();
+        let mut rest: Vec<&(String, Option<String>, usize)> = mine
+            .iter()
+            .filter(|(k, _, _)| !placed.contains(k))
+            .collect();
         rest.sort_by(|a, b| (a.2, &a.0).cmp(&(b.2, &b.0)));
         for (key, text, _) in rest {
             if let Some(text) = text {
-                rows.push((vec![key_label(key_of(key))], Said::Text(text.clone()), false, None));
+                rows.push((
+                    vec![key_label(key_of(key))],
+                    Said::Text(text.clone()),
+                    false,
+                    None,
+                ));
             }
         }
         let rows: KeyRows = rows
@@ -1090,7 +1273,9 @@ impl Editor {
             (Some(label), _) => label,
             // The Space menu is titled by its key when that is not Space: `\`
             // under vim, or the key a binding moved it to.
-            (None, Some(group)) if group.name == SPACE.name && self.space_sign() != "␣" => self.space_sign(),
+            (None, Some(group)) if group.name == SPACE.name && self.space_sign() != "␣" => {
+                self.space_sign()
+            }
             (None, Some(group)) => crate::messages::say(group.title, &[]),
             (None, None) => yumete_cjk::actions::spell(node.map_or("", |n| n.path.as_str())),
         };
@@ -1122,7 +1307,9 @@ impl Editor {
         }
         let group = node.group.filter(|_| node.inherit).map(|g| GROUPS[g]);
         for run in node.runs.keys() {
-            let Some(next) = split_keys(run).into_iter().next() else { continue };
+            let Some(next) = split_keys(run).into_iter().next() else {
+                continue;
+            };
             let order = node.run_order.get(run).copied().unwrap_or(UNPLACED);
             if let Some(row) = out.iter_mut().find(|(k, _, _)| *k == next) {
                 row.2 = row.2.min(order);
@@ -1132,7 +1319,9 @@ impl Editor {
                 Some(label) => label.clone(),
                 // A group's key with the reader's runs under it keeps its own
                 // line.
-                None if group.is_some_and(|g| g.binds().any(|b| key_internal(b.key) == next)) => continue,
+                None if group.is_some_and(|g| g.binds().any(|b| key_internal(b.key) == next)) => {
+                    continue
+                }
                 None => "…".to_string(),
             };
             out.push((next, Some(said), order));
@@ -1157,14 +1346,21 @@ impl Editor {
     /// Whether a built-in group has nothing left on its menu (the reader
     /// took every key of it).
     fn group_is_empty(&self, group: &Group, memo: &Memo) -> bool {
-        self.tree().node_of(group).is_some_and(|n| self.rows_of(n, memo).is_empty())
+        self.tree()
+            .node_of(group)
+            .is_some_and(|n| self.rows_of(n, memo).is_empty())
     }
 
     /// The sign of a group of the reader's: the keys that opened it.
     pub(super) fn node_sign(&self) -> Option<String> {
-        let Pending::Node(code) = self.pending else { return None };
+        let Pending::Node(code) = self.pending else {
+            return None;
+        };
         let node = self.tree().nodes.get(self.node_in_force(code)?)?;
-        let mut keys: Vec<String> = split_keys(&node.path).iter().map(|k| key_label(key_of(k))).collect();
+        let mut keys: Vec<String> = split_keys(&node.path)
+            .iter()
+            .map(|k| key_label(key_of(k)))
+            .collect();
         // The first is the key that opened it this time (`;` for a moved
         // Space, `\` under vim), where the path holds the group's own.
         if let (Some(first), Some(opened)) = (keys.first_mut(), self.group_opened_by.as_ref()) {
@@ -1175,7 +1371,10 @@ impl Editor {
 
     /// The keys held in a group (`b` of `Space bd`), as a sign writes them.
     pub(super) fn held_sign(&self) -> String {
-        split_keys(self.held_here()).iter().map(|k| key_label(key_of(k))).collect()
+        split_keys(self.held_here())
+            .iter()
+            .map(|k| key_label(key_of(k)))
+            .collect()
     }
 
     /// **The key that opens the Space menu**, as a sign writes it: the
@@ -1183,12 +1382,24 @@ impl Editor {
     pub(super) fn space_sign(&self) -> String {
         // The key that opened it this time, when one did: `;` with
         // `";" = "space_mode"`.
-        if let Some(key) = self.group_opened_by.as_ref().filter(|_| self.pending.group().is_some()) {
+        if let Some(key) = self
+            .group_opened_by
+            .as_ref()
+            .filter(|_| self.pending.group().is_some())
+        {
             return key.clone();
         }
         let at = self.group_context();
-        let homes = home_paths(&Context { vim: at.vim, flavor: at.flavor, ..Context::default() });
-        match place_of(&SPACE).and_then(|p| homes[p].as_ref()).and_then(|path| path.first()).map(String::as_str) {
+        let homes = home_paths(&Context {
+            vim: at.vim,
+            flavor: at.flavor,
+            ..Context::default()
+        });
+        match place_of(&SPACE)
+            .and_then(|p| homes[p].as_ref())
+            .and_then(|path| path.first())
+            .map(String::as_str)
+        {
             Some("\\") => "\\".to_string(),
             _ => "␣".to_string(),
         }
@@ -1208,8 +1419,12 @@ fn held_rows(
 ) -> KeyRows {
     let mut next_keys: Vec<(String, Option<String>, usize)> = Vec::new();
     for (left, commands, order) in mine {
-        let Some(rest) = left.strip_prefix(held).filter(|r| !r.is_empty()) else { continue };
-        let Some(next) = split_keys(rest).into_iter().next() else { continue };
+        let Some(rest) = left.strip_prefix(held).filter(|r| !r.is_empty()) else {
+            continue;
+        };
+        let Some(next) = split_keys(rest).into_iter().next() else {
+            continue;
+        };
         let exact = rest.len() == next.len();
         let said = match exact {
             true => describe(commands),
@@ -1217,7 +1432,9 @@ fn held_rows(
                 Some(label) => Some(label),
                 // A group's key with the reader's keys under it keeps its
                 // own line.
-                None if group.is_some_and(|g| g.binds().any(|b| key_internal(b.key) == next)) => continue,
+                None if group.is_some_and(|g| g.binds().any(|b| key_internal(b.key) == next)) => {
+                    continue
+                }
                 None => Some("…".to_string()),
             },
         };
@@ -1250,11 +1467,23 @@ fn held_rows(
 /// other characters, then Ctrl, Alt and the named keys.
 pub(super) fn rank(key: &Key) -> (u8, u32, u8) {
     match *key {
-        Key::Char(c) if c.is_ascii_alphabetic() => (0, c.to_ascii_lowercase() as u32, c.is_ascii_uppercase() as u8),
+        Key::Char(c) if c.is_ascii_alphabetic() => (
+            0,
+            c.to_ascii_lowercase() as u32,
+            c.is_ascii_uppercase() as u8,
+        ),
         Key::Char(c) if c.is_ascii_digit() => (1, c as u32, 0),
         Key::Char(c) => (2, c as u32, 0),
-        Key::Ctrl(c) => (3, c.to_ascii_lowercase() as u32, c.is_ascii_uppercase() as u8),
-        Key::Alt(c) => (4, c.to_ascii_lowercase() as u32, c.is_ascii_uppercase() as u8),
+        Key::Ctrl(c) => (
+            3,
+            c.to_ascii_lowercase() as u32,
+            c.is_ascii_uppercase() as u8,
+        ),
+        Key::Alt(c) => (
+            4,
+            c.to_ascii_lowercase() as u32,
+            c.is_ascii_uppercase() as u8,
+        ),
         named => {
             let order = [
                 Key::Esc,
@@ -1272,7 +1501,14 @@ pub(super) fn rank(key: &Key) -> (u8, u32, u8) {
                 Key::PageUp,
                 Key::PageDown,
             ];
-            (5, order.iter().position(|k| *k == named).unwrap_or(order.len()) as u32, 0)
+            (
+                5,
+                order
+                    .iter()
+                    .position(|k| *k == named)
+                    .unwrap_or(order.len()) as u32,
+                0,
+            )
         }
     }
 }
@@ -1323,11 +1559,19 @@ pub(super) fn home_paths(at: &Context) -> std::sync::Arc<Vec<Option<Vec<String>>
     type Homes = HashMap<(bool, u64), Arc<Vec<Option<Vec<String>>>>>;
     static KEPT: OnceLock<Mutex<Homes>> = OnceLock::new();
     let kept = KEPT.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(found) = kept.lock().ok().and_then(|k| k.get(&(at.vim, at.flavor)).cloned()) {
+    if let Some(found) = kept
+        .lock()
+        .ok()
+        .and_then(|k| k.get(&(at.vim, at.flavor)).cloned())
+    {
         return found;
     }
     use super::normal::{top_command, FLAVOR_NORMAL, HELIX_NORMAL, VIM_NORMAL};
-    let at = Context { vim: at.vim, flavor: at.flavor, ..Context::default() };
+    let at = Context {
+        vim: at.vim,
+        flavor: at.flavor,
+        ..Context::default()
+    };
     let mut keys: Vec<Key> = Vec::new();
     for key in FLAVOR_NORMAL
         .iter()
@@ -1342,10 +1586,16 @@ pub(super) fn home_paths(at: &Context) -> std::sync::Arc<Vec<Option<Vec<String>>
     keys.sort_by_key(rank);
     let roots: Vec<(Vec<String>, NormalCmd)> = keys
         .into_iter()
-        .filter_map(|key| top_command(key, &at, &|_| true).map(|cmd| (vec![key_internal(key)], cmd)))
+        .filter_map(|key| {
+            top_command(key, &at, &|_| true).map(|cmd| (vec![key_internal(key)], cmd))
+        })
         .collect();
-    let homes: Arc<Vec<Option<Vec<String>>>> =
-        Arc::new(ways_in(&roots, &at).into_iter().map(|ways| ways.into_iter().next()).collect());
+    let homes: Arc<Vec<Option<Vec<String>>>> = Arc::new(
+        ways_in(&roots, &at)
+            .into_iter()
+            .map(|ways| ways.into_iter().next())
+            .collect(),
+    );
     if let Ok(mut k) = kept.lock() {
         k.insert((at.vim, at.flavor), homes.clone());
     }
@@ -1363,7 +1613,10 @@ fn path_spelt(keys: &str) -> String {
         };
         let word = match one.as_str() {
             " " => "Space".to_string(),
-            _ => yumete_cjk::actions::spell(&one).trim().trim_matches(['<', '>']).to_string(),
+            _ => yumete_cjk::actions::spell(&one)
+                .trim()
+                .trim_matches(['<', '>'])
+                .to_string(),
         };
         match word.chars().count() > 1 {
             true => out.push_str(&format!("<{word}>")),
@@ -1372,4 +1625,3 @@ fn path_spelt(keys: &str) -> String {
     }
     out
 }
-

@@ -64,7 +64,10 @@ const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
 /// 不然同一個位置在兩個鍵下拿到不同的號碼，而讀者記的是「第幾個大概是哪個字母」。
 pub(super) fn label_them(spots: impl IntoIterator<Item = usize>) -> Vec<Jump> {
     let letter = |n: usize| ALPHABET[n % ALPHABET.len()] as char;
-    let spots: Vec<usize> = spots.into_iter().take(ALPHABET.len().pow(LABEL as u32)).collect();
+    let spots: Vec<usize> = spots
+        .into_iter()
+        .take(ALPHABET.len().pow(LABEL as u32))
+        .collect();
     // **夠得上就一個字母**（見 [`LABEL`]）。全屏一致：要麼全是一個，要麼全是兩個
     // ——所以不會有「某個單字母標籤正好是某個雙字母標籤的頭一個字母」那種撞法，
     // avy/easymotion 為混長度專門做的那套前綴樹這裏一行都不需要。
@@ -150,7 +153,8 @@ impl Editor {
     fn jump_spots(&self) -> Vec<usize> {
         let rope = self.current_buffer().rope();
         let drawn = self.page_drawn();
-        let (Some(&(from, _)), Some(to)) = (drawn.first(), drawn.iter().map(|&(_, b)| b).max()) else {
+        let (Some(&(from, _)), Some(to)) = (drawn.first(), drawn.iter().map(|&(_, b)| b).max())
+        else {
             return Vec::new();
         };
         let on_the_page = |at: usize| drawn.iter().any(|&(a, b)| a <= at && at < b);
@@ -171,11 +175,7 @@ impl Editor {
                 // 後面的空格一起没了，於是前後兩個詞黏在一起。helix 也跳過短詞
                 // （它的說法是「two or more characters」），這裏按**格數**算，因為
                 // 中文一個字就有兩格：`a` 不標，而單獨一個「我」標得了。
-                let wide: usize = rope
-                    .slice(a..b)
-                    .chars()
-                    .map(yumete_cjk::char_width)
-                    .sum();
+                let wide: usize = rope.slice(a..b).chars().map(yumete_cjk::char_width).sum();
                 if wide < LABEL {
                     continue;
                 }
@@ -317,9 +317,8 @@ mod measure {
             "../../docs/manual_tc.md",
             "docs/manual_tc.md",
         ]
-            .iter()
-            .find_map(|p| std::fs::read_to_string(p).ok())
-        else {
+        .iter()
+        .find_map(|p| std::fs::read_to_string(p).ok()) else {
             println!("找不到 manual_tc.md（local/ 或 docs/），跳過");
             return;
         };
@@ -342,9 +341,10 @@ mod measure {
             // 今天**標不了**的那些：一格寬，兩個字母蓋下去會吃掉後面那個東西。
             let rope = ed.current_buffer().rope();
             for line in 0..rope.len_lines() {
-                for (a, b) in motion::line_words(rope, line, motion::Grain::Coarse, ed.segmenter.as_ref()) {
-                    let wide: usize =
-                        rope.slice(a..b).chars().map(yumete_cjk::char_width).sum();
+                for (a, b) in
+                    motion::line_words(rope, line, motion::Grain::Coarse, ed.segmenter.as_ref())
+                {
+                    let wide: usize = rope.slice(a..b).chars().map(yumete_cjk::char_width).sum();
                     let has = rope.slice(a..b).chars().any(char::is_alphanumeric);
                     if has && wide < 2 {
                         too_narrow += 1;

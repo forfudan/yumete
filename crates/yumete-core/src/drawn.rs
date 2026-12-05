@@ -158,7 +158,10 @@ mod tests {
 
     #[test]
     fn a_producer_with_nothing_to_say_does_not_split_the_row() {
-        let page = compose(vec![Run::new(2, "", Ink::Note), Run::new(2, "候", Ink::Typed)]);
+        let page = compose(vec![
+            Run::new(2, "", Ink::Note),
+            Run::new(2, "候", Ink::Typed),
+        ]);
         assert_eq!(page.len(), 1);
         assert_eq!(flat(&page), vec![(2, "候".to_string())]);
     }

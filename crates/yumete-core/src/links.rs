@@ -51,7 +51,8 @@ pub struct Index {
 
 /// The suffixes a node may have.
 pub fn is_node(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == "md" || e == "markdown")
+    path.extension()
+        .is_some_and(|e| e == "md" || e == "markdown")
 }
 
 impl Index {
@@ -61,7 +62,10 @@ impl Index {
         let mut texts = texts;
         texts.sort_by(|a, b| a.0.cmp(&b.0));
         texts.dedup_by(|a, b| a.0 == b.0);
-        let mut index = Index { root: root.to_path_buf(), ..Index::default() };
+        let mut index = Index {
+            root: root.to_path_buf(),
+            ..Index::default()
+        };
         for (path, text) in texts {
             if !is_node(&path) {
                 continue;
@@ -105,7 +109,10 @@ impl Index {
     /// other file shares it, else its path from the root.
     pub fn spelling(&self, node: usize) -> String {
         let path = &self.files[node];
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         match self.by_name.get(&stem).map(Vec::len) {
             Some(1) => stem,
             _ => path
@@ -121,7 +128,9 @@ impl Index {
     pub fn index_of(&self, path: &Path) -> Option<usize> {
         self.files.iter().position(|p| p == path).or_else(|| {
             let real = std::fs::canonicalize(path).ok()?;
-            self.files.iter().position(|p| std::fs::canonicalize(p).ok() == Some(real.clone()))
+            self.files
+                .iter()
+                .position(|p| std::fs::canonicalize(p).ok() == Some(real.clone()))
         })
     }
 
@@ -188,7 +197,8 @@ impl Index {
                 continue;
             }
             for link in links {
-                if self.resolve(&link.target, &self.files[src]) == Some(self.files[node].as_path()) {
+                if self.resolve(&link.target, &self.files[src]) == Some(self.files[node].as_path())
+                {
                     out.push((src, link));
                 }
             }
@@ -223,13 +233,31 @@ impl Index {
     pub fn neighbours(&self, node: usize) -> Vec<Neighbour> {
         let mut seen: HashMap<usize, Neighbour> = HashMap::new();
         for (src, _) in self.inbound(node) {
-            seen.entry(src).or_insert(Neighbour { node: src, inward: false, outward: false }).inward = true;
+            seen.entry(src)
+                .or_insert(Neighbour {
+                    node: src,
+                    inward: false,
+                    outward: false,
+                })
+                .inward = true;
         }
         for (dst, _) in self.outbound(node) {
-            seen.entry(dst).or_insert(Neighbour { node: dst, inward: false, outward: false }).outward = true;
+            seen.entry(dst)
+                .or_insert(Neighbour {
+                    node: dst,
+                    inward: false,
+                    outward: false,
+                })
+                .outward = true;
         }
         let mut out: Vec<Neighbour> = seen.into_values().filter(|n| n.node != node).collect();
-        out.sort_by_key(|n| (!(n.inward && n.outward), !n.inward, self.files[n.node].clone()));
+        out.sort_by_key(|n| {
+            (
+                !(n.inward && n.outward),
+                !n.inward,
+                self.files[n.node].clone(),
+            )
+        });
         out
     }
 
@@ -251,7 +279,10 @@ impl Index {
         };
         let mut nodes = String::new();
         for i in 0..self.files.len() {
-            nodes.push_str(&format!("{{\"id\":{i},\"name\":{}}},", json_string(&name(i))));
+            nodes.push_str(&format!(
+                "{{\"id\":{i},\"name\":{}}},",
+                json_string(&name(i))
+            ));
         }
         let mut edges = String::new();
         for src in 0..self.files.len() {
@@ -292,7 +323,10 @@ pub struct Neighbour {
 /// Of several files answering to one name, the one closest to `from`: the
 /// longest shared path, then the shorter path, then the name.
 fn nearest<'a>(candidates: impl Iterator<Item = &'a Path>, from: &Path) -> Option<&'a Path> {
-    let here: Vec<_> = from.parent().map(|p| p.components().collect()).unwrap_or_default();
+    let here: Vec<_> = from
+        .parent()
+        .map(|p| p.components().collect())
+        .unwrap_or_default();
     candidates
         .map(|path| {
             let shared = path
@@ -316,7 +350,9 @@ pub fn scan(text: &str) -> Vec<Link> {
     let mut fence: Option<char> = None;
     for (n, line) in text.lines().enumerate() {
         let trimmed = line.trim_start();
-        let mark = ['`', '~'].into_iter().find(|&c| trimmed.starts_with(&c.to_string().repeat(3)));
+        let mark = ['`', '~']
+            .into_iter()
+            .find(|&c| trimmed.starts_with(&c.to_string().repeat(3)));
         match (fence, mark) {
             (None, Some(m)) => {
                 fence = Some(m);
@@ -338,12 +374,17 @@ pub fn scan(text: &str) -> Vec<Link> {
         let chars: Vec<(usize, char)> = line.char_indices().collect();
         let byte_at = |c: usize| chars.get(c).map_or(line.len(), |&(b, _)| b);
         let mut constructs: Vec<usize> = Vec::new();
-        for span in spans.iter().filter(|s| s.kind == crate::markdown::Kind::WikiLink) {
+        for span in spans
+            .iter()
+            .filter(|s| s.kind == crate::markdown::Kind::WikiLink)
+        {
             if constructs.contains(&span.construct) {
                 continue;
             }
             constructs.push(span.construct);
-            let Some(link) = crate::markdown::link_at(line, span.start) else { continue };
+            let Some(link) = crate::markdown::link_at(line, span.start) else {
+                continue;
+            };
             if !link.wiki || link.target.is_empty() {
                 continue;
             }
@@ -361,7 +402,12 @@ pub fn scan(text: &str) -> Vec<Link> {
                 .unwrap_or(span.end);
             let a = byte_at(start).saturating_sub(shift).min(excerpt.len());
             let b = byte_at(end).saturating_sub(shift).min(excerpt.len());
-            out.push(Link { line: n, target: link.target, excerpt: excerpt.to_string(), span: a..b });
+            out.push(Link {
+                line: n,
+                target: link.target,
+                excerpt: excerpt.to_string(),
+                span: a..b,
+            });
         }
     }
     out
@@ -463,11 +509,16 @@ mod tests {
 
     #[test]
     fn links_are_scanned_with_alias_and_anchor_stripped_and_code_skipped() {
-        let links = scan("見[[第三章|那一夜]]與[[人物/安寧#幼年]]。\n```\n[[不算]]\n```\n`[[也不算]]` [[算]]\n");
+        let links = scan(
+            "見[[第三章|那一夜]]與[[人物/安寧#幼年]]。\n```\n[[不算]]\n```\n`[[也不算]]` [[算]]\n",
+        );
         let targets: Vec<&str> = links.iter().map(|l| l.target.as_str()).collect();
         assert_eq!(targets, ["第三章", "人物/安寧", "算"]);
         assert_eq!(links[0].line, 0);
-        assert_eq!(&links[0].excerpt[links[0].span.clone()], "[[第三章|那一夜]]");
+        assert_eq!(
+            &links[0].excerpt[links[0].span.clone()],
+            "[[第三章|那一夜]]"
+        );
         assert_eq!(links[2].line, 4);
     }
 
@@ -478,22 +529,48 @@ mod tests {
             ("卷一/雨夜.md", "一\n"),
             ("卷二/第四章.md", "再到[[雨夜]]。\n"),
             ("卷二/雨夜.md", "二\n"),
-            ("百科/人物/安寧.md", "主角，見[[人物/安寧]]自己與[[第一章]]。\n"),
+            (
+                "百科/人物/安寧.md",
+                "主角，見[[人物/安寧]]自己與[[第一章]]。\n",
+            ),
             ("筆記.txt", "[[不是節點]]\n"),
         ]);
         assert_eq!(index.files.len(), 5, "the .txt is not a node");
         let from = dir.join("卷一/第一章.md");
-        assert_eq!(index.resolve("雨夜", &from), Some(dir.join("卷一/雨夜.md").as_path()));
-        assert_eq!(index.resolve("雨夜", &dir.join("卷二/第四章.md")), Some(dir.join("卷二/雨夜.md").as_path()));
-        assert_eq!(index.resolve("安寧", &from), Some(dir.join("百科/人物/安寧.md").as_path()));
-        assert_eq!(index.resolve("人物/安寧", &from), Some(dir.join("百科/人物/安寧.md").as_path()));
+        assert_eq!(
+            index.resolve("雨夜", &from),
+            Some(dir.join("卷一/雨夜.md").as_path())
+        );
+        assert_eq!(
+            index.resolve("雨夜", &dir.join("卷二/第四章.md")),
+            Some(dir.join("卷二/雨夜.md").as_path())
+        );
+        assert_eq!(
+            index.resolve("安寧", &from),
+            Some(dir.join("百科/人物/安寧.md").as_path())
+        );
+        assert_eq!(
+            index.resolve("人物/安寧", &from),
+            Some(dir.join("百科/人物/安寧.md").as_path())
+        );
         assert_eq!(index.resolve("沒有", &from), None);
         let an = index.index_of(&dir.join("百科/人物/安寧.md")).unwrap();
-        let inbound: Vec<&Path> = index.inbound(an).iter().map(|(s, _)| index.files[*s].as_path()).collect();
-        assert_eq!(inbound, [dir.join("卷一/第一章.md").as_path()], "a file's link to itself is not inbound");
+        let inbound: Vec<&Path> = index
+            .inbound(an)
+            .iter()
+            .map(|(s, _)| index.files[*s].as_path())
+            .collect();
+        assert_eq!(
+            inbound,
+            [dir.join("卷一/第一章.md").as_path()],
+            "a file's link to itself is not inbound"
+        );
         let neighbours = index.neighbours(an);
         assert_eq!(neighbours.len(), 1);
-        assert!(neighbours[0].inward && neighbours[0].outward, "第一章 links both ways: {neighbours:?}");
+        assert!(
+            neighbours[0].inward && neighbours[0].outward,
+            "第一章 links both ways: {neighbours:?}"
+        );
         assert_eq!(index.dangling(an).len(), 0);
         let ch1 = index.index_of(&from).unwrap();
         assert_eq!(index.degree(ch1), 2);
@@ -519,12 +596,23 @@ mod tests {
 
     #[test]
     fn the_html_page_carries_every_node_and_edge_and_no_script_break() {
-        let (dir, index) = project(&[("a.md", "[[b]] [[c]]\n"), ("b.md", "[[a]]\n"), ("c.md", "\n")]);
+        let (dir, index) = project(&[
+            ("a.md", "[[b]] [[c]]\n"),
+            ("b.md", "[[a]]\n"),
+            ("c.md", "\n"),
+        ]);
         let page = index.html("書");
         assert!(page.contains("\"name\":\"a\""));
-        assert!(page.contains("[0,1],[0,2],[1,0]"), "{}", &page[page.find("EDGES=").unwrap()..][..40]);
+        assert!(
+            page.contains("[0,1],[0,2],[1,0]"),
+            "{}",
+            &page[page.find("EDGES=").unwrap()..][..40]
+        );
         assert!(page.contains("\"書\""));
-        assert!(!json_string("c</script>").contains("</"), "a name cannot close the script");
+        assert!(
+            !json_string("c</script>").contains("</"),
+            "a name cannot close the script"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

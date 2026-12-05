@@ -56,7 +56,9 @@ pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 /// Directories of a data directory left out of the copy, at its top only:
 /// mason's language servers are large and say nothing about keys, and the
 /// rest are history an old Neovim kept there.
-pub(super) const DATA_LEFT_OUT: &[&str] = &["mason", "shada", "swap", "undo", "backup", "view", "sessions"];
+pub(super) const DATA_LEFT_OUT: &[&str] = &[
+    "mason", "shada", "swap", "undo", "backup", "view", "sessions",
+];
 
 /// The most files and directories, together, a copy takes before the import
 /// gives up.
@@ -198,7 +200,9 @@ pub(super) fn new_dir_named(next: &mut dyn FnMut() -> PathBuf) -> Result<PathBuf
         let root = next();
         match made.create(&root) {
             Ok(()) => return Ok(root),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && tries < NAME_TRIES => tries += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && tries < NAME_TRIES => {
+                tries += 1
+            }
             Err(e) => return Err(Failed::Copy(format!("{}: {e}", root.display()))),
         }
     }
@@ -229,10 +233,12 @@ impl Sandbox {
             caught: Some(signals::Caught::install()),
         };
         for dir in [".config", ".local/share", ".local/state", ".cache"] {
-            std::fs::create_dir_all(sandbox.home.join(dir)).map_err(|e| Failed::Copy(e.to_string()))?;
+            std::fs::create_dir_all(sandbox.home.join(dir))
+                .map_err(|e| Failed::Copy(e.to_string()))?;
         }
         for dir in ["run", "tmp"] {
-            std::fs::create_dir_all(sandbox.root.join(dir)).map_err(|e| Failed::Copy(e.to_string()))?;
+            std::fs::create_dir_all(sandbox.root.join(dir))
+                .map_err(|e| Failed::Copy(e.to_string()))?;
         }
         Ok(sandbox)
     }
@@ -270,7 +276,9 @@ impl Sandbox {
     /// path (an absolute `NVIM_APPNAME`) stops here too.
     pub(super) fn copy(&mut self, from: &Path, to: &Path, left_out: &[&str]) -> Result<(), Failed> {
         // The top is followed: `~/.config/nvim` is often a link into dotfiles.
-        let Ok(top) = std::fs::canonicalize(from) else { return Ok(()) };
+        let Ok(top) = std::fs::canonicalize(from) else {
+            return Ok(());
+        };
         if !self.holds(to) {
             return Err(Failed::Copy(format!(
                 "{} is not inside the import's own directory, so nothing was copied",
@@ -288,7 +296,10 @@ impl Sandbox {
         match self.copy_at(&top, from, to, left_out, &mut inside) {
             Ok(()) => Ok(()),
             Err(CopyStop::Io(e)) => Err(Failed::Copy(format!("{}: {e}", from.display()))),
-            Err(CopyStop::GaveUp(why)) => Err(Failed::Copy(format!("gave up copying {}: {why}", from.display()))),
+            Err(CopyStop::GaveUp(why)) => Err(Failed::Copy(format!(
+                "gave up copying {}: {why}",
+                from.display()
+            ))),
             Err(CopyStop::Stopped) => Err(Failed::Stopped),
         }
     }
@@ -314,16 +325,23 @@ impl Sandbox {
             )));
         }
         if inside.len() > DEEPEST {
-            return Err(CopyStop::GaveUp(format!("it is more than {DEEPEST} directories deep at {}", from.display())));
+            return Err(CopyStop::GaveUp(format!(
+                "it is more than {DEEPEST} directories deep at {}",
+                from.display()
+            )));
         }
-        let (Ok(link), Ok(meta)) = (std::fs::symlink_metadata(from), std::fs::metadata(from)) else {
+        let (Ok(link), Ok(meta)) = (std::fs::symlink_metadata(from), std::fs::metadata(from))
+        else {
             // A link to nothing, or gone since it was listed.
             return Ok(());
         };
         if meta.is_file() {
             self.count()?;
             if !self.holds(to) || same_file(from, to) {
-                return Err(CopyStop::GaveUp(format!("{} would be copied onto itself or out of the copy", from.display())));
+                return Err(CopyStop::GaveUp(format!(
+                    "{} would be copied onto itself or out of the copy",
+                    from.display()
+                )));
             }
             std::fs::copy(from, to)?;
             return Ok(());
@@ -331,7 +349,9 @@ impl Sandbox {
         if !meta.is_dir() {
             return Ok(());
         }
-        let Ok(real) = std::fs::canonicalize(from) else { return Ok(()) };
+        let Ok(real) = std::fs::canonicalize(from) else {
+            return Ok(());
+        };
         if link.file_type().is_symlink() && !inside.is_empty() {
             if let Some((_, copied)) = inside.iter().find(|(dir, _)| *dir == real) {
                 #[cfg(unix)]
@@ -341,7 +361,8 @@ impl Sandbox {
                 return Ok(());
             }
             if !real.starts_with(top) {
-                self.left_out.push(format!("{}, a link to {}", from.display(), real.display()));
+                self.left_out
+                    .push(format!("{}, a link to {}", from.display(), real.display()));
                 return Ok(());
             }
         }
@@ -366,11 +387,19 @@ impl Sandbox {
     /// is: a link on the way out of the sandbox does not count as inside.
     fn holds(&self, path: &Path) -> bool {
         use std::path::Component;
-        let Ok(below) = path.strip_prefix(&self.root) else { return false };
-        if !below.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
+        let Ok(below) = path.strip_prefix(&self.root) else {
+            return false;
+        };
+        if !below
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        {
             return false;
         }
-        let there = path.ancestors().find(|p| p.symlink_metadata().is_ok()).unwrap_or(&self.root);
+        let there = path
+            .ancestors()
+            .find(|p| p.symlink_metadata().is_ok())
+            .unwrap_or(&self.root);
         std::fs::canonicalize(there).is_ok_and(|real| real.starts_with(&self.real_root))
     }
 
@@ -409,7 +438,11 @@ impl Sandbox {
         // name it was given and the one it resolves to (`/var` is
         // `/private/var` on macOS).
         let mut ceilings = vec![self.root.clone()];
-        ceilings.extend(std::fs::canonicalize(&self.root).ok().filter(|real| *real != self.root));
+        ceilings.extend(
+            std::fs::canonicalize(&self.root)
+                .ok()
+                .filter(|real| *real != self.root),
+        );
         #[cfg(windows)]
         let program = &on_path(program);
         let mut command = Command::new(program);
@@ -429,7 +462,10 @@ impl Sandbox {
             .env("YUMETE_DUMP", &out)
             .env("YUMETE_LOCK", run.join("lazy-lock.json"))
             .env(MARK, &self.root)
-            .env("GIT_CEILING_DIRECTORIES", std::env::join_paths(&ceilings).unwrap_or_default())
+            .env(
+                "GIT_CEILING_DIRECTORIES",
+                std::env::join_paths(&ceilings).unwrap_or_default(),
+            )
             .env("GIT_CONFIG_NOSYSTEM", "1")
             // Each names a file of the reader's or a running Neovim.
             .env_remove("VIMINIT")
@@ -457,7 +493,9 @@ impl Sandbox {
             command.process_group(0);
         }
         #[cfg(windows)]
-        command.env("TMP", self.root.join("tmp")).env("TEMP", self.root.join("tmp"));
+        command
+            .env("TMP", self.root.join("tmp"))
+            .env("TEMP", self.root.join("tmp"));
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Failed::NotInstalled),
@@ -483,7 +521,9 @@ impl Sandbox {
                     // own, and only Neovim, leaving, stops them.
                     signal_group(&child, Signal::Term);
                     let asked = Instant::now();
-                    while asked.elapsed() < Duration::from_secs(1) && matches!(child.try_wait(), Ok(None)) {
+                    while asked.elapsed() < Duration::from_secs(1)
+                        && matches!(child.try_wait(), Ok(None))
+                    {
                         std::thread::sleep(Duration::from_millis(25));
                     }
                     kill_tree(&child);
@@ -506,10 +546,17 @@ impl Sandbox {
         // **An error part way through a Lua file stops the file**: a colour
         // scheme not installed in the copy takes every map after it, and the
         // file has to say they are missing.
-        let stopped = ["E5108:", "E5112:", "E5113:"].iter().any(|e| stderr.contains(e));
+        let stopped = ["E5108:", "E5112:", "E5113:"]
+            .iter()
+            .any(|e| stderr.contains(e));
         let said = Some(stderr).and_then(|text| {
-            let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-            let numbered = |l: &&&str| l.starts_with('E') && l[1..].starts_with(|c: char| c.is_ascii_digit());
+            let lines: Vec<&str> = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect();
+            let numbered =
+                |l: &&&str| l.starts_with('E') && l[1..].starts_with(|c: char| c.is_ascii_digit());
             let line = lines.iter().find(numbered).or(lines.first())?;
             let line = line.replace(&self.home.display().to_string(), "~");
             Some(line.chars().take(200).collect::<String>())
@@ -517,22 +564,35 @@ impl Sandbox {
         // Read as UTF-8 where it is not: Neovim writes a description's bytes
         // as they are, and one byte that is not UTF-8 would make the whole
         // dump unreadable.
-        let read = std::fs::read(&out).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-        let Some(json) = read.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else {
+        let read = std::fs::read(&out)
+            .ok()
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let Some(json) = read.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        else {
             return Err(Failed::NoOutput(said));
         };
         if json.get("error").and_then(|e| e.as_str()) == Some("too old") {
-            let found = json.get("nvim").or(json.get("vim")).and_then(|v| v.as_str()).unwrap_or("an older one");
+            let found = json
+                .get("nvim")
+                .or(json.get("vim"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("an older one");
             return Err(Failed::TooOld(found.to_string()));
         }
-        Ok(Dumped { json, said, stopped })
+        Ok(Dumped {
+            json,
+            said,
+            stopped,
+        })
     }
 }
 
 /// Whether `a` and `b` are one file (`b` there at all, and the same file
 /// as `a`).
 fn same_file(a: &Path, b: &Path) -> bool {
-    let (Ok(x), Ok(y)) = (std::fs::metadata(a), std::fs::metadata(b)) else { return false };
+    let (Ok(x), Ok(y)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -541,7 +601,9 @@ fn same_file(a: &Path, b: &Path) -> bool {
     #[cfg(not(unix))]
     {
         let _ = (x, y);
-        std::fs::canonicalize(a).ok().is_some_and(|a| std::fs::canonicalize(b).ok() == Some(a))
+        std::fs::canonicalize(a)
+            .ok()
+            .is_some_and(|a| std::fs::canonicalize(b).ok() == Some(a))
     }
 }
 
@@ -651,8 +713,12 @@ fn kill_strays(root: &Path) {
                 if pid <= 1 || pid == me {
                     continue;
                 }
-                let inside = processes::directory(pid).is_some_and(|dir| roots.iter().any(|r| dir.starts_with(r)));
-                if inside || processes::environment(pid, &mut buffer).is_some_and(|env| carries(env, &needle)) {
+                let inside = processes::directory(pid)
+                    .is_some_and(|dir| roots.iter().any(|r| dir.starts_with(r)));
+                if inside
+                    || processes::environment(pid, &mut buffer)
+                        .is_some_and(|env| carries(env, &needle))
+                {
                     // SAFETY: as in `signal_group`, two integers.
                     unsafe {
                         libc::kill(pid, libc::SIGKILL);
@@ -674,15 +740,21 @@ fn kill_strays(root: &Path) {
 /// one of its strings.
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 pub(super) fn carries(env: &[u8], needle: &[u8]) -> bool {
-    env.windows(needle.len()).enumerate().any(|(at, w)| w == needle && (at == 0 || env[at - 1] == 0))
+    env.windows(needle.len())
+        .enumerate()
+        .any(|(at, w)| w == needle && (at == 0 || env[at - 1] == 0))
 }
 
 /// The process table, as far as it is ours to read.
 #[cfg(target_os = "linux")]
 mod processes {
     pub(super) fn all() -> Vec<libc::pid_t> {
-        let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
-        dir.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()
+        let Ok(dir) = std::fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        dir.flatten()
+            .filter_map(|e| e.file_name().to_str()?.parse().ok())
+            .collect()
     }
 
     /// The directory it works in.
@@ -710,7 +782,8 @@ mod processes {
                 return Vec::new();
             }
             let mut pids: Vec<libc::pid_t> = vec![0; count as usize + 64];
-            let bytes = libc::c_int::try_from(pids.len() * std::mem::size_of::<libc::pid_t>()).unwrap_or(0);
+            let bytes =
+                libc::c_int::try_from(pids.len() * std::mem::size_of::<libc::pid_t>()).unwrap_or(0);
             let got = libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes);
             pids.truncate(got.max(0) as usize);
             pids
@@ -725,8 +798,16 @@ mod processes {
         // NUL within its `MAXPATHLEN` bytes.
         unsafe {
             let mut info: libc::proc_vnodepathinfo = std::mem::zeroed();
-            let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_vnodepathinfo>()).ok()?;
-            if libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&raw mut info).cast(), size) != size {
+            let size =
+                libc::c_int::try_from(std::mem::size_of::<libc::proc_vnodepathinfo>()).ok()?;
+            if libc::proc_pidinfo(
+                pid,
+                libc::PROC_PIDVNODEPATHINFO,
+                0,
+                (&raw mut info).cast(),
+                size,
+            ) != size
+            {
                 return None;
             }
             let path = std::slice::from_raw_parts(
@@ -748,21 +829,36 @@ mod processes {
                 let mut most: libc::c_int = 0;
                 let mut size = std::mem::size_of::<libc::c_int>();
                 let mut name = [libc::CTL_KERN, libc::KERN_ARGMAX];
-                if libc::sysctl(name.as_mut_ptr(), 2, (&raw mut most).cast(), &mut size, std::ptr::null_mut(), 0) != 0 {
+                if libc::sysctl(
+                    name.as_mut_ptr(),
+                    2,
+                    (&raw mut most).cast(),
+                    &mut size,
+                    std::ptr::null_mut(),
+                    0,
+                ) != 0
+                {
                     return None;
                 }
                 buffer.resize(usize::try_from(most).ok()?, 0);
             }
             let mut size = buffer.len();
             let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-            if libc::sysctl(name.as_mut_ptr(), 3, buffer.as_mut_ptr().cast(), &mut size, std::ptr::null_mut(), 0) != 0 {
+            if libc::sysctl(
+                name.as_mut_ptr(),
+                3,
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            ) != 0
+            {
                 return None;
             }
             Some(&buffer[..size])
         }
     }
 }
-
 
 /// **Ctrl-C, `kill` and a closed terminal, during an import**. The editor
 /// leads a process group of its own, so the terminal's SIGINT reaches yumete
@@ -820,7 +916,9 @@ mod signals {
                 now.sa_flags = libc::SA_RESTART;
                 for signal in CAUGHT {
                     let mut old: libc::sigaction = std::mem::zeroed();
-                    if libc::sigaction(signal, std::ptr::null(), &mut old) != 0 || old.sa_sigaction == libc::SIG_IGN {
+                    if libc::sigaction(signal, std::ptr::null(), &mut old) != 0
+                        || old.sa_sigaction == libc::SIG_IGN
+                    {
                         continue;
                     }
                     if libc::sigaction(signal, &now, std::ptr::null_mut()) == 0 {
@@ -909,7 +1007,14 @@ pub(super) fn nvim_args(how: Nvim, sandbox: &Sandbox) -> Vec<OsString> {
             args.push(base.into_os_string());
         }
     }
-    for a in ["--headless", "-i", "NONE", "-n", "-c", "lua dofile(vim.env.YUMETE_DUMP_SCRIPT)"] {
+    for a in [
+        "--headless",
+        "-i",
+        "NONE",
+        "-n",
+        "-c",
+        "lua dofile(vim.env.YUMETE_DUMP_SCRIPT)",
+    ] {
         args.push(a.into());
     }
     args
@@ -928,7 +1033,13 @@ pub(super) enum Nvim {
 pub(super) fn vim_args(vimrc: Option<&Path>) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec!["-N".into(), "-es".into(), "-u".into()];
     args.push(vimrc.map_or_else(|| "NONE".into(), |p| p.as_os_str().to_os_string()));
-    for a in ["-i", "NONE", "-n", "-c", "execute 'source' fnameescape($YUMETE_DUMP_SCRIPT)"] {
+    for a in [
+        "-i",
+        "NONE",
+        "-n",
+        "-c",
+        "execute 'source' fnameescape($YUMETE_DUMP_SCRIPT)",
+    ] {
         args.push(a.into());
     }
     args

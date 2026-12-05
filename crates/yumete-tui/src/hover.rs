@@ -161,7 +161,8 @@ impl Hover {
     /// rest: whatever the answer, [`Self::text_says`] and the two beside it
     /// settle the question until the pointer rests again.
     pub fn text_owed(&self) -> Option<(u16, u16)> {
-        self.showing().filter(|_| self.text_on && self.text.is_none())
+        self.showing()
+            .filter(|_| self.text_on && self.text.is_none())
     }
 
     /// The cell is not a word of the text, or the word has nothing to say.
@@ -190,7 +191,10 @@ impl Hover {
     /// gone from the word, or anything done since, and the answer is
     /// dropped. Whether it was taken.
     pub fn text_answered(&mut self, told: Option<yumete_core::lsp::Told>) -> bool {
-        let Some(Asked::Waiting(word)) = self.text.take_if(|asked| matches!(asked, Asked::Waiting(_))) else {
+        let Some(Asked::Waiting(word)) = self
+            .text
+            .take_if(|asked| matches!(asked, Asked::Waiting(_)))
+        else {
             return false;
         };
         self.text = Some(match told.and_then(docs_words) {
@@ -233,7 +237,9 @@ impl Hover {
         self.held = false;
         self.shown = self.ready()
             && cell.is_some()
-            && self.closed.is_some_and(|closed| now.saturating_duration_since(closed) < AGAIN_WITHIN);
+            && self
+                .closed
+                .is_some_and(|closed| now.saturating_duration_since(closed) < AGAIN_WITHIN);
     }
 
     /// A press of the button, a drag or the wheel at `cell`: the panel goes,
@@ -396,22 +402,30 @@ pub fn draw(frame: &mut Frame, config: &Config, area: Rect) -> Option<Rect> {
         true => found.at.1,
         false => area.y + area.height,
     };
-    crate::panel::draw(frame, config, area, bottom, crate::chrome::Spot::cell(found.at), false, &crate::panel::Panel {
-        stand: crate::panel::Stand::Pointer,
-        accent: None,
-        title: found.said.title,
-        lede: None,
-        entry: false,
-        body: crate::panel::Body::Prose(found.said.body),
-        scroll: 0,
-        vertical_text: false,
-        tag: None,
-        which: None,
-        typing: false,
-        reading: true,
-        marked: false,
-        code: Vec::new(),
-    })
+    crate::panel::draw(
+        frame,
+        config,
+        area,
+        bottom,
+        crate::chrome::Spot::cell(found.at),
+        false,
+        &crate::panel::Panel {
+            stand: crate::panel::Stand::Pointer,
+            accent: None,
+            title: found.said.title,
+            lede: None,
+            entry: false,
+            body: crate::panel::Body::Prose(found.said.body),
+            scroll: 0,
+            vertical_text: false,
+            tag: None,
+            which: None,
+            typing: false,
+            reading: true,
+            marked: false,
+            code: Vec::new(),
+        },
+    )
 }
 
 /// **What a word of the text says**, set as `Space k`'s float sets it: a
@@ -432,7 +446,14 @@ pub struct WordSaid {
 
 /// **A 百科 entry**, no more of it than `upto` lines: a panel holds fewer.
 pub fn entry_words(view: &yumete_core::editor::WikiView<'_>, upto: usize) -> WordSaid {
-    WordSaid { title: view.name.clone(), lede: view.lede(), entry: true, body: view.body_prose(upto), marked: true, code: Vec::new() }
+    WordSaid {
+        title: view.name.clone(),
+        lede: view.lede(),
+        entry: true,
+        body: view.body_prose(upto),
+        marked: true,
+        code: Vec::new(),
+    }
 }
 
 /// **A language server's documentation**, or nothing when it said only
@@ -455,7 +476,14 @@ pub fn docs_words(told: yumete_core::lsp::Told) -> Option<WordSaid> {
 /// columns to the left of the word's 縱, where the writing goes next, when
 /// they hold a whole panel or are the most there is, else those to its
 /// right.
-fn draw_word(frame: &mut Frame, config: &Config, area: Rect, at: (u16, u16), word: &Word, said: WordSaid) -> Option<Rect> {
+fn draw_word(
+    frame: &mut Frame,
+    config: &Config,
+    area: Rect,
+    at: (u16, u16),
+    word: &Word,
+    said: WordSaid,
+) -> Option<Rect> {
     let (right, floor) = (area.x + area.width, area.y + area.height);
     let (room, bottom, at) = match word.zong {
         None => {
@@ -464,7 +492,9 @@ fn draw_word(frame: &mut Frame, config: &Config, area: Rect, at: (u16, u16), wor
             // What it says, counted in rows: the ring, the 章節 line with
             // the blank row under it, and the body folded to the measure.
             let measure = (area.width.min(WIDEST) as usize).saturating_sub(4).max(1);
-            let rows = 2 + 2 * usize::from(said.lede.is_some()) + crate::panel::wrap(&said.body, measure).len();
+            let rows = 2
+                + 2 * usize::from(said.lede.is_some())
+                + crate::panel::wrap(&said.body, measure).len();
             let (_, held) = crate::chrome::room(below, false, crate::chrome::Use::Point);
             match rows <= held as usize || below.height >= above.height {
                 true => (below, floor, at),
@@ -483,22 +513,30 @@ fn draw_word(frame: &mut Frame, config: &Config, area: Rect, at: (u16, u16), wor
             }
         }
     };
-    crate::panel::draw(frame, config, room, bottom, crate::chrome::Spot::cell(at), false, &crate::panel::Panel {
-        stand: crate::panel::Stand::Pointer,
-        accent: None,
-        title: said.title,
-        lede: said.lede,
-        entry: said.entry,
-        body: crate::panel::Body::Prose(said.body),
-        scroll: 0,
-        vertical_text: false,
-        tag: None,
-        which: None,
-        typing: false,
-        reading: true,
-        marked: said.marked,
-        code: said.code,
-    })
+    crate::panel::draw(
+        frame,
+        config,
+        room,
+        bottom,
+        crate::chrome::Spot::cell(at),
+        false,
+        &crate::panel::Panel {
+            stand: crate::panel::Stand::Pointer,
+            accent: None,
+            title: said.title,
+            lede: said.lede,
+            entry: said.entry,
+            body: crate::panel::Body::Prose(said.body),
+            scroll: 0,
+            vertical_text: false,
+            tag: None,
+            which: None,
+            typing: false,
+            reading: true,
+            marked: said.marked,
+            code: said.code,
+        },
+    )
 }
 
 /// `name：value`, a row of a panel.
@@ -623,13 +661,18 @@ pub fn loudness(severity: yumete_core::problem::Severity) -> String {
 /// **Every diagnostic on one line**, each as the problem panel writes it,
 /// for the gutter's sign and the message drawn after the line, which shows
 /// only the loudest.
-pub fn problem_words<'a>(said: impl IntoIterator<Item = &'a yumete_core::problem::Problem>) -> Option<Said> {
+pub fn problem_words<'a>(
+    said: impl IntoIterator<Item = &'a yumete_core::problem::Problem>,
+) -> Option<Said> {
     let rows: Vec<String> = said
         .into_iter()
         .map(|p| format!("{}　{}", loudness(p.severity), p.message.trim()))
         .collect();
     (!rows.is_empty()).then(|| {
-        Said::new(yumete_core::messages::say(yumete_core::sidebar::Info::Problems.tag(), &[]), rows.join("\n\n"))
+        Said::new(
+            yumete_core::messages::say(yumete_core::sidebar::Info::Problems.tag(), &[]),
+            rows.join("\n\n"),
+        )
     })
 }
 
@@ -653,12 +696,21 @@ pub struct Covered {
 /// first, and that a click turns the page there.
 pub fn scrollbar_words(covered: &Covered) -> Option<Said> {
     let mut rows = Vec::new();
-    let one = |message: &Option<String>| message.as_deref().map(str::trim).unwrap_or("").to_string();
+    let one =
+        |message: &Option<String>| message.as_deref().map(str::trim).unwrap_or("").to_string();
     if covered.errors.0 > 0 {
-        rows.push(say!("hover.scrollbar-errors", covered.errors.0, one(&covered.errors.1)));
+        rows.push(say!(
+            "hover.scrollbar-errors",
+            covered.errors.0,
+            one(&covered.errors.1)
+        ));
     }
     if covered.warnings.0 > 0 {
-        rows.push(say!("hover.scrollbar-warnings", covered.warnings.0, one(&covered.warnings.1)));
+        rows.push(say!(
+            "hover.scrollbar-warnings",
+            covered.warnings.0,
+            one(&covered.warnings.1)
+        ));
     }
     if covered.search > 0 {
         rows.push(say!("hover.scrollbar-search", covered.search));
@@ -688,7 +740,9 @@ pub fn scrollbar_words(covered: &Covered) -> Option<Said> {
 /// away. Motion within a cell still costs nothing. `last` is the cell of
 /// the last mouse event read, whichever kind.
 pub(crate) fn worth_a_pass(event: &Event, hover: bool, last: &mut Option<(u16, u16)>) -> bool {
-    let Event::Mouse(mouse) = event else { return true };
+    let Event::Mouse(mouse) = event else {
+        return true;
+    };
     let cell = (mouse.column, mouse.row);
     let new = *last != Some(cell);
     *last = Some(cell);
@@ -698,7 +752,8 @@ pub(crate) fn worth_a_pass(event: &Event, hover: bool, last: &mut Option<(u16, u
 /// **Whether the reader passes the pointer's motion on** ([`worth_a_pass`]):
 /// set by the loop from `[editor] mouse` and `mouse_hover`, read by the
 /// reader thread on every event.
-pub(crate) static HOVER_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static HOVER_WANTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// **What the hover panel hears** (`crate::hover`): the pointer coming to a
 /// cell — over nothing a panel is for when a page that takes the mouse is
@@ -724,10 +779,13 @@ pub(crate) fn hear_for_the_hover(
             let free = !pages && !mouse_held_off(editor, seats, *mouse);
             let on_the_word = free
                 && seats.hover.word().is_some_and(|word| {
-                    text_hit(editor, config, size, seats, *mouse, None).is_some_and(|hit| hit.on && word.over.contains(&hit.at))
+                    text_hit(editor, config, size, seats, *mouse, None)
+                        .is_some_and(|hit| hit.on && word.over.contains(&hit.at))
                 });
             if !on_the_word {
-                seats.hover.moved(free.then_some((mouse.column, mouse.row)), now);
+                seats
+                    .hover
+                    .moved(free.then_some((mouse.column, mouse.row)), now);
             }
         }
         Event::Mouse(mouse) => seats.hover.pressed((mouse.column, mouse.row), now),
@@ -754,17 +812,34 @@ pub(crate) fn ask_the_text(
     servers: &mut crate::server::Servers,
 ) {
     use yumete_core::editor::Pointed;
-    let Some((column, row)) = seats.hover.text_owed() else { return };
-    let mouse = ratatui::crossterm::event::MouseEvent { kind: MouseEventKind::Moved, column, row, modifiers: KeyModifiers::NONE };
+    let Some((column, row)) = seats.hover.text_owed() else {
+        return;
+    };
+    let mouse = ratatui::crossterm::event::MouseEvent {
+        kind: MouseEventKind::Moved,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
     let hit = text_hit(editor, config, size, seats, mouse, None).filter(|hit| hit.on);
-    let word = |over: std::ops::Range<usize>| crate::hover::Word { over, zong: hit.as_ref().and_then(|hit| hit.zong) };
+    let word = |over: std::ops::Range<usize>| crate::hover::Word {
+        over,
+        zong: hit.as_ref().and_then(|hit| hit.zong),
+    };
     match hit.as_ref().and_then(|hit| editor.what_is_at(hit.at)) {
         Some(Pointed::Entry { over, view }) => {
             // No more of the entry than a screen could hold.
             let upto = size.map_or(0, |size| size.height.max(size.width) as usize);
-            seats.hover.text_says(word(over), crate::hover::entry_words(&view, upto));
+            seats
+                .hover
+                .text_says(word(over), crate::hover::entry_words(&view, upto));
         }
-        Some(Pointed::Code { over, path, line, utf16 }) if servers.ask_at_the_pointer(editor, config, &path, line, utf16) => {
+        Some(Pointed::Code {
+            over,
+            path,
+            line,
+            utf16,
+        }) if servers.ask_at_the_pointer(editor, config, &path, line, utf16) => {
             seats.hover.text_waits(word(over));
         }
         _ => seats.hover.text_has_nothing(),
@@ -791,9 +866,16 @@ mod tests {
     #[test]
     fn the_input_method_cell_says_what_its_tag_leaves_out() {
         let said = scheme_words("甲乙", "丙", "丁戊", true).expect("series and author");
-        assert!(said.body.contains("甲乙") && said.body.contains("丙") && said.body.contains("丁戊"), "{said:?}");
+        assert!(
+            said.body.contains("甲乙") && said.body.contains("丙") && said.body.contains("丁戊"),
+            "{said:?}"
+        );
         assert_eq!(said.body.lines().count(), 3);
-        assert_eq!(scheme_words("甲乙", "", "", true), None, "the cell already says it");
+        assert_eq!(
+            scheme_words("甲乙", "", "", true),
+            None,
+            "the cell already says it"
+        );
         let cut = scheme_words("甲乙", "", "", false).expect("the name the cell lost");
         assert_eq!(cut.body.lines().count(), 1);
         assert!(cut.body.contains("甲乙"));
@@ -845,7 +927,11 @@ mod tests {
         assert_eq!(h.showing(), Some((2, 1)), "the next cell at once");
         h.drawn(false);
         h.moved(Some((3, 1)), t + ms(750));
-        assert_eq!(h.showing(), Some((3, 1)), "still within 200 ms of the one that was drawn");
+        assert_eq!(
+            h.showing(),
+            Some((3, 1)),
+            "still within 200 ms of the one that was drawn"
+        );
         h.drawn(false);
         h.moved(Some((4, 1)), t + ms(850));
         assert_eq!(h.showing(), None, "past 200 ms");
@@ -877,12 +963,20 @@ mod tests {
             assert_eq!(h.showing(), None, "{what}");
             h.composing(false);
             h.tick(t + ms(5000));
-            assert_eq!(h.showing(), None, "{what}: not back while the pointer rests");
+            assert_eq!(
+                h.showing(),
+                None,
+                "{what}: not back while the pointer rests"
+            );
             assert_eq!(h.due_in(t + ms(5000)), None, "{what}");
             h.moved(Some((7, 7)), t + ms(5000));
             assert_eq!(h.showing(), None, "{what}: not at once");
             h.tick(t + ms(5500));
-            assert_eq!(h.showing(), Some((7, 7)), "{what}: after the delay on the new cell");
+            assert_eq!(
+                h.showing(),
+                Some((7, 7)),
+                "{what}: after the delay on the new cell"
+            );
         }
     }
 
@@ -930,7 +1024,11 @@ mod tests {
         assert_eq!(h.showing(), None);
         h.composing(false);
         h.tick(t + ms(1500));
-        assert_eq!(h.showing(), Some((1, 1)), "the rest began on the move, which composing did not undo");
+        assert_eq!(
+            h.showing(),
+            Some((1, 1)),
+            "the rest began on the move, which composing did not undo"
+        );
         h.composing(true);
         assert_eq!(h.showing(), None);
     }
@@ -956,11 +1054,18 @@ mod tests {
     }
 
     fn word(from: usize, to: usize) -> Word {
-        Word { over: from..to, zong: None }
+        Word {
+            over: from..to,
+            zong: None,
+        }
     }
 
     fn told(text: &str) -> yumete_core::lsp::Told {
-        yumete_core::lsp::Told { text: text.to_string(), markdown: true, ..Default::default() }
+        yumete_core::lsp::Told {
+            text: text.to_string(),
+            markdown: true,
+            ..Default::default()
+        }
     }
 
     /// **`mouse_hover_text` off, the text is never asked**; on, it is asked
@@ -974,7 +1079,11 @@ mod tests {
         assert_eq!(h.showing(), Some((3, 4)));
         assert_eq!(h.text_owed(), None, "off by default");
         h.text_says(word(0, 2), docs_words(told("never asked")).unwrap());
-        assert_eq!((h.word(), h.word_said()), (None, None), "nothing is kept with it off");
+        assert_eq!(
+            (h.word(), h.word_said()),
+            (None, None),
+            "nothing is kept with it off"
+        );
 
         h.configure_text(true);
         h.moved(Some((5, 4)), t + ms(600));
@@ -1015,9 +1124,18 @@ mod tests {
         let (mut h, _) = waiting();
         assert!(h.text_answered(Some(told("fn four() -> u8"))));
         let (on, said) = h.word_said().expect("the answer is the panel");
-        assert_eq!((on, said.body.as_str(), said.marked), (&word(10, 14), "fn four() -> u8", true));
-        assert!(!h.text_answered(Some(told("a second answer"))), "one answer a rest");
-        assert_eq!(h.word_said().map(|(_, said)| said.body.as_str()), Some("fn four() -> u8"));
+        assert_eq!(
+            (on, said.body.as_str(), said.marked),
+            (&word(10, 14), "fn four() -> u8", true)
+        );
+        assert!(
+            !h.text_answered(Some(told("a second answer"))),
+            "one answer a rest"
+        );
+        assert_eq!(
+            h.word_said().map(|(_, said)| said.body.as_str()),
+            Some("fn four() -> u8")
+        );
 
         // The server had nothing: nothing is drawn, and the rest is settled.
         let (mut h, _) = waiting();
@@ -1057,10 +1175,17 @@ mod tests {
     /// under the name `Space k`'s float has.
     #[test]
     fn a_servers_words_keep_their_kind() {
-        let plain = yumete_core::lsp::Told { text: "a * b".to_string(), markdown: false, ..Default::default() };
+        let plain = yumete_core::lsp::Told {
+            text: "a * b".to_string(),
+            markdown: false,
+            ..Default::default()
+        };
         let said = docs_words(plain).unwrap();
         assert!(!said.marked && !said.entry && said.lede.is_none());
-        assert_eq!(said.title, yumete_core::messages::say(yumete_core::sidebar::Info::Docs.tag(), &[]));
+        assert_eq!(
+            said.title,
+            yumete_core::messages::say(yumete_core::sidebar::Info::Docs.tag(), &[])
+        );
         assert_eq!(docs_words(told("")), None);
     }
 
@@ -1070,11 +1195,17 @@ mod tests {
     fn a_place_offers_for_its_own_cells_only() {
         let said = |_| Some(Said::new("t".into(), "b".into()));
         begin(None, None, None);
-        offer(Rect::new(0, 0, 10, 10), false, |_| panic!("worked out with no panel wanted"));
+        offer(Rect::new(0, 0, 10, 10), false, |_| {
+            panic!("worked out with no panel wanted")
+        });
         begin(Some((12, 3)), None, None);
-        offer(Rect::new(0, 0, 10, 10), false, |_| panic!("worked out for a cell outside"));
+        offer(Rect::new(0, 0, 10, 10), false, |_| {
+            panic!("worked out for a cell outside")
+        });
         offer(Rect::new(10, 3, 5, 1), false, said);
-        offer(Rect::new(10, 3, 5, 1), false, |_| panic!("worked out after a place had answered"));
+        offer(Rect::new(10, 3, 5, 1), false, |_| {
+            panic!("worked out after a place had answered")
+        });
         assert!(FOUND.with(|f| f.borrow().as_ref().is_some_and(|f| f.at == (12, 3))));
         begin(None, None, None);
     }
@@ -1105,7 +1236,11 @@ mod tests {
             source: None,
             code: None,
         };
-        let said = [p(Severity::Warn, "unused x"), p(Severity::Error, "no such y"), p(Severity::Hint, "rename z")];
+        let said = [
+            p(Severity::Warn, "unused x"),
+            p(Severity::Error, "no such y"),
+            p(Severity::Hint, "rename z"),
+        ];
         let words = problem_words(&said).unwrap();
         let rows: Vec<&str> = words.body.split("\n\n").collect();
         assert_eq!(rows.len(), 3, "{rows:?}");
@@ -1129,11 +1264,26 @@ mod tests {
         };
         let words = file_words(&facts);
         assert_eq!(words.title, say!("file.title"));
-        for part in ["/book/drafts/one.md", "/book", "GBK", "CRLF", "2026-01-02 03:04", &say!("file.root")] {
+        for part in [
+            "/book/drafts/one.md",
+            "/book",
+            "GBK",
+            "CRLF",
+            "2026-01-02 03:04",
+            &say!("file.root"),
+        ] {
             assert!(words.body.contains(part), "{part} in {}", words.body);
         }
-        let unsaved = file_words(&yumete_core::editor::FileFacts { path: None, modified: None, ..facts });
-        assert!(unsaved.body.contains(&say!("file.never-saved")), "{}", unsaved.body);
+        let unsaved = file_words(&yumete_core::editor::FileFacts {
+            path: None,
+            modified: None,
+            ..facts
+        });
+        assert!(
+            unsaved.body.contains(&say!("file.never-saved")),
+            "{}",
+            unsaved.body
+        );
     }
 
     /// **The language-server cell**: each server with its version, state,
@@ -1150,7 +1300,13 @@ mod tests {
                 path: Some("/p/.pixi/envs/default/bin/ruff".into()),
                 environment: Some("default".into()),
             },
-            Facts { command: "pylsp".into(), said: None, ready: false, path: Some("/usr/bin/pylsp".into()), environment: None },
+            Facts {
+                command: "pylsp".into(),
+                said: None,
+                ready: false,
+                path: Some("/usr/bin/pylsp".into()),
+                environment: None,
+            },
         ];
         let standing = Standing::Serving(vec![("ruff".into(), true), ("pylsp".into(), false)]);
         let words = server_words(&standing, &facts, [1, 2, 3]).unwrap();
@@ -1170,7 +1326,11 @@ mod tests {
         assert_eq!(words.body, say!("file.server-exited", "gopls"));
         assert_eq!(server_words(&Standing::Unserved, &[], [0, 0, 0]), None);
         let checked = server_words(&Standing::Unserved, &[], [1, 0, 0]).unwrap();
-        assert_eq!(checked.body, say!("file.problem-counts", 1, 0, 0), "the config check needs no server");
+        assert_eq!(
+            checked.body,
+            say!("file.problem-counts", 1, 0, 0),
+            "the config check needs no server"
+        );
     }
 
     /// **A scrollbar mark says what its cell holds** and that a click turns
@@ -1186,7 +1346,13 @@ mod tests {
             changes: 1,
         };
         let words = scrollbar_words(&covered).unwrap();
-        assert!(words.body.contains(&say!("hover.scrollbar-errors", 2, "expected `;`")), "{}", words.body);
+        assert!(
+            words
+                .body
+                .contains(&say!("hover.scrollbar-errors", 2, "expected `;`")),
+            "{}",
+            words.body
+        );
         assert!(words.body.contains(&say!("hover.scrollbar-search", 3)));
         assert!(words.body.contains(&say!("hover.scrollbar-changes", 1)));
         assert!(!words.body.contains(&say!("hover.scrollbar-listing", 0)));

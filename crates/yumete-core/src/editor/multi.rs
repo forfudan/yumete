@@ -64,7 +64,8 @@ impl super::Editor {
             let flat = |line: usize| self.table_row_at(line);
             // 一行的前綴寬度索引：不折行的長行上，光標的列
             // 不必每動一下就把前面那一整段逐字素走一遍。
-            let widths = |rope: &ropey::Rope, line: usize, span: usize| self.line_widths(rope, line, span);
+            let widths =
+                |rope: &ropey::Rope, line: usize, span: usize| self.line_widths(rope, line, span);
             let width = self.wrap_width().unwrap_or(crate::wrap::NO_WRAP);
             let pads = |line: usize| self.diff_pads(width, line);
             let m = crate::wrap::Measure::new(width, &hide)
@@ -135,7 +136,12 @@ impl super::Editor {
                     {
                         // Warning: 複製件記下**它自己那一列**：它就是照這一列放下去的，
                         // 而接着按 `j` 要瞄準的正是這一列。
-                        into.push(Range { anchor, head, goal: Some(head_goal), goal_slot: None });
+                        into.push(Range {
+                            anchor,
+                            head,
+                            goal: Some(head_goal),
+                            goal_slot: None,
+                        });
                         placed += 1;
                     }
                 }
@@ -301,7 +307,9 @@ impl super::Editor {
         // cursor types the same keys, so the primary's recording is kept.
         let recorded = self.insert_recording.clone();
         let mut kept_recording = None;
-        let whole = was.iter().all(|one| self.spans_whole_lines(one.anchor, one.head));
+        let whole = was
+            .iter()
+            .all(|one| self.spans_whole_lines(one.anchor, one.head));
         self.every_selection_whole_lines = Some(whole);
         self.edit_round += 1;
         let mut out: Vec<Range> = Vec::with_capacity(was.len());
@@ -391,7 +399,12 @@ impl super::Editor {
         self.current_buffer_mut().journal = Some(Vec::new());
         let buffer = self.current_buffer();
         let others: Vec<Range> = self.sel.secondaries().copied().collect();
-        Some((buffer.id(), buffer.revision(), buffer.rope().clone(), others))
+        Some((
+            buffer.id(),
+            buffer.revision(),
+            buffer.rope().clone(),
+            others,
+        ))
     }
 
     /// For each line a selection starts on, the first selection (in document
@@ -401,7 +414,9 @@ impl super::Editor {
         let mut owners = std::collections::HashMap::new();
         for (nth, one) in self.sel.iter().enumerate() {
             let (from, _) = self.drawn(*one);
-            owners.entry(rope.char_to_line(from.min(rope.len_chars()))).or_insert(nth);
+            owners
+                .entry(rope.char_to_line(from.min(rope.len_chars())))
+                .or_insert(nth);
         }
         owners
     }
@@ -422,7 +437,12 @@ impl super::Editor {
     /// edit may have opened another buffer, and a journal left running there
     /// would grow for the rest of the session.
     fn take_the_journal(&mut self, id: u64) -> Option<Vec<(usize, usize, usize)>> {
-        let heard = self.buffers.iter_mut().find(|b| b.id() == id)?.journal.take();
+        let heard = self
+            .buffers
+            .iter_mut()
+            .find(|b| b.id() == id)?
+            .journal
+            .take();
         heard.filter(|_| self.current_buffer().id() == id)
     }
 
@@ -435,8 +455,13 @@ impl super::Editor {
     /// text differ, and every other selection is moved through it — after it
     /// by the difference in length, inside it to its start. A ropey clone is
     /// shared, so keeping the old text costs nothing until it is compared.
-    pub(super) fn after_a_primary_edit(&mut self, before: Option<(u64, u64, ropey::Rope, Vec<Range>)>) {
-        let Some((id, revision, old, others)) = before else { return };
+    pub(super) fn after_a_primary_edit(
+        &mut self,
+        before: Option<(u64, u64, ropey::Rope, Vec<Range>)>,
+    ) {
+        let Some((id, revision, old, others)) = before else {
+            return;
+        };
         let changes = self.take_the_journal(id);
         // `u` and `U` put every selection back themselves, so the restored
         // cursors are not moved a second time.
@@ -493,7 +518,11 @@ impl super::Editor {
             .enumerate()
             .map(|(nth, one)| match nth == primary {
                 true => *one,
-                false => Range { anchor: follow(one.anchor), head: follow(one.head), ..*one },
+                false => Range {
+                    anchor: follow(one.anchor),
+                    head: follow(one.head),
+                    ..*one
+                },
             })
             .collect();
         let merged = self.sel.rebuild(ranges, primary);
@@ -519,7 +548,12 @@ impl super::Editor {
     pub(super) fn from_drawn(&self, from: usize, to: usize) -> Range {
         let rope = self.current_buffer().rope();
         let head = crate::motion::prev_grapheme(rope, to).max(from);
-        Range { anchor: from, head, goal: None, goal_slot: None }
+        Range {
+            anchor: from,
+            head,
+            goal: None,
+            goal_slot: None,
+        }
     }
 
     /// **把每一段選區按行切開**（`A-s`，helix 的 `split_selection_on_newline`）。
@@ -756,7 +790,10 @@ impl super::Editor {
         let mut out: Vec<Range> = self.sel.iter().copied().collect();
         let column_of = |at: usize| {
             let line = rope.char_to_line(at);
-            (line, yumete_cjk::str_width(&rope.slice(rope.line_to_char(line)..at).to_string()))
+            (
+                line,
+                yumete_cjk::str_width(&rope.slice(rope.line_to_char(line)..at).to_string()),
+            )
         };
         // Each selection's line and the column of its head, as helix
         // measures it: past the last character of a forward one.
@@ -795,7 +832,13 @@ impl super::Editor {
             before = column;
             nth += 1;
         }
-        let ends: Vec<usize> = widths.iter().scan(0, |sum, w| { *sum += w; Some(*sum) }).collect();
+        let ends: Vec<usize> = widths
+            .iter()
+            .scan(0, |sum, w| {
+                *sum += w;
+                Some(*sum)
+            })
+            .collect();
         let mut pads: Vec<usize> = Vec::with_capacity(heads.len());
         row = usize::MAX;
         let mut added = 0usize;
@@ -972,7 +1015,10 @@ impl super::Editor {
         self.clamp_cursor();
         self.refresh_goal_column();
         // 「只留主選區，去掉 N 處」的反面，說法對稱。
-        self.murmur(say!("selection.dropped-the-primary", self.sel.len().to_string()));
+        self.murmur(say!(
+            "selection.dropped-the-primary",
+            self.sel.len().to_string()
+        ));
     }
 
     /// **合併**（`A--` 全併成一段、`A-_` 只併挨着的那些）。
@@ -1027,7 +1073,11 @@ impl super::Editor {
     pub(super) fn face_them_forward(&mut self) {
         self.sel.map(|one| {
             let (from, to) = one.span();
-            crate::selection::Range { anchor: from, head: to, ..one }
+            crate::selection::Range {
+                anchor: from,
+                head: to,
+                ..one
+            }
         });
         self.clamp_cursor();
     }
@@ -1104,7 +1154,10 @@ pub(super) fn each_selection_key(pending: &super::Pending, key: crate::input::Ke
         // (`goto_file_start_impl` transforms each). Merging is helix's answer,
         // so it is ours.
         super::Pending::Goto => {
-            matches!(key, crate::input::Key::Char('h' | 's' | 'l' | 'g' | 'e' | 'j' | 'k'))
+            matches!(
+                key,
+                crate::input::Key::Char('h' | 's' | 'l' | 'g' | 'e' | 'j' | 'k')
+            )
         }
         // `]f` `]t` `]c` `]p` `]g` and their `[`: helix transforms every
         // selection (`goto_ts_object_impl`, `goto_next_paragraph`,
@@ -1147,7 +1200,8 @@ pub(super) fn edits_every_selection(pending: &super::Pending, key: crate::input:
         // not reach the primary alone and leave the others on stale indexes. A count or the first half of a two-key motion only
         // sets the wait again, and does so the same at each.
         super::Pending::VimOperator { .. } => true,
-        super::Pending::None => matches!(
+        super::Pending::None => {
+            matches!(
             key,
             Key::Char('d') | Key::Alt('d') | Key::Char('p' | 'P')
         // Warning: **not `>` and `<`**: they indent every selection's lines in
@@ -1161,7 +1215,8 @@ pub(super) fn edits_every_selection(pending: &super::Pending, key: crate::input:
         // `C-a`/`C-x` 給每一段各加各的（#405 Phase 3）。
         ) || matches!(key, Key::Ctrl('a') | Key::Ctrl('x'))
             // The flavour's `D` / `A-D`, as `d` / `A-d`.
-            || matches!(key, Key::Char('D') | Key::Alt('D')),
+            || matches!(key, Key::Char('D') | Key::Alt('D'))
+        }
         _ => false,
     }
 }

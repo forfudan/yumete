@@ -272,7 +272,11 @@ impl Tail {
         let malformed = loop {
             match self.strict {
                 true => {
-                    let (result, used) = self.decoder.decode_to_string_without_replacement(bytes, &mut self.text, last);
+                    let (result, used) = self.decoder.decode_to_string_without_replacement(
+                        bytes,
+                        &mut self.text,
+                        last,
+                    );
                     bytes = &bytes[used..];
                     match result {
                         encoding_rs::DecoderResult::InputEmpty => break false,
@@ -281,7 +285,8 @@ impl Tail {
                     }
                 }
                 false => {
-                    let (result, used, _) = self.decoder.decode_to_string(bytes, &mut self.text, last);
+                    let (result, used, _) =
+                        self.decoder.decode_to_string(bytes, &mut self.text, last);
                     bytes = &bytes[used..];
                     match result {
                         encoding_rs::CoderResult::InputEmpty => break false,
@@ -354,7 +359,9 @@ impl Tail {
     /// A line as a row of the preview: without the carriage return of a
     /// CRLF file, a TAB as four spaces.
     fn as_a_row(line: &str) -> String {
-        line.strip_suffix('\r').unwrap_or(line).replace('\t', "    ")
+        line.strip_suffix('\r')
+            .unwrap_or(line)
+            .replace('\t', "    ")
     }
 }
 
@@ -385,14 +392,24 @@ impl Text {
             false => usize::MAX,
         };
         let tail = Tail::open(path, keeps, reads)?;
-        Some(Text { stamp: None, mark: 0, lines: Vec::new(), base: 0, tail: Some(tail), total: None, plain: long })
+        Some(Text {
+            stamp: None,
+            mark: 0,
+            lines: Vec::new(),
+            base: 0,
+            tail: Some(tail),
+            total: None,
+            plain: long,
+        })
     }
 
     /// Read the whole of a file under [`PREVIEW_PLAIN_PAST`], and mark it
     /// by where it is and what it says: the same name in another folder,
     /// or the same file written again, is another text.
     fn read_whole(&mut self, reads: &Reads) {
-        let Some(mut tail) = self.tail.take() else { return };
+        let Some(mut tail) = self.tail.take() else {
+            return;
+        };
         while let Some(row) = tail.next_row(true, reads) {
             self.lines.push(row);
         }
@@ -406,7 +423,10 @@ impl Text {
     /// what is kept. A file that can no longer be read is a text of no
     /// rows.
     fn read_from_the_top(&mut self, reads: &Reads) {
-        let again = self.tail.as_ref().and_then(|tail| Tail::open(&tail.path, tail.keeps, reads));
+        let again = self
+            .tail
+            .as_ref()
+            .and_then(|tail| Tail::open(&tail.path, tail.keeps, reads));
         self.lines.clear();
         self.base = 0;
         self.total = again.is_none().then_some(0);
@@ -462,7 +482,11 @@ impl Text {
     /// lines into rows, so it is read to the line, the rows before it kept
     /// as far back as a page reaches.
     fn row_of_line(&mut self, line: usize, reads: &Reads) -> usize {
-        if self.tail.as_ref().is_some_and(|tail| tail.line > line || (tail.line == line && tail.inside)) {
+        if self
+            .tail
+            .as_ref()
+            .is_some_and(|tail| tail.line > line || (tail.line == line && tail.inside))
+        {
             self.read_from_the_top(reads);
         }
         let Some(tail) = self.tail.as_mut() else {
@@ -491,7 +515,9 @@ impl Text {
 
     /// Read on until row `upto` is at hand or the text ends.
     fn read_to(&mut self, upto: usize, reads: &Reads) {
-        let Some(tail) = self.tail.as_mut() else { return };
+        let Some(tail) = self.tail.as_mut() else {
+            return;
+        };
         while tail.row <= upto {
             match tail.next_row(true, reads) {
                 Some(row) => self.lines.push(row),
@@ -505,7 +531,12 @@ impl Text {
 
     /// `count` rows from row `from`, as many of them as are at hand.
     fn rows(&self, from: usize, count: usize) -> Vec<String> {
-        self.lines.iter().skip(from.saturating_sub(self.base)).take(count).cloned().collect()
+        self.lines
+            .iter()
+            .skip(from.saturating_sub(self.base))
+            .take(count)
+            .cloned()
+            .collect()
     }
 
     /// Whether row `row` is at hand.
@@ -545,7 +576,9 @@ impl Editor {
     fn seen_of<R>(&self, item: &Item, with: impl FnOnce(&mut Seen) -> R) -> R {
         let root = self.picker_root();
         let mut seen = self.preview_seen.borrow_mut();
-        let same = seen.as_ref().is_some_and(|s| s.item == *item && s.mode == self.history_mode && s.root.as_deref() == root);
+        let same = seen.as_ref().is_some_and(|s| {
+            s.item == *item && s.mode == self.history_mode && s.root.as_deref() == root
+        });
         if !same {
             *seen = None;
         }
@@ -570,13 +603,19 @@ impl Editor {
     /// time the entry is highlighted, and again the next time it is.
     fn file_size(&self, item: &Item, path: &Path) -> Option<u64> {
         self.seen_of(item, |seen| {
-            *seen.size.get_or_insert_with(|| std::fs::metadata(path).ok().filter(|m| m.is_file()).map(|m| m.len()))
+            *seen.size.get_or_insert_with(|| {
+                std::fs::metadata(path)
+                    .ok()
+                    .filter(|m| m.is_file())
+                    .map(|m| m.len())
+            })
         })
     }
 
     /// Whether that file is past [`PREVIEW_PLAIN_PAST`].
     fn file_is_long(&self, item: &Item, path: &Path) -> bool {
-        self.file_size(item, path).is_some_and(|size| size > PREVIEW_PLAIN_PAST as u64)
+        self.file_size(item, path)
+            .is_some_and(|size| size > PREVIEW_PLAIN_PAST as u64)
     }
 
     /// **The head of the highlighted file, read once**: `rows` rows of it,
@@ -586,18 +625,27 @@ impl Editor {
     /// row, since it is drawn as it is and nothing below the pane is
     /// parsed.
     pub(super) fn file_head(&self, item: &Item, path: &Path, rows: usize) -> Option<Vec<String>> {
-        let kept = self.seen_of(item, |seen| seen.head.as_ref().filter(|(asked, _)| *asked >= rows).map(|(_, lines)| lines.clone()));
+        let kept = self.seen_of(item, |seen| {
+            seen.head
+                .as_ref()
+                .filter(|(asked, _)| *asked >= rows)
+                .map(|(_, lines)| lines.clone())
+        });
         if let Some(lines) = kept {
             return lines;
         }
         let reads = &self.preview_reads;
         let lines = match self.file_size(item, path) {
             None => None,
-            Some(size) if size > PREVIEW_PLAIN_PAST as u64 => Text::of_file(path, true, reads).map(|mut text| {
-                let upto = self.preview_pane_rows().map_or(rows, |pane| rows.min(pane + 1));
-                text.read_to(upto.saturating_sub(1), reads);
-                text.rows(0, upto)
-            }),
+            Some(size) if size > PREVIEW_PLAIN_PAST as u64 => {
+                Text::of_file(path, true, reads).map(|mut text| {
+                    let upto = self
+                        .preview_pane_rows()
+                        .map_or(rows, |pane| rows.min(pane + 1));
+                    text.read_to(upto.saturating_sub(1), reads);
+                    text.rows(0, upto)
+                })
+            }
             Some(_) => super::sidebar::head_of_file(path, rows, reads),
         };
         self.seen_of(item, |seen| seen.head = Some((rows, lines.clone())));
@@ -608,13 +656,26 @@ impl Editor {
     /// `rows / 2` above its line and as many below, and whether the file
     /// has rows beyond them. The file is read as far as those rows and no
     /// further, and the rows are kept until the highlight moves.
-    pub(super) fn rows_around(&self, item: &Item, path: &Path, line: usize, rows: usize) -> Vec<String> {
-        let kept = self.seen_of(item, |seen| seen.around.as_ref().filter(|(asked, ..)| *asked == rows).map(|(_, lines, _)| lines.clone()));
+    pub(super) fn rows_around(
+        &self,
+        item: &Item,
+        path: &Path,
+        line: usize,
+        rows: usize,
+    ) -> Vec<String> {
+        let kept = self.seen_of(item, |seen| {
+            seen.around
+                .as_ref()
+                .filter(|(asked, ..)| *asked == rows)
+                .map(|(_, lines, _)| lines.clone())
+        });
         if let Some(lines) = kept {
             return lines;
         }
         let reads = &self.preview_reads;
-        let text = self.file_size(item, path).and_then(|size| Text::of_file(path, size > PREVIEW_PLAIN_PAST as u64, reads));
+        let text = self
+            .file_size(item, path)
+            .and_then(|size| Text::of_file(path, size > PREVIEW_PLAIN_PAST as u64, reads));
         let (lines, more) = match text {
             Some(mut text) => {
                 let hit = text.row_of_line(line, reads);
@@ -633,12 +694,20 @@ impl Editor {
     /// not show.** `len` is how many rows the head came to when one more
     /// than the pane was asked for, `rows` the rows a place was asked
     /// around.
-    pub(super) fn head_has_more(&self, item: &Item, len: Option<usize>, rows: usize, pane: usize) -> bool {
+    pub(super) fn head_has_more(
+        &self,
+        item: &Item,
+        len: Option<usize>,
+        rows: usize,
+        pane: usize,
+    ) -> bool {
         match item {
             row if super::versions::is_a_version(row) => self.history_preview_len(row) > pane,
             Item::Place(_, _, line, _) => match self.preview_source(item) {
                 Some(buffer) => *line > rows / 2 || buffer.rope().len_lines() > line + rows / 2 + 1,
-                None => self.seen_of(item, |seen| seen.around.as_ref().is_some_and(|(.., more)| *more)),
+                None => self.seen_of(item, |seen| {
+                    seen.around.as_ref().is_some_and(|(.., more)| *more)
+                }),
             },
             _ => len.is_some_and(|len| len > pane),
         }
@@ -648,7 +717,9 @@ impl Editor {
     /// page keeps one row of the page before it, so the eye has a line to
     /// find its place by.
     pub(super) fn page_picker_preview(&mut self, down: bool) {
-        let Some(rows) = self.preview_pane_rows() else { return };
+        let Some(rows) = self.preview_pane_rows() else {
+            return;
+        };
         self.scroll_picker_preview(down, rows.saturating_sub(1).max(1));
     }
 
@@ -662,8 +733,12 @@ impl Editor {
     /// than a pane when the line is near the top: down starts so that the
     /// last row shown is still in the pane, up so that the first is.
     pub fn scroll_picker_preview(&mut self, down: bool, lines: usize) {
-        let Some(rows) = self.preview_pane_rows() else { return };
-        let Some(picker) = self.picker.as_ref().filter(|p| !p.preview_hidden) else { return };
+        let Some(rows) = self.preview_pane_rows() else {
+            return;
+        };
+        let Some(picker) = self.picker.as_ref().filter(|p| !p.preview_hidden) else {
+            return;
+        };
         let Some(item) = picker.chosen() else { return };
         let (mode, root) = (self.history_mode, self.picker_root());
         {
@@ -676,7 +751,13 @@ impl Editor {
                     };
                 }
                 None => {
-                    let mut page = Paged { item: item.clone(), mode, root: root.map(Path::to_path_buf), at: 0, text: None };
+                    let mut page = Paged {
+                        item: item.clone(),
+                        mode,
+                        root: root.map(Path::to_path_buf),
+                        at: 0,
+                        text: None,
+                    };
                     let (top, last) = match &item {
                         Item::Place(_, _, line, _) => {
                             self.read_the_text(&mut page);
@@ -711,7 +792,9 @@ impl Editor {
     /// Have the text of a page's entry read, when it is one that is read
     /// to be paged: an open buffer's as it is now, a file's once.
     fn read_the_text(&self, page: &mut Paged) {
-        let stamp = self.preview_source(&page.item).map(|b| (b.id(), b.revision()));
+        let stamp = self
+            .preview_source(&page.item)
+            .map(|b| (b.id(), b.revision()));
         if page.text.as_ref().is_none_or(|text| text.stamp != stamp) {
             self.preview_reads.text();
             page.text = self.read_for_paging(&page.item);
@@ -723,14 +806,20 @@ impl Editor {
     /// paged, which is shown by its head, and for one with no text to page.
     pub(super) fn paged_preview(&self, item: &Item, rows: usize) -> Option<Page> {
         let mut paged = self.paged.borrow_mut();
-        let page = paged.as_mut().filter(|p| p.is_of(item, self.history_mode, self.picker_root()))?;
+        let page = paged
+            .as_mut()
+            .filter(|p| p.is_of(item, self.history_mode, self.picker_root()))?;
         let stop = |at: usize, total: usize| at.min(total.saturating_sub(rows.max(1)));
         match item {
             row if super::versions::is_a_version(row) => {
                 let total = self.history_preview_len(row);
                 page.at = stop(page.at, total);
                 let (name, lines) = self.history_preview(row, page.at, rows);
-                Some(Page { name, lines, more: total > rows })
+                Some(Page {
+                    name,
+                    lines,
+                    more: total > rows,
+                })
             }
             Item::File(..) | Item::Changed(..) | Item::Buffer(..) | Item::Place(..) => {
                 self.read_the_text(page);
@@ -746,7 +835,11 @@ impl Editor {
                     _ => String::new(),
                 };
                 let more = page.at > 0 || text.has_row(page.at + rows);
-                Some(Page { name, lines: text.rows(page.at, rows), more })
+                Some(Page {
+                    name,
+                    lines: text.rows(page.at, rows),
+                    more,
+                })
             }
             // A folder's entries, a clipboard entry, a session's files: the
             // whole of each is made as its head is, and cut at the page.
@@ -757,7 +850,11 @@ impl Editor {
                 };
                 page.at = stop(page.at, all.len());
                 let more = all.len() > rows;
-                Some(Page { name, lines: all.into_iter().skip(page.at).take(rows).collect(), more })
+                Some(Page {
+                    name,
+                    lines: all.into_iter().skip(page.at).take(rows).collect(),
+                    more,
+                })
             }
         }
     }
@@ -768,20 +865,27 @@ impl Editor {
     pub fn picker_preview_page(&self) -> Option<PreviewPage> {
         let item = self.picker.as_ref()?.chosen()?;
         let paged = self.paged.borrow();
-        let page = paged.as_ref().filter(|p| p.is_of(&item, self.history_mode, self.picker_root()))?;
+        let page = paged
+            .as_ref()
+            .filter(|p| p.is_of(&item, self.history_mode, self.picker_root()))?;
         let whole = match (&item, page.text.as_ref()) {
-            (row, _) if super::versions::is_a_version(row) => match self.history_text_is_long(row) {
-                true => None,
-                false => self.history_text_rows(row, |key, _| {
-                    let mut hasher = DefaultHasher::new();
-                    key.hash(&mut hasher);
-                    hasher.finish()
-                }),
-            },
+            (row, _) if super::versions::is_a_version(row) => {
+                match self.history_text_is_long(row) {
+                    true => None,
+                    false => self.history_text_rows(row, |key, _| {
+                        let mut hasher = DefaultHasher::new();
+                        key.hash(&mut hasher);
+                        hasher.finish()
+                    }),
+                }
+            }
             (_, Some(text)) if !text.plain && text.tail.is_none() => Some(text.mark),
             _ => None,
         };
-        Some(PreviewPage { first: page.at, whole })
+        Some(PreviewPage {
+            first: page.at,
+            whole,
+        })
     }
 
     /// **The whole text of a paged preview**, for the front end to parse
@@ -793,7 +897,11 @@ impl Editor {
             return self.history_text_rows(&item, |_, lines| read(lines));
         }
         let paged = self.paged.borrow();
-        let text = paged.as_ref().filter(|p| p.is_of(&item, self.history_mode, self.picker_root()))?.text.as_ref()?;
+        let text = paged
+            .as_ref()
+            .filter(|p| p.is_of(&item, self.history_mode, self.picker_root()))?
+            .text
+            .as_ref()?;
         (text.tail.is_none() && !text.plain).then(|| read(&text.lines))
     }
 
@@ -829,11 +937,19 @@ impl Editor {
         if self.preview_pane_rows().is_none() {
             return false;
         }
-        let Some(picker) = self.picker.as_ref().filter(|p| !p.preview_hidden) else { return false };
-        let Some(item) = picker.chosen() else { return false };
+        let Some(picker) = self.picker.as_ref().filter(|p| !p.preview_hidden) else {
+            return false;
+        };
+        let Some(item) = picker.chosen() else {
+            return false;
+        };
         let seen = self.preview_seen.borrow();
         seen.as_ref()
-            .filter(|s| s.item == item && s.mode == self.history_mode && s.root.as_deref() == self.picker_root())
+            .filter(|s| {
+                s.item == item
+                    && s.mode == self.history_mode
+                    && s.root.as_deref() == self.picker_root()
+            })
             .and_then(|s| s.more)
             .unwrap_or(false)
     }
@@ -845,11 +961,16 @@ impl Editor {
         let here = self.picker.as_ref().and_then(crate::picker::Picker::chosen);
         let (mode, root) = (self.history_mode, self.picker_root());
         let mut paged = self.paged.borrow_mut();
-        if paged.as_ref().is_some_and(|p| !here.as_ref().is_some_and(|item| p.is_of(item, mode, root))) {
+        if paged
+            .as_ref()
+            .is_some_and(|p| !here.as_ref().is_some_and(|item| p.is_of(item, mode, root)))
+        {
             *paged = None;
         }
         let mut seen = self.preview_seen.borrow_mut();
-        if seen.as_ref().is_some_and(|s| Some(&s.item) != here.as_ref() || s.mode != mode || s.root.as_deref() != root) {
+        if seen.as_ref().is_some_and(|s| {
+            Some(&s.item) != here.as_ref() || s.mode != mode || s.root.as_deref() != root
+        }) {
             *seen = None;
         }
     }
@@ -889,7 +1010,9 @@ impl Editor {
             Item::Buffer(i, _) => self.buffers.get(*i),
             _ => {
                 let path = self.preview_path(item)?;
-                self.buffers.iter().find(|b| b.path() == Some(path.as_path()))
+                self.buffers
+                    .iter()
+                    .find(|b| b.path() == Some(path.as_path()))
             }
         }
     }
@@ -900,7 +1023,10 @@ impl Editor {
     fn read_for_paging(&self, item: &Item) -> Option<Text> {
         if let Some(buffer) = self.preview_source(item) {
             // A preview buffer has no text to show.
-            return buffer.preview_main().is_none().then(|| Text::of_buffer(buffer));
+            return buffer
+                .preview_main()
+                .is_none()
+                .then(|| Text::of_buffer(buffer));
         }
         let path = self.preview_path(item)?;
         let size = std::fs::metadata(&path).ok().filter(|m| m.is_file())?.len();
@@ -943,7 +1069,11 @@ impl Editor {
     /// long file is not held whole.
     #[cfg(test)]
     pub fn preview_rows_held(&self) -> usize {
-        self.paged.borrow().as_ref().and_then(|p| p.text.as_ref()).map_or(0, |text| text.lines.len())
+        self.paged
+            .borrow()
+            .as_ref()
+            .and_then(|p| p.text.as_ref())
+            .map_or(0, |text| text.lines.len())
     }
 }
 
@@ -953,7 +1083,8 @@ mod tests {
 
     /// A scratch folder, emptied.
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-preview-page-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-preview-page-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::canonicalize(&dir).unwrap()
@@ -996,7 +1127,12 @@ mod tests {
     }
 
     fn first_row(ed: &Editor) -> String {
-        ed.picker_preview(20).expect("a preview").1.first().cloned().unwrap_or_default()
+        ed.picker_preview(20)
+            .expect("a preview")
+            .1
+            .first()
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Whether the hint row names the keys that page the preview.
@@ -1008,7 +1144,10 @@ mod tests {
     fn the_preview_pages_past_its_head_and_stops_at_both_ends() {
         let (_dir, mut ed) = picker_on_a_long_file("ends", 500);
         assert_eq!(first_row(&ed), "row 00000");
-        assert!(ed.picker_preview_page().is_none(), "not paged until a key asks");
+        assert!(
+            ed.picker_preview_page().is_none(),
+            "not paged until a key asks"
+        );
         assert_eq!(ed.preview_texts_read(), 0, "and nothing read for it");
 
         // A page is the pane less the one row kept from the page before.
@@ -1094,11 +1233,19 @@ mod tests {
         // is read on past the pane: one chunk of the file, read once.
         let head = ed.picker_preview(20 + 300).expect("a head");
         assert_eq!(head.1.first().map(String::as_str), Some("row 00000"));
-        assert!(ed.preview_bytes_read() <= 2 * CHUNK, "the head read {} of {size}", ed.preview_bytes_read());
+        assert!(
+            ed.preview_bytes_read() <= 2 * CHUNK,
+            "the head read {} of {size}",
+            ed.preview_bytes_read()
+        );
         let read = ed.preview_bytes_read();
         let _ = ed.picker_preview(20 + 300);
         let _ = ed.hint();
-        assert_eq!(ed.preview_bytes_read(), read, "and a second frame reads nothing");
+        assert_eq!(
+            ed.preview_bytes_read(),
+            read,
+            "and a second frame reads nothing"
+        );
 
         ed.on_key(Key::Ctrl('f'));
         ed.on_key(Key::Ctrl('f'));
@@ -1106,7 +1253,11 @@ mod tests {
         let page = ed.picker_preview_page().expect("paged");
         assert_eq!(page.whole, None, "nothing to parse");
         assert_eq!(ed.with_picker_preview_whole(|lines| lines.len()), None);
-        assert!(ed.preview_bytes_read() <= 4 * CHUNK, "read {} of {size}", ed.preview_bytes_read());
+        assert!(
+            ed.preview_bytes_read() <= 4 * CHUNK,
+            "read {} of {size}",
+            ed.preview_bytes_read()
+        );
         // Up again reads nothing more.
         let read = ed.preview_bytes_read();
         ed.on_key(Key::Ctrl('b'));
@@ -1117,8 +1268,16 @@ mod tests {
         // page held.
         ed.scroll_picker_preview(true, 250_000);
         assert_eq!(first_row(&ed), "row 250019");
-        assert!(ed.preview_bytes_read() < size, "read {} of {size}", ed.preview_bytes_read());
-        assert!(ed.preview_rows_held() <= ROWS_BEHIND + 64, "{} rows held", ed.preview_rows_held());
+        assert!(
+            ed.preview_bytes_read() < size,
+            "read {} of {size}",
+            ed.preview_bytes_read()
+        );
+        assert!(
+            ed.preview_rows_held() <= ROWS_BEHIND + 64,
+            "{} rows held",
+            ed.preview_rows_held()
+        );
         // A page back is among the rows kept.
         let read = ed.preview_bytes_read();
         ed.on_key(Key::Ctrl('b'));
@@ -1147,11 +1306,19 @@ mod tests {
         let (_, head) = ed.picker_preview(20 + 300).expect("a head");
         assert_eq!(head.len(), 21);
         assert!(head.iter().all(|row| row.chars().count() == LINE_KEEPS));
-        assert!(ed.preview_bytes_read() <= 3 * CHUNK, "the head read {} of {size}", ed.preview_bytes_read());
+        assert!(
+            ed.preview_bytes_read() <= 3 * CHUNK,
+            "the head read {} of {size}",
+            ed.preview_bytes_read()
+        );
         // And it pages, a row a row, to its end.
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(ed.picker_preview_page().map(|p| p.first), Some(19));
-        assert!(ed.preview_bytes_read() <= 6 * CHUNK, "a page read {} of {size}", ed.preview_bytes_read());
+        assert!(
+            ed.preview_bytes_read() <= 6 * CHUNK,
+            "a page read {} of {size}",
+            ed.preview_bytes_read()
+        );
         ed.scroll_picker_preview(true, 10_000_000);
         let rows = size / LINE_KEEPS;
         assert_eq!(ed.picker_preview_page().map(|p| p.first), Some(rows - 20));
@@ -1162,7 +1329,11 @@ mod tests {
     fn what_is_no_text_has_no_page_and_is_read_once() {
         let (dir, mut ed) = picker_on_a_long_file("binary", 10);
         ed.on_key(Key::Esc);
-        std::fs::write(dir.join("long.txt"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\0\xff\xfe\xfd\x80\x81".repeat(4000)).unwrap();
+        std::fs::write(
+            dir.join("long.txt"),
+            b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\0\xff\xfe\xfd\x80\x81".repeat(4000),
+        )
+        .unwrap();
         pick_long(&mut ed);
         let before = ed.picker_preview(20);
         assert_eq!(before, None, "a binary has no preview");
@@ -1172,7 +1343,10 @@ mod tests {
             assert_eq!(ed.picker_preview(20), None);
             assert!(!hint_names_paging(&ed));
         }
-        assert_eq!((ed.preview_files_opened(), ed.preview_bytes_read()), (opened, read));
+        assert_eq!(
+            (ed.preview_files_opened(), ed.preview_bytes_read()),
+            (opened, read)
+        );
         ed.on_key(Key::Ctrl('f'));
         assert!(ed.picker_preview_page().is_none());
         assert_eq!(ed.picker_preview(20), before);
@@ -1189,18 +1363,31 @@ mod tests {
         let stamp = ed.picker_preview_page().and_then(|p| p.whole);
         // The buffer changes under the picker: the page stays where it
         // was, and shows the buffer as it is now.
-        let at = ed.buffers.iter().position(|b| b.path() == Some(dir.join("long.txt").as_path())).unwrap();
+        let at = ed
+            .buffers
+            .iter()
+            .position(|b| b.path() == Some(dir.join("long.txt").as_path()))
+            .unwrap();
         let line = ed.buffers[at].rope().line_to_char(19);
         ed.buffers[at].snapshot(0);
         let _ = ed.buffers[at].rewrite(line..line + 3, "ROW");
         assert_eq!(first_row(&ed), "ROW 00019");
-        assert_ne!(ed.picker_preview_page().and_then(|p| p.whole), stamp, "another text to colour");
+        assert_ne!(
+            ed.picker_preview_page().and_then(|p| p.whole),
+            stamp,
+            "another text to colour"
+        );
         assert_eq!(ed.preview_texts_read(), 2);
     }
 
     /// A list of one place in `path`, with a pane of twenty rows.
     fn place_in(ed: &mut Editor, path: &Path, line: usize) {
-        let place = Item::Place(format!("long.txt:{}", line + 1), path.to_path_buf(), line, 0);
+        let place = Item::Place(
+            format!("long.txt:{}", line + 1),
+            path.to_path_buf(),
+            line,
+            0,
+        );
         ed.show_the_picker(crate::picker::Picker::new("places", vec![place]));
         ed.note_preview_rows(20);
     }
@@ -1219,10 +1406,17 @@ mod tests {
             assert_eq!(first_row(&ed), "row 00190");
             let _ = ed.hint();
         }
-        assert_eq!((ed.preview_files_opened(), ed.preview_bytes_read()), (opened, read));
+        assert_eq!(
+            (ed.preview_files_opened(), ed.preview_bytes_read()),
+            (opened, read)
+        );
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(first_row(&ed), "row 00209");
-        assert_eq!(ed.with_picker_preview_whole(|lines| lines.len()), Some(500), "coloured from the whole file");
+        assert_eq!(
+            ed.with_picker_preview_whole(|lines| lines.len()),
+            Some(500),
+            "coloured from the whole file"
+        );
         // Up from a place goes above it, which its head never showed.
         ed.on_key(Key::Ctrl('b'));
         ed.on_key(Key::Ctrl('b'));
@@ -1260,7 +1454,10 @@ mod tests {
         // The same in an open buffer, whose rows are its lines.
         ed.open_file(&path).unwrap();
         place_in(&mut ed, &path, 3);
-        assert_eq!(ed.picker_preview(20).unwrap().1.last().map(String::as_str), Some("row 00013"));
+        assert_eq!(
+            ed.picker_preview(20).unwrap().1.last().map(String::as_str),
+            Some("row 00013")
+        );
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(first_row(&ed), "row 00013");
     }
@@ -1280,12 +1477,20 @@ mod tests {
             assert_eq!(first_row(&ed), "row 249990");
             let _ = ed.hint();
         }
-        assert_eq!(ed.preview_bytes_read(), read, "the frames after read nothing");
+        assert_eq!(
+            ed.preview_bytes_read(),
+            read,
+            "the frames after read nothing"
+        );
         // Paged, it is the rows near the page that are held.
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(first_row(&ed), "row 250009");
         assert!(ed.picker_preview_is_plain());
-        assert!(ed.preview_rows_held() <= 2 * ROWS_BEHIND + 64, "{} rows held", ed.preview_rows_held());
+        assert!(
+            ed.preview_rows_held() <= 2 * ROWS_BEHIND + 64,
+            "{} rows held",
+            ed.preview_rows_held()
+        );
         ed.on_key(Key::Ctrl('b'));
         ed.on_key(Key::Ctrl('b'));
         assert_eq!(first_row(&ed), "row 249971");
@@ -1300,7 +1505,8 @@ mod tests {
         }
         let mut ed = Editor::new();
         ed.set_root(&dir);
-        let mut picker = crate::picker::Picker::new("folders", vec![Item::Dir("many/".to_string())]);
+        let mut picker =
+            crate::picker::Picker::new("folders", vec![Item::Dir("many/".to_string())]);
         picker.root = Some(dir.clone());
         ed.show_the_picker(picker);
         ed.note_preview_rows(20);
@@ -1352,7 +1558,10 @@ mod tests {
         // nothing to go by, and it does not go to the disk to find out.
         let (opened, read) = (ed.preview_files_opened(), ed.preview_bytes_read());
         assert!(!hint_names_paging(&ed));
-        assert_eq!((ed.preview_files_opened(), ed.preview_bytes_read()), (opened, read));
+        assert_eq!(
+            (ed.preview_files_opened(), ed.preview_bytes_read()),
+            (opened, read)
+        );
         // Drawn, the head overflows the pane.
         let _ = ed.picker_preview(20 + 300);
         assert!(hint_names_paging(&ed));
@@ -1387,13 +1596,19 @@ mod tests {
         ed.on_key(Key::Ctrl('f'));
         ed.scroll_picker_preview(true, 3);
         assert!(ed.picker_preview_page().is_none());
-        assert_eq!((ed.preview_texts_read(), ed.preview_bytes_read()), (texts, read));
+        assert_eq!(
+            (ed.preview_texts_read(), ed.preview_bytes_read()),
+            (texts, read)
+        );
         // The same for a pane hidden with `C-t`.
         ed.note_preview_rows(20);
         ed.on_key(Key::Ctrl('t'));
         ed.on_key(Key::Ctrl('f'));
         assert!(ed.picker_preview_page().is_none());
-        assert_eq!((ed.preview_texts_read(), ed.preview_bytes_read()), (texts, read));
+        assert_eq!(
+            (ed.preview_texts_read(), ed.preview_bytes_read()),
+            (texts, read)
+        );
     }
 
     #[test]
@@ -1425,7 +1640,10 @@ mod tests {
         assert_eq!(first_row(&ed), "alpha 000");
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(first_row(&ed), "alpha 019");
-        let first = ed.picker_preview_page().and_then(|p| p.whole).expect("a text to parse");
+        let first = ed
+            .picker_preview_page()
+            .and_then(|p| p.whole)
+            .expect("a text to parse");
         // Out, into `b/`, onto the file of the same name there.
         retype(&mut ed, "");
         into(&mut ed, "../");
@@ -1436,7 +1654,10 @@ mod tests {
         assert_eq!(first_row(&ed), "beta 000", "its head, not the other's page");
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(first_row(&ed), "beta 019");
-        let second = ed.picker_preview_page().and_then(|p| p.whole).expect("a text to parse");
+        let second = ed
+            .picker_preview_page()
+            .and_then(|p| p.whole)
+            .expect("a text to parse");
         assert_ne!(first, second, "another text is another parse");
     }
 
@@ -1445,7 +1666,10 @@ mod tests {
         let (dir, mut ed) = picker_on_a_long_file("again", 500);
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(first_row(&ed), "row 00019");
-        let first = ed.picker_preview_page().and_then(|p| p.whole).expect("a text to parse");
+        let first = ed
+            .picker_preview_page()
+            .and_then(|p| p.whole)
+            .expect("a text to parse");
         // Off it, the file written again, and back onto it.
         retype(&mut ed, "other");
         let _ = ed.picker_preview(20);
@@ -1455,7 +1679,10 @@ mod tests {
         assert_eq!(first_row(&ed), "new 00000", "its head is read again");
         ed.on_key(Key::Ctrl('f'));
         assert_eq!(first_row(&ed), "new 00019");
-        let second = ed.picker_preview_page().and_then(|p| p.whole).expect("a text to parse");
+        let second = ed
+            .picker_preview_page()
+            .and_then(|p| p.whole)
+            .expect("a text to parse");
         assert_ne!(first, second, "what it says is part of what it is");
     }
 
@@ -1492,10 +1719,20 @@ mod tests {
         // arrive late and the list moves under it.
         let stand_on = |ed: &mut Editor, name: &str| {
             let picker = ed.picker.as_mut().unwrap();
-            let at = picker.matches().iter().position(|item| item.label() == name).expect("listed");
+            let at = picker
+                .matches()
+                .iter()
+                .position(|item| item.label() == name)
+                .expect("listed");
             let here = picker.selected();
             picker.step_and_stop(at > here, at.abs_diff(here));
-            assert_eq!(picker.chosen().map(|item| item.label().to_string()).as_deref(), Some(name));
+            assert_eq!(
+                picker
+                    .chosen()
+                    .map(|item| item.label().to_string())
+                    .as_deref(),
+                Some(name)
+            );
         };
         stand_on(&mut ed, "long.txt");
         assert_eq!(first_row(&ed), "row 00000");
@@ -1523,12 +1760,19 @@ mod tests {
         assert_eq!(first_row(&ed), "row 00019");
         ed.on_key(Key::Ctrl('b'));
         assert_eq!(first_row(&ed), "row 00000");
-        assert_eq!(ed.picker().map(|p| p.query().to_string()).as_deref(), Some("long"), "neither is typed");
+        assert_eq!(
+            ed.picker().map(|p| p.query().to_string()).as_deref(),
+            Some("long"),
+            "neither is typed"
+        );
         ed.on_key(Key::Esc);
 
         // The reader's own keys for the two, named on the hint row.
         let lines: HashMap<String, String> =
-            [("C-j", "page_preview_down"), ("C-k", "page_preview_up")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            [("C-j", "page_preview_down"), ("C-k", "page_preview_up")]
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
         ed.set_place_bindings(Place::Picker, lines);
         pick_long(&mut ed);
         let _ = ed.picker_preview(20 + 300);
@@ -1544,7 +1788,10 @@ mod tests {
     fn the_command_palette_reads_the_two_keys_as_the_prompt_does() {
         use yumete_cjk::actions::Place;
         let mut ed = Editor::new();
-        let lines: HashMap<String, String> = [("C-b", "move_char_left")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let lines: HashMap<String, String> = [("C-b", "move_char_left")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         ed.set_place_bindings(Place::Prompt, lines);
         // The reader's `C-b` for the prompt moves the caret on the `::`
         // line, which has no preview to page.

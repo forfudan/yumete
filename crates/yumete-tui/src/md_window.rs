@@ -78,14 +78,21 @@ pub struct Want {
 impl Want {
     /// The picture's size in pixels.
     pub fn pixels(&self) -> (u32, u32) {
-        (self.columns as u32 * self.cell.0.max(1) as u32, self.rows as u32 * self.cell.1.max(1) as u32)
+        (
+            self.columns as u32 * self.cell.0.max(1) as u32,
+            self.rows as u32 * self.cell.1.max(1) as u32,
+        )
     }
 
     /// How far the picture reaches along the page: its height, or its width
     /// down a vertical page, which goes on to the left.
     pub fn along(&self) -> f32 {
         let (w, h) = self.pixels();
-        if self.vertical.is_some() { w as f32 } else { h as f32 }
+        if self.vertical.is_some() {
+            w as f32
+        } else {
+            h as f32
+        }
     }
 
     /// Device pixels to a CSS pixel: a cell 20 pixels tall sets the body at
@@ -202,7 +209,19 @@ impl Tab {
             .name("md-preview".to_string())
             .spawn(move || work(inbox, out))
             .expect("a thread for the Markdown preview");
-        Tab { main, jobs, shots, source: None, changed: None, sent: None, top: 0.0, page: 0.0, shown: false, again: false, jobs_sent: 0 }
+        Tab {
+            main,
+            jobs,
+            shots,
+            source: None,
+            changed: None,
+            sent: None,
+            top: 0.0,
+            page: 0.0,
+            shown: false,
+            again: false,
+            jobs_sent: 0,
+        }
     }
 }
 
@@ -232,11 +251,22 @@ fn work(inbox: mpsc::Receiver<Job>, out: mpsc::Sender<Shot>) {
         let want = &job.want;
         let (w, h) = want.pixels();
         let scale = want.scale();
-        let fresh = preview.as_ref().is_none_or(|(bits, _)| *bits != scale.to_bits()) || job.base_dir != base_dir;
+        let fresh = preview
+            .as_ref()
+            .is_none_or(|(bits, _)| *bits != scale.to_bits())
+            || job.base_dir != base_dir;
         if fresh {
             base_dir.clone_from(&job.base_dir);
-            let options = Options { width: w, scale, theme: want.theme.clone(), base_dir: base_dir.clone() };
-            preview = Some((scale.to_bits(), Preview::new(options, Box::new(crate::tex::Ratex))));
+            let options = Options {
+                width: w,
+                scale,
+                theme: want.theme.clone(),
+                base_dir: base_dir.clone(),
+            };
+            preview = Some((
+                scale.to_bits(),
+                Preview::new(options, Box::new(crate::tex::Ratex)),
+            ));
             theme = Some(want.theme.clone());
             fonts = None;
             ruby = None;
@@ -244,7 +274,9 @@ fn work(inbox: mpsc::Receiver<Job>, out: mpsc::Sender<Shot>) {
             width = w;
             relay = true;
         }
-        let Some((_, p)) = preview.as_mut() else { continue };
+        let Some((_, p)) = preview.as_mut() else {
+            continue;
+        };
         if theme.as_ref() != Some(&want.theme) {
             theme = Some(want.theme.clone());
             p.set_theme(want.theme.clone());
@@ -286,10 +318,18 @@ fn work(inbox: mpsc::Receiver<Job>, out: mpsc::Sender<Shot>) {
             Top::At(y) => y as f32,
         };
         let top = top.clamp(0.0, (page - along).max(0.0)).round();
-        let caret = want.caret.map(|(line, character)| p.y_for_character(line, character));
+        let caret = want
+            .caret
+            .map(|(line, character)| p.y_for_character(line, character));
         let mut picture = p.render(top, h);
         if let Some((from, to)) = want.caret.and_then(|(line, _)| p.line_span_of(line)) {
-            paint_the_bar(&mut picture, (from - top, to - top), want.vertical.is_some(), want.scale(), p.caret_colour());
+            paint_the_bar(
+                &mut picture,
+                (from - top, to - top),
+                want.vertical.is_some(),
+                want.scale(),
+                p.caret_colour(),
+            );
         }
         let png = picture.png();
         let hash = {
@@ -298,7 +338,19 @@ fn work(inbox: mpsc::Receiver<Job>, out: mpsc::Sender<Shot>) {
             png.hash(&mut hasher);
             hasher.finish()
         };
-        if out.send(Shot { png, hash, columns: want.columns, rows: want.rows, top, page, caret, vertical: want.vertical.is_some() }).is_err() {
+        if out
+            .send(Shot {
+                png,
+                hash,
+                columns: want.columns,
+                rows: want.rows,
+                top,
+                page,
+                caret,
+                vertical: want.vertical.is_some(),
+            })
+            .is_err()
+        {
             return;
         }
         if let Some(ring) = BELL.get() {
@@ -322,7 +374,10 @@ pub fn pdf_of(job: &yumete_core::as_preview::PdfJob, theme: &Theme) -> Result<Ve
     let window = job.preview.and_then(cells_of).map(|(columns, rows)| {
         let cell = crate::graphics::cell_pixels();
         let scale = scale_of(cell);
-        (columns as f32 * cell.0.max(1) as f32 / scale, rows as f32 * cell.1.max(1) as f32 / scale)
+        (
+            columns as f32 * cell.0.max(1) as f32 / scale,
+            rows as f32 * cell.1.max(1) as f32 / scale,
+        )
     });
     let (width, height) = window.unwrap_or((PDF_WIDTH, 0.0));
     let options = Options {
@@ -362,7 +417,12 @@ impl MdPreviews {
             .filter(|(id, _)| editor.preview_kind_of(*id) == Some(PreviewKind::Markdown))
             .collect();
         let mut redraw = false;
-        let gone: Vec<u64> = self.tabs.keys().copied().filter(|id| !previews.iter().any(|(p, _)| p == id)).collect();
+        let gone: Vec<u64> = self
+            .tabs
+            .keys()
+            .copied()
+            .filter(|id| !previews.iter().any(|(p, _)| p == id))
+            .collect();
         for id in gone {
             self.tabs.remove(&id);
             crate::graphics::drop_pages_of(id);
@@ -371,7 +431,9 @@ impl MdPreviews {
             }
             redraw = true;
         }
-        let keys = editor.preview_with_the_keys().filter(|id| previews.iter().any(|(p, _)| p == id));
+        let keys = editor
+            .preview_with_the_keys()
+            .filter(|id| previews.iter().any(|(p, _)| p == id));
         let steps = match keys {
             Some(_) => editor.take_page_steps(),
             None => Vec::new(),
@@ -385,13 +447,20 @@ impl MdPreviews {
         if self.looked.as_ref() != Some(&theme) {
             self.looked = Some(theme.clone());
             let palette = theme.clone();
-            editor.set_preview_look(Arc::new(move |text: &str, fonts: &str| yumete_mdview::look::look(&palette, fonts, text)));
+            editor.set_preview_look(Arc::new(move |text: &str, fonts: &str| {
+                yumete_mdview::look::look(&palette, fonts, text)
+            }));
             let palette = theme.clone();
-            editor.set_preview_pdf(Arc::new(move |job: &yumete_core::as_preview::PdfJob| pdf_of(job, &palette)));
+            editor.set_preview_pdf(Arc::new(move |job: &yumete_core::as_preview::PdfJob| {
+                pdf_of(job, &palette)
+            }));
         }
         for (id, main) in previews {
             let shown = editor.preview_on_screen(id);
-            let tab = self.tabs.entry(id).or_insert_with(|| Tab::start(main.clone()));
+            let tab = self
+                .tabs
+                .entry(id)
+                .or_insert_with(|| Tab::start(main.clone()));
             // **Moved to another document**: its text read afresh, from its
             // top.
             if tab.main != main {
@@ -405,7 +474,11 @@ impl MdPreviews {
                 // The latest request's place stands unless a key moved it
                 // since; the page's height is the picture's.
                 tab.page = shot.page;
-                if tab.sent.as_ref().is_some_and(|w| matches!(w.top, Top::Line(_))) {
+                if tab
+                    .sent
+                    .as_ref()
+                    .is_some_and(|w| matches!(w.top, Top::Line(_)))
+                {
                     tab.top = shot.top;
                 }
                 with_board(id, |b| b.shot = Some(Arc::new(shot)));
@@ -415,12 +488,16 @@ impl MdPreviews {
             if !shown {
                 continue;
             }
-            let Some((columns, rows)) = cells_of(id) else { continue };
+            let Some((columns, rows)) = cells_of(id) else {
+                continue;
+            };
             // The text: the open buffer's once the typing has settled, else
             // the file's.
             let mut text = None;
             match editor.revision_of(&tab.main) {
-                Some((buffer, revision)) if tab.source != Some(Source::Buffer(buffer, revision)) => {
+                Some((buffer, revision))
+                    if tab.source != Some(Source::Buffer(buffer, revision)) =>
+                {
                     let first = !matches!(tab.source, Some(Source::Buffer(..)));
                     let since = *tab.changed.get_or_insert(now);
                     if first || now.duration_since(since) >= SETTLE {
@@ -431,7 +508,9 @@ impl MdPreviews {
                 }
                 Some(_) => {}
                 None if tab.source != Some(Source::Disk) => {
-                    text = Some(Arc::new(std::fs::read_to_string(&tab.main).unwrap_or_default()));
+                    text = Some(Arc::new(
+                        std::fs::read_to_string(&tab.main).unwrap_or_default(),
+                    ));
                     tab.source = Some(Source::Disk);
                     tab.changed = None;
                 }
@@ -447,14 +526,20 @@ impl MdPreviews {
                 (None, _) => Top::At(tab.top as i64),
             };
             let vertical = match editor.markdown_preview_vertical() {
-                true => Some(yumete_mdview::Vertical { latin: editor.export_settings().latin, hanging: editor.export_settings().hanging }),
+                true => Some(yumete_mdview::Vertical {
+                    latin: editor.export_settings().latin,
+                    hanging: editor.export_settings().hanging,
+                }),
                 false => None,
             };
             if keys == Some(id) && !steps.is_empty() {
                 // Down a vertical page a step is a column, about two cells
                 // wide, and a screen the window's width, leftwards.
                 let (row, screen) = match vertical {
-                    Some(_) => (2.0 * cell.0.max(1) as f32, columns as f32 * cell.0.max(1) as f32),
+                    Some(_) => (
+                        2.0 * cell.0.max(1) as f32,
+                        columns as f32 * cell.0.max(1) as f32,
+                    ),
                     None => (cell.1.max(1) as f32, rows as f32 * cell.1.max(1) as f32),
                 };
                 let mut y = tab.top;
@@ -492,9 +577,18 @@ impl MdPreviews {
                 }
                 .or_else(|| tab.sent.as_ref().and_then(|w| w.caret)),
             };
-            if text.is_some() || std::mem::take(&mut tab.again) || tab.sent.as_ref() != Some(&want) {
+            if text.is_some() || std::mem::take(&mut tab.again) || tab.sent.as_ref() != Some(&want)
+            {
                 let base_dir = tab.main.parent().map(PathBuf::from).unwrap_or_default();
-                if tab.jobs.send(Job { text, base_dir, want: want.clone() }).is_ok() {
+                if tab
+                    .jobs
+                    .send(Job {
+                        text,
+                        base_dir,
+                        want: want.clone(),
+                    })
+                    .is_ok()
+                {
                     tab.jobs_sent += 1;
                 }
                 tab.sent = Some(want);
@@ -528,7 +622,10 @@ impl MdPreviews {
     /// which no key has to bring.
     pub fn due_in(&self) -> Option<Duration> {
         let resized = self.tabs.iter().any(|(id, t)| {
-            t.shown && t.sent.as_ref().is_some_and(|w| cells_of(*id).is_some_and(|c| c != (w.columns, w.rows)))
+            t.shown
+                && t.sent
+                    .as_ref()
+                    .is_some_and(|w| cells_of(*id).is_some_and(|c| c != (w.columns, w.rows)))
         });
         if resized {
             return Some(Duration::ZERO);
@@ -536,7 +633,10 @@ impl MdPreviews {
         self.tabs
             .values()
             .filter(|t| t.shown)
-            .filter_map(|t| t.changed.map(|since| SETTLE.saturating_sub(since.elapsed())))
+            .filter_map(|t| {
+                t.changed
+                    .map(|since| SETTLE.saturating_sub(since.elapsed()))
+            })
             .min()
     }
 
@@ -555,8 +655,17 @@ impl MdPreviews {
 /// picture, from its top-left corner; while the first is being made, a word.
 /// `framed`: `area` has a frame round it, and the cursor's line is marked
 /// on it.
-pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config::Config, area: Rect, id: WindowId, framed: bool) {
-    let Some(preview) = editor.preview_in(id) else { return };
+pub fn draw(
+    frame: &mut ratatui::Frame,
+    editor: &Editor,
+    config: &yumete_config::Config,
+    area: Rect,
+    id: WindowId,
+    framed: bool,
+) {
+    let Some(preview) = editor.preview_in(id) else {
+        return;
+    };
     let ink = crate::theme::Palette::of(config);
     frame.render_widget(Paragraph::new("").style(ink.page()), area);
     let shot = with_board(preview, |b| {
@@ -566,14 +675,25 @@ pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config:
     let can = crate::graphics::support() != crate::graphics::Support::None;
     match shot.filter(|_| can) {
         Some(shot) => {
-            let picture = crate::graphics::show_page(preview, shot.hash, &shot.png, shot.columns, shot.rows);
+            let picture =
+                crate::graphics::show_page(preview, shot.hash, &shot.png, shot.columns, shot.rows);
             // A picture made for another size shows what fits until the new
             // one comes.
-            let spot = Rect { width: shot.columns.min(area.width), height: shot.rows.min(area.height), ..area };
+            let spot = Rect {
+                width: shot.columns.min(area.width),
+                height: shot.rows.min(area.height),
+                ..area
+            };
             crate::graphics::put_picture_from(frame.buffer_mut(), spot, picture, 0, 0);
             if framed {
                 if editor.scrollbar() {
-                    bar_on_the_wall(frame.buffer_mut(), area, &shot, crate::graphics::cell_pixels(), (ink.scrollbar_track(), ink.scrollbar()));
+                    bar_on_the_wall(
+                        frame.buffer_mut(),
+                        area,
+                        &shot,
+                        crate::graphics::cell_pixels(),
+                        (ink.scrollbar_track(), ink.scrollbar()),
+                    );
                 }
                 mark_the_caret(frame.buffer_mut(), area, &shot, ink.page().fg(ink.gold()));
             }
@@ -585,8 +705,18 @@ pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config:
             };
             let quiet = ink.page().fg(ink.quiet());
             let lines = (said.chars().count() as u16 / area.width.max(1)) + 1;
-            let middle = Rect { y: area.y + area.height.saturating_sub(lines) / 2, height: lines.min(area.height), ..area };
-            frame.render_widget(Paragraph::new(said).style(quiet).alignment(Alignment::Center).wrap(Wrap { trim: true }), middle);
+            let middle = Rect {
+                y: area.y + area.height.saturating_sub(lines) / 2,
+                height: lines.min(area.height),
+                ..area
+            };
+            frame.render_widget(
+                Paragraph::new(said)
+                    .style(quiet)
+                    .alignment(Alignment::Center)
+                    .wrap(Wrap { trim: true }),
+                middle,
+            );
         }
     }
 }
@@ -596,7 +726,13 @@ pub fn draw(frame: &mut ratatui::Frame, editor: &Editor, config: &yumete_config:
 /// a page, along the top margin down a vertical one. `span` is the
 /// paragraph's start and end along the page, measured from the picture's
 /// own start.
-fn paint_the_bar(picture: &mut yumete_mdview::Picture, span: (f32, f32), vertical: bool, scale: f32, colour: [u8; 4]) {
+fn paint_the_bar(
+    picture: &mut yumete_mdview::Picture,
+    span: (f32, f32),
+    vertical: bool,
+    scale: f32,
+    colour: [u8; 4],
+) {
     let (w, h) = (picture.width as i64, picture.height as i64);
     let thick = (3.0 * scale).round().max(2.0) as i64;
     let inset = (4.0 * scale).round() as i64;
@@ -636,15 +772,33 @@ fn bar_on_the_wall(
     let shown = area.height as f32 * cell.1.max(1) as f32;
     let top = shot.top.max(0.0);
     let span = (top.round() as usize, (top + shown).round() as usize);
-    let wall = Rect { x: area.x + area.width, width: 1, ..area };
+    let wall = Rect {
+        x: area.x + area.width,
+        width: 1,
+        ..area
+    };
     crate::paint_the_track(buf, wall, track);
-    crate::tint_the_thumb(buf, wall, crate::span_thumb(area.height as usize, span, shot.page.max(0.0).round() as usize), tint);
+    crate::tint_the_thumb(
+        buf,
+        wall,
+        crate::span_thumb(
+            area.height as usize,
+            span,
+            shot.page.max(0.0).round() as usize,
+        ),
+        tint,
+    );
 }
 
 /// **The way to the cursor's line, marked on the frame** while it is out
 /// of view: one arrow, `▲` on the top wall or `▼` on the bottom across a
 /// page, `▶` on the right wall or `◀` on the left down a vertical one.
-fn mark_the_caret(buf: &mut ratatui::buffer::Buffer, area: Rect, shot: &Shot, style: ratatui::style::Style) {
+fn mark_the_caret(
+    buf: &mut ratatui::buffer::Buffer,
+    area: Rect,
+    shot: &Shot,
+    style: ratatui::style::Style,
+) {
     let Some(caret) = shot.caret else { return };
     if area.width == 0 || area.height == 0 || area.x == 0 || area.y == 0 {
         return;
@@ -680,7 +834,8 @@ fn mark_the_caret(buf: &mut ratatui::buffer::Buffer, area: Rect, shot: &Shot, st
 /// **Why a Markdown preview window cannot be drawn**, or `None` when it can:
 /// only a terminal that draws pictures can.
 pub fn why_not() -> Option<String> {
-    (crate::graphics::support() == crate::graphics::Support::None).then(|| say!("preview.no-pictures"))
+    (crate::graphics::support() == crate::graphics::Support::None)
+        .then(|| say!("preview.no-pictures"))
 }
 
 #[cfg(test)]
@@ -688,7 +843,16 @@ mod tests {
     use super::*;
 
     fn shot(top: f32, page: f32) -> Shot {
-        Shot { png: Vec::new(), hash: 0, columns: 10, rows: 10, top, page, caret: None, vertical: false }
+        Shot {
+            png: Vec::new(),
+            hash: 0,
+            columns: 10,
+            rows: 10,
+            top,
+            page,
+            caret: None,
+            vertical: false,
+        }
     }
 
     /// **The scrollbar on the right wall**: ten rows of twenty pixels over a
@@ -709,7 +873,8 @@ mod tests {
                 bg if bg == track => '.',
                 _ => ' ',
             };
-            let elsewhere = (0..14).any(|x| (0..12).any(|y| x != 13 && [tint, track].contains(&buf[(x, y)].bg)));
+            let elsewhere = (0..14)
+                .any(|x| (0..12).any(|y| x != 13 && [tint, track].contains(&buf[(x, y)].bg)));
             assert!(!elsewhere, "only the right wall");
             assert!(ground(0) == ' ' && ground(11) == ' ', "not on the corners");
             (1..11).map(ground).collect::<String>()
@@ -717,16 +882,26 @@ mod tests {
         assert_eq!(drawn(0.0, 800.0), "###.......", "at the top");
         assert_eq!(drawn(300.0, 800.0), "....###...", "half way down the rest");
         assert_eq!(drawn(600.0, 800.0), ".......###", "at the bottom");
-        assert_eq!(drawn(0.0, 150.0), "..........", "the page fits: the track, no thumb");
+        assert_eq!(
+            drawn(0.0, 150.0),
+            "..........",
+            "the page fits: the track, no thumb"
+        );
     }
 
     /// **The bar stands beside the paragraph, and only there**: in the left
     /// margin across a page, along the top margin down a vertical one.
     #[test]
     fn the_bar_is_painted_beside_the_paragraph() {
-        let blank = || yumete_mdview::Picture { width: 100, height: 50, rgba: vec![0; 100 * 50 * 4] };
+        let blank = || yumete_mdview::Picture {
+            width: 100,
+            height: 50,
+            rgba: vec![0; 100 * 50 * 4],
+        };
         let gold = [1, 2, 3, 255];
-        let at = |p: &yumete_mdview::Picture, x: usize, y: usize| p.rgba[(y * 100 + x) * 4..][..4].to_vec();
+        let at = |p: &yumete_mdview::Picture, x: usize, y: usize| {
+            p.rgba[(y * 100 + x) * 4..][..4].to_vec()
+        };
         let mut across = blank();
         paint_the_bar(&mut across, (10.0, 30.0), false, 1.0, gold);
         assert_eq!(at(&across, 5, 15), gold);
@@ -734,7 +909,11 @@ mod tests {
         assert_eq!(at(&across, 50, 15), [0, 0, 0, 0], "not over the text");
         let mut down = blank();
         paint_the_bar(&mut down, (10.0, 30.0), true, 1.0, gold);
-        assert_eq!(at(&down, 80, 5), gold, "its columns, counted from the right");
+        assert_eq!(
+            at(&down, 80, 5),
+            gold,
+            "its columns, counted from the right"
+        );
         assert_eq!(at(&down, 95, 5), [0, 0, 0, 0]);
         assert_eq!(at(&down, 80, 30), [0, 0, 0, 0], "not over the text");
     }

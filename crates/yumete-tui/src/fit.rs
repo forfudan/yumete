@@ -93,7 +93,11 @@ pub fn elide_head(line: &str, width: usize) -> String {
     let room = width.saturating_sub(1);
     let mut kept: Vec<&str> = Vec::new();
     let mut wide = 0;
-    for g in yumete_cjk::graphemes(line).collect::<Vec<_>>().into_iter().rev() {
+    for g in yumete_cjk::graphemes(line)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
         let w = yumete_cjk::grapheme_width(g);
         if wide + w > room {
             break;

@@ -12,7 +12,10 @@ use yumete_tui::{settings::view_to_keep, theme};
 fn a_chosen_theme_the_config_gives_too_is_not_kept() {
     let mut config = Config::default();
     let kept = |config: &Config| -> Vec<String> {
-        view_to_keep(&Editor::new(), config).into_iter().filter(|l| l.starts_with("theme")).collect()
+        view_to_keep(&Editor::new(), config)
+            .into_iter()
+            .filter(|l| l.starts_with("theme"))
+            .collect()
     };
 
     theme::choose_mood(true);

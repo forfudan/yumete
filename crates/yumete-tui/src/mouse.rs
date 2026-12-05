@@ -36,10 +36,21 @@ fn drawn_window(
 ) -> Option<(usize, yumete_core::editor::DrawnWindow)> {
     let pane = editor.pane_of(window)?;
     let areas = drawn_areas(editor, config, size?, seats);
-    let i = editor.windows().leaves().iter().position(|&w| w == window)?;
+    let i = editor
+        .windows()
+        .leaves()
+        .iter()
+        .position(|&w| w == window)?;
     let area = areas.panes.get(i)?;
     let width = peeked_width(editor, config, pane, area.width);
-    Some((i, yumete_core::editor::DrawnWindow { width, span: seats[i].drawn_span, rows: area.height as usize }))
+    Some((
+        i,
+        yumete_core::editor::DrawnWindow {
+            width,
+            span: seats[i].drawn_span,
+            rows: area.height as usize,
+        },
+    ))
 }
 
 /// **Whether the mouse stops at something drawn over the page**: the open
@@ -48,14 +59,21 @@ fn drawn_window(
 /// there reaches nothing at all — not the sidebar, the scrollbar or the
 /// text drawn under it — and neither does the wheel, but for the picker's
 /// own two panes ([`wheel_scroll`]).
-pub(crate) fn mouse_held_off(editor: &Editor, seats: &Seats, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
+pub(crate) fn mouse_held_off(
+    editor: &Editor,
+    seats: &Seats,
+    mouse: ratatui::crossterm::event::MouseEvent,
+) -> bool {
     if editor.picker().is_some() {
         return true;
     }
-    let menu_open = editor.prompt().is_some_and(|(prompt, _)| prompt == ":" || prompt == "::");
+    let menu_open = editor
+        .prompt()
+        .is_some_and(|(prompt, _)| prompt == ":" || prompt == "::");
     menu_open
         && seats.menus.iter().any(|m| {
-            (m.x..m.x.saturating_add(m.width)).contains(&mouse.column) && (m.y..m.y.saturating_add(m.height)).contains(&mouse.row)
+            (m.x..m.x.saturating_add(m.width)).contains(&mouse.column)
+                && (m.y..m.y.saturating_add(m.height)).contains(&mouse.row)
         })
 }
 
@@ -92,7 +110,8 @@ pub(crate) fn wheel_scroll(
     if editor.picker().is_some() {
         let over = |pane: Option<Rect>| {
             pane.is_some_and(|r| {
-                (r.x..r.x.saturating_add(r.width)).contains(&mouse.column) && (r.y..r.y.saturating_add(r.height)).contains(&mouse.row)
+                (r.x..r.x.saturating_add(r.width)).contains(&mouse.column)
+                    && (r.y..r.y.saturating_add(r.height)).contains(&mouse.row)
             })
         };
         if over(seats.picker.preview) {
@@ -177,7 +196,9 @@ pub(crate) fn left_button(
             // selection does, given back inside the editor, where it
             // can become a yank, an edit, or the system clipboard —
             // from a press that put the caret in this window's text.
-            None if pointer.text == Some(editor.live_window()) && editor.panel_focus().is_none() => {
+            None if pointer.text == Some(editor.live_window())
+                && editor.panel_focus().is_none() =>
+            {
                 if let Some(at) = text_at(editor, config, size, seats, mouse) {
                     editor.drag_to(at);
                 }
@@ -211,15 +232,21 @@ pub(crate) fn left_button(
                         // Off the thumb: it jumps to stand centred on the
                         // press, and is held there.
                         false => {
-                            let to = y.saturating_sub(cells / 2).min(held.length().saturating_sub(cells));
+                            let to = y
+                                .saturating_sub(cells / 2)
+                                .min(held.length().saturating_sub(cells));
                             scroll_by_the_bar(editor, seats, &held, to);
                             y.saturating_sub(to)
                         }
                     };
                     pointer.bar = Some((window, grab));
                 }
-            } else if let Some(window) = window_at(editor, config, size, seats, mouse)
-                .filter(|&w| w != editor.live_window() || editor.panel_focus().is_some() || editor.is_page_window(w))
+            } else if let Some(window) =
+                window_at(editor, config, size, seats, mouse).filter(|&w| {
+                    w != editor.live_window()
+                        || editor.panel_focus().is_some()
+                        || editor.is_page_window(w)
+                })
             {
                 // **A click gives the window under it the keys**: a
                 // preview takes them as it is; a text window also
@@ -289,7 +316,11 @@ fn bar_at(
 ) -> Option<yumete_core::window::WindowId> {
     let areas = drawn_areas(editor, config, size?, seats);
     let i = areas.bars.iter().position(|b| {
-        b.width > 0 && mouse.column >= b.x && mouse.column < b.x + b.width && mouse.row >= b.y && mouse.row < b.y + b.height
+        b.width > 0
+            && mouse.column >= b.x
+            && mouse.column < b.x + b.width
+            && mouse.row >= b.y
+            && mouse.row < b.y + b.height
     })?;
     editor.windows().leaves().get(i).copied()
 }
@@ -339,7 +370,11 @@ pub(crate) fn held_bar(
 ) -> Option<Held> {
     let areas = drawn_areas(editor, config, size?, seats);
     let live = editor.live_pane();
-    let bar = areas.bars.get(live).copied().filter(|b| b.width > 0 && b.height > 0)?;
+    let bar = areas
+        .bars
+        .get(live)
+        .copied()
+        .filter(|b| b.width > 0 && b.height > 0)?;
     let page = areas.panes[live];
     editor.set_page_top(seats[live].top.line);
     let (a, b) = seats[live].drawn_span?;
@@ -350,18 +385,30 @@ pub(crate) fn held_bar(
         let look = vertical::Look::of(editor, config);
         let zong_len = vertical::zong_length_for(config, page.height, lines, look);
         editor.set_zong_length(zong_len);
-        editor.set_page(page.height as usize, vertical::Metrics::new(config, page.height, lines, look).capacity(page.width));
+        editor.set_page(
+            page.height as usize,
+            vertical::Metrics::new(config, page.height, lines, look).capacity(page.width),
+        );
         if a == 0 && b >= len {
             return None;
         }
         let window = seats[live].held.max(1);
         let folds = editor.closed_folds();
         let top = seats[live].zong;
-        let top = WrapAnchor { line: top.line, index_in_line: top.index_in_line };
+        let top = WrapAnchor {
+            line: top.line,
+            index_in_line: top.index_in_line,
+        };
         let rows = seats.rows.zongs(editor, zong_len);
         let (above, total) = scrollbar::rows_above_and_total(rows, &folds, top);
         let thumb = scrollbar::window_thumb(bar.width as usize, window, above, total, b >= len)?;
-        return Some(Held { bar, thumb, window, total, zongs: Some(zong_len) });
+        return Some(Held {
+            bar,
+            thumb,
+            window,
+            total,
+            zongs: Some(zong_len),
+        });
     }
     settle_the_pages(editor, config, page);
     if a == 0 && b >= len {
@@ -375,7 +422,13 @@ pub(crate) fn held_bar(
     let top = seats[live].top;
     let rows = seats.rows.rows(editor);
     let (thumb, total) = scrollbar::place(rows, &folds, top, bar.height as usize, chain, b >= len);
-    Some(Held { bar, thumb: thumb?, window: bar.height as usize * chain, total, zongs: None })
+    Some(Held {
+        bar,
+        thumb: thumb?,
+        window: bar.height as usize * chain,
+        total,
+        zongs: None,
+    })
 }
 
 /// **Scroll the live window so its thumb's first cell is `at`**: the cell
@@ -388,13 +441,17 @@ fn scroll_by_the_bar(editor: &mut Editor, seats: &mut Seats, held: &Held, at: us
     let length = held.length();
     let at = at.min(length.saturating_sub(held.thumb.1));
     let folds = editor.closed_folds();
-    match (scrollbar::row_at(length, held.window, held.total, at), held.zongs) {
+    match (
+        scrollbar::row_at(length, held.window, held.total, at),
+        held.zongs,
+    ) {
         (None, Some(_)) => {
             editor.scroll_the_zongs_to_end();
         }
         (None, None) => editor.scroll_the_page_to_end(),
         (Some(row), Some(zong_len)) => {
-            let (line, zongs_in) = scrollbar::line_at(seats.rows.zongs(editor, zong_len), &folds, row);
+            let (line, zongs_in) =
+                scrollbar::line_at(seats.rows.zongs(editor, zong_len), &folds, row);
             editor.scroll_the_zongs_to(line, zongs_in);
         }
         (Some(row), None) => {
@@ -499,8 +556,15 @@ fn other_diff_column_at(
     let columns = editor.diff_columns()?;
     let size = size?;
     let top = seats[editor.live_pane()].top.line;
-    let head_rows = 2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
-    let area = page_areas(editor, config, Rect::new(0, 0, size.width, size.height), head_rows).panes[editor.live_pane()];
+    let head_rows =
+        2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
+    let area = page_areas(
+        editor,
+        config,
+        Rect::new(0, 0, size.width, size.height),
+        head_rows,
+    )
+    .panes[editor.live_pane()];
     if mouse.row < area.y || mouse.row >= area.y + area.height {
         return None;
     }
@@ -541,11 +605,25 @@ pub(crate) struct TextHit {
 
 /// The first cell the pointer reads as on the character `at`.
 #[cfg(test)]
-pub(crate) fn cell_on(editor: &Editor, config: &Config, size: ratatui::layout::Size, seats: &Seats, at: usize) -> Option<(u16, u16)> {
-    (0..size.height).flat_map(|row| (0..size.width).map(move |column| (column, row))).find(|&(column, row)| {
-        let mouse = ratatui::crossterm::event::MouseEvent { kind: MouseEventKind::Moved, column, row, modifiers: KeyModifiers::NONE };
-        text_hit(editor, config, Some(size), seats, mouse, None).is_some_and(|hit| hit.on && hit.at == at)
-    })
+pub(crate) fn cell_on(
+    editor: &Editor,
+    config: &Config,
+    size: ratatui::layout::Size,
+    seats: &Seats,
+    at: usize,
+) -> Option<(u16, u16)> {
+    (0..size.height)
+        .flat_map(|row| (0..size.width).map(move |column| (column, row)))
+        .find(|&(column, row)| {
+            let mouse = ratatui::crossterm::event::MouseEvent {
+                kind: MouseEventKind::Moved,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            };
+            text_hit(editor, config, Some(size), seats, mouse, None)
+                .is_some_and(|hit| hit.on && hit.at == at)
+        })
 }
 
 /// [`text_at_under`], and whether the pointer is on the character itself.
@@ -557,7 +635,11 @@ pub(crate) fn text_hit(
     mouse: ratatui::crossterm::event::MouseEvent,
     drawn_head_rows: Option<u16>,
 ) -> Option<TextHit> {
-    let off = |at: usize| TextHit { at, on: false, zong: None };
+    let off = |at: usize| TextHit {
+        at,
+        on: false,
+        zong: None,
+    };
     let size = size?;
     // The very rectangle the page was drawn into — command row, tab bar, sidebar
     // and detail panel all already taken off. Working it out again by hand
@@ -572,8 +654,12 @@ pub(crate) fn text_hit(
     let head_rows = drawn_head_rows.unwrap_or_else(|| {
         2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top))
     });
-    let areas =
-        page_areas(editor, config, Rect::new(0, 0, size.width, size.height), head_rows);
+    let areas = page_areas(
+        editor,
+        config,
+        Rect::new(0, 0, size.width, size.height),
+        head_rows,
+    );
     let live = editor.live_pane();
     let area = areas.panes[live];
     if mouse.column < area.x
@@ -646,7 +732,10 @@ pub(crate) fn text_hit(
                 .with_typed_drawn(&typed)
                 .with_unwrapped(&flat)
                 .with_widths(&widths)
-                .with_version(editor.current_buffer().id(), editor.current_buffer().revision())
+                .with_version(
+                    editor.current_buffer().id(),
+                    editor.current_buffer().revision(),
+                )
                 .with_edit(editor.current_buffer().edit())
                 .with_open_line(editor.open_line())
                 .with_caret(editor.caret_for_the_wrap())
@@ -656,9 +745,13 @@ pub(crate) fn text_hit(
             // would land a click one row low for every reading above it.
             let mut top = viewport.top;
             for before in &strips[..page] {
-                let rows = rows_on_screen(editor, buffer.rope(), measure, top, before.height as usize);
+                let rows =
+                    rows_on_screen(editor, buffer.rope(), measure, top, before.height as usize);
                 let (_, last) = rows.last()?;
-                let here = WrapAnchor { line: last.line, index_in_line: last.index_in_line };
+                let here = WrapAnchor {
+                    line: last.line,
+                    index_in_line: last.index_in_line,
+                };
                 top = wrap::advance(buffer.rope(), here, measure, 1);
                 if top == here {
                     return None;
@@ -702,18 +795,16 @@ pub(crate) fn text_hit(
             }
             // The row starts where it was drawn: a click anywhere in a
             // paragraph's opening indent means its first character.
-            let mut column =
-                measure.indent_of(
-                    row.line,
-                    &wrap::line_head(buffer.rope(), row.line),
-                    row.index_in_line,
-                );
+            let mut column = measure.indent_of(
+                row.line,
+                &wrap::line_head(buffer.rope(), row.line),
+                row.index_in_line,
+            );
             // **A click on drawn text means the character it stands before.**
             // The cells are on the page but not in the file, so they are the
             // one thing a click cannot land *in*.
             let drawn_width = |at: usize| -> usize {
-                runs
-                    .iter()
+                runs.iter()
                     .filter(|&&(g, _)| g == at)
                     .map(|(_, text)| yumete_cjk::str_width(text))
                     .sum()
@@ -722,7 +813,9 @@ pub(crate) fn text_hit(
             // 位置（點到哪就回答哪一個 `char`），可「這個位置佔幾格」只有整個字簇答
             // 得出來。`cells_per_char` 把字簇的格數記在它第一個 `char` 上。一行的
             // 字符取一次——這是點擊那條路，不是每一幀。
-            let text: Vec<char> = (row.start..row.end).map(|at| buffer.rope().char(at)).collect();
+            let text: Vec<char> = (row.start..row.end)
+                .map(|at| buffer.rope().char(at))
+                .collect();
             let cells = yumete_cjk::cells_per_char(&text);
             for (k, at) in (row.start..row.end).enumerate() {
                 let g = drawn_width(at - line_start);
@@ -738,7 +831,11 @@ pub(crate) fn text_hit(
                 }
                 let w = cells[k];
                 if goal < column + w {
-                    return Some(TextHit { at, on: in_the_text && goal >= column, zong: None });
+                    return Some(TextHit {
+                        at,
+                        on: in_the_text && goal >= column,
+                        zong: None,
+                    });
                 }
                 column += w;
             }
@@ -746,7 +843,12 @@ pub(crate) fn text_hit(
         }
         // Vertical: the page is laid out by the vertical renderer, which knows
         // where every 縱 was put.
-        WritingLayout::Vertical => vertical::hit(editor, config, area, viewport.zong, mouse)
-            .map(|hit| TextHit { at: hit.at, on: hit.ink.is_some(), zong: hit.ink }),
+        WritingLayout::Vertical => {
+            vertical::hit(editor, config, area, viewport.zong, mouse).map(|hit| TextHit {
+                at: hit.at,
+                on: hit.ink.is_some(),
+                zong: hit.ink,
+            })
+        }
     }
 }

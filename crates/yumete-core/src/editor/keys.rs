@@ -143,7 +143,12 @@ impl Editor {
         // **The keys a `.` plays are not typed**: the `.` is in the
         // recording already, and played back it repeats the change once.
         // Nor are a macro's: `@b` recorded into `a` plays `b` again.
-        if self.recording.is_some() && !self.expanding_alias && !self.repeating_edit && !self.replaying && self.binding_depth == 0 {
+        if self.recording.is_some()
+            && !self.expanding_alias
+            && !self.repeating_edit
+            && !self.replaying
+            && self.binding_depth == 0
+        {
             // **Every key goes in, and stopping cuts back to where the keys
             // that stopped it began**, so a recording stopped by any key
             // (`"C-r" = "record_macro"`, or `Space q` bound to it) does not end
@@ -313,7 +318,9 @@ impl Editor {
                 // rest, just because `x` alone moves every cursor.
                 self.undo_lands_at = self.vim_visual_start();
                 match self.binding_fan(key) {
-                    Fan::Key(waiting, acting) => self.fan_out(waiting, acting, true, &|e| e.on_normal_key(key)),
+                    Fan::Key(waiting, acting) => {
+                        self.fan_out(waiting, acting, true, &|e| e.on_normal_key(key))
+                    }
                     Fan::Once => {
                         let before = self.before_a_primary_edit();
                         self.on_normal_key(key);
@@ -432,7 +439,11 @@ impl Editor {
     ///
     /// `naming` says the key named a register (`"a`), which the command
     /// after it takes: the command is not over yet.
-    pub(super) fn go_back_after_one_key(&mut self, borrowed: Option<crate::input::Mode>, naming: bool) {
+    pub(super) fn go_back_after_one_key(
+        &mut self,
+        borrowed: Option<crate::input::Mode>,
+        naming: bool,
+    ) {
         let Some(back) = borrowed else {
             return;
         };
@@ -516,7 +527,10 @@ impl Editor {
             return;
         }
         let same_line = eol_line == Some(rope.char_to_line(head));
-        let wants_further = self.sel.goal().is_some_and(|goal| goal > self.line_column(head));
+        let wants_further = self
+            .sel
+            .goal()
+            .is_some_and(|goal| goal > self.line_column(head));
         if same_line || wants_further {
             let goal = self.sel.goal();
             self.sel.set_head(end);
@@ -588,7 +602,11 @@ impl Editor {
             (line, at - rope.line_to_char(line))
         };
         Some(match self.vim_lines {
-            true => LastSelection::Lines(place(self.sel.anchor()), place(self.sel.head()), self.column_wanted()),
+            true => LastSelection::Lines(
+                place(self.sel.anchor()),
+                place(self.sel.head()),
+                self.column_wanted(),
+            ),
             false => LastSelection::Chars(place(from), place(to)),
         })
     }
@@ -599,7 +617,9 @@ impl Editor {
     /// Whole lines keep `want`, the column the cursor wanted in the
     /// selection the put replaced.
     fn settle_on_the_put(&mut self, lines: bool, want: usize) {
-        let Some((start, end)) = self.current_buffer().change_span() else { return };
+        let Some((start, end)) = self.current_buffer().change_span() else {
+            return;
+        };
         let rope = self.current_buffer().rope();
         let place = |at: usize| {
             let line = rope.char_to_line(at);
@@ -692,7 +712,11 @@ impl Editor {
             },
             false => hold_in_line(&rope, at, floor),
         };
-        self.sel.map(|one| crate::selection::Range { anchor: hold(one.anchor), head: hold(one.head), ..one });
+        self.sel.map(|one| crate::selection::Range {
+            anchor: hold(one.anchor),
+            head: hold(one.head),
+            ..one
+        });
     }
 
     /// 檔尾那條虛行在 vim 鍵位下**到不了**，所以瞄到那裏的縱向動作是一次失手
@@ -716,9 +740,8 @@ impl Editor {
     /// 檔案不以換行結尾（或者整個是空的）時没有虛行，最後一條就是最後一條。
     fn last_real_line(rope: &crate::Rope) -> usize {
         let lines = rope.len_lines();
-        let phantom = lines > 1
-            && rope.line_to_char(lines - 1) == rope.len_chars()
-            && rope.len_chars() > 0;
+        let phantom =
+            lines > 1 && rope.line_to_char(lines - 1) == rope.len_chars() && rope.len_chars() > 0;
         match phantom {
             true => lines - 2,
             false => lines.saturating_sub(1),
@@ -894,9 +917,11 @@ impl Editor {
         }
         let rope = self.current_buffer().rope();
         let line = rope.char_to_line(self.sel.head().min(rope.len_chars()));
-        let Some(first) =
-            self.with_md_tables(|rows| rows.iter().find(|&&(a, b)| line >= a && line <= b).map(|&(a, _)| a))
-        else {
+        let Some(first) = self.with_md_tables(|rows| {
+            rows.iter()
+                .find(|&&(a, b)| line >= a && line <= b)
+                .map(|&(a, _)| a)
+        }) else {
             return;
         };
         let header = self.line_text(first).unwrap_or_default();
@@ -974,7 +999,6 @@ impl Editor {
         self.last_edit_keys = std::mem::take(&mut self.edit_keys);
     }
 
-
     /// **What vim's `.` selects before it repeats a Visual operator**
     /// (`:h visual-repeat`): as many lines from the cursor; a charwise
     /// selection as many characters on one line, or on the last of several
@@ -1028,7 +1052,9 @@ impl Editor {
     /// A vim word motion cut short at the first empty line it crosses: from `one two three` over a blank line, `w` lands on the
     /// blank line and `b` from below comes back to it.
     pub(super) fn stop_on_an_empty_line(&self, span: motion::Span, forward: bool) -> motion::Span {
-        let motion::Span::Over { anchor, head } = span else { return span };
+        let motion::Span::Over { anchor, head } = span else {
+            return span;
+        };
         let rope = self.current_buffer().rope();
         let empty = |line: usize| {
             let text = rope.line(line);
@@ -1037,14 +1063,24 @@ impl Editor {
         // From where the caret is now: a caret reading's span may start at its
         // own target.
         let here = self.sel.head().min(rope.len_chars());
-        let (from, to) = (rope.char_to_line(here), rope.char_to_line(head.min(rope.len_chars())));
+        let (from, to) = (
+            rope.char_to_line(here),
+            rope.char_to_line(head.min(rope.len_chars())),
+        );
         let hit = match forward {
             true => (from + 1..=to).find(|&line| empty(line) && rope.line_to_char(line) < head),
-            false => (to..from).rev().find(|&line| empty(line) && rope.line_to_char(line) > head && rope.line_to_char(line) < here),
+            false => (to..from).rev().find(|&line| {
+                empty(line) && rope.line_to_char(line) > head && rope.line_to_char(line) < here
+            }),
         };
         match hit {
-            Some(line) if line + 1 < rope.len_lines() || rope.line_to_char(line) < rope.len_chars() => {
-                motion::Span::Over { anchor, head: rope.line_to_char(line) }
+            Some(line)
+                if line + 1 < rope.len_lines() || rope.line_to_char(line) < rope.len_chars() =>
+            {
+                motion::Span::Over {
+                    anchor,
+                    head: rope.line_to_char(line),
+                }
             }
             _ => span,
         }
@@ -1055,7 +1091,9 @@ impl Editor {
         let rope = self.current_buffer().rope();
         let line = line.min(rope.len_lines().saturating_sub(1));
         let start = rope.line_to_char(line);
-        (start + column).min(motion::line_last(rope, start)).max(start)
+        (start + column)
+            .min(motion::line_last(rope, start))
+            .max(start)
     }
 
     // **vim's Visual mode acts on the whole selection**: `o` to its other
@@ -1104,13 +1142,17 @@ impl Editor {
         let once: Vec<Key> = lines.to_string().chars().map(Key::Char).collect();
         let again: Vec<Key> = match c {
             'J' => once.into_iter().chain([Key::Char('J')]).collect(),
-            _ => (0..times.max(1)).flat_map(|_| once.iter().copied().chain([Key::Char(c), Key::Char(c)])).collect(),
+            _ => (0..times.max(1))
+                .flat_map(|_| once.iter().copied().chain([Key::Char(c), Key::Char(c)]))
+                .collect(),
         };
         self.block_repeat = Some(again);
         self.extend = false;
         let to = match c {
             // A join with nothing to join leaves the cursor where `V` had it.
-            'J' if self.current_buffer().revision() == revision => self.column_on_line(line, column),
+            'J' if self.current_buffer().revision() == revision => {
+                self.column_on_line(line, column)
+            }
             'J' => self.sel.head(),
             _ => {
                 self.land_at_column(line, want);
@@ -1126,7 +1168,9 @@ impl Editor {
     /// Whether the register a Visual `p` names holds nothing to put.
     fn visual_put_has_nothing(&self) -> bool {
         let named = self.pending_register;
-        !matches!(named, Some('+' | '*')) && self.held_block(named).is_none() && self.register_text(named).is_empty()
+        !matches!(named, Some('+' | '*'))
+            && self.held_block(named).is_none()
+            && self.register_text(named).is_empty()
     }
 
     pub(super) fn vim_visual_key(&mut self, c: char) {
@@ -1159,7 +1203,8 @@ impl Editor {
             self.on_normal_key(Key::Char('d'));
             if lines {
                 let rope = self.current_buffer().rope();
-                let at = rope.line_to_char(rope.char_to_line(self.sel.head().min(rope.len_chars())));
+                let at =
+                    rope.line_to_char(rope.char_to_line(self.sel.head().min(rope.len_chars())));
                 self.sel = crate::selection::Selections::one(crate::selection::Range::at(at));
                 self.refresh_goal_column();
             }
@@ -1179,7 +1224,10 @@ impl Editor {
             self.extend = false;
             let (from, to) = self.selection();
             let rope = self.current_buffer().rope();
-            let (first, last) = (rope.char_to_line(from), rope.char_to_line(to.saturating_sub(1).max(from)));
+            let (first, last) = (
+                rope.char_to_line(from),
+                rope.char_to_line(to.saturating_sub(1).max(from)),
+            );
             return self.fold_lines(first, last);
         }
         // Visual `gc`: the selected lines, commented.
@@ -1367,7 +1415,9 @@ impl Editor {
             self.settle_alias_count();
             if let Some(n) = self.count.take() {
                 self.alias_count = None;
-                let Some(line) = self.percent_line(n) else { return };
+                let Some(line) = self.percent_line(n) else {
+                    return;
+                };
                 let rope = self.current_buffer().rope();
                 let here = self.sel.head();
                 let far = self.char_at_line_column(line - 1, self.column_wanted());
@@ -1381,15 +1431,36 @@ impl Editor {
                 }
                 let (first, last) = (rope.char_to_line(start), rope.char_to_line(end));
                 if end != rope.line_to_char(last) {
-                    return self.do_vim(op, motion::Span::Over { anchor: start, head: end - 1 });
+                    return self.do_vim(
+                        op,
+                        motion::Span::Over {
+                            anchor: start,
+                            head: end - 1,
+                        },
+                    );
                 }
-                let in_indent = rope.slice(rope.line_to_char(first)..start).chars().all(|c| c == ' ' || c == '\t');
+                let in_indent = rope
+                    .slice(rope.line_to_char(first)..start)
+                    .chars()
+                    .all(|c| c == ' ' || c == '\t');
                 if !in_indent {
                     // Up to the last character of the line before, not its break.
                     let stop = motion::line_end(rope, rope.line_to_char(last - 1));
                     return match stop > start {
-                        true => self.do_vim(op, motion::Span::Over { anchor: start, head: stop - 1 }),
-                        false => self.do_vim(op, motion::Span::Over { anchor: start, head: start }),
+                        true => self.do_vim(
+                            op,
+                            motion::Span::Over {
+                                anchor: start,
+                                head: stop - 1,
+                            },
+                        ),
+                        false => self.do_vim(
+                            op,
+                            motion::Span::Over {
+                                anchor: start,
+                                head: start,
+                            },
+                        ),
                     };
                 }
                 self.do_vim_lines(op, first, last - 1);
@@ -1446,7 +1517,10 @@ impl Editor {
                 'c' => Pending::SurroundFrom,
                 // `ys` is still owed a motion; `'s'` is what this editor calls
                 // that wait, and [`Editor::do_vim`] is where it lands.
-                _ => Pending::VimOperator { op: 's', first: None },
+                _ => Pending::VimOperator {
+                    op: 's',
+                    first: None,
+                },
             };
             return;
         }
@@ -1454,7 +1528,10 @@ impl Editor {
         // `ySs`) its whole lines, indented (vim-surround's `opfunc2`).
         if first.is_none() && c == 'S' && op == 'y' && self.keymap_rules().vim_surround {
             self.settle_alias_count();
-            self.pending = Pending::VimOperator { op: 'S', first: None };
+            self.pending = Pending::VimOperator {
+                op: 'S',
+                first: None,
+            };
             return;
         }
         if first.is_none() && op == 'S' && c == 's' {
@@ -1513,7 +1590,8 @@ impl Editor {
             if quote == '\'' {
                 let (a, b) = (rope.char_to_line(here), rope.char_to_line(at));
                 // The motion lands on the mark line's first non-blank.
-                self.lines_from = Some(here.min(motion::line_first_non_blank(rope, rope.line_to_char(b))));
+                self.lines_from =
+                    Some(here.min(motion::line_first_non_blank(rope, rope.line_to_char(b))));
                 return self.do_vim_lines(op, a.min(b), a.max(b));
             }
             return self.vim_exclusive_to(op, at);
@@ -1560,7 +1638,9 @@ impl Editor {
         if first == Some('g') && matches!(c, 'n' | 'N') {
             self.settle_alias_count();
             let n = self.count.take().unwrap_or(1);
-            let Some((from, to)) = self.gn_hit(c == 'n', self.sel.head(), n) else { return };
+            let Some((from, to)) = self.gn_hit(c == 'n', self.sel.head(), n) else {
+                return;
+            };
             let rope = self.current_buffer().rope();
             let head = motion::prev_grapheme(rope, to).max(from);
             // **A match of no width takes the character it stands before**,
@@ -1579,7 +1659,13 @@ impl Editor {
             let at = self.screen_row_target(c);
             let here = self.sel.head();
             return match c {
-                '$' => self.do_vim(op, motion::Span::Over { anchor: here.min(at), head: here.max(at) }),
+                '$' => self.do_vim(
+                    op,
+                    motion::Span::Over {
+                        anchor: here.min(at),
+                        head: here.max(at),
+                    },
+                ),
                 _ => self.vim_exclusive_to(op, at),
             };
         }
@@ -1619,11 +1705,17 @@ impl Editor {
         match crate::vim::step_for(&typed, grain, None) {
             // `f` and `i` are not finished: they are owed a character.
             Some(step) if step.asks => {
-                self.pending = Pending::VimOperator { op, first: Some(owed) };
+                self.pending = Pending::VimOperator {
+                    op,
+                    first: Some(owed),
+                };
             }
             Some(step) => self.run_vim_step(op, step),
             None if crate::vim::more_ahead(&typed) => {
-                self.pending = Pending::VimOperator { op, first: Some(owed) };
+                self.pending = Pending::VimOperator {
+                    op,
+                    first: Some(owed),
+                };
             }
             // Not a motion at all. vim beeps; this says which key was not one,
             // because a key that does nothing and says nothing is the thing
@@ -1644,10 +1736,18 @@ impl Editor {
     }
 
     /// The same, the matches counted from `from` rather than the cursor.
-    fn vim_operator_to_match_from(&mut self, op: char, count: Option<usize>, forward: bool, from: usize) {
+    fn vim_operator_to_match_from(
+        &mut self,
+        op: char,
+        count: Option<usize>,
+        forward: bool,
+        from: usize,
+    ) {
         let offset = self.search_offset;
         let from = offset.undone(self.current_buffer().rope(), from);
-        let Some((at, end)) = self.search_hit_from(forward, from, count.unwrap_or(1)) else { return };
+        let Some((at, end)) = self.search_hit_from(forward, from, count.unwrap_or(1)) else {
+            return;
+        };
         // **An offset changes the motion** (`:h search-offset`): `e` takes
         // the character it lands on, a line offset whole lines.
         let here = self.sel.head();
@@ -1656,7 +1756,13 @@ impl Editor {
         match offset {
             super::search::SearchOffset::End(_) => {
                 self.use_reg_one = true;
-                self.do_vim(op, motion::Span::Over { anchor: here.min(to), head: here.max(to) });
+                self.do_vim(
+                    op,
+                    motion::Span::Over {
+                        anchor: here.min(to),
+                        head: here.max(to),
+                    },
+                );
                 self.use_reg_one = false;
                 return;
             }
@@ -1723,11 +1829,29 @@ impl Editor {
             }
             let stop = motion::line_end(rope, rope.line_to_char(last - 1));
             return match stop > start {
-                true => self.do_vim(op, motion::Span::Over { anchor: start, head: stop - 1 }),
-                false => self.do_vim(op, motion::Span::Over { anchor: start, head: start }),
+                true => self.do_vim(
+                    op,
+                    motion::Span::Over {
+                        anchor: start,
+                        head: stop - 1,
+                    },
+                ),
+                false => self.do_vim(
+                    op,
+                    motion::Span::Over {
+                        anchor: start,
+                        head: start,
+                    },
+                ),
             };
         }
-        self.do_vim(op, motion::Span::Over { anchor: start, head: end - 1 })
+        self.do_vim(
+            op,
+            motion::Span::Over {
+                anchor: start,
+                head: end - 1,
+            },
+        )
     }
 
     /// **`dd`, `cc`, `yy`** — the operator doubled, which in vim is 「this
@@ -1737,8 +1861,13 @@ impl Editor {
     /// motion ([`MOTION_STEPS`]).
     fn motion_bound_to(&self, c: char) -> Option<&'static str> {
         let commands = self.aliases().get(&c.to_string())?;
-        let [one] = commands.as_slice() else { return None };
-        MOTION_STEPS.iter().find(|(name, _)| name.name() == one).map(|(_, spelled)| *spelled)
+        let [one] = commands.as_slice() else {
+            return None;
+        };
+        MOTION_STEPS
+            .iter()
+            .find(|(name, _)| name.name() == one)
+            .map(|(_, spelled)| *spelled)
     }
 
     /// **vim's `zF`**: 「like `zfzf`」 (`nv_zet`), the fold operator
@@ -1761,7 +1890,10 @@ impl Editor {
         // **A count reaching past the file fails on its last line** (vim's
         // `cursor_down`, measured in nvim): `2dd`, `3>>` or `2yy` there beep
         // and do nothing, where `5dd` two lines from the end takes those two.
-        if n > 1 && !matches!(op, 's' | 'S') && self.lines_counted_over_folds(here, 1).1 >= motion::last_line(rope) {
+        if n > 1
+            && !matches!(op, 's' | 'S')
+            && self.lines_counted_over_folds(here, 1).1 >= motion::last_line(rope)
+        {
             self.fail_the_motion();
             return;
         }
@@ -1822,11 +1954,21 @@ impl Editor {
 
     /// A span reaching into a closed fold, widened to the whole lines of
     /// the folds at its ends, and linewise.
-    fn over_closed_folds(&self, op: char, span: motion::Span, shape: Shape) -> (motion::Span, Shape) {
-        let motion::Span::Over { anchor, head } = span else { return (span, shape) };
+    fn over_closed_folds(
+        &self,
+        op: char,
+        span: motion::Span,
+        shape: Shape,
+    ) -> (motion::Span, Shape) {
+        let motion::Span::Over { anchor, head } = span else {
+            return (span, shape);
+        };
         let rope = self.current_buffer().rope();
         let len = rope.len_chars();
-        let (a, b) = (rope.char_to_line(anchor.min(head).min(len)), rope.char_to_line(anchor.max(head).min(len)));
+        let (a, b) = (
+            rope.char_to_line(anchor.min(head).min(len)),
+            rope.char_to_line(anchor.max(head).min(len)),
+        );
         let (fa, fb) = (self.shut_around(a), self.shut_around(b));
         if fa.is_none() && fb.is_none() {
             return (span, shape);
@@ -1850,7 +1992,10 @@ impl Editor {
             // next line begins.
             false => motion::prev_grapheme(rope, end),
         };
-        motion::Span::Over { anchor, head: head.max(anchor) }
+        motion::Span::Over {
+            anchor,
+            head: head.max(anchor),
+        }
     }
 
     /// **Operator ＋ motion, vim's way** (B3).
@@ -1863,7 +2008,10 @@ impl Editor {
     /// keys could never say.
     fn run_vim_step(&mut self, op: char, step: crate::vim::Step) {
         self.settle_alias_count();
-        if matches!(step.motion, motion::Motion::LineStart | motion::Motion::LineFirstNonBlank) {
+        if matches!(
+            step.motion,
+            motion::Motion::LineStart | motion::Motion::LineFirstNonBlank
+        ) {
             self.begin_the_line();
         }
         let given = self.count.take();
@@ -1872,9 +2020,13 @@ impl Editor {
         // **`d5G`, `5dG` and `d5gg` reach line 5** (`:h G`, measured in
         // nvim). Walked as a motion, the count would only repeat `G`, and all
         // three would delete to the file's end or its start.
-        if let (Some(n), motion::Motion::FileEnd | motion::Motion::FileStart) = (given, step.motion) {
+        if let (Some(n), motion::Motion::FileEnd | motion::Motion::FileStart) = (given, step.motion)
+        {
             let rope = self.current_buffer().rope();
-            let (here, to) = (rope.char_to_line(start), n.max(1).saturating_sub(1).min(motion::last_line(rope)));
+            let (here, to) = (
+                rope.char_to_line(start),
+                n.max(1).saturating_sub(1).min(motion::last_line(rope)),
+            );
             return self.do_vim_lines(op, here.min(to), here.max(to));
         }
         // **`d2$` reaches the end of the next line** (`:h $`): the count is
@@ -1883,7 +2035,13 @@ impl Editor {
             let rope = self.current_buffer().rope();
             let line = (rope.char_to_line(start) + n - 1).min(motion::last_line(rope));
             let end = motion::line_end(rope, rope.line_to_char(line));
-            return self.do_vim(op, motion::Span::Over { anchor: start, head: end.saturating_sub(1).max(start) });
+            return self.do_vim(
+                op,
+                motion::Span::Over {
+                    anchor: start,
+                    head: end.saturating_sub(1).max(start),
+                },
+            );
         }
         // Warning: **`cw` ends the word it is in** — vim's own special case
         // (`:h cw`): 「When the cursor is in a word, `cw` does not include the
@@ -1902,11 +2060,18 @@ impl Editor {
         // Warning: **只看光標底下那一格**，不許退回上一格去問：空行上那一格是換行符，
         // `cw` 在那裏是 `w`（vim 的 `n != NUL` 那一條），走到下一行的頭上，再由
         // 底下「空行上的 `w`」那一支整行地換——下一行的詞一個字不動。
-        let in_a_word = self.current_buffer().rope().get_char(start).is_some_and(|c| !c.is_whitespace());
+        let in_a_word = self
+            .current_buffer()
+            .rope()
+            .get_char(start)
+            .is_some_and(|c| !c.is_whitespace());
         let (step, finally) = match (op, step.motion) {
             ('c', motion::Motion::WordForward(grain)) if in_a_word => {
                 let reach = crate::vim::Reach::Inclusive;
-                (crate::vim::Step { reach, ..step }, Some(motion::Motion::WordEndHere(grain)))
+                (
+                    crate::vim::Step { reach, ..step },
+                    Some(motion::Motion::WordEndHere(grain)),
+                )
             }
             _ => (step, None),
         };
@@ -1914,7 +2079,8 @@ impl Editor {
         // exclusive and turns an inclusive one exclusive or the other way,
         // `V` makes a charwise one linewise. The rules for an exclusive end
         // in column 1 still hold, as in vim.
-        let lines_made_charwise = step.reach == crate::vim::Reach::Linewise && self.forced_motion == Some('v');
+        let lines_made_charwise =
+            step.reach == crate::vim::Reach::Linewise && self.forced_motion == Some('v');
         let lands_on_writing = step.first_non_blank;
         let step = {
             use crate::vim::Reach;
@@ -1925,7 +2091,11 @@ impl Editor {
                 (_, reach) => reach,
             };
             let first_non_blank = step.first_non_blank && reach == Reach::Linewise;
-            crate::vim::Step { reach, first_non_blank, ..step }
+            crate::vim::Step {
+                reach,
+                first_non_blank,
+                ..step
+            }
         };
         // **An object is already both ends**; everything else is walked to.
         if step.reach == crate::vim::Reach::Object {
@@ -1946,16 +2116,22 @@ impl Editor {
                     ) =>
                 {
                     crate::vim::Step {
-                        motion: motion::Motion::Object { what, around, count: n },
+                        motion: motion::Motion::Object {
+                            what,
+                            around,
+                            count: n,
+                        },
                         ..step
                     }
                 }
                 _ => step,
             };
             let span = match step.motion {
-                motion::Motion::Object { what: motion::Object::Word { big }, around, count }
-                    if self.keymap_rules().vim_text_objects =>
-                {
+                motion::Motion::Object {
+                    what: motion::Object::Word { big },
+                    around,
+                    count,
+                } if self.keymap_rules().vim_text_objects => {
                     match self.vim_word_object(around, big, count) {
                         Ok(object) => match self.vim_word_operand(op, object) {
                             Ok(span) => span,
@@ -1989,7 +2165,14 @@ impl Editor {
             // nvim): there is no word to take, and `diw` takes nothing.
             if span == motion::Span::Missed
                 && op == 'c'
-                && matches!(step.motion, motion::Motion::Object { what: motion::Object::Word { .. }, around: false, .. })
+                && matches!(
+                    step.motion,
+                    motion::Motion::Object {
+                        what: motion::Object::Word { .. },
+                        around: false,
+                        ..
+                    }
+                )
                 && self.on_an_empty_line()
                 && !self.refuse_readonly()
             {
@@ -2005,22 +2188,34 @@ impl Editor {
                 // cursor, so `di(` outside a pair would say 「没有這一對」
                 // *and delete a character anyway*.
                 self.status = match step.motion {
-                    motion::Motion::Object { what: motion::Object::Word { .. }, .. } => {
+                    motion::Motion::Object {
+                        what: motion::Object::Word { .. },
+                        ..
+                    } => {
                         say!("edit.no-word-here")
                     }
-                    motion::Motion::Object { what: motion::Object::Markup, .. } => {
+                    motion::Motion::Object {
+                        what: motion::Object::Markup,
+                        ..
+                    } => {
                         say!("edit.no-markup-here")
                     }
                     motion::Motion::Object {
                         what: motion::Object::Pair { open, close },
                         ..
                     } => say!("edit.no-pair-around", open, close),
-                    motion::Motion::Object { what: motion::Object::NearestPair, .. } => {
+                    motion::Motion::Object {
+                        what: motion::Object::NearestPair,
+                        ..
+                    } => {
                         say!("edit.no-pair-to-delete")
                     }
                     // `ap` with no paragraph to take beeps in vim, and the
                     // beep ends a macro.
-                    motion::Motion::Object { what: motion::Object::Paragraph, .. } => {
+                    motion::Motion::Object {
+                        what: motion::Object::Paragraph,
+                        ..
+                    } => {
                         self.count = None;
                         self.alias_count = None;
                         self.fail_the_motion();
@@ -2038,8 +2233,13 @@ impl Editor {
             // lines where a paragraph had been. The lines path already
             // knows the two rules this needs: `d` swallows the last break,
             // `c` keeps it (the `dd`/`cc` pair).
-            if matches!(step.motion, motion::Motion::Object { what: motion::Object::Paragraph, .. })
-            {
+            if matches!(
+                step.motion,
+                motion::Motion::Object {
+                    what: motion::Object::Paragraph,
+                    ..
+                }
+            ) {
                 if let motion::Span::Over { anchor, head } = span {
                     let rope = self.current_buffer().rope();
                     let (a, b) = (rope.char_to_line(anchor), rope.char_to_line(head));
@@ -2055,8 +2255,13 @@ impl Editor {
             // characterwise: `dis` on a file's last line `Two.` leaves it
             // empty. The object itself never holds the break (`mis` must
             // not show it selected), so the rule is here, with the operator.
-            if matches!(step.motion, motion::Motion::Object { what: motion::Object::Sentence, .. })
-            {
+            if matches!(
+                step.motion,
+                motion::Motion::Object {
+                    what: motion::Object::Sentence,
+                    ..
+                }
+            ) {
                 if let motion::Span::Over { anchor, head } = span {
                     let rope = self.current_buffer().rope();
                     let after = motion::next_grapheme(rope, head);
@@ -2072,7 +2277,13 @@ impl Editor {
             // vim's word object is charwise even where it ends in a line
             // break: `yaw` on an empty line holds a break that `P` puts
             // inside the line, and `caw` there takes the break alone.
-            let word = matches!(step.motion, motion::Motion::Object { what: motion::Object::Word { .. }, .. });
+            let word = matches!(
+                step.motion,
+                motion::Motion::Object {
+                    what: motion::Object::Word { .. },
+                    ..
+                }
+            );
             self.take_the_break = word && self.keymap_rules().vim_text_objects;
             self.do_vim(op, span);
             self.take_the_break = false;
@@ -2102,7 +2313,8 @@ impl Editor {
         // (`findpar`): one that runs past the file takes nothing, and a last
         // hop that only reaches the file's end still counts.
         if let motion::Motion::Paragraph { forward } = step.motion {
-            if motion::vim_paragraphs(self.current_buffer().rope(), start, forward, hops).is_none() {
+            if motion::vim_paragraphs(self.current_buffer().rope(), start, forward, hops).is_none()
+            {
                 self.count = None;
                 self.alias_count = None;
                 return;
@@ -2166,7 +2378,10 @@ impl Editor {
             // `dj` on the last line and `dfz` with no `z` beep in vim and
             // end a macro; `dh` in the first column only does nothing
             // (measured in nvim).
-            if matches!(step.motion, motion::Motion::Line { .. } | motion::Motion::Find { .. }) {
+            if matches!(
+                step.motion,
+                motion::Motion::Line { .. } | motion::Motion::Find { .. }
+            ) {
                 self.fail_the_motion();
             }
             return;
@@ -2263,7 +2478,10 @@ impl Editor {
             _ if target < start && step.reach == crate::vim::Reach::Exclusive => {
                 let head = motion::prev_grapheme(rope, start);
                 match rope.char(head.min(rope.len_chars().saturating_sub(1))) == '\n' {
-                    false => motion::Span::Over { anchor: target, head },
+                    false => motion::Span::Over {
+                        anchor: target,
+                        head,
+                    },
                     // **`:h exclusive-linewise` from the far end**: the caret in
                     // column 1 and the target in its line's indent (or at its
                     // start) make whole lines, the target's down to the line
@@ -2288,11 +2506,17 @@ impl Editor {
                     true => {
                         let head = motion::prev_grapheme(rope, head);
                         self.take_the_break = rope.get_char(head) == Some('\n');
-                        motion::Span::Over { anchor: target, head }
+                        motion::Span::Over {
+                            anchor: target,
+                            head,
+                        }
                     }
                 }
             }
-            crate::vim::Reach::Inclusive => motion::Span::Over { anchor: start, head: target },
+            crate::vim::Reach::Inclusive => motion::Span::Over {
+                anchor: start,
+                head: target,
+            },
             // `w` is exclusive: 「up to the next word」, not 「including its
             // first character」.
             //
@@ -2325,7 +2549,10 @@ impl Editor {
                 {
                     let at = motion::line_start(rope, before);
                     if start >= at {
-                        let span = motion::Span::Over { anchor: start.min(at), head: at };
+                        let span = motion::Span::Over {
+                            anchor: start.min(at),
+                            head: at,
+                        };
                         return self.do_vim_span(op, span, Shape::Lines);
                     }
                     // **The last hop leaving an empty line further down**
@@ -2347,7 +2574,13 @@ impl Editor {
                     // Still charwise, ending in that break: `y2w` then `P`
                     // puts it inside the line.
                     self.take_the_break = true;
-                    self.do_vim(op, motion::Span::Over { anchor: start, head: at - 1 });
+                    self.do_vim(
+                        op,
+                        motion::Span::Over {
+                            anchor: start,
+                            head: at - 1,
+                        },
+                    );
                     self.take_the_break = false;
                     return;
                 }
@@ -2369,7 +2602,13 @@ impl Editor {
                     }
                     let end = motion::line_end(rope, rope.line_to_char(above));
                     let head = motion::prev_grapheme(rope, end).max(start);
-                    return self.do_vim(op, motion::Span::Over { anchor: start, head });
+                    return self.do_vim(
+                        op,
+                        motion::Span::Over {
+                            anchor: start,
+                            head,
+                        },
+                    );
                 }
                 let end = match crossed && word {
                     true => motion::line_end(rope, before),
@@ -2397,7 +2636,10 @@ impl Editor {
                     let (a, b) = (rope.char_to_line(start), rope.char_to_line(head));
                     return self.do_vim_lines(op, a, b);
                 }
-                motion::Span::Over { anchor: start, head }
+                motion::Span::Over {
+                    anchor: start,
+                    head,
+                }
             }
         };
         self.do_vim(op, span);
@@ -2449,7 +2691,11 @@ impl Editor {
         object: super::matching::VimWordObject,
     ) -> Result<motion::Span, (usize, usize, bool)> {
         let rope = self.current_buffer().rope();
-        let super::matching::VimWordObject { start, end, mut inclusive } = object;
+        let super::matching::VimWordObject {
+            start,
+            end,
+            mut inclusive,
+        } = object;
         // The walk can end before it began (`diw` on a last empty line
         // reaches back to the line above); the operator takes the two ends
         // in order.
@@ -2485,8 +2731,14 @@ impl Editor {
             }
         }
         Ok(match (inclusive && !at_end(end), end > start) {
-            (true, _) => motion::Span::Over { anchor: start, head: end },
-            (false, true) => motion::Span::Over { anchor: start, head: end - 1 },
+            (true, _) => motion::Span::Over {
+                anchor: start,
+                head: end,
+            },
+            (false, true) => motion::Span::Over {
+                anchor: start,
+                head: end - 1,
+            },
             (false, false) => motion::Span::Missed,
         })
     }
@@ -2524,7 +2776,8 @@ impl Editor {
             motion::Span::Over { anchor, head } if self.as_vim() && !self.extend => {
                 let rope = self.current_buffer().rope();
                 let first = rope.char_to_line(anchor.min(head).min(rope.len_chars()));
-                self.shut_around(first).map(|(first, _)| rope.line_to_char(first))
+                self.shut_around(first)
+                    .map(|(first, _)| rope.line_to_char(first))
             }
             _ => None,
         };
@@ -2605,8 +2858,9 @@ impl Editor {
         if matches!(op, 'd' | 'c' | 'y') && shape == Shape::Chars {
             if let motion::Span::Over { anchor, head } = span {
                 let rope = self.current_buffer().rope();
-                let on_a_break =
-                    rope.get_char(anchor).is_some_and(|c| c == '\n' || c == '\r');
+                let on_a_break = rope
+                    .get_char(anchor)
+                    .is_some_and(|c| c == '\n' || c == '\r');
                 if anchor == head && on_a_break && !self.take_the_break {
                     // **`c` still opens Insert there** (`C`, `s`, `ciw` on an
                     // empty line, measured in nvim): nothing is taken, and the
@@ -2626,7 +2880,9 @@ impl Editor {
         let kept = (shape == Shape::Lines).then(|| {
             let rope = self.current_buffer().rope();
             let top = match span {
-                motion::Span::Over { anchor, head } => rope.char_to_line(anchor.min(head).min(rope.len_chars())),
+                motion::Span::Over { anchor, head } => {
+                    rope.char_to_line(anchor.min(head).min(rope.len_chars()))
+                }
                 motion::Span::Missed => rope.char_to_line(self.sel.head()),
             };
             (top, self.column_wanted())
@@ -2645,8 +2901,14 @@ impl Editor {
                     match (shape, lines_from) {
                         (Shape::Chars, _) => start,
                         (Shape::Lines, Some(at)) => at.min(rope.len_chars()),
-                        (Shape::Lines, None) if first == rope.char_to_line(here.min(rope.len_chars())) => here,
-                        (Shape::Lines, None) => self.char_at_line_column(first, self.column_wanted()),
+                        (Shape::Lines, None)
+                            if first == rope.char_to_line(here.min(rope.len_chars())) =>
+                        {
+                            here
+                        }
+                        (Shape::Lines, None) => {
+                            self.char_at_line_column(first, self.column_wanted())
+                        }
                     }
                 }
                 motion::Span::Missed => here,
@@ -2718,7 +2980,14 @@ impl Editor {
 
     /// The verb of [`Self::do_vim_span`], once its span and snapshot are
     /// settled.
-    fn do_vim_verb(&mut self, op: char, span: motion::Span, shape: Shape, kept: Option<(usize, usize)>, lines_from: Option<usize>) {
+    fn do_vim_verb(
+        &mut self,
+        op: char,
+        span: motion::Span,
+        shape: Shape,
+        kept: Option<(usize, usize)>,
+        lines_from: Option<usize>,
+    ) {
         // 見 [`Editor::yank_whole_lines`]：`dd`／`yy` 取的是整行，末行缺終止符就補。
         self.yank_whole_lines = shape == Shape::Lines;
         match op {
@@ -2738,7 +3007,10 @@ impl Editor {
             'c' => match (shape, span) {
                 (Shape::Lines, motion::Span::Over { anchor, head }) => {
                     let rope = self.current_buffer().rope();
-                    let (a, b) = (anchor.min(head).min(rope.len_chars()), anchor.max(head).min(rope.len_chars()));
+                    let (a, b) = (
+                        anchor.min(head).min(rope.len_chars()),
+                        anchor.max(head).min(rope.len_chars()),
+                    );
                     let (first, last) = (rope.char_to_line(a), rope.char_to_line(b));
                     self.change_whole_lines(first, last, true);
                 }
@@ -2752,7 +3024,10 @@ impl Editor {
             '=' => {
                 if let motion::Span::Over { anchor, head } = span {
                     let rope = self.current_buffer().rope();
-                    let (a, b) = (anchor.min(head).min(rope.len_chars()), anchor.max(head).min(rope.len_chars()));
+                    let (a, b) = (
+                        anchor.min(head).min(rope.len_chars()),
+                        anchor.max(head).min(rope.len_chars()),
+                    );
                     let (first, last) = (rope.char_to_line(a), rope.char_to_line(b));
                     let want = kept.map_or_else(|| self.column_wanted(), |(_, want)| want);
                     self.extend = false;
@@ -2777,7 +3052,9 @@ impl Editor {
                         let first = rope.char_to_line(start);
                         let last = rope.char_to_line(anchor.max(head).min(rope.len_chars()));
                         let column = match (shape, lines_from) {
-                            (Shape::Lines, Some(at)) => at.saturating_sub(rope.line_to_char(rope.char_to_line(at.min(rope.len_chars())))),
+                            (Shape::Lines, Some(at)) => at.saturating_sub(
+                                rope.line_to_char(rope.char_to_line(at.min(rope.len_chars()))),
+                            ),
                             (Shape::Lines, None) if first == line => column,
                             (Shape::Lines, None) => self.column_wanted(),
                             _ => start - rope.line_to_char(first),
@@ -2832,7 +3109,10 @@ impl Editor {
                 if let motion::Span::Over { anchor, head } = span {
                     let rope = self.current_buffer().rope();
                     let (a, b) = (anchor.min(head), anchor.max(head));
-                    let (first, last) = (rope.char_to_line(a), rope.char_to_line(b.min(rope.len_chars())));
+                    let (first, last) = (
+                        rope.char_to_line(a),
+                        rope.char_to_line(b.min(rope.len_chars())),
+                    );
                     self.fold_lines(first, last);
                 }
                 if let Some((top, want)) = kept {
@@ -2910,7 +3190,9 @@ impl Editor {
             _ => None,
         };
         let ends = match (typed, self.cuts_sentences() || self.marks_sentences()) {
-            (Some(c), true) => super::undo::sentence_ends(&self.text_before_caret(), c.encode_utf8(&mut [0; 4])),
+            (Some(c), true) => {
+                super::undo::sentence_ends(&self.text_before_caret(), c.encode_utf8(&mut [0; 4]))
+            }
             _ => Vec::new(),
         };
         if ends.first() == Some(&0) {
@@ -2920,7 +3202,9 @@ impl Editor {
             true => self.edit_each_from(false, |e| e.insert_key_carrying_the_tail(key)),
             false => self.insert_key_carrying_the_tail(key),
         }
-        if ends.last().is_some_and(|&at| at > 0) && self.current_buffer().rope().len_chars() != was_len {
+        if ends.last().is_some_and(|&at| at > 0)
+            && self.current_buffer().rope().len_chars() != was_len
+        {
             self.sentence_point();
         }
         // **A move ends the selection `i` or `a` kept** (measured: helix's
@@ -2947,7 +3231,10 @@ impl Editor {
         if self.pending != Pending::None && self.node_takes(key) {
             return Fan::Once;
         }
-        if self.pending != Pending::None || self.expanding_alias || (self.aliases().is_empty() && self.tree().root.is_empty()) {
+        if self.pending != Pending::None
+            || self.expanding_alias
+            || (self.aliases().is_empty() && self.tree().root.is_empty())
+        {
             return raw;
         }
         if !self.alias_held.is_empty() {
@@ -2962,10 +3249,17 @@ impl Editor {
                 None => return raw,
             },
         };
-        if self.root_node(&typed).is_some() || self.aliases().keys().any(|k| k.len() > typed.len() && k.starts_with(typed.as_str())) {
+        if self.root_node(&typed).is_some()
+            || self
+                .aliases()
+                .keys()
+                .any(|k| k.len() > typed.len() && k.starts_with(typed.as_str()))
+        {
             return Fan::Once;
         }
-        let Some(commands) = self.aliases().get(&typed) else { return raw };
+        let Some(commands) = self.aliases().get(&typed) else {
+            return raw;
+        };
         if let [one] = commands.as_slice() {
             if let Some(yumete_cjk::actions::Bound::Keys(k)) = yumete_cjk::actions::bound(one) {
                 let mut cs = k.chars();
@@ -2980,13 +3274,23 @@ impl Editor {
     /// **Run `run` at the cursors a key reaches**: every selection for a
     /// motion, each in turn for an edit, the primary alone otherwise (then,
     /// when `primary`, the others follow the edit made there).
-    pub(super) fn fan_out(&mut self, waiting: Pending, acting: Key, primary: bool, run: &dyn Fn(&mut Editor)) {
+    pub(super) fn fan_out(
+        &mut self,
+        waiting: Pending,
+        acting: Key,
+        primary: bool,
+        run: &dyn Fn(&mut Editor),
+    ) {
         // vim's `]p` `[p` put, which is an edit; helix's are paragraph moves.
-        let vim_put = self.vim_keymap() && matches!(waiting, Pending::Hop { .. }) && matches!(acting, Key::Char('p' | 'P'));
+        let vim_put = self.vim_keymap()
+            && matches!(waiting, Pending::Hop { .. })
+            && matches!(acting, Key::Char('p' | 'P'));
         // A name `ys`/`cs` asks for is asked once; the answer reaches every
         // cursor (`Editor::answer_surround_name`).
         if let Key::Char(c) = acting {
-            if matches!(waiting, Pending::Surround | Pending::SurroundTo(_)) && self.surround_asks_a_name(c) {
+            if matches!(waiting, Pending::Surround | Pending::SurroundTo(_))
+                && self.surround_asks_a_name(c)
+            {
                 return run(self);
             }
         }
@@ -3018,7 +3322,9 @@ impl Editor {
                     let rope = e.current_buffer().rope();
                     let here = match joins {
                         true => Some(rope.char_to_line(e.selection().0.min(rope.len_chars()))),
-                        false => e.number_to_bump(e.sel.anchor(), e.sel.head()).map(|(from, _)| from),
+                        false => e
+                            .number_to_bump(e.sel.anchor(), e.sel.head())
+                            .map(|(from, _)| from),
                     };
                     if here.and_then(|at| owners.get(&at)) != e.edit_nth.as_ref() {
                         return;
@@ -3043,13 +3349,18 @@ impl Editor {
         // cursor: `"C-l" = "delete_char_backward"` does not reach the primary
         // alone.
         if self.mode == Mode::Insert && self.sel.is_plural() {
-            if let Some(key) = self.insert_key_for(name).filter(|k| multi::types_at_every_selection(*k)) {
+            if let Some(key) = self
+                .insert_key_for(name)
+                .filter(|k| multi::types_at_every_selection(*k))
+            {
                 self.insert_typed(key);
                 return;
             }
         }
         let place = (self.mode == Mode::Normal && self.sel.is_plural())
-            .then(|| super::normal::place_of(name, &self.group_context()).or_else(|| keyless_place(name)))
+            .then(|| {
+                super::normal::place_of(name, &self.group_context()).or_else(|| keyless_place(name))
+            })
             .flatten();
         match place {
             Some((waiting, acting)) => self.fan_out(waiting, acting, false, &|e| {
@@ -3114,7 +3425,9 @@ impl Editor {
         }
         self.binding_is_mine = outer;
         self.binding_depth -= 1;
-        if self.binding_depth == 0 && !(self.replaying || self.normal_depth > 0 || self.repeating_edit) {
+        if self.binding_depth == 0
+            && !(self.replaying || self.normal_depth > 0 || self.repeating_edit)
+        {
             self.macro_failed = false;
         }
     }
@@ -3213,7 +3526,9 @@ impl Editor {
         let spelled: Vec<char> = keys.chars().collect();
         let mut at = 0;
         while at < spelled.len() {
-            if spelled[at] == '{' && spelled.get(at + 1) == Some(&'n') && spelled.get(at + 2) == Some(&'}')
+            if spelled[at] == '{'
+                && spelled.get(at + 1) == Some(&'n')
+                && spelled.get(at + 2) == Some(&'}')
             {
                 if let Some(n) = count.take() {
                     self.count = Some(n);
@@ -3405,7 +3720,6 @@ impl Editor {
             _ => {}
         }
 
-
         // Apply user key aliases (config `[keys.normal]`) to command keys only;
         // pending operator targets above are taken literally.
         //
@@ -3420,7 +3734,9 @@ impl Editor {
         // the next key decides: it completes one (played), or it does not, and
         // then what was held is pressed for real and the new key goes through
         // as itself. `Esc` lets go of what was held without pressing it.
-        let key = if self.expanding_alias || (self.aliases().is_empty() && self.tree().root.is_empty()) {
+        let key = if self.expanding_alias
+            || (self.aliases().is_empty() && self.tree().root.is_empty())
+        {
             key
         } else {
             let typed = match key {
@@ -3508,23 +3824,28 @@ impl Editor {
                 // **一個鍵換一個鍵走正路**：換出來的那一下當作人按的接着處理，所以
                 // 數字前綴、模式、計數都還在它身上。`@` 底下那一串纔是鍵，所以剝掉
                 // 它再數（右邊是鍵的話要用 `@` 說出來）。
-                let one_key = found.as_deref().and_then(|b| match b {
-                    [one] => Some(one.as_str()),
-                    _ => None,
-                }).and_then(|b| match yumete_cjk::actions::bound(b) {
-                    Some(yumete_cjk::actions::Bound::Keys(k)) => {
-                        let mut cs = k.chars();
-                        match (cs.next(), cs.next()) {
-                            (Some(c), None) => Some(c),
-                            _ => None,
+                let one_key = found
+                    .as_deref()
+                    .and_then(|b| match b {
+                        [one] => Some(one.as_str()),
+                        _ => None,
+                    })
+                    .and_then(|b| match yumete_cjk::actions::bound(b) {
+                        Some(yumete_cjk::actions::Bound::Keys(k)) => {
+                            let mut cs = k.chars();
+                            match (cs.next(), cs.next()) {
+                                (Some(c), None) => Some(c),
+                                _ => None,
+                            }
                         }
-                    }
-                    _ => None,
-                });
+                        _ => None,
+                    });
                 let mine = !self.tree().preset.contains(&held);
                 // Under the vim keymap a key of the reader's that stands for
                 // one the keymap binds itself (`"X" = "@$"`) plays it as typed.
-                let one_key = one_key.filter(|c| !(mine && self.as_vim() && self.aliases().contains_key(&c.to_string())));
+                let one_key = one_key.filter(|c| {
+                    !(mine && self.as_vim() && self.aliases().contains_key(&c.to_string()))
+                });
                 match found {
                     Some(_) if held.chars().count() == 1 && one_key.is_some() => {
                         self.settle_alias_count();
@@ -3546,7 +3867,10 @@ impl Editor {
                         // but `Z` `Q`, eating it: `Zjx` deletes on the line it
                         // started on (as in nvim). With the flavour on,
                         // `Z` is helix's sticky view instead.
-                        if held == "Z" && self.vim_keymap() && !self.flavor_on(yumete_cjk::FlavorItem::HelixKeysUnderVim) {
+                        if held == "Z"
+                            && self.vim_keymap()
+                            && !self.flavor_on(yumete_cjk::FlavorItem::HelixKeysUnderVim)
+                        {
                             self.alias_count = None;
                             self.no_such_combination("Z", key);
                             return;
@@ -3595,7 +3919,11 @@ impl Editor {
             }
         }
         if let Some(before) = self.register_count.take() {
-            self.count = Some(before.saturating_mul(self.count.unwrap_or(1)).min(1_000_000));
+            self.count = Some(
+                before
+                    .saturating_mul(self.count.unwrap_or(1))
+                    .min(1_000_000),
+            );
         }
         let operator_count = self.count;
         let count = self.take_count();
@@ -3675,8 +4003,16 @@ impl Editor {
 
         // **Every key is a named command** (`normal.rs`), looked up in the
         // default keymap: the vim preset's own entries first, helix's after.
-        let cx = super::normal::Cx { key, count, operator_count, continuing_zong };
-        if let Some(run) = self.normal_command_for(&cx).and_then(super::normal::normal_command) {
+        let cx = super::normal::Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        };
+        if let Some(run) = self
+            .normal_command_for(&cx)
+            .and_then(super::normal::normal_command)
+        {
             self.before_a_motion(run.0);
             let before = (self.current, self.sel.head());
             (run.1)(self, cx);
@@ -3715,7 +4051,12 @@ impl Editor {
         let was = self.extend;
         let letter_in = |e: &Self| {
             ['h', 'j', 'k', 'l'].into_iter().find(|&c| {
-                let cx = super::normal::Cx { key: Key::Char(c), count, operator_count: None, continuing_zong: false };
+                let cx = super::normal::Cx {
+                    key: Key::Char(c),
+                    count,
+                    operator_count: None,
+                    continuing_zong: false,
+                };
                 e.normal_command_for(&cx) == Some(cmd.name())
             })
         };
@@ -3890,12 +4231,32 @@ impl Editor {
     /// keymap's `;` and helix's `A-.` are one row — not a hand-written table
     /// a keymap.
     pub(super) const COUNT_KEYS: &'static [(&'static [&'static [NormalCmd]], &'static str)] = &[
-        (&[&[NormalCmd::VimJoinSelections, NormalCmd::JoinSelections]], "hint.count.join"),
-        (&[&[NormalCmd::VimGotoFileStart, NormalCmd::GotoFileStart]], "hint.count.line"),
-        (&[&[NormalCmd::VimGotoLine, NormalCmd::GotoLineOrLastLine, NormalCmd::GotoLine]], "hint.count.line"),
-        (&[&[NormalCmd::RepeatFindChar, NormalCmd::RepeatLastMotion]], "hint.count.nth-find"),
         (
-            &[&[NormalCmd::GotoWindowTop], &[NormalCmd::GotoWindowCenter], &[NormalCmd::GotoWindowBottom]],
+            &[&[NormalCmd::VimJoinSelections, NormalCmd::JoinSelections]],
+            "hint.count.join",
+        ),
+        (
+            &[&[NormalCmd::VimGotoFileStart, NormalCmd::GotoFileStart]],
+            "hint.count.line",
+        ),
+        (
+            &[&[
+                NormalCmd::VimGotoLine,
+                NormalCmd::GotoLineOrLastLine,
+                NormalCmd::GotoLine,
+            ]],
+            "hint.count.line",
+        ),
+        (
+            &[&[NormalCmd::RepeatFindChar, NormalCmd::RepeatLastMotion]],
+            "hint.count.nth-find",
+        ),
+        (
+            &[
+                &[NormalCmd::GotoWindowTop],
+                &[NormalCmd::GotoWindowCenter],
+                &[NormalCmd::GotoWindowBottom],
+            ],
             "hint.count.screen-row",
         ),
     ];
@@ -3949,7 +4310,11 @@ impl Editor {
     /// them (`m` for the nearest pair where that means something).
     pub(super) fn pair_rows(lead: &[(&'static str, &'static str)]) -> super::KeyRows {
         let mut rows = Self::said(lead.iter().copied());
-        rows.extend(Self::PAIR_ROWS.iter().map(|&(key, shapes)| (key.into(), shapes.to_string())));
+        rows.extend(
+            Self::PAIR_ROWS
+                .iter()
+                .map(|&(key, shapes)| (key.into(), shapes.to_string())),
+        );
         // A space, not nothing: an empty key is drawn as a line across the
         // whole menu, and this row belongs in the description column, as
         // helix's `" "` row does.
@@ -3991,9 +4356,7 @@ impl Editor {
         }
     }
 
-    pub(super) fn said(
-        rows: impl IntoIterator<Item = (&'static str, &'static str)>,
-    ) -> KeyRows {
+    pub(super) fn said(rows: impl IntoIterator<Item = (&'static str, &'static str)>) -> KeyRows {
         rows.into_iter()
             .map(|(key, what)| (key.into(), crate::messages::say(what, &[])))
             .collect()
@@ -4017,7 +4380,6 @@ impl Editor {
             self.status = err.to_string();
         }
     }
-
 }
 
 /// **The motions an operator can take, by command**: each motion
@@ -4072,7 +4434,9 @@ pub(super) const MOTION_STEPS: &[(NormalCmd, &str)] = &[
 /// Whether only blanks stand before `at` on its line (vim's `inindent`).
 fn in_indent(rope: &crate::Rope, at: usize) -> bool {
     let at = at.min(rope.len_chars());
-    rope.slice(motion::line_start(rope, at)..at).chars().all(|c| c == ' ' || c == '\t')
+    rope.slice(motion::line_start(rope, at)..at)
+        .chars()
+        .all(|c| c == ' ' || c == '\t')
 }
 
 /// **The key a played character stands for** — the other half of
@@ -4224,7 +4588,9 @@ fn keyless_place(name: &str) -> Option<(Pending, Key)> {
         | "vim_paste_before_indented"
         | "vim_paste_after_go_past"
         | "vim_paste_before_go_past" => Key::Char('p'),
-        "vim_match_brackets" | "vim_goto_line_end" | "vim_goto_first_nonwhitespace" => Key::Char('w'),
+        "vim_match_brackets" | "vim_goto_line_end" | "vim_goto_first_nonwhitespace" => {
+            Key::Char('w')
+        }
         _ => return None,
     };
     Some((Pending::None, like))
@@ -4300,4 +4666,3 @@ mod key_table_tests {
         assert_eq!(yumete_cjk::actions::written("a<b"), "a<b");
     }
 }
-

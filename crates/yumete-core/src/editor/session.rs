@@ -147,8 +147,11 @@ impl Editor {
         // **The session is written when the open files change**, not only on
         // a clean exit, so after a crash or a kill `-r` reopens this run's
         // files.
-        let names: Vec<std::path::PathBuf> =
-            self.buffers.iter().filter_map(|b| b.path().map(std::path::Path::to_path_buf)).collect();
+        let names: Vec<std::path::PathBuf> = self
+            .buffers
+            .iter()
+            .filter_map(|b| b.path().map(std::path::Path::to_path_buf))
+            .collect();
         if names != self.session_names {
             self.session_names = names;
             self.save_session();
@@ -156,7 +159,10 @@ impl Editor {
         let mut failed = None;
         if self.buffers[self.current].draft_is_stale() {
             if let Err(err) = self.buffers[self.current].write_swap() {
-                failed = Some(format!("{}: {err}", self.buffers[self.current].display_name()));
+                failed = Some(format!(
+                    "{}: {err}",
+                    self.buffers[self.current].display_name()
+                ));
             }
         }
         let count = self.buffers.len();
@@ -264,7 +270,13 @@ impl Editor {
             read += 1;
         }
         self.status = match failed.first() {
-            Some(first) => say!("reload.all-failed", read, kept, failed.len(), first.as_str()),
+            Some(first) => say!(
+                "reload.all-failed",
+                read,
+                kept,
+                failed.len(),
+                first.as_str()
+            ),
             None if kept == 0 => say!("reload.all-done", read),
             None => say!("reload.all", read, kept),
         };
@@ -459,14 +471,21 @@ impl Editor {
     }
 
     fn history_file(&self) -> Option<PathBuf> {
-        self.where_data.as_ref().filter(|_| self.remembers).map(|d| d.join(HISTORY_FILE))
+        self.where_data
+            .as_ref()
+            .filter(|_| self.remembers)
+            .map(|d| d.join(HISTORY_FILE))
     }
 
     /// **The history the last sessions kept**, under what this one has
     /// typed already; the file is written again with no more than it keeps.
     fn read_the_history(&mut self) {
-        let Some(file) = self.history_file() else { return };
-        let Ok(text) = std::fs::read_to_string(&file) else { return };
+        let Some(file) = self.history_file() else {
+            return;
+        };
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            return;
+        };
         let (mut commands, mut searches) = (Vec::new(), Vec::new());
         for line in text.lines() {
             match line.split_at_checked(1) {
@@ -496,9 +515,15 @@ impl Editor {
 
     /// Add one line typed now to the kept history.
     pub(super) fn keep_in_the_history(&self, kind: char, line: &str) {
-        let Some(file) = self.history_file() else { return };
+        let Some(file) = self.history_file() else {
+            return;
+        };
         use std::io::Write as _;
-        if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
+        if let Ok(mut out) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&file)
+        {
             let _ = writeln!(out, "{kind}{line}");
         }
     }
@@ -506,7 +531,10 @@ impl Editor {
     /// **A file of the editor's own in the data directory**, or `None` when
     /// there is none or this session keeps nothing (`--private`).
     pub fn kept_file(&self, name: &str) -> Option<PathBuf> {
-        self.where_data.as_ref().filter(|_| self.remembers).map(|d| d.join(name))
+        self.where_data
+            .as_ref()
+            .filter(|_| self.remembers)
+            .map(|d| d.join(name))
     }
 
     pub fn knows_its_paths(&mut self, config: PathBuf, data: PathBuf) {
@@ -536,18 +564,29 @@ impl Editor {
 
     /// **那份「我在哪裏」在哪**（`places.txt`），没有數據目錄就是没有。
     fn tables_file(&self) -> Option<PathBuf> {
-        self.where_data.as_ref().filter(|_| self.remembers).map(|d| d.join(TABLES_FILE))
+        self.where_data
+            .as_ref()
+            .filter(|_| self.remembers)
+            .map(|d| d.join(TABLES_FILE))
     }
 
     fn encodings_file(&self) -> Option<PathBuf> {
-        self.where_data.as_ref().filter(|_| self.remembers).map(|d| d.join(ENCODINGS_FILE))
+        self.where_data
+            .as_ref()
+            .filter(|_| self.remembers)
+            .map(|d| d.join(ENCODINGS_FILE))
     }
 
     /// The encoding chosen for `path`, with the size the file had then.
-    pub(super) fn remembered_encoding(&self, path: &Path) -> Option<(&'static crate::encoding::Encoding, u64)> {
+    pub(super) fn remembered_encoding(
+        &self,
+        path: &Path,
+    ) -> Option<(&'static crate::encoding::Encoding, u64)> {
         let text = std::fs::read_to_string(self.encodings_file()?).ok()?;
         let want = encoding_key(path);
-        let line = text.lines().find(|line| line.split('\t').next() == Some(&*want))?;
+        let line = text
+            .lines()
+            .find(|line| line.split('\t').next() == Some(&*want))?;
         let mut parts = line.split('\t').skip(1);
         let encoding = crate::encoding::by_name(parts.next()?)?;
         let bytes = parts.next()?.trim().parse().ok()?;
@@ -555,18 +594,29 @@ impl Editor {
     }
 
     /// Keep `encoding` for `path`, at the size it has now; `None` forgets it.
-    pub(super) fn remember_encoding(&self, path: &Path, encoding: Option<&'static crate::encoding::Encoding>) {
-        let Some(file) = self.encodings_file() else { return };
+    pub(super) fn remember_encoding(
+        &self,
+        path: &Path,
+        encoding: Option<&'static crate::encoding::Encoding>,
+    ) {
+        let Some(file) = self.encodings_file() else {
+            return;
+        };
         let want = encoding_key(path);
         let mut out: Vec<String> = Vec::new();
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         if let Some(encoding) = encoding.filter(|e| *e != crate::encoding::UTF_8) {
-            out.push(format!("{want}\t{}\t{bytes}", crate::encoding::name(encoding)));
+            out.push(format!(
+                "{want}\t{}\t{bytes}",
+                crate::encoding::name(encoding)
+            ));
         }
         if let Ok(text) = std::fs::read_to_string(&file) {
             out.extend(
                 text.lines()
-                    .filter(|line| line.split('\t').next() != Some(&*want) && !line.trim().is_empty())
+                    .filter(|line| {
+                        line.split('\t').next() != Some(&*want) && !line.trim().is_empty()
+                    })
                     .map(str::to_string),
             );
         }
@@ -583,7 +633,9 @@ impl Editor {
     /// A save keeps what is remembered of the file's encoding true: the
     /// size the file has now, or nothing once it is saved as UTF-8.
     pub(super) fn encoding_saved(&mut self) {
-        let Some(path) = self.current_buffer().path().map(Path::to_path_buf) else { return };
+        let Some(path) = self.current_buffer().path().map(Path::to_path_buf) else {
+            return;
+        };
         if self.remembered_encoding(&path).is_some() {
             let encoding = self.current_buffer().encoding();
             self.remember_encoding(&path, Some(encoding));
@@ -592,8 +644,12 @@ impl Editor {
 
     /// What was chosen for this file last time, if anything was.
     pub(super) fn table_choice_for(&self, path: &Path) -> TableChoice {
-        let Some(file) = self.tables_file() else { return TableChoice::default() };
-        let Ok(text) = std::fs::read_to_string(file) else { return TableChoice::default() };
+        let Some(file) = self.tables_file() else {
+            return TableChoice::default();
+        };
+        let Ok(text) = std::fs::read_to_string(file) else {
+            return TableChoice::default();
+        };
         let want = path.to_string_lossy();
         text.lines()
             .find(|line| line.split('\t').next() == Some(&*want))
@@ -603,7 +659,9 @@ impl Editor {
 
     /// Keep this file's choices; the line it had is replaced.
     pub(super) fn remember_table_choice(&self, path: &Path, choice: &TableChoice) {
-        let Some(file) = self.tables_file() else { return };
+        let Some(file) = self.tables_file() else {
+            return;
+        };
         let want = path.to_string_lossy().into_owned();
         let mut out: Vec<String> = Vec::new();
         if !choice.is_default() {
@@ -612,7 +670,9 @@ impl Editor {
         if let Ok(text) = std::fs::read_to_string(&file) {
             out.extend(
                 text.lines()
-                    .filter(|line| line.split('\t').next() != Some(&*want) && !line.trim().is_empty())
+                    .filter(|line| {
+                        line.split('\t').next() != Some(&*want) && !line.trim().is_empty()
+                    })
                     .map(str::to_string),
             );
         }
@@ -624,7 +684,10 @@ impl Editor {
     }
 
     fn places_file(&self) -> Option<PathBuf> {
-        self.where_data.as_ref().filter(|_| self.remembers).map(|d| d.join(PLACES_FILE))
+        self.where_data
+            .as_ref()
+            .filter(|_| self.remembers)
+            .map(|d| d.join(PLACES_FILE))
     }
 
     /// **What is remembered about a file goes with it when it is renamed**
@@ -636,8 +699,17 @@ impl Editor {
     /// buffers' paths.
     pub(super) fn carry_remembered(&self, from: &Path, to: &Path) {
         let (from, to) = (from.to_string_lossy(), to.to_string_lossy());
-        for file in [self.places_file(), self.tables_file(), self.encodings_file()].into_iter().flatten() {
-            let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        for file in [
+            self.places_file(),
+            self.tables_file(),
+            self.encodings_file(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
             let key = |line: &str| line.split('\t').next().unwrap_or_default().to_string();
             if !text.lines().any(|line| key(line) == from) {
                 continue;
@@ -645,9 +717,14 @@ impl Editor {
             let out: Vec<String> = text
                 .lines()
                 .filter(|line| key(line) != to)
-                .map(|line| match line.strip_prefix(&*from).filter(|rest| rest.starts_with('\t')) {
-                    Some(rest) => format!("{to}{rest}"),
-                    None => line.to_string(),
+                .map(|line| {
+                    match line
+                        .strip_prefix(&*from)
+                        .filter(|rest| rest.starts_with('\t'))
+                    {
+                        Some(rest) => format!("{to}{rest}"),
+                        None => line.to_string(),
+                    }
                 })
                 .collect();
             let _ = std::fs::write(&file, out.join("\n") + "\n");
@@ -673,7 +750,9 @@ impl Editor {
     /// Warning: **一千個封頂，滿了把最舊的撈掉**。純文本一行一個，
     /// 一千行幾十 KB——一本長篇的全部章節都裝得下，而一個人一輩子也開不了幾萬個檔。
     fn remember_where_i_was(&self, fresh: &[(String, usize)]) {
-        let Some(file) = self.places_file() else { return };
+        let Some(file) = self.places_file() else {
+            return;
+        };
         let mut out: Vec<String> = fresh
             .iter()
             .map(|(path, line)| format!("{path}\t{line}"))
@@ -681,7 +760,9 @@ impl Editor {
         // 舊的接在後面，剛寫過的那幾個不要重複。
         if let Ok(text) = std::fs::read_to_string(&file) {
             for line in text.lines() {
-                let Some((path, _)) = line.split_once('\t') else { continue };
+                let Some((path, _)) = line.split_once('\t') else {
+                    continue;
+                };
                 if fresh.iter().any(|(p, _)| p == path) {
                     continue;
                 }
@@ -825,8 +906,11 @@ impl Editor {
         //
         // With the keys in a copy a side-by-side view made, the file you
         // are in is the one the copy is a version of.
-        let current = self.buffer_with(self.diff_stand_in(self.buffers[self.current].id())).unwrap_or(self.current);
-        let order = std::iter::once(current).chain((0..self.buffers.len()).filter(|&i| i != current));
+        let current = self
+            .buffer_with(self.diff_stand_in(self.buffers[self.current].id()))
+            .unwrap_or(self.current);
+        let order =
+            std::iter::once(current).chain((0..self.buffers.len()).filter(|&i| i != current));
         let mut out = String::new();
         for i in order.take(SESSION_FILES) {
             let buffer = &self.buffers[i];
@@ -842,7 +926,11 @@ impl Editor {
                     true => "locked",
                     false => "following",
                 };
-                out.push_str(&format!("preview\t{}\t{how}\t{}\n", kind.name(), main.display()));
+                out.push_str(&format!(
+                    "preview\t{}\t{how}\t{}\n",
+                    kind.name(),
+                    main.display()
+                ));
             }
         }
         // **No file open, so the last session stays**: a run that only typed
@@ -908,7 +996,10 @@ impl Editor {
     pub(super) fn windows_to_keep(&self) -> Vec<String> {
         use crate::sidebar::Side;
         use crate::window::{Split, Step};
-        let sidebars: Vec<_> = Side::BOTH.into_iter().filter_map(|side| self.panel(side)).collect();
+        let sidebars: Vec<_> = Side::BOTH
+            .into_iter()
+            .filter_map(|side| self.panel(side))
+            .collect();
         let windows = &self.windows;
         if windows.len() < 2 && sidebars.is_empty() {
             return Vec::new();
@@ -921,7 +1012,11 @@ impl Editor {
                 Step::Split(Split::Beside, true) => out.push("beside\trtl".to_string()),
                 Step::Window(id) => {
                     let (buffer, cursor, anchor) = match id == self.live {
-                        true => (Some(self.current_buffer()), self.sel.head(), self.sel.anchor()),
+                        true => (
+                            Some(self.current_buffer()),
+                            self.sel.head(),
+                            self.sel.anchor(),
+                        ),
                         false => match self.panes.get(&id) {
                             Some(pane) => (
                                 self.buffer_with(pane.buffer).map(|i| &self.buffers[i]),
@@ -932,9 +1027,16 @@ impl Editor {
                         },
                     };
                     match buffer.and_then(|b| Some((b.preview_kind()?, b.preview_main()?))) {
-                        Some((kind, main)) => out.push(format!("window\t{}\t0\t0\tpreview:{}", main.display(), kind.name())),
+                        Some((kind, main)) => out.push(format!(
+                            "window\t{}\t0\t0\tpreview:{}",
+                            main.display(),
+                            kind.name()
+                        )),
                         None => {
-                            let path = buffer.and_then(|b| b.path()).map(|p| p.display().to_string()).unwrap_or_default();
+                            let path = buffer
+                                .and_then(|b| b.path())
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_default();
                             out.push(format!("window\t{path}\t{cursor}\t{anchor}"));
                         }
                     }
@@ -944,10 +1046,16 @@ impl Editor {
         match self.panel_focus() {
             Some(Side::Left) => out.push("keys\tleft".to_string()),
             Some(Side::Right) => out.push("keys\tright".to_string()),
-            None => out.push(format!("keys\t{}", windows.index_of(self.live).unwrap_or(0))),
+            None => out.push(format!(
+                "keys\t{}",
+                windows.index_of(self.live).unwrap_or(0)
+            )),
         }
         for panel in sidebars {
-            out.push(format!("sidebar\t{}", crate::sidebar::Panel::from(panel.view()).key()));
+            out.push(format!(
+                "sidebar\t{}",
+                crate::sidebar::Panel::from(panel.view()).key()
+            ));
         }
         out
     }
@@ -966,16 +1074,26 @@ impl Editor {
             let rope = buffer.rope();
             let len = rope.len_chars();
             for (n, id) in windows.iter().enumerate() {
-                let Some(set) = buffer.folds(*id) else { continue };
+                let Some(set) = buffer.folds(*id) else {
+                    continue;
+                };
                 for fold in &set.manual {
-                    let (first, last) = (rope.char_to_line(fold.from.min(len)), rope.char_to_line(fold.to.min(len)));
-                    out.push(format!("manual\t{n}\t{path}\t{first}\t{last}\t{}", u8::from(fold.closed)));
+                    let (first, last) = (
+                        rope.char_to_line(fold.from.min(len)),
+                        rope.char_to_line(fold.to.min(len)),
+                    );
+                    out.push(format!(
+                        "manual\t{n}\t{path}\t{first}\t{last}\t{}",
+                        u8::from(fold.closed)
+                    ));
                 }
                 // A closed heading by its text and which of the headings
                 // with that text it is, so the file can change in between.
                 for (at, text) in &set.closed_headings {
                     let line = rope.char_to_line((*at).min(len));
-                    let nth = (0..line).filter(|&l| rope.line(l).to_string().trim_end() == text).count();
+                    let nth = (0..line)
+                        .filter(|&l| rope.line(l).to_string().trim_end() == text)
+                        .count();
                     out.push(format!("heading\t{n}\t{path}\t{nth}\t{text}"));
                 }
                 if set.disabled {
@@ -995,27 +1113,45 @@ impl Editor {
     /// out. A fold whose lines are not in the file any more is dropped, and
     /// a heading fold whose heading is gone finds nothing to close.
     fn restore_folds(&mut self) {
-        let Some(file) = self.session_file.clone() else { return };
-        let Ok(text) = std::fs::read_to_string(Self::folds_file(&file)) else { return };
+        let Some(file) = self.session_file.clone() else {
+            return;
+        };
+        let Ok(text) = std::fs::read_to_string(Self::folds_file(&file)) else {
+            return;
+        };
         let windows = self.windows.leaves();
         let restored = std::mem::take(&mut self.windows_restored);
         for line in text.lines() {
             let fields: Vec<&str> = line.splitn(6, '\t').collect();
-            let (Some(&kind), Some(n), Some(&path)) = (fields.first(), fields.get(1).and_then(|n| n.parse::<usize>().ok()), fields.get(2)) else {
+            let (Some(&kind), Some(n), Some(&path)) = (
+                fields.first(),
+                fields.get(1).and_then(|n| n.parse::<usize>().ok()),
+                fields.get(2),
+            ) else {
                 continue;
             };
             let window = match restored.is_empty() {
                 true => windows.get(n).copied(),
-                false => restored.iter().find(|(nth, _)| *nth == n).map(|(_, id)| *id),
+                false => restored
+                    .iter()
+                    .find(|(nth, _)| *nth == n)
+                    .map(|(_, id)| *id),
             };
             let Some(window) = window else { continue };
-            let Some(index) = self.buffers.iter().position(|b| b.path().is_some_and(|p| p.display().to_string() == path)) else {
+            let Some(index) = self
+                .buffers
+                .iter()
+                .position(|b| b.path().is_some_and(|p| p.display().to_string() == path))
+            else {
                 continue;
             };
             let buffer = &mut self.buffers[index];
             match (kind, &fields[3..]) {
                 ("manual", [first, last, closed]) => {
-                    let (Ok(first), Ok(last)) = (first.parse::<usize>(), last.parse::<usize>()) else { continue };
+                    let (Ok(first), Ok(last)) = (first.parse::<usize>(), last.parse::<usize>())
+                    else {
+                        continue;
+                    };
                     let rope = buffer.rope();
                     if first > last || last >= rope.len_lines() {
                         continue;
@@ -1029,9 +1165,14 @@ impl Editor {
                     }
                 }
                 ("heading", [nth, text]) => {
-                    let Ok(nth) = nth.parse::<usize>() else { continue };
+                    let Ok(nth) = nth.parse::<usize>() else {
+                        continue;
+                    };
                     let rope = buffer.rope();
-                    let Some(line) = (0..rope.len_lines()).filter(|&l| rope.line(l).to_string().trim_end() == *text).nth(nth) else {
+                    let Some(line) = (0..rope.len_lines())
+                        .filter(|&l| rope.line(l).to_string().trim_end() == *text)
+                        .nth(nth)
+                    else {
                         continue;
                     };
                     let place = super::folds::heading_place(rope, line);
@@ -1086,13 +1227,19 @@ impl Editor {
     }
 
     fn restore_window_layout(&mut self) {
-        let Some(file) = self.session_file.clone() else { return };
-        let Ok(text) = std::fs::read_to_string(Self::windows_file(&file)) else { return };
+        let Some(file) = self.session_file.clone() else {
+            return;
+        };
+        let Ok(text) = std::fs::read_to_string(Self::windows_file(&file)) else {
+            return;
+        };
         if self.windows.len() > 1 {
             return;
         }
         let mut lines = text.lines();
-        let Some(shape) = Shape::read(&mut lines) else { return };
+        let Some(shape) = Shape::read(&mut lines) else {
+            return;
+        };
         let mut keys = None;
         let mut sidebars = Vec::new();
         for line in lines {
@@ -1105,7 +1252,10 @@ impl Editor {
         // Which window had the keys, and each one's place, marked before
         // the tree is pruned.
         let mut shape = shape;
-        let n = keys.as_deref().and_then(|k| k.parse::<usize>().ok()).unwrap_or(usize::MAX);
+        let n = keys
+            .as_deref()
+            .and_then(|k| k.parse::<usize>().ok())
+            .unwrap_or(usize::MAX);
         shape.mark(n, &mut 0);
         // Every file a window showed, open, and every preview it showed;
         // the windows on nothing dropped.
@@ -1117,7 +1267,11 @@ impl Editor {
                     self.buffer_with(id)
                 }
                 true => None,
-                false => match self.buffers.iter().position(|b| b.path() == Some(path.as_path())) {
+                false => match self
+                    .buffers
+                    .iter()
+                    .position(|b| b.path() == Some(path.as_path()))
+                {
                     Some(i) => Some(i),
                     None if path.is_file() => self.open_file(&path).ok().map(|_| self.current),
                     None => None,
@@ -1127,7 +1281,9 @@ impl Editor {
                 found.insert((path, preview), self.buffers[i].id());
             }
         }
-        if let Some(shape) = shape.prune(&|leaf| found.contains_key(&(leaf.path.clone(), leaf.preview))) {
+        if let Some(shape) =
+            shape.prune(&|leaf| found.contains_key(&(leaf.path.clone(), leaf.preview)))
+        {
             let mut placed = Vec::new();
             self.grow(self.live, shape, &mut placed);
             let mut keys_in = None;
@@ -1135,7 +1291,10 @@ impl Editor {
             // was saved; one dropped above shifts the others.
             self.windows_restored = placed.iter().map(|(id, leaf)| (leaf.nth, *id)).collect();
             for (id, leaf) in placed {
-                let Some(index) = found.get(&(leaf.path.clone(), leaf.preview)).and_then(|&b| self.buffer_with(b)) else {
+                let Some(index) = found
+                    .get(&(leaf.path.clone(), leaf.preview))
+                    .and_then(|&b| self.buffer_with(b))
+                else {
                     continue;
                 };
                 let len = self.buffers[index].rope().len_chars();
@@ -1181,8 +1340,12 @@ impl Editor {
             }
         }
         match keys.as_deref() {
-            Some("left") => self.go_to_region(super::sidebar::Region::Side(crate::sidebar::Side::Left)),
-            Some("right") => self.go_to_region(super::sidebar::Region::Side(crate::sidebar::Side::Right)),
+            Some("left") => {
+                self.go_to_region(super::sidebar::Region::Side(crate::sidebar::Side::Left))
+            }
+            Some("right") => {
+                self.go_to_region(super::sidebar::Region::Side(crate::sidebar::Side::Right))
+            }
             _ => {}
         }
         self.status = String::new();
@@ -1190,15 +1353,22 @@ impl Editor {
 
     /// Split `at` along `shape`, first halves keeping `at`, and hand back
     /// each window with what it is to show.
-    fn grow(&mut self, at: crate::window::WindowId, shape: Shape, out: &mut Vec<(crate::window::WindowId, Leaf)>) {
+    fn grow(
+        &mut self,
+        at: crate::window::WindowId,
+        shape: Shape,
+        out: &mut Vec<(crate::window::WindowId, Leaf)>,
+    ) {
         match shape {
-            Shape::Split(how, rtl, first, second) => match self.windows.split_on(at, how, false, rtl) {
-                Some(fresh) => {
-                    self.grow(at, *first, out);
-                    self.grow(fresh, *second, out);
+            Shape::Split(how, rtl, first, second) => {
+                match self.windows.split_on(at, how, false, rtl) {
+                    Some(fresh) => {
+                        self.grow(at, *first, out);
+                        self.grow(fresh, *second, out);
+                    }
+                    None => self.grow(at, *first, out),
                 }
-                None => self.grow(at, *first, out),
-            },
+            }
             Shape::Leaf(leaf) => out.push((at, leaf)),
         }
     }
@@ -1270,9 +1440,15 @@ impl Editor {
         }
         // The preview tabs after the files, so the empty buffer the editor
         // starts with is the first file's to take.
-        for line in text.lines().filter_map(|line| line.strip_prefix("preview\t")) {
+        for line in text
+            .lines()
+            .filter_map(|line| line.strip_prefix("preview\t"))
+        {
             let mut parts = line.splitn(3, '\t');
-            let (Some(kind), Some(how), Some(main)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            let (Some(kind), Some(how), Some(main)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
             let main = PathBuf::from(main);
             if let Some(kind) = crate::buffer::PreviewKind::parse(kind).filter(|_| main.is_file()) {
                 self.add_preview_tab_of(main, kind, how == "locked");
@@ -1306,7 +1482,10 @@ impl Editor {
             buffer.keep_copies_in(&dir);
             if buffer.path().is_none() && buffer.is_modified() {
                 let id = buffer.id();
-                buffer.keep_drafts_at(dir.join(format!("scratch-{session}-{id}{}", crate::buffer::DRAFT_ENDING)));
+                buffer.keep_drafts_at(dir.join(format!(
+                    "scratch-{session}-{id}{}",
+                    crate::buffer::DRAFT_ENDING
+                )));
             }
         }
     }
@@ -1427,7 +1606,12 @@ impl Editor {
             title: say!("recover.ask-title"),
             body: match self.current_buffer().draft_and_file_times() {
                 Some((draft, Some(file))) => {
-                    say!("recover.ask-what", self.current_buffer().display_name(), draft, file)
+                    say!(
+                        "recover.ask-what",
+                        self.current_buffer().display_name(),
+                        draft,
+                        file
+                    )
                 }
                 Some((draft, None)) => say!(
                     "recover.ask-what-no-file",
@@ -1442,9 +1626,18 @@ impl Editor {
                 ),
             },
             choices: vec![
-                Answer { key: 'y', label: say!("recover.ask-take") },
-                Answer { key: 'd', label: say!("recover.ask-drop") },
-                Answer { key: 'n', label: say!("recover.ask-later") },
+                Answer {
+                    key: 'y',
+                    label: say!("recover.ask-take"),
+                },
+                Answer {
+                    key: 'd',
+                    label: say!("recover.ask-drop"),
+                },
+                Answer {
+                    key: 'n',
+                    label: say!("recover.ask-later"),
+                },
             ],
             what: Asking::RecoverDraft,
             about: Some(self.current),
@@ -1458,9 +1651,18 @@ impl Editor {
             title: say!("recover.confirm-title"),
             body: say!("recover.confirm-what", self.current_buffer().display_name()),
             choices: vec![
-                Answer { key: 'y', label: say!("recover.confirm-go") },
-                Answer { key: 'd', label: say!("recover.confirm-look") },
-                Answer { key: 'n', label: say!("recover.confirm-no") },
+                Answer {
+                    key: 'y',
+                    label: say!("recover.confirm-go"),
+                },
+                Answer {
+                    key: 'd',
+                    label: say!("recover.confirm-look"),
+                },
+                Answer {
+                    key: 'n',
+                    label: say!("recover.confirm-no"),
+                },
             ],
             what: Asking::RecoverConfirm,
             about: Some(self.current),
@@ -1583,7 +1785,6 @@ impl Editor {
         Ok(CommandOutcome::Continue)
     }
 
-
     // ---- What is on disk and what is here (Feature #211) ------------------
 
     /// `:diff-report [檔名]` — what changed, by 詞 (Feature #235).
@@ -1603,7 +1804,9 @@ impl Editor {
     /// overwrites one path with the text as it stands, so it is never a base
     /// to compare against.
     pub(super) fn diff_against(&mut self, other: Option<&str>) {
-        let Some((path, old)) = self.text_to_compare(other) else { return };
+        let Some((path, old)) = self.text_to_compare(other) else {
+            return;
+        };
         let against = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -1617,10 +1820,7 @@ impl Editor {
     pub(super) fn text_to_compare(&mut self, other: Option<&str>) -> Option<(PathBuf, String)> {
         // Asked from a text a side-by-side view made, it is asked of the file.
         self.leave_a_copy();
-        let here = self
-            .current_buffer()
-            .path()
-            .map(Path::to_path_buf);
+        let here = self.current_buffer().path().map(Path::to_path_buf);
         let path = match other {
             Some(given) => {
                 let given = Path::new(given.trim());
@@ -1640,7 +1840,11 @@ impl Editor {
         // This file's copy on disk is read as it is; another file as files
         // open, UTF-8 first.
         let other = self.current_buffer().path() != Some(path.as_path());
-        let old = match crate::encoding::read_file(&path, self.current_buffer().encoding_on_disk(), other) {
+        let old = match crate::encoding::read_file(
+            &path,
+            self.current_buffer().encoding_on_disk(),
+            other,
+        ) {
             // Same byte-order mark `Buffer::decode` drops on the way in. Left
             // on, it is a token of its own on line 1 and every file a Windows
             // editor has touched reports a change it does not have.
@@ -1671,7 +1875,10 @@ impl Editor {
             self.status = say!("diff.no-file");
             return;
         };
-        let commit = commit.map(str::trim).filter(|c| !c.is_empty()).unwrap_or("HEAD");
+        let commit = commit
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .unwrap_or("HEAD");
         let encoding = self.current_buffer().encoding_on_disk();
         let old = match crate::vcs::Changes::text_at(&path, commit, encoding) {
             Ok(text) => text.strip_prefix('\u{feff}').unwrap_or(&text).to_string(),
@@ -1697,7 +1904,10 @@ impl Editor {
             self.status = say!("diff.no-file");
             return;
         };
-        let commit = commit.map(str::trim).filter(|c| !c.is_empty()).unwrap_or("HEAD");
+        let commit = commit
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .unwrap_or("HEAD");
         let encoding = self.current_buffer().encoding_on_disk();
         let old = match crate::vcs::Changes::text_at(&path, commit, encoding) {
             Ok(text) => text.strip_prefix('\u{feff}').unwrap_or(&text).to_string(),
@@ -1736,7 +1946,11 @@ impl Editor {
         let rope = self.current_buffer().rope();
         let at = rope.line_to_char(line.min(rope.len_lines().saturating_sub(1)));
         self.show_in_split(at, None, name);
-        let here = self.buffers.iter().position(|b| b.path() == Some(path)).unwrap_or(here);
+        let here = self
+            .buffers
+            .iter()
+            .position(|b| b.path() == Some(path))
+            .unwrap_or(here);
         self.show_buffer(here);
     }
 
@@ -1771,7 +1985,13 @@ impl Editor {
             .unwrap_or_else(|| self.current_buffer().display_name());
         let n = crate::diff::changed_lines(&rows);
         // **號碼靠右對齊**，所以每一行的字都從同一欄起；寬度照最大的那個號。
-        let digits = rows.iter().map(|r| r.line).max().unwrap_or(1).to_string().len();
+        let digits = rows
+            .iter()
+            .map(|r| r.line)
+            .max()
+            .unwrap_or(1)
+            .to_string()
+            .len();
         let mut listing = String::new();
         let mut counted = 0usize;
         // 每一行跳到現在這份檔的第幾行：新稿那一行跳它自己，舊稿那一行跳它配
@@ -1788,7 +2008,10 @@ impl Editor {
             jumps.push(match row.gone {
                 false => row.line,
                 // 配對的那一行就在下一列；沒有配對的話，跳到頂替它的那一行。
-                true => rows.get(i + 1).filter(|next| !next.gone).map_or(row.line, |n| n.line),
+                true => rows
+                    .get(i + 1)
+                    .filter(|next| !next.gone)
+                    .map_or(row.line, |n| n.line),
             });
             counted += usize::from(ends);
         }
@@ -1859,7 +2082,11 @@ impl TableChoice {
             .split(',')
             .filter_map(|n| n.parse().ok())
             .collect();
-        TableChoice { delimiter, header, hidden }
+        TableChoice {
+            delimiter,
+            header,
+            hidden,
+        }
     }
 
     fn spelt(&self) -> String {
@@ -1907,10 +2134,19 @@ impl Shape {
         let line = lines.next()?;
         match line {
             "below" | "beside" | "beside\trtl" => {
-                let how = if line == "below" { Split::Below } else { Split::Beside };
+                let how = if line == "below" {
+                    Split::Below
+                } else {
+                    Split::Beside
+                };
                 let first = Shape::read(lines)?;
                 let second = Shape::read(lines)?;
-                Some(Shape::Split(how, line == "beside\trtl", Box::new(first), Box::new(second)))
+                Some(Shape::Split(
+                    how,
+                    line == "beside\trtl",
+                    Box::new(first),
+                    Box::new(second),
+                ))
             }
             _ => {
                 let mut parts = line.strip_prefix("window\t")?.split('\t');
@@ -1920,12 +2156,34 @@ impl Shape {
                 // Only the kind there is yet; another is a window on nothing.
                 let preview = match parts.next() {
                     None => false,
-                    Some(word) => match word.strip_prefix("preview:").and_then(crate::buffer::PreviewKind::parse) {
-                        Some(crate::buffer::PreviewKind::Typst | crate::buffer::PreviewKind::Markdown) => true,
-                        None => return Some(Shape::Leaf(Leaf { path: PathBuf::new(), preview: false, cursor: 0, anchor: 0, keys: false, nth: 0 })),
+                    Some(word) => match word
+                        .strip_prefix("preview:")
+                        .and_then(crate::buffer::PreviewKind::parse)
+                    {
+                        Some(
+                            crate::buffer::PreviewKind::Typst
+                            | crate::buffer::PreviewKind::Markdown,
+                        ) => true,
+                        None => {
+                            return Some(Shape::Leaf(Leaf {
+                                path: PathBuf::new(),
+                                preview: false,
+                                cursor: 0,
+                                anchor: 0,
+                                keys: false,
+                                nth: 0,
+                            }))
+                        }
                     },
                 };
-                Some(Shape::Leaf(Leaf { path, preview, cursor, anchor, keys: false, nth: 0 }))
+                Some(Shape::Leaf(Leaf {
+                    path,
+                    preview,
+                    cursor,
+                    anchor,
+                    keys: false,
+                    nth: 0,
+                }))
             }
         }
     }
@@ -1959,10 +2217,12 @@ impl Shape {
     /// loses one half becomes the other.
     fn prune(self, kept: &dyn Fn(&Leaf) -> bool) -> Option<Shape> {
         match self {
-            Shape::Split(how, rtl, first, second) => match (first.prune(kept), second.prune(kept)) {
-                (Some(a), Some(b)) => Some(Shape::Split(how, rtl, Box::new(a), Box::new(b))),
-                (one, other) => one.or(other),
-            },
+            Shape::Split(how, rtl, first, second) => {
+                match (first.prune(kept), second.prune(kept)) {
+                    (Some(a), Some(b)) => Some(Shape::Split(how, rtl, Box::new(a), Box::new(b))),
+                    (one, other) => one.or(other),
+                }
+            }
             Shape::Leaf(leaf) => kept(&leaf).then_some(Shape::Leaf(leaf)),
         }
     }
@@ -1971,7 +2231,10 @@ impl Shape {
 /// The line `encodings.txt` keeps for `path`: the file itself, however it
 /// was spelt (`short.txt`, `./short.txt`, the full path).
 fn encoding_key(path: &Path) -> String {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+    std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// The files a session names, one a line.

@@ -34,16 +34,21 @@
 //! negative; `y` from the page's top. Its marks and columns count how far
 //! from that edge each begins.
 
+use harfrust::{Direction, ShapeOptions, ShaperData, UnicodeBuffer};
+use parley::{
+    FontData, FontFamily, FontStyle, FontWeight, LineHeight, StyleProperty, WhiteSpaceCollapse,
+};
 use std::collections::HashMap;
 use std::ops::Range;
-use harfrust::{Direction, ShapeOptions, ShaperData, UnicodeBuffer};
-use parley::{FontData, FontFamily, FontStyle, FontWeight, LineHeight, StyleProperty, WhiteSpaceCollapse};
 use vello_cpu::kurbo::Affine;
 use yumete_core::export::{Latin, Orientation, CODE_HANG, CODE_HOOK};
 
 use crate::caret::{pieces_of, stops_of, Piece, Shows};
 use crate::jiazhu::Measured;
-use crate::layout::{closing_mark, ink_of, opening_mark, push_marks, ranged_at, rect, Ctx, Engine, Ink, Item, Laid, Out, Pix, Ranged, Run, Style};
+use crate::layout::{
+    closing_mark, ink_of, opening_mark, push_marks, ranged_at, rect, Ctx, Engine, Ink, Item, Laid,
+    Out, Pix, Ranged, Run, Style,
+};
 use crate::parse::{Align, Block, BlockKind, Callout, Inline, InlineKind, Marks};
 use crate::theme::Rgba;
 
@@ -99,21 +104,29 @@ enum Cls {
 fn class_of(c: char) -> Cls {
     use Cls::*;
     match c {
-        '「' | '『' | '（' | '《' | '〈' | '【' | '〔' | '〖' | '［' | '｛' | '“' | '‘' | '〝' => Open,
-        '」' | '』' | '）' | '》' | '〉' | '】' | '〕' | '〗' | '］' | '｝' | '”' | '’' | '〟' => Close,
+        '「' | '『' | '（' | '《' | '〈' | '【' | '〔' | '〖' | '［' | '｛' | '“' | '‘' | '〝' => {
+            Open
+        }
+        '」' | '』' | '）' | '》' | '〉' | '】' | '〕' | '〗' | '］' | '｝' | '”' | '’' | '〟' => {
+            Close
+        }
         '。' | '，' | '、' | '．' => Stop,
         '：' | '；' | '・' => Middle,
         '！' | '？' | '‼' | '⁇' | '⁈' | '⁉' => Bang,
         '—' | '―' | '…' | '‥' | '⋯' => Pair,
-        'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' | 'っ' | 'ゃ' | 'ゅ' | 'ょ' | 'ゎ' | 'ゕ' | 'ゖ' | 'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ' | 'ッ' | 'ャ'
-        | 'ュ' | 'ョ' | 'ヮ' | 'ヵ' | 'ヶ' | 'ー' | '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ' => Small,
+        'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' | 'っ' | 'ゃ' | 'ゅ' | 'ょ' | 'ゎ' | 'ゕ' | 'ゖ'
+        | 'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ' | 'ッ' | 'ャ' | 'ュ' | 'ョ' | 'ヮ' | 'ヵ' | 'ヶ'
+        | 'ー' | '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ' => Small,
         _ => Normal,
     }
 }
 
 /// May not begin a column (行頭禁則).
 fn no_start(c: Cls) -> bool {
-    matches!(c, Cls::Close | Cls::Stop | Cls::Middle | Cls::Bang | Cls::Small)
+    matches!(
+        c,
+        Cls::Close | Cls::Stop | Cls::Middle | Cls::Bang | Cls::Small
+    )
 }
 
 /// May not end a column (行末禁則).
@@ -126,21 +139,52 @@ fn no_end(c: Cls) -> bool {
 enum Look {
     /// A character standing upright: its glyph drawn from the axis and the
     /// top of its square.
-    Up { font: FontData, coords: Vec<i16>, size: f32, gid: u32, dx: f32, dy: f32 },
+    Up {
+        font: FontData,
+        coords: Vec<i16>,
+        size: f32,
+        gid: u32,
+        dx: f32,
+        dy: f32,
+    },
     /// Glyphs set across and turned a quarter turn clockwise, their baseline
     /// `base` from the axis.
-    Turn { font: FontData, coords: Vec<i16>, size: f32, glyphs: Vec<(u32, f32, f32)>, base: f32 },
+    Turn {
+        font: FontData,
+        coords: Vec<i16>,
+        size: f32,
+        glyphs: Vec<(u32, f32, f32)>,
+        base: f32,
+    },
     /// Glyphs set across in one square: `width` wide, squeezed into `room`,
     /// their baseline `base` below the square's top, their middle `shift`
     /// right of the axis.
-    Across { font: FontData, coords: Vec<i16>, size: f32, glyphs: Vec<(u32, f32, f32)>, width: f32, room: f32, base: f32, shift: f32 },
+    Across {
+        font: FontData,
+        coords: Vec<i16>,
+        size: f32,
+        glyphs: Vec<(u32, f32, f32)>,
+        width: f32,
+        room: f32,
+        base: f32,
+        shift: f32,
+    },
     /// A picture: upright, or turned (a formula).
-    Pic { pix: Pix, w: f32, h: f32, turned: bool },
+    Pic {
+        pix: Pix,
+        w: f32,
+        h: f32,
+        turned: bool,
+    },
     /// **A 雙行夾注, or one column's part of it**: units `first` of note
     /// `id` down the right half of the column and units `second` down the
     /// left. Read, a note is one unit holding all of it; broken into
     /// columns, one unit a column it reaches into.
-    Note { id: u16, first: Range<usize>, second: Range<usize> },
+    Note {
+        id: u16,
+        first: Range<usize>,
+        second: Range<usize>,
+    },
     Gap,
     Break,
 }
@@ -157,7 +201,12 @@ impl Note {
     /// The words units `range` show.
     #[cfg(test)]
     fn words(&self, range: Range<usize>) -> String {
-        self.units.get(range).unwrap_or_default().iter().filter_map(|u| self.shown.get(u.text.clone())).collect()
+        self.units
+            .get(range)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|u| self.shown.get(u.text.clone()))
+            .collect()
     }
 
     /// How long each unit is down a column, and whether it is one no small
@@ -165,7 +214,11 @@ impl Note {
     fn measured(&self) -> Measured {
         Measured {
             lengths: self.units.iter().map(Unit::eff).collect(),
-            closes: self.units.iter().map(|u| u.glue || crate::jiazhu::closes(u.ch)).collect(),
+            closes: self
+                .units
+                .iter()
+                .map(|u| u.glue || crate::jiazhu::closes(u.ch))
+                .collect(),
         }
     }
 }
@@ -201,13 +254,37 @@ struct Unit {
 
 impl Unit {
     #[allow(clippy::too_many_arguments)]
-    fn new(look: Look, adv: f32, thick: f32, em: f32, cls: Cls, ch: char, ink: Ink, text: Range<usize>) -> Unit {
-        Unit { look, adv, thick, em, cls, ch, ink, text, ruby: None, glue: false, lead: false, tail: false }
+    fn new(
+        look: Look,
+        adv: f32,
+        thick: f32,
+        em: f32,
+        cls: Cls,
+        ch: char,
+        ink: Ink,
+        text: Range<usize>,
+    ) -> Unit {
+        Unit {
+            look,
+            adv,
+            thick,
+            em,
+            cls,
+            ch,
+            ink,
+            text,
+            ruby: None,
+            glue: false,
+            lead: false,
+            tail: false,
+        }
     }
 
     /// How far it reaches down the column, squeezed.
     fn eff(&self) -> f32 {
-        self.adv - if self.lead { self.em / 2.0 } else { 0.0 } - if self.tail { self.em / 2.0 } else { 0.0 }
+        self.adv
+            - if self.lead { self.em / 2.0 } else { 0.0 }
+            - if self.tail { self.em / 2.0 } else { 0.0 }
     }
 }
 
@@ -251,7 +328,10 @@ pub(crate) struct VText {
 impl VText {
     /// How far down its longest column reaches.
     fn longest(&self) -> f32 {
-        self.cols.iter().map(|c| c.last().map_or(0.0, |(u, y)| y + u.eff())).fold(0.0, f32::max)
+        self.cols
+            .iter()
+            .map(|c| c.last().map_or(0.0, |(u, y)| y + u.eff()))
+            .fold(0.0, f32::max)
     }
 }
 
@@ -295,7 +375,11 @@ impl Engine {
     /// glyph by face so it is shaped once.
     fn shape_upright(&mut self, font: &FontData, chars: &[char]) {
         let (id, index) = (font.data.id(), font.index);
-        let mut missing: Vec<char> = chars.iter().copied().filter(|c| !self.upright.contains_key(&(id, index, *c))).collect();
+        let mut missing: Vec<char> = chars
+            .iter()
+            .copied()
+            .filter(|c| !self.upright.contains_key(&(id, index, *c)))
+            .collect();
         missing.sort_unstable();
         missing.dedup();
         if missing.is_empty() {
@@ -307,7 +391,10 @@ impl Engine {
             }
             return;
         };
-        let data = self.shapers.entry((id, index)).or_insert_with(|| ShaperData::new(&face));
+        let data = self
+            .shapers
+            .entry((id, index))
+            .or_insert_with(|| ShaperData::new(&face));
         let shaper = data.shaper(&face).build();
         let upem = shaper.units_per_em().max(1) as f32;
         let text: String = missing.iter().collect();
@@ -321,7 +408,9 @@ impl Engine {
         let shaped = shaper.shape(buffer, ShapeOptions::new());
         let starts: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
         for (info, pos) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
-            let Ok(k) = starts.binary_search(&(info.cluster as usize)) else { continue };
+            let Ok(k) = starts.binary_search(&(info.cluster as usize)) else {
+                continue;
+            };
             let glyph = UpGlyph {
                 gid: info.glyph_id,
                 adv: -pos.y_advance as f32 / upem,
@@ -329,7 +418,9 @@ impl Engine {
                 dy: -pos.y_offset as f32 / upem,
             };
             // A character shaped into more than one glyph keeps its first.
-            self.upright.entry((id, index, missing[k])).or_insert(Some(glyph));
+            self.upright
+                .entry((id, index, missing[k]))
+                .or_insert(Some(glyph));
         }
         for c in missing {
             self.upright.entry((id, index, c)).or_insert(None);
@@ -365,13 +456,20 @@ impl Engine {
                 InlineKind::NoteRef(n) => {
                     let a = text.len();
                     text.push_str(&n.to_string());
-                    ranges.push((a..text.len(), Marks::default(), Some(self.theme.footnote), true));
+                    ranges.push((
+                        a..text.len(),
+                        Marks::default(),
+                        Some(self.theme.footnote),
+                        true,
+                    ));
                 }
                 InlineKind::Formula { tex, display } => {
                     let size = st.size * 1.05;
                     // Under `jlreq` one letter or digit, or a numeric
                     // fraction, stands upright as the same letter would.
-                    let upright = !display && latin == Latin::Jlreq && yumete_core::export::stands_upright(tex);
+                    let upright = !display
+                        && latin == Latin::Jlreq
+                        && yumete_core::export::stands_upright(tex);
                     match self.formula(tex, *display, st.color, size) {
                         Some(f) => {
                             let pad = 0.1 * st.size;
@@ -384,30 +482,82 @@ impl Engine {
                             let k = ((len - 2.0 * pad) / long.max(1.0)).clamp(0.05, 1.0);
                             let (w, h) = (f.width * k, f.height * k);
                             atoms.push(match upright {
-                                true => (text.len(), Look::Pic { pix: f.pix, w, h, turned: false }, h + 2.0 * pad, w),
-                                false => (text.len(), Look::Pic { pix: f.pix, w, h, turned: true }, w + 2.0 * pad, h),
+                                true => (
+                                    text.len(),
+                                    Look::Pic {
+                                        pix: f.pix,
+                                        w,
+                                        h,
+                                        turned: false,
+                                    },
+                                    h + 2.0 * pad,
+                                    w,
+                                ),
+                                false => (
+                                    text.len(),
+                                    Look::Pic {
+                                        pix: f.pix,
+                                        w,
+                                        h,
+                                        turned: true,
+                                    },
+                                    w + 2.0 * pad,
+                                    h,
+                                ),
                             });
                         }
                         None => {
                             let a = text.len();
                             text.push_str(tex);
-                            ranges.push((a..text.len(), Marks { code: true, ..Marks::default() }, Some(self.theme.error), false));
+                            ranges.push((
+                                a..text.len(),
+                                Marks {
+                                    code: true,
+                                    ..Marks::default()
+                                },
+                                Some(self.theme.error),
+                                false,
+                            ));
                         }
                     }
                 }
-                InlineKind::Image { src: path, alt } => match self.image(path, (len * 0.5).max(1.0)) {
-                    Some(pix) => {
-                        let (w, h) = (pix.width() as f32, pix.height() as f32);
-                        let k = (len / h).min(1.0);
-                        atoms.push((text.len(), Look::Pic { pix, w: w * k, h: h * k, turned: false }, h * k, w * k));
+                InlineKind::Image { src: path, alt } => {
+                    match self.image(path, (len * 0.5).max(1.0)) {
+                        Some(pix) => {
+                            let (w, h) = (pix.width() as f32, pix.height() as f32);
+                            let k = (len / h).min(1.0);
+                            atoms.push((
+                                text.len(),
+                                Look::Pic {
+                                    pix,
+                                    w: w * k,
+                                    h: h * k,
+                                    turned: false,
+                                },
+                                h * k,
+                                w * k,
+                            ));
+                        }
+                        None => {
+                            let a = text.len();
+                            text.push_str(if alt.is_empty() { path } else { alt });
+                            ranges.push((
+                                a..text.len(),
+                                Marks {
+                                    kbd: true,
+                                    ..Marks::default()
+                                },
+                                Some(self.theme.muted),
+                                false,
+                            ));
+                        }
                     }
-                    None => {
-                        let a = text.len();
-                        text.push_str(if alt.is_empty() { path } else { alt });
-                        ranges.push((a..text.len(), Marks { kbd: true, ..Marks::default() }, Some(self.theme.muted), false));
-                    }
-                },
-                InlineKind::Ruby { base, reading, marks } => {
+                }
+                InlineKind::Ruby {
+                    base,
+                    reading,
+                    marks,
+                } => {
                     let a = text.len();
                     text.push_str(base);
                     ranges.push((a..text.len(), *marks, None, false));
@@ -416,16 +566,42 @@ impl Engine {
                 InlineKind::Jiazhu { text: words, marks } => {
                     // Its marks keep their full squares: a small column is
                     // a row of cells.
-                    let small = Style { size: st.size * 0.5, ..st };
-                    let marks = Marks { sup: false, sub: false, ..*marks };
-                    let inner = [Inline { line: run.line, cols: Vec::new(), kind: InlineKind::Text { text: words.clone(), marks } }];
+                    let small = Style {
+                        size: st.size * 0.5,
+                        ..st
+                    };
+                    let marks = Marks {
+                        sup: false,
+                        sub: false,
+                        ..*marks
+                    };
+                    let inner = [Inline {
+                        line: run.line,
+                        cols: Vec::new(),
+                        kind: InlineKind::Text {
+                            text: words.clone(),
+                            marks,
+                        },
+                    }];
                     let squeeze = std::mem::replace(&mut self.squeeze, false);
                     let read = self.units(&inner, small, len);
                     self.squeeze = squeeze;
                     let cell = st.size * 0.5;
-                    let whole = Look::Note { id: notes.len() as u16, first: 0..read.units.len(), second: 0..0 };
-                    atoms.push((text.len(), whole, note_cells(read.length() / 2.0, cell) * cell, st.size));
-                    notes.push(Note { units: read.units, shown: read.shown });
+                    let whole = Look::Note {
+                        id: notes.len() as u16,
+                        first: 0..read.units.len(),
+                        second: 0..0,
+                    };
+                    atoms.push((
+                        text.len(),
+                        whole,
+                        note_cells(read.length() / 2.0, cell) * cell,
+                        st.size,
+                    ));
+                    notes.push(Note {
+                        units: read.units,
+                        shown: read.shown,
+                    });
                 }
             }
             let shows = match &run.kind {
@@ -442,7 +618,8 @@ impl Engine {
         let code_at = |at: usize| ranged_at(&ranges, at).is_some_and(|(_, m, ..)| m.code || m.kbd);
         let small_at = |at: usize| ranged_at(&ranges, at).is_some_and(|(_, _, _, small)| *small);
         // Code is verbatim: turned whole, 漢字 and all.
-        let verbatim_at = |at: usize| st.mono || ranged_at(&ranges, at).is_some_and(|(_, m, ..)| m.code);
+        let verbatim_at =
+            |at: usize| st.mono || ranged_at(&ranges, at).is_some_and(|(_, m, ..)| m.code);
 
         // **The text as shown**: curly quotes as corner brackets in Chinese,
         // never in code. Each is three bytes, as its bracket is. Chinese is
@@ -452,9 +629,22 @@ impl Engine {
         let quotes = self.quotes && !st.mono;
         let shown: String = match quotes {
             true => {
-                let plain: Vec<char> = typed.iter().map(|&(at, c)| if code_at(at) { '\u{3000}' } else { c }).collect();
+                let plain: Vec<char> = typed
+                    .iter()
+                    .map(|&(at, c)| if code_at(at) { '\u{3000}' } else { c })
+                    .collect();
                 let turned = yumete_core::export::corner_quotes(&plain);
-                typed.iter().zip(turned).map(|(&(at, c), t)| if code_at(at) || t.len_utf8() != c.len_utf8() { c } else { t }).collect()
+                typed
+                    .iter()
+                    .zip(turned)
+                    .map(|(&(at, c), t)| {
+                        if code_at(at) || t.len_utf8() != c.len_utf8() {
+                            c
+                        } else {
+                            t
+                        }
+                    })
+                    .collect()
             }
             false => text.clone(),
         };
@@ -466,7 +656,16 @@ impl Engine {
         // is never set upright or 縱中橫); a key's half-width runs turned
         // whole; small type across, or turned when long; a lone half-width
         // mark turned or upright, as `text-orientation: mixed` sets it.
-        let masked: Vec<char> = chars.iter().map(|&(at, c)| if code_at(at) || small_at(at) || st.mono { '\u{3000}' } else { c }).collect();
+        let masked: Vec<char> = chars
+            .iter()
+            .map(|&(at, c)| {
+                if code_at(at) || small_at(at) || st.mono {
+                    '\u{3000}'
+                } else {
+                    c
+                }
+            })
+            .collect();
         let mut latin_runs: Vec<LatinRun> = Vec::new();
         let mut seg = vec![Seg::Up; chars.len()];
         let byte = |k: usize| chars.get(k).map_or(shown.len(), |c| c.0);
@@ -474,7 +673,11 @@ impl Engine {
             for s in &mut seg[r.clone()] {
                 *s = Seg::Run(latin_runs.len());
             }
-            latin_runs.push(LatinRun { bytes: byte(r.start)..byte(r.end), how, small: false });
+            latin_runs.push(LatinRun {
+                bytes: byte(r.start)..byte(r.end),
+                how,
+                small: false,
+            });
         }
         let mut k = 0;
         while k < chars.len() {
@@ -494,14 +697,25 @@ impl Engine {
                 // A run of code, of half-width characters in a key (spaces
                 // too), or of small type, set one way.
                 let whole = small || verbatim_at(at);
-                let joins = |c: char| if whole { c != '\n' } else { half_width(c) || c == ' ' };
+                let joins = |c: char| {
+                    if whole {
+                        c != '\n'
+                    } else {
+                        half_width(c) || c == ' '
+                    }
+                };
                 if !joins(c) {
                     k += 1;
                     continue;
                 }
                 let from = k;
-                let same = |at: usize| small_at(at) == small && (code_at(at) || st.mono) == code && verbatim_at(at) == verbatim_at(chars[from].0);
-                while k < chars.len() && seg[k] == Seg::Up && joins(chars[k].1) && same(chars[k].0) {
+                let same = |at: usize| {
+                    small_at(at) == small
+                        && (code_at(at) || st.mono) == code
+                        && verbatim_at(at) == verbatim_at(chars[from].0)
+                };
+                while k < chars.len() && seg[k] == Seg::Up && joins(chars[k].1) && same(chars[k].0)
+                {
                     k += 1;
                 }
                 let n = k - from;
@@ -513,7 +727,11 @@ impl Engine {
                 for s in &mut seg[from..k] {
                     *s = Seg::Run(latin_runs.len());
                 }
-                latin_runs.push(LatinRun { bytes: byte(from)..byte(k), how, small });
+                latin_runs.push(LatinRun {
+                    bytes: byte(from)..byte(k),
+                    how,
+                    small,
+                });
                 continue;
             }
             // A mark UAX #50 stands upright (`×`, `±`) stands, as
@@ -523,9 +741,15 @@ impl Engine {
             // and a browser turns it, as the export's page shows it.
             if c == ' ' || c == '\u{a0}' || c == '\t' {
                 seg[k] = Seg::Gap;
-            } else if (half_width(c) && !yumete_core::export::upright_mark(c)) || matches!(c, '“' | '”' | '‘' | '’') {
+            } else if (half_width(c) && !yumete_core::export::upright_mark(c))
+                || matches!(c, '“' | '”' | '‘' | '’')
+            {
                 seg[k] = Seg::Run(latin_runs.len());
-                latin_runs.push(LatinRun { bytes: at..at + c.len_utf8(), how: Orientation::Turned, small: false });
+                latin_runs.push(LatinRun {
+                    bytes: at..at + c.len_utf8(),
+                    how: Orientation::Turned,
+                    small: false,
+                });
             }
             k += 1;
         }
@@ -536,27 +760,46 @@ impl Engine {
             .iter()
             .zip(&seg)
             .map(|(&(at, c), s)| match (s, code_at(at)) {
-                (Seg::Up, false) => yumete_cjk::vertical_form(c).filter(|v| v.len_utf8() == c.len_utf8()).unwrap_or(c),
+                (Seg::Up, false) => yumete_cjk::vertical_form(c)
+                    .filter(|v| v.len_utf8() == c.len_utf8())
+                    .unwrap_or(c),
                 _ => c,
             })
             .collect();
 
         // Shaped across by parley, which picks each character's face.
         let (doc, all) = self.faces();
-        let fam_of = |lang: u8| if lang == 0 { doc.as_ref() } else { all[(lang as usize - 1).min(2)].as_ref() };
-        let family = if st.mono { doc.mono.as_str() } else { doc.sans.as_str() };
+        let fam_of = |lang: u8| {
+            if lang == 0 {
+                doc.as_ref()
+            } else {
+                all[(lang as usize - 1).min(2)].as_ref()
+            }
+        };
+        let family = if st.mono {
+            doc.mono.as_str()
+        } else {
+            doc.sans.as_str()
+        };
         let theme = self.theme.clone();
         let mut b = self.lcx.ranged_builder(&mut self.fonts, &drawn, 1.0, true);
         b.push_default(StyleProperty::FontFamily(FontFamily::from(family)));
-        b.push_default(StyleProperty::Locale(parley::Language::parse(self.han.tag()).ok()));
+        b.push_default(StyleProperty::Locale(
+            parley::Language::parse(self.han.tag()).ok(),
+        ));
         b.push_default(StyleProperty::FontSize(st.size));
         b.push_default(StyleProperty::FontWeight(FontWeight::new(st.weight)));
         b.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(1.0)));
-        b.push_default(StyleProperty::WhiteSpaceCollapse(WhiteSpaceCollapse::Preserve));
+        b.push_default(StyleProperty::WhiteSpaceCollapse(
+            WhiteSpaceCollapse::Preserve,
+        ));
         if st.italic {
             b.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
-        b.push_default(StyleProperty::Brush(Ink { color: st.color, ..Ink::default() }));
+        b.push_default(StyleProperty::Brush(Ink {
+            color: st.color,
+            ..Ink::default()
+        }));
         for (r, marks, color, small) in &ranges {
             let mut ink = ink_of(&theme, marks, st.color, st.mono);
             if let Some(c) = color {
@@ -566,7 +809,12 @@ impl Engine {
             if *small {
                 b.push(StyleProperty::FontSize(st.size * 0.6), r.clone());
             }
-            if ink != (Ink { color: st.color, ..Ink::default() }) {
+            if ink
+                != (Ink {
+                    color: st.color,
+                    ..Ink::default()
+                })
+            {
                 b.push(StyleProperty::Brush(ink), r.clone());
             }
         }
@@ -592,7 +840,11 @@ impl Engine {
                 let font = run.font().clone();
                 let size = run.font_size();
                 let m = run.font_metrics();
-                let coords: Vec<i16> = run.normalized_coords().iter().map(|c| c.to_bits()).collect();
+                let coords: Vec<i16> = run
+                    .normalized_coords()
+                    .iter()
+                    .map(|c| c.to_bits())
+                    .collect();
                 for c in run.clusters() {
                     cls.push(Cl {
                         at: c.text_range(),
@@ -616,7 +868,11 @@ impl Engine {
             let k = chars.partition_point(|p| p.0 < c.at.start);
             if seg.get(k) == Some(&Seg::Up) {
                 if let Some(ch) = drawn[c.at.clone()].chars().next() {
-                    wanted.entry((c.font.data.id(), c.font.index)).or_insert_with(|| (c.font.clone(), Vec::new())).1.push(ch);
+                    wanted
+                        .entry((c.font.data.id(), c.font.index))
+                        .or_insert_with(|| (c.font.clone(), Vec::new()))
+                        .1
+                        .push(ch);
                 }
             }
         }
@@ -627,31 +883,77 @@ impl Engine {
         // **The units**, in the order of the text.
         let mut units: Vec<Unit> = Vec::new();
         let mut atoms = atoms.into_iter().peekable();
-        let seg_of = |at: usize| seg.get(chars.partition_point(|p| p.0 < at)).copied().unwrap_or(Seg::Up);
+        let seg_of = |at: usize| {
+            seg.get(chars.partition_point(|p| p.0 < at))
+                .copied()
+                .unwrap_or(Seg::Up)
+        };
         let char_at = |at: usize| shown[at..].chars().next().unwrap_or(' ');
         let mut k = 0;
         while k < cls.len() {
             while let Some((_, look, adv, thick)) = atoms.next_if(|a| a.0 <= cls[k].at.start) {
                 let at = cls[k].at.start;
-                units.push(Unit::new(look, adv, thick, st.size, Cls::Normal, '\u{fffc}', Ink { color: st.color, ..Ink::default() }, at..at));
+                units.push(Unit::new(
+                    look,
+                    adv,
+                    thick,
+                    st.size,
+                    Cls::Normal,
+                    '\u{fffc}',
+                    Ink {
+                        color: st.color,
+                        ..Ink::default()
+                    },
+                    at..at,
+                ));
             }
             let c = &cls[k];
             match seg_of(c.at.start) {
                 Seg::Break => {
-                    units.push(Unit::new(Look::Break, 0.0, 0.0, st.size, Cls::Break, '\n', c.ink, c.at.clone()));
+                    units.push(Unit::new(
+                        Look::Break,
+                        0.0,
+                        0.0,
+                        st.size,
+                        Cls::Break,
+                        '\n',
+                        c.ink,
+                        c.at.clone(),
+                    ));
                     k += 1;
                 }
                 Seg::Gap => {
-                    units.push(Unit::new(Look::Gap, c.adv, 0.0, st.size, Cls::Space, ' ', c.ink, c.at.clone()));
+                    units.push(Unit::new(
+                        Look::Gap,
+                        c.adv,
+                        0.0,
+                        st.size,
+                        Cls::Space,
+                        ' ',
+                        c.ink,
+                        c.at.clone(),
+                    ));
                     k += 1;
                 }
                 Seg::Up => {
                     let ch = char_at(c.at.start);
                     let drawn_ch = drawn[c.at.clone()].chars().next().unwrap_or(' ');
                     let single = drawn[c.at.clone()].chars().count() == 1;
-                    let glyph = self.upright.get(&(c.font.data.id(), c.font.index, drawn_ch)).copied().flatten().filter(|_| single);
+                    let glyph = self
+                        .upright
+                        .get(&(c.font.data.id(), c.font.index, drawn_ch))
+                        .copied()
+                        .flatten()
+                        .filter(|_| single);
                     let look = match (glyph, c.glyphs.first()) {
-                        (Some(g), _) => Look::Up { font: c.font.clone(), coords: c.coords.clone(), size: c.size, gid: g.gid, dx: g.dx * c.size, dy: g.dy * c.size },
+                        (Some(g), _) => Look::Up {
+                            font: c.font.clone(),
+                            coords: c.coords.clone(),
+                            size: c.size,
+                            gid: g.gid,
+                            dx: g.dx * c.size,
+                            dy: g.dy * c.size,
+                        },
                         // Not shaped down: the glyph across, centred in its square.
                         (None, Some(g)) => Look::Up {
                             font: c.font.clone(),
@@ -664,7 +966,16 @@ impl Engine {
                         (None, None) => Look::Gap,
                     };
                     let adv = glyph.map_or(c.size, |g| g.adv * c.size);
-                    units.push(Unit::new(look, adv, c.size, c.size, class_of(ch), ch, c.ink, c.at.clone()));
+                    units.push(Unit::new(
+                        look,
+                        adv,
+                        c.size,
+                        c.size,
+                        class_of(ch),
+                        ch,
+                        c.ink,
+                        c.at.clone(),
+                    ));
                     k += 1;
                 }
                 Seg::Run(r) => {
@@ -688,7 +999,9 @@ impl Engine {
                                     }
                                     pieces.push((n..n + 1, true));
                                     from = n + 1;
-                                } else if n > from && (group[n - 1].font != c.font || group[n - 1].size != c.size) {
+                                } else if n > from
+                                    && (group[n - 1].font != c.font || group[n - 1].size != c.size)
+                                {
                                     pieces.push((from..n, false));
                                     from = n;
                                 }
@@ -700,7 +1013,16 @@ impl Engine {
                             for (piece, space) in pieces {
                                 let first = &group[piece.start];
                                 if space {
-                                    units.push(Unit::new(Look::Gap, first.adv, 0.0, st.size, Cls::Space, ' ', first.ink, first.at.clone()));
+                                    units.push(Unit::new(
+                                        Look::Gap,
+                                        first.adv,
+                                        0.0,
+                                        st.size,
+                                        Cls::Space,
+                                        ' ',
+                                        first.ink,
+                                        first.at.clone(),
+                                    ));
                                     joined = false;
                                     continue;
                                 }
@@ -708,22 +1030,44 @@ impl Engine {
                                 let mut glyphs = Vec::new();
                                 let mut pen = 0.0f32;
                                 let mut start = piece.start;
-                                let flush = |units: &mut Vec<Unit>, glyphs: &mut Vec<(u32, f32, f32)>, pen: &mut f32, a: usize, b: usize, glue: bool| {
-                                    let c0 = &group[a];
-                                    let base = if run.small { 0.15 * st.size } else { 0.0 } - (c0.asc - c0.desc) / 2.0;
-                                    let look = Look::Turn { font: c0.font.clone(), coords: c0.coords.clone(), size: c0.size, glyphs: std::mem::take(glyphs), base };
-                                    let ch = shown[c0.at.clone()].chars().next().unwrap_or('a');
-                                    // One mark turned on its own breaks as it would
-                                    // upright: a turned `“` ends no column.
-                                    let cls = match b - a {
-                                        1 => class_of(ch),
-                                        _ => Cls::Normal,
+                                let flush =
+                                    |units: &mut Vec<Unit>,
+                                     glyphs: &mut Vec<(u32, f32, f32)>,
+                                     pen: &mut f32,
+                                     a: usize,
+                                     b: usize,
+                                     glue: bool| {
+                                        let c0 = &group[a];
+                                        let base = if run.small { 0.15 * st.size } else { 0.0 }
+                                            - (c0.asc - c0.desc) / 2.0;
+                                        let look = Look::Turn {
+                                            font: c0.font.clone(),
+                                            coords: c0.coords.clone(),
+                                            size: c0.size,
+                                            glyphs: std::mem::take(glyphs),
+                                            base,
+                                        };
+                                        let ch = shown[c0.at.clone()].chars().next().unwrap_or('a');
+                                        // One mark turned on its own breaks as it would
+                                        // upright: a turned `“` ends no column.
+                                        let cls = match b - a {
+                                            1 => class_of(ch),
+                                            _ => Cls::Normal,
+                                        };
+                                        let mut u = Unit::new(
+                                            look,
+                                            *pen,
+                                            c0.asc + c0.desc,
+                                            st.size,
+                                            cls,
+                                            ch,
+                                            c0.ink,
+                                            c0.at.start..group[b - 1].at.end,
+                                        );
+                                        u.glue = glue;
+                                        units.push(u);
+                                        *pen = 0.0;
                                     };
-                                    let mut u = Unit::new(look, *pen, c0.asc + c0.desc, st.size, cls, ch, c0.ink, c0.at.start..group[b - 1].at.end);
-                                    u.glue = glue;
-                                    units.push(u);
-                                    *pen = 0.0;
-                                };
                                 for n in piece.clone() {
                                     let c = &group[n];
                                     if pen > 0.0 && pen + c.adv > len {
@@ -754,12 +1098,35 @@ impl Engine {
                                 }
                             }
                             let (adv, room, base, shift) = match run.small {
-                                true => (c0.size * 1.05, 0.95 * st.size, c0.cap + 0.15 * c0.size, 0.3 * st.size),
+                                true => (
+                                    c0.size * 1.05,
+                                    0.95 * st.size,
+                                    c0.cap + 0.15 * c0.size,
+                                    0.3 * st.size,
+                                ),
                                 false => (st.size, st.size * 1.05, (st.size + c0.cap) / 2.0, 0.0),
                             };
-                            let look = Look::Across { font: c0.font.clone(), coords: c0.coords.clone(), size: c0.size, glyphs, width: pen, room, base, shift };
+                            let look = Look::Across {
+                                font: c0.font.clone(),
+                                coords: c0.coords.clone(),
+                                size: c0.size,
+                                glyphs,
+                                width: pen,
+                                room,
+                                base,
+                                shift,
+                            };
                             let ch = char_at(c0.at.start);
-                            units.push(Unit::new(look, adv, st.size, st.size, Cls::Normal, ch, c0.ink, c0.at.start..group[group.len() - 1].at.end));
+                            units.push(Unit::new(
+                                look,
+                                adv,
+                                st.size,
+                                st.size,
+                                Cls::Normal,
+                                ch,
+                                c0.ink,
+                                c0.at.start..group[group.len() - 1].at.end,
+                            ));
                             // A footnote's number goes with what it follows.
                             if run.small {
                                 if let Some(u) = units.last_mut() {
@@ -770,11 +1137,15 @@ impl Engine {
                         }
                         Orientation::Upright => {
                             for c in group {
-                                let glyphs: Vec<(u32, f32, f32)> = c.glyphs.iter().scan(0.0f32, |pen, g| {
-                                    let at = (g.0, *pen + g.1, g.2);
-                                    *pen += g.3;
-                                    Some(at)
-                                }).collect();
+                                let glyphs: Vec<(u32, f32, f32)> = c
+                                    .glyphs
+                                    .iter()
+                                    .scan(0.0f32, |pen, g| {
+                                        let at = (g.0, *pen + g.1, g.2);
+                                        *pen += g.3;
+                                        Some(at)
+                                    })
+                                    .collect();
                                 let look = Look::Across {
                                     font: c.font.clone(),
                                     coords: c.coords.clone(),
@@ -785,7 +1156,16 @@ impl Engine {
                                     base: (st.size + c.cap) / 2.0,
                                     shift: 0.0,
                                 };
-                                units.push(Unit::new(look, st.size, st.size, st.size, Cls::Normal, char_at(c.at.start), c.ink, c.at.clone()));
+                                units.push(Unit::new(
+                                    look,
+                                    st.size,
+                                    st.size,
+                                    st.size,
+                                    Cls::Normal,
+                                    char_at(c.at.start),
+                                    c.ink,
+                                    c.at.clone(),
+                                ));
                             }
                         }
                     }
@@ -795,7 +1175,19 @@ impl Engine {
         }
         for (_, look, adv, thick) in atoms {
             let at = shown.len();
-            units.push(Unit::new(look, adv, thick, st.size, Cls::Normal, '\u{fffc}', Ink { color: st.color, ..Ink::default() }, at..at));
+            units.push(Unit::new(
+                look,
+                adv,
+                thick,
+                st.size,
+                Cls::Normal,
+                '\u{fffc}',
+                Ink {
+                    color: st.color,
+                    ..Ink::default()
+                },
+                at..at,
+            ));
         }
 
         // **Ruby**: the reading read into units of half the size; a reading
@@ -810,7 +1202,10 @@ impl Engine {
         let mut inside: Vec<Vec<usize>> = vec![Vec::new(); rubies.len()];
         for (n, u) in units.iter().enumerate() {
             let k = rubies.partition_point(|(r, _)| r.end <= u.text.start);
-            if rubies.get(k).is_some_and(|(r, _)| r.contains(&u.text.start)) {
+            if rubies
+                .get(k)
+                .is_some_and(|(r, _)| r.contains(&u.text.start))
+            {
                 inside[k].push(n);
             }
         }
@@ -819,13 +1214,27 @@ impl Engine {
         let mut after: HashMap<usize, Unit> = HashMap::new();
         for (k, (r, reading)) in rubies.into_iter().enumerate() {
             let id = readings.len() as u16;
-            let small = Style { size: st.size * 0.5, weight: 400.0, color: st.color, ..st };
-            let run = [Inline { line: 0, cols: Vec::new(), kind: InlineKind::Text { text: reading, marks: Marks::default() } }];
+            let small = Style {
+                size: st.size * 0.5,
+                weight: 400.0,
+                color: st.color,
+                ..st
+            };
+            let run = [Inline {
+                line: 0,
+                cols: Vec::new(),
+                kind: InlineKind::Text {
+                    text: reading,
+                    marks: Marks::default(),
+                },
+            }];
             let read = self.units(&run, small, f32::MAX);
             let length = read.length();
             readings.push(read.units);
             let inside = &inside[k];
-            let (Some(&a), Some(&z)) = (inside.first(), inside.last()) else { continue };
+            let (Some(&a), Some(&z)) = (inside.first(), inside.last()) else {
+                continue;
+            };
             for &n in inside {
                 units[n].ruby = Some(id);
                 units[n].glue = n != a;
@@ -834,7 +1243,16 @@ impl Engine {
             if length > base + 0.5 {
                 let half = (length - base) / 2.0;
                 let pad = |glue: bool| {
-                    let mut u = Unit::new(Look::Gap, half, 0.0, st.size, Cls::Normal, '\u{200b}', Ink::default(), r.start..r.start);
+                    let mut u = Unit::new(
+                        Look::Gap,
+                        half,
+                        0.0,
+                        st.size,
+                        Cls::Normal,
+                        '\u{200b}',
+                        Ink::default(),
+                        r.start..r.start,
+                    );
                     u.ruby = Some(id);
                     u.glue = glue;
                     u
@@ -861,7 +1279,8 @@ impl Engine {
         if self.squeeze && !st.mono {
             for n in 1..units.len() {
                 let (a, b) = (units[n - 1].ch, units[n].ch);
-                let both_up = matches!(units[n - 1].look, Look::Up { .. }) && matches!(units[n].look, Look::Up { .. });
+                let both_up = matches!(units[n - 1].look, Look::Up { .. })
+                    && matches!(units[n].look, Look::Up { .. });
                 if !both_up {
                     continue;
                 }
@@ -872,14 +1291,30 @@ impl Engine {
                 }
             }
         }
-        Units { units, shown, src, pieces, readings, notes, size: st.size }
+        Units {
+            units,
+            shown,
+            src,
+            pieces,
+            readings,
+            notes,
+            size: st.size,
+        }
     }
 
     /// **`runs` in columns `len` long**: the first begins `first` down,
     /// the others `rest` down.
     /// Every column but the last is justified when `justify` says so: a
     /// paragraph's are, a heading's and a caption's are not.
-    pub(crate) fn vtext(&mut self, runs: &[Inline], st: Style, len: f32, first: f32, rest: f32, justify: bool) -> VText {
+    pub(crate) fn vtext(
+        &mut self,
+        runs: &[Inline],
+        st: Style,
+        len: f32,
+        first: f32,
+        rest: f32,
+        justify: bool,
+    ) -> VText {
         let units = self.units(runs, st, (len - rest.max(first)).max(st.size));
         let hanging = self.vertical.is_some_and(|v| v.hanging);
         columns(units, len, first, rest, hanging, justify)
@@ -890,7 +1325,15 @@ impl Engine {
     /// **Put `vt` on the page**, its first column's right edge at `right`,
     /// its columns' tops at `top`, a column `pitch` apart at least; returns
     /// how wide it is. `line` is the source line of a text with none.
-    pub(crate) fn put(&self, vt: &VText, right: f32, top: f32, pitch: f32, out: &mut Out, line: usize) -> f32 {
+    pub(crate) fn put(
+        &self,
+        vt: &VText,
+        right: f32,
+        top: f32,
+        pitch: f32,
+        out: &mut Out,
+        line: usize,
+    ) -> f32 {
         let mut x = right;
         let size = vt.size;
         let mut pictures = 0;
@@ -900,7 +1343,10 @@ impl Engine {
             let thick = col.iter().map(|(u, _)| u.thick).fold(size, f32::max);
             let p = pitch.max(thick + (pitch - size));
             let axis = x - p / 2.0;
-            let first = col.iter().find(|(u, _)| !u.text.is_empty()).map_or(vt.shown.len(), |(u, _)| u.text.start);
+            let first = col
+                .iter()
+                .find(|(u, _)| !u.text.is_empty())
+                .map_or(vt.shown.len(), |(u, _)| u.text.start);
             let k = vt.src.partition_point(|s| s.0 <= first).saturating_sub(1);
             let src_line = vt.src.get(k).map_or(line, |s| s.1);
             out.marks.push((-x, src_line));
@@ -920,14 +1366,25 @@ impl Engine {
                     },
                     _ => None,
                 };
-                stops_of(&vt.pieces, &vt.shown, u.text.clone(), boxed, (-x, p), (top + y, top + y + u.eff()), &mut out.stops);
+                stops_of(
+                    &vt.pieces,
+                    &vt.shown,
+                    u.text.clone(),
+                    boxed,
+                    (-x, p),
+                    (top + y, top + y + u.eff()),
+                    &mut out.stops,
+                );
             }
             #[cfg(test)]
             {
                 let words: String = col
                     .iter()
                     .map(|(u, _)| match &u.look {
-                        Look::Note { id, first, second } => vt.notes.get(*id as usize).map_or(String::new(), |n| n.words(first.start..second.end)),
+                        Look::Note { id, first, second } => vt
+                            .notes
+                            .get(*id as usize)
+                            .map_or(String::new(), |n| n.words(first.start..second.end)),
                         _ => vt.shown[u.text.clone()].to_string(),
                     })
                     .collect();
@@ -937,8 +1394,12 @@ impl Engine {
             // 夾注: a part's first small column right of the axis, its
             // second left of it, each in half the square's width.
             for (u, y) in col {
-                let Look::Note { id, first, second } = &u.look else { continue };
-                let Some(note) = vt.notes.get(*id as usize) else { continue };
+                let Look::Note { id, first, second } = &u.look else {
+                    continue;
+                };
+                let Some(note) = vt.notes.get(*id as usize) else {
+                    continue;
+                };
                 for (range, side) in [(first, 0.25), (second, -0.25)] {
                     let mut down = *y;
                     let placed: Vec<(Unit, f32)> = note.units[range.clone()]
@@ -960,10 +1421,17 @@ impl Engine {
                     continue;
                 }
                 seen.push(id);
-                let base: Vec<&(Unit, f32)> = col.iter().filter(|(v, _)| v.ruby == Some(id) && !matches!(v.look, Look::Gap)).collect();
-                let (Some(a), Some(z)) = (base.first(), base.last()) else { continue };
+                let base: Vec<&(Unit, f32)> = col
+                    .iter()
+                    .filter(|(v, _)| v.ruby == Some(id) && !matches!(v.look, Look::Gap))
+                    .collect();
+                let (Some(a), Some(z)) = (base.first(), base.last()) else {
+                    continue;
+                };
                 let (y0, y1) = (a.1, z.1 + z.0.eff());
-                let Some(reading) = vt.readings.get(id as usize) else { continue };
+                let Some(reading) = vt.readings.get(id as usize) else {
+                    continue;
+                };
                 let length: f32 = reading.iter().map(Unit::eff).sum();
                 let mut y = (y0 + y1) / 2.0 - length / 2.0;
                 let placed: Vec<(Unit, f32)> = reading
@@ -988,7 +1456,10 @@ impl Engine {
     fn emit(&self, units: &[(Unit, f32)], shown: Option<&str>, axis: f32, top: f32, out: &mut Out) {
         // What a unit shows: its stretch of the text, else its character.
         let words = |u: &Unit| -> String {
-            match shown.and_then(|t| t.get(u.text.clone())).filter(|w| !w.is_empty()) {
+            match shown
+                .and_then(|t| t.get(u.text.clone()))
+                .filter(|w| !w.is_empty())
+            {
                 Some(w) => w.to_string(),
                 None => u.ch.to_string(),
             }
@@ -1006,8 +1477,15 @@ impl Engine {
                 m += 1;
             }
             let size = units[n].0.em;
-            let (y0, y1) = (top + units[n].1 - 0.15 * size, top + units[m].1 + units[m].0.eff() + 0.15 * size);
-            out.items.push(Item::Rect { r: rect(axis - 0.6 * size, y0, 1.2 * size, y1 - y0), fill: ground, radius: 0.25 * size });
+            let (y0, y1) = (
+                top + units[n].1 - 0.15 * size,
+                top + units[m].1 + units[m].0.eff() + 0.15 * size,
+            );
+            out.items.push(Item::Rect {
+                r: rect(axis - 0.6 * size, y0, 1.2 * size, y1 - y0),
+                fill: ground,
+                radius: 0.25 * size,
+            });
             n = m + 1;
         }
         // Upright characters, one run a face and colour.
@@ -1020,14 +1498,42 @@ impl Engine {
         for (u, y) in units {
             let y = top + y;
             match &u.look {
-                Look::Up { font, coords, size, gid, dx, dy } => {
+                Look::Up {
+                    font,
+                    coords,
+                    size,
+                    gid,
+                    dx,
+                    dy,
+                } => {
                     let lift = if u.lead { u.em / 2.0 } else { 0.0 };
-                    let glyph = vello_cpu::Glyph { id: *gid, x: axis + dx, y: y + dy - lift };
+                    let glyph = vello_cpu::Glyph {
+                        id: *gid,
+                        x: axis + dx,
+                        y: y + dy - lift,
+                    };
                     let cell = rect(axis - size / 2.0, y - lift, *size, u.adv);
-                    let same = batch.as_ref().is_some_and(|b| b.font == *font && b.size == *size && b.color == u.ink.color && b.coords == *coords && b.link == u.ink.link);
+                    let same = batch.as_ref().is_some_and(|b| {
+                        b.font == *font
+                            && b.size == *size
+                            && b.color == u.ink.color
+                            && b.coords == *coords
+                            && b.link == u.ink.link
+                    });
                     if !same {
                         flush(&mut batch, out);
-                        batch = Some(Run { font: font.clone(), size: *size, coords: coords.clone(), color: u.ink.color, transform: Affine::IDENTITY, glyphs: Vec::new(), bounds: cell, text: String::new(), spans: Vec::new(), link: u.ink.link });
+                        batch = Some(Run {
+                            font: font.clone(),
+                            size: *size,
+                            coords: coords.clone(),
+                            color: u.ink.color,
+                            transform: Affine::IDENTITY,
+                            glyphs: Vec::new(),
+                            bounds: cell,
+                            text: String::new(),
+                            spans: Vec::new(),
+                            link: u.ink.link,
+                        });
                     }
                     if let Some(b) = batch.as_mut() {
                         b.glyphs.push(glyph);
@@ -1037,30 +1543,91 @@ impl Engine {
                         b.spans.push(from..b.text.len());
                     }
                 }
-                Look::Turn { font, coords, size, glyphs, base } => {
+                Look::Turn {
+                    font,
+                    coords,
+                    size,
+                    glyphs,
+                    base,
+                } => {
                     flush(&mut batch, out);
-                    let transform = Affine::translate(((axis + base) as f64, y as f64)) * Affine::rotate(std::f64::consts::FRAC_PI_2);
-                    let glyphs: Vec<vello_cpu::Glyph> = glyphs.iter().map(|&(id, x, gy)| vello_cpu::Glyph { id, x, y: gy }).collect();
-                    let bounds = rect(axis - u.thick / 2.0 - size * 0.2, y, u.thick + size * 0.4, u.adv);
+                    let transform = Affine::translate(((axis + base) as f64, y as f64))
+                        * Affine::rotate(std::f64::consts::FRAC_PI_2);
+                    let glyphs: Vec<vello_cpu::Glyph> = glyphs
+                        .iter()
+                        .map(|&(id, x, gy)| vello_cpu::Glyph { id, x, y: gy })
+                        .collect();
+                    let bounds = rect(
+                        axis - u.thick / 2.0 - size * 0.2,
+                        y,
+                        u.thick + size * 0.4,
+                        u.adv,
+                    );
                     let (text, spans) = whole(words(u), glyphs.len());
-                    out.items.push(Item::Glyphs(Box::new(Run { font: font.clone(), size: *size, coords: coords.clone(), color: u.ink.color, transform, glyphs, bounds, text, spans, link: u.ink.link })));
+                    out.items.push(Item::Glyphs(Box::new(Run {
+                        font: font.clone(),
+                        size: *size,
+                        coords: coords.clone(),
+                        color: u.ink.color,
+                        transform,
+                        glyphs,
+                        bounds,
+                        text,
+                        spans,
+                        link: u.ink.link,
+                    })));
                 }
-                Look::Across { font, coords, size, glyphs, width, room, base, shift } => {
+                Look::Across {
+                    font,
+                    coords,
+                    size,
+                    glyphs,
+                    width,
+                    room,
+                    base,
+                    shift,
+                } => {
                     flush(&mut batch, out);
                     let sx = if *width > *room { room / width } else { 1.0 };
                     let x0 = axis + shift - width * sx / 2.0;
-                    let transform = Affine::translate((x0 as f64, (y + base) as f64)) * Affine::scale_non_uniform(sx as f64, 1.0);
-                    let glyphs: Vec<vello_cpu::Glyph> = glyphs.iter().map(|&(id, x, gy)| vello_cpu::Glyph { id, x, y: gy }).collect();
-                    let bounds = rect(x0 - size * 0.2, y, width * sx + size * 0.4, u.adv.max(*size));
+                    let transform = Affine::translate((x0 as f64, (y + base) as f64))
+                        * Affine::scale_non_uniform(sx as f64, 1.0);
+                    let glyphs: Vec<vello_cpu::Glyph> = glyphs
+                        .iter()
+                        .map(|&(id, x, gy)| vello_cpu::Glyph { id, x, y: gy })
+                        .collect();
+                    let bounds = rect(
+                        x0 - size * 0.2,
+                        y,
+                        width * sx + size * 0.4,
+                        u.adv.max(*size),
+                    );
                     let (text, spans) = whole(words(u), glyphs.len());
-                    out.items.push(Item::Glyphs(Box::new(Run { font: font.clone(), size: *size, coords: coords.clone(), color: u.ink.color, transform, glyphs, bounds, text, spans, link: u.ink.link })));
+                    out.items.push(Item::Glyphs(Box::new(Run {
+                        font: font.clone(),
+                        size: *size,
+                        coords: coords.clone(),
+                        color: u.ink.color,
+                        transform,
+                        glyphs,
+                        bounds,
+                        text,
+                        spans,
+                        link: u.ink.link,
+                    })));
                 }
                 Look::Pic { pix, w, h, turned } => {
                     flush(&mut batch, out);
                     let pad = (u.adv - if *turned { *w } else { *h }).max(0.0) / 2.0;
                     match turned {
-                        true => out.items.push(Item::Turned { r: rect((axis - h / 2.0).round(), (y + pad).round(), *h, *w), pix: pix.clone() }),
-                        false => out.items.push(Item::Pic { r: rect((axis - w / 2.0).round(), (y + pad).round(), *w, *h), pix: pix.clone() }),
+                        true => out.items.push(Item::Turned {
+                            r: rect((axis - h / 2.0).round(), (y + pad).round(), *h, *w),
+                            pix: pix.clone(),
+                        }),
+                        false => out.items.push(Item::Pic {
+                            r: rect((axis - w / 2.0).round(), (y + pad).round(), *w, *h),
+                            pix: pix.clone(),
+                        }),
                     }
                 }
                 Look::Gap | Look::Break | Look::Note { .. } => {}
@@ -1072,7 +1639,13 @@ impl Engine {
         for (want, side) in [(0u8, -0.62f32), (1, 0.0)] {
             let mut n = 0;
             while n < units.len() {
-                let on = |u: &Unit| if want == 0 { u.ink.underline } else { u.ink.strike };
+                let on = |u: &Unit| {
+                    if want == 0 {
+                        u.ink.underline
+                    } else {
+                        u.ink.strike
+                    }
+                };
                 if !on(&units[n].0) {
                     n += 1;
                     continue;
@@ -1084,7 +1657,11 @@ impl Engine {
                 let size = units[n].0.em;
                 let t = (0.06 * size).max(px);
                 let (y0, y1) = (top + units[n].1, top + units[m].1 + units[m].0.eff());
-                out.items.push(Item::Rect { r: rect(axis + side * size - t / 2.0, y0, t, y1 - y0), fill: units[n].0.ink.color, radius: 0.0 });
+                out.items.push(Item::Rect {
+                    r: rect(axis + side * size - t / 2.0, y0, t, y1 - y0),
+                    fill: units[n].0.ink.color,
+                    radius: 0.0,
+                });
                 n = m + 1;
             }
         }
@@ -1104,7 +1681,15 @@ fn breakable(units: &[Unit], k: usize) -> bool {
 
 /// **Break `units` into columns `len` long**, with 禁則, then justify them.
 fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify: bool) -> VText {
-    let Units { mut units, shown, src, pieces, readings, notes, size } = units;
+    let Units {
+        mut units,
+        shown,
+        src,
+        pieces,
+        readings,
+        notes,
+        size,
+    } = units;
     // Each column: its units' indices and tops, and whether a break the
     // writer asked for ends it.
     let mut cols: Vec<(Vec<(usize, f32)>, bool)> = vec![(Vec::new(), false)];
@@ -1129,7 +1714,10 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
         if let Look::Note { id, .. } = &u.look {
             let (id, em, ink, text) = (*id, u.em, u.ink, u.text.clone());
             let cell = em / 2.0;
-            let measured = notes.get(id as usize).map(Note::measured).unwrap_or_default();
+            let measured = notes
+                .get(id as usize)
+                .map(Note::measured)
+                .unwrap_or_default();
             let mut parts: Vec<Unit> = Vec::new();
             let mut at = 0;
             while at < measured.len() {
@@ -1145,7 +1733,10 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
                 // a small column: the part begins the next column, which
                 // has the room. A whole column too short for that takes
                 // the marks as they fall.
-                if part.first.is_empty() || measured.closes[part.second.start.min(measured.len() - 1)] && !part.second.is_empty() {
+                if part.first.is_empty()
+                    || measured.closes[part.second.start.min(measured.len() - 1)]
+                        && !part.second.is_empty()
+                {
                     if cols.last().is_some_and(|c| !c.0.is_empty()) && y > rest {
                         cols.push((Vec::new(), false));
                         y = rest;
@@ -1162,7 +1753,20 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
                 if let Some(c) = cols.last_mut() {
                     c.0.push((i + parts.len(), y));
                 }
-                parts.push(Unit::new(Look::Note { id, first: part.first, second: part.second }, adv, em, em, Cls::Normal, '\u{fffc}', ink, text.clone()));
+                parts.push(Unit::new(
+                    Look::Note {
+                        id,
+                        first: part.first,
+                        second: part.second,
+                    },
+                    adv,
+                    em,
+                    em,
+                    Cls::Normal,
+                    '\u{fffc}',
+                    ink,
+                    text.clone(),
+                ));
                 y += adv;
                 if !last {
                     cols.push((Vec::new(), false));
@@ -1200,7 +1804,10 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
             // A stop hangs below the column when the page says so; else a
             // mark with a blank half gives it up to stay (追い込み).
             let hangs = hanging && u.cls == Cls::Stop;
-            let squeezes = matches!(u.cls, Cls::Close | Cls::Stop) && matches!(u.look, Look::Up { .. }) && !u.tail && y + eff - u.em / 2.0 <= len + slack;
+            let squeezes = matches!(u.cls, Cls::Close | Cls::Stop)
+                && matches!(u.look, Look::Up { .. })
+                && !u.tail
+                && y + eff - u.em / 2.0 <= len + slack;
             if hangs || squeezes {
                 if squeezes && !hangs {
                     units[i].tail = true;
@@ -1216,7 +1823,9 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
         }
         // Back to where a column may break, taking what follows it on to
         // the next column (追い出し).
-        let Some(head) = cols.last().and_then(|c| c.0.first()).map(|p| p.0) else { break };
+        let Some(head) = cols.last().and_then(|c| c.0.first()).map(|p| p.0) else {
+            break;
+        };
         let mut k = i;
         while k > head && !breakable(&units, k) {
             k -= 1;
@@ -1252,7 +1861,10 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
     let count = cols.len();
     let mut out: Vec<Vec<(Unit, f32)>> = Vec::with_capacity(count);
     for (k, (col, hard)) in cols.into_iter().enumerate() {
-        let mut col: Vec<(Unit, f32)> = col.into_iter().map(|(n, y)| (units[n].clone(), y)).collect();
+        let mut col: Vec<(Unit, f32)> = col
+            .into_iter()
+            .map(|(n, y)| (units[n].clone(), y))
+            .collect();
         if justify && k + 1 < count && !hard {
             justify_column(&mut col, len);
         }
@@ -1261,7 +1873,15 @@ fn columns(units: Units, len: f32, first: f32, rest: f32, hanging: bool, justify
     while out.len() > 1 && out.last().is_some_and(|c| c.is_empty()) {
         out.pop();
     }
-    VText { cols: out, shown, src, pieces, readings, notes, size }
+    VText {
+        cols: out,
+        shown,
+        src,
+        pieces,
+        readings,
+        notes,
+        size,
+    }
 }
 
 /// **兩端對齊 down a column**: it ends flush at `len`. The room goes first a
@@ -1287,7 +1907,8 @@ fn justify_column(col: &mut [(Unit, f32)], len: f32) {
             break;
         }
         let (a, b) = (&col[g].0, &col[g + 1].0);
-        let punct = matches!(a.cls, Cls::Stop | Cls::Close | Cls::Middle | Cls::Bang) || b.cls == Cls::Open;
+        let punct =
+            matches!(a.cls, Cls::Stop | Cls::Close | Cls::Middle | Cls::Bang) || b.cls == Cls::Open;
         // A 夾注 stands among 漢字 as they do.
         let han = |u: &Unit| matches!(u.look, Look::Up { .. } | Look::Note { .. });
         let mixed = han(a) != han(b);
@@ -1329,14 +1950,27 @@ pub(crate) struct Page {
 /// The caption of a table, if `block` is one: Pandoc's `Table: …` or `: …`
 /// paragraph, its runs with that taken off.
 pub(crate) fn caption_of(block: &Block) -> Option<Vec<Inline>> {
-    let BlockKind::Paragraph(runs) = &block.kind else { return None };
+    let BlockKind::Paragraph(runs) = &block.kind else {
+        return None;
+    };
     let first = runs.first()?;
-    let InlineKind::Text { text, marks } = &first.kind else { return None };
-    let rest = text.strip_prefix("Table:").or_else(|| text.strip_prefix(':').filter(|_| text.starts_with(": ")))?;
+    let InlineKind::Text { text, marks } = &first.kind else {
+        return None;
+    };
+    let rest = text
+        .strip_prefix("Table:")
+        .or_else(|| text.strip_prefix(':').filter(|_| text.starts_with(": ")))?;
     let mut out = runs.clone();
     let kept = rest.trim_start();
     let cols = crate::parse::cols_after(&first.cols, text.chars().count() - kept.chars().count());
-    out[0] = Inline { line: first.line, cols, kind: InlineKind::Text { text: kept.to_string(), marks: *marks } };
+    out[0] = Inline {
+        line: first.line,
+        cols,
+        kind: InlineKind::Text {
+            text: kept.to_string(),
+            marks: *marks,
+        },
+    };
     Some(out)
 }
 
@@ -1345,7 +1979,9 @@ pub(crate) fn figure_of(runs: &[Inline]) -> Option<(&str, &str)> {
     let mut found = None;
     for run in runs {
         match &run.kind {
-            InlineKind::Image { src, alt } if found.is_none() => found = Some((src.as_str(), alt.as_str())),
+            InlineKind::Image { src, alt } if found.is_none() => {
+                found = Some((src.as_str(), alt.as_str()))
+            }
             InlineKind::Text { text, .. } if text.trim().is_empty() => {}
             InlineKind::Break => {}
             _ => return None,
@@ -1363,7 +1999,10 @@ fn shift(items: &mut [Item], dx: f32, dy: f32) {
                 *x += dx;
                 *y += dy;
             }
-            Item::Rect { r, .. } | Item::Frame { r, .. } | Item::Pic { r, .. } | Item::Turned { r, .. } => *r = *r + v,
+            Item::Rect { r, .. }
+            | Item::Frame { r, .. }
+            | Item::Pic { r, .. }
+            | Item::Turned { r, .. } => *r = *r + v,
             Item::Lines { points, .. } => points.iter_mut().for_each(|p| {
                 p.0 += dx;
                 p.1 += dy;
@@ -1380,15 +2019,42 @@ impl Engine {
     /// **Lay a top-level block out down the page**, with the caption a
     /// table takes.
     pub(crate) fn vtop(&mut self, block: &Block, caption: Option<&[Inline]>, page: Page) -> Laid {
-        let cx = Ctx { color: self.theme.text, depth: 0, tight: false, size: self.base() };
+        let cx = Ctx {
+            color: self.theme.text,
+            depth: 0,
+            tight: false,
+            size: self.base(),
+        };
         let mut out = Out::default();
         let mut u = 0.0;
         match (&block.kind, caption) {
-            (BlockKind::Table { align, head, rows }, caption) => self.vtable(align, head, rows, block.lines.0, caption, &mut u, page.top, page.len, &mut out, cx, page),
+            (BlockKind::Table { align, head, rows }, caption) => self.vtable(
+                align,
+                head,
+                rows,
+                block.lines.0,
+                caption,
+                &mut u,
+                page.top,
+                page.len,
+                &mut out,
+                cx,
+                page,
+            ),
             _ => self.vblock(block, &mut u, page.top, page.len, &mut out, cx, page),
         }
         let (top, bottom) = self.vmargins(block, cx);
-        Laid { items: out.items, height: u, top, bottom, marks: out.marks, right: 0.0, #[cfg(test)] cols: out.cols, stops: out.stops }
+        Laid {
+            items: out.items,
+            height: u,
+            top,
+            bottom,
+            marks: out.marks,
+            right: 0.0,
+            #[cfg(test)]
+            cols: out.cols,
+            stops: out.stops,
+        }
     }
 
     /// The room a block asks for before and after it, along the page.
@@ -1405,7 +2071,16 @@ impl Engine {
 
     /// Blocks one after another, their margins collapsed.
     #[allow(clippy::too_many_arguments)]
-    fn vstack(&mut self, blocks: &[Block], u: &mut f32, top: f32, len: f32, out: &mut Out, cx: Ctx, page: Page) {
+    fn vstack(
+        &mut self,
+        blocks: &[Block],
+        u: &mut f32,
+        top: f32,
+        len: f32,
+        out: &mut Out,
+        cx: Ctx,
+        page: Page,
+    ) {
         let mut after = 0.0f32;
         for (k, b) in blocks.iter().enumerate() {
             let (before, next) = self.vmargins(b, cx);
@@ -1420,7 +2095,16 @@ impl Engine {
     /// **One block down the page**, from `u` leftwards, its columns from
     /// `top`, `len` long.
     #[allow(clippy::too_many_arguments)]
-    fn vblock(&mut self, block: &Block, u: &mut f32, top: f32, len: f32, out: &mut Out, cx: Ctx, page: Page) {
+    fn vblock(
+        &mut self,
+        block: &Block,
+        u: &mut f32,
+        top: f32,
+        len: f32,
+        out: &mut Out,
+        cx: Ctx,
+        page: Page,
+    ) {
         let px = self.scale;
         let em = cx.size;
         let first = block.lines.0;
@@ -1429,7 +2113,15 @@ impl Engine {
                 let n = (*level as usize).clamp(1, 6) - 1;
                 let k = yumete_core::as_preview::VERTICAL_HEADING_SIZES[n];
                 let color = self.theme.headings[n];
-                let st = Style { size: cx.size * k, weight: 600.0, color, mono: false, line_height: 1.25, italic: false, anywhere: false };
+                let st = Style {
+                    size: cx.size * k,
+                    weight: 600.0,
+                    color,
+                    mono: false,
+                    line_height: 1.25,
+                    italic: false,
+                    anywhere: false,
+                };
                 // A chapter's title stands two squares in, a section's one.
                 let indent = match level {
                     1 => 2.0 * em,
@@ -1437,10 +2129,21 @@ impl Engine {
                     _ => 0.0,
                 };
                 let vt = self.vtext(text, st, len, indent, indent, false);
-                *u += self.put(&vt, -*u, top, yumete_core::as_preview::VERTICAL_HEADING_PITCH * st.size, out, first);
+                *u += self.put(
+                    &vt,
+                    -*u,
+                    top,
+                    yumete_core::as_preview::VERTICAL_HEADING_PITCH * st.size,
+                    out,
+                    first,
+                );
                 if *level <= 2 {
                     *u += 0.2 * st.size;
-                    out.items.push(Item::Rect { r: rect(-*u - px, top, px, len), fill: self.theme.border, radius: 0.0 });
+                    out.items.push(Item::Rect {
+                        r: rect(-*u - px, top, px, len),
+                        fill: self.theme.border,
+                        radius: 0.0,
+                    });
                     *u += px;
                 }
             }
@@ -1466,12 +2169,32 @@ impl Engine {
                         let (thick, along) = (f.height * k, f.width * k);
                         let p = thick + (PITCH - 1.0) * em;
                         let axis = -*u - p / 2.0;
-                        out.items.push(Item::Turned { r: rect((axis - thick / 2.0).round(), (top + 2.0 * em).round(), thick, along), pix: f.pix });
+                        out.items.push(Item::Turned {
+                            r: rect(
+                                (axis - thick / 2.0).round(),
+                                (top + 2.0 * em).round(),
+                                thick,
+                                along,
+                            ),
+                            pix: f.pix,
+                        });
                         *u += p;
                     }
                     None => {
-                        let st = Style { size: cx.size * 0.85, mono: true, color: self.theme.error, ..self.body(&cx) };
-                        let run = [Inline { line: first, cols: Vec::new(), kind: InlineKind::Text { text: tex.clone(), marks: Marks::default() } }];
+                        let st = Style {
+                            size: cx.size * 0.85,
+                            mono: true,
+                            color: self.theme.error,
+                            ..self.body(&cx)
+                        };
+                        let run = [Inline {
+                            line: first,
+                            cols: Vec::new(),
+                            kind: InlineKind::Text {
+                                text: tex.clone(),
+                                marks: Marks::default(),
+                            },
+                        }];
                         let vt = self.vtext(&run, st, len, 2.0 * em, 2.0 * em, false);
                         *u += self.put(&vt, -*u, top, PITCH * st.size, out, first);
                     }
@@ -1481,22 +2204,63 @@ impl Engine {
                 out.marks.push((*u, first));
                 let p = 1.5 * em;
                 let axis = -*u - p / 2.0;
-                out.items.push(Item::Rect { r: rect(axis - 2.0 * px, top, 4.0 * px, len), fill: self.theme.border, radius: 0.0 });
+                out.items.push(Item::Rect {
+                    r: rect(axis - 2.0 * px, top, 4.0 * px, len),
+                    fill: self.theme.border,
+                    radius: 0.0,
+                });
                 *u += p;
             }
-            BlockKind::Code { .. } | BlockKind::FrontMatter(_) | BlockKind::Html(_) => self.island(block, u, top, len, out, cx, page),
+            BlockKind::Code { .. } | BlockKind::FrontMatter(_) | BlockKind::Html(_) => {
+                self.island(block, u, top, len, out, cx, page)
+            }
             BlockKind::Quote(body) => {
                 let u0 = *u;
                 let bar = 0.25 * self.base();
-                let inner = Ctx { color: self.theme.quote, ..cx };
+                let inner = Ctx {
+                    color: self.theme.quote,
+                    ..cx
+                };
                 let gap = em;
                 self.vstack(body, u, top + bar + gap, len - bar - gap, out, inner, page);
-                out.items.push(Item::Rect { r: rect(-*u, top, *u - u0, bar), fill: self.theme.quote_bar, radius: 0.0 });
+                out.items.push(Item::Rect {
+                    r: rect(-*u, top, *u - u0, bar),
+                    fill: self.theme.quote_bar,
+                    radius: 0.0,
+                });
             }
-            BlockKind::Callout { kind, name, title, fenced, body } => self.vcallout(*kind, name, title.as_deref(), *fenced, body, block.lines, u, top, len, out, cx, page),
-            BlockKind::List { ordered, start, loose, items } => {
+            BlockKind::Callout {
+                kind,
+                name,
+                title,
+                fenced,
+                body,
+            } => self.vcallout(
+                *kind,
+                name,
+                title.as_deref(),
+                *fenced,
+                body,
+                block.lines,
+                u,
+                top,
+                len,
+                out,
+                cx,
+                page,
+            ),
+            BlockKind::List {
+                ordered,
+                start,
+                loose,
+                items,
+            } => {
                 let indent = 2.0 * em;
-                let inner = Ctx { depth: cx.depth + 1, tight: !loose, ..cx };
+                let inner = Ctx {
+                    depth: cx.depth + 1,
+                    tight: !loose,
+                    ..cx
+                };
                 for (k, item) in items.iter().enumerate() {
                     if k > 0 && *loose {
                         *u += 0.5 * em;
@@ -1515,38 +2279,90 @@ impl Engine {
                             let (bx, by) = (axis - side / 2.0, top + indent - side - 0.4 * em);
                             match done {
                                 true => {
-                                    out.items.push(Item::Rect { r: rect(bx, by, side, side), fill: self.theme.link, radius: 3.0 * px });
+                                    out.items.push(Item::Rect {
+                                        r: rect(bx, by, side, side),
+                                        fill: self.theme.link,
+                                        radius: 3.0 * px,
+                                    });
                                     let p = |a: f32, b: f32| (bx + a * side, by + b * side);
-                                    out.items.push(Item::Lines { points: vec![p(0.22, 0.52), p(0.42, 0.72), p(0.78, 0.30)], color: self.theme.background, width: 2.0 * px });
+                                    out.items.push(Item::Lines {
+                                        points: vec![p(0.22, 0.52), p(0.42, 0.72), p(0.78, 0.30)],
+                                        color: self.theme.background,
+                                        width: 2.0 * px,
+                                    });
                                 }
-                                false => out.items.push(Item::Frame { r: rect(bx, by, side, side), color: self.theme.muted, width: 1.2 * px, radius: 3.0 * px }),
+                                false => out.items.push(Item::Frame {
+                                    r: rect(bx, by, side, side),
+                                    color: self.theme.muted,
+                                    width: 1.2 * px,
+                                    radius: 3.0 * px,
+                                }),
                             }
                         }
                         None if *ordered => {
-                            let st = Style { color: ink, ..self.body(&cx) };
-                            let vt = self.number(&format!("{}.", start + k as u64), st, len, item.lines.0);
+                            let st = Style {
+                                color: ink,
+                                ..self.body(&cx)
+                            };
+                            let vt = self.number(
+                                &format!("{}.", start + k as u64),
+                                st,
+                                len,
+                                item.lines.0,
+                            );
                             let length = vt.longest();
                             let mut marker = Out::default();
-                            self.put(&vt, axis + PITCH * em / 2.0, top + indent - length - 0.4 * em, PITCH * em, &mut marker, item.lines.0);
+                            self.put(
+                                &vt,
+                                axis + PITCH * em / 2.0,
+                                top + indent - length - 0.4 * em,
+                                PITCH * em,
+                                &mut marker,
+                                item.lines.0,
+                            );
                             out.items.extend(marker.items);
                         }
                         None => {
                             let d = 0.34 * em;
                             let (bx, by) = (axis - d / 2.0, top + indent - 0.9 * em - d / 2.0);
                             match cx.depth {
-                                0 => out.items.push(Item::Rect { r: rect(bx, by, d, d), fill: ink, radius: d / 2.0 }),
-                                1 => out.items.push(Item::Frame { r: rect(bx + 0.5 * px, by + 0.5 * px, d - px, d - px), color: ink, width: px, radius: d / 2.0 }),
-                                _ => out.items.push(Item::Rect { r: rect(bx + 0.1 * d, by + 0.1 * d, 0.8 * d, 0.8 * d), fill: ink, radius: 0.0 }),
+                                0 => out.items.push(Item::Rect {
+                                    r: rect(bx, by, d, d),
+                                    fill: ink,
+                                    radius: d / 2.0,
+                                }),
+                                1 => out.items.push(Item::Frame {
+                                    r: rect(bx + 0.5 * px, by + 0.5 * px, d - px, d - px),
+                                    color: ink,
+                                    width: px,
+                                    radius: d / 2.0,
+                                }),
+                                _ => out.items.push(Item::Rect {
+                                    r: rect(bx + 0.1 * d, by + 0.1 * d, 0.8 * d, 0.8 * d),
+                                    fill: ink,
+                                    radius: 0.0,
+                                }),
                             }
                         }
                     }
                 }
             }
-            BlockKind::Table { align, head, rows } => self.vtable(align, head, rows, first, None, u, top, len, out, cx, page),
+            BlockKind::Table { align, head, rows } => {
+                self.vtable(align, head, rows, first, None, u, top, len, out, cx, page)
+            }
             BlockKind::Footnotes(notes) => {
-                out.items.push(Item::Rect { r: rect(-*u - px, top, px, len * 0.3), fill: self.theme.border, radius: 0.0 });
+                out.items.push(Item::Rect {
+                    r: rect(-*u - px, top, px, len * 0.3),
+                    fill: self.theme.border,
+                    radius: 0.0,
+                });
                 *u += px + em;
-                let inner = Ctx { color: self.theme.muted, size: cx.size * 0.875, tight: true, ..cx };
+                let inner = Ctx {
+                    color: self.theme.muted,
+                    size: cx.size * 0.875,
+                    tight: true,
+                    ..cx
+                };
                 let indent = 2.0 * inner.size;
                 for (k, note) in notes.iter().enumerate() {
                     if k > 0 {
@@ -1558,11 +2374,21 @@ impl Engine {
                     if *u == u0 {
                         *u += PITCH * inner.size;
                     }
-                    let st = Style { color: self.theme.footnote, ..self.body(&inner) };
+                    let st = Style {
+                        color: self.theme.footnote,
+                        ..self.body(&inner)
+                    };
                     let vt = self.number(&format!("{}.", note.number), st, len, note.lines.0);
                     let length = vt.longest();
                     let mut marker = Out::default();
-                    self.put(&vt, -u0, top + indent - length - 0.4 * inner.size, PITCH * inner.size, &mut marker, note.lines.0);
+                    self.put(
+                        &vt,
+                        -u0,
+                        top + indent - length - 0.4 * inner.size,
+                        PITCH * inner.size,
+                        &mut marker,
+                        note.lines.0,
+                    );
                     out.items.extend(marker.items);
                 }
             }
@@ -1577,7 +2403,14 @@ impl Engine {
         if let Some(v) = self.vertical.as_mut() {
             v.latin = Latin::Jlreq;
         }
-        let run = [Inline { line, cols: Vec::new(), kind: InlineKind::Text { text: number.to_string(), marks: Marks::default() } }];
+        let run = [Inline {
+            line,
+            cols: Vec::new(),
+            kind: InlineKind::Text {
+                text: number.to_string(),
+                marks: Marks::default(),
+            },
+        }];
         let vt = self.vtext(&run, st, len, 0.0, 0.0, false);
         self.vertical = kept;
         vt
@@ -1585,7 +2418,16 @@ impl Engine {
 
     /// **Something set across on a vertical page**: front matter, HTML.
     #[allow(clippy::too_many_arguments)]
-    fn island(&mut self, block: &Block, u: &mut f32, top: f32, len: f32, out: &mut Out, cx: Ctx, page: Page) {
+    fn island(
+        &mut self,
+        block: &Block,
+        u: &mut f32,
+        top: f32,
+        len: f32,
+        out: &mut Out,
+        cx: Ctx,
+        page: Page,
+    ) {
         if let BlockKind::Code { info, lines, cols } = &block.kind {
             return self.vcode(info, lines, cols, block.lines, u, top, len, out, cx);
         }
@@ -1603,8 +2445,18 @@ impl Engine {
                 Item::Text { x, text, .. } => Some((*x, x + text.layout.width())),
                 _ => None,
             };
-            let pad = b.items.iter().filter_map(words).map(|(x, _)| x).fold(f32::MAX, f32::min);
-            let end = b.items.iter().filter_map(words).map(|(_, end)| end).fold(0.0, f32::max);
+            let pad = b
+                .items
+                .iter()
+                .filter_map(words)
+                .map(|(x, _)| x)
+                .fold(f32::MAX, f32::min);
+            let end = b
+                .items
+                .iter()
+                .filter_map(words)
+                .map(|(_, end)| end)
+                .fold(0.0, f32::max);
             if pad < f32::MAX {
                 for item in &mut b.items {
                     if let Item::Frame { r, .. } = item {
@@ -1613,11 +2465,16 @@ impl Engine {
                 }
             }
         }
-        let w = b.items.iter().map(|i| match i {
-            Item::Text { x, text, .. } => x + text.layout.width(),
-            Item::Rect { r, .. } | Item::Frame { r, .. } => r.x1 as f32,
-            _ => 0.0,
-        }).fold(0.0, f32::max).max(em);
+        let w = b
+            .items
+            .iter()
+            .map(|i| match i {
+                Item::Text { x, text, .. } => x + text.layout.width(),
+                Item::Rect { r, .. } | Item::Frame { r, .. } => r.x1 as f32,
+                _ => 0.0,
+            })
+            .fold(0.0, f32::max)
+            .max(em);
         shift(&mut b.items, -*u - w, top);
         out.items.extend(b.items);
         out.marks.push((*u, block.lines.0));
@@ -1635,7 +2492,18 @@ impl Engine {
     /// cells in, the cells keeping their places, with [`CODE_HOOK`] in the
     /// hang in the dim colour. The export's `pre` does the same in CSS.
     #[allow(clippy::too_many_arguments)]
-    fn vcode(&mut self, info: &str, lines: &[String], cols: &[usize], span: (usize, usize), u: &mut f32, top: f32, len: f32, out: &mut Out, cx: Ctx) {
+    fn vcode(
+        &mut self,
+        info: &str,
+        lines: &[String],
+        cols: &[usize],
+        span: (usize, usize),
+        u: &mut f32,
+        top: f32,
+        len: f32,
+        out: &mut Out,
+        cx: Ctx,
+    ) {
         let px = self.scale;
         let pad = 16.0 * px;
         let st = self.code_style(&cx);
@@ -1662,18 +2530,36 @@ impl Engine {
             for run in line.runs() {
                 let m = run.font_metrics();
                 metrics.get_or_insert((m.ascent, m.descent));
-                let coords: Vec<i16> = run.normalized_coords().iter().map(|c| c.to_bits()).collect();
+                let coords: Vec<i16> = run
+                    .normalized_coords()
+                    .iter()
+                    .map(|c| c.to_bits())
+                    .collect();
                 for c in run.clusters() {
-                    if code.text[c.text_range()].chars().all(|ch| ch == '\n' || ch == '\r') {
+                    if code.text[c.text_range()]
+                        .chars()
+                        .all(|ch| ch == '\n' || ch == '\r')
+                    {
                         continue;
                     }
                     let mut pen = 0.0;
-                    let glyphs = c.glyphs().map(|g| {
-                        let at = (g.id, pen + g.x, g.y);
-                        pen += g.advance;
-                        at
-                    }).collect();
-                    row.push(Cl { at: c.text_range(), font: run.font().clone(), coords: coords.clone(), size: run.font_size(), color: c.style().brush.color, glyphs, adv: c.advance() });
+                    let glyphs = c
+                        .glyphs()
+                        .map(|g| {
+                            let at = (g.id, pen + g.x, g.y);
+                            pen += g.advance;
+                            at
+                        })
+                        .collect();
+                    row.push(Cl {
+                        at: c.text_range(),
+                        font: run.font().clone(),
+                        coords: coords.clone(),
+                        size: run.font_size(),
+                        color: c.style().brush.color,
+                        glyphs,
+                        adv: c.advance(),
+                    });
                 }
             }
             rows.push(row);
@@ -1682,7 +2568,15 @@ impl Engine {
         let lh = st.size * st.line_height;
         let base = (lh - (asc + desc)) / 2.0 + asc;
         // One cell: what a half-width character is wide in the code face.
-        let cell = rows.iter().flatten().find(|c| code.text[c.at.clone()].chars().all(|ch| ch.is_ascii_graphic() || ch == ' ')).map_or(0.6 * st.size, |c| c.adv);
+        let cell = rows
+            .iter()
+            .flatten()
+            .find(|c| {
+                code.text[c.at.clone()]
+                    .chars()
+                    .all(|ch| ch.is_ascii_graphic() || ch == ' ')
+            })
+            .map_or(0.6 * st.size, |c| c.adv);
         let hang = f32::from(CODE_HANG) * cell;
         let room = (len - 2.0 * pad).max(4.0 * cell);
 
@@ -1703,16 +2597,26 @@ impl Engine {
             }
             wrapped.push(line);
         }
-        let longest = wrapped.iter().map(|(k, on, cl)| cl.iter().map(|&n| rows[*k][n].adv).sum::<f32>() + if *on { hang } else { 0.0 }).fold(0.0, f32::max);
+        let longest = wrapped
+            .iter()
+            .map(|(k, on, cl)| {
+                cl.iter().map(|&n| rows[*k][n].adv).sum::<f32>() + if *on { hang } else { 0.0 }
+            })
+            .fold(0.0, f32::max);
         let thick = wrapped.len() as f32 * lh + 2.0 * pad;
         let along = (longest + 2.0 * pad).min(len).max(2.0 * pad + cell);
 
         // Across, the box's top left at the origin; down the page, turned
         // about its top right corner.
         let right = -*u;
-        let turn = Affine::translate((right as f64, top as f64)) * Affine::rotate(std::f64::consts::FRAC_PI_2);
+        let turn = Affine::translate((right as f64, top as f64))
+            * Affine::rotate(std::f64::consts::FRAC_PI_2);
         let down = |hx: f32, hy: f32| (right - hy, top + hx);
-        out.items.push(Item::Rect { r: rect(right - thick, top, thick, along), fill: self.theme.code_block, radius: 6.0 * px });
+        out.items.push(Item::Rect {
+            r: rect(right - thick, top, thick, along),
+            fill: self.theme.code_block,
+            radius: 6.0 * px,
+        });
         if fenced {
             out.marks.push((*u, span.0));
         }
@@ -1727,28 +2631,74 @@ impl Engine {
             let mut x = pad + if *on { hang } else { 0.0 };
             out.marks.push((*u + y0, first + k));
             #[cfg(test)]
-            out.cols.push((*u + y0, cl.iter().map(|&n| &code.text[rows[*k][n].at.clone()]).collect()));
+            out.cols.push((
+                *u + y0,
+                cl.iter()
+                    .map(|&n| &code.text[rows[*k][n].at.clone()])
+                    .collect(),
+            ));
             if *on {
-                let hook: Vec<(f32, f32)> = CODE_HOOK.iter().map(|&(a, b)| down(pad + a * hang, y0 + b * lh)).collect();
+                let hook: Vec<(f32, f32)> = CODE_HOOK
+                    .iter()
+                    .map(|&(a, b)| down(pad + a * hang, y0 + b * lh))
+                    .collect();
                 let w = (0.07 * st.size).max(px);
-                out.items.push(Item::Lines { points: hook[..3].to_vec(), color: self.theme.muted, width: w });
-                out.items.push(Item::Lines { points: hook[3..].to_vec(), color: self.theme.muted, width: w });
+                out.items.push(Item::Lines {
+                    points: hook[..3].to_vec(),
+                    color: self.theme.muted,
+                    width: w,
+                });
+                out.items.push(Item::Lines {
+                    points: hook[3..].to_vec(),
+                    color: self.theme.muted,
+                    width: w,
+                });
             }
             for &n in cl {
                 let c = &rows[*k][n];
-                let same = batch.as_ref().is_some_and(|b| b.font == c.font && b.size == c.size && b.color == c.color && b.coords == c.coords);
+                let same = batch.as_ref().is_some_and(|b| {
+                    b.font == c.font
+                        && b.size == c.size
+                        && b.color == c.color
+                        && b.coords == c.coords
+                });
                 if !same {
                     flush(&mut batch, out);
-                    batch = Some(Run { font: c.font.clone(), size: c.size, coords: c.coords.clone(), color: c.color, transform: turn, glyphs: Vec::new(), bounds: rect(right - y0 - lh, top + x, lh, 0.0), text: String::new(), spans: Vec::new(), link: 0 });
+                    batch = Some(Run {
+                        font: c.font.clone(),
+                        size: c.size,
+                        coords: c.coords.clone(),
+                        color: c.color,
+                        transform: turn,
+                        glyphs: Vec::new(),
+                        bounds: rect(right - y0 - lh, top + x, lh, 0.0),
+                        text: String::new(),
+                        spans: Vec::new(),
+                        link: 0,
+                    });
                 }
                 if let Some(b) = batch.as_mut() {
-                    b.glyphs.extend(c.glyphs.iter().map(|&(id, gx, gy)| vello_cpu::Glyph { id, x: x + gx, y: y0 + base + gy }));
+                    b.glyphs
+                        .extend(c.glyphs.iter().map(|&(id, gx, gy)| vello_cpu::Glyph {
+                            id,
+                            x: x + gx,
+                            y: y0 + base + gy,
+                        }));
                     let from = b.text.len();
                     b.text.push_str(&code.text[c.at.clone()]);
-                    b.spans.extend(std::iter::repeat_n(from..b.text.len(), c.glyphs.len()));
+                    b.spans
+                        .extend(std::iter::repeat_n(from..b.text.len(), c.glyphs.len()));
                     b.bounds = b.bounds.union(rect(right - y0 - lh, top + x, lh, c.adv));
                 }
-                stops_of(&code.pieces, &code.text, c.at.clone(), None, (*u + y0, lh), (top + x, top + x + c.adv), &mut out.stops);
+                stops_of(
+                    &code.pieces,
+                    &code.text,
+                    c.at.clone(),
+                    None,
+                    (*u + y0, lh),
+                    (top + x, top + x + c.adv),
+                    &mut out.stops,
+                );
                 x += c.adv;
             }
             flush(&mut batch, out);
@@ -1760,22 +2710,51 @@ impl Engine {
     /// no wider than most of the window, its caption down beside it on the
     /// left. `false` when the picture cannot be read.
     #[allow(clippy::too_many_arguments)]
-    fn vfigure(&mut self, src: &str, alt: &str, line: usize, u: &mut f32, top: f32, len: f32, out: &mut Out, cx: Ctx, page: Page) -> bool {
+    fn vfigure(
+        &mut self,
+        src: &str,
+        alt: &str,
+        line: usize,
+        u: &mut f32,
+        top: f32,
+        len: f32,
+        out: &mut Out,
+        cx: Ctx,
+        page: Page,
+    ) -> bool {
         let em = cx.size;
         // Its size from its header: drawing it at full size only to be
         // measured would cost 4000 × 3000 pixels a few hundred megabytes on
         // every layout of the block.
-        let Some((w0, h0)) = self.image_size(src) else { return false };
+        let Some((w0, h0)) = self.image_size(src) else {
+            return false;
+        };
         let room = (page.width * 0.45).min(w0 * len / h0.max(1.0)).max(1.0);
-        let Some(pix) = self.image(src, room) else { return false };
+        let Some(pix) = self.image(src, room) else {
+            return false;
+        };
         let (w, h) = (pix.width() as f32, pix.height() as f32);
         out.marks.push((*u, line));
-        out.items.push(Item::Pic { r: rect((-*u - w).round(), top.round(), w, h), pix });
+        out.items.push(Item::Pic {
+            r: rect((-*u - w).round(), top.round(), w, h),
+            pix,
+        });
         *u += w;
         if !alt.trim().is_empty() {
             *u += 0.4 * em;
-            let st = Style { size: em * 0.875, color: self.theme.muted, ..self.body(&cx) };
-            let run = [Inline { line, cols: Vec::new(), kind: InlineKind::Text { text: alt.to_string(), marks: Marks::default() } }];
+            let st = Style {
+                size: em * 0.875,
+                color: self.theme.muted,
+                ..self.body(&cx)
+            };
+            let run = [Inline {
+                line,
+                cols: Vec::new(),
+                kind: InlineKind::Text {
+                    text: alt.to_string(),
+                    marks: Marks::default(),
+                },
+            }];
             let vt = self.vtext(&run, st, len - em, em, em, false);
             *u += self.put(&vt, -*u, top, PITCH * st.size, out, line);
         }
@@ -1817,15 +2796,37 @@ impl Engine {
         };
         let title_runs: Vec<Inline> = match title {
             Some(t) => t.to_vec(),
-            None => vec![Inline { line: span.0, cols: Vec::new(), kind: InlineKind::Text { text: default_title, marks: Marks::default() } }],
+            None => vec![Inline {
+                line: span.0,
+                cols: Vec::new(),
+                kind: InlineKind::Text {
+                    text: default_title,
+                    marks: Marks::default(),
+                },
+            }],
         };
         let u0 = *u;
         let at = out.items.len();
         let pad = if fenced { em } else { 0.0 };
         let bar = if fenced { 0.0 } else { 0.25 * self.base() };
-        let (inner_top, inner_len) = (top + bar + em * if fenced { 0.75 } else { 1.0 }, len - bar - em * if fenced { 1.5 } else { 1.0 });
+        let (inner_top, inner_len) = (
+            top + bar + em * if fenced { 0.75 } else { 1.0 },
+            len - bar - em * if fenced { 1.5 } else { 1.0 },
+        );
         *u += pad;
-        let st = Style { size: em, weight: 600.0, color: if kind == Callout::Details { cx.color } else { colour }, mono: false, line_height: 1.6, italic: false, anywhere: false };
+        let st = Style {
+            size: em,
+            weight: 600.0,
+            color: if kind == Callout::Details {
+                cx.color
+            } else {
+                colour
+            },
+            mono: false,
+            line_height: 1.6,
+            italic: false,
+            anywhere: false,
+        };
         let vt = self.vtext(&title_runs, st, inner_len, 0.0, 0.0, false);
         *u += self.put(&vt, -*u, inner_top, PITCH * em, out, span.0);
         if !body.is_empty() {
@@ -1834,8 +2835,19 @@ impl Engine {
         }
         *u += pad;
         match fenced {
-            true => out.items.insert(at, Item::Rect { r: rect(-*u, top, *u - u0, len), fill: self.theme.callout_ground(kind), radius: 8.0 * px }),
-            false => out.items.push(Item::Rect { r: rect(-*u, top, *u - u0, bar), fill: colour, radius: 0.0 }),
+            true => out.items.insert(
+                at,
+                Item::Rect {
+                    r: rect(-*u, top, *u - u0, len),
+                    fill: self.theme.callout_ground(kind),
+                    radius: 8.0 * px,
+                },
+            ),
+            false => out.items.push(Item::Rect {
+                r: rect(-*u, top, *u - u0, bar),
+                fill: colour,
+                radius: 0.0,
+            }),
         }
     }
 
@@ -1863,12 +2875,19 @@ impl Engine {
         let px = self.scale;
         let em = cx.size;
         if let Some(caption) = caption {
-            let st = Style { size: em * 0.9, ..self.body(&cx) };
+            let st = Style {
+                size: em * 0.9,
+                ..self.body(&cx)
+            };
             let vt = self.vtext(caption, st, len, 0.0, 0.0, false);
             *u += self.put(&vt, -*u, top, PITCH * st.size, out, first);
             *u += 0.25 * em;
         }
-        let nband = align.len().max(head.len()).max(rows.iter().map(|r| r.1.len()).max().unwrap_or(0)).max(1);
+        let nband = align
+            .len()
+            .max(head.len())
+            .max(rows.iter().map(|r| r.1.len()).max().unwrap_or(0))
+            .max(1);
         let empty: Vec<Inline> = Vec::new();
         let pad = 0.4 * em;
         // **More columns than a column of the page holds at a square each**:
@@ -1879,33 +2898,64 @@ impl Engine {
             let parts = nband.div_ceil(per);
             let size = nband.div_ceil(parts);
             let cut = |row: &[Vec<Inline>], from: usize| -> Vec<Vec<Inline>> {
-                (from..(from + size).min(nband)).map(|b| row.get(b).cloned().unwrap_or_default()).collect()
+                (from..(from + size).min(nband))
+                    .map(|b| row.get(b).cloned().unwrap_or_default())
+                    .collect()
             };
             for (k, from) in (0..nband).step_by(size).enumerate() {
                 if k > 0 {
                     *u += em;
                 }
-                let part_align: Vec<Align> = (from..(from + size).min(nband)).map(|b| align.get(b).copied().unwrap_or_default()).collect();
+                let part_align: Vec<Align> = (from..(from + size).min(nband))
+                    .map(|b| align.get(b).copied().unwrap_or_default())
+                    .collect();
                 let part_head = cut(head, from);
-                let part_rows: Vec<(usize, Vec<Vec<Inline>>)> = rows.iter().map(|(line, row)| (*line, cut(row, from))).collect();
+                let part_rows: Vec<(usize, Vec<Vec<Inline>>)> = rows
+                    .iter()
+                    .map(|(line, row)| (*line, cut(row, from)))
+                    .collect();
                 // The caption is down already, beside the first band.
-                self.vtable(&part_align, &part_head, &part_rows, first, None, u, top, len, out, cx, page);
+                self.vtable(
+                    &part_align,
+                    &part_head,
+                    &part_rows,
+                    first,
+                    None,
+                    u,
+                    top,
+                    len,
+                    out,
+                    cx,
+                    page,
+                );
             }
             return;
         }
         let pitch = 1.6 * em;
         let body = self.body(&cx);
-        let all: Vec<(usize, &[Vec<Inline>])> = std::iter::once((first, head)).chain(rows.iter().map(|r| (r.0, r.1.as_slice()))).collect();
+        let all: Vec<(usize, &[Vec<Inline>])> = std::iter::once((first, head))
+            .chain(rows.iter().map(|r| (r.0, r.1.as_slice())))
+            .collect();
         // Every cell read once; its length unbroken.
         let mut cells: Vec<Vec<Units>> = Vec::with_capacity(all.len());
         for (ri, (_, row)) in all.iter().enumerate() {
             let st = match ri {
-                0 => Style { weight: 600.0, color: self.theme.table_head, ..body },
+                0 => Style {
+                    weight: 600.0,
+                    color: self.theme.table_head,
+                    ..body
+                },
                 _ => body,
             };
-            cells.push((0..nband).map(|b| self.units(row.get(b).unwrap_or(&empty), st, len)).collect());
+            cells.push(
+                (0..nband)
+                    .map(|b| self.units(row.get(b).unwrap_or(&empty), st, len))
+                    .collect(),
+            );
         }
-        let natural: Vec<f32> = (0..nband).map(|b| cells.iter().map(|r| r[b].length()).fold(0.0, f32::max) + 2.0 * pad).collect();
+        let natural: Vec<f32> = (0..nband)
+            .map(|b| cells.iter().map(|r| r[b].length()).fold(0.0, f32::max) + 2.0 * pad)
+            .collect();
         // The bands' lengths: each its longest cell's, when the column has
         // room; else the short ones keep theirs and the long share the rest.
         let room = len - (nband + 1) as f32 * px;
@@ -1917,7 +2967,16 @@ impl Engine {
             let kept: f32 = natural.iter().filter(|n| short(**n)).sum();
             let long: f32 = natural.iter().filter(|n| !short(**n)).sum::<f32>().max(1.0);
             let left = (room - kept).max(0.0);
-            natural.iter().map(|&n| if short(n) { n } else { (n * left / long).max(3.0 * em + 2.0 * pad) }).collect()
+            natural
+                .iter()
+                .map(|&n| {
+                    if short(n) {
+                        n
+                    } else {
+                        (n * left / long).max(3.0 * em + 2.0 * pad)
+                    }
+                })
+                .collect()
         };
         // **Still too long**: with many columns even the short cells may not
         // fit, and the last of them would run off the foot of the page, where
@@ -1936,7 +2995,16 @@ impl Engine {
         let bands: Vec<f32> = match given > room && given > floor {
             true => {
                 let k = ((room - floor) / (given - floor)).clamp(0.0, 1.0);
-                bands.iter().map(|&b| if b > least { least + (b - least) * k } else { b }).collect()
+                bands
+                    .iter()
+                    .map(|&b| {
+                        if b > least {
+                            least + (b - least) * k
+                        } else {
+                            b
+                        }
+                    })
+                    .collect()
             }
             false => bands,
         };
@@ -1957,7 +3025,11 @@ impl Engine {
                 let cell = match cell.units.iter().any(|unit| unit.adv > inner + 0.5) {
                     true => {
                         let st = match ri {
-                            0 => Style { weight: 600.0, color: self.theme.table_head, ..body },
+                            0 => Style {
+                                weight: 600.0,
+                                color: self.theme.table_head,
+                                ..body
+                            },
                             _ => body,
                         };
                         self.units(all[ri].1.get(b).unwrap_or(&empty), st, inner)
@@ -1977,7 +3049,11 @@ impl Engine {
             let line = all[ri].0;
             out.marks.push((-x, line));
             if ri > 0 && ri % 2 == 0 {
-                out.items.push(Item::Rect { r: rect(x - thick[ri], top, thick[ri], table_len), fill: self.theme.stripe, radius: 0.0 });
+                out.items.push(Item::Rect {
+                    r: rect(x - thick[ri], top, thick[ri], table_len),
+                    fill: self.theme.stripe,
+                    radius: 0.0,
+                });
             }
             let mut y = top + px;
             for (b, vt) in row.iter().enumerate() {
@@ -2003,16 +3079,32 @@ impl Engine {
         // down it, and round it.
         let right = -u0;
         let mut y = top;
-        out.items.push(Item::Rect { r: rect(right - width, y, width, px), fill: self.theme.border, radius: 0.0 });
+        out.items.push(Item::Rect {
+            r: rect(right - width, y, width, px),
+            fill: self.theme.border,
+            radius: 0.0,
+        });
         for band in &bands {
             y += band + px;
-            out.items.push(Item::Rect { r: rect(right - width, y, width, px), fill: self.theme.border, radius: 0.0 });
+            out.items.push(Item::Rect {
+                r: rect(right - width, y, width, px),
+                fill: self.theme.border,
+                radius: 0.0,
+            });
         }
         let mut x = right;
-        out.items.push(Item::Rect { r: rect(x - px, top, px, table_len), fill: self.theme.border, radius: 0.0 });
+        out.items.push(Item::Rect {
+            r: rect(x - px, top, px, table_len),
+            fill: self.theme.border,
+            radius: 0.0,
+        });
         for t in &thick {
             x -= t + px;
-            out.items.push(Item::Rect { r: rect(x - px, top, px, table_len), fill: self.theme.border, radius: 0.0 });
+            out.items.push(Item::Rect {
+                r: rect(x - px, top, px, table_len),
+                fill: self.theme.border,
+                radius: 0.0,
+            });
         }
         *u += width;
     }
@@ -2031,26 +3123,44 @@ mod tests {
 
     impl Formulas for Boxes {
         fn draw(&self, tex: &str, _: bool, _: [u8; 3], size: f32) -> Result<Formula, String> {
-            let (w, h) = ((tex.len() as f32 * size * 0.5).max(4.0) as u32, (size * 1.2) as u32);
+            let (w, h) = (
+                (tex.len() as f32 * size * 0.5).max(4.0) as u32,
+                (size * 1.2) as u32,
+            );
             let img = image::RgbaImage::from_pixel(w, h, image::Rgba([0, 0, 0, 255]));
             let mut png = Vec::new();
-            img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| e.to_string())?;
-            Ok(Formula { png, baseline: h as f32 * 0.8 })
+            img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+                .map_err(|e| e.to_string())?;
+            Ok(Formula {
+                png,
+                baseline: h as f32 * 0.8,
+            })
         }
     }
 
     fn page(text: &str, latin: Latin, height: u32) -> Preview {
-        let options = Options { width: 800, scale: 1.0, theme: Theme::light(), base_dir: std::env::temp_dir() };
+        let options = Options {
+            width: 800,
+            scale: 1.0,
+            theme: Theme::light(),
+            base_dir: std::env::temp_dir(),
+        };
         let mut p = Preview::new(options, Box::new(Boxes));
         p.set_height(height);
-        p.set_vertical(Some(Vertical { latin, hanging: false }));
+        p.set_vertical(Some(Vertical {
+            latin,
+            hanging: false,
+        }));
         p.set_text(text);
         p
     }
 
     /// Every column's words, in reading order.
     fn columns_of(p: &Preview) -> Vec<String> {
-        p.visible_text(0.0, p.size().1).lines().map(str::to_string).collect()
+        p.visible_text(0.0, p.size().1)
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
 
     fn engine(latin: Latin, hanging: bool) -> Engine {
@@ -2060,7 +3170,15 @@ mod tests {
     }
 
     fn body() -> Style {
-        Style { size: 16.0, weight: 400.0, color: [0, 0, 0, 255], mono: false, line_height: 1.6, italic: false, anywhere: false }
+        Style {
+            size: 16.0,
+            weight: 400.0,
+            color: [0, 0, 0, 255],
+            mono: false,
+            line_height: 1.6,
+            italic: false,
+            anywhere: false,
+        }
     }
 
     fn runs(text: &str) -> Vec<Inline> {
@@ -2098,7 +3216,13 @@ mod tests {
         let text = format!("其爲人也孝弟而好犯上者鮮矣[{note}]{{.jiazhu}}不好犯上\n");
         // Thirteen squares of text, then three squares left of sixteen.
         let vt = e.vtext(&runs(&text), body(), 256.0, 0.0, 0.0, false);
-        assert_eq!(note_parts(&vt), [(0, 208.0, 48.0, 0..6, 6..12), (1, 0.0, 56.0, 12..19, 19..26)]);
+        assert_eq!(
+            note_parts(&vt),
+            [
+                (0, 208.0, 48.0, 0..6, 6..12),
+                (1, 0.0, 56.0, 12..19, 19..26)
+            ]
+        );
         assert_eq!(vt.notes[0].words(0..26), note);
         let after = &vt.cols[1][1];
         assert_eq!((after.0.ch, after.1), ('不', 56.0));
@@ -2121,10 +3245,20 @@ mod tests {
         let axis = (-PITCH * 16.0 * 1.5) as f64;
         let on = |right: bool| -> String {
             let edge = |run: &Run| if right { run.bounds.x0 } else { run.bounds.x1 };
-            small.iter().filter(|run| (edge(run) - axis).abs() < 0.1).map(|run| run.text.as_str()).collect()
+            small
+                .iter()
+                .filter(|run| (edge(run) - axis).abs() < 0.1)
+                .map(|run| run.text.as_str())
+                .collect()
         };
-        assert_eq!((on(true).as_str(), on(false).as_str()), (&note[..39], &note[39..]));
-        assert!(small.iter().all(|run| run.bounds.x1 - run.bounds.x0 < 8.1), "each in half the column's width");
+        assert_eq!(
+            (on(true).as_str(), on(false).as_str()),
+            (&note[..39], &note[39..])
+        );
+        assert!(
+            small.iter().all(|run| run.bounds.x1 - run.bounds.x0 < 8.1),
+            "each in half the column's width"
+        );
     }
 
     /// No small column begins with a closing mark: the first takes the
@@ -2134,10 +3268,23 @@ mod tests {
         let mut e = engine(Latin::Turn, false);
         let text = "爲人謀而不忠乎？[言凡所傳之事，得無素不講習而傳之乎。]{.jiazhu}與朋友交\n";
         let vt = e.vtext(&runs(text), body(), 192.0, 0.0, 0.0, false);
-        assert_eq!(note_parts(&vt), [(0, 128.0, 64.0, 0..8, 8..16), (1, 0.0, 16.0, 16..18, 18..18)]);
+        assert_eq!(
+            note_parts(&vt),
+            [
+                (0, 128.0, 64.0, 0..8, 8..16),
+                (1, 0.0, 16.0, 16..18, 18..18)
+            ]
+        );
         // One half square left, and the mark would head the second small
         // column there: the part begins the next column.
-        let vt = e.vtext(&runs("爲人謀而不忠乎？[乎。得無素]{.jiazhu}與朋友交\n"), body(), 136.0, 0.0, 0.0, false);
+        let vt = e.vtext(
+            &runs("爲人謀而不忠乎？[乎。得無素]{.jiazhu}與朋友交\n"),
+            body(),
+            136.0,
+            0.0,
+            0.0,
+            false,
+        );
         assert_eq!(note_parts(&vt), [(1, 0.0, 24.0, 0..3, 3..5)]);
     }
 
@@ -2171,11 +3318,18 @@ mod tests {
     #[test]
     fn under_turn_every_latin_run_lies_down() {
         let mut e = engine(Latin::Turn, false);
-        let l = looks(&mut e, "我们1958年来，12个人，涨了5%，don’t say NHK，写 $x$ 和 $x+y$。");
+        let l = looks(
+            &mut e,
+            "我们1958年来，12个人，涨了5%，don’t say NHK，写 $x$ 和 $x+y$。",
+        );
         for word in ["1958", "12", "5%", "NHK"] {
             assert_eq!(how(&l, word), ["turned"], "{word}: {l:?}");
         }
-        assert_eq!(how(&l, "don’t"), ["turned"], "the apostrophe is in the word: {l:?}");
+        assert_eq!(
+            how(&l, "don’t"),
+            ["turned"],
+            "the apostrophe is in the word: {l:?}"
+        );
         assert_eq!(l.iter().filter(|x| x.1 == "pic turned").count(), 2, "{l:?}");
         assert_eq!(how(&l, "我"), ["up"]);
     }
@@ -2190,13 +3344,25 @@ mod tests {
         let l = looks(&mut e, "我们1958年来，12个人，3次，涨了5%，用 Python 写，NHK 说，又写 $x$ 和 $\\frac12$ 和 $x+y$。");
         assert_eq!(how(&l, "1958"), ["turned"], "{l:?}");
         assert_eq!(how(&l, "12"), ["across"], "{l:?}");
-        assert_eq!(how(&l, "3"), ["across"], "one digit stands in its square: {l:?}");
+        assert_eq!(
+            how(&l, "3"),
+            ["across"],
+            "one digit stands in its square: {l:?}"
+        );
         assert_eq!(how(&l, "5%"), ["across"], "{l:?}");
         assert_eq!(how(&l, "Python"), ["turned"], "{l:?}");
         for letter in ["N", "H", "K"] {
-            assert_eq!(how(&l, letter), ["across"], "{letter} upright, one to a square: {l:?}");
+            assert_eq!(
+                how(&l, letter),
+                ["across"],
+                "{letter} upright, one to a square: {l:?}"
+            );
         }
-        assert_eq!(l.iter().filter(|x| x.1 == "pic upright").count(), 2, "{l:?}");
+        assert_eq!(
+            l.iter().filter(|x| x.1 == "pic upright").count(),
+            2,
+            "{l:?}"
+        );
         assert_eq!(l.iter().filter(|x| x.1 == "pic turned").count(), 1, "{l:?}");
     }
 
@@ -2204,7 +3370,11 @@ mod tests {
     /// apostrophe stays, and code keeps what it says.
     #[test]
     fn curly_quotes_become_corner_brackets_in_chinese() {
-        let p = page("他说：“我们走吧，‘马上’走。”don’t 写 `“x”`。\n", Latin::Turn, 600);
+        let p = page(
+            "他说：“我们走吧，‘马上’走。”don’t 写 `“x”`。\n",
+            Latin::Turn,
+            600,
+        );
         let all = columns_of(&p).concat();
         assert!(all.contains("『我们走吧，「马上」走。』"), "{all}");
         assert!(all.contains("don’t"), "{all}");
@@ -2212,7 +3382,11 @@ mod tests {
         let mut e = engine(Latin::Turn, false);
         e.han = Han::Japanese;
         let l = looks(&mut e, "彼は“雨”と言った。");
-        assert_eq!(how(&l, "“"), ["turned"], "a Japanese text keeps its quotes, turned: {l:?}");
+        assert_eq!(
+            how(&l, "“"),
+            ["turned"],
+            "a Japanese text keeps its quotes, turned: {l:?}"
+        );
     }
 
     /// **A curly quote that stays curly is turned**, not stood upright:
@@ -2278,8 +3452,16 @@ mod tests {
         let below = |laid: &Laid, len: f32| {
             for item in &laid.items {
                 match item {
-                    Item::Rect { r, .. } => assert!(r.y1 <= f64::from(len) + 1.0, "a line ends at {} on a column {len} long", r.y1),
-                    Item::Glyphs(run) => assert!(run.bounds.y1 <= f64::from(len) + 1.0, "glyphs end at {} on a column {len} long", run.bounds.y1),
+                    Item::Rect { r, .. } => assert!(
+                        r.y1 <= f64::from(len) + 1.0,
+                        "a line ends at {} on a column {len} long",
+                        r.y1
+                    ),
+                    Item::Glyphs(run) => assert!(
+                        run.bounds.y1 <= f64::from(len) + 1.0,
+                        "glyphs end at {} on a column {len} long",
+                        run.bounds.y1
+                    ),
                     _ => {}
                 }
             }
@@ -2287,12 +3469,31 @@ mod tests {
         let text = "| 一 |  | 很长很长很长很长很长的一格 |  | 又是很长很长很长很长的一格 |\n|---|---|---|---|---|\n| 甲 |  | 乙 |  | 丙 |\n";
         let block = crate::parse::parse(text).into_iter().next().unwrap();
         for len in [160.0f32, 220.0, 300.0] {
-            below(&e.vtop(&block, None, Page { top: 0.0, len, width: 800.0 }), len);
+            below(
+                &e.vtop(
+                    &block,
+                    None,
+                    Page {
+                        top: 0.0,
+                        len,
+                        width: 800.0,
+                    },
+                ),
+                len,
+            );
         }
         let text = "| 名 | 网址 |\n|---|---|\n| 甲 | https://example.com/a/very/long/path/that/goes/on/and/on/index.html |\n";
         let block = crate::parse::parse(text).into_iter().next().unwrap();
         for len in [200.0f32, 300.0, 420.0] {
-            let laid = e.vtop(&block, None, Page { top: 0.0, len, width: 800.0 });
+            let laid = e.vtop(
+                &block,
+                None,
+                Page {
+                    top: 0.0,
+                    len,
+                    width: 800.0,
+                },
+            );
             below(&laid, len);
             let words: String = laid.cols.iter().map(|c| c.1.as_str()).collect();
             assert!(words.contains("index.html"), "{len}: {words}");
@@ -2305,20 +3506,42 @@ mod tests {
     #[test]
     fn a_turned_formula_in_a_cell_is_scaled_to_its_band() {
         let mut e = engine(Latin::Turn, false);
-        let text = format!("| 名 | 式 |\n|---|---|\n| 甲 | ${}$ |\n| 乙 | $x+y$ |\n", "a+".repeat(40));
+        let text = format!(
+            "| 名 | 式 |\n|---|---|\n| 甲 | ${}$ |\n| 乙 | $x+y$ |\n",
+            "a+".repeat(40)
+        );
         let block = crate::parse::parse(&text).into_iter().next().unwrap();
         for len in [200.0f32, 300.0, 420.0] {
-            let laid = e.vtop(&block, None, Page { top: 0.0, len, width: 800.0 });
-            let turned: Vec<Rect> = laid.items.iter().filter_map(|item| match item {
-                Item::Turned { r, .. } => Some(*r),
-                _ => None,
-            }).collect();
+            let laid = e.vtop(
+                &block,
+                None,
+                Page {
+                    top: 0.0,
+                    len,
+                    width: 800.0,
+                },
+            );
+            let turned: Vec<Rect> = laid
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Turned { r, .. } => Some(*r),
+                    _ => None,
+                })
+                .collect();
             assert_eq!(turned.len(), 2, "{len}");
             for r in &turned {
-                assert!(r.y1 <= f64::from(len) + 1.0, "{len}: a formula ends at {} past the foot", r.y1);
+                assert!(
+                    r.y1 <= f64::from(len) + 1.0,
+                    "{len}: a formula ends at {} past the foot",
+                    r.y1
+                );
             }
             let short = turned.iter().map(|r| r.height()).fold(f64::MAX, f64::min);
-            assert!(short >= 3.0 * 16.0 * 1.05 * 0.5 - 1.0, "{len}: the short one keeps its size: {short}");
+            assert!(
+                short >= 3.0 * 16.0 * 1.05 * 0.5 - 1.0,
+                "{len}: the short one keeps its size: {short}"
+            );
         }
     }
 
@@ -2338,11 +3561,20 @@ mod tests {
             for pair in cols.windows(2) {
                 let (a, b) = (&pair[0], &pair[1]);
                 let head = b.chars().next().unwrap_or(' ');
-                assert!(!"，。、：；！？」』）".contains(head), "{height}: a column begins with {head:?}: {cols:?}");
+                assert!(
+                    !"，。、：；！？」』）".contains(head),
+                    "{height}: a column begins with {head:?}: {cols:?}"
+                );
                 let foot = a.chars().last().unwrap_or(' ');
-                assert!(!"「『（".contains(foot), "{height}: a column ends with {foot:?}: {cols:?}");
+                assert!(
+                    !"「『（".contains(foot),
+                    "{height}: a column ends with {foot:?}: {cols:?}"
+                );
                 for mark in ['—', '…'] {
-                    assert!(!(a.ends_with(mark) && b.starts_with(mark)), "{height}: {mark} split: {cols:?}");
+                    assert!(
+                        !(a.ends_with(mark) && b.starts_with(mark)),
+                        "{height}: {mark} split: {cols:?}"
+                    );
                 }
             }
         }
@@ -2360,7 +3592,10 @@ mod tests {
             let (u, y) = col.last().unwrap();
             let end = y + u.eff();
             if k + 1 < vt.cols.len() {
-                assert!((end - len).abs() < 1.0 || end > len, "column {k} ends at {end}, not {len}");
+                assert!(
+                    (end - len).abs() < 1.0 || end > len,
+                    "column {k} ends at {end}, not {len}"
+                );
             } else {
                 assert!(end <= len + 0.5);
             }
@@ -2373,7 +3608,12 @@ mod tests {
     #[test]
     fn a_stop_takes_its_character_along_or_hangs() {
         let text = runs("一二三四五六七八九十。后面还有字。");
-        let words_of = |vt: &VText| -> Vec<String> { vt.cols.iter().map(|c| c.iter().map(|(u, _)| &vt.shown[u.text.clone()]).collect()).collect() };
+        let words_of = |vt: &VText| -> Vec<String> {
+            vt.cols
+                .iter()
+                .map(|c| c.iter().map(|(u, _)| &vt.shown[u.text.clone()]).collect())
+                .collect()
+        };
         let mut e = engine(Latin::Turn, false);
         let words = words_of(&e.vtext(&text, body(), 160.0, 0.0, 0.0, false));
         assert_eq!(words[0], "一二三四五六七八九", "{words:?}");
@@ -2390,11 +3630,17 @@ mod tests {
     fn a_vertical_page_runs_from_the_right_and_follows_the_cursor() {
         let mut text = String::from("# 第一章\n\n");
         for k in 0..30 {
-            text.push_str(&format!("第{k}段，那年秋天，我们在山脚下的小站等车，站长说雨要来了。\n\n"));
+            text.push_str(&format!(
+                "第{k}段，那年秋天，我们在山脚下的小站等车，站长说雨要来了。\n\n"
+            ));
         }
         let mut p = page(&text, Latin::Turn, 400);
         assert!(p.vertical());
-        assert!(p.size().1 > 1500.0, "the page goes on to the left: {}", p.size().1);
+        assert!(
+            p.size().1 > 1500.0,
+            "the page goes on to the left: {}",
+            p.size().1
+        );
         let mut last = -1.0;
         for line in (0..text.lines().count()).step_by(2) {
             let u = p.y_for_line(line);
@@ -2405,7 +3651,10 @@ mod tests {
         let at = p.y_for_line(20);
         let picture = p.render(at, 400);
         assert_eq!((picture.width, picture.height), (800, 400));
-        assert!(picture.rgba.chunks(4).any(|px| px[0] < 100), "something is drawn");
+        assert!(
+            picture.rgba.chunks(4).any(|px| px[0] < 100),
+            "something is drawn"
+        );
         let shown = p.visible_text(at, 800.0);
         assert!(shown.contains("第10段"), "{shown}");
         assert!(!shown.contains("第2段"), "{shown}");
@@ -2415,7 +3664,11 @@ mod tests {
     /// two squares from the column's head.
     #[test]
     fn a_display_formula_turns_two_squares_from_the_head() {
-        let p = page("前面的字。\n\n$$\nx^2+y^2=1\n$$\n\n后面的字。\n", Latin::Turn, 400);
+        let p = page(
+            "前面的字。\n\n$$\nx^2+y^2=1\n$$\n\n后面的字。\n",
+            Latin::Turn,
+            400,
+        );
         let turned: Vec<Rect> = p
             .placed
             .iter()
@@ -2435,13 +3688,21 @@ mod tests {
     /// row as the rightmost column, each body row a column after it.
     #[test]
     fn a_table_is_set_as_a_nianbiao() {
-        let text = "Table: 几个年份\n\n| 年份 | 事件 |\n| --- | --- |\n| 1958 | 建站 |\n| 2003 | 修桥 |\n";
+        let text =
+            "Table: 几个年份\n\n| 年份 | 事件 |\n| --- | --- |\n| 1958 | 建站 |\n| 2003 | 修桥 |\n";
         let p = page(text, Latin::Turn, 400);
         let cols = columns_of(&p);
-        let at = |w: &str| cols.iter().position(|c| c == w).unwrap_or_else(|| panic!("{w} in {cols:?}"));
+        let at = |w: &str| {
+            cols.iter()
+                .position(|c| c == w)
+                .unwrap_or_else(|| panic!("{w} in {cols:?}"))
+        };
         assert!(at("几个年份") < at("年份"), "{cols:?}");
         assert!(!cols.iter().any(|c| c.contains("Table:")), "{cols:?}");
-        assert!(at("事件") < at("1958") && at("1958") < at("建站") && at("建站") < at("2003"), "{cols:?}");
+        assert!(
+            at("事件") < at("1958") && at("1958") < at("建站") && at("建站") < at("2003"),
+            "{cols:?}"
+        );
         assert_eq!(p.placed.len(), 1, "the caption is the table's");
     }
 
@@ -2449,8 +3710,18 @@ mod tests {
     /// across most of the screen, and the columns of the text follow it.
     #[test]
     fn front_matter_down_the_page_is_framed_as_wide_as_its_lines() {
-        let p = page("---\ntitle: 樣張\ndate: 1958\n---\n\n# 標題\n\n那年冬天，雪下得很大。\n", Latin::Turn, 600);
-        let frame = p.placed[0].laid.items.iter().find_map(|i| if let Item::Frame { r, .. } = i { Some(*r) } else { None });
+        let p = page(
+            "---\ntitle: 樣張\ndate: 1958\n---\n\n# 標題\n\n那年冬天，雪下得很大。\n",
+            Latin::Turn,
+            600,
+        );
+        let frame = p.placed[0].laid.items.iter().find_map(|i| {
+            if let Item::Frame { r, .. } = i {
+                Some(*r)
+            } else {
+                None
+            }
+        });
         let frame = frame.expect("the frame");
         assert!(frame.width() < 200.0, "{} of 800 across", frame.width());
         let cols = columns_of(&p);
@@ -2465,23 +3736,53 @@ mod tests {
         let u = e.units(&runs("{这些|zhèxiēzhèxiēzhèxiē}字"), body(), 1000.0);
         assert_eq!(u.readings.len(), 1);
         let reading: f32 = u.readings[0].iter().map(Unit::eff).sum();
-        let base: f32 = u.units.iter().filter(|x| x.ruby == Some(0)).map(|x| x.adv).sum();
-        assert!(base + 0.5 >= reading, "the base spaced out to {reading}: {base}");
+        let base: f32 = u
+            .units
+            .iter()
+            .filter(|x| x.ruby == Some(0))
+            .map(|x| x.adv)
+            .sum();
+        assert!(
+            base + 0.5 >= reading,
+            "the base spaced out to {reading}: {base}"
+        );
         // Several, each spaced out by a pad before and after its own base
         // and nowhere else.
-        let u = e.units(&runs("{这些|zhèxiēzhèxiē}字{那|nànànànà}，{雨|yǔ}。"), body(), 1000.0);
+        let u = e.units(
+            &runs("{这些|zhèxiēzhèxiē}字{那|nànànànà}，{雨|yǔ}。"),
+            body(),
+            1000.0,
+        );
         assert_eq!(u.readings.len(), 3);
         for id in 0..2u16 {
-            let at: Vec<usize> = (0..u.units.len()).filter(|&n| u.units[n].ruby == Some(id)).collect();
+            let at: Vec<usize> = (0..u.units.len())
+                .filter(|&n| u.units[n].ruby == Some(id))
+                .collect();
             assert!(at.windows(2).all(|w| w[1] == w[0] + 1), "{id}: {at:?}");
             let (a, z) = (&u.units[at[0]], &u.units[*at.last().unwrap()]);
-            assert!(matches!(a.look, Look::Gap) && !a.glue && matches!(z.look, Look::Gap) && z.glue, "{id}");
-            assert!(at[1..at.len() - 1].iter().all(|&n| !matches!(u.units[n].look, Look::Gap) && u.units[n].glue), "{id}");
+            assert!(
+                matches!(a.look, Look::Gap) && !a.glue && matches!(z.look, Look::Gap) && z.glue,
+                "{id}"
+            );
+            assert!(
+                at[1..at.len() - 1]
+                    .iter()
+                    .all(|&n| !matches!(u.units[n].look, Look::Gap) && u.units[n].glue),
+                "{id}"
+            );
         }
         let short: Vec<&Unit> = u.units.iter().filter(|x| x.ruby == Some(2)).collect();
-        assert!(short.len() == 1 && !matches!(short[0].look, Look::Gap) && !short[0].glue, "a short reading puts in no pad");
+        assert!(
+            short.len() == 1 && !matches!(short[0].look, Look::Gap) && !short[0].glue,
+            "a short reading puts in no pad"
+        );
         let p = page("{这些|zhèxiē}字。\n", Latin::Turn, 400);
-        let glyphs = p.placed[0].laid.items.iter().filter(|i| matches!(i, Item::Glyphs(_))).count();
+        let glyphs = p.placed[0]
+            .laid
+            .items
+            .iter()
+            .filter(|i| matches!(i, Item::Glyphs(_)))
+            .count();
         assert!(glyphs >= 2, "the base and the reading: {glyphs}");
     }
 
@@ -2495,16 +3796,31 @@ mod tests {
         let text = format!("```\nlet 甲 = 1;\n{long}\n```\n");
         let p = page(&text, Latin::Turn, 300);
         let items = &p.placed[0].laid.items;
-        assert!(!items.iter().any(|i| matches!(i, Item::Text { .. })), "nothing set across");
+        assert!(
+            !items.iter().any(|i| matches!(i, Item::Text { .. })),
+            "nothing set across"
+        );
         let turned = |i: &Item| matches!(i, Item::Glyphs(r) if r.transform.as_coeffs()[1] > 0.99);
         assert!(items.iter().any(turned), "turned glyphs");
-        assert!(items.iter().all(|i| !matches!(i, Item::Glyphs(_)) || turned(i)), "every glyph turned");
-        let hooks = items.iter().filter(|i| matches!(i, Item::Lines { .. })).count();
+        assert!(
+            items
+                .iter()
+                .all(|i| !matches!(i, Item::Glyphs(_)) || turned(i)),
+            "every glyph turned"
+        );
+        let hooks = items
+            .iter()
+            .filter(|i| matches!(i, Item::Lines { .. }))
+            .count();
         let cols = &p.placed[0].laid.cols;
         let words: Vec<&str> = cols.iter().map(|c| c.1.as_str()).collect();
         assert_eq!(words[0], "let 甲 = 1;", "{words:?}");
         assert!(words.len() >= 3, "the long line wraps: {words:?}");
-        assert_eq!(hooks, 2 * (words.len() - 2), "a hook of two strokes a wrap: {words:?}");
+        assert_eq!(
+            hooks,
+            2 * (words.len() - 2),
+            "a hook of two strokes a wrap: {words:?}"
+        );
         assert_eq!(words[1..].concat(), long, "nothing lost: {words:?}");
         // Each line on the left of the one before, a line's pitch apart.
         assert!(cols.windows(2).all(|w| w[1].0 > w[0].0), "{cols:?}");
@@ -2517,8 +3833,14 @@ mod tests {
         for latin in [Latin::Turn, Latin::Jlreq] {
             let mut e = engine(latin, false);
             let l = looks(&mut e, "写 `取值(x, 12)` 和 `N` 吧。");
-            let code: Vec<&(String, &str)> = l.iter().filter(|x| "取值(x,12)N".contains(x.0.trim()) && !x.0.trim().is_empty()).collect();
-            assert!(!code.is_empty() && code.iter().all(|x| x.1 == "turned"), "{latin:?}: {l:?}");
+            let code: Vec<&(String, &str)> = l
+                .iter()
+                .filter(|x| "取值(x,12)N".contains(x.0.trim()) && !x.0.trim().is_empty())
+                .collect();
+            assert!(
+                !code.is_empty() && code.iter().all(|x| x.1 == "turned"),
+                "{latin:?}: {l:?}"
+            );
             assert_eq!(how(&l, "写"), ["up"], "{latin:?}: {l:?}");
         }
     }
@@ -2543,10 +3865,22 @@ mod tests {
         let text = "| 一 | 二 | 三 | 四 | 五 | 六 | 七 | 八 | 九 | 十 | 十一 | 十二 |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n| 甲 | 乙 | 丙 | 丁 | 戊 | 己 | 庚 | 辛 | 壬 | 癸 | 子 | 丑 |\n";
         let block = crate::parse::parse(text).into_iter().next().unwrap();
         for len in [120.0f32, 200.0, 400.0] {
-            let laid = e.vtop(&block, None, Page { top: 0.0, len, width: 800.0 });
+            let laid = e.vtop(
+                &block,
+                None,
+                Page {
+                    top: 0.0,
+                    len,
+                    width: 800.0,
+                },
+            );
             for item in &laid.items {
                 if let Item::Rect { r, .. } = item {
-                    assert!(r.y1 <= f64::from(len) + 1.0, "a line ends at {} on a column {len} long", r.y1);
+                    assert!(
+                        r.y1 <= f64::from(len) + 1.0,
+                        "a line ends at {} on a column {len} long",
+                        r.y1
+                    );
                 }
             }
             let words: String = laid.cols.iter().map(|c| c.1.as_str()).collect();
@@ -2555,9 +3889,25 @@ mod tests {
             }
         }
         // Where it fits, it is one table, as before.
-        let laid = e.vtop(&block, None, Page { top: 0.0, len: 2000.0, width: 800.0 });
-        let lines = laid.items.iter().filter(|i| matches!(i, Item::Rect { .. })).count();
-        assert_eq!(lines, 13 + 3, "a line between each two of twelve bands and round them, and three across");
+        let laid = e.vtop(
+            &block,
+            None,
+            Page {
+                top: 0.0,
+                len: 2000.0,
+                width: 800.0,
+            },
+        );
+        let lines = laid
+            .items
+            .iter()
+            .filter(|i| matches!(i, Item::Rect { .. }))
+            .count();
+        assert_eq!(
+            lines,
+            13 + 3,
+            "a line between each two of twelve bands and round them, and three across"
+        );
     }
 
     /// **A figure is measured from its picture's header**, not
@@ -2567,27 +3917,67 @@ mod tests {
     fn a_figure_is_measured_without_drawing_it_at_full_size() {
         let dir = std::env::temp_dir().join(format!("yumete-vfigure-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        image::RgbaImage::from_pixel(2000, 1500, image::Rgba([200, 100, 50, 255])).save(dir.join("big pic.png")).unwrap();
+        image::RgbaImage::from_pixel(2000, 1500, image::Rgba([200, 100, 50, 255]))
+            .save(dir.join("big pic.png"))
+            .unwrap();
         let mut e = Engine::new(Theme::light(), 1.0, dir.clone(), Box::new(Boxes));
-        e.vertical = Some(Vertical { latin: Latin::Turn, hanging: false });
+        e.vertical = Some(Vertical {
+            latin: Latin::Turn,
+            hanging: false,
+        });
         assert_eq!(e.image_size("big%20pic.png"), Some((2000.0, 1500.0)));
-        let block = crate::parse::parse("![一张大图](big%20pic.png)\n").into_iter().next().unwrap();
-        let laid = e.vtop(&block, None, Page { top: 0.0, len: 300.0, width: 800.0 });
+        let block = crate::parse::parse("![一张大图](big%20pic.png)\n")
+            .into_iter()
+            .next()
+            .unwrap();
+        let laid = e.vtop(
+            &block,
+            None,
+            Page {
+                top: 0.0,
+                len: 300.0,
+                width: 800.0,
+            },
+        );
         let _ = std::fs::remove_dir_all(&dir);
-        let pic = laid.items.iter().find_map(|i| if let Item::Pic { r, .. } = i { Some(*r) } else { None }).expect("a picture");
+        let pic = laid
+            .items
+            .iter()
+            .find_map(|i| {
+                if let Item::Pic { r, .. } = i {
+                    Some(*r)
+                } else {
+                    None
+                }
+            })
+            .expect("a picture");
         // As wide as most of the window allows, 360 of 800, and as tall as that makes it.
-        assert!((pic.width() - 360.0).abs() < 1.5 && (pic.height() - 270.0).abs() < 1.5, "{pic:?}");
+        assert!(
+            (pic.width() - 360.0).abs() < 1.5 && (pic.height() - 270.0).abs() < 1.5,
+            "{pic:?}"
+        );
         let raw = 2000 * 1500 * 4;
-        assert!(e.kept().1 < raw + raw / 4, "kept {} bytes, the picture is {raw}", e.kept().1);
+        assert!(
+            e.kept().1 < raw + raw / 4,
+            "kept {} bytes, the picture is {raw}",
+            e.kept().1
+        );
     }
 
     /// **Quotes round Western words stay curly**, as the export
     /// keeps them; a pair holding Chinese turns.
     #[test]
     fn quotes_round_western_words_stay_curly_as_in_the_export() {
-        let p = page("He said “go” and ‘stay’, the end of it.\n", Latin::Turn, 600);
+        let p = page(
+            "He said “go” and ‘stay’, the end of it.\n",
+            Latin::Turn,
+            600,
+        );
         let all = columns_of(&p).concat();
-        assert!(all.contains("“go”") && all.contains("‘stay’") && !all.contains('『'), "{all}");
+        assert!(
+            all.contains("“go”") && all.contains("‘stay’") && !all.contains('『'),
+            "{all}"
+        );
         let p = page("他说“go”，又说“走”。\n", Latin::Turn, 600);
         let all = columns_of(&p).concat();
         assert!(all.contains("“go”") && all.contains("『走』"), "{all}");
@@ -2602,7 +3992,11 @@ mod tests {
         assert_eq!(how(&l, "x"), ["across"], "upright, one to a square: {l:?}");
         assert_eq!(how(&l, "A"), ["across"], "{l:?}");
         assert_eq!(how(&l, "xy"), ["turned"], "{l:?}");
-        assert_eq!(l.iter().filter(|x| x.1 == "pic upright").count(), 1, "{l:?}");
+        assert_eq!(
+            l.iter().filter(|x| x.1 == "pic upright").count(),
+            1,
+            "{l:?}"
+        );
     }
 
     /// **A lone mark stands as the export's page stands it**:

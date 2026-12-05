@@ -431,7 +431,9 @@ impl Editor {
     /// **Not `words.txt`.** That one is the writer's, and yumete only reads it
     /// (#448); this one yumete only writes.
     fn detected_words_path(&self) -> PathBuf {
-        self.project_root().join(".yumete").join("discovered_words.txt")
+        self.project_root()
+            .join(".yumete")
+            .join("discovered_words.txt")
     }
 
     /// Read `.yumete/words.txt` again.回的是**從哪個檔讀的**，没有就是 `None`。
@@ -458,9 +460,10 @@ impl Editor {
         // 它從當前緩衝區往上走的話就是讀一份、寫另一份，`gd` 跳一下分詞器就換了
         // 詞表。
         let found = Some(self.root().join(".yumete").join("words.txt")).filter(|p| p.is_file());
-        let (list, where_from) = match found.as_ref().and_then(|p| {
-            std::fs::read_to_string(p).ok().map(|t| (t, p.clone()))
-        }) {
+        let (list, where_from) = match found
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok().map(|t| (t, p.clone())))
+        {
             Some((text, path)) => (yumete_cjk::WordList::from_text(&text), Some(path)),
             None => (yumete_cjk::WordList::default(), None),
         };
@@ -550,7 +553,11 @@ impl Editor {
             // `to_string()` 是整整一份副本，留在這個請求裏直到前端來取——而前端常常
             // 決定不跑。見 [`DetectAsk`](crate::editor::DetectAsk)。
             text: self.current_buffer().rope().clone(),
-            folder: self.current_buffer().path().is_some().then(|| self.here_folder()),
+            folder: self
+                .current_buffer()
+                .path()
+                .is_some()
+                .then(|| self.here_folder()),
         });
     }
 
@@ -572,10 +579,16 @@ impl Editor {
         };
         let global = self.global_word_list().is_some_and(|g| g == path);
         let project = path.file_name().is_some_and(|n| n == "words.txt")
-            && path.parent().is_some_and(|d| d.file_name().is_some_and(|n| n == ".yumete"));
+            && path
+                .parent()
+                .is_some_and(|d| d.file_name().is_some_and(|n| n == ".yumete"));
         if self.is_wiki_file(&path) {
             self.reload_project_words();
-            self.status = say!("wiki.reloaded", self.wiki.entries.len(), self.wiki.files().len());
+            self.status = say!(
+                "wiki.reloaded",
+                self.wiki.entries.len(),
+                self.wiki.files().len()
+            );
             return true;
         }
         if !project && !global {
@@ -608,8 +621,7 @@ impl Editor {
         // coloured ground — the second measured 5.25:1 where the first was
         // 7.40. A changed run is one thing and has to read as one. The listing
         // is a report besides: there is no prose in it to be walked by word.
-        self.show_segmentation
-            && self.current_buffer().syntax() != crate::syntax::Syntax::Diff
+        self.show_segmentation && self.current_buffer().syntax() != crate::syntax::Syntax::Diff
     }
 
     /// Whether the editor is in the state `need` asks for.
@@ -1042,7 +1054,8 @@ impl Editor {
                 // 收下第一個字符之後**自己要掛一個新的**（它要兩個：舊的那一對、
                 // 新的那一對）。第一版在這一句後面又抹了一次，於是 `mr「『` 做出
                 // 來的是「錢塘江『上」。
-                let asks = matches!(waiting, Pending::Surround | Pending::SurroundTo(_)) && self.surround_asks_a_name(c);
+                let asks = matches!(waiting, Pending::Surround | Pending::SurroundTo(_))
+                    && self.surround_asks_a_name(c);
                 if asks {
                     // Asked once, whatever the number of cursors.
                     self.answer_with_char(waiting, c);
@@ -1071,7 +1084,11 @@ impl Editor {
             // typed one does: `ms「` is the whole command.
             // The commit ends the command as the key would have, so it is
             // what `.` repeats from here.
-            if let Some(c) = text.chars().next().filter(|_| !self.repeating_edit && !self.expanding_alias) {
+            if let Some(c) = text
+                .chars()
+                .next()
+                .filter(|_| !self.repeating_edit && !self.expanding_alias)
+            {
                 self.edit_keys.push(Key::Char(c));
                 self.finish_watching();
             }

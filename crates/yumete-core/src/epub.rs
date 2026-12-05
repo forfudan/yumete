@@ -39,7 +39,14 @@ pub(crate) fn chapter(text: &str, style: &Style) -> (String, Vec<(String, Vec<u8
 
 /// The whole EPUB, as the bytes of the file.
 pub fn book(text: &str, style: &Style) -> Vec<u8> {
-    let Parts { lang, title, body, css, images, headings } = parts(text, style);
+    let Parts {
+        lang,
+        title,
+        body,
+        css,
+        images,
+        headings,
+    } = parts(text, style);
     let id = identifier(text, &title);
     let (documents, chapter_level) = chapters(&body);
     let name = |n: usize| format!("text-{}.xhtml", n + 1);
@@ -54,19 +61,31 @@ pub fn book(text: &str, style: &Style) -> Vec<u8> {
     let mut manifest = String::from("<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n");
     let mut spine = String::new();
     for n in 0..documents.len() {
-        let _ = writeln!(manifest, "<item id=\"t{}\" href=\"{}\" media-type=\"application/xhtml+xml\"/>", n + 1, name(n));
+        let _ = writeln!(
+            manifest,
+            "<item id=\"t{}\" href=\"{}\" media-type=\"application/xhtml+xml\"/>",
+            n + 1,
+            name(n)
+        );
         let _ = writeln!(spine, "<itemref idref=\"t{}\"/>", n + 1);
     }
     manifest.push_str("<item id=\"css\" href=\"style.css\" media-type=\"text/css\"/>\n");
     for (n, (name, _)) in images.iter().enumerate() {
         let kind = media_type(name).unwrap_or("image/png");
-        let _ = writeln!(manifest, "<item id=\"f{}\" href=\"{name}\" media-type=\"{kind}\"/>", n + 1);
+        let _ = writeln!(
+            manifest,
+            "<item id=\"f{}\" href=\"{name}\" media-type=\"{kind}\"/>",
+            n + 1
+        );
     }
     // **Right to left exactly when the page is vertical**, as
     // the stylesheet sets it: a vertical page read as English set its lines
     // from the right and turned its pages from the left.
     let (direction, mode) = match style.settings.vertical {
-        true => (" page-progression-direction=\"rtl\"", "\n<meta name=\"primary-writing-mode\" content=\"vertical-rl\"/>"),
+        true => (
+            " page-progression-direction=\"rtl\"",
+            "\n<meta name=\"primary-writing-mode\" content=\"vertical-rl\"/>",
+        ),
         false => ("", ""),
     };
     let opf = format!(
@@ -93,14 +112,23 @@ pub fn book(text: &str, style: &Style) -> Vec<u8> {
         .map(|(level, anchor, words)| Entry {
             level: *level,
             href: format!("{}#{anchor}", name(home.get(anchor).copied().unwrap_or(0))),
-            words: if words.is_empty() { anchor.clone() } else { words.clone() },
+            words: if words.is_empty() {
+                anchor.clone()
+            } else {
+                words.clone()
+            },
             under: Vec::new(),
         })
         .collect();
     let mut toc = String::new();
     contents(&nested(entries), &mut toc);
     if toc.is_empty() {
-        let _ = writeln!(toc, "<li><a href=\"{}\">{}</a></li>", name(0), xml_text(&title));
+        let _ = writeln!(
+            toc,
+            "<li><a href=\"{}\">{}</a></li>",
+            name(0),
+            xml_text(&title)
+        );
     }
     let nav = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n\
@@ -115,23 +143,31 @@ pub fn book(text: &str, style: &Style) -> Vec<u8> {
          </container>\n";
     let mut files: Vec<(String, Vec<u8>)> = vec![
         ("mimetype".to_string(), b"application/epub+zip".to_vec()),
-        ("META-INF/container.xml".to_string(), container.as_bytes().to_vec()),
+        (
+            "META-INF/container.xml".to_string(),
+            container.as_bytes().to_vec(),
+        ),
         ("OEBPS/content.opf".to_string(), opf.into_bytes()),
         ("OEBPS/nav.xhtml".to_string(), nav.into_bytes()),
     ];
     for (n, document) in documents.iter().enumerate() {
         // A link to a place in another chapter names its file; one to a
         // place in this chapter, or to nowhere, is left as it is.
-        let document = HREF.replace_all(document, |found: &regex::Captures| match home.get(&found[1]) {
-            Some(&at) if at != n => format!("href=\"{}#{}\"", name(at), &found[1]),
-            _ => found[0].to_string(),
+        let document = HREF.replace_all(document, |found: &regex::Captures| {
+            match home.get(&found[1]) {
+                Some(&at) if at != n => format!("href=\"{}#{}\"", name(at), &found[1]),
+                _ => found[0].to_string(),
+            }
         });
         // Each page is titled by its first heading, or by the book.
         let named = headings
             .iter()
             .find(|(_, anchor, words)| home.get(anchor) == Some(&n) && !words.is_empty())
             .map_or(title.as_str(), |(_, _, words)| words.as_str());
-        files.push((format!("OEBPS/{}", name(n)), page(lang, named, &document).into_bytes()));
+        files.push((
+            format!("OEBPS/{}", name(n)),
+            page(lang, named, &document).into_bytes(),
+        ));
     }
     files.push(("OEBPS/style.css".to_string(), css.into_bytes()));
     for (name, png) in images {
@@ -173,7 +209,12 @@ fn nested(entries: Vec<Entry>) -> Vec<Entry> {
 /// The tree of headings as the `<li>`s of the navigation document's list.
 fn contents(entries: &[Entry], out: &mut String) {
     for entry in entries {
-        let _ = write!(out, "<li><a href=\"{}\">{}</a>", entry.href, xml_text(&entry.words));
+        let _ = write!(
+            out,
+            "<li><a href=\"{}\">{}</a>",
+            entry.href,
+            xml_text(&entry.words)
+        );
         if !entry.under.is_empty() {
             out.push_str("\n<ol>\n");
             contents(&entry.under, out);
@@ -200,26 +241,45 @@ fn contents(entries: &[Entry], out: &mut String) {
 fn chapters(body: &str) -> (Vec<String>, usize) {
     let (text, notes) = notes_apart(body);
     let headings = top_level_headings(text);
-    let Some(top) = headings.iter().map(|(_, level)| *level).min() else { return (vec![body.to_string()], 1) };
-    let below = headings.iter().map(|(_, level)| *level).filter(|level| *level > top).min();
-    let titled = headings[0].1 == top && headings.iter().filter(|(_, level)| *level == top).count() == 1;
+    let Some(top) = headings.iter().map(|(_, level)| *level).min() else {
+        return (vec![body.to_string()], 1);
+    };
+    let below = headings
+        .iter()
+        .map(|(_, level)| *level)
+        .filter(|level| *level > top)
+        .min();
+    let titled =
+        headings[0].1 == top && headings.iter().filter(|(_, level)| *level == top).count() == 1;
     let level = match below {
         Some(below) if titled => below,
         _ => top,
     };
-    let mut cuts: Vec<usize> = headings.iter().filter(|(_, l)| *l <= level).map(|(at, _)| *at).collect();
+    let mut cuts: Vec<usize> = headings
+        .iter()
+        .filter(|(_, l)| *l <= level)
+        .map(|(at, _)| *at)
+        .collect();
     cuts.insert(0, 0);
     cuts.push(text.len());
-    let mut documents: Vec<String> =
-        cuts.windows(2).map(|w| text[w[0]..w[1]].to_string()).filter(|page| !page.trim().is_empty()).collect();
+    let mut documents: Vec<String> = cuts
+        .windows(2)
+        .map(|w| text[w[0]..w[1]].to_string())
+        .filter(|page| !page.trim().is_empty())
+        .collect();
     if documents.is_empty() {
         documents.push(String::new());
     }
-    let Some(notes) = notes else { return (documents, level) };
+    let Some(notes) = notes else {
+        return (documents, level);
+    };
     let mut kept: Vec<Vec<(usize, &str)>> = vec![Vec::new(); documents.len()];
     for (n, note) in notes {
         let cited = format!("href=\"#fn-{n}\"");
-        let at = documents.iter().position(|page| page.contains(&cited)).unwrap_or(documents.len() - 1);
+        let at = documents
+            .iter()
+            .position(|page| page.contains(&cited))
+            .unwrap_or(documents.len() - 1);
         kept[at].push((n, note));
     }
     for (page, notes) in documents.iter_mut().zip(kept) {
@@ -242,14 +302,27 @@ fn notes_apart(body: &str) -> (&str, Option<Vec<(usize, &str)>>) {
     const OPEN: &str = "<section class=\"footnotes\">\n<hr/>\n<ol>\n";
     const SHUT: &str = "</ol>\n</section>";
     let whole = body.trim_end();
-    let found = body.rfind(OPEN).filter(|&at| at == 0 || body[..at].ends_with('\n'));
-    let Some(at) = found.filter(|_| whole.ends_with(SHUT)) else { return (body, None) };
+    let found = body
+        .rfind(OPEN)
+        .filter(|&at| at == 0 || body[..at].ends_with('\n'));
+    let Some(at) = found.filter(|_| whole.ends_with(SHUT)) else {
+        return (body, None);
+    };
     let mut rest = &whole[at + OPEN.len()..whole.len() - SHUT.len()];
     let mut notes = Vec::new();
     while !rest.is_empty() {
-        let Some((n, after)) = rest.strip_prefix("<li id=\"fn-").and_then(|r| r.split_once("\">")) else { return (body, None) };
-        let Ok(n) = n.parse::<usize>() else { return (body, None) };
-        let Some(end) = closing_li(after) else { return (body, None) };
+        let Some((n, after)) = rest
+            .strip_prefix("<li id=\"fn-")
+            .and_then(|r| r.split_once("\">"))
+        else {
+            return (body, None);
+        };
+        let Ok(n) = n.parse::<usize>() else {
+            return (body, None);
+        };
+        let Some(end) = closing_li(after) else {
+            return (body, None);
+        };
         notes.push((n, &after[..end]));
         let after = &after[end + "</li>".len()..];
         rest = after.strip_prefix('\n').unwrap_or(after);
@@ -285,7 +358,9 @@ fn top_level_headings(body: &str) -> Vec<(usize, usize)> {
     while let Some(found) = body[at..].find('<') {
         let from = at + found;
         if body[from..].starts_with("<!--") {
-            at = body[from..].find("-->").map_or(body.len(), |end| from + end + 3);
+            at = body[from..]
+                .find("-->")
+                .map_or(body.len(), |end| from + end + 3);
             continue;
         }
         let Some(tag) = read_tag(&body[from..]) else {
@@ -295,8 +370,14 @@ fn top_level_headings(body: &str) -> Vec<(usize, usize)> {
         if tag.closing {
             depth = depth.saturating_sub(1);
         } else if !tag.closed {
-            let level = tag.name.strip_prefix('h').and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=6).contains(n));
-            if let Some(level) = level.filter(|_| depth == 0 && (from == 0 || body[..from].ends_with('\n'))) {
+            let level = tag
+                .name
+                .strip_prefix('h')
+                .and_then(|n| n.parse::<usize>().ok())
+                .filter(|n| (1..=6).contains(n));
+            if let Some(level) =
+                level.filter(|_| depth == 0 && (from == 0 || body[..from].ends_with('\n')))
+            {
                 out.push((from, level));
             }
             depth += 1;
@@ -331,15 +412,33 @@ fn parts(text: &str, style: &Style) -> Parts {
     // of the book's: not in its contents, and not its title.
     let outline: std::collections::HashSet<String> = top_level_headings(&body)
         .iter()
-        .filter_map(|(at, _)| read_tag(&body[*at..])?.attributes.into_iter().find(|(name, _)| name == "id")?.1)
+        .filter_map(|(at, _)| {
+            read_tag(&body[*at..])?
+                .attributes
+                .into_iter()
+                .find(|(name, _)| name == "id")?
+                .1
+        })
         .collect();
     headings.retain(|(_, anchor, _)| outline.contains(anchor));
     let title = headings
         .iter()
         .find(|(_, _, words)| !words.is_empty())
         .map(|(_, _, words)| words.clone())
-        .unwrap_or_else(|| style.title.rsplit_once('.').map_or(style.title.clone(), |(stem, _)| stem.to_string()));
-    Parts { lang, title, body, css, images, headings }
+        .unwrap_or_else(|| {
+            style
+                .title
+                .rsplit_once('.')
+                .map_or(style.title.clone(), |(stem, _)| stem.to_string())
+        });
+    Parts {
+        lang,
+        title,
+        body,
+        css,
+        images,
+        headings,
+    }
 }
 
 /// A page of the book: `body` in the XHTML around it, titled `title`.
@@ -367,7 +466,10 @@ const PICTURES: &[(&str, &str)] = &[
 /// The media type of a picture named `name`, by its extension.
 fn media_type(name: &str) -> Option<&'static str> {
     let (_, extension) = name.rsplit_once('.')?;
-    PICTURES.iter().find(|(e, _)| extension.eq_ignore_ascii_case(e)).map(|(_, kind)| *kind)
+    PICTURES
+        .iter()
+        .find(|(e, _)| extension.eq_ignore_ascii_case(e))
+        .map(|(_, kind)| *kind)
 }
 
 /// **Each picture taken into the book**, a figure's and
@@ -381,23 +483,39 @@ fn media_type(name: &str) -> Option<&'static str> {
 fn pictures_in(body: &str, base: Option<&std::path::Path>) -> String {
     let body = written_pictures_in(body, base);
     let body = body.as_str();
-    const TAGS: [&str; 2] = ["<img class=\"figure\" src=\"", "<img class=\"inline\" src=\""];
+    const TAGS: [&str; 2] = [
+        "<img class=\"figure\" src=\"",
+        "<img class=\"inline\" src=\"",
+    ];
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
-    while let Some((at, open)) = TAGS.iter().filter_map(|p| rest.find(p).map(|at| (at, *p))).min() {
+    while let Some((at, open)) = TAGS
+        .iter()
+        .filter_map(|p| rest.find(p).map(|at| (at, *p)))
+        .min()
+    {
         out.push_str(&rest[..at]);
         let after = &rest[at + open.len()..];
         let (Some(end), Some(close)) = (after.find('"'), after.find('>')) else {
             out.push_str(&rest[at..]);
             return out;
         };
-        let src = after[..end].replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        let src = after[..end]
+            .replace("&quot;", "\"")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&");
         let src = crate::markdown::percent_decoded(&src);
         let read = base
             .filter(|_| !src.contains("://"))
             .and_then(|base| Some((media_type(&src)?, std::fs::read(base.join(&src)).ok()?)));
         if let Some((kind, bytes)) = &read {
-            let _ = write!(out, "{open}data:{kind};base64,{}{}", crate::preview::base64(bytes), &after[end..=close]);
+            let _ = write!(
+                out,
+                "{open}data:{kind};base64,{}{}",
+                crate::preview::base64(bytes),
+                &after[end..=close]
+            );
         }
         let tag = &after[..=close];
         rest = &after[close + 1..];
@@ -433,9 +551,15 @@ fn written_pictures_in(body: &str, base: Option<&std::path::Path>) -> String {
         };
         let written = &rest[at..at + tag.len];
         rest = &rest[at + tag.len..];
-        let value = |name: &str| tag.attributes.iter().find(|(n, _)| n == name).and_then(|(_, v)| v.clone());
+        let value = |name: &str| {
+            tag.attributes
+                .iter()
+                .find(|(n, _)| n == name)
+                .and_then(|(_, v)| v.clone())
+        };
         let src = value("src").unwrap_or_default();
-        let ours = value("class").is_some_and(|c| matches!(c.as_str(), "figure" | "inline") || c.starts_with("math"));
+        let ours = value("class")
+            .is_some_and(|c| matches!(c.as_str(), "figure" | "inline") || c.starts_with("math"));
         if ours || src.starts_with("data:") {
             out.push_str(written);
             continue;
@@ -458,11 +582,16 @@ fn written_pictures_in(body: &str, base: Option<&std::path::Path>) -> String {
                 let has_alt = attributes.iter().any(|(n, _)| n == "alt");
                 let mut kept = Tag { attributes, ..tag };
                 if !has_alt {
-                    kept.attributes.push(("alt".to_string(), Some(String::new())));
+                    kept.attributes
+                        .push(("alt".to_string(), Some(String::new())));
                 }
                 out.push_str(&kept.xml(true).unwrap_or_default());
             }
-            None => out.push_str(&value("alt").map(|alt| xml_text(&crate::export::plain_words(&alt))).unwrap_or_default()),
+            None => out.push_str(
+                &value("alt")
+                    .map(|alt| xml_text(&crate::export::plain_words(&alt)))
+                    .unwrap_or_default(),
+            ),
         }
     }
     out.push_str(rest);
@@ -472,7 +601,10 @@ fn written_pictures_in(body: &str, base: Option<&std::path::Path>) -> String {
 /// The `alt` of an `<img>` tag, as it was written into the tag: escaped
 /// already, and so text for the page as it is.
 fn alt_of(tag: &str) -> String {
-    tag.split_once(" alt=\"").and_then(|(_, after)| after.split_once('"')).map(|(alt, _)| alt.to_string()).unwrap_or_default()
+    tag.split_once(" alt=\"")
+        .and_then(|(_, after)| after.split_once('"'))
+        .map(|(alt, _)| alt.to_string())
+        .unwrap_or_default()
 }
 
 /// Each `data:` picture — a drawn formula, a figure taken in — written out
@@ -504,7 +636,10 @@ fn pictures_out(body: &str) -> (String, Vec<(String, Vec<u8>)>) {
                 let at = match filed.get(&bytes) {
                     Some(&at) => at,
                     None => {
-                        images.push((format!("images/f{}.{extension}", images.len() + 1), bytes.clone()));
+                        images.push((
+                            format!("images/f{}.{extension}", images.len() + 1),
+                            bytes.clone(),
+                        ));
                         filed.insert(bytes, images.len() - 1);
                         images.len() - 1
                     }
@@ -538,7 +673,11 @@ fn links_kept_in(body: &str) -> String {
             return out;
         };
         let href = &after[..end];
-        let scheme = href.split_once(':').is_some_and(|(s, _)| ["http", "https", "mailto"].iter().any(|k| s.eq_ignore_ascii_case(k)));
+        let scheme = href.split_once(':').is_some_and(|(s, _)| {
+            ["http", "https", "mailto"]
+                .iter()
+                .any(|k| s.eq_ignore_ascii_case(k))
+        });
         if scheme || href.starts_with('#') || href.starts_with("//") {
             out.push_str(&rest[at..at + OPEN.len() + close + 1]);
             rest = &after[close + 1..];
@@ -549,7 +688,11 @@ fn links_kept_in(body: &str) -> String {
             out.push_str(&rest[at..]);
             return out;
         };
-        let _ = write!(out, "<span class=\"link\" title=\"{href}\">{}</span>", &words[..shut]);
+        let _ = write!(
+            out,
+            "<span class=\"link\" title=\"{href}\">{}</span>",
+            &words[..shut]
+        );
         rest = &words[shut + "</a>".len()..];
     }
     out.push_str(rest);
@@ -564,10 +707,12 @@ fn links_kept_in(body: &str) -> String {
 fn xhtml(body: &str) -> String {
     use std::sync::LazyLock;
     static VOID: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"<(area|br|col|embed|hr|img|input|source|track|wbr)\b([^>]*?)\s*/?>").expect("a pattern")
+        regex::Regex::new(r"<(area|br|col|embed|hr|img|input|source|track|wbr)\b([^>]*?)\s*/?>")
+            .expect("a pattern")
     });
     let body = crate::export::legal_text(body);
-    VOID.replace_all(&body, "<${1}${2}/>").replace("&nbsp;", "&#160;")
+    VOID.replace_all(&body, "<${1}${2}/>")
+        .replace("&nbsp;", "&#160;")
 }
 
 /// Every heading with the `id` the page gave it from its words
@@ -576,12 +721,24 @@ fn xhtml(body: &str) -> String {
 fn anchored(body: &str) -> (String, Vec<(usize, String, String)>) {
     let mut headings = Vec::new();
     for line in body.lines() {
-        let level = line.strip_prefix("<h").and_then(|rest| rest.bytes().next()).filter(|d| (b'1'..=b'6').contains(d));
-        let Some(level) = level.map(|d| usize::from(d - b'0')) else { continue };
-        let Some(rest) = line[3..].strip_prefix(" id=\"") else { continue };
-        let Some((anchor, rest)) = rest.split_once("\">") else { continue };
+        let level = line
+            .strip_prefix("<h")
+            .and_then(|rest| rest.bytes().next())
+            .filter(|d| (b'1'..=b'6').contains(d));
+        let Some(level) = level.map(|d| usize::from(d - b'0')) else {
+            continue;
+        };
+        let Some(rest) = line[3..].strip_prefix(" id=\"") else {
+            continue;
+        };
+        let Some((anchor, rest)) = rest.split_once("\">") else {
+            continue;
+        };
         let close = format!("</{}", &line[1..3]);
-        let inner = rest.find(&close).map(|end| &rest[..end]).unwrap_or_default();
+        let inner = rest
+            .find(&close)
+            .map(|end| &rest[..end])
+            .unwrap_or_default();
         // **A heading that is only a picture is named by the picture**:
         // `# ![第一章](title.png)` has no words, and an empty entry in the
         // table of contents, or an empty title, is what epubcheck refuses
@@ -600,7 +757,11 @@ fn alt_words(markup: &str) -> String {
     let mut words: Vec<String> = Vec::new();
     for (at, _) in markup.match_indices("<img") {
         let tag = &markup[at..markup[at..].find('>').map_or(markup.len(), |end| at + end)];
-        if let Some(alt) = tag.split_once(" alt=\"").and_then(|(_, rest)| rest.split_once('"')).map(|(alt, _)| alt) {
+        if let Some(alt) = tag
+            .split_once(" alt=\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(alt, _)| alt)
+        {
             words.push(crate::export::plain_words(alt));
         }
     }
@@ -622,17 +783,24 @@ fn alt_words(markup: &str) -> String {
 /// `<kbd>`…); a block typed there (`<div>`, `<details>`) is words too, and
 /// a closing tag never closes past the paragraph it stands in.
 fn well_formed(body: &str) -> String {
-    const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
+    const VOID: &[&str] = &[
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
+        "track", "wbr",
+    ];
     // What may stand in a line of text (HTML's phrasing content, and a
     // ruby's reading), and what holds nothing else.
     const PHRASING: &[&str] = &[
-        "a", "abbr", "area", "audio", "b", "bdi", "bdo", "br", "button", "canvas", "cite", "code", "data", "datalist", "del", "dfn", "em",
-        "embed", "i", "iframe", "img", "input", "ins", "kbd", "label", "map", "mark", "meter", "object", "output", "picture", "progress",
-        "q", "ruby", "rt", "rp", "s", "samp", "select", "slot", "small", "span", "strong", "sub", "sup", "template", "textarea", "time",
-        "u", "var", "video", "wbr",
+        "a", "abbr", "area", "audio", "b", "bdi", "bdo", "br", "button", "canvas", "cite", "code",
+        "data", "datalist", "del", "dfn", "em", "embed", "i", "iframe", "img", "input", "ins",
+        "kbd", "label", "map", "mark", "meter", "object", "output", "picture", "progress", "q",
+        "ruby", "rt", "rp", "s", "samp", "select", "slot", "small", "span", "strong", "sub", "sup",
+        "template", "textarea", "time", "u", "var", "video", "wbr",
     ];
     const LINES: &[&str] = &["p", "h1", "h2", "h3", "h4", "h5", "h6", "pre"];
-    let in_a_line = |open: &[(String, usize)]| open.iter().any(|(n, _)| PHRASING.contains(&n.as_str()) || LINES.contains(&n.as_str()));
+    let in_a_line = |open: &[(String, usize)]| {
+        open.iter()
+            .any(|(n, _)| PHRASING.contains(&n.as_str()) || LINES.contains(&n.as_str()))
+    };
     /// What becomes of one tag.
     enum Fate {
         Keep,
@@ -669,7 +837,10 @@ fn well_formed(body: &str) -> String {
             None => Fate::Words,
         };
         // A closing tag looks no further out than the line it stands in.
-        let reach = open.iter().rposition(|(n, _)| LINES.contains(&n.as_str()) && *n != name).map_or(0, |k| k + 1);
+        let reach = open
+            .iter()
+            .rposition(|(n, _)| LINES.contains(&n.as_str()) && *n != name)
+            .map_or(0, |k| k + 1);
         if !tag.closing && in_a_line(&open) && !PHRASING.contains(&name.as_str()) {
             tags.push((from, to, Fate::Words));
             at = to;
@@ -677,7 +848,11 @@ fn well_formed(body: &str) -> String {
         }
         match (tag.closing, void || tag.closed) {
             (true, _) if void => tags.push((from, to, Fate::Words)),
-            (true, _) => match open[reach..].iter().rposition(|(n, _)| *n == name).map(|k| k + reach) {
+            (true, _) => match open[reach..]
+                .iter()
+                .rposition(|(n, _)| *n == name)
+                .map(|k| k + reach)
+            {
                 Some(k) => {
                     // What was opened inside it and never closed is words.
                     for (_, place) in open.drain(k..).skip(1) {
@@ -802,18 +977,26 @@ fn words_text(tag: &str) -> String {
 /// but tab and the two line ends, which make the page ill-formed wherever
 /// they stand.
 fn entity_at(text: &str) -> bool {
-    let Some(end) = text.find(';') else { return false };
+    let Some(end) = text.find(';') else {
+        return false;
+    };
     let name = &text[1..end];
     let number = match name.strip_prefix("#x").or_else(|| name.strip_prefix("#X")) {
-        Some(hex) if !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) => u32::from_str_radix(hex, 16).ok(),
+        Some(hex) if !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) => {
+            u32::from_str_radix(hex, 16).ok()
+        }
         Some(_) => return false,
         None => match name.strip_prefix('#') {
-            Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => n.parse::<u32>().ok(),
+            Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => {
+                n.parse::<u32>().ok()
+            }
             Some(_) => return false,
             None => return matches!(name, "amp" | "lt" | "gt" | "quot" | "apos"),
         },
     };
-    number.and_then(char::from_u32).is_some_and(|c| matches!(c, '\t' | '\n' | '\r') || (c >= ' ' && !matches!(c, '\u{FFFE}' | '\u{FFFF}')))
+    number.and_then(char::from_u32).is_some_and(|c| {
+        matches!(c, '\t' | '\n' | '\r') || (c >= ' ' && !matches!(c, '\u{FFFE}' | '\u{FFFF}'))
+    })
 }
 
 /// **The tag at the start of `text`**, read as HTML reads one: a name,
@@ -828,7 +1011,10 @@ fn read_tag(text: &str) -> Option<Tag> {
     if !bytes.get(at)?.is_ascii_alphabetic() {
         return None;
     }
-    while bytes.get(at).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'-') {
+    while bytes
+        .get(at)
+        .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'-')
+    {
         at += 1;
     }
     let name = text[name_at..at].to_ascii_lowercase();
@@ -842,9 +1028,23 @@ fn read_tag(text: &str) -> Option<Tag> {
         let before = at;
         space(&mut at);
         match bytes.get(at)? {
-            b'>' => return Some(Tag { closing, name, attributes, closed: false, len: at + 1 }),
+            b'>' => {
+                return Some(Tag {
+                    closing,
+                    name,
+                    attributes,
+                    closed: false,
+                    len: at + 1,
+                })
+            }
             b'/' if bytes.get(at + 1) == Some(&b'>') && !closing => {
-                return Some(Tag { closing, name, attributes, closed: true, len: at + 2 });
+                return Some(Tag {
+                    closing,
+                    name,
+                    attributes,
+                    closed: true,
+                    len: at + 2,
+                });
             }
             _ if closing || at == before => return None,
             _ => {}
@@ -853,7 +1053,10 @@ fn read_tag(text: &str) -> Option<Tag> {
         if !bytes[at].is_ascii_alphabetic() && !matches!(bytes[at], b'_' | b':') {
             return None;
         }
-        while bytes.get(at).is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-')) {
+        while bytes
+            .get(at)
+            .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-'))
+        {
             at += 1;
         }
         let attribute = text[attribute_at..at].to_ascii_lowercase();
@@ -874,7 +1077,10 @@ fn read_tag(text: &str) -> Option<Tag> {
             }
             _ => {
                 let from = at;
-                while bytes.get(at).is_some_and(|b| !b.is_ascii_whitespace() && !matches!(b, b'>' | b'"' | b'\'' | b'<' | b'=' | b'`')) {
+                while bytes.get(at).is_some_and(|b| {
+                    !b.is_ascii_whitespace()
+                        && !matches!(b, b'>' | b'"' | b'\'' | b'<' | b'=' | b'`')
+                }) {
                     at += 1;
                 }
                 if at == from {
@@ -889,7 +1095,10 @@ fn read_tag(text: &str) -> Option<Tag> {
 
 /// `&`, `<` and `>` escaped for XML text, and nothing in it XML refuses.
 fn xml_text(text: &str) -> String {
-    crate::export::legal_text(text).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    crate::export::legal_text(text)
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// A UUID made from the text and its title, so the same manuscript exported
@@ -1019,7 +1228,11 @@ mod tests {
 
     fn style() -> Style {
         Style {
-            settings: crate::export::Settings { vertical: true, ruby_typst: false, ..Default::default() },
+            settings: crate::export::Settings {
+                vertical: true,
+                ruby_typst: false,
+                ..Default::default()
+            },
             title: "第一章.md".to_string(),
             source: crate::syntax::Syntax::Markdown,
             base: None,
@@ -1033,7 +1246,8 @@ mod tests {
         let mut out = Vec::new();
         let mut at = 0;
         let u16_at = |at: usize| u16::from_le_bytes([zip[at], zip[at + 1]]) as usize;
-        let u32_at = |at: usize| u32::from_le_bytes([zip[at], zip[at + 1], zip[at + 2], zip[at + 3]]);
+        let u32_at =
+            |at: usize| u32::from_le_bytes([zip[at], zip[at + 1], zip[at + 2], zip[at + 3]]);
         while u32_at(at) == 0x0403_4b50 {
             assert_eq!(u16_at(at + 8), 0, "stored");
             let size = u32_at(at + 18) as usize;
@@ -1050,8 +1264,12 @@ mod tests {
 
     /// Every chapter's page, one after another.
     fn pages(files: &[(String, Vec<u8>)]) -> String {
-        let chapters = files.iter().filter(|(name, _)| name.starts_with("OEBPS/text-"));
-        chapters.map(|(_, data)| String::from_utf8(data.clone()).unwrap()).collect()
+        let chapters = files
+            .iter()
+            .filter(|(name, _)| name.starts_with("OEBPS/text-"));
+        chapters
+            .map(|(_, data)| String::from_utf8(data.clone()).unwrap())
+            .collect()
     }
 
     /// **What a reader that checks will look for**, held of every book the
@@ -1059,24 +1277,58 @@ mod tests {
     /// manifest is in the zip, and every link in a page or in the contents
     /// leads to an `id` in the page it names.
     fn check(files: &[(String, Vec<u8>)]) {
-        let read = |name: &str| String::from_utf8(files.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("{name}")).1.clone()).unwrap();
+        let read = |name: &str| {
+            String::from_utf8(
+                files
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .unwrap_or_else(|| panic!("{name}"))
+                    .1
+                    .clone(),
+            )
+            .unwrap()
+        };
         let opf = read("OEBPS/content.opf");
         let item = regex::Regex::new(r#"<item id="([^"]+)" href="([^"]+)""#).unwrap();
-        let manifest: Vec<(String, String)> = item.captures_iter(&opf).map(|c| (c[1].to_string(), c[2].to_string())).collect();
+        let manifest: Vec<(String, String)> = item
+            .captures_iter(&opf)
+            .map(|c| (c[1].to_string(), c[2].to_string()))
+            .collect();
         for (_, href) in &manifest {
-            assert!(files.iter().any(|(n, _)| *n == format!("OEBPS/{href}")), "{href} is in the zip");
+            assert!(
+                files.iter().any(|(n, _)| *n == format!("OEBPS/{href}")),
+                "{href} is in the zip"
+            );
         }
-        let texts: Vec<&(String, Vec<u8>)> = files.iter().filter(|(n, _)| n.starts_with("OEBPS/text-")).collect();
+        let texts: Vec<&(String, Vec<u8>)> = files
+            .iter()
+            .filter(|(n, _)| n.starts_with("OEBPS/text-"))
+            .collect();
         let spine = regex::Regex::new(r#"<itemref idref="([^"]+)"/>"#).unwrap();
         let order: Vec<String> = spine
             .captures_iter(&opf)
-            .map(|c| format!("OEBPS/{}", manifest.iter().find(|(id, _)| *id == c[1]).unwrap().1))
+            .map(|c| {
+                format!(
+                    "OEBPS/{}",
+                    manifest.iter().find(|(id, _)| *id == c[1]).unwrap().1
+                )
+            })
             .collect();
-        assert_eq!(order, texts.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(), "the spine reads every page in order");
-        let ids = |page: &str| -> Vec<String> { ID.captures_iter(page).map(|c| c[1].to_string()).collect() };
+        assert_eq!(
+            order,
+            texts.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
+            "the spine reads every page in order"
+        );
+        let ids = |page: &str| -> Vec<String> {
+            ID.captures_iter(page).map(|c| c[1].to_string()).collect()
+        };
         let link = regex::Regex::new(r##"href="([^"#:]*)(?:#([^"]*))?""##).unwrap();
         let mut seen: Vec<String> = Vec::new();
-        for from in texts.iter().map(|(n, _)| n.as_str()).chain(["OEBPS/nav.xhtml"]) {
+        for from in texts
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .chain(["OEBPS/nav.xhtml"])
+        {
             let page = read(from);
             let own = ids(&page);
             for id in &own {
@@ -1089,9 +1341,17 @@ mod tests {
                     "style.css" => continue,
                     file => format!("OEBPS/{file}"),
                 };
-                assert!(texts.iter().any(|(n, _)| *n == target), "{from}: {} names a page of the book", &found[0]);
+                assert!(
+                    texts.iter().any(|(n, _)| *n == target),
+                    "{from}: {} names a page of the book",
+                    &found[0]
+                );
                 if let Some(anchor) = found.get(2) {
-                    assert!(ids(&read(&target)).iter().any(|id| id == anchor.as_str()), "{from}: {} leads somewhere", &found[0]);
+                    assert!(
+                        ids(&read(&target)).iter().any(|id| id == anchor.as_str()),
+                        "{from}: {} leads somewhere",
+                        &found[0]
+                    );
                 }
             }
         }
@@ -1122,7 +1382,15 @@ mod tests {
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(
             names,
-            ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml", "OEBPS/text-1.xhtml", "OEBPS/text-2.xhtml", "OEBPS/style.css"]
+            [
+                "mimetype",
+                "META-INF/container.xml",
+                "OEBPS/content.opf",
+                "OEBPS/nav.xhtml",
+                "OEBPS/text-1.xhtml",
+                "OEBPS/text-2.xhtml",
+                "OEBPS/style.css"
+            ]
         );
         assert_eq!(files[0].1, b"application/epub+zip");
         assert_eq!(&book[30..38], b"mimetype");
@@ -1133,12 +1401,18 @@ mod tests {
         assert!(opf.contains("<dc:title>第一章</dc:title>"), "{opf}");
         assert!(opf.contains("<dc:language>zh</dc:language>"), "{opf}");
         assert!(opf.contains("properties=\"nav\""), "{opf}");
-        assert!(opf.contains("<meta property=\"dcterms:modified\">"), "{opf}");
+        assert!(
+            opf.contains("<meta property=\"dcterms:modified\">"),
+            "{opf}"
+        );
         let nav = read(3);
         assert!(nav.contains("<li><a href=\"text-1.xhtml#第一章\">第一章</a>\n<ol>\n<li><a href=\"text-2.xhtml#第2节\">第2节</a></li>\n</ol>\n</li>"), "{nav}");
         let page = read(4);
         assert!(page.contains("<h1 id=\"第一章\">第一章</h1>"), "{page}");
-        assert!(page.contains("<span class=\"yoko\">1997</span>年"), "{page}");
+        assert!(
+            page.contains("<span class=\"yoko\">1997</span>年"),
+            "{page}"
+        );
         assert!(page.contains("『走吧。』<br/>"), "{page}");
         assert!(read(5).contains("<title>第2节</title>") && read(5).contains("完。"));
         assert!(read(6).contains("-epub-writing-mode: vertical-rl"));
@@ -1150,7 +1424,12 @@ mod tests {
     #[test]
     fn a_horizontal_book_with_a_formula() {
         fn drawn(_: &str, _: bool, _: bool, _: [u8; 3]) -> Result<crate::export::Formula, String> {
-            Ok(crate::export::Formula { png: vec![1, 2, 3], width: 2.0, height: 1.0, depth: 0.2 })
+            Ok(crate::export::Formula {
+                png: vec![1, 2, 3],
+                width: 2.0,
+                height: 1.0,
+                depth: 0.2,
+            })
         }
         let mut s = style();
         s.settings.vertical = false;
@@ -1159,7 +1438,10 @@ mod tests {
         let files = entries(&book);
         let opf = String::from_utf8(files[2].1.clone()).unwrap();
         assert!(opf.contains("<spine>"), "{opf}");
-        assert!(opf.contains("href=\"images/f1.png\" media-type=\"image/png\""), "{opf}");
+        assert!(
+            opf.contains("href=\"images/f1.png\" media-type=\"image/png\""),
+            "{opf}"
+        );
         // The two formulas drew the same picture: one file.
         assert!(!opf.contains("images/f2.png"), "{opf}");
         // No heading: the title is the file's name.
@@ -1180,13 +1462,25 @@ mod tests {
         std::fs::write(dir.join("a.jpg"), [9u8, 8, 7]).unwrap();
         let mut s = style();
         s.base = Some(dir.clone());
-        let files = entries(&book("看图。\n\n![一棵树](a.jpg)\n\n![不在](gone.png)\n", &s));
+        let files = entries(&book(
+            "看图。\n\n![一棵树](a.jpg)\n\n![不在](gone.png)\n",
+            &s,
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let opf = String::from_utf8(files[2].1.clone()).unwrap();
-        assert!(opf.contains("href=\"images/f1.jpg\" media-type=\"image/jpeg\""), "{opf}");
+        assert!(
+            opf.contains("href=\"images/f1.jpg\" media-type=\"image/jpeg\""),
+            "{opf}"
+        );
         let page = String::from_utf8(files[4].1.clone()).unwrap();
-        assert!(page.contains("<img class=\"figure\" src=\"images/f1.jpg\" alt=\"一棵树\"/>"), "{page}");
-        assert!(!page.contains("gone.png") && page.contains("<figcaption>不在</figcaption>"), "{page}");
+        assert!(
+            page.contains("<img class=\"figure\" src=\"images/f1.jpg\" alt=\"一棵树\"/>"),
+            "{page}"
+        );
+        assert!(
+            !page.contains("gone.png") && page.contains("<figcaption>不在</figcaption>"),
+            "{page}"
+        );
         assert!(files.contains(&("OEBPS/images/f1.jpg".to_string(), vec![9, 8, 7])));
     }
 
@@ -1195,16 +1489,27 @@ mod tests {
     /// vertical, and the spine says so with it; across, neither does.
     #[test]
     fn a_vertical_book_turns_from_the_right_in_any_language() {
-        let files = entries(&book("An English essay about things, set down the page.\n", &style()));
+        let files = entries(&book(
+            "An English essay about things, set down the page.\n",
+            &style(),
+        ));
         let opf = String::from_utf8(files[2].1.clone()).unwrap();
         assert!(opf.contains("<dc:language>en</dc:language>"), "{opf}");
-        assert!(opf.contains("<spine page-progression-direction=\"rtl\">"), "{opf}");
-        assert!(String::from_utf8(files[5].1.clone()).unwrap().contains("writing-mode: vertical-rl"));
+        assert!(
+            opf.contains("<spine page-progression-direction=\"rtl\">"),
+            "{opf}"
+        );
+        assert!(String::from_utf8(files[5].1.clone())
+            .unwrap()
+            .contains("writing-mode: vertical-rl"));
         let mut flat = style();
         flat.settings.vertical = false;
         let files = entries(&book("竖排之外的一页。\n", &flat));
         let opf = String::from_utf8(files[2].1.clone()).unwrap();
-        assert!(opf.contains("<spine>") && !opf.contains("vertical-rl"), "{opf}");
+        assert!(
+            opf.contains("<spine>") && !opf.contains("vertical-rl"),
+            "{opf}"
+        );
     }
 
     /// **A 雙行夾注 in a book** is the page's: the boxes of two lines, an
@@ -1212,14 +1517,34 @@ mod tests {
     /// the book's stylesheet sets them, down the page when the book is.
     #[test]
     fn a_note_in_the_line_is_set_in_the_book() {
-        let files = entries(&book("學而時習之[時者以時誦習之]{.jiazhu}不亦說乎<small class=\"jiazhu\">悅</small>\n", &style()));
+        let files = entries(&book(
+            "學而時習之[時者以時誦習之]{.jiazhu}不亦說乎<small class=\"jiazhu\">悅</small>\n",
+            &style(),
+        ));
         let page = pages(&files);
         assert!(page.contains("學而時習之<span class=\"jiazhu\"><span>時者以時</span><span>誦習之</span></span>不亦說乎"), "{page}");
-        assert!(page.contains("<span class=\"jiazhu\"><span>悅</span><span></span></span>"), "{page}");
-        let dtd = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
-        assert!(roxmltree::Document::parse_with_options(&page, dtd).is_ok(), "{page}");
-        let css: String = files.iter().filter(|(name, _)| name.ends_with(".css")).map(|(_, data)| String::from_utf8_lossy(data).into_owned()).collect();
-        assert!(css.contains(".jiazhu { display: inline-block; font-size: 50%;") && css.contains("vertical-align: -0.5em;"), "{css}");
+        assert!(
+            page.contains("<span class=\"jiazhu\"><span>悅</span><span></span></span>"),
+            "{page}"
+        );
+        let dtd = roxmltree::ParsingOptions {
+            allow_dtd: true,
+            ..Default::default()
+        };
+        assert!(
+            roxmltree::Document::parse_with_options(&page, dtd).is_ok(),
+            "{page}"
+        );
+        let css: String = files
+            .iter()
+            .filter(|(name, _)| name.ends_with(".css"))
+            .map(|(_, data)| String::from_utf8_lossy(data).into_owned())
+            .collect();
+        assert!(
+            css.contains(".jiazhu { display: inline-block; font-size: 50%;")
+                && css.contains("vertical-align: -0.5em;"),
+            "{css}"
+        );
     }
 
     /// **A book's page is well-formed XML**: a form feed or
@@ -1230,10 +1555,18 @@ mod tests {
         let files = entries(&book("# 标题\u{01}一\n\n甲\u{0C}乙\u{1B}丙。\n", &style()));
         for (name, data) in &files {
             let text = String::from_utf8_lossy(data);
-            assert!(!text.chars().any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r')), "{name}: {text}");
+            assert!(
+                !text
+                    .chars()
+                    .any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r')),
+                "{name}: {text}"
+            );
         }
         let page = String::from_utf8(files[4].1.clone()).unwrap();
-        assert!(page.contains("甲 乙丙。") && page.contains(">标题一</h1>"), "{page}");
+        assert!(
+            page.contains("甲 乙丙。") && page.contains(">标题一</h1>"),
+            "{page}"
+        );
     }
 
     /// **A picture in a line goes into the book as a figure's does**,
@@ -1252,11 +1585,25 @@ mod tests {
         let files = entries(&book(text, &s));
         let _ = std::fs::remove_dir_all(&dir);
         let page = String::from_utf8(files[4].1.clone()).unwrap();
-        assert!(page.contains("文中有图 <img class=\"inline\" src=\"images/f1.png\" alt=\"小图\"/> 在此"), "{page}");
-        assert!(page.contains("又 不在 了。") && !page.contains("gone.png"), "{page}");
-        assert!(page.contains("<img class=\"figure\" src=\"images/f2.png\" alt=\"有空格的图\"/>"), "{page}");
+        assert!(
+            page.contains(
+                "文中有图 <img class=\"inline\" src=\"images/f1.png\" alt=\"小图\"/> 在此"
+            ),
+            "{page}"
+        );
+        assert!(
+            page.contains("又 不在 了。") && !page.contains("gone.png"),
+            "{page}"
+        );
+        assert!(
+            page.contains("<img class=\"figure\" src=\"images/f2.png\" alt=\"有空格的图\"/>"),
+            "{page}"
+        );
         // The same picture twice is one file in the book.
-        assert!(page.contains("<img class=\"figure\" src=\"images/f2.png\" alt=\"尖括号\"/>"), "{page}");
+        assert!(
+            page.contains("<img class=\"figure\" src=\"images/f2.png\" alt=\"尖括号\"/>"),
+            "{page}"
+        );
         assert!(files.contains(&("OEBPS/images/f1.png".to_string(), vec![1, 2, 3])));
         assert!(files.contains(&("OEBPS/images/f2.png".to_string(), vec![4, 5, 6])));
         assert!(!files.iter().any(|(name, _)| name.ends_with("f3.png")));
@@ -1271,9 +1618,16 @@ mod tests {
         let text = "见[第二章](ch2.html)与[网页](https://example.com)，写信[给我](mailto:a@example.com)，注[^1]。\n\n[^1]: 注文。\n";
         let files = entries(&book(text, &style()));
         let page = String::from_utf8(files[4].1.clone()).unwrap();
-        assert!(page.contains("<span class=\"link\" title=\"ch2.html\">第二章</span>"), "{page}");
+        assert!(
+            page.contains("<span class=\"link\" title=\"ch2.html\">第二章</span>"),
+            "{page}"
+        );
         assert!(!page.contains("href=\"ch2.html\""), "{page}");
-        assert!(page.contains("<a href=\"https://example.com\">") && page.contains("<a href=\"mailto:a@example.com\">"), "{page}");
+        assert!(
+            page.contains("<a href=\"https://example.com\">")
+                && page.contains("<a href=\"mailto:a@example.com\">"),
+            "{page}"
+        );
         assert!(page.contains("href=\"#fn-1\""), "{page}");
     }
 
@@ -1286,9 +1640,19 @@ mod tests {
         let text = "见[文件](file:///etc/hosts)与[电话](tel:123)与[网页](HTTPS://example.com)与[协议相对](//example.com/x)。\n";
         let files = entries(&book(text, &style()));
         let page = String::from_utf8(files[4].1.clone()).unwrap();
-        assert!(page.contains("<span class=\"link\" title=\"file:///etc/hosts\">文件</span>"), "{page}");
-        assert!(page.contains("<span class=\"link\" title=\"tel:123\">电话</span>"), "{page}");
-        assert!(page.contains("<a href=\"HTTPS://example.com\">") && page.contains("<a href=\"//example.com/x\">"), "{page}");
+        assert!(
+            page.contains("<span class=\"link\" title=\"file:///etc/hosts\">文件</span>"),
+            "{page}"
+        );
+        assert!(
+            page.contains("<span class=\"link\" title=\"tel:123\">电话</span>"),
+            "{page}"
+        );
+        assert!(
+            page.contains("<a href=\"HTTPS://example.com\">")
+                && page.contains("<a href=\"//example.com/x\">"),
+            "{page}"
+        );
     }
 
     /// **A link to a heading finds it** (`[锚点](#第二章)` pointing at
@@ -1302,11 +1666,24 @@ mod tests {
         for id in ["第一章", "第二章", "hello-world", "第一章-1"] {
             assert!(page.contains(&format!(" id=\"{id}\">")), "{id}: {page}");
         }
-        assert!(page.contains("<a href=\"text-2.xhtml#第二章\">") && page.contains("<a href=\"text-3.xhtml#第一章-1\">"), "{page}");
+        assert!(
+            page.contains("<a href=\"text-2.xhtml#第二章\">")
+                && page.contains("<a href=\"text-3.xhtml#第一章-1\">"),
+            "{page}"
+        );
         let nav = String::from_utf8(files[3].1.clone()).unwrap();
-        assert!(nav.contains("<a href=\"text-2.xhtml#第二章\">第二章</a>"), "{nav}");
-        assert!(nav.contains("<a href=\"text-2.xhtml#hello-world\">Hello, World!</a>"), "{nav}");
-        assert!(nav.contains("<a href=\"text-3.xhtml#第一章-1\">第一章</a>"), "{nav}");
+        assert!(
+            nav.contains("<a href=\"text-2.xhtml#第二章\">第二章</a>"),
+            "{nav}"
+        );
+        assert!(
+            nav.contains("<a href=\"text-2.xhtml#hello-world\">Hello, World!</a>"),
+            "{nav}"
+        );
+        assert!(
+            nav.contains("<a href=\"text-3.xhtml#第一章-1\">第一章</a>"),
+            "{nav}"
+        );
     }
 
     /// **The writer's own HTML is made XML** (a `<span>` left open makes
@@ -1321,7 +1698,10 @@ mod tests {
         assert!(page.contains("&lt;span&gt;未闭合"), "{page}");
         assert!(page.contains("<b>粗</b>"), "{page}");
         assert!(page.contains("&lt;/i&gt;"), "{page}");
-        assert!(page.contains("&lt;details open&gt;开&lt;/details&gt;"), "a block in a line: {page}");
+        assert!(
+            page.contains("&lt;details open&gt;开&lt;/details&gt;"),
+            "a block in a line: {page}"
+        );
         assert!(page.contains("<span hidden=\"hidden\">藏</span>"), "{page}");
         assert!(page.contains("<abbr title=\"a&amp;b\">缩</abbr>"), "{page}");
         assert!(!page.contains("<span>"), "{page}");
@@ -1342,12 +1722,27 @@ mod tests {
         let files = entries(&book(text, &s));
         let _ = std::fs::remove_dir_all(&dir);
         let page = String::from_utf8(files[4].1.clone()).unwrap();
-        assert!(page.contains("<img src=\"images/f1.png\" width=\"40\" alt=\"\"/>"), "{page}");
+        assert!(
+            page.contains("<img src=\"images/f1.png\" width=\"40\" alt=\"\"/>"),
+            "{page}"
+        );
         assert!(page.contains("与 不在 与"), "{page}");
-        assert!(page.contains("<img src=\"images/f1.png\" alt=\"再\"/>"), "{page}");
-        assert!(!page.contains("gone.png") && !page.contains("\"a.png\""), "{page}");
+        assert!(
+            page.contains("<img src=\"images/f1.png\" alt=\"再\"/>"),
+            "{page}"
+        );
+        assert!(
+            !page.contains("gone.png") && !page.contains("\"a.png\""),
+            "{page}"
+        );
         assert!(files.contains(&("OEBPS/images/f1.png".to_string(), vec![1, 2, 3])));
-        assert_eq!(files.iter().filter(|(name, _)| name.starts_with("OEBPS/images/")).count(), 1);
+        assert_eq!(
+            files
+                .iter()
+                .filter(|(name, _)| name.starts_with("OEBPS/images/"))
+                .count(),
+            1
+        );
     }
 
     /// **What epubcheck refuses, kept out**: an empty entry in the contents
@@ -1361,8 +1756,14 @@ mod tests {
         s.settings.vertical = false;
         let text = "# ![第一章](nowhere.png)\n\n甲[^n]乙[^n]丙[^n]。\n\n# ![](nowhere.png)\n\n文 <div title=\"x]]>y\">块</div> 与 <span title=\"&#1;\">字</span> 与 <span title=\"&#x4E00;\">一</span>。\n\n[^n]: 註。\n";
         let files = entries(&book(text, &s));
-        let file = |name: &str| String::from_utf8(files.iter().find(|(n, _)| n == name).unwrap().1.clone()).unwrap();
-        let (opf, nav, page) = (file("OEBPS/content.opf"), file("OEBPS/nav.xhtml"), pages(&files));
+        let file = |name: &str| {
+            String::from_utf8(files.iter().find(|(n, _)| n == name).unwrap().1.clone()).unwrap()
+        };
+        let (opf, nav, page) = (
+            file("OEBPS/content.opf"),
+            file("OEBPS/nav.xhtml"),
+            pages(&files),
+        );
         assert!(opf.contains("<dc:title>第一章</dc:title>"), "{opf}");
         assert!(nav.contains("<title>第一章</title>"), "{nav}");
         assert!(nav.contains(">第一章</a></li>"), "the picture's alt: {nav}");
@@ -1374,7 +1775,10 @@ mod tests {
         assert!(page.contains("x]]&gt;y"), "{page}");
         assert!(!page.contains("&#1;\""), "{page}");
         assert!(page.contains("title=\"&amp;#1;\""), "{page}");
-        assert!(page.contains("title=\"&#x4E00;\""), "a character XML allows stays: {page}");
+        assert!(
+            page.contains("title=\"&#x4E00;\""),
+            "a character XML allows stays: {page}"
+        );
     }
 
     /// **An HTML block is in the book too**, not words, and HTML's `align`,
@@ -1386,9 +1790,18 @@ mod tests {
         let text = "<details open><summary>展开</summary>里面</details>\n\n<p align=\"Center\">居中</p>\n\n<div align=right style=\"color: red;\">右</div>\n";
         let files = entries(&book(text, &s));
         let page = String::from_utf8(files[4].1.clone()).unwrap();
-        assert!(page.contains("<details open=\"open\"><summary>展开</summary>里面</details>"), "{page}");
-        assert!(page.contains("<p style=\"text-align: center\">居中</p>"), "{page}");
-        assert!(page.contains("<div style=\"color: red; text-align: right\">右</div>"), "{page}");
+        assert!(
+            page.contains("<details open=\"open\"><summary>展开</summary>里面</details>"),
+            "{page}"
+        );
+        assert!(
+            page.contains("<p style=\"text-align: center\">居中</p>"),
+            "{page}"
+        );
+        assert!(
+            page.contains("<div style=\"color: red; text-align: right\">右</div>"),
+            "{page}"
+        );
     }
 
     /// **A chapter is a page of its own**: each `#` starts one, what is
@@ -1403,20 +1816,66 @@ mod tests {
         let text = "前言一段。\n\n# 第一章\n\n正文[^a]，见[第二章](#第二章)与[细节](#细节)。\n\n> # 引文标题\n>\n> 引文。\n\n## 小节一\n\n一[^b]。\n\n# 第二章\n\n再引[^a]，三[^c]。回看[第一章](#第一章)与[小节](#小节一)。\n\n### 细节\n\n末。\n\n[^a]: 注甲。\n[^b]: 注乙。\n[^c]: 注丙。\n";
         let files = entries(&book(text, &s));
         check(&files);
-        let read = |name: &str| String::from_utf8(files.iter().find(|(n, _)| n == name).unwrap().1.clone()).unwrap();
-        assert_eq!(pages(&files).matches("<?xml").count(), 3, "{}", pages(&files));
-        let (front, one, two) = (read("OEBPS/text-1.xhtml"), read("OEBPS/text-2.xhtml"), read("OEBPS/text-3.xhtml"));
-        assert!(front.contains("前言一段。") && !front.contains("<h1"), "{front}");
-        assert!(front.contains("<title>第一章</title>"), "a page with no heading takes the book's title: {front}");
-        assert!(one.contains("<title>第一章</title>") && one.contains("引文标题") && one.contains("小节一"), "{one}");
-        assert!(one.contains("<a href=\"text-3.xhtml#第二章\">第二章</a>"), "{one}");
-        assert!(one.contains("<a href=\"text-3.xhtml#细节\">细节</a>"), "{one}");
-        assert!(two.contains("<a href=\"text-2.xhtml#第一章\">") && two.contains("<a href=\"text-2.xhtml#小节一\">"), "{two}");
+        let read = |name: &str| {
+            String::from_utf8(files.iter().find(|(n, _)| n == name).unwrap().1.clone()).unwrap()
+        };
+        assert_eq!(
+            pages(&files).matches("<?xml").count(),
+            3,
+            "{}",
+            pages(&files)
+        );
+        let (front, one, two) = (
+            read("OEBPS/text-1.xhtml"),
+            read("OEBPS/text-2.xhtml"),
+            read("OEBPS/text-3.xhtml"),
+        );
+        assert!(
+            front.contains("前言一段。") && !front.contains("<h1"),
+            "{front}"
+        );
+        assert!(
+            front.contains("<title>第一章</title>"),
+            "a page with no heading takes the book's title: {front}"
+        );
+        assert!(
+            one.contains("<title>第一章</title>")
+                && one.contains("引文标题")
+                && one.contains("小节一"),
+            "{one}"
+        );
+        assert!(
+            one.contains("<a href=\"text-3.xhtml#第二章\">第二章</a>"),
+            "{one}"
+        );
+        assert!(
+            one.contains("<a href=\"text-3.xhtml#细节\">细节</a>"),
+            "{one}"
+        );
+        assert!(
+            two.contains("<a href=\"text-2.xhtml#第一章\">")
+                && two.contains("<a href=\"text-2.xhtml#小节一\">"),
+            "{two}"
+        );
         // The notes: 1 and 2 where they are first cited, 3 in its chapter.
-        assert!(one.contains("<li id=\"fn-1\" value=\"1\">注甲。</li>\n<li id=\"fn-2\" value=\"2\">注乙。</li>"), "{one}");
-        assert!(one.contains("<a href=\"#fn-1\" id=\"fnref-1\">1</a>"), "{one}");
-        assert!(two.contains("<a href=\"text-2.xhtml#fn-1\" id=\"fnref-1-2\">1</a>"), "{two}");
-        assert!(two.contains("<li id=\"fn-3\" value=\"3\">注丙。</li>") && !two.contains("id=\"fn-1\""), "{two}");
+        assert!(
+            one.contains(
+                "<li id=\"fn-1\" value=\"1\">注甲。</li>\n<li id=\"fn-2\" value=\"2\">注乙。</li>"
+            ),
+            "{one}"
+        );
+        assert!(
+            one.contains("<a href=\"#fn-1\" id=\"fnref-1\">1</a>"),
+            "{one}"
+        );
+        assert!(
+            two.contains("<a href=\"text-2.xhtml#fn-1\" id=\"fnref-1-2\">1</a>"),
+            "{two}"
+        );
+        assert!(
+            two.contains("<li id=\"fn-3\" value=\"3\">注丙。</li>") && !two.contains("id=\"fn-1\""),
+            "{two}"
+        );
         assert!(!front.contains("footnotes"), "{front}");
         let nav = read("OEBPS/nav.xhtml");
         // The heading in the quotation is the quotation's, not the book's.
@@ -1440,17 +1899,40 @@ mod tests {
         let files = entries(&book(text, &s));
         let _ = std::fs::remove_dir_all(&dir);
         check(&files);
-        let read = |name: &str| String::from_utf8(files.iter().find(|(n, _)| n == name).unwrap().1.clone()).unwrap();
+        let read = |name: &str| {
+            String::from_utf8(files.iter().find(|(n, _)| n == name).unwrap().1.clone()).unwrap()
+        };
         let opf = read("OEBPS/content.opf");
         assert!(opf.contains("<spine page-progression-direction=\"rtl\">\n<itemref idref=\"t1\"/>\n<itemref idref=\"t2\"/>\n<itemref idref=\"t3\"/>\n</spine>"), "{opf}");
         assert!(opf.contains("<dc:title>书名</dc:title>"), "{opf}");
-        let (title, one, two) = (read("OEBPS/text-1.xhtml"), read("OEBPS/text-2.xhtml"), read("OEBPS/text-3.xhtml"));
+        let (title, one, two) = (
+            read("OEBPS/text-1.xhtml"),
+            read("OEBPS/text-2.xhtml"),
+            read("OEBPS/text-3.xhtml"),
+        );
         for page in [&title, &one, &two] {
-            assert!(page.contains("<link rel=\"stylesheet\" href=\"style.css\"/>") && page.contains("xml:lang=\"zh\""), "{page}");
+            assert!(
+                page.contains("<link rel=\"stylesheet\" href=\"style.css\"/>")
+                    && page.contains("xml:lang=\"zh\""),
+                "{page}"
+            );
         }
-        assert!(title.contains("<h1 id=\"书名\">书名</h1>") && title.contains("题记。") && !title.contains("第一章</h2>"), "{title}");
-        assert!(one.contains("<ruby>永<rt>ㄩㄥˇ</rt></ruby>和九年") && one.contains("href=\"text-3.xhtml#第二章\""), "{one}");
-        assert!(two.contains("src=\"images/f1.png\"") && two.contains("<span class=\"yoko\">2024</span>年"), "{two}");
+        assert!(
+            title.contains("<h1 id=\"书名\">书名</h1>")
+                && title.contains("题记。")
+                && !title.contains("第一章</h2>"),
+            "{title}"
+        );
+        assert!(
+            one.contains("<ruby>永<rt>ㄩㄥˇ</rt></ruby>和九年")
+                && one.contains("href=\"text-3.xhtml#第二章\""),
+            "{one}"
+        );
+        assert!(
+            two.contains("src=\"images/f1.png\"")
+                && two.contains("<span class=\"yoko\">2024</span>年"),
+            "{two}"
+        );
         assert!(two.contains("<li id=\"fn-1\" value=\"1\">"), "{two}");
         assert!(read("OEBPS/style.css").contains("-epub-writing-mode: vertical-rl"));
         let nav = read("OEBPS/nav.xhtml");
@@ -1463,13 +1945,26 @@ mod tests {
     fn one_chapter_is_one_page() {
         let files = entries(&book("# 唯一\n\n正文[^1]。\n\n[^1]: 注。\n", &style()));
         check(&files);
-        assert_eq!(files.iter().filter(|(n, _)| n.starts_with("OEBPS/text-")).count(), 1);
+        assert_eq!(
+            files
+                .iter()
+                .filter(|(n, _)| n.starts_with("OEBPS/text-"))
+                .count(),
+            1
+        );
         let page = pages(&files);
-        assert!(page.contains("<h1 id=\"唯一\">唯一</h1>") && page.contains("<li id=\"fn-1\" value=\"1\">注。</li>"), "{page}");
+        assert!(
+            page.contains("<h1 id=\"唯一\">唯一</h1>")
+                && page.contains("<li id=\"fn-1\" value=\"1\">注。</li>"),
+            "{page}"
+        );
         let files = entries(&book("没有标题的一段。\n", &style()));
         check(&files);
         let nav = String::from_utf8(files[3].1.clone()).unwrap();
-        assert!(nav.contains("<li><a href=\"text-1.xhtml\">第一章</a></li>"), "{nav}");
+        assert!(
+            nav.contains("<li><a href=\"text-1.xhtml\">第一章</a></li>"),
+            "{nav}"
+        );
         assert_eq!(files[4].0, "OEBPS/text-1.xhtml");
     }
 }

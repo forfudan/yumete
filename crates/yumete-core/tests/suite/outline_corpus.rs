@@ -53,7 +53,9 @@ fn a_seven_hundred_chapter_book_has_seven_hundred_chapters() {
     );
     // …and prose is not a heading: 資治通鑑 is nothing but 「臣光曰」 paragraphs.
     assert!(
-        outline.iter().all(|(_, _, title)| title.chars().count() <= 40),
+        outline
+            .iter()
+            .all(|(_, _, title)| title.chars().count() <= 40),
         "something long got in"
     );
 }
@@ -78,7 +80,9 @@ fn a_book_that_kept_its_navigation_bar_has_its_chapters() {
     );
     // The arrows are the frame the title was printed in, and they come off.
     assert!(
-        outline.iter().all(|(_, _, t)| !t.contains('▶') && !t.contains('◀')),
+        outline
+            .iter()
+            .all(|(_, _, t)| !t.contains('▶') && !t.contains('◀')),
         "an arrow is still in a title"
     );
 }
@@ -111,7 +115,10 @@ fn a_defective_copy_is_reported_as_it_is() {
     assert_eq!(outline.len(), 39, "{:?}", outline.last());
     assert_eq!(outline[0].2, "後記", "it is written at the top of the file");
     assert_eq!(
-        outline.iter().filter(|(_, _, t)| t.starts_with("第十四章")).count(),
+        outline
+            .iter()
+            .filter(|(_, _, t)| t.starts_with("第十四章"))
+            .count(),
         1,
         "the same chapter twice running is one chapter"
     );

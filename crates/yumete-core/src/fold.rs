@@ -81,7 +81,12 @@ impl FoldSet {
     pub fn add(&mut self, from: usize, to: usize) -> u64 {
         self.next_id += 1;
         let id = self.next_id;
-        self.manual.push(Fold { id, from, to, closed: true });
+        self.manual.push(Fold {
+            id,
+            from,
+            to,
+            closed: true,
+        });
         id
     }
 
@@ -91,7 +96,15 @@ impl FoldSet {
     /// (`O`) push it down; a line opened after its last line (`o`) stays
     /// outside; a fold whose lines are all taken goes.
     pub fn shift(&mut self, change: Change) {
-        let Change { at, taken, put, starts_line, put_starts_with_break, put_ends_with_break, break_after } = change;
+        let Change {
+            at,
+            taken,
+            put,
+            starts_line,
+            put_starts_with_break,
+            put_ends_with_break,
+            break_after,
+        } = change;
         let end = at + taken;
         self.manual.retain_mut(|fold| {
             // The taking.
@@ -136,7 +149,9 @@ impl FoldSet {
             }
             // The putting.
             if put > 0 {
-                if at < fold.from || (at == fold.from && starts_line && put_ends_with_break && taken == 0) {
+                if at < fold.from
+                    || (at == fold.from && starts_line && put_ends_with_break && taken == 0)
+                {
                     fold.from += put;
                     fold.to += put;
                 } else if at < fold.to || (at == fold.to && !put_starts_with_break) {
@@ -153,7 +168,10 @@ impl FoldSet {
                     *anchor = at;
                 }
             }
-            if put > 0 && (at < *anchor || (at == *anchor && starts_line && put_ends_with_break && taken == 0)) {
+            if put > 0
+                && (at < *anchor
+                    || (at == *anchor && starts_line && put_ends_with_break && taken == 0))
+            {
                 *anchor += put;
             }
         }
@@ -184,14 +202,21 @@ impl FoldSet {
         let now = std::mem::take(&mut self.manual);
         let deleted = &self.deleted;
         let mut later = FoldSet {
-            manual: now.iter().filter(|f| f.id > restored.next_id).cloned().collect(),
+            manual: now
+                .iter()
+                .filter(|f| f.id > restored.next_id)
+                .cloned()
+                .collect(),
             ..FoldSet::default()
         };
         if let Some(change) = undone {
             later.shift(change);
             // The closed headings are kept as they are now, moved back
             // through what the undo did.
-            let mut headings = FoldSet { closed_headings: std::mem::take(&mut self.closed_headings), ..FoldSet::default() };
+            let mut headings = FoldSet {
+                closed_headings: std::mem::take(&mut self.closed_headings),
+                ..FoldSet::default()
+            };
             headings.shift(change);
             self.closed_headings = headings.closed_headings;
         }
@@ -200,7 +225,10 @@ impl FoldSet {
             .iter()
             .filter(|fold| !deleted.contains(&fold.id))
             .map(|fold| Fold {
-                closed: now.iter().find(|f| f.id == fold.id).map_or(fold.closed, |f| f.closed),
+                closed: now
+                    .iter()
+                    .find(|f| f.id == fold.id)
+                    .map_or(fold.closed, |f| f.closed),
                 ..fold.clone()
             })
             .chain(later.manual)

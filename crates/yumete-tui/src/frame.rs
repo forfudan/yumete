@@ -26,14 +26,20 @@ pub(crate) fn draw<'a>(
     // **Where a hover panel is wanted**, for each place drawn below to offer
     // what it would say there (`crate::hover`). Not over a page that takes
     // the mouse itself.
-    let pointed = viewport.hover.showing().filter(|_| settings.is_none() && genda.is_none() && words.is_none());
+    let pointed = viewport
+        .hover
+        .showing()
+        .filter(|_| settings.is_none() && genda.is_none() && words.is_none());
     // **Whether a half-pressed sequence's key menu is up this frame**
     // (`crate::key_menu`): asked once, for the menu and for the command
     // row, which names the group while the menu is held back.
     let now = std::time::Instant::now();
     viewport.key_menu.follow(half_pressed(editor), now);
     let menu_up = viewport.key_menu.wanted(now, config.editor.key_menu_delay);
-    let word = viewport.hover.word_said().map(|(word, said)| (word.clone(), said.clone()));
+    let word = viewport
+        .hover
+        .word_said()
+        .map(|(word, said)| (word.clone(), said.clone()));
     crate::hover::begin(pointed, viewport.hover.servers.clone(), word);
     // **Two rows for a table's columns, and only once its own head has gone**
     // (#379). Asked before the page is divided, because the answer is how tall
@@ -44,8 +50,8 @@ pub(crate) fn draw<'a>(
     // 表**用的：正文照常滾，表頭滾沒了就在頁頂補一條。格子模式（`.csv` 整檔進
     // 來那一種）自己就凍着表頭與標尺，補的那兩行沒有人畫，會成了兩行空白，捲過
     // 一行時整個表頭連同標尺往下掉兩行。
-    let head_rows = 2
-        * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
+    let head_rows =
+        2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
     let areas = page_areas(editor, config, area, head_rows);
     let Areas {
         panels: slots,
@@ -115,7 +121,9 @@ pub(crate) fn draw<'a>(
         }
         // **A window showing a preview draws the page, not text.**
         if let Some(&id) = leaves.get(which).filter(|&&id| editor.is_page_window(id)) {
-            let kind = editor.preview_in(id).and_then(|p| editor.preview_kind_of(p));
+            let kind = editor
+                .preview_in(id)
+                .and_then(|p| editor.preview_kind_of(p));
             // **Its status line says which preview has the keys**, as any
             // window's does: `PRV` and a ground on the one with them. No
             // frame round the picture, only a blank cell of margin all round,
@@ -130,7 +138,9 @@ pub(crate) fn draw<'a>(
                 false => *rect,
             };
             match kind {
-                Some(yumete_core::buffer::PreviewKind::Markdown) => crate::md_window::draw(frame, editor, config, inside, id, framed),
+                Some(yumete_core::buffer::PreviewKind::Markdown) => {
+                    crate::md_window::draw(frame, editor, config, inside, id, framed)
+                }
                 _ => crate::page_window::draw(frame, editor, config, inside, id),
             }
             if which == live {
@@ -149,7 +159,8 @@ pub(crate) fn draw<'a>(
         // whole dispatch is inside the scope, not only the drawing: which
         // layout a half is drawn in, and whether a grid has it, are questions
         // about *that* half's document and place.
-        let _viewing = peek.map(|pane| editor.view_pane_wrapped(pane, folded.unwrap_or(rect.width as usize)));
+        let _viewing =
+            peek.map(|pane| editor.view_pane_wrapped(pane, folded.unwrap_or(rect.width as usize)));
         let at = match editor.layout() {
             // A grid is not prose and is not drawn as prose: no wrapping, no
             // markup, one row per line, columns that line up.
@@ -163,7 +174,9 @@ pub(crate) fn draw<'a>(
                 let bar = bars.get(which).copied().filter(|b| b.width > 0);
                 let caret = draw_diff(frame, editor, config, *rect, seat, peek, bar);
                 if let Some(bar) = bar {
-                    draw_the_scrollbar(frame, editor, config, viewport, which, live, caret, bar, 1, peek);
+                    draw_the_scrollbar(
+                        frame, editor, config, viewport, which, live, caret, bar, 1, peek,
+                    );
                 }
                 caret
             }
@@ -206,10 +219,17 @@ pub(crate) fn draw<'a>(
                     if margin > 0 && head_area.height > 0 {
                         let ink = crate::theme::Palette::of(config);
                         let tint = ink.page().bg(ink.at(yumete_config::rung::BAND));
-                        let cells = Rect { width: margin, ..head_area };
+                        let cells = Rect {
+                            width: margin,
+                            ..head_area
+                        };
                         frame.render_widget(Paragraph::new("").style(tint), cells);
                     }
-                    Rect { x: head_area.x + margin, width: head_area.width - margin, ..head_area }
+                    Rect {
+                        x: head_area.x + margin,
+                        width: head_area.width - margin,
+                        ..head_area
+                    }
                 });
                 let mut caret = (rect.x, rect.y);
                 let mut next: Option<WrapAnchor> = None;
@@ -277,17 +297,37 @@ pub(crate) fn draw<'a>(
                     next = after;
                 }
                 if let Some(bar) = bar {
-                    draw_the_scrollbar(frame, editor, config, viewport, which, live, caret, bar, chain, peek);
+                    draw_the_scrollbar(
+                        frame, editor, config, viewport, which, live, caret, bar, chain, peek,
+                    );
                 }
                 caret
             }
             WritingLayout::Vertical => {
-                let bar = bars.get(which).copied().filter(|b| b.width > 0 && b.height > 0);
+                let bar = bars
+                    .get(which)
+                    .copied()
+                    .filter(|b| b.width > 0 && b.height > 0);
                 let _ = &mut viewport[which];
-                let Seats { panes: seats, rows, .. } = &mut *viewport;
+                let Seats {
+                    panes: seats, rows, ..
+                } = &mut *viewport;
                 let seat = &mut seats[which];
-                let bar = bar.map(|rect| vertical::Bar { rect, rows, held: &mut seat.held });
-                vertical::draw(frame, editor, config, *rect, &mut seat.zong, &mut seat.drawn_span, peek, bar)
+                let bar = bar.map(|rect| vertical::Bar {
+                    rect,
+                    rows,
+                    held: &mut seat.held,
+                });
+                vertical::draw(
+                    frame,
+                    editor,
+                    config,
+                    *rect,
+                    &mut seat.zong,
+                    &mut seat.drawn_span,
+                    peek,
+                    bar,
+                )
             }
         };
         if which == live {
@@ -317,7 +357,9 @@ pub(crate) fn draw<'a>(
             continue;
         }
         match (which == live && keys_in_a_window, leaves.get(which)) {
-            (true, _) | (false, None) => draw_status(frame, editor, config, ime, *line, tab_area, command_row),
+            (true, _) | (false, None) => {
+                draw_status(frame, editor, config, ime, *line, tab_area, command_row)
+            }
             (false, Some(&id)) => draw_other_status(frame, editor, config, id, *line),
         }
     }
@@ -328,12 +370,27 @@ pub(crate) fn draw<'a>(
         if !command_row {
             return;
         }
-        draw_command(frame, editor, config, ime, command_area, crate::theme::Palette::of(config).page(), menu_up);
+        draw_command(
+            frame,
+            editor,
+            config,
+            ime,
+            command_area,
+            crate::theme::Palette::of(config).page(),
+            menu_up,
+        );
         if editor.zen() {
             if let Some(word) = editor.mode_label().filter(|w| w != "NOR") {
                 let wide = yumete_cjk::str_width(&word) as u16;
-                let x = (command_area.x + command_area.width).saturating_sub(wide + 1).max(command_area.x);
-                frame.buffer_mut().set_string(x, command_area.y, &word, crate::theme::Palette::of(config).page());
+                let x = (command_area.x + command_area.width)
+                    .saturating_sub(wide + 1)
+                    .max(command_area.x);
+                frame.buffer_mut().set_string(
+                    x,
+                    command_area.y,
+                    &word,
+                    crate::theme::Palette::of(config).page(),
+                );
             }
         }
     };
@@ -357,7 +414,10 @@ pub(crate) fn draw<'a>(
     // Warning: **選擇器也不許蓋頁腳**——和候選框那一條是同一個（#387）。窗口高 14 的
     // 時候它的下邊框會壓在狀態行上，畫出來是 `NOR╰────────╯ Latin`。這一行寫死
     // 在頁腳之上，往後改成什麼形狀都不會壓過去。
-    let room = Rect { height: floor.saturating_sub(area.y).max(1), ..area };
+    let room = Rect {
+        height: floor.saturating_sub(area.y).max(1),
+        ..area
+    };
     // **選擇器一開，它底下的一切都往後退一步**——正文、邊欄，連每一扇窗的狀態行
     // 一起：狀態行說的是它那扇窗，而此刻鍵不在任何一扇窗裏。只有命令行不退，
     // 選擇器的鍵寫在那一行上。
@@ -366,7 +426,10 @@ pub(crate) fn draw<'a>(
             true => command_area.y,
             false => area.y + area.height,
         };
-        let behind = Rect { height: upto.saturating_sub(area.y), ..area };
+        let behind = Rect {
+            height: upto.saturating_sub(area.y),
+            ..area
+        };
         stand_back(frame, crate::theme::Palette::of(config), behind);
     }
     viewport.picker.list = None;
@@ -387,7 +450,13 @@ pub(crate) fn draw<'a>(
         ime,
         room,
         &mut viewport.picker,
-        (Rect { height: 1, ..prompt_area }, prompt_ground),
+        (
+            Rect {
+                height: 1,
+                ..prompt_area
+            },
+            prompt_ground,
+        ),
     );
     // **The command row names a picker's paging keys from the preview this
     // frame drew**: it is drawn before the picker and reads nothing itself,
@@ -445,7 +514,15 @@ pub(crate) fn draw<'a>(
     panel::take_room();
     let note_panel = match taken || editor.pending_menu().is_some() {
         true => None,
-        false => draw_note(frame, editor, config, text_area, footer.y, spot, ime.is_composing()),
+        false => draw_note(
+            frame,
+            editor,
+            config,
+            text_area,
+            footer.y,
+            spot,
+            ime.is_composing(),
+        ),
     };
     // How far the float on screen can scroll; nothing drawn, nothing to page.
     editor.note_float_room(match note_panel {
@@ -469,14 +546,17 @@ pub(crate) fn draw<'a>(
     // **A value typed in its cell, in the settings panel**: the editor
     // behind the panel is in Normal, and the box stands under the cell.
     // …and the typing trainer's pad, held in Insert behind its page.
-    let typing_in_a_cell = settings.and_then(|p| p.cell.as_ref()).is_some_and(|c| c.bar)
+    let typing_in_a_cell = settings
+        .and_then(|p| p.cell.as_ref())
+        .is_some_and(|c| c.bar)
         || genda.is_some_and(|g| g.typing());
     let cell_caret: std::cell::Cell<Option<Position>> = std::cell::Cell::new(None);
     let panel = shape == PanelDisplay::Box
         || picker_caret.is_some()
         || panel_caret.is_some()
         || typing_in_a_cell;
-    let composing_here = (composes_here(editor) || typing_in_a_cell) && ime.available() && ime.is_composing();
+    let composing_here =
+        (composes_here(editor) || typing_in_a_cell) && ime.available() && ime.is_composing();
     let candidate_panel = panel && composing_here;
     // …and the same string beside the caret, where the eyes are.
     draw_hud(
@@ -554,7 +634,14 @@ pub(crate) fn draw<'a>(
     } else if NO_CARET.get() {
         // A preview of the page: nothing set, so no caret.
     } else if editor.layout() == WritingLayout::Horizontal || editor.mode() == Mode::Insert {
-        the_caret_reads_back(editor, config, area, viewport, (cursor_x, cursor_y), Some(head_rows));
+        the_caret_reads_back(
+            editor,
+            config,
+            area,
+            viewport,
+            (cursor_x, cursor_y),
+            Some(head_rows),
+        );
         // **A block is painted into the page; a bar is the terminal's.**
         //
         // Both pages paint their own block, consistent with each other, its
@@ -587,7 +674,8 @@ pub(crate) fn draw<'a>(
                 // paints the primary's cell in select mode too, darker than
                 // the others, and puts the terminal's underline over it; a
                 // grown selection is painted by its own ground already.
-                if editor.is_extending() && editor.mode() == Mode::Normal && !editor.has_selection() {
+                if editor.is_extending() && editor.mode() == Mode::Normal && !editor.has_selection()
+                {
                     paint_the_caret_block(
                         frame,
                         editor,
@@ -629,7 +717,8 @@ pub(crate) fn draw<'a>(
                     (at.x, at.y)
                 }
                 Some((_, text)) => {
-                    let (label, skip) = prompt_view(editor, ime, prompt_area.width).unwrap_or_default();
+                    let (label, skip) =
+                        prompt_view(editor, ime, prompt_area.width).unwrap_or_default();
                     let shown: String = text.chars().skip(skip).collect();
                     let col = yumete_cjk::str_width(&label)
                         + yumete_cjk::str_width(&shown)
@@ -689,7 +778,11 @@ pub(crate) fn draw<'a>(
                 // strip goes on the row just above it.
                 PanelDisplay::Inline if over_the_page => {
                     let at = match prompt_area.y > area.y {
-                        true => Rect { y: prompt_area.y - 1, height: 1, ..prompt_area },
+                        true => Rect {
+                            y: prompt_area.y - 1,
+                            height: 1,
+                            ..prompt_area
+                        },
                         false => prompt_area,
                     };
                     draw_candidate_row(frame, ime, config, at, show_code)
@@ -730,7 +823,12 @@ pub(crate) fn draw<'a>(
         let mut rows = seek_rows.into_iter();
         let head = rows.next();
         let rows = rows.map(PanelRow::from).collect();
-        let what = Floating { head, rows, lit: None, keep_off_the_caret: false };
+        let what = Floating {
+            head,
+            rows,
+            lit: None,
+            keep_off_the_caret: false,
+        };
         draw_panel_rows(frame, config, room, cursor_x, cursor_y, what);
     }
     // **設置面板鋪滿整個窗口**：設置界面是獨佔的全屏，蓋掉下方的狀態欄和命令欄。
@@ -749,13 +847,28 @@ pub(crate) fn draw<'a>(
         // covers the keys. With no command row (a window too short for one)
         // the page keeps the whole window.
         let (page_area, foot) = match command_area.height {
-            1 if command_area.y > area.y => (Rect { height: command_area.y - area.y, ..area }, Some(command_area)),
+            1 if command_area.y > area.y => (
+                Rect {
+                    height: command_area.y - area.y,
+                    ..area
+                },
+                Some(command_area),
+            ),
             // **No command row, and a line being typed**: below eight rows the
             // prompt keeps its own row, so the value is never typed under the
             // page where nobody can see it, and the page makes do with the
             // rest, down to nothing at all.
-            _ if editor.prompt().is_some() && prompt_area.height == 1 && prompt_area.y >= area.y => {
-                (Rect { height: prompt_area.y - area.y, ..area }, Some(prompt_area))
+            _ if editor.prompt().is_some()
+                && prompt_area.height == 1
+                && prompt_area.y >= area.y =>
+            {
+                (
+                    Rect {
+                        height: prompt_area.y - area.y,
+                        ..area
+                    },
+                    Some(prompt_area),
+                )
             }
             _ => (area, None),
         };
@@ -774,9 +887,11 @@ pub(crate) fn draw<'a>(
         // the status line it would fall to is under the page, so it is said
         // on the page's own bottom row, over its keys, until it goes.
         let foot = match foot {
-            None if !editor.status().is_empty() && page_area.height > 2 => {
-                Some(Rect { y: page_area.y + page_area.height - 1, height: 1, ..page_area })
-            }
+            None if !editor.status().is_empty() && page_area.height > 2 => Some(Rect {
+                y: page_area.y + page_area.height - 1,
+                height: 1,
+                ..page_area
+            }),
             foot => foot,
         };
         // **On the panel's ground, not the page's**: the bottom row is part
@@ -804,7 +919,10 @@ pub(crate) fn draw<'a>(
     // the command row kept for what is said and for a `:` typed over it.
     if let Some(seat) = genda {
         let page_area = match command_area.height {
-            1 if command_area.y > area.y => Rect { height: command_area.y - area.y, ..area },
+            1 if command_area.y > area.y => Rect {
+                height: command_area.y - area.y,
+                ..area
+            },
             _ => area,
         };
         if let Some(at) = genda_page::draw(frame, seat, config, page_area) {
@@ -837,7 +955,10 @@ pub(crate) fn draw<'a>(
     // what is said and for a `:` typed over it.
     if let Some(seat) = words {
         let page_area = match command_area.height {
-            1 if command_area.y > area.y => Rect { height: command_area.y - area.y, ..area },
+            1 if command_area.y > area.y => Rect {
+                height: command_area.y - area.y,
+                ..area
+            },
             _ => area,
         };
         words_page::draw(frame, seat, ime, config, page_area);

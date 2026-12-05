@@ -29,7 +29,10 @@ fn a_grep_only_switch_in_the_files_slot_is_told_it_is_a_grep_switch() {
     assert_eq!(code, 2, "a refusal: {said}");
     assert!(said.contains("--heading shapes a pattern"), "{said}");
     assert!(said.contains("it belongs to --grep"), "{said}");
-    assert!(!said.contains("wants a word"), "the wrong reason came back: {said}");
+    assert!(
+        !said.contains("wants a word"),
+        "the wrong reason came back: {said}"
+    );
 }
 
 #[test]
@@ -57,7 +60,10 @@ fn a_language_misspelt_is_offered_the_names_the_editor_uses() {
     let (code, said) = refused(&["--lang=klingon", "--version"]);
     assert_eq!(code, 2, "a refusal: {said}");
     assert!(said.contains("try zht (繁體), zhs (简体) or en"), "{said}");
-    let help = Command::new(env!("CARGO_BIN_EXE_yumete")).arg("--help").output().unwrap();
+    let help = Command::new(env!("CARGO_BIN_EXE_yumete"))
+        .arg("--help")
+        .output()
+        .unwrap();
     assert!(String::from_utf8_lossy(&help.stdout).contains("zht (繁體), zhs (简体) or en"));
 }
 
@@ -74,14 +80,24 @@ fn a_file_named_dash_opens_as_dot_slash_dash() {
         .current_dir(&dir)
         .env("HOME", dir.join("home"))
         .env("XDG_CONFIG_HOME", dir.join("home").join(".config"))
-        .env("XDG_DATA_HOME", dir.join("home").join(".local").join("share"))
-        .env("XDG_STATE_HOME", dir.join("home").join(".local").join("state"))
+        .env(
+            "XDG_DATA_HOME",
+            dir.join("home").join(".local").join("share"),
+        )
+        .env(
+            "XDG_STATE_HOME",
+            dir.join("home").join(".local").join("state"),
+        )
         .stdin(std::process::Stdio::null())
         .output()
         .expect("the binary runs");
     let _ = std::fs::remove_dir_all(&dir);
     let shown = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(shown.contains("a line of sample text"), "{shown}");
 }
 
@@ -95,7 +111,10 @@ fn dash_capital_r_in_a_bundle_is_told_it_stands_alone() {
         assert_eq!(code, 2, "{bundle}: a refusal: {said}");
         assert!(said.contains("stands alone"), "{bundle}: {said}");
     }
-    let help = Command::new(env!("CARGO_BIN_EXE_yumete")).arg("--help").output().unwrap();
+    let help = Command::new(env!("CARGO_BIN_EXE_yumete"))
+        .arg("--help")
+        .output()
+        .unwrap();
     assert!(String::from_utf8_lossy(&help.stdout).contains("-R, --readonly"));
 }
 

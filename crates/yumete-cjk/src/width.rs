@@ -385,7 +385,11 @@ mod tests {
 
         let mut row: Vec<char> = "\u{0301}abc".chars().collect();
         crate::show_orphan_marks(&mut row);
-        assert_eq!(row.iter().collect::<String>(), "\u{25cc}abc", "one char for one char");
+        assert_eq!(
+            row.iter().collect::<String>(),
+            "\u{25cc}abc",
+            "one char for one char"
+        );
     }
 
     #[test]

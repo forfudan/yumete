@@ -47,7 +47,24 @@ fn ends_a_sentence_before_a_space(c: char) -> bool {
 /// `（这是括号里的句子。）` end after the `”` and the `）`, as `L` and `mis`
 /// take them.
 fn closes(c: char) -> bool {
-    matches!(c, '”' | '’' | '」' | '』' | '）' | '】' | '》' | '〉' | '〕' | '］' | '｝' | '"' | '\'' | ')' | ']' | '}')
+    matches!(
+        c,
+        '”' | '’'
+            | '」'
+            | '』'
+            | '）'
+            | '】'
+            | '》'
+            | '〉'
+            | '〕'
+            | '］'
+            | '｝'
+            | '"'
+            | '\''
+            | ')'
+            | ']'
+            | '}'
+    )
 }
 
 /// What the text typed so far ends in.
@@ -326,7 +343,8 @@ impl Editor {
     /// Whether a step of the history lands by vim's rule: the vim keymap,
     /// one cursor ([`Self::come_back_to`] puts several back as they were).
     fn lands_as_vim(&self, kept: &Option<crate::selection::Selections>) -> bool {
-        !self.keymap_rules().restores_every_selection && !kept.as_ref().is_some_and(|every| every.is_plural())
+        !self.keymap_rules().restores_every_selection
+            && !kept.as_ref().is_some_and(|every| every.is_plural())
     }
 
     /// **Where vim's `u` and `C-r` put the cursor** (`u_undoredo` in vim's
@@ -347,7 +365,9 @@ impl Editor {
             same_ahead += 1;
         }
         let mut same_behind = 0;
-        while same_behind < na.min(nb) - same_ahead && after.line(na - 1 - same_behind) == before.line(nb - 1 - same_behind) {
+        while same_behind < na.min(nb) - same_ahead
+            && after.line(na - 1 - same_behind) == before.line(nb - 1 - same_behind)
+        {
             same_behind += 1;
         }
         // vim's numbers, from 1: `top` is the line above what changed, and
@@ -363,10 +383,11 @@ impl Editor {
             true => from,
             false => top + 1,
         };
-        let lines = match na > 1 && after.len_chars() > 0 && after.char(after.len_chars() - 1) == '\n' {
-            true => na - 1,
-            false => na,
-        };
+        let lines =
+            match na > 1 && after.len_chars() > 0 && after.char(after.len_chars() - 1) == '\n' {
+                true => na - 1,
+                false => na,
+            };
         line = line.clamp(1, lines.max(1));
         if from + 1 == line && line > 1 {
             line -= 1;
@@ -376,7 +397,10 @@ impl Editor {
         let at = match from == line {
             true => {
                 let byte = (after.line_to_byte(line - 1) + began.1).min(after.char_to_byte(end));
-                after.byte_to_char(byte).min(motion::line_last(after, start)).max(start)
+                after
+                    .byte_to_char(byte)
+                    .min(motion::line_last(after, start))
+                    .max(start)
             }
             false => self.char_at_line_column(line - 1, want),
         };
@@ -388,7 +412,11 @@ impl Editor {
             true => after.line_to_byte(line - 1) + began.1 >= after.char_to_byte(end),
             false => want >= self.line_column(end),
         };
-        match self.one_normal_key.is_some() && at < end && motion::next_grapheme(after, at) == end && past {
+        match self.one_normal_key.is_some()
+            && at < end
+            && motion::next_grapheme(after, at) == end
+            && past
+        {
             true => end,
             false => at,
         }
@@ -398,7 +426,8 @@ impl Editor {
     /// light points inside it.
     pub(super) fn undo(&mut self) {
         self.undo_a_point();
-        while self.current_buffer().undid_a_light_point() && self.current_buffer().undo_depth() > 0 {
+        while self.current_buffer().undid_a_light_point() && self.current_buffer().undo_depth() > 0
+        {
             self.undo_a_point();
         }
     }
@@ -417,7 +446,9 @@ impl Editor {
                 let as_vim = self.lands_as_vim(&kept);
                 let cursor = match as_vim {
                     true => {
-                        let began = lands.unwrap_or_else(|| line_and_column(self.current_buffer().rope(), cursor));
+                        let began = lands.unwrap_or_else(|| {
+                            line_and_column(self.current_buffer().rope(), cursor)
+                        });
                         self.where_vim_lands(&before, began, want)
                     }
                     false => cursor,
@@ -457,11 +488,16 @@ impl Editor {
         loop {
             let was = self.current_buffer().text();
             let at = self.sel.head();
-            let Some(cursor) = self.current_buffer_mut().undo(at) else { break };
+            let Some(cursor) = self.current_buffer_mut().undo(at) else {
+                break;
+            };
             let now = self.current_buffer().text();
             // 這一步動了哪幾行——越界就退回去，`U` 到此為止。
             let touched = crate::code::what_changed(&was, &now).map(|edit| {
-                (edit.start_position.row, edit.old_end_position.row.max(edit.new_end_position.row))
+                (
+                    edit.start_position.row,
+                    edit.old_end_position.row.max(edit.new_end_position.row),
+                )
             });
             let inside = touched.is_none_or(|(a, b)| a == line && b == line);
             if !inside {
@@ -529,7 +565,11 @@ impl Editor {
         let every = self.sel.clone();
         let before = self.current_buffer().rope().clone();
         let want = self.column_wanted();
-        let began = self.current_buffer().redo_lands().or_else(|| self.current_buffer().redo_began_at().map(|at| line_and_column(&before, at)));
+        let began = self.current_buffer().redo_lands().or_else(|| {
+            self.current_buffer()
+                .redo_began_at()
+                .map(|at| line_and_column(&before, at))
+        });
         match self.current_buffer_mut().redo_with(at, Some(every)) {
             Some((cursor, kept)) => {
                 let as_vim = self.lands_as_vim(&kept);

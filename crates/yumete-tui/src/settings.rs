@@ -83,7 +83,11 @@ impl ConfigWatch {
 
     /// Check the current buffer if it is a config file and has changed.
     pub fn follow(&mut self, editor: &mut Editor) {
-        let Some(path) = editor.current_buffer().path().map(std::path::Path::to_path_buf) else {
+        let Some(path) = editor
+            .current_buffer()
+            .path()
+            .map(std::path::Path::to_path_buf)
+        else {
             return;
         };
         if !Self::is_a_config(&path) {
@@ -126,7 +130,11 @@ impl ConfigWatch {
                     false => Severity::Warn,
                 };
                 let said = match f.fatal {
-                    true => say!("config.said-and-dropped", f.said, say!("config.whole-file-dropped")),
+                    true => say!(
+                        "config.said-and-dropped",
+                        f.said,
+                        say!("config.whole-file-dropped")
+                    ),
                     false => f.said,
                 };
                 say(f.line, loud, said)
@@ -164,7 +172,9 @@ pub fn answer_config_check(editor: &mut Editor) {
     let mut lines = Vec::new();
     let mut looked = 0;
     for path in config_files(editor) {
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
         looked += 1;
         let mut said: Vec<(usize, String)> = yumete_config::faults::faults_in(&text)
             .into_iter()
@@ -183,9 +193,10 @@ pub fn answer_config_check(editor: &mut Editor) {
         // **The path in full.** `~` would read better and `gf` would then have
         // to expand it; the listing's whole value is that every line is one
         // keystroke from the place it is about.
-        lines.extend(said.into_iter().map(|(line, one)| {
-            format!("{}:{}: {one}", path.display(), line + 1)
-        }));
+        lines.extend(
+            said.into_iter()
+                .map(|(line, one)| format!("{}:{}: {one}", path.display(), line + 1)),
+        );
     }
     // The keys a table took are not a fault, but asking is when a reader
     // wants the whole list: it is said once at start-up.
@@ -197,9 +208,17 @@ pub fn answer_config_check(editor: &mut Editor) {
     }
     let n = lines.len();
     lines.extend(taken);
-    editor.open_report(&say!("config.check-name"), &format!("{}
-", lines.join("
-")));
+    editor.open_report(
+        &say!("config.check-name"),
+        &format!(
+            "{}
+",
+            lines.join(
+                "
+"
+            )
+        ),
+    );
     editor.set_status(say!("config.check-found", n));
 }
 
@@ -220,10 +239,19 @@ pub fn answer_config_check(editor: &mut Editor) {
 ///
 /// The file holds one `scope<TAB>key` line per key; a line without a tab
 /// belongs to no scope and is dropped at the next write.
-pub fn taken_keys_are_news(taken: &[String], dir: &std::path::Path, scope: Option<&std::path::Path>) -> bool {
+pub fn taken_keys_are_news(
+    taken: &[String],
+    dir: &std::path::Path,
+    scope: Option<&std::path::Path>,
+) -> bool {
     let file = dir.join("taken-keys");
     // A tab or line break in the path would break the line it is written on.
-    let scope = scope.map(|path| path.to_string_lossy().replace(['\t', '\n', '\r'], "\u{FFFD}")).unwrap_or_default();
+    let scope = scope
+        .map(|path| {
+            path.to_string_lossy()
+                .replace(['\t', '\n', '\r'], "\u{FFFD}")
+        })
+        .unwrap_or_default();
     let held = std::fs::read_to_string(&file).unwrap_or_default();
     let mut others: Vec<&str> = Vec::new();
     let mut said: Vec<&str> = Vec::new();
@@ -237,7 +265,9 @@ pub fn taken_keys_are_news(taken: &[String], dir: &std::path::Path, scope: Optio
     if said.iter().copied().eq(taken.iter().map(String::as_str)) {
         return false;
     }
-    let mine = taken.iter().map(|key| format!("{scope}\t{}", key.replace(['\n', '\r'], " ")));
+    let mine = taken
+        .iter()
+        .map(|key| format!("{scope}\t{}", key.replace(['\n', '\r'], " ")));
     let lines: Vec<String> = others.into_iter().map(str::to_string).chain(mine).collect();
     match lines.is_empty() {
         true => {
@@ -265,35 +295,64 @@ fn config_files(editor: &Editor) -> Vec<std::path::PathBuf> {
 
 /// `at = "word"` is not one of `names`, in the reader's language.
 fn only(at: &str, word: &str, names: &[&str]) -> String {
-    say!("config.only-one-of", at, format!("\"{word}\""), names.join(&say!("cmd.takes.separator")))
+    say!(
+        "config.only-one-of",
+        at,
+        format!("\"{word}\""),
+        names.join(&say!("cmd.takes.separator"))
+    )
 }
 
 pub fn complaints(config: &Config) -> Vec<String> {
     let mut said = Vec::new();
     let word = config.editor.syntax.trim();
     if !word.is_empty() && yumete_core::syntax::Syntax::parse(word).is_none() {
-        said.push(say!("config.not-a-syntax", "[editor] syntax", format!("\"{word}\"")));
+        said.push(say!(
+            "config.not-a-syntax",
+            "[editor] syntax",
+            format!("\"{word}\"")
+        ));
     }
     for (name, language) in &config.syntax.by_name {
         if yumete_core::syntax::Syntax::parse(language).is_none() {
-            said.push(say!("config.not-a-syntax", format!("[syntax] {name}"), format!("\"{language}\"")));
+            said.push(say!(
+                "config.not-a-syntax",
+                format!("[syntax] {name}"),
+                format!("\"{language}\"")
+            ));
         }
     }
     let word = config.editor.table_rules.trim();
     if !word.is_empty() && yumete_core::table::Rules::parse(word).is_none() {
-        said.push(only("[editor] table_rules", word, &["off", "color", "line", "line dash", "line double"]));
+        said.push(only(
+            "[editor] table_rules",
+            word,
+            &["off", "color", "line", "line dash", "line double"],
+        ));
     }
     let word = config.editor.indent_hint.trim();
     if !word.is_empty() && yumete_core::zong::IndentHint::parse(word).is_none() {
-        said.push(only("[editor] indent_hint", word, &["none", "color", "symbol"]));
+        said.push(only(
+            "[editor] indent_hint",
+            word,
+            &["none", "color", "symbol"],
+        ));
     }
     let word = config.editor.auto_pairs.trim();
     if !word.is_empty() && yumete_core::editor::AutoPairs::parse(word).is_none() {
-        said.push(only("[editor] auto_pairs", word, &["off", "minimal", "basic", "full"]));
+        said.push(only(
+            "[editor] auto_pairs",
+            word,
+            &["off", "minimal", "basic", "full"],
+        ));
     }
     let word = config.editor.undo_steps.trim();
     if !word.is_empty() && yumete_core::editor::UndoSteps::parse(word).is_none() {
-        said.push(only("[editor] undo_steps", word, yumete_core::editor::UndoSteps::NAMES));
+        said.push(only(
+            "[editor] undo_steps",
+            word,
+            yumete_core::editor::UndoSteps::NAMES,
+        ));
     }
     let word = config.editor.status_count.trim();
     if !word.is_empty() && !matches!(word, "text" | "all" | "off") {
@@ -348,7 +407,13 @@ fn view_lines(editor: &Editor) -> Vec<String> {
         format!("view-scrollbar-marks problems {}", on(marks.problems)),
         match editor.rulers() {
             [] => "rulers off".to_string(),
-            at => format!("rulers {}", at.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")),
+            at => format!(
+                "rulers {}",
+                at.iter()
+                    .map(usize::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
         },
         format!("view-wrap-height {}", editor.zong_measure().unwrap_or(0)),
         format!("view-pages-vertical {}", editor.pages_vertical()),
@@ -396,7 +461,10 @@ pub fn view_to_keep(editor: &Editor, config: &Config) -> Vec<String> {
     // kept `view-wrap-width 40` without its `view-wrap off` turned wrapping
     // on when replayed, since a width turns it on.
     let wrapping = |l: &String| l.starts_with("view-wrap ") || l.starts_with("view-wrap-width ");
-    let wrap_differs = lines.iter().filter(|l| wrapping(l)).any(|l| !given.contains(l));
+    let wrap_differs = lines
+        .iter()
+        .filter(|l| wrapping(l))
+        .any(|l| !given.contains(l));
     let mut keep: Vec<String> = lines
         .into_iter()
         .filter(|line| !given.contains(line) || (wrap_differs && wrapping(line)))
@@ -510,7 +578,8 @@ fn apply_to_the_process(config: &Config, language: Option<yumete_core::messages:
     let language = held(language);
     // **`auto` is the locale's**: an English system starts in
     // English, a Chinese one in its own script.
-    let language = language.or_else(|| yumete_core::messages::Language::parse(&config.editor.language));
+    let language =
+        language.or_else(|| yumete_core::messages::Language::parse(&config.editor.language));
     let language = match config.editor.language.trim() {
         "auto" | "" => language.or_else(|| Some(the_locale())),
         _ => language,
@@ -550,7 +619,12 @@ pub fn lay_keys(config: &Config, editor: &mut Editor) {
             (yumete_cjk::KeyPreset::Helix, &config.keys.helix),
             (yumete_cjk::KeyPreset::Vim, &config.keys.vim),
         ] {
-            editor.set_keymap_aliases(keymap, own.normal.clone(), own.select.clone(), own.insert.clone());
+            editor.set_keymap_aliases(
+                keymap,
+                own.normal.clone(),
+                own.select.clone(),
+                own.insert.clone(),
+            );
             editor.set_keymap_labels(keymap, own.labels.clone());
             editor.set_keymap_shapes(keymap, own.shapes.clone());
         }
@@ -563,7 +637,11 @@ pub fn lay_keys(config: &Config, editor: &mut Editor) {
 }
 
 /// The settings that belong to one editor.
-fn apply_to_editor(config: &Config, editor: &mut Editor, layout: Option<yumete_core::zong::Layout>) {
+fn apply_to_editor(
+    config: &Config,
+    editor: &mut Editor,
+    layout: Option<yumete_core::zong::Layout>,
+) {
     // **`remember = false` takes hold without a restart**: unticked in the
     // panel, the session is not written at the next quit.
     // Only off: turning it on needs the session's place, worked out at start.
@@ -631,7 +709,10 @@ fn apply_to_editor(config: &Config, editor: &mut Editor, layout: Option<yumete_c
             yumete_config::VerticalLatin::Turn => yumete_core::export::Latin::Turn,
             yumete_config::VerticalLatin::Jlreq => yumete_core::export::Latin::Jlreq,
         },
-        paper: yumete_core::export::Paper { width: export.page.0, height: export.page.1 },
+        paper: yumete_core::export::Paper {
+            width: export.page.0,
+            height: export.page.1,
+        },
         fonts: export.font_family.clone(),
     });
     editor.set_indent_width(config.editor.indent_width);
@@ -680,12 +761,16 @@ fn apply_to_editor(config: &Config, editor: &mut Editor, layout: Option<yumete_c
     if let Some(how) = yumete_core::editor::Hud::parse(&config.editor.hud) {
         editor.set_hud(how);
     }
-    editor.set_scrollbar_marks(yumete_core::editor::ScrollbarMarks::from_words(&config.editor.scrollbar_marks));
+    editor.set_scrollbar_marks(yumete_core::editor::ScrollbarMarks::from_words(
+        &config.editor.scrollbar_marks,
+    ));
     editor.set_rulers(config.editor.rulers.clone());
     editor.set_diff_gutter(config.editor.diff_gutter);
     editor.set_diff_fold(config.editor.diff_fold);
     editor.set_modeline(config.editor.modeline);
-    if let Some(level) = yumete_core::problem::level_from_word(&config.editor.end_of_line_diagnostics) {
+    if let Some(level) =
+        yumete_core::problem::level_from_word(&config.editor.end_of_line_diagnostics)
+    {
         editor.set_end_of_line_diagnostics(level);
     }
     if let Some(hint) = yumete_core::zong::IndentHint::parse(&config.editor.indent_hint) {
@@ -724,7 +809,11 @@ pub fn apply_ime(config: &Config, ime: &mut crate::ImeSession) {
     // `None` 要一路傳下去，不能折成一個值：配置沒說話的時候，意思是「這個方案
     // 自己說了算」，而不是「拿拼音的整句去套每一個形碼方案」。
     ime.set_commit_strategy(
-        config.ime.commit.as_deref().and_then(yumete_ime::CommitStrategy::from_str_tag),
+        config
+            .ime
+            .commit
+            .as_deref()
+            .and_then(yumete_ime::CommitStrategy::from_str_tag),
     );
     // 字集過濾、排序與整句字集軌, picked in the panel.
     ime.set_charsets(yumete_ime::Charsets::from_words(
@@ -785,10 +874,8 @@ mod every_setting_is_pushed_here {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         let main = std::fs::read_to_string(format!("{root}/crates/yumete/src/main.rs"))
             .expect("the front end's main");
-        let here = std::fs::read_to_string(format!(
-            "{root}/crates/yumete-tui/src/settings.rs"
-        ))
-        .expect("this file");
+        let here = std::fs::read_to_string(format!("{root}/crates/yumete-tui/src/settings.rs"))
+            .expect("this file");
         // **問的是「推」那一句，不是那個名字**。拿名字在整個 `main.rs` 上搜會撞上
         // `--help` 那一大段字——那裏寫着 `:ruby-render off|basic|full` 這種行，而
         // 没有任何東西跑回啓動那一段。釘的是命令串，命令串只出現在真去推它的地方。
@@ -824,9 +911,19 @@ mod held_language_tests {
     #[test]
     fn a_language_asked_for_is_kept_for_the_reloads_after_it() {
         assert_eq!(super::held(None), None, "nothing asked, nothing kept");
-        assert_eq!(super::held(Some(Language::Simplified)), Some(Language::Simplified));
-        assert_eq!(super::held(None), Some(Language::Simplified), "a reload passes none");
-        assert_eq!(super::held(Some(Language::English)), Some(Language::English));
+        assert_eq!(
+            super::held(Some(Language::Simplified)),
+            Some(Language::Simplified)
+        );
+        assert_eq!(
+            super::held(None),
+            Some(Language::Simplified),
+            "a reload passes none"
+        );
+        assert_eq!(
+            super::held(Some(Language::English)),
+            Some(Language::English)
+        );
         assert_eq!(super::held(None), Some(Language::English));
     }
 }
@@ -852,9 +949,16 @@ mod config_watch_tests {
         for name in ["config.imported.toml", "config.imported-2.toml"] {
             let beside = yumete_config::config_dir().join(name);
             assert!(ConfigWatch::is_a_config(&beside), "{}", beside.display());
-            assert!(!ConfigWatch::is_a_config(&std::path::Path::new("/book").join(name)), "{name} elsewhere");
+            assert!(
+                !ConfigWatch::is_a_config(&std::path::Path::new("/book").join(name)),
+                "{name} elsewhere"
+            );
         }
-        let yes =["/book/.yumete/config.toml", ".yumete/config.toml", "/book/.yumete.toml"];
+        let yes = [
+            "/book/.yumete/config.toml",
+            ".yumete/config.toml",
+            "/book/.yumete.toml",
+        ];
         let no = [
             "/book/Cargo.toml",
             "/book/config.toml",
@@ -866,7 +970,10 @@ mod config_watch_tests {
             assert!(ConfigWatch::is_a_config(std::path::Path::new(one)), "{one}");
         }
         for one in no {
-            assert!(!ConfigWatch::is_a_config(std::path::Path::new(one)), "{one}");
+            assert!(
+                !ConfigWatch::is_a_config(std::path::Path::new(one)),
+                "{one}"
+            );
         }
     }
 
@@ -879,10 +986,16 @@ mod config_watch_tests {
         let f = vec!["<Space>f".to_string()];
         let fb = vec!["<Space>f".to_string(), "<Space>b".to_string()];
         assert!(super::taken_keys_are_news(&f, &dir, None), "the first time");
-        assert!(!super::taken_keys_are_news(&f, &dir, None), "the same keys again");
+        assert!(
+            !super::taken_keys_are_news(&f, &dir, None),
+            "the same keys again"
+        );
         assert!(super::taken_keys_are_news(&fb, &dir, None), "one more key");
         assert!(!super::taken_keys_are_news(&[], &dir, None), "none taken");
-        assert!(super::taken_keys_are_news(&fb, &dir, None), "taken again after none");
+        assert!(
+            super::taken_keys_are_news(&fb, &dir, None),
+            "taken again after none"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -891,32 +1004,60 @@ mod config_watch_tests {
     /// said in that one only.
     #[test]
     fn taken_keys_are_remembered_for_each_project_config() {
-        let dir = std::env::temp_dir().join(format!("yumete-taken-keys-scoped-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-taken-keys-scoped-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let a = std::path::Path::new("/书/甲/.yumete/config.toml");
         let b = std::path::Path::new("/书/乙/.yumete.toml");
         let f = vec!["<Space>f".to_string()];
         let fb = vec!["<Space>f".to_string(), "<Space>b".to_string()];
-        assert!(super::taken_keys_are_news(&f, &dir, Some(a)), "project A, first time");
-        assert!(super::taken_keys_are_news(&fb, &dir, Some(b)), "project B, first time");
+        assert!(
+            super::taken_keys_are_news(&f, &dir, Some(a)),
+            "project A, first time"
+        );
+        assert!(
+            super::taken_keys_are_news(&fb, &dir, Some(b)),
+            "project B, first time"
+        );
         for _ in 0..3 {
             assert!(!super::taken_keys_are_news(&f, &dir, Some(a)), "back in A");
             assert!(!super::taken_keys_are_news(&fb, &dir, Some(b)), "back in B");
         }
-        assert!(super::taken_keys_are_news(&f, &dir, None), "a folder with no project config");
-        assert!(!super::taken_keys_are_news(&f, &dir, None), "another such folder");
+        assert!(
+            super::taken_keys_are_news(&f, &dir, None),
+            "a folder with no project config"
+        );
+        assert!(
+            !super::taken_keys_are_news(&f, &dir, None),
+            "another such folder"
+        );
         assert!(super::taken_keys_are_news(&fb, &dir, Some(a)), "A changed");
         assert!(!super::taken_keys_are_news(&fb, &dir, Some(b)), "B did not");
-        assert!(!super::taken_keys_are_news(&[], &dir, Some(a)), "A takes none");
-        assert!(super::taken_keys_are_news(&fb, &dir, Some(a)), "A takes them again");
-        assert!(!super::taken_keys_are_news(&f, &dir, None), "the folders kept theirs");
+        assert!(
+            !super::taken_keys_are_news(&[], &dir, Some(a)),
+            "A takes none"
+        );
+        assert!(
+            super::taken_keys_are_news(&fb, &dir, Some(a)),
+            "A takes them again"
+        );
+        assert!(
+            !super::taken_keys_are_news(&f, &dir, None),
+            "the folders kept theirs"
+        );
         // A line with no scope is no one's record.
         std::fs::write(dir.join("taken-keys"), "<Space>f\n").unwrap();
-        assert!(super::taken_keys_are_news(&f, &dir, None), "an unscoped line is forgotten");
+        assert!(
+            super::taken_keys_are_news(&f, &dir, None),
+            "an unscoped line is forgotten"
+        );
         for scope in [None, Some(a)] {
             assert!(!super::taken_keys_are_news(&[], &dir, scope));
         }
-        assert!(!dir.join("taken-keys").exists(), "nothing taken anywhere leaves no file");
+        assert!(
+            !dir.join("taken-keys").exists(),
+            "nothing taken anywhere leaves no file"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -944,22 +1085,50 @@ mod config_watch_tests {
         let project = dir.file_name().unwrap().to_string_lossy().to_string();
         let global = page.lines().filter(|line| !line.contains(&project)).count();
         // One line per fault, each `path:line: what`, **down the file**.
-        let lines: Vec<&str> = page.lines().filter(|line| line.contains(&project)).collect();
+        let lines: Vec<&str> = page
+            .lines()
+            .filter(|line| line.contains(&project))
+            .collect();
         assert_eq!(lines.len(), 2, "{page}");
-        assert!(lines[0].contains(":2: ") && lines[0].contains("indent"), "{}", lines[0]);
+        assert!(
+            lines[0].contains(":2: ") && lines[0].contains("indent"),
+            "{}",
+            lines[0]
+        );
         // The one whose rule is `yumete-core`'s, located the same way.
-        assert!(lines[1].contains(":3: ") && lines[1].contains("syntax"), "{}", lines[1]);
-        assert!(ed.status().contains(&(2 + global).to_string()), "{}", ed.status());
+        assert!(
+            lines[1].contains(":3: ") && lines[1].contains("syntax"),
+            "{}",
+            lines[1]
+        );
+        assert!(
+            ed.status().contains(&(2 + global).to_string()),
+            "{}",
+            ed.status()
+        );
 
         // **A clean config says so and opens nothing.**
-        std::fs::write(dir.join(".yumete").join("config.toml"), "[editor]\nindent = 4\n").unwrap();
+        std::fs::write(
+            dir.join(".yumete").join("config.toml"),
+            "[editor]\nindent = 4\n",
+        )
+        .unwrap();
         let before = ed.current_buffer().id();
         ed.execute(":check-config").unwrap();
         super::answer_config_check(&mut ed);
         if global == 0 {
-            assert_eq!(ed.current_buffer().id(), before, "no second page: {}", ed.status());
+            assert_eq!(
+                ed.current_buffer().id(),
+                before,
+                "no second page: {}",
+                ed.status()
+            );
         } else {
-            assert!(!ed.current_buffer().text().contains(&project), "{}", ed.current_buffer().text());
+            assert!(
+                !ed.current_buffer().text().contains(&project),
+                "{}",
+                ed.current_buffer().text()
+            );
         }
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -973,7 +1142,9 @@ mod config_watch_tests {
         assert_eq!(fatal[0].severity, Severity::Error);
         assert_eq!(fatal[0].line, 3);
         assert!(
-            fatal[0].message.contains(&yumete_core::say!("config.whole-file-dropped")),
+            fatal[0]
+                .message
+                .contains(&yumete_core::say!("config.whole-file-dropped")),
             "{}",
             fatal[0].message
         );
@@ -1007,9 +1178,16 @@ mod config_watch_tests {
         ed.execute(":view-focus").unwrap();
         ed.execute(":view-pages-vertical 2").unwrap();
         ed.execute(":vertical").unwrap();
-        assert_eq!(view(&ed), ["vertical on", "view-pages-vertical 2", "view-focus on"]);
+        assert_eq!(
+            view(&ed),
+            ["vertical on", "view-pages-vertical 2", "view-focus on"]
+        );
         ed.execute(":view-focus").unwrap();
-        assert_eq!(view(&ed), ["vertical on", "view-pages-vertical 2"], "put back, not kept");
+        assert_eq!(
+            view(&ed),
+            ["vertical on", "view-pages-vertical 2"],
+            "put back, not kept"
+        );
 
         // `:reload-config` puts the rest back too.
         ed.execute(":view-hud off").unwrap();
@@ -1084,7 +1262,11 @@ mod config_watch_tests {
     #[test]
     fn the_scrollbar_marks_come_from_the_config_and_are_kept_by_the_session() {
         use yumete_core::editor::ScrollbarMarks;
-        assert_eq!(yumete_config::SCROLLBAR_MARK_WORDS, ScrollbarMarks::WORDS, "one list of kinds");
+        assert_eq!(
+            yumete_config::SCROLLBAR_MARK_WORDS,
+            ScrollbarMarks::WORDS,
+            "one list of kinds"
+        );
         let mut config = yumete_config::Config::default();
         let mut ed = yumete_core::Editor::new();
         super::apply_to_editor(&config, &mut ed, None);
@@ -1092,19 +1274,39 @@ mod config_watch_tests {
         assert_eq!(ed.scrollbar_marks().words(), ["search", "listing"]);
         config.editor.scrollbar_marks = vec!["problems".into()];
         super::apply_to_editor(&config, &mut ed, None);
-        assert_eq!(ed.scrollbar_marks().words(), ["problems"], "the config's kinds");
+        assert_eq!(
+            ed.scrollbar_marks().words(),
+            ["problems"],
+            "the config's kinds"
+        );
         ed.execute(":view-scrollbar-marks changes on").unwrap();
         let kept = super::view_to_keep(&ed, &config);
-        assert!(kept.contains(&"view-scrollbar-marks changes on".to_string()), "{kept:?}");
-        assert!(!kept.iter().any(|l| l.starts_with("view-scrollbar-marks problems")), "not what the config gives: {kept:?}");
+        assert!(
+            kept.contains(&"view-scrollbar-marks changes on".to_string()),
+            "{kept:?}"
+        );
+        assert!(
+            !kept
+                .iter()
+                .any(|l| l.starts_with("view-scrollbar-marks problems")),
+            "not what the config gives: {kept:?}"
+        );
         let mut replayed = yumete_core::Editor::new();
         super::apply_to_editor(&config, &mut replayed, None);
         for line in &kept {
             replayed.execute_quietly(&format!(":{line}"));
         }
-        assert_eq!(replayed.scrollbar_marks(), ed.scrollbar_marks(), "the session puts it back");
+        assert_eq!(
+            replayed.scrollbar_marks(),
+            ed.scrollbar_marks(),
+            "the session puts it back"
+        );
         super::view_back_to_config(&mut ed, &config);
-        assert_eq!(ed.scrollbar_marks().words(), ["problems"], "the reload puts the config's back");
+        assert_eq!(
+            ed.scrollbar_marks().words(),
+            ["problems"],
+            "the reload puts the config's back"
+        );
     }
 
     /// **`[editor] rulers` with `:rulers` over it**: the config's columns
@@ -1120,9 +1322,18 @@ mod config_watch_tests {
         config.editor.rulers = vec![72];
         super::apply_to_editor(&config, &mut ed, None);
         assert_eq!(ed.rulers(), [72], "the config's");
-        assert!(!super::view_to_keep(&ed, &config).iter().any(|l| l.starts_with("rulers")), "what the config gives");
+        assert!(
+            !super::view_to_keep(&ed, &config)
+                .iter()
+                .any(|l| l.starts_with("rulers")),
+            "what the config gives"
+        );
         ed.execute(":rulers").unwrap();
-        assert_eq!(ed.rulers(), [80, 100], "bare is 80 and 100, over the config's");
+        assert_eq!(
+            ed.rulers(),
+            [80, 100],
+            "bare is 80 and 100, over the config's"
+        );
         assert_eq!(ed.status(), yumete_core::say!("rulers.on", "80 100"));
         let kept = super::view_to_keep(&ed, &config);
         assert!(kept.contains(&"rulers 80 100".to_string()), "{kept:?}");
@@ -1135,7 +1346,10 @@ mod config_watch_tests {
         ed.execute(":rulers off").unwrap();
         assert!(ed.rulers().is_empty());
         assert_eq!(ed.status(), yumete_core::say!("rulers.off"));
-        assert!(super::view_to_keep(&ed, &config).contains(&"rulers off".to_string()), "none is kept too");
+        assert!(
+            super::view_to_keep(&ed, &config).contains(&"rulers off".to_string()),
+            "none is kept too"
+        );
         super::view_back_to_config(&mut ed, &config);
         assert_eq!(ed.rulers(), [72], "the reload puts the config's back");
     }
@@ -1164,15 +1378,25 @@ mod config_watch_tests {
         let mut vertical = config.clone();
         vertical.editor.layout = yumete_core::zong::Layout::Vertical;
         let mut ed = fresh(&vertical);
-        ed.set_syntax(yumete_core::syntax::Syntax::Code(yumete_core::code::Language::Rust));
-        assert!(view(&ed, &vertical).is_empty(), "{:?}", view(&ed, &vertical));
+        ed.set_syntax(yumete_core::syntax::Syntax::Code(
+            yumete_core::code::Language::Rust,
+        ));
+        assert!(
+            view(&ed, &vertical).is_empty(),
+            "{:?}",
+            view(&ed, &vertical)
+        );
 
         // The width and the switch go together.
         let mut ed = fresh(&config);
         ed.execute(":view-wrap-width 40").unwrap();
         ed.execute(":view-wrap").unwrap();
         let kept = view(&ed, &config);
-        assert!(kept.contains(&"view-wrap-width 40".to_string()) && kept.contains(&"view-wrap off".to_string()), "{kept:?}");
+        assert!(
+            kept.contains(&"view-wrap-width 40".to_string())
+                && kept.contains(&"view-wrap off".to_string()),
+            "{kept:?}"
+        );
 
         // The reload puts wrapping back off after a width turned it on.
         let mut ed = fresh(&config);
@@ -1225,11 +1449,16 @@ mod key_tree_tests {
     /// The menu open now, as (title, [(keys, line)]).
     fn menu(ed: &Editor) -> (String, Vec<(String, String)>) {
         let (title, rows) = ed.pending_menu().expect("a menu");
-        (title, rows.into_iter().map(|(k, v)| (k.into_owned(), v)).collect())
+        (
+            title,
+            rows.into_iter().map(|(k, v)| (k.into_owned(), v)).collect(),
+        )
     }
 
     fn line_of<'a>(rows: &'a [(String, String)], keys: &str) -> Option<&'a str> {
-        rows.iter().find(|(k, _)| k == keys).map(|(_, v)| v.as_str())
+        rows.iter()
+            .find(|(k, _)| k == keys)
+            .map(|(_, v)| v.as_str())
     }
 
     /// **`Space w` with the reader's keys under it still lists `C-w`'s**,
@@ -1270,17 +1499,28 @@ mod key_tree_tests {
     #[test]
     fn a_groups_mistakes_are_said() {
         let (_, problems) = Config::from_toml_saying("[keys.normal.space.b]\nlabel = 3\n");
-        assert!(problems.iter().any(|p| p.contains("label 只能是一段文字")), "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("label 只能是一段文字")),
+            "{problems:?}"
+        );
 
         let twice = "[keys.normal]\n\"<space>bx\" = \"move_line_down\"\n\n[keys.normal.space.b]\nx = \"move_line_up\"\n";
         let (_, problems) = Config::from_toml_saying(twice);
-        assert!(problems.iter().any(|p| p.contains("[keys.normal.space.b] x 與 [keys.normal] <space>bx 是同一個鍵")), "{problems:?}");
+        assert!(
+            problems.iter().any(
+                |p| p.contains("[keys.normal.space.b] x 與 [keys.normal] <space>bx 是同一個鍵")
+            ),
+            "{problems:?}"
+        );
 
         let ed = laid("[keys.normal.space.b]\ne = { label = \"no run\" }\nf = { run = \":write\", label = \"save\" }\n");
         let mistakes = ed.key_mistakes().join(" ");
         assert!(mistakes.contains("<Space>be 是空的鍵組"), "{mistakes}");
         let ed = laid("[keys.normal.space.w]\nlabel = \"windows\"\n");
-        assert!(!ed.key_mistakes().join(" ").contains("空的鍵組"), "a built-in group renamed is not hollow");
+        assert!(
+            !ed.key_mistakes().join(" ").contains("空的鍵組"),
+            "a built-in group renamed is not hollow"
+        );
     }
 
     /// **A table grid's group that takes a key is said too**: `Q` replays a
@@ -1288,7 +1528,11 @@ mod key_tree_tests {
     #[test]
     fn a_table_grids_group_says_the_key_it_took() {
         let ed = laid("[keys.table.Q]\nl = \"move_char_right\"\n");
-        assert!(ed.taken_keys().iter().any(|k| k == "Q"), "{:?}", ed.taken_keys());
+        assert!(
+            ed.taken_keys().iter().any(|k| k == "Q"),
+            "{:?}",
+            ed.taken_keys()
+        );
     }
 
     /// **A moved Space menu says the key that opened it**, and a named key
@@ -1335,7 +1579,10 @@ mod key_tree_tests {
             let (_, rows) = menu(&ed);
             assert!(line_of(&rows, "t").is_none(), "{config}: {rows:?}");
             press(&mut ed, "t");
-            assert!(ed.pending_menu().is_none(), "{config}: Space t waits for nothing");
+            assert!(
+                ed.pending_menu().is_none(),
+                "{config}: Space t waits for nothing"
+            );
             press(&mut ed, "l");
             assert_eq!(ed.cursor(), 1, "{config}: l is l again");
         }
@@ -1389,15 +1636,28 @@ mod key_tree_tests {
         assert_eq!(title, "file/find");
         press(&mut ed, "x");
         assert!(ed.pending_menu().is_none(), "x closed the group");
-        assert_eq!(ed.current_buffer().text(), "one two three", "and typed nothing");
+        assert_eq!(
+            ed.current_buffer().text(),
+            "one two three",
+            "and typed nothing"
+        );
         assert_eq!(ed.cursor(), 0, "nor moved");
         let note = ed.taken_keys_note().expect("the table took a key");
         assert!(note.contains("<Space>f"), "{note}");
-        assert!(ed.key_mistakes().is_empty(), "taking a key is not a mistake: {:?}", ed.key_mistakes());
+        assert!(
+            ed.key_mistakes().is_empty(),
+            "taking a key is not a mistake: {:?}",
+            ed.key_mistakes()
+        );
         // Several, and deeper ones, on one line by their whole path.
-        let ed = laid("[keys.normal.space.f]\nn = \":new\"\n[keys.normal.space.b]\nd = \":buffer-close\"\n");
+        let ed = laid(
+            "[keys.normal.space.f]\nn = \":new\"\n[keys.normal.space.b]\nd = \":buffer-close\"\n",
+        );
         let note = ed.taken_keys_note().expect("the tables took keys");
-        assert!(note.contains("<Space>f") && note.contains("<Space>b"), "{note}");
+        assert!(
+            note.contains("<Space>f") && note.contains("<Space>b"),
+            "{note}"
+        );
     }
 
     /// **A run written flat keeps the keys before it**: `"<space>bd"` holds
@@ -1405,7 +1665,9 @@ mod key_tree_tests {
     /// meaning act, the reader's when they bound it.
     #[test]
     fn a_flat_run_holds_and_lets_go() {
-        let mut ed = laid("[keys.normal]\n\"<space>bd\" = \"select_all\"\n\"<space>b\" = \"move_char_right\"\n");
+        let mut ed = laid(
+            "[keys.normal]\n\"<space>bd\" = \"select_all\"\n\"<space>b\" = \"move_char_right\"\n",
+        );
         press(&mut ed, " bl");
         assert_eq!(ed.cursor(), 2, "Space b was the reader's, then l");
         press(&mut ed, " bd");
@@ -1441,7 +1703,14 @@ mod key_tree_tests {
         // Space w, then back to Space.
         press(&mut ed, " w");
         ed.on_key(Key::Backspace);
-        assert!(menu(&ed).1.iter().any(|(k, v)| k == "w" && v.starts_with('+')), "{:?}", menu(&ed));
+        assert!(
+            menu(&ed)
+                .1
+                .iter()
+                .any(|(k, v)| k == "w" && v.starts_with('+')),
+            "{:?}",
+            menu(&ed)
+        );
         // Esc closes every level.
         press(&mut ed, "gh");
         ed.on_key(Key::Esc);
@@ -1470,10 +1739,23 @@ q = ":quit"
         let mut plain = laid("");
         press(&mut plain, " ");
         let factory: Vec<String> = menu(&plain).1.into_iter().map(|(k, _)| k).collect();
-        let was = factory.iter().position(|k| k == "z").expect("the input method's row");
+        let was = factory
+            .iter()
+            .position(|k| k == "z")
+            .expect("the input method's row");
         assert_eq!(at("z"), was, "z keeps the input method's place: {keys:?}");
-        assert_ne!(line_of(&rows, "z"), menu(&plain).1.iter().find(|(k, _)| k == "z").map(|(_, v)| v.as_str()));
-        assert!(at(",") < at("q"), "the new ones in the file's order: {keys:?}");
+        assert_ne!(
+            line_of(&rows, "z"),
+            menu(&plain)
+                .1
+                .iter()
+                .find(|(k, _)| k == "z")
+                .map(|(_, v)| v.as_str())
+        );
+        assert!(
+            at(",") < at("q"),
+            "the new ones in the file's order: {keys:?}"
+        );
         assert!(at("q") == keys.len() - 1, "{keys:?}");
     }
 
@@ -1481,7 +1763,9 @@ q = ":quit"
     /// a built-in group's own keys away.
     #[test]
     fn sticky_and_inherit() {
-        let mut ed = laid("[keys.normal.space.h]\nlabel = \"hydra\"\nsticky = true\nl = \"move_char_right\"\n");
+        let mut ed = laid(
+            "[keys.normal.space.h]\nlabel = \"hydra\"\nsticky = true\nl = \"move_char_right\"\n",
+        );
         press(&mut ed, " hll");
         assert_eq!(ed.cursor(), 2);
         assert_eq!(menu(&ed).0, "hydra", "still open");
@@ -1517,7 +1801,8 @@ q = ":quit"
             Some(dir) => std::path::PathBuf::from(dir),
             None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../yumete-docs"),
         };
-        let page = std::fs::read_to_string(docs.join("src/from/lazyvim.md")).expect("the docs site beside yumete, with from/lazyvim.md");
+        let page = std::fs::read_to_string(docs.join("src/from/lazyvim.md"))
+            .expect("the docs site beside yumete, with from/lazyvim.md");
         let mut config = String::new();
         let mut inside = false;
         for line in page.lines() {
@@ -1534,7 +1819,14 @@ q = ":quit"
         let mut ed = laid(&config);
         press(&mut ed, " ");
         let (_, rows) = menu(&ed);
-        for (keys, name) in [("b", "+buffer"), ("c", "+code"), ("f", "+file/find"), ("g", "+git"), ("s", "+search"), ("Tab", "+tabs")] {
+        for (keys, name) in [
+            ("b", "+buffer"),
+            ("c", "+code"),
+            ("f", "+file/find"),
+            ("g", "+git"),
+            ("s", "+search"),
+            ("Tab", "+tabs"),
+        ] {
             assert_eq!(line_of(&rows, keys), Some(name), "{rows:?}");
         }
         press(&mut ed, "g");
@@ -1547,7 +1839,8 @@ q = ":quit"
     /// `[keys.normal.space]` is the Space group wherever it is opened.
     #[test]
     fn a_flat_space_run_is_the_space_key() {
-        let flat = "[keys.normal]\n\"<space>x\" = \"select_all\"\n\"<space>ff\" = \"goto_line_end\"\n";
+        let flat =
+            "[keys.normal]\n\"<space>x\" = \"select_all\"\n\"<space>ff\" = \"goto_line_end\"\n";
         for head in [
             "[keys]\npreset = \"vim\"\nflavor = \"off\"\n",
             "[keys]\npreset = \"vim\"\n[keys.flavor_items]\nvim_space_menu = false\n",
@@ -1556,7 +1849,11 @@ q = ":quit"
             let mut ed = laid(&format!("{head}{flat}"));
             press(&mut ed, " x");
             assert_eq!(ed.selection(), (0, 13), "{head}");
-            assert_eq!(ed.current_buffer().text(), "one two three", "nothing deleted: {head}");
+            assert_eq!(
+                ed.current_buffer().text(),
+                "one two three",
+                "nothing deleted: {head}"
+            );
             ed.on_key(Key::Esc);
             ed.on_key(Key::Home);
             press(&mut ed, " ff");
@@ -1564,22 +1861,29 @@ q = ":quit"
         }
         // Under vim at flavour off `\` is the Space group, and a flat run
         // of the Space key is not in it.
-        let mut ed = laid(&format!("[keys]\npreset = \"vim\"\nflavor = \"off\"\n{flat}"));
+        let mut ed = laid(&format!(
+            "[keys]\npreset = \"vim\"\nflavor = \"off\"\n{flat}"
+        ));
         press(&mut ed, "\\");
         let (_, rows) = menu(&ed);
         let mut helix = laid(flat);
         press(&mut helix, " ");
-        let says = line_of(&menu(&helix).1, "x").expect("x in helix's Space menu").to_string();
+        let says = line_of(&menu(&helix).1, "x")
+            .expect("x in helix's Space menu")
+            .to_string();
         assert!(rows.iter().all(|(_, v)| *v != says), "{rows:?}");
         // A Space of the reader's acts first when the run does not go on.
-        let mut ed = laid("[keys.normal]\n\" \" = \"move_char_right\"\n\"<space>x\" = \"goto_line_end\"\n");
+        let mut ed =
+            laid("[keys.normal]\n\" \" = \"move_char_right\"\n\"<space>x\" = \"goto_line_end\"\n");
         press(&mut ed, " x");
         assert!(ed.cursor() >= 12, "the run: {}", ed.cursor());
         ed.on_key(Key::Home);
         press(&mut ed, " l");
         assert_eq!(ed.cursor(), 2, "Space, then l");
         // The table is the group, and `\` reaches it.
-        let mut ed = laid("[keys]\npreset = \"vim\"\nflavor = \"off\"\n[keys.normal.space]\nx = \"select_all\"\n");
+        let mut ed = laid(
+            "[keys]\npreset = \"vim\"\nflavor = \"off\"\n[keys.normal.space]\nx = \"select_all\"\n",
+        );
         press(&mut ed, "\\x");
         assert_eq!(ed.selection(), (0, 13));
     }
@@ -1589,8 +1893,14 @@ q = ":quit"
     #[test]
     fn of_two_spellings_into_one_group_the_later_wins() {
         for (config, select) in [
-            ("\"<space>wz\" = \"goto_file_end\"\n\"C-wz\" = \"select_all\"\n", true),
-            ("\"C-wz\" = \"select_all\"\n\"<space>wz\" = \"goto_file_end\"\n", false),
+            (
+                "\"<space>wz\" = \"goto_file_end\"\n\"C-wz\" = \"select_all\"\n",
+                true,
+            ),
+            (
+                "\"C-wz\" = \"select_all\"\n\"<space>wz\" = \"goto_file_end\"\n",
+                false,
+            ),
         ] {
             let mut ed = laid(&format!("[keys.normal]\n{config}"));
             ed.on_key(Key::Ctrl('w'));
@@ -1607,14 +1917,25 @@ q = ":quit"
             };
             assert_eq!(mistakes.len(), 1, "{mistakes:?}");
             let at = |path: &str| mistakes[0].find(path);
-            assert!(at(kept).is_some_and(|k| at(lost).is_some_and(|l| k < l)), "{mistakes:?}");
+            assert!(
+                at(kept).is_some_and(|k| at(lost).is_some_and(|l| k < l)),
+                "{mistakes:?}"
+            );
         }
         // vim's two doors into Space, `\` and Space itself.
         for (config, select) in [
-            ("\"<space>x\" = \"goto_line_end\"\n\"\\\\x\" = \"select_all\"\n", true),
-            ("\"\\\\x\" = \"select_all\"\n\"<space>x\" = \"goto_line_end\"\n", false),
+            (
+                "\"<space>x\" = \"goto_line_end\"\n\"\\\\x\" = \"select_all\"\n",
+                true,
+            ),
+            (
+                "\"\\\\x\" = \"select_all\"\n\"<space>x\" = \"goto_line_end\"\n",
+                false,
+            ),
         ] {
-            let mut ed = laid(&format!("[keys]\npreset = \"vim\"\n[keys.normal]\n{config}"));
+            let mut ed = laid(&format!(
+                "[keys]\npreset = \"vim\"\n[keys.normal]\n{config}"
+            ));
             press(&mut ed, "\\x");
             let (from, to) = ed.selection();
             assert_eq!(from == 0 && to >= 12, select, "{config}: {from}..{to}");
@@ -1644,21 +1965,32 @@ q = ":quit"
         let mut config = String::new();
         let mut path = String::from("[keys.normal.space.q");
         for _ in 0..24 {
-            config.push_str(&format!("{path}]\nx = \"select_all\"\ny = \"goto_file_end\"\n"));
+            config.push_str(&format!(
+                "{path}]\nx = \"select_all\"\ny = \"goto_file_end\"\n"
+            ));
             path.push_str(".q");
         }
         let mut ed = laid(&config);
         let started = std::time::Instant::now();
         press(&mut ed, " ");
         let (_, rows) = menu(&ed);
-        assert!(line_of(&rows, "q").is_some_and(|l| l.starts_with('+')), "{rows:?}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+        assert!(
+            line_of(&rows, "q").is_some_and(|l| l.starts_with('+')),
+            "{rows:?}"
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     /// **A label on vim's `Z` table titles the held `Z`'s menu.**
     #[test]
     fn a_label_on_vims_z_titles_its_menu() {
-        let mut ed = laid("[keys]\npreset = \"vim\"\n[keys.normal.Z]\nlabel = \"zed\"\nx = \"goto_file_end\"\n");
+        let mut ed = laid(
+            "[keys]\npreset = \"vim\"\n[keys.normal.Z]\nlabel = \"zed\"\nx = \"goto_file_end\"\n",
+        );
         press(&mut ed, "Z");
         let (title, rows) = menu(&ed);
         assert_eq!(title, "zed");
@@ -1669,7 +2001,8 @@ q = ":quit"
     /// line took back is not claimed.
     #[test]
     fn the_note_quotes_a_comma_and_forgets_a_group_taken_back() {
-        let ed = laid("[keys.normal.\",\"]\nx = \"select_all\"\n[keys.normal.space.f]\nn = \":new\"\n");
+        let ed =
+            laid("[keys.normal.\",\"]\nx = \"select_all\"\n[keys.normal.space.f]\nn = \":new\"\n");
         let note = ed.taken_keys_note().expect("the tables took keys");
         assert!(note.contains("\",\", <Space>f"), "{note}");
         let ed = laid("[keys]\npreset = \"vim\"\n[keys.normal.space.f]\nn = \":new\"\n[keys.vim.normal]\n\"<space>f\" = \"file_picker\"\n");
@@ -1686,8 +2019,15 @@ q = ":quit"
         let in_force = |ed: &mut Editor| -> String {
             ed.execute(":keymap-actions").unwrap();
             let listing = ed.current_buffer().text();
-            let row = listing.lines().find(|l| l.starts_with("| `file_picker`")).expect("a row");
-            row.split('|').nth(3).expect("the helix column").trim().to_string()
+            let row = listing
+                .lines()
+                .find(|l| l.starts_with("| `file_picker`"))
+                .expect("a row");
+            row.split('|')
+                .nth(3)
+                .expect("the helix column")
+                .trim()
+                .to_string()
         };
         let mut plain = laid("");
         assert_eq!(in_force(&mut plain), "`Space f`");
@@ -1705,7 +2045,11 @@ q = ":quit"
         let mut ed = laid(&format!("[keys]\npreset = \"vim\"\n{line}"));
         press(&mut ed, "vQ");
         assert!(ed.is_extending(), "still in Visual mode");
-        assert!(ed.cursor() > 10, "Q went to the line's end: {}", ed.cursor());
+        assert!(
+            ed.cursor() > 10,
+            "Q went to the line's end: {}",
+            ed.cursor()
+        );
         // Without the line, vim's Visual Q does not move.
         let mut ed = laid("[keys]\npreset = \"vim\"\n");
         press(&mut ed, "vQ");
@@ -1745,9 +2089,19 @@ q = ":quit"
         assert_eq!(ed.undo_steps(), UndoSteps::Sentence);
         let config = yumete_config::Config::default();
         super::apply_to_editor(&config, &mut ed, None);
-        assert_eq!(ed.undo_steps(), UndoSteps::Insert, "the reload puts the config's back");
+        assert_eq!(
+            ed.undo_steps(),
+            UndoSteps::Insert,
+            "the reload puts the config's back"
+        );
         let config = yumete_config::Config::from_toml("[editor]\nundo_steps = \"word\"\n");
-        assert!(super::complaints(&config).iter().any(|c| c.contains("undo_steps")), "{:?}", super::complaints(&config));
+        assert!(
+            super::complaints(&config)
+                .iter()
+                .any(|c| c.contains("undo_steps")),
+            "{:?}",
+            super::complaints(&config)
+        );
     }
 
     /// **`[editor] hud`**: `"full"` out of the box, the config's word at
@@ -1769,8 +2123,16 @@ q = ":quit"
         assert!(kept.contains(&"view-hud basic".to_string()), "{kept:?}");
         super::view_back_to_config(&mut ed, &config);
         assert_eq!(ed.hud(), Hud::Off, "the reload puts the config's back");
-        assert!(super::view_to_keep(&ed, &config).iter().all(|l| !l.starts_with("view-hud")));
+        assert!(super::view_to_keep(&ed, &config)
+            .iter()
+            .all(|l| !l.starts_with("view-hud")));
         let config = yumete_config::Config::from_toml("[editor]\nhud = \"pill\"\n");
-        assert!(super::complaints(&config).iter().any(|c| c.contains("[editor] hud")), "{:?}", super::complaints(&config));
+        assert!(
+            super::complaints(&config)
+                .iter()
+                .any(|c| c.contains("[editor] hud")),
+            "{:?}",
+            super::complaints(&config)
+        );
     }
 }

@@ -55,7 +55,9 @@ impl Editor {
     /// its place: called by everything that types in Insert mode. `false`
     /// when a cell refused, and then nothing is to be typed.
     pub(super) fn replace_the_windows_selection(&mut self) -> bool {
-        let Some((from, to)) = self.windows_selection() else { return true };
+        let Some((from, to)) = self.windows_selection() else {
+            return true;
+        };
         self.windows_selecting = false;
         if !self.edit_remove(from..to) {
             self.drop_the_windows_selection();
@@ -67,7 +69,9 @@ impl Editor {
 
     /// The selection on the system clipboard and in the unnamed register.
     fn copy_the_windows_selection(&mut self) {
-        let Some((from, to)) = self.windows_selection() else { return };
+        let Some((from, to)) = self.windows_selection() else {
+            return;
+        };
         let text = self.current_buffer().rope().slice(from..to).to_string();
         let n = text.chars().count();
         self.store(text.clone());
@@ -98,7 +102,10 @@ impl Editor {
     /// **A drag of the mouse in Insert mode selects as Shift and an arrow
     /// do**, with the item on: what is typed next replaces it.
     pub(super) fn a_drag_selects_as_windows_does(&mut self) {
-        if self.mode == Mode::Insert && self.flavor_on(FlavorItem::WindowsKeys) && !self.sel.is_plural() {
+        if self.mode == Mode::Insert
+            && self.flavor_on(FlavorItem::WindowsKeys)
+            && !self.sel.is_plural()
+        {
             self.insert_keeps_tail = false;
             self.keep_anchor_while_inserting = false;
             self.windows_selecting = true;
@@ -142,7 +149,9 @@ impl Editor {
                 self.replace_the_windows_selection();
             }
             // A key that types replaces the selection with what it types.
-            Key::Char(_) | Key::Enter | Key::Tab if selected => return !self.replace_the_windows_selection(),
+            Key::Char(_) | Key::Enter | Key::Tab if selected => {
+                return !self.replace_the_windows_selection()
+            }
             _ => {
                 if selected {
                     self.drop_the_windows_selection();

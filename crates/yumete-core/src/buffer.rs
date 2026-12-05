@@ -189,8 +189,14 @@ pub struct Guessed {
 impl From<Option<IndentUnit>> for Guessed {
     fn from(unit: Option<IndentUnit>) -> Self {
         match unit {
-            Some(IndentUnit::Tab) => Guessed { indent_width: Some(0), tab_spaces: Some(false) },
-            Some(IndentUnit::Spaces(n)) => Guessed { indent_width: Some(n), tab_spaces: Some(true) },
+            Some(IndentUnit::Tab) => Guessed {
+                indent_width: Some(0),
+                tab_spaces: Some(false),
+            },
+            Some(IndentUnit::Spaces(n)) => Guessed {
+                indent_width: Some(n),
+                tab_spaces: Some(true),
+            },
             None => Guessed::default(),
         }
     }
@@ -211,9 +217,24 @@ pub fn guess_indent(rope: &Rope) -> Option<IndentUnit> {
     const MAX_INDENT: usize = 16;
     // helix's `char_is_whitespace` and `char_is_line_ending`.
     let blank = |c: char| {
-        matches!(c, '\t' | ' ' | '\u{a0}' | '\u{180e}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}' | '\u{2000}'..='\u{200b}')
+        matches!(
+            c,
+            '\t' | ' '
+                | '\u{a0}'
+                | '\u{180e}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+                | '\u{2000}'..='\u{200b}'
+        )
     };
-    let ending = |c: char| matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    let ending = |c: char| {
+        matches!(
+            c,
+            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    };
     let mut histogram = [0usize; MAX_INDENT + 1];
     let mut prev_tabs = false;
     let mut prev_count = 0usize;
@@ -259,7 +280,13 @@ pub fn guess_indent(rope: &Rope) -> Option<IndentUnit> {
         histogram[1] /= 2;
     }
     let (unit, &most) = histogram.iter().enumerate().max_by_key(|(_, n)| **n)?;
-    let next = histogram.iter().enumerate().filter(|(i, _)| *i != unit).map(|(_, n)| *n).max().unwrap_or(0);
+    let next = histogram
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != unit)
+        .map(|(_, n)| *n)
+        .max()
+        .unwrap_or(0);
     (most >= 1 && (next as f64 / most as f64) < 0.66).then_some(match unit {
         0 => IndentUnit::Tab,
         n => IndentUnit::Spaces(n),
@@ -474,7 +501,8 @@ pub struct Buffer {
     /// pops a snapshot taken in another and writes that file's text — and its
     /// clean flag — into this one. Undo belongs to the document, the way the
     /// cursor does.
-    history: History,    /// What the file looked like when it was last read or written: its size
+    history: History,
+    /// What the file looked like when it was last read or written: its size
     /// and modification time. `None` for a buffer with no file.
     seen: Option<(u64, std::time::SystemTime)>,
     /// Where a buffer with no file keeps its recovery copy.
@@ -547,7 +575,6 @@ pub struct Buffer {
     /// **唯一的一份**，和盤上那一份一樣不一樣都不算數。[`Buffer::is_modified`]
     /// 對它恆答「改過」，正文走回哪一步都一樣——撤到棧底，棧底正是那段救回來的字。
     beyond_the_file: bool,
-
 }
 
 /// **What a preview tab shows, and whether it moves**: the document's main
@@ -589,7 +616,10 @@ impl PreviewKind {
     /// The kind of preview a file gets by its name: Markdown's own for a
     /// `.md`, the typeset page otherwise.
     pub fn for_path(path: &Path) -> PreviewKind {
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         match crate::syntax::from_extension(&name) {
             Some(crate::syntax::Syntax::Markdown) => PreviewKind::Markdown,
             _ => PreviewKind::Typst,
@@ -635,7 +665,11 @@ pub enum LastSelection {
     Lines(Place, Place, usize),
     /// A block (`C-v`): each corner's line and display column, the corner
     /// that stays first, and whether `$` stretched it to the line ends.
-    Block { anchor: Place, cursor: Place, to_line_end: bool },
+    Block {
+        anchor: Place,
+        cursor: Place,
+        to_line_end: bool,
+    },
 }
 
 impl LastSelection {
@@ -643,10 +677,18 @@ impl LastSelection {
     fn moved(self, by: impl Fn(Place) -> Place) -> Self {
         match self {
             LastSelection::Chars(anchor, head) => LastSelection::Chars(by(anchor), by(head)),
-            LastSelection::Lines(anchor, head, want) => LastSelection::Lines(by(anchor), by(head), want),
-            LastSelection::Block { anchor, cursor, to_line_end } => {
-                LastSelection::Block { anchor: by(anchor), cursor: by(cursor), to_line_end }
+            LastSelection::Lines(anchor, head, want) => {
+                LastSelection::Lines(by(anchor), by(head), want)
             }
+            LastSelection::Block {
+                anchor,
+                cursor,
+                to_line_end,
+            } => LastSelection::Block {
+                anchor: by(anchor),
+                cursor: by(cursor),
+                to_line_end,
+            },
         }
     }
 }
@@ -762,7 +804,12 @@ fn carry_place((line, column): Place, cut: Cut, put_lines: usize, put_column: us
         // Text over lines put into a line splits it, and what stood after
         // stays on its line and column (vim moves only the lines below),
         // unless whole lines went in before it.
-        true if line == cut.line && put_lines > 0 && (cut.column > 0 || put_column > 0 || took_here || cut.splits) => (line, column),
+        true if line == cut.line
+            && put_lines > 0
+            && (cut.column > 0 || put_column > 0 || took_here || cut.splits) =>
+        {
+            (line, column)
+        }
         true if line == cut.line => (line + put_lines, column - cut.column + put_column),
         true => (line + put_lines, column),
         false => (line, column),
@@ -1044,7 +1091,11 @@ impl Buffer {
                 let text = crate::encoding::decode_strict(told, &bytes).ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidData,
-                        say!("encoding.not-in", path.display(), crate::encoding::name(told)),
+                        say!(
+                            "encoding.not-in",
+                            path.display(),
+                            crate::encoding::name(told)
+                        ),
                     )
                 })?;
                 encoding = told;
@@ -1105,7 +1156,8 @@ impl Buffer {
         let syntax = named.unwrap_or_else(|| crate::syntax::sniff_rope(&rope));
         // **A file read is vim's first change**: `` `[ `` on its first line
         // and `` `] `` on the last line read, both at the line's start.
-        let read_span = (rope.len_chars() > 0).then(|| (0, rope.line_to_char(crate::motion::last_line(&rope))));
+        let read_span =
+            (rope.len_chars() > 0).then(|| (0, rope.line_to_char(crate::motion::last_line(&rope))));
         // **Its own indentation says how it indents** (helix's
         // `auto_detect_indent_style`), under a modeline read after this.
         let guessed = guess_indent(&rope).into();
@@ -1275,7 +1327,11 @@ impl Buffer {
             return true;
         };
         let read = fs::read(path).ok();
-        match read.and_then(|bytes| decode_in(&bytes, path, self.on_disk).ok().map(|t| digest(&t))) {
+        match read.and_then(|bytes| {
+            decode_in(&bytes, path, self.on_disk)
+                .ok()
+                .map(|t| digest(&t))
+        }) {
             // The bytes are the ones we read. Whatever happened to this file,
             // it did not happen to its contents.
             Some(now) => now != had,
@@ -1410,7 +1466,9 @@ impl Buffer {
         }
         let wanted: Vec<usize> = match n <= 2 * crate::modeline::LINES {
             true => (0..n).collect(),
-            false => (0..crate::modeline::LINES).chain(n - crate::modeline::LINES..n).collect(),
+            false => (0..crate::modeline::LINES)
+                .chain(n - crate::modeline::LINES..n)
+                .collect(),
         };
         let lines: Vec<String> = wanted
             .iter()
@@ -1466,8 +1524,9 @@ impl Buffer {
         let line = self.rope.char_to_line(at);
         match self.changes.last().copied() {
             // 同一行上的連續改動算一條，記最後那個位置——同 vim。
-            Some(was) if was.min(self.rope.len_chars()) < self.rope.len_chars()
-                && self.rope.char_to_line(was.min(self.rope.len_chars())) == line =>
+            Some(was)
+                if was.min(self.rope.len_chars()) < self.rope.len_chars()
+                    && self.rope.char_to_line(was.min(self.rope.len_chars())) == line =>
             {
                 *self.changes.last_mut().unwrap() = at;
             }
@@ -1535,7 +1594,10 @@ impl Buffer {
             return true;
         }
         let pristine = &self.pristine;
-        if self.encoding != pristine.encoding || self.marked != pristine.marked || self.ending != pristine.ending {
+        if self.encoding != pristine.encoding
+            || self.marked != pristine.marked
+            || self.ending != pristine.ending
+        {
             return true;
         }
         if self.rope.len_bytes() != pristine.bytes {
@@ -1574,7 +1636,10 @@ impl Buffer {
 
     /// Lay the input's colours over the text as it stands.
     pub fn set_input_ink(&mut self, lines: crate::ink::InkLines) {
-        self.input_ink = Some(crate::ink::HeldInk { revision: self.revision, lines });
+        self.input_ink = Some(crate::ink::HeldInk {
+            revision: self.revision,
+            lines,
+        });
     }
 
     /// **Text that has arrived on the input, put at the end** (`ye
@@ -1589,7 +1654,10 @@ impl Buffer {
     /// before it describes a text without it, and is dropped.
     pub fn append_arrived(&mut self, text: &str, ink: crate::ink::InkLines, digest: u64) {
         let was_modified = self.is_modified();
-        let as_arrived = self.input_ink.as_ref().is_some_and(|held| held.revision == self.revision);
+        let as_arrived = self
+            .input_ink
+            .as_ref()
+            .is_some_and(|held| held.revision == self.revision);
         let end = self.rope.len_chars();
         self.rope.insert(end, text);
         self.revision += 1;
@@ -1621,7 +1689,9 @@ impl Buffer {
 
     /// Whether the input's colours are drawn.
     pub fn has_input_ink(&self) -> bool {
-        self.input_ink.as_ref().is_some_and(|held| held.revision == self.revision && !held.lines.is_empty())
+        self.input_ink
+            .as_ref()
+            .is_some_and(|held| held.revision == self.revision && !held.lines.is_empty())
     }
 
     /// Insert `text` at character index `char_idx`, marking the buffer modified.
@@ -1736,7 +1806,14 @@ impl Buffer {
     /// them (`:s/\n//`), and the places on the `i`th of them move onto the
     /// line above, `shifts[i]` columns to the right.
     #[must_use = "a read-only buffer refuses the edit; the caller has to say so"]
-    pub fn rewrite_rows(&mut self, range: Range<usize>, text: &str, rows: &[usize], joined: &[usize], shifts: &[usize]) -> Edit {
+    pub fn rewrite_rows(
+        &mut self,
+        range: Range<usize>,
+        text: &str,
+        rows: &[usize],
+        joined: &[usize],
+        shifts: &[usize],
+    ) -> Edit {
         self.write_over(range, text, Carry::Lines(Some((rows, joined, shifts))))
     }
 
@@ -1758,7 +1835,10 @@ impl Buffer {
         match (carry, before) {
             (Carry::Cut, _) => self.carry_selections(cut, start + text.chars().count()),
             (Carry::Lines(rows), Some(before)) => {
-                let last = (before.char_to_line(start + taken), self.rope.char_to_line(start + text.chars().count()));
+                let last = (
+                    before.char_to_line(start + taken),
+                    self.rope.char_to_line(start + text.chars().count()),
+                );
                 self.carry_lines(&before, first, last, rows);
             }
             (Carry::Lines(_), None) => {}
@@ -1780,7 +1860,8 @@ impl Buffer {
     /// `` `] ``); see the field.
     pub fn change_span(&self) -> Option<(usize, usize)> {
         let len = self.rope.len_chars();
-        self.change_span.map(|(start, end)| (start.min(len), end.min(len)))
+        self.change_span
+            .map(|(start, end)| (start.min(len), end.min(len)))
     }
 
     /// The span a yank or a put names, its end on the last character.
@@ -1811,7 +1892,9 @@ impl Buffer {
             false => at + put,
         };
         self.change_span = Some(match self.change_span {
-            Some((start, end)) if self.change_span_open => (shift(start).min(at), shift(end).max(last)),
+            Some((start, end)) if self.change_span_open => {
+                (shift(start).min(at), shift(end).max(last))
+            }
             _ => (at, last),
         });
         self.change_span_open = true;
@@ -1868,9 +1951,13 @@ impl Buffer {
     /// none (`u_undoredo`).
     fn mark_lines_stepped(&mut self, before: &Rope) {
         let (was, now) = (before.len_lines(), self.rope.len_lines());
-        let head = (0..was.min(now)).take_while(|&i| before.line(i) == self.rope.line(i)).count();
+        let head = (0..was.min(now))
+            .take_while(|&i| before.line(i) == self.rope.line(i))
+            .count();
         let most = was.min(now) - head;
-        let tail = (1..=most).take_while(|&i| before.line(was - i) == self.rope.line(now - i)).count();
+        let tail = (1..=most)
+            .take_while(|&i| before.line(was - i) == self.rope.line(now - i))
+            .count();
         let last_line = crate::motion::last_line(&self.rope);
         let first = head.min(last_line);
         let last = (now - tail).saturating_sub(1).max(first).min(last_line);
@@ -1942,14 +2029,19 @@ impl Buffer {
             end_column: end - last_start,
             to_line_end: end == crate::motion::line_end(rope, last_start),
             from_line_end: at == crate::motion::line_end(rope, at),
-            blank_tail: rope.slice(last_start.max(at)..end).chars().all(|c| c == ' ' || c == '\t'),
+            blank_tail: rope
+                .slice(last_start.max(at)..end)
+                .chars()
+                .all(|c| c == ' ' || c == '\t'),
             splits: false,
         })
     }
 
     /// Whether a selection or a mark is kept here for an edit to move.
     fn keeps_places(&self) -> bool {
-        self.last_selection.is_some() || !self.held_selections.is_empty() || !self.named_marks.is_empty()
+        self.last_selection.is_some()
+            || !self.held_selections.is_empty()
+            || !self.named_marks.is_empty()
     }
 
     /// Move the kept selections through a rewrite of the lines from `first`
@@ -1960,14 +2052,26 @@ impl Buffer {
     /// moved by the lines added or taken, and when there are none every
     /// place keeps its line, so nothing is compared at all: `~` or `r` on a
     /// long file costs what the lines they touch cost.
-    fn carry_lines(&mut self, before: &Rope, first: usize, last: (usize, usize), rows: Option<(&[usize], &[usize], &[usize])>) {
-        let (joined, shifts) = rows.map_or((&[][..], &[][..]), |(_, joined, shifts)| (joined, shifts));
+    fn carry_lines(
+        &mut self,
+        before: &Rope,
+        first: usize,
+        last: (usize, usize),
+        rows: Option<(&[usize], &[usize], &[usize])>,
+    ) {
+        let (joined, shifts) =
+            rows.map_or((&[][..], &[][..]), |(_, joined, shifts)| (joined, shifts));
         let rows = rows.map(|(rows, _, _)| rows);
         // Joined as `J` joins: nothing on them goes, and each place moves
         // right by the length of the line it now follows.
         let kept = !shifts.is_empty();
         let shift = |line: usize| match kept && line >= first {
-            true => joined.binary_search(&(line - first)).ok().and_then(|i| shifts.get(i)).copied().unwrap_or(0),
+            true => joined
+                .binary_search(&(line - first))
+                .ok()
+                .and_then(|i| shifts.get(i))
+                .copied()
+                .unwrap_or(0),
             false => 0,
         };
         let (was, now) = (before.len_lines(), self.rope.len_lines());
@@ -1978,10 +2082,16 @@ impl Buffer {
             Some(_) => (0, 0),
             None => {
                 let within = last.0.min(last.1) + 1;
-                let head = first + (first..within.min(was.min(now))).take_while(|&i| before.line(i) == self.rope.line(i)).count();
+                let head = first
+                    + (first..within.min(was.min(now)))
+                        .take_while(|&i| before.line(i) == self.rope.line(i))
+                        .count();
                 let most = was.min(now) - head;
                 let past = (was - 1 - last.0).min(most);
-                let tail = past + (past + 1..=most).take_while(|&i| before.line(was - i) == self.rope.line(now - i)).count();
+                let tail = past
+                    + (past + 1..=most)
+                        .take_while(|&i| before.line(was - i) == self.rope.line(now - i))
+                        .count();
                 (head, tail)
             }
         };
@@ -1998,7 +2108,9 @@ impl Buffer {
             }
         };
         self.named_marks.retain(|_, mark| {
-            let gone = !kept && mark.place.0 >= first && joined.binary_search(&(mark.place.0 - first)).is_ok();
+            let gone = !kept
+                && mark.place.0 >= first
+                && joined.binary_search(&(mark.place.0 - first)).is_ok();
             !(mark.goes_with_line && (gone || to(mark.place.0).is_none()))
         });
         self.move_selections(|(line, column)| (to(line).unwrap_or(first), column + shift(line)));
@@ -2008,7 +2120,10 @@ impl Buffer {
     /// text ending at `put_end`.
     fn carry_selections(&mut self, cut: Option<Cut>, put_end: usize) {
         let Some(cut) = cut else { return };
-        let cut = Cut { splits: self.splitting, ..cut };
+        let cut = Cut {
+            splits: self.splitting,
+            ..cut
+        };
         let put_line = self.rope.char_to_line(put_end);
         let put_lines = put_line - cut.line;
         let put_column = put_end - self.rope.line_to_char(put_line);
@@ -2039,7 +2154,8 @@ impl Buffer {
 
     /// Forget the marks on `lines` that go with their line.
     fn drop_marks_on(&mut self, lines: Range<usize>) {
-        self.named_marks.retain(|_, mark| !(mark.goes_with_line && lines.contains(&mark.place.0)));
+        self.named_marks
+            .retain(|_, mark| !(mark.goes_with_line && lines.contains(&mark.place.0)));
     }
 
     /// The mark `name` here, if it stands here.
@@ -2065,9 +2181,13 @@ impl Buffer {
         if was == now || self.path.is_none() {
             return;
         }
-        let head = (0..was.min(now)).take_while(|&i| before.line(i) == self.rope.line(i)).count();
+        let head = (0..was.min(now))
+            .take_while(|&i| before.line(i) == self.rope.line(i))
+            .count();
         let most = was.min(now) - head;
-        let tail = (1..=most).take_while(|&i| before.line(was - i) == self.rope.line(now - i)).count();
+        let tail = (1..=most)
+            .take_while(|&i| before.line(was - i) == self.rope.line(now - i))
+            .count();
         let (taken, put) = (was - head - tail, now - head - tail);
         if taken != put {
             self.line_edits.push((head, taken, put, true));
@@ -2080,7 +2200,12 @@ impl Buffer {
     fn shift_folds(&mut self, at: usize, taken: usize, put: &str) {
         let len = self.rope.len_chars();
         let (from, to) = (at.min(len), (at + taken).min(len));
-        let lines_taken = self.rope.slice(from..to).chars().filter(|c| *c == '\n').count();
+        let lines_taken = self
+            .rope
+            .slice(from..to)
+            .chars()
+            .filter(|c| *c == '\n')
+            .count();
         let lines_put = put.matches('\n').count();
         if lines_taken != lines_put {
             let line = self.rope.char_to_line(from);
@@ -2100,7 +2225,11 @@ impl Buffer {
             };
             self.line_edits.extend(edit);
         }
-        if self.folds.values().all(|set| set.manual.is_empty() && set.closed_headings.is_empty()) {
+        if self
+            .folds
+            .values()
+            .all(|set| set.manual.is_empty() && set.closed_headings.is_empty())
+        {
             return;
         }
         let change = crate::fold::Change {
@@ -2111,7 +2240,9 @@ impl Buffer {
             put_starts_with_break: put.starts_with('\n') || put.starts_with("\r\n"),
             put_ends_with_break: put.ends_with('\n'),
             break_after: {
-                let line = self.rope.char_to_line((at + taken).min(self.rope.len_chars()));
+                let line = self
+                    .rope
+                    .char_to_line((at + taken).min(self.rope.len_chars()));
                 (line + 1 < self.rope.len_lines()).then(|| self.rope.line_to_char(line + 1) - 1)
             },
         };
@@ -2134,7 +2265,11 @@ impl Buffer {
         });
         let undone = made_since.then(|| {
             let (a, b) = (before.len_chars(), after.len_chars());
-            let prefix = before.chars().zip(after.chars()).take_while(|(x, y)| x == y).count();
+            let prefix = before
+                .chars()
+                .zip(after.chars())
+                .take_while(|(x, y)| x == y)
+                .count();
             let room = a.min(b) - prefix;
             let suffix = before
                 .chars_at(a)
@@ -2186,7 +2321,11 @@ impl Buffer {
     /// text after it. For an edit that rearranges text rather than
     /// replacing it, where the general shift can only squeeze what it
     /// crossed.
-    pub fn put_folds_through(&mut self, mut before: crate::fold::FoldMap, to: &dyn Fn(usize) -> usize) {
+    pub fn put_folds_through(
+        &mut self,
+        mut before: crate::fold::FoldMap,
+        to: &dyn Fn(usize) -> usize,
+    ) {
         for set in before.values_mut() {
             set.remap(to);
         }
@@ -2287,8 +2426,15 @@ impl Buffer {
     /// copies are kept in is known: the newest of those in it and of those
     /// older versions left beside the file is the one offered.
     pub fn look_for_copies(&mut self) {
-        let Some(path) = self.path.clone() else { return };
-        if let Some((text, at)) = read_draft(&path, &self.rope, &self.draft_tag, self.copies_dir.as_deref()) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        if let Some((text, at)) = read_draft(
+            &path,
+            &self.rope,
+            &self.draft_tag,
+            self.copies_dir.as_deref(),
+        ) {
             self.pending_draft = Some(text);
             self.pending_swap = Some(at);
         }
@@ -2319,7 +2465,11 @@ impl Buffer {
         if self.path.is_none() {
             return Some(swap);
         }
-        draft_path_for(self.path.as_deref()?, &self.draft_tag, self.copies_dir.as_deref())
+        draft_path_for(
+            self.path.as_deref()?,
+            &self.draft_tag,
+            self.copies_dir.as_deref(),
+        )
     }
 
     /// Stand in for another yumete — **a test's way of being two sessions**.
@@ -2414,9 +2564,13 @@ impl Buffer {
 
     /// Remove the recovery copy whoever wrote it — the writer said to.
     pub fn discard_swap(&mut self) {
-        for gone in [self.pending_swap.take(), self.wrote_at.take(), self.swap_path()]
-            .into_iter()
-            .flatten()
+        for gone in [
+            self.pending_swap.take(),
+            self.wrote_at.take(),
+            self.swap_path(),
+        ]
+        .into_iter()
+        .flatten()
         {
             let _ = fs::remove_file(gone);
         }
@@ -2510,9 +2664,7 @@ impl Buffer {
             .clone()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "buffer has no file name"))?;
         if !force && self.changed_underneath() {
-            return Err(io::Error::other(
-                say!("buffer.changed-outside"),
-            ));
+            return Err(io::Error::other(say!("buffer.changed-outside")));
         }
         Buffer::room_for(&path, force)?;
         self.write_atomically(&path, finish)?;
@@ -2546,7 +2698,12 @@ impl Buffer {
     /// that could not be written is one whose every later save and every later
     /// recovery write fails too, silently, while the only copy of the text is
     /// in memory.
-    pub fn save_as<P: Into<PathBuf>>(&mut self, path: P, force: bool, finish: bool) -> io::Result<()> {
+    pub fn save_as<P: Into<PathBuf>>(
+        &mut self,
+        path: P,
+        force: bool,
+        finish: bool,
+    ) -> io::Result<()> {
         // `old_path` 只為了失敗時放回去；舊名字那一份救命稿不必在這裏管——
         // `save_forcing` 末尾的 `clear_swap` 拿的是 `wrote_at`，而那時它指的
         // 正是舊名字底下自己寫的那一份（按 pid 分家）。
@@ -2660,7 +2817,13 @@ impl Buffer {
     /// [`Self::write_copy`] for a copy that the buffer's encoding cannot hold:
     /// in UTF-8, or with `&#NNNN;` for what it cannot. The
     /// buffer is left as it is.
-    pub fn write_copy_spilling(&self, path: &Path, force: bool, finish: bool, references: bool) -> io::Result<()> {
+    pub fn write_copy_spilling(
+        &self,
+        path: &Path,
+        force: bool,
+        finish: bool,
+        references: bool,
+    ) -> io::Result<()> {
         if self.readonly {
             return Err(io::Error::other(say!("readonly.refused")));
         }
@@ -2673,7 +2836,10 @@ impl Buffer {
         }
         let mut text = self.rope.to_string();
         text.push_str(tail_for(&self.rope, self.ending, finish));
-        let bytes = crate::encoding::encode(self.encoding, &crate::encoding::with_references(self.encoding, &text));
+        let bytes = crate::encoding::encode(
+            self.encoding,
+            &crate::encoding::with_references(self.encoding, &text),
+        );
         write_bytes_atomically_like(path, None, |file| file.write_all(&bytes))
     }
 
@@ -2718,7 +2884,10 @@ impl Buffer {
                     .ok()
                     .and_then(|here| parent.strip_prefix(here).ok())
                     .unwrap_or(parent);
-                Err(io::Error::other(say!("buffer.no-such-path", shown.display())))
+                Err(io::Error::other(say!(
+                    "buffer.no-such-path",
+                    shown.display()
+                )))
             }
         }
     }
@@ -2821,7 +2990,6 @@ impl Buffer {
             Ok(())
         })
     }
-
 
     /// This buffer's own settings ([`Local`]).
     pub fn local(&self) -> &Local {
@@ -2957,7 +3125,11 @@ impl Buffer {
     }
 
     /// [`Self::snapshot`], keeping every selection to come back to.
-    pub fn snapshot_with(&mut self, cursor: usize, selections: Option<crate::selection::Selections>) {
+    pub fn snapshot_with(
+        &mut self,
+        cursor: usize,
+        selections: Option<crate::selection::Selections>,
+    ) {
         // Inside a group the first announcement is the only one: everything
         // after it is the same command still running.
         if self.history.grouping {
@@ -2981,7 +3153,11 @@ impl Buffer {
     }
 
     /// [`Self::snapshot_with`], as a light point (`EditSnapshot::light`).
-    pub fn snapshot_light(&mut self, cursor: usize, selections: Option<crate::selection::Selections>) {
+    pub fn snapshot_light(
+        &mut self,
+        cursor: usize,
+        selections: Option<crate::selection::Selections>,
+    ) {
         self.snapshot_with(cursor, selections);
         if let Some(point) = self.history.pending.as_mut() {
             point.light = true;
@@ -3055,7 +3231,10 @@ impl Buffer {
     /// Where the change the next redo makes began: the cursor its undo
     /// point kept, for vim's rule of where a redo lands.
     pub fn redo_began_at(&self) -> Option<usize> {
-        self.history.redo.last().and_then(|next| next.far.as_ref().map(|far| far.0))
+        self.history
+            .redo
+            .last()
+            .and_then(|next| next.far.as_ref().map(|far| far.0))
     }
 
     /// Stop announcing undo points until [`Self::end_undo_group`], and say what
@@ -3195,7 +3374,11 @@ impl Buffer {
     }
 
     /// The buffer as it stands, as a snapshot.
-    fn here(&self, cursor: usize, selections: Option<crate::selection::Selections>) -> EditSnapshot {
+    fn here(
+        &self,
+        cursor: usize,
+        selections: Option<crate::selection::Selections>,
+    ) -> EditSnapshot {
         EditSnapshot {
             rope: self.rope.clone(),
             folds: self.folds.clone(),
@@ -3214,7 +3397,11 @@ impl Buffer {
     /// The marks an undo point keeps: those that go with their line, as
     /// vim's undo keeps its lowercase marks.
     fn marks_now(&self) -> std::collections::BTreeMap<char, NamedMark> {
-        self.named_marks.iter().filter(|(_, mark)| mark.goes_with_line).map(|(&name, &mark)| (name, mark)).collect()
+        self.named_marks
+            .iter()
+            .filter(|(_, mark)| mark.goes_with_line)
+            .map(|(&name, &mark)| (name, mark))
+            .collect()
     }
 
     /// The Visual selection as an undo point keeps it: the one a running
@@ -3231,10 +3418,17 @@ impl Buffer {
     pub fn undo_line(&self) -> (Vec<UndoState>, usize) {
         let undo = &self.history.undo;
         let redo = &self.history.redo;
-        let ropes = undo.iter().map(|u| &u.rope).chain([&self.rope]).chain(redo.iter().rev().map(|r| &r.rope));
+        let ropes = undo
+            .iter()
+            .map(|u| &u.rope)
+            .chain([&self.rope])
+            .chain(redo.iter().rev().map(|r| &r.rope));
         // A state's time and count are on the step into it: the undo point
         // below it, or the redo point that holds it.
-        let steps = undo.iter().map(|u| (u.at, u.saves)).chain(redo.iter().rev().map(|r| (r.at, r.saves)));
+        let steps = undo
+            .iter()
+            .map(|u| (u.at, u.saves))
+            .chain(redo.iter().rev().map(|r| (r.at, r.saves)));
         let starts = std::iter::once(None).chain(steps.map(Some));
         let line = ropes
             .zip(starts)
@@ -3263,7 +3457,9 @@ impl Buffer {
     /// would leave the buffer: clean. The length answers most of them
     /// without hashing.
     pub fn is_the_file(&self, rope: &Rope) -> bool {
-        !self.beyond_the_file && rope.len_bytes() == self.pristine.bytes && digest_of(rope) == self.pristine.digest
+        !self.beyond_the_file
+            && rope.len_bytes() == self.pristine.bytes
+            && digest_of(rope) == self.pristine.digest
     }
 
     /// **How many steps back (negative) or forward reach the state nearest
@@ -3277,8 +3473,11 @@ impl Buffer {
         let k = undo.len();
         let last = k + redo.len();
         // The times of states 1 ..= last, oldest first.
-        let times: Vec<SystemTime> =
-            undo.iter().map(|u| u.at).chain(redo.iter().rev().map(|r| r.at)).collect();
+        let times: Vec<SystemTime> = undo
+            .iter()
+            .map(|u| u.at)
+            .chain(redo.iter().rev().map(|r| r.at))
+            .collect();
         let Some(&first) = times.first() else {
             return 0;
         };
@@ -3400,14 +3599,21 @@ fn decode_in<'a>(
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                say!("encoding.not-in", path.display(), crate::encoding::name(encoding)),
+                say!(
+                    "encoding.not-in",
+                    path.display(),
+                    crate::encoding::name(encoding)
+                ),
             )
         })
 }
 
 fn decode<'a>(bytes: &'a [u8], path: &Path) -> io::Result<std::borrow::Cow<'a, str>> {
     let text = std::str::from_utf8(bytes).map_err(|_| {
-        not_utf8(io::Error::new(io::ErrorKind::InvalidData, "not utf-8"), path)
+        not_utf8(
+            io::Error::new(io::ErrorKind::InvalidData, "not utf-8"),
+            path,
+        )
     })?;
     Ok(match text.strip_prefix(BOM) {
         Some(stripped) => std::borrow::Cow::Borrowed(stripped),
@@ -3472,7 +3678,13 @@ pub fn plain_spelling(path: &Path) -> String {
 fn copy_stem(path: &Path) -> String {
     let stem: String = plain_spelling(path)
         .chars()
-        .map(|c| if matches!(c, '/' | '\\' | ':') { '%' } else { c })
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':') {
+                '%'
+            } else {
+                c
+            }
+        })
         .collect();
     // Room for `.`, the session's number (moved aside, three digits more:
     // see `draft_moved_aside`) and the ending.
@@ -3480,7 +3692,9 @@ fn copy_stem(path: &Path) -> String {
     if stem.len() <= room {
         return stem;
     }
-    let hash = stem.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    let hash = stem.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+    });
     let head = format!("{hash:016x}");
     let mut from = stem.len() - (room - head.len());
     while !stem.is_char_boundary(from) {
@@ -3504,7 +3718,10 @@ fn draft_tag<'a>(file: &'a str, name: &str) -> Option<&'a str> {
 /// The session's number in a copy in the copies directory whose name begins
 /// `stem` (see [`copy_stem`]), digits only.
 fn copy_tag<'a>(file: &'a str, stem: &str) -> Option<&'a str> {
-    let tag = file.strip_suffix(DRAFT_ENDING)?.strip_prefix(stem)?.strip_prefix('.')?;
+    let tag = file
+        .strip_suffix(DRAFT_ENDING)?
+        .strip_prefix(stem)?
+        .strip_prefix('.')?;
     (!tag.is_empty() && tag.chars().all(|c| c.is_ascii_digit())).then_some(tag)
 }
 
@@ -3523,8 +3740,14 @@ pub fn temp_path_for(target: &Path) -> PathBuf {
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
         _ => PathBuf::from("."),
     };
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let tail = format!(".{}-{nanos}{TEMP_ENDING}", std::process::id());
     // The name is only a reader's clue, and a file name has 255 bytes: a
     // long one is cut so the temporary still fits, or a file that saved in
@@ -3578,7 +3801,12 @@ fn process_is_running(pid: i32) -> bool {
     }
 }
 
-fn read_draft(path: &Path, rope: &Rope, tag: &str, dir: Option<&Path>) -> Option<(String, PathBuf)> {
+fn read_draft(
+    path: &Path,
+    rope: &Rope,
+    tag: &str,
+    dir: Option<&Path>,
+) -> Option<(String, PathBuf)> {
     let swap = swap_path_for(path)?;
     // Every copy a session kept in the copies directory under a name of its
     // own (`%home%me%ch1.md.4321.yumete-swp`, see
@@ -3591,7 +3819,9 @@ fn read_draft(path: &Path, rope: &Rope, tag: &str, dir: Option<&Path>) -> Option
     let document = path.file_name()?.to_string_lossy().into_owned();
     let mine = draft_path_for(path, tag, dir)?;
     let mut consider = |at: PathBuf| {
-        let Ok(draft) = fs::read_to_string(&at) else { return };
+        let Ok(draft) = fs::read_to_string(&at) else {
+            return;
+        };
         // An old copy may carry the document's BOM, which the rope does not —
         // so it could never compare equal, and recovering
         // it would put `\u{feff}` at the head of the manuscript. Strip it on
@@ -3600,7 +3830,9 @@ fn read_draft(path: &Path, rope: &Rope, tag: &str, dir: Option<&Path>) -> Option
         if rope == &draft[..] {
             return;
         }
-        let Ok(stamped) = fs::metadata(&at).and_then(|m| m.modified()) else { return };
+        let Ok(stamped) = fs::metadata(&at).and_then(|m| m.modified()) else {
+            return;
+        };
         // **別人那一份，存檔時間說明不了什麼**，不然會丟字。
         //
         // 「比盤上那一份新纔算數」這條規矩對的是**自己**這一輪的草稿：存過檔之
@@ -3621,7 +3853,12 @@ fn read_draft(path: &Path, rope: &Rope, tag: &str, dir: Option<&Path>) -> Option
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .and_then(|n| any_copy_tag(&n).map(str::to_string));
-        if someone_elses && suffix.as_deref().and_then(|d| d.parse::<i32>().ok()).is_some_and(process_is_running) {
+        if someone_elses
+            && suffix
+                .as_deref()
+                .and_then(|d| d.parse::<i32>().ok())
+                .is_some_and(process_is_running)
+        {
             return;
         }
         let worth = someone_elses
@@ -3950,7 +4187,10 @@ fn write_in_place(
 ) -> io::Result<()> {
     fs::copy(path, aside)?;
     let overwrite = |fill: &mut dyn FnMut(&mut fs::File) -> io::Result<()>| -> io::Result<()> {
-        let mut file = fs::OpenOptions::new().write(true).truncate(true).open(path)?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)?;
         fill(&mut file)?;
         file.flush()?;
         file.sync_all()
@@ -4067,9 +4307,7 @@ pub(crate) fn pid_is_running(pid: u32) -> bool {
 #[cfg(windows)]
 pub(crate) fn pid_is_running(pid: u32) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
     // SAFETY: 只開一個查詢用的把手，問完就關。
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() {
@@ -4078,9 +4316,8 @@ pub(crate) fn pid_is_running(pid: u32) -> bool {
     }
     let mut code: u32 = 0;
     // SAFETY: `handle` 剛開出來，`code` 是一個真的 `u32`。
-    let asked = unsafe {
-        windows_sys::Win32::System::Threading::GetExitCodeProcess(handle, &mut code)
-    };
+    let asked =
+        unsafe { windows_sys::Win32::System::Threading::GetExitCodeProcess(handle, &mut code) };
     // SAFETY: 同一個把手，開出來之後一次。
     unsafe { CloseHandle(handle) };
     asked != 0 && code == STILL_ACTIVE as u32
@@ -4099,9 +4336,15 @@ pub(crate) fn pid_is_running(_pid: u32) -> bool {
 fn lines_changed(was: &str, now: &str) -> Option<(usize, usize, usize)> {
     let a: Vec<&str> = was.split_inclusive('\n').collect();
     let b: Vec<&str> = now.split_inclusive('\n').collect();
-    let head = a.iter().zip(&b).take_while(|(x, y)| x == y && x.ends_with('\n')).count();
+    let head = a
+        .iter()
+        .zip(&b)
+        .take_while(|(x, y)| x == y && x.ends_with('\n'))
+        .count();
     let most = a.len().min(b.len()) - head;
-    let tail = (0..most).take_while(|&i| a[a.len() - 1 - i] == b[b.len() - 1 - i]).count();
+    let tail = (0..most)
+        .take_while(|&i| a[a.len() - 1 - i] == b[b.len() - 1 - i])
+        .count();
     let breaks = |lines: &[&str]| lines.iter().filter(|l| l.ends_with('\n')).count();
     let taken = breaks(&a[head..a.len() - tail]);
     let put = breaks(&b[head..b.len() - tail]);
@@ -4118,14 +4361,40 @@ mod tests {
     #[test]
     fn the_indent_unit_is_guessed_from_the_increases() {
         let guess = |text: &str| guess_indent(&Rope::from_str(text));
-        assert_eq!(guess("fn a() {\n    if b {\n        c();\n    }\n}\n"), Some(IndentUnit::Spaces(4)));
-        assert_eq!(guess("fn a() {\n\tif b {\n\t\tc();\n\t}\n}\n"), Some(IndentUnit::Tab));
-        assert_eq!(guess("- a\n  - b\n    - c\n- d\n  - e\n"), Some(IndentUnit::Spaces(2)), "a Markdown list");
+        assert_eq!(
+            guess("fn a() {\n    if b {\n        c();\n    }\n}\n"),
+            Some(IndentUnit::Spaces(4))
+        );
+        assert_eq!(
+            guess("fn a() {\n\tif b {\n\t\tc();\n\t}\n}\n"),
+            Some(IndentUnit::Tab)
+        );
+        assert_eq!(
+            guess("- a\n  - b\n    - c\n- d\n  - e\n"),
+            Some(IndentUnit::Spaces(2)),
+            "a Markdown list"
+        );
         assert_eq!(guess("one line\n\nanother line\n"), None, "prose");
-        assert_eq!(guess("prose\n    four\nprose\n  two\nprose\n"), None, "one stray line of each width");
-        assert_eq!(guess("a\n    b\nc\n    d\nc\n    d\ne\n  f\n"), Some(IndentUnit::Spaces(4)), "under 66% for the next");
-        assert_eq!(guess("a\n\n    b\n      \n        c\n"), Some(IndentUnit::Spaces(4)), "blank lines passed over");
-        assert_eq!(guess("\u{3000}\u{3000}段落\n\u{3000}\u{3000}段落\n"), None, "an ideographic space is not an indent");
+        assert_eq!(
+            guess("prose\n    four\nprose\n  two\nprose\n"),
+            None,
+            "one stray line of each width"
+        );
+        assert_eq!(
+            guess("a\n    b\nc\n    d\nc\n    d\ne\n  f\n"),
+            Some(IndentUnit::Spaces(4)),
+            "under 66% for the next"
+        );
+        assert_eq!(
+            guess("a\n\n    b\n      \n        c\n"),
+            Some(IndentUnit::Spaces(4)),
+            "blank lines passed over"
+        );
+        assert_eq!(
+            guess("\u{3000}\u{3000}段落\n\u{3000}\u{3000}段落\n"),
+            None,
+            "an ideographic space is not an indent"
+        );
         assert_eq!(guess(""), None);
         let late = format!("{}a\n    b\n", "x\n".repeat(1000));
         assert_eq!(guess(&late), None, "the first thousand lines");
@@ -4144,16 +4413,16 @@ mod tests {
     /// It matters beyond a missed reload: the same answer is what stops `:w`
     /// writing over a file somebody else changed.
     /// **`$TMPDIR`，照編輯器的說法拼**。
-///
-/// `Buffer::open` 解析軟鏈接，而 macOS 的 `std::env::temp_dir()` 回的是
-/// `/var/folders/…`——`/private/var/folders/…` 的鏈接。測試拿前者作比較就永遠對不
-/// 上，而它對不上的正是「一份檔只許有一個名字」那一條。
-fn tmp() -> std::path::PathBuf {
-    let dir = std::env::temp_dir();
-    std::fs::canonicalize(&dir).unwrap_or(dir)
-}
+    ///
+    /// `Buffer::open` 解析軟鏈接，而 macOS 的 `std::env::temp_dir()` 回的是
+    /// `/var/folders/…`——`/private/var/folders/…` 的鏈接。測試拿前者作比較就永遠對不
+    /// 上，而它對不上的正是「一份檔只許有一個名字」那一條。
+    fn tmp() -> std::path::PathBuf {
+        let dir = std::env::temp_dir();
+        std::fs::canonicalize(&dir).unwrap_or(dir)
+    }
 
-#[test]
+    #[test]
     fn saving_into_a_directory_that_is_not_there_says_so_and_w_bang_makes_it() {
         let dir = tmp().join(format!("yumete-noroom-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -4163,7 +4432,9 @@ fn tmp() -> std::path::PathBuf {
 
         fs::write(dir.join("在.md"), "").expect("seed");
         let mut b = Buffer::open(dir.join("在.md")).expect("open");
-        let why = b.save_as(path.clone(), false, true).expect_err("父目錄不在，存不了");
+        let why = b
+            .save_as(path.clone(), false, true)
+            .expect_err("父目錄不在，存不了");
         let said = why.to_string();
         assert!(said.contains(".yumete"), "說得出是哪一級不在：{said}");
         assert!(said.contains(":w!"), "說得出怎麼辦：{said}");
@@ -4186,15 +4457,21 @@ fn tmp() -> std::path::PathBuf {
         let dir = tmp().join(format!("yumete-saveondir-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("已有的")).expect("fixture dirs");
-        fs::write(dir.join("在.md"), "那年冬天。
-").expect("seed");
+        fs::write(
+            dir.join("在.md"),
+            "那年冬天。
+",
+        )
+        .expect("seed");
 
         let target = dir.join("已有的");
         let mut b = Buffer::open(dir.join("在.md")).expect("open");
         for force in [false, true] {
             for said in [
-                b.save_as(target.clone(), force, true).expect_err("存不進文件夾"),
-                b.write_copy(&target, force, true).expect_err("抄不進文件夾"),
+                b.save_as(target.clone(), force, true)
+                    .expect_err("存不進文件夾"),
+                b.write_copy(&target, force, true)
+                    .expect_err("抄不進文件夾"),
             ]
             .map(|why| why.to_string())
             {
@@ -4214,7 +4491,12 @@ fn tmp() -> std::path::PathBuf {
     /// [`digest`]。不一樣的話，「這個檔在盤上被别人改過了嗎」每次都答錯。
     #[test]
     fn the_two_digests_agree() {
-        for text in ["", "一", "那年冬天，雪下得早。\n山路斷了。\n", &"字".repeat(100_000)] {
+        for text in [
+            "",
+            "一",
+            "那年冬天，雪下得早。\n山路斷了。\n",
+            &"字".repeat(100_000),
+        ] {
             assert_eq!(
                 digest(text),
                 digest_of(&Rope::from_str(text)),
@@ -4237,13 +4519,20 @@ fn tmp() -> std::path::PathBuf {
 
         // The same length, and — the point of the test — **the same mtime**,
         // forced, so this holds on a file system of any granularity.
-        let when = fs::metadata(&path).expect("stat").modified().expect("mtime");
+        let when = fs::metadata(&path)
+            .expect("stat")
+            .modified()
+            .expect("mtime");
         fs::write(&path, "第二版\n").expect("rewrite");
         let f = fs::File::options().write(true).open(&path).expect("reopen");
-        f.set_times(fs::FileTimes::new().set_modified(when)).expect("set mtime");
+        f.set_times(fs::FileTimes::new().set_modified(when))
+            .expect("set mtime");
         drop(f);
         assert_eq!(
-            fs::metadata(&path).expect("stat").modified().expect("mtime"),
+            fs::metadata(&path)
+                .expect("stat")
+                .modified()
+                .expect("mtime"),
             when,
             "the fixture only means something if the stamps really match"
         );
@@ -4277,11 +4566,15 @@ fn tmp() -> std::path::PathBuf {
 
         let mut b = Buffer::open(&path).expect("open");
         assert_eq!(b.text(), "那年冬天。\n", "the rope never holds the mark");
-        b.insert(b.text().chars().count(), "雪停了。\n").expect("edit");
+        b.insert(b.text().chars().count(), "雪停了。\n")
+            .expect("edit");
         b.write_swap().expect("swap");
         let swap = b.wrote_at.clone().expect("a copy was written");
         let copy = fs::read_to_string(&swap).expect("read");
-        assert!(!copy.starts_with(BOM), "the copy must mirror the rope: {copy:?}");
+        assert!(
+            !copy.starts_with(BOM),
+            "the copy must mirror the rope: {copy:?}"
+        );
         assert_eq!(copy, "那年冬天。\n雪停了。\n");
 
         // …and the document still gets its mark back.
@@ -4291,7 +4584,9 @@ fn tmp() -> std::path::PathBuf {
         // A copy identical to the document is not offered as a draft — the
         // check that a stray BOM would defeat.
         let clean = Buffer::open(&path).expect("reopen");
-        clean.write_body(&swap, None, false, false).expect("rewrite the copy");
+        clean
+            .write_body(&swap, None, false, false)
+            .expect("rewrite the copy");
         assert!(
             Buffer::open(&path).expect("reopen").pending_draft.is_none(),
             "a copy equal to the file has nothing to recover"
@@ -4319,8 +4614,7 @@ fn tmp() -> std::path::PathBuf {
 
         let swap = dir.join(".日記.md.yumete");
         let _ = fs::remove_file(&swap);
-        write_bytes_with_model(&swap, Some(&manuscript), |f| f.write_all(b"draft"))
-            .expect("swap");
+        write_bytes_with_model(&swap, Some(&manuscript), |f| f.write_all(b"draft")).expect("swap");
         let mode = fs::metadata(&swap).expect("stat").permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "the copy leaked what the manuscript hid");
 
@@ -4425,7 +4719,11 @@ fn tmp() -> std::path::PathBuf {
         assert!(!b.is_modified(), "剛存完是乾淨的");
         b.insert(0, "丙").unwrap();
         b.end_undo_group(was);
-        assert_eq!(fs::read_to_string(&path).unwrap(), "乙甲原來\n", "盤上是存檔那一刻那份");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "乙甲原來\n",
+            "盤上是存檔那一刻那份"
+        );
 
         // 走開再走回那個深度——帶回來的是「丙」那一版，和盤上不一樣。
         b.undo(0).unwrap();
@@ -4543,7 +4841,10 @@ fn tmp() -> std::path::PathBuf {
         b.insert(0, "b").unwrap();
         assert!(b.is_modified());
         b.undo(0).unwrap();
-        assert!(!b.is_modified(), "a branched history still comes back to the read text");
+        assert!(
+            !b.is_modified(),
+            "a branched history still comes back to the read text"
+        );
         fs::remove_dir_all(&dir).ok();
     }
 
@@ -4565,7 +4866,10 @@ fn tmp() -> std::path::PathBuf {
         b.undo(0).unwrap();
         assert!(!b.is_modified());
         b.set_encoding(crate::encoding::BIG5);
-        assert!(b.is_modified(), "a branched history does not hide the encoding");
+        assert!(
+            b.is_modified(),
+            "a branched history does not hide the encoding"
+        );
 
         // Saved in Big5, the Big5 bytes are the clean ones.
         b.save_forcing(false, true).unwrap();
@@ -4580,7 +4884,10 @@ fn tmp() -> std::path::PathBuf {
     fn a_recovered_draft_stays_modified_until_saved() {
         let (dir, mut b) = clean_fixture("draft", "on disk\n");
         b.mark_modified();
-        assert!(b.is_modified(), "the same text as the file, and still no file holds this copy");
+        assert!(
+            b.is_modified(),
+            "the same text as the file, and still no file holds this copy"
+        );
         b.snapshot(0);
         b.insert(0, "x").unwrap();
         b.snapshot(1);
@@ -4603,7 +4910,10 @@ fn tmp() -> std::path::PathBuf {
         b.snapshot(0);
         b.replace(0..4, "theirs").unwrap();
         assert_eq!(b.text(), fs::read_to_string(&path).unwrap());
-        assert!(b.is_modified(), "the disk matching is no reason to drop the change");
+        assert!(
+            b.is_modified(),
+            "the disk matching is no reason to drop the change"
+        );
         b.undo(0).unwrap();
         assert!(!b.is_modified(), "back to the text as read");
         fs::remove_dir_all(&dir).ok();
@@ -4630,7 +4940,11 @@ fn tmp() -> std::path::PathBuf {
         for _ in 0..50 {
             assert!(!b.is_modified());
         }
-        assert_eq!(taken(), before + 1, "one hash for the revision, then the cache");
+        assert_eq!(
+            taken(),
+            before + 1,
+            "one hash for the revision, then the cache"
+        );
     }
 
     /// **鎖住的那一份，`:w` 連碰都不碰那個檔**。
@@ -4764,7 +5078,8 @@ fn tmp() -> std::path::PathBuf {
         path.push(format!("yumete-buf-save-{}.txt", std::process::id()));
 
         let mut b = Buffer::open(&path).expect("open (creates empty buffer)");
-        b.insert(0, "草稿\n").expect("the fixture buffer is writable");
+        b.insert(0, "草稿\n")
+            .expect("the fixture buffer is writable");
         assert!(b.is_modified());
 
         b.save(true).expect("save");
@@ -4782,7 +5097,8 @@ fn tmp() -> std::path::PathBuf {
         fs::write(&path, "第一稿\n").unwrap();
 
         let mut b = Buffer::open(&path).unwrap();
-        b.insert(0, "改了：").expect("the fixture buffer is writable");
+        b.insert(0, "改了：")
+            .expect("the fixture buffer is writable");
         b.write_swap().unwrap();
         // 每個進程寫自己那一個名字（按 pid 分家）。
         let swap = b.recovery_copy().expect("a copy was written").to_path_buf();
@@ -4872,7 +5188,10 @@ fn tmp() -> std::path::PathBuf {
         let all = named.text().chars().count();
         named.remove(0..all).expect("emptied");
         named.write_swap().expect("swap");
-        assert!(named.wrote_at.as_ref().is_some_and(|p| p.exists()), "有名字的留着");
+        assert!(
+            named.wrote_at.as_ref().is_some_and(|p| p.exists()),
+            "有名字的留着"
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -4901,7 +5220,11 @@ fn tmp() -> std::path::PathBuf {
 
         let ja = dir.join(".shared.md.900001.yumete-swp");
         let yi = dir.join(".shared.md.900002.yumete-swp");
-        assert_eq!(fs::read_to_string(&ja).unwrap(), "甲底稿\n", "A's draft is still A's");
+        assert_eq!(
+            fs::read_to_string(&ja).unwrap(),
+            "甲底稿\n",
+            "A's draft is still A's"
+        );
         assert_eq!(fs::read_to_string(&yi).unwrap(), "乙底稿\n");
 
         // Warning: **而且 `:w` 只拿走自己那一份**。這是當初
@@ -5026,7 +5349,8 @@ fn tmp() -> std::path::PathBuf {
         let dir = tmp().join(format!("yumete-big5-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("old.txt");
-        let text = "清晨的霧氣還沒有散去，小鎮的石板路上已經有了行人。\r\n賣豆漿的攤子冒着熱氣。\r\n";
+        let text =
+            "清晨的霧氣還沒有散去，小鎮的石板路上已經有了行人。\r\n賣豆漿的攤子冒着熱氣。\r\n";
         let bytes = BIG5.encode(text).0.into_owned();
         fs::write(&path, &bytes).unwrap();
 
@@ -5037,7 +5361,10 @@ fn tmp() -> std::path::PathBuf {
         // line endings and all.
         b.save_forcing(true, true).unwrap();
         assert_eq!(fs::read(&path).unwrap(), bytes);
-        assert!(!b.changed_underneath(), "what was written reads back the same");
+        assert!(
+            !b.changed_underneath(),
+            "what was written reads back the same"
+        );
 
         // 简 has no Big5 code: the save stops before the disk is touched, and
         // says where.
@@ -5053,7 +5380,9 @@ fn tmp() -> std::path::PathBuf {
         // Saved as UTF-8 instead, it holds it.
         b.set_encoding(UTF_8);
         b.save(true).unwrap();
-        assert!(String::from_utf8(fs::read(&path).unwrap()).unwrap().starts_with("简清晨"));
+        assert!(String::from_utf8(fs::read(&path).unwrap())
+            .unwrap()
+            .starts_with("简清晨"));
 
         fs::remove_dir_all(&dir).ok();
     }
@@ -5071,7 +5400,10 @@ fn tmp() -> std::path::PathBuf {
             .encode("아침 안개가 아직 걷히지 않았는데 작은 마을의 돌길에는 벌써 사람들이 걷고 있었다.\n")
             .0
             .into_owned();
-        for (file, bytes, encoding) in [("notepad.txt", utf16, UTF_16LE), ("old-ko.txt", euc, EUC_KR)] {
+        for (file, bytes, encoding) in [
+            ("notepad.txt", utf16, UTF_16LE),
+            ("old-ko.txt", euc, EUC_KR),
+        ] {
             let path = dir.join(file);
             fs::write(&path, &bytes).unwrap();
             let mut b = Buffer::open(&path).unwrap();
@@ -5079,7 +5411,10 @@ fn tmp() -> std::path::PathBuf {
             assert!(!b.text().starts_with('\u{feff}'), "the mark is not text");
             b.save_forcing(true, true).unwrap();
             assert_eq!(fs::read(&path).unwrap(), bytes, "{file}");
-            assert!(!b.changed_underneath(), "{file}: what was written reads back the same");
+            assert!(
+                !b.changed_underneath(),
+                "{file}: what was written reads back the same"
+            );
         }
         fs::remove_dir_all(&dir).ok();
     }
@@ -5109,7 +5444,10 @@ fn tmp() -> std::path::PathBuf {
         let Err(err) = Buffer::open(&path) else {
             panic!("Latin-1 was opened");
         };
-        assert!(err.get_ref().and_then(|e| e.downcast_ref::<Undecided>()).is_none());
+        assert!(err
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<Undecided>())
+            .is_none());
         fs::remove_dir_all(&dir).ok();
     }
 
@@ -5178,7 +5516,10 @@ fn tmp() -> std::path::PathBuf {
         now.write_swap().unwrap();
 
         // 崩的那一回的字還在，只是換了個名字；而且還端得出來。
-        assert!(fs::read_to_string(&clash).unwrap().starts_with("NEW-"), "自己那一份寫在原名上");
+        assert!(
+            fs::read_to_string(&clash).unwrap().starts_with("NEW-"),
+            "自己那一份寫在原名上"
+        );
         let moved = fs::read_dir(&dir)
             .unwrap()
             .flatten()
@@ -5187,7 +5528,10 @@ fn tmp() -> std::path::PathBuf {
         assert!(moved.is_some(), "没人撿的那一份被蓋掉了");
         assert_eq!(now.pending_swap.as_deref(), moved.as_deref());
         let again = Buffer::open(&file).unwrap();
-        assert!(again.recovered_draft().is_some(), "挪過去之後下一次開檔還找得到");
+        assert!(
+            again.recovered_draft().is_some(),
+            "挪過去之後下一次開檔還找得到"
+        );
 
         fs::remove_dir_all(&dir).ok();
     }
@@ -5206,12 +5550,33 @@ fn tmp() -> std::path::PathBuf {
         let mut b = Buffer::open(&path).unwrap();
         b.insert(0, "改").expect("writable");
         b.write_swap().unwrap();
-        let name = b.recovery_copy().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+        let name = b
+            .recovery_copy()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         assert_eq!(name, format!(".ch.md.{}.yumete-swp", std::process::id()));
-        assert_eq!(draft_tag(&name, "ch.md"), Some(&*std::process::id().to_string()));
-        assert_eq!(draft_tag(".ch.md.yumete.4321", "ch.md"), Some("4321"), "the older spelling");
-        assert_eq!(draft_tag(".ch.md.bak.yumete-swp", "ch.md"), None, "digits only");
-        assert_eq!(draft_tag(".other.md.4321.yumete-swp", "ch.md"), None, "another file's");
+        assert_eq!(
+            draft_tag(&name, "ch.md"),
+            Some(&*std::process::id().to_string())
+        );
+        assert_eq!(
+            draft_tag(".ch.md.yumete.4321", "ch.md"),
+            Some("4321"),
+            "the older spelling"
+        );
+        assert_eq!(
+            draft_tag(".ch.md.bak.yumete-swp", "ch.md"),
+            None,
+            "digits only"
+        );
+        assert_eq!(
+            draft_tag(".other.md.4321.yumete-swp", "ch.md"),
+            None,
+            "another file's"
+        );
         b.clear_swap();
 
         // A crashed session's copy under the new name is offered; so is one
@@ -5227,7 +5592,10 @@ fn tmp() -> std::path::PathBuf {
         // A save's temporary file is named for the file and ends in its own word.
         let temp = temp_path_for(&path);
         let temp = temp.file_name().unwrap().to_string_lossy();
-        assert!(temp.starts_with(".ch.md.") && temp.ends_with(TEMP_ENDING), "{temp}");
+        assert!(
+            temp.starts_with(".ch.md.") && temp.ends_with(TEMP_ENDING),
+            "{temp}"
+        );
         fs::remove_dir_all(&dir).ok();
     }
 
@@ -5237,7 +5605,9 @@ fn tmp() -> std::path::PathBuf {
         use std::path::Path;
         let me = std::process::id();
         // 自己不算「別人還在跑」——自己那一份走的是別的路。
-        assert!(!owner_still_running(Path::new(&format!(".a.md.yumete.{me}"))));
+        assert!(!owner_still_running(Path::new(&format!(
+            ".a.md.yumete.{me}"
+        ))));
         // **起一個真的子進程，問它，殺掉它，再問一次。**
         //
         // Warning: **不問 `getppid`**：那是 unix 獨有的問法，Windows 上這一半就驗不
@@ -5266,8 +5636,12 @@ fn tmp() -> std::path::PathBuf {
             "没檔名那一種的名字也要認得出 pid"
         );
         // The current names, the number before the ending.
-        assert!(owner_still_running(Path::new(&format!(".a.md.{pid}.yumete-swp"))));
-        assert!(owner_still_running(Path::new(&format!("scratch-{pid}-3.yumete-swp"))));
+        assert!(owner_still_running(Path::new(&format!(
+            ".a.md.{pid}.yumete-swp"
+        ))));
+        assert!(owner_still_running(Path::new(&format!(
+            "scratch-{pid}-3.yumete-swp"
+        ))));
         let _ = child.kill();
         let _ = child.wait();
         assert!(
@@ -5278,7 +5652,6 @@ fn tmp() -> std::path::PathBuf {
         assert!(!owner_still_running(Path::new(".a.md.yumete")));
         assert!(!owner_still_running(Path::new("scratch-nope-1.yumete")));
     }
-
 
     /// A file name near the 255-byte limit still saves: the temporary's
     /// name is cut to fit (found in the review before 0.16.0).
@@ -5303,28 +5676,57 @@ fn tmp() -> std::path::PathBuf {
     /// path**, separators written `%`, so two books' `ch1.md` never share
     /// one; a path too long for one file name keeps its tail behind a hash.
     /// The verbatim form Windows gives a canonical path makes the same name
-/// as the plain one: `?` cannot be in a file name.
-#[test]
-fn a_verbatim_windows_path_names_its_copy_as_the_plain_one() {
-    assert_eq!(plain_spelling(Path::new(r"\\?\C:\Users\a\ch1.md")), r"C:\Users\a\ch1.md");
-    assert_eq!(plain_spelling(Path::new(r"\\?\UNC\host\share\ch1.md")), r"\\host\share\ch1.md");
-    assert_eq!(plain_spelling(Path::new("/home/a/ch1.md")), "/home/a/ch1.md");
-    assert_eq!(copy_stem(Path::new(r"\\?\C:\Users\a\ch1.md")), copy_stem(Path::new(r"C:\Users\a\ch1.md")));
-}
+    /// as the plain one: `?` cannot be in a file name.
+    #[test]
+    fn a_verbatim_windows_path_names_its_copy_as_the_plain_one() {
+        assert_eq!(
+            plain_spelling(Path::new(r"\\?\C:\Users\a\ch1.md")),
+            r"C:\Users\a\ch1.md"
+        );
+        assert_eq!(
+            plain_spelling(Path::new(r"\\?\UNC\host\share\ch1.md")),
+            r"\\host\share\ch1.md"
+        );
+        assert_eq!(
+            plain_spelling(Path::new("/home/a/ch1.md")),
+            "/home/a/ch1.md"
+        );
+        assert_eq!(
+            copy_stem(Path::new(r"\\?\C:\Users\a\ch1.md")),
+            copy_stem(Path::new(r"C:\Users\a\ch1.md"))
+        );
+    }
 
-#[test]
+    #[test]
     fn a_copy_in_the_drafts_directory_is_named_for_the_whole_path() {
         let dir = Path::new("/drafts");
         let at = draft_path_for(Path::new("/home/a/book/ch1.md"), "4321", Some(dir)).unwrap();
         assert_eq!(at, dir.join("%home%a%book%ch1.md.4321.yumete-swp"));
         let other = draft_path_for(Path::new("/home/a/notes/ch1.md"), "4321", Some(dir)).unwrap();
         assert_ne!(at, other);
-        assert_eq!(copy_stem(Path::new(r"C:\Users\a\ch1.md")), "C%%Users%a%ch1.md");
+        assert_eq!(
+            copy_stem(Path::new(r"C:\Users\a\ch1.md")),
+            "C%%Users%a%ch1.md"
+        );
         let stem = copy_stem(Path::new("/home/a/book/ch1.md"));
-        assert_eq!(copy_tag("%home%a%book%ch1.md.4321.yumete-swp", &stem), Some("4321"));
-        assert_eq!(copy_tag("%home%a%book%ch1.md.bak.yumete-swp", &stem), None, "digits only");
-        assert_eq!(copy_tag("%home%a%book%ch1.md.x.4321.yumete-swp", &stem), None, "another file's");
-        assert_eq!(any_copy_tag("%home%a%book%ch1.md.4321.yumete-swp"), Some("4321"));
+        assert_eq!(
+            copy_tag("%home%a%book%ch1.md.4321.yumete-swp", &stem),
+            Some("4321")
+        );
+        assert_eq!(
+            copy_tag("%home%a%book%ch1.md.bak.yumete-swp", &stem),
+            None,
+            "digits only"
+        );
+        assert_eq!(
+            copy_tag("%home%a%book%ch1.md.x.4321.yumete-swp", &stem),
+            None,
+            "another file's"
+        );
+        assert_eq!(
+            any_copy_tag("%home%a%book%ch1.md.4321.yumete-swp"),
+            Some("4321")
+        );
         assert_eq!(any_copy_tag(".ch1.md.yumete.4321"), Some("4321"));
 
         let deep: PathBuf = (0..40).fold(PathBuf::from("/"), |p, n| p.join(format!("第{n}卷")));
@@ -5334,7 +5736,11 @@ fn a_verbatim_windows_path_names_its_copy_as_the_plain_one() {
         assert!(name.len() <= 255, "{}", name.len());
         assert!(name.ends_with("終章.md.4294967295000.yumete-swp"), "{name}");
         let twin = deep.join("..").join("終章.md");
-        assert_ne!(copy_stem(&long), copy_stem(&twin), "the hash tells two long paths apart");
+        assert_ne!(
+            copy_stem(&long),
+            copy_stem(&twin),
+            "the hash tells two long paths apart"
+        );
         assert_eq!(copy_tag(&name, &copy_stem(&long)), Some("4294967295000"));
     }
 }

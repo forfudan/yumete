@@ -423,7 +423,11 @@ mod tests {
             Claim::Take(Whole::Table)
         );
         for key in [Key::Char('x'), Key::Char('%')] {
-            assert_eq!(Layer::Inside.claim(Mode::Normal, key), Claim::Fall, "{key:?}");
+            assert_eq!(
+                Layer::Inside.claim(Mode::Normal, key),
+                Claim::Fall,
+                "{key:?}"
+            );
         }
     }
 
@@ -541,9 +545,14 @@ mod tests {
                 "{layer:?} in {mode:?} washes the cell and draws a caret in it at once"
             );
         }
-        let whole: Vec<(Layer, Mode)> =
-            every().filter(|&(l, m)| l.the_cell_is_the_unit(m)).collect();
-        assert_eq!(whole, vec![(Layer::Whole, Mode::Normal)], "when is a cell the unit");
+        let whole: Vec<(Layer, Mode)> = every()
+            .filter(|&(l, m)| l.the_cell_is_the_unit(m))
+            .collect();
+        assert_eq!(
+            whole,
+            vec![(Layer::Whole, Mode::Normal)],
+            "when is a cell the unit"
+        );
     }
 
     /// **The two marks hug the cell, one column each.**
@@ -553,7 +562,10 @@ mod tests {
     /// on the right. One cell each, or the grid's columns would shift.
     #[test]
     fn the_edge_is_one_column_wide_on_either_side() {
-        assert_ne!(EDGE_BEFORE, EDGE_AFTER, "each hugs the cell from its own side");
+        assert_ne!(
+            EDGE_BEFORE, EDGE_AFTER,
+            "each hugs the cell from its own side"
+        );
         for glyph in [EDGE_BEFORE, EDGE_AFTER] {
             assert_eq!(yumete_cjk::str_width(glyph), 1);
         }

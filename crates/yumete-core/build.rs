@@ -39,7 +39,8 @@ fn main() {
     println!("cargo:rerun-if-changed=messages");
 
     let s2t = OpenCC::from_config(BuiltinConfig::S2t).expect("s2t is built in");
-    let glyphs = Glyphs::parse(&std::fs::read_to_string(&glyphs_path).expect("glyphs_c.txt is there"));
+    let glyphs =
+        Glyphs::parse(&std::fs::read_to_string(&glyphs_path).expect("glyphs_c.txt is there"));
 
     let mut files: Vec<PathBuf> = std::fs::read_dir(root.join("messages"))
         .expect("messages/ is there")
@@ -50,8 +51,14 @@ fn main() {
     for path in files {
         println!("cargo:rerun-if-changed={}", path.display());
         let text = std::fs::read_to_string(&path).expect("a message file reads");
-        let name = path.file_name().expect("a file name").to_string_lossy().to_string();
-        let made = process(&text, &|zhs| fix_terms(&glyphs.forward(&s2t.convert(zhs)), &terms));
+        let name = path
+            .file_name()
+            .expect("a file name")
+            .to_string_lossy()
+            .to_string();
+        let made = process(&text, &|zhs| {
+            fix_terms(&glyphs.forward(&s2t.convert(zhs)), &terms)
+        });
         write_if_changed(&out.join(&name), &made);
     }
 
@@ -71,8 +78,11 @@ fn main() {
         println!("cargo:rerun-if-changed={}", path.display());
         let raw = std::fs::read(&path).expect("the dictionary is there");
         let packed = zstd::encode_all(&raw[..], 19).expect("the dictionary compresses");
-        std::fs::write(out.parent().expect("OUT_DIR").join(format!("{name}.zst")), packed)
-            .expect("OUT_DIR is writable");
+        std::fs::write(
+            out.parent().expect("OUT_DIR").join(format!("{name}.zst")),
+            packed,
+        )
+        .expect("OUT_DIR is writable");
     }
 }
 
@@ -86,12 +96,19 @@ fn process(text: &str, to_trad: &dyn Fn(&str) -> String) -> String {
         }
         let field = |b: &[String], name: &str| -> Option<String> {
             let prefix = format!("{name} = ");
-            b.iter().find_map(|l| l.trim().strip_prefix(&prefix).and_then(unquote))
+            b.iter()
+                .find_map(|l| l.trim().strip_prefix(&prefix).and_then(unquote))
         };
         let zhs = field(block, "zhs");
         if let (Some(zhs), None) = (zhs.filter(|z| !z.is_empty()), field(block, "zht")) {
-            let made: String = kept_runs(&zhs).into_iter().map(|(kept, run)| if kept { run.to_string() } else { to_trad(run) }).collect();
-            let at = block.iter().position(|l| l.trim().starts_with("zhs = ")).unwrap_or(block.len() - 1);
+            let made: String = kept_runs(&zhs)
+                .into_iter()
+                .map(|(kept, run)| if kept { run.to_string() } else { to_trad(run) })
+                .collect();
+            let at = block
+                .iter()
+                .position(|l| l.trim().starts_with("zhs = "))
+                .unwrap_or(block.len() - 1);
             block.insert(at + 1, format!("zht = \"{made}\""));
         }
         for line in block.iter_mut() {
@@ -129,14 +146,20 @@ fn terms(text: &str) -> Vec<(String, String)> {
 }
 
 fn fix_terms(text: &str, terms: &[(String, String)]) -> String {
-    terms.iter().fold(text.to_string(), |text, (wrong, right)| text.replace(wrong.as_str(), right))
+    terms.iter().fold(text.to_string(), |text, (wrong, right)| {
+        text.replace(wrong.as_str(), right)
+    })
 }
 
 /// `sc = …` is `zhs = …`; `tc = …` and `zh = …` are `zht = …`.
 fn spell_out(line: &str) -> String {
     let trimmed = line.trim_start();
     let indent = &line[..line.len() - trimmed.len()];
-    for (alias, name) in [("sc = ", "zhs = "), ("tc = ", "zht = "), ("zh = ", "zht = ")] {
+    for (alias, name) in [
+        ("sc = ", "zhs = "),
+        ("tc = ", "zht = "),
+        ("zh = ", "zht = "),
+    ] {
         if let Some(rest) = trimmed.strip_prefix(alias) {
             return format!("{indent}{name}{rest}");
         }
@@ -149,19 +172,30 @@ fn kept_runs(text: &str) -> Vec<(bool, &str)> {
     let mut runs = Vec::new();
     let mut rest = text;
     while let Some(open) = rest.find("[=") {
-        let close = rest[open..].find("=]").map(|c| open + c).unwrap_or_else(|| panic!("`[=` without `=]` in 「{text}」"));
+        let close = rest[open..]
+            .find("=]")
+            .map(|c| open + c)
+            .unwrap_or_else(|| panic!("`[=` without `=]` in 「{text}」"));
         runs.push((false, &rest[..open]));
         runs.push((true, &rest[open + 2..close]));
         rest = &rest[close + 2..];
     }
     assert!(!rest.contains("=]"), "`=]` without `[=` in 「{text}」");
     runs.push((false, rest));
-    runs.into_iter().filter(|(_, run)| !run.is_empty()).collect()
+    runs.into_iter()
+        .filter(|(_, run)| !run.is_empty())
+        .collect()
 }
 
 /// The contents of a `"…"`: the messages hold no escapes.
 fn unquote(value: &str) -> Option<String> {
-    Some(value.trim().strip_prefix('"')?.strip_suffix('"')?.to_string())
+    Some(
+        value
+            .trim()
+            .strip_prefix('"')?
+            .strip_suffix('"')?
+            .to_string(),
+    )
 }
 
 /// Write only when the content changed, so an unchanged message file does not
@@ -195,8 +229,16 @@ impl Glyphs {
                 continue;
             }
             let mut parts = line.split('\t');
-            let Some(from) = parts.next().and_then(one) else { continue };
-            let Some(to) = parts.next().and_then(|to| to.split_whitespace().next()).and_then(one) else { continue };
+            let Some(from) = parts.next().and_then(one) else {
+                continue;
+            };
+            let Some(to) = parts
+                .next()
+                .and_then(|to| to.split_whitespace().next())
+                .and_then(one)
+            else {
+                continue;
+            };
             if from != to {
                 forward.insert(from, to);
             }
@@ -205,6 +247,8 @@ impl Glyphs {
     }
 
     fn forward(&self, text: &str) -> String {
-        text.chars().map(|c| *self.forward.get(&c).unwrap_or(&c)).collect()
+        text.chars()
+            .map(|c| *self.forward.get(&c).unwrap_or(&c))
+            .collect()
     }
 }

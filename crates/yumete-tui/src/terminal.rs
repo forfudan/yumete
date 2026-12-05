@@ -15,7 +15,8 @@ pub fn terminal_width() -> Option<usize> {
 /// **Whether the editor holds the mouse** (`[editor] mouse`), so that a
 /// reload turning it off gives the mouse back at once, and a program run
 /// in the terminal (`:!`, `C-z`) hands the editor back only what it held.
-pub(crate) static MOUSE_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static MOUSE_HELD: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Take the mouse from the terminal, or give it back, when that changes.
 pub(crate) fn hold_the_mouse(on: bool) {
@@ -169,7 +170,10 @@ pub(crate) fn spawn_reader() -> (std::sync::mpsc::Receiver<Arrival>, crate::serv
         }
         let outcome = event::read();
         let hover = HOVER_WANTED.load(std::sync::atomic::Ordering::Relaxed);
-        if outcome.as_ref().is_ok_and(|event| !worth_a_pass(event, hover, &mut last_cell)) {
+        if outcome
+            .as_ref()
+            .is_ok_and(|event| !worth_a_pass(event, hover, &mut last_cell))
+        {
             continue;
         }
         let failed = outcome.is_err();
@@ -193,7 +197,9 @@ static READER_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 pub(crate) fn pause_the_reader() {
     READER_PAUSE.store(true, std::sync::atomic::Ordering::Release);
     let start = std::time::Instant::now();
-    while !READER_PAUSED.load(std::sync::atomic::Ordering::Acquire) && start.elapsed() < std::time::Duration::from_millis(500) {
+    while !READER_PAUSED.load(std::sync::atomic::Ordering::Acquire)
+        && start.elapsed() < std::time::Duration::from_millis(500)
+    {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
@@ -406,9 +412,23 @@ mod window_title_tests {
     /// **File, project, app**.
     #[test]
     fn the_title_names_the_file_the_project_and_the_app() {
-        assert_eq!(window_title("note.md", false, Some("proj")), "note.md — proj — yumete");
-        assert_eq!(window_title("note.md", true, Some("proj")), "note.md [+] — proj — yumete");
-        assert_eq!(window_title("note.md", false, None), "note.md — yumete", "no project, no folder");
-        assert_eq!(window_title("a\x1b]0;x\x07b", false, None), "a]0;xb — yumete", "a file's own escapes never reach the title");
+        assert_eq!(
+            window_title("note.md", false, Some("proj")),
+            "note.md — proj — yumete"
+        );
+        assert_eq!(
+            window_title("note.md", true, Some("proj")),
+            "note.md [+] — proj — yumete"
+        );
+        assert_eq!(
+            window_title("note.md", false, None),
+            "note.md — yumete",
+            "no project, no folder"
+        );
+        assert_eq!(
+            window_title("a\x1b]0;x\x07b", false, None),
+            "a]0;xb — yumete",
+            "a file's own escapes never reach the title"
+        );
     }
 }

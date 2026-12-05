@@ -27,7 +27,11 @@ pub(crate) fn tab_at(
 /// Recomputed from the same rule the drawing uses rather than remembered from
 /// the last frame: a remembered layout is one that can be a frame out of date,
 /// and a click that opens the wrong file is worse than no click at all.
-pub(crate) fn tab_spans(editor: &Editor, icons: yumete_config::Icons, area: Rect) -> Vec<(u16, u16, usize)> {
+pub(crate) fn tab_spans(
+    editor: &Editor,
+    icons: yumete_config::Icons,
+    area: Rect,
+) -> Vec<(u16, u16, usize)> {
     let tabs = editor.buffer_tabs();
     if tabs.is_empty() || area.width == 0 {
         return Vec::new();
@@ -99,7 +103,11 @@ pub(crate) fn tabs_show_everything(editor: &Editor, config: &Config, area: Rect)
 /// [`tab_spans`] measures this same string, so a click lands where the tab
 /// is drawn.
 fn tab_label(name: &str, dirty: bool, icon: Option<&str>) -> String {
-    format!(" {}{name}{} ", icon.unwrap_or(""), if dirty { " +" } else { "" })
+    format!(
+        " {}{name}{} ",
+        icon.unwrap_or(""),
+        if dirty { " +" } else { "" }
+    )
 }
 
 /// What stands in the icon column of one row (#1040).
@@ -133,10 +141,18 @@ pub(crate) fn icon_cell(icons: yumete_config::Icons, what: Iconed) -> Option<Str
         (Icons::Ascii, Iconed::File(name)) => {
             Some(icons::of(name).map_or_else(|| "   ".to_string(), |t| format!("{} ", t.tag)))
         }
-        (Icons::Nerd, Iconed::Folder(open)) => {
-            Some(format!("{} ", if open { icons::FOLDER_OPEN } else { icons::FOLDER }))
-        }
-        (Icons::Nerd, Iconed::File(name)) => Some(format!("{} ", icons::of(name).map_or(icons::FILE, |t| t.glyph))),
+        (Icons::Nerd, Iconed::Folder(open)) => Some(format!(
+            "{} ",
+            if open {
+                icons::FOLDER_OPEN
+            } else {
+                icons::FOLDER
+            }
+        )),
+        (Icons::Nerd, Iconed::File(name)) => Some(format!(
+            "{} ",
+            icons::of(name).map_or(icons::FILE, |t| t.glyph)
+        )),
     }
 }
 
@@ -195,7 +211,14 @@ pub(crate) fn draw_tabs(frame: &mut Frame, editor: &Editor, config: &Config, are
         }
         let (name, dirty) = &tabs[i];
         let icon = tab_icon(config.editor.icons, files.get(i).and_then(|f| f.as_deref()));
-        put_text(buf, x, area.y, x + w, &tab_label(name, *dirty, icon.as_deref()), style);
+        put_text(
+            buf,
+            x,
+            area.y,
+            x + w,
+            &tab_label(name, *dirty, icon.as_deref()),
+            style,
+        );
         // **The icon in one ink**: quiet, as the folders in a picker are, and
         // the text ink on the lit tab.
         if let Some(icon) = icon.as_deref() {

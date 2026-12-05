@@ -60,19 +60,26 @@ fn ambiguous_candidates_keep_the_panel_s_columns() {
                 let mut config = Config::default();
                 config.panel.rounded = rounded;
                 let text = yumete_tui::frame_to_text(&mut editor, &config, &ime, 41, 14, None);
-                common::rings_are_rectangles(&text).unwrap_or_else(|e| panic!("{shape} rounded {rounded}: {e}\n{text}"));
+                common::rings_are_rectangles(&text)
+                    .unwrap_or_else(|e| panic!("{shape} rounded {rounded}: {e}\n{text}"));
             }
         }
         if layout == Layout::Horizontal {
             // Measured narrow, a row would be cut short of its last glyph.
             for whole in ["… …", "○ ○"] {
-                assert!(text.contains(whole), "{shape}: {whole:?} is not whole\n{text}");
+                assert!(
+                    text.contains(whole),
+                    "{shape}: {whole:?} is not whole\n{text}"
+                );
             }
         }
         if display == PanelDisplay::Box && layout == Layout::Horizontal {
             // The keys still owed close the widest row: a panel measured
             // narrow would cut them off.
-            assert!(text.contains("○ 乙 b"), "the keys owed after an ambiguous candidate\n{text}");
+            assert!(
+                text.contains("○ 乙 b"),
+                "the keys owed after an ambiguous candidate\n{text}"
+            );
         }
     }
 }

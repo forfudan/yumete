@@ -191,7 +191,11 @@ mod tests {
         assert_eq!(found[0].count, 4);
         // Four of the four words the table holds — 好的 is not one of them —
         // against one in a hundred in prose: a hundred times.
-        assert!((found[0].ratio - 100.0).abs() < 0.001, "{:?}", found[0].ratio);
+        assert!(
+            (found[0].ratio - 100.0).abs() < 0.001,
+            "{:?}",
+            found[0].ratio
+        );
     }
 
     #[test]
@@ -207,7 +211,11 @@ mod tests {
         );
         assert_eq!(plain.len(), 1, "{plain:?}");
         assert_eq!(named.len(), 1, "{named:?}");
-        assert!((plain[0].ratio - named[0].ratio).abs() < 0.001, "{:?}", named[0].ratio);
+        assert!(
+            (plain[0].ratio - named[0].ratio).abs() < 0.001,
+            "{:?}",
+            named[0].ratio
+        );
     }
 
     #[test]

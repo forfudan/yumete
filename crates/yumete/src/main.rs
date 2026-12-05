@@ -136,11 +136,26 @@ fn main() -> ExitCode {
     if cli.pager {
         cli.readonly = true;
     }
-    let Built { mut editor, mut config, config_problems, config_root, named_syntax, guess, mut marks } = match build_editor(&cli) {
+    let Built {
+        mut editor,
+        mut config,
+        config_problems,
+        config_root,
+        named_syntax,
+        guess,
+        mut marks,
+    } = match build_editor(&cli) {
         Ok(built) => built,
         Err(code) => return code,
     };
-    if let Err(code) = open_what_was_asked(&mut editor, &cli, &mut inputs, named_syntax, guess, stdout_tty) {
+    if let Err(code) = open_what_was_asked(
+        &mut editor,
+        &cli,
+        &mut inputs,
+        named_syntax,
+        guess,
+        stdout_tty,
+    ) {
         return code;
     }
     marks.mark("open");
@@ -170,7 +185,11 @@ fn main() -> ExitCode {
         greet_a_first_run(&mut editor);
     }
     marks.mark("session");
-    let Ime { session: mut ime, deferred, start } = set_up_the_ime(&mut editor, &cli, &config, stdout_tty, &mut marks);
+    let Ime {
+        session: mut ime,
+        deferred,
+        start,
+    } = set_up_the_ime(&mut editor, &cli, &config, stdout_tty, &mut marks);
     // Warning: **`-v` on a program file is not an error, and not silent either.**
     // The setting is kept — the next buffer may well be a manuscript — but the
     // page in front of the reader is across, and a flag that appears to do
@@ -201,7 +220,12 @@ fn main() -> ExitCode {
         editor.enter_table();
     }
 
-    report_config_problems(&mut editor, &config, config_problems, config_root.as_deref());
+    report_config_problems(
+        &mut editor,
+        &config,
+        config_problems,
+        config_root.as_deref(),
+    );
     // **恢復那一問要在按鍵之前擺出來**，因為它就是開檔那一刻的事。
     //
     // Warning: **而且要在 `--shot` 那一支之前**：開檔時的通知若排在出圖之後，
@@ -209,7 +233,10 @@ fn main() -> ExitCode {
     // `--shot` 自己不讀會話也不讀草稿（`set_remembering`、`set_reading_drafts`），
     // 所以這兩句在它的圖上不出現——同一串鍵在哪台機器上都畫同一幀。
     if restored > 0 {
-        editor.set_status(yumete_core::say!("cli.picked-up-where-you-left-off", restored));
+        editor.set_status(yumete_core::say!(
+            "cli.picked-up-where-you-left-off",
+            restored
+        ));
     }
     // Recovered work outranks a config typo for the one status line there is.
     // Only the editor has one; the preview prints its own notice instead.
@@ -223,7 +250,9 @@ fn main() -> ExitCode {
     // keys are pressed at that size, so `j` walks the page that is printed.
     let page_asked = cli.shot;
     let shot = match cli.shot_ansi {
-        true => cli.shot.map(|(w, h)| yumete_tui::room_for_the_page(&editor, &config, w, h)),
+        true => cli
+            .shot
+            .map(|(w, h)| yumete_tui::room_for_the_page(&editor, &config, w, h)),
         false => cli.shot,
     };
     let mut settings_page = None;
@@ -233,7 +262,14 @@ fn main() -> ExitCode {
     // to the picture: the view a key leaves is the view the next key scrolls.
     let mut screen = shot.map(|(width, height)| yumete_tui::Offscreen::new(width, height));
     if let Some(pressed) = &cli.keys {
-        (settings_page, genda_page, words_page) = press_the_keys(&mut editor, &config, &mut ime, &start, pressed, screen.as_mut());
+        (settings_page, genda_page, words_page) = press_the_keys(
+            &mut editor,
+            &config,
+            &mut ime,
+            &start,
+            pressed,
+            screen.as_mut(),
+        );
     }
     // Asked for on the command line, and run the same way `:tutor` runs it.
     if cli.tutor {
@@ -247,7 +283,11 @@ fn main() -> ExitCode {
             _ if cli.shot_html => yumete_tui::Form::Html,
             _ => yumete_tui::Form::Text,
         };
-        let pages = yumete_tui::Pages { settings: settings_page.as_ref(), genda: Some(&genda_page), words: Some(&words_page) };
+        let pages = yumete_tui::Pages {
+            settings: settings_page.as_ref(),
+            genda: Some(&genda_page),
+            words: Some(&words_page),
+        };
         return take_the_shot(&mut editor, &config, &mut ime, form, size, screen, pages);
     }
     if printing {
@@ -271,15 +311,37 @@ struct Inputs {
 /// done — `--import-word`, `--grep` and `--files` without `--open`,
 /// `--health`, and standard input passed through.
 fn before_the_editor(cli: &Cli, stdout_tty: bool) -> Result<Inputs, ExitCode> {
-    let (dash, pager, shot, import_word, health) = (cli.dash, cli.pager, cli.shot, cli.import_word, cli.health);
-    let (files, import, grep, listing, export, g) = (&cli.files, &cli.import, &cli.grep, &cli.listing, &cli.export, &cli.g);
-    let (out, overwrite, original, force_language, modifiers) = (&cli.out, cli.overwrite, cli.original, cli.force_language, &cli.modifiers);
+    let (dash, pager, shot, import_word, health) =
+        (cli.dash, cli.pager, cli.shot, cli.import_word, cli.health);
+    let (files, import, grep, listing, export, g) = (
+        &cli.files,
+        &cli.import,
+        &cli.grep,
+        &cli.listing,
+        &cli.export,
+        &cli.g,
+    );
+    let (out, overwrite, original, force_language, modifiers) = (
+        &cli.out,
+        cli.overwrite,
+        cli.original,
+        cli.force_language,
+        &cli.modifiers,
+    );
     // **`-` and `--pager` open text to read**: beside a search, an export or
     // an import, one of the two would be dropped without a word.
     if dash || pager {
         let flag = if pager { "--pager" } else { "'-'" };
-        if import.is_some() || import_word || grep.is_some() || listing.is_some() || export.is_some() || health {
-            eprintln!("yumete: {flag} opens text to read; it takes no search, export, import or --health");
+        if import.is_some()
+            || import_word
+            || grep.is_some()
+            || listing.is_some()
+            || export.is_some()
+            || health
+        {
+            eprintln!(
+                "yumete: {flag} opens text to read; it takes no search, export, import or --health"
+            );
             return Err(ExitCode::from(2));
         }
     }
@@ -300,7 +362,14 @@ fn before_the_editor(cli: &Cli, stdout_tty: bool) -> Result<Inputs, ExitCode> {
         && listing.is_none()
         && export.is_none()
         && !health;
-    let piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(dash, pager, !files.is_empty(), stdin_is_terminal, drawing_a_frame, alone) {
+    let piped: Option<(String, yumete_core::ink::InkLines)> = match pager::plan(
+        dash,
+        pager,
+        !files.is_empty(),
+        stdin_is_terminal,
+        drawing_a_frame,
+        alone,
+    ) {
         pager::Plan::Editor | pager::Plan::Files => None,
         pager::Plan::Piped => {
             let bytes = match pager::read_stdin() {
@@ -313,7 +382,10 @@ fn before_the_editor(cli: &Cli, stdout_tty: bool) -> Result<Inputs, ExitCode> {
             pager::take_keys_from_the_terminal();
             match bytes.is_empty() {
                 true => None,
-                false => Some((pager::without_overstrikes(&String::from_utf8_lossy(&bytes)), Vec::new())),
+                false => Some((
+                    pager::without_overstrikes(&String::from_utf8_lossy(&bytes)),
+                    Vec::new(),
+                )),
             }
         }
         pager::Plan::Refuse(lines) => {
@@ -400,7 +472,9 @@ fn before_the_editor(cli: &Cli, stdout_tty: bool) -> Result<Inputs, ExitCode> {
     };
     if import_word {
         if grep.is_some() || listing.is_some() || export.is_some() {
-            eprintln!("yumete: --import-word converts Word files and exits; it takes no search or export");
+            eprintln!(
+                "yumete: --import-word converts Word files and exits; it takes no search or export"
+            );
             return Err(ExitCode::from(2));
         }
         return Err(run_import_word(files, out.as_deref(), overwrite, original));
@@ -415,7 +489,11 @@ fn before_the_editor(cli: &Cli, stdout_tty: bool) -> Result<Inputs, ExitCode> {
         eprintln!("yumete: --grep and --files ask two different questions; pick one");
         return Err(ExitCode::from(2));
     }
-    if grep.as_ref().or(listing.as_ref()).is_some_and(|p| p.trim().is_empty()) {
+    if grep
+        .as_ref()
+        .or(listing.as_ref())
+        .is_some_and(|p| p.trim().is_empty())
+    {
         // 空的詞一邊會回「什麼都沒有」、一邊會回「每一個檔」——兩種答案，都不是答案。
         eprintln!("yumete: the pattern is empty");
         return Err(ExitCode::from(2));
@@ -455,9 +533,16 @@ fn before_the_editor(cli: &Cli, stdout_tty: bool) -> Result<Inputs, ExitCode> {
     }
 
     if health {
-        return Err(health::run(files.first().map(String::as_str), force_language));
+        return Err(health::run(
+            files.first().map(String::as_str),
+            force_language,
+        ));
     }
-    Ok(Inputs { piped, inflow, imported })
+    Ok(Inputs {
+        piped,
+        inflow,
+        imported,
+    })
 }
 
 /// **What the editor is built with**, ready for the files to be opened.
@@ -479,7 +564,10 @@ struct Marks {
 
 impl Marks {
     fn new() -> Marks {
-        Marks { launch: std::time::Instant::now(), marks: Vec::new() }
+        Marks {
+            launch: std::time::Instant::now(),
+            marks: Vec::new(),
+        }
     }
 
     /// Each mark is the time *since the launch*; the deltas are worked out
@@ -504,7 +592,12 @@ impl Marks {
 /// `--export` done.
 fn build_editor(cli: &Cli) -> Result<Built, ExitCode> {
     let (files, export, out) = (&cli.files, &cli.export, &cli.out);
-    let (force_layout, force_language, force_syntax, force_encoding) = (cli.force_layout, cli.force_language, &cli.force_syntax, &cli.force_encoding);
+    let (force_layout, force_language, force_syntax, force_encoding) = (
+        cli.force_layout,
+        cli.force_language,
+        &cli.force_syntax,
+        &cli.force_encoding,
+    );
     let (private, shot, readonly, pager) = (cli.private, cli.shot, cli.readonly, cli.pager);
     let mut editor = Editor::new();
     // **Formulas in an HTML export are drawn by RaTeX**, which
@@ -572,8 +665,8 @@ fn build_editor(cli: &Cli) -> Result<Built, ExitCode> {
     //
     // 同上面那一格：`settings::apply` 也推它（重載要用），而這一下要趕在第一句話
     // 之前，所以兩邊都有。同一個判準、同一個答案。
-    if let Some(language) = force_language
-        .or_else(|| yumete_core::messages::Language::parse(&config.editor.language))
+    if let Some(language) =
+        force_language.or_else(|| yumete_core::messages::Language::parse(&config.editor.language))
     {
         yumete_core::messages::set_language(language);
     }
@@ -615,7 +708,13 @@ fn build_editor(cli: &Cli) -> Result<Built, ExitCode> {
         },
     };
     if let Some(format) = &export {
-        return Err(run_export(&mut editor, format, files, out.as_deref(), guess));
+        return Err(run_export(
+            &mut editor,
+            format,
+            files,
+            out.as_deref(),
+            guess,
+        ));
     }
     if out.is_some() {
         eprintln!("yumete: --out only means something with --export");
@@ -660,7 +759,15 @@ fn build_editor(cli: &Cli) -> Result<Built, ExitCode> {
     }
     editor.set_pager(pager);
     marks.mark("config");
-    Ok(Built { editor, config, config_problems, config_root, named_syntax, guess, marks })
+    Ok(Built {
+        editor,
+        config,
+        config_problems,
+        config_root,
+        named_syntax,
+        guess,
+        marks,
+    })
 }
 
 /// **The files named, the text piped in and the imported config, opened**,
@@ -674,7 +781,11 @@ fn open_what_was_asked(
     stdout_tty: bool,
 ) -> Result<(), ExitCode> {
     let (files, shot) = (&cli.files, cli.shot);
-    let Inputs { piped, inflow, imported } = inputs;
+    let Inputs {
+        piped,
+        inflow,
+        imported,
+    } = inputs;
     // The files, *after* the session's settings. Opening one may turn the page
     // horizontal — a file a schema calls a table is read across — and a setting
     // applied afterwards would be silently refused, so which layout you got
@@ -768,7 +879,13 @@ fn open_what_was_asked(
 
 /// **Last time's files, reopened** when nothing was named and the session
 /// is wanted; how many came back.
-fn pick_up_where_you_left_off(editor: &mut Editor, cli: &Cli, config: &yumete_config::Config, inputs: &Inputs, printing: bool) -> usize {
+fn pick_up_where_you_left_off(
+    editor: &mut Editor,
+    cli: &Cli,
+    config: &yumete_config::Config,
+    inputs: &Inputs,
+    printing: bool,
+) -> usize {
     // With no file named, open what was open last time — five `:open`s every
     // morning is five too many. Only then: somebody who said which file they
     // wanted gets that file, and nothing else.
@@ -811,7 +928,9 @@ fn pick_up_where_you_left_off(editor: &mut Editor, cli: &Cli, config: &yumete_co
 /// or a helix config seen, read only to know they are there.
 fn greet_a_first_run(editor: &mut Editor) {
     let env = |name: &str| std::env::var(name).ok();
-    let lazyvim = import::nvim_dir(&env).and_then(|dir| import::lazyvim_sign(&dir)).is_some();
+    let lazyvim = import::nvim_dir(&env)
+        .and_then(|dir| import::lazyvim_sign(&dir))
+        .is_some();
     let helix = import::helix_config_path(&env).is_some_and(|path| path.is_file());
     // Warning: **鍵名要寫成字面量。** 那條「文案網」測試掃的是 `say!("…")` 的寫
     // 法；把鍵名存進變量再傳給 `messages::say`，它就掃不到，於是報「在
@@ -874,7 +993,13 @@ impl ImeSetup {
             &config.ime.sentence_single_char,
             &config.ime.word_show,
         );
-        ImeSetup { charsets, single_chars, commit, panel, preedit }
+        ImeSetup {
+            charsets,
+            single_chars,
+            commit,
+            panel,
+            preedit,
+        }
     }
 
     fn apply(&self, ime: &mut ImeSession) {
@@ -905,13 +1030,18 @@ struct Ime {
 
 /// **The input method, the schemes it offers and the words the editor walks
 /// by**: read now when the run prints and exits, else after the first frame.
-fn set_up_the_ime(editor: &mut Editor, cli: &Cli, config: &yumete_config::Config, stdout_tty: bool, marks: &mut Marks) -> Ime {
+fn set_up_the_ime(
+    editor: &mut Editor,
+    cli: &Cli,
+    config: &yumete_config::Config,
+    stdout_tty: bool,
+    marks: &mut Marks,
+) -> Ime {
     let (shot, force_preview, timing) = (cli.shot, cli.force_preview, cli.timing);
     // Which ruby dialect to lay out: whatever the config names, else the one
     // the file's extension implies.
     // The reader's own 用字 groups (#233) — a novel's names, which no built-in
     // 異體字表 can hold.
-
 
     // The built-in Yume IME (Feature #27): load the configured scheme's tables
     // from the data directory. When the data is absent the session is
@@ -948,13 +1078,23 @@ fn set_up_the_ime(editor: &mut Editor, cli: &Cli, config: &yumete_config::Config
     }
     // `:settings <name>` completes the panel's settings by their TOML paths;
     // the core cannot read the table, so it is handed over.
-    let settings: Vec<(String, &'static str)> =
-        yumete_config::panel::all_rows().iter().map(|s| (s.path(), s.label)).collect();
-    yumete_core::command::set_setting_names(&settings.iter().map(|(p, l)| (p.as_str(), *l)).collect::<Vec<_>>());
+    let settings: Vec<(String, &'static str)> = yumete_config::panel::all_rows()
+        .iter()
+        .map(|s| (s.path(), s.label))
+        .collect();
+    yumete_core::command::set_setting_names(
+        &settings
+            .iter()
+            .map(|(p, l)| (p.as_str(), *l))
+            .collect::<Vec<_>>(),
+    );
     marks.mark("schemes");
     let wanted = Scheme::from_tag(&config.ime.scheme).unwrap_or_else(Scheme::first);
     let page_size = config.panel.page_size;
-    let annotation = (config.ime.annotation_modes.clone(), config.ime.annotation.clone());
+    let annotation = (
+        config.ime.annotation_modes.clone(),
+        config.ime.annotation.clone(),
+    );
     let start_scheme = config.ime.start;
     let setup = ImeSetup::of(config);
     // **The app's word lists and yumete's own** are read and written only by a
@@ -1027,8 +1167,12 @@ fn set_up_the_ime(editor: &mut Editor, cli: &Cli, config: &yumete_config::Config
     // is the two tables only (tens of milliseconds), not the 碼表, and the
     // binary carries them, so the shot is the same on any machine that has no
     // Yume of its own installed.
-    let language = (shot.is_some() && deferred.is_some()).then(|| ImeSession::language_only(wanted));
-    editor.set_segmenter(yumete_tui::choose_words(language.as_ref().unwrap_or(&ime), config.editor.word_level));
+    let language =
+        (shot.is_some() && deferred.is_some()).then(|| ImeSession::language_only(wanted));
+    editor.set_segmenter(yumete_tui::choose_words(
+        language.as_ref().unwrap_or(&ime),
+        config.editor.word_level,
+    ));
     drop(language);
     // …and the readings, for `:ruby-auto`. Same source, different question:
     // the segmenter asks where a word ends, the reader asks how it is read.
@@ -1044,13 +1188,27 @@ fn set_up_the_ime(editor: &mut Editor, cli: &Cli, config: &yumete_config::Config
     // …and the book's own words on top of whichever of the three it was. The
     // name on every page is the one word no dictionary has.
     editor.reload_project_words();
-    Ime { session: ime, deferred, start: ImeStart { wanted, page_size, annotation, setup } }
+    Ime {
+        session: ime,
+        deferred,
+        start: ImeStart {
+            wanted,
+            page_size,
+            annotation,
+            setup,
+        },
+    }
 }
 
 /// **The config's problems, said**: on standard error and on the status
 /// line, with what is wrong in the key tables and, once, the keys a table
 /// took from a command.
-fn report_config_problems(editor: &mut Editor, config: &yumete_config::Config, config_problems: Vec<String>, config_root: Option<&std::path::Path>) {
+fn report_config_problems(
+    editor: &mut Editor,
+    config: &yumete_config::Config,
+    config_problems: Vec<String>,
+    config_root: Option<&std::path::Path>,
+) {
     // A config file that does not parse is worth one line: silence is how a
     // typo comes to look like a setting that does not work. **After `-t`**,
     // because a broken config outranks a file that is not a grid.
@@ -1068,7 +1226,11 @@ fn report_config_problems(editor: &mut Editor, config: &yumete_config::Config, c
     // Remembered for each project config: two projects can take different
     // keys with the same tables, and switching between them is no news.
     let project_config = config_root.and_then(yumete_config::local_config_path);
-    if yumete_tui::settings::taken_keys_are_news(&editor.taken_keys(), &yumete_config::data_dir(), project_config.as_deref()) {
+    if yumete_tui::settings::taken_keys_are_news(
+        &editor.taken_keys(),
+        &yumete_config::data_dir(),
+        project_config.as_deref(),
+    ) {
         config_problems.extend(editor.taken_keys_note());
     }
     if !config_problems.is_empty() {
@@ -1089,8 +1251,17 @@ fn press_the_keys(
     start: &ImeStart,
     pressed: &str,
     screen: Option<&mut yumete_tui::Offscreen>,
-) -> (Option<yumete_config::panel::Panel>, yumete_tui::genda_page::Seat, yumete_tui::words_page::Seat) {
-    let ImeStart { wanted, page_size, annotation, setup } = start;
+) -> (
+    Option<yumete_config::panel::Panel>,
+    yumete_tui::genda_page::Seat,
+    yumete_tui::words_page::Seat,
+) {
+    let ImeStart {
+        wanted,
+        page_size,
+        annotation,
+        setup,
+    } = start;
     // Warning: **`\{ime}` 之後那幾個鍵走輸入法**。`--keys` 一律直接叫
     // `editor.on_key` 的話，**離屏拍不到任何 preedit**——而輸入法是這個編輯器最不一樣
     // 的那一塊，這個倉的審查方法又是截圖。同一個形狀的坑：離屏繞開控制器，
@@ -1244,12 +1415,8 @@ fn take_the_shot(
             "yumete: --shot draws one frame and never enters the editor's loop, so {} did nothing here.",
             unheard.join(", ")
         );
-        eprintln!(
-            "        The input method in particular is the front end's: composing and the"
-        );
-        eprintln!(
-            "        candidate panel need a real terminal (a pty), not this."
-        );
+        eprintln!("        The input method in particular is the front end's: composing and the");
+        eprintln!("        candidate panel need a real terminal (a pty), not this.");
     }
     let mut screen = screen.unwrap_or_else(|| yumete_tui::Offscreen::new(width, height));
     let picture = screen.shot(editor, config, ime, form, pages);
@@ -1290,9 +1457,7 @@ fn unheard_requests(editor: &mut Editor) -> Vec<String> {
             rest if rest.starts_with("lang:") => ":yume".to_string(),
             rest if rest.starts_with("commit:") => ":yume-commit".to_string(),
             rest if rest.starts_with("panel:") => ":yume-panel".to_string(),
-            rest if rest.starts_with("inline-preedit:") => {
-                ":yume-inline-preedit".to_string()
-            }
+            rest if rest.starts_with("inline-preedit:") => ":yume-inline-preedit".to_string(),
             rest => match rest.strip_prefix('=') {
                 Some(path) => format!(":yume-table {path}"),
                 None => format!(":yume-scheme {rest}"),
@@ -1355,7 +1520,12 @@ fn unheard_requests(editor: &mut Editor) -> Vec<String> {
 
 /// **The editor, on the terminal**, until it is left: then the session kept
 /// and the exit code it asked for.
-fn run_interactive(editor: &mut Editor, config: &mut yumete_config::Config, ime: &mut ImeSession, deferred: Option<yumete_tui::Deferred>) -> ExitCode {
+fn run_interactive(
+    editor: &mut Editor,
+    config: &mut yumete_config::Config,
+    ime: &mut ImeSession,
+    deferred: Option<yumete_tui::Deferred>,
+) -> ExitCode {
     // **Somewhere to say what went wrong** (#300). The log lives beside the
     // drafts and the sessions in the data directory, not in `~/.config`: that
     // one holds what the reader writes for the program, this is what the
@@ -1415,8 +1585,14 @@ fn run_interactive(editor: &mut Editor, config: &mut yumete_config::Config, ime:
     // 在 `exec` 之後都無處可報——人看到的會是一個空白的終端。
     if let Some(there) = editor.take_reopen_request() {
         if let Err(err) = reopen_in(&there) {
-            eprintln!("yumete: {}", yumete_core::say!("recent.cannot-go-there",
-                there.display().to_string(), err.to_string()));
+            eprintln!(
+                "yumete: {}",
+                yumete_core::say!(
+                    "recent.cannot-go-there",
+                    there.display().to_string(),
+                    err.to_string()
+                )
+            );
             return ExitCode::FAILURE;
         }
     }
@@ -1521,7 +1697,11 @@ fn press(
     config: &yumete_config::Config,
     ime: &mut ImeSession,
     mut screen: Option<&mut yumete_tui::Offscreen>,
-) -> (Option<yumete_config::panel::Panel>, yumete_tui::genda_page::Seat, yumete_tui::words_page::Seat) {
+) -> (
+    Option<yumete_config::panel::Panel>,
+    yumete_tui::genda_page::Seat,
+    yumete_tui::words_page::Seat,
+) {
     let mut settings = yumete_tui::settings_page::Seat::default();
     // The typing trainer, on a clock that moves 200 ms a key: a picture of
     // its figures comes out the same every time.
@@ -1556,11 +1736,16 @@ fn press(
         // ([`yumete_tui::Offscreen::between_keys`]): a copy drifts, and the
         // drift is a picture of a program nobody runs.
         if let Some(screen) = screen.as_deref_mut() {
-            screen.between_keys(editor, config, ime, yumete_tui::Pages {
-                settings: settings.panel.as_ref(),
-                genda: Some(&genda),
-                words: Some(&words),
-            });
+            screen.between_keys(
+                editor,
+                config,
+                ime,
+                yumete_tui::Pages {
+                    settings: settings.panel.as_ref(),
+                    genda: Some(&genda),
+                    words: Some(&words),
+                },
+            );
         }
         let key = match c {
             '\\' => match chars.next() {
@@ -1632,64 +1817,66 @@ fn press(
                         match rest.chars().next() {
                             Some(c) if rest.chars().count() == 1 => Key::Ctrl(c),
                             _ => {
-                                eprintln!("yumete: --keys: ctrl- wants one character, got {rest:?}");
+                                eprintln!(
+                                    "yumete: --keys: ctrl- wants one character, got {rest:?}"
+                                );
                                 std::process::exit(2);
                             }
                         }
                     } else {
-                    match name.as_str() {
-                        "home" => Key::Home,
-                        "end" => Key::End,
-                        "pgup" => Key::PageUp,
-                        "pgdn" => Key::PageDown,
-                        "del" => Key::Delete,
-                        "backtab" => Key::BackTab,
-                        // **四個方向鍵與 `Tab`、`Enter`、`Esc`、退格**。缺了它們，
-                        // 離屏驗不了「面板裏按下去會怎樣」那一整族：面板的提示行
-                        // 寫着「↑ ↓ 上下移動」，寫腳本的人伸手就去拿 `\{down}`。
-                        // `\n` `\e` `\b` 也認得，這裏多給一個寫得出名字的拼法。
-                        "up" => Key::Up,
-                        "down" => Key::Down,
-                        "left" => Key::Left,
-                        "right" => Key::Right,
-                        "tab" => Key::Tab,
-                        "enter" => Key::Enter,
-                        "esc" => Key::Esc,
-                        "bs" => Key::Backspace,
-                        // Shift with an arrow, Home or End: the Windows keys
-                        // select with them in Insert mode.
-                        "shift-left" => Key::ShiftLeft,
-                        "shift-right" => Key::ShiftRight,
-                        "shift-up" => Key::ShiftUp,
-                        "shift-down" => Key::ShiftDown,
-                        "shift-home" => Key::ShiftHome,
-                        "shift-end" => Key::ShiftEnd,
-                        // **`\{space}` 也認**。字面的空格也管用，可一串鍵裏的空格
-                        // 看不見，所以寫腳本的人伸手就去拿這個名字。
-                        "space" => Key::Char(' '),
-                        // Warning: **認不得的名字就地死掉，不是打一行就往下走**。
-                        // `break` 的話這一串鍵**從這裏整個截斷**而退出碼仍然是 0
-                        // ——`frames.sh` 的場景拍的就是錯誤信息，而金樣比對照樣是
-                        // 綠的（它比的是「和上次一樣嗎」，上次也可以是錯的）。
-                        // **`\{A-j}` 與 `\{C-d}`**，同上面那幾條的理由：沒有它們，
-                        // 離屏驗不了任何一個 Alt 或 Ctrl 綁的鍵，包括搜索行上那個
-                        // 繁簡拼音通配。大小寫原樣留着：`A-j` 和 `A-J` 是兩個鍵。
-                        other if other.len() == 3 && other.as_bytes()[1] == b'-' => {
-                            let c = other.chars().nth(2).expect("三個字符");
-                            match other.chars().next() {
-                                Some('A' | 'a') => Key::Alt(c),
-                                Some('C' | 'c') => Key::Ctrl(c),
-                                _ => {
-                                    eprintln!("yumete: --keys: no key called {other:?}");
-                                    std::process::exit(2);
+                        match name.as_str() {
+                            "home" => Key::Home,
+                            "end" => Key::End,
+                            "pgup" => Key::PageUp,
+                            "pgdn" => Key::PageDown,
+                            "del" => Key::Delete,
+                            "backtab" => Key::BackTab,
+                            // **四個方向鍵與 `Tab`、`Enter`、`Esc`、退格**。缺了它們，
+                            // 離屏驗不了「面板裏按下去會怎樣」那一整族：面板的提示行
+                            // 寫着「↑ ↓ 上下移動」，寫腳本的人伸手就去拿 `\{down}`。
+                            // `\n` `\e` `\b` 也認得，這裏多給一個寫得出名字的拼法。
+                            "up" => Key::Up,
+                            "down" => Key::Down,
+                            "left" => Key::Left,
+                            "right" => Key::Right,
+                            "tab" => Key::Tab,
+                            "enter" => Key::Enter,
+                            "esc" => Key::Esc,
+                            "bs" => Key::Backspace,
+                            // Shift with an arrow, Home or End: the Windows keys
+                            // select with them in Insert mode.
+                            "shift-left" => Key::ShiftLeft,
+                            "shift-right" => Key::ShiftRight,
+                            "shift-up" => Key::ShiftUp,
+                            "shift-down" => Key::ShiftDown,
+                            "shift-home" => Key::ShiftHome,
+                            "shift-end" => Key::ShiftEnd,
+                            // **`\{space}` 也認**。字面的空格也管用，可一串鍵裏的空格
+                            // 看不見，所以寫腳本的人伸手就去拿這個名字。
+                            "space" => Key::Char(' '),
+                            // Warning: **認不得的名字就地死掉，不是打一行就往下走**。
+                            // `break` 的話這一串鍵**從這裏整個截斷**而退出碼仍然是 0
+                            // ——`frames.sh` 的場景拍的就是錯誤信息，而金樣比對照樣是
+                            // 綠的（它比的是「和上次一樣嗎」，上次也可以是錯的）。
+                            // **`\{A-j}` 與 `\{C-d}`**，同上面那幾條的理由：沒有它們，
+                            // 離屏驗不了任何一個 Alt 或 Ctrl 綁的鍵，包括搜索行上那個
+                            // 繁簡拼音通配。大小寫原樣留着：`A-j` 和 `A-J` 是兩個鍵。
+                            other if other.len() == 3 && other.as_bytes()[1] == b'-' => {
+                                let c = other.chars().nth(2).expect("三個字符");
+                                match other.chars().next() {
+                                    Some('A' | 'a') => Key::Alt(c),
+                                    Some('C' | 'c') => Key::Ctrl(c),
+                                    _ => {
+                                        eprintln!("yumete: --keys: no key called {other:?}");
+                                        std::process::exit(2);
+                                    }
                                 }
                             }
+                            other => {
+                                eprintln!("yumete: --keys: no key called {other:?}");
+                                std::process::exit(2);
+                            }
                         }
-                        other => {
-                            eprintln!("yumete: --keys: no key called {other:?}");
-                            std::process::exit(2);
-                        }
-                    }
                     }
                 }
                 Some(other) => Key::Char(other),
@@ -1859,7 +2046,11 @@ impl Default for Grep {
 ///
 /// Warning: **給一個檔也算數。** `rg pat file` 是最常見的用法。檔案交給它所在的目錄
 /// 加一條只放它進來的 glob——同一套機器，不另開一條路。
-fn places(what: &str, given: &[String], cwd: &std::path::Path) -> Result<Vec<(std::path::PathBuf, Option<String>)>, ExitCode> {
+fn places(
+    what: &str,
+    given: &[String],
+    cwd: &std::path::Path,
+) -> Result<Vec<(std::path::PathBuf, Option<String>)>, ExitCode> {
     if given.is_empty() {
         return Ok(vec![(cwd.to_path_buf(), None)]);
     }
@@ -1871,12 +2062,18 @@ fn places(what: &str, given: &[String], cwd: &std::path::Path) -> Result<Vec<(st
             continue;
         }
         if path.is_file() {
-            let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(cwd);
+            let dir = path
+                .parent()
+                .filter(|d| !d.as_os_str().is_empty())
+                .unwrap_or(cwd);
             let name = path.file_name().map(|n| n.to_string_lossy().to_string());
             out.push((dir.to_path_buf(), name));
             continue;
         }
-        eprintln!("yumete: {what}: no such file or directory: {}", path.display());
+        eprintln!(
+            "yumete: {what}: no such file or directory: {}",
+            path.display()
+        );
         return Err(ExitCode::from(2));
     }
     Ok(out)
@@ -1921,9 +2118,7 @@ fn what_was_not_looked_at(editor: &Editor, what: &str) -> bool {
     // skipped file holds nothing but this run's own output — so the exit code
     // is left alone.
     if let Some(name) = search.own_output.as_deref() {
-        eprintln!(
-            "yumete: {what}: not searching {name} — it is where this output is going"
-        );
+        eprintln!("yumete: {what}: not searching {name} — it is where this output is going");
     }
     incomplete
 }
@@ -1933,7 +2128,12 @@ fn what_was_not_looked_at(editor: &Editor, what: &str) -> bool {
 /// path written goes to stdout, one a line; how many tracked changes a file
 /// had, and anything wrong, go to stderr, and the exit is non-zero when any
 /// file was not converted.
-fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool, original: bool) -> ExitCode {
+fn run_import_word(
+    paths: &[String],
+    out: Option<&str>,
+    overwrite: bool,
+    original: bool,
+) -> ExitCode {
     use yumete_core::word;
     if paths.is_empty() {
         eprintln!("yumete: --import-word wants a Word file or a folder of them");
@@ -1943,10 +2143,16 @@ fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool, origina
         eprintln!("yumete: {}", yumete_core::say!("import-word.no-pandoc"));
         return ExitCode::from(1);
     }
-    let paths: Vec<std::path::PathBuf> =
-        paths.iter().map(|p| std::path::PathBuf::from(yumete_config::expand_tilde(p))).collect();
+    let paths: Vec<std::path::PathBuf> = paths
+        .iter()
+        .map(|p| std::path::PathBuf::from(yumete_config::expand_tilde(p)))
+        .collect();
     let out = out.map(|o| std::path::PathBuf::from(yumete_config::expand_tilde(o)));
-    let options = word::Options { out, overwrite, original };
+    let options = word::Options {
+        out,
+        overwrite,
+        original,
+    };
     let planned = word::plan(&paths, &options);
     if planned.is_empty() {
         eprintln!("yumete: --import-word found no .doc or .docx there");
@@ -1954,7 +2160,9 @@ fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool, origina
     }
     let mut failed = false;
     for (source, target) in planned {
-        let done = target.and_then(|target| word::convert(&source, &target, &options).map(|made| (target, made)));
+        let done = target.and_then(|target| {
+            word::convert(&source, &target, &options).map(|made| (target, made))
+        });
         match done {
             Ok((target, made)) => {
                 println!("{}", target.display());
@@ -1962,10 +2170,22 @@ fn run_import_word(paths: &[String], out: Option<&str>, overwrite: bool, origina
                     println!("{}", path.display());
                 }
                 let told = match (&made.original, made.revisions) {
-                    (Some(draft), n) => Some(yumete_core::say!("import-word.revisions-kept", source.display(), n, draft.display())),
-                    (None, 0) if original => Some(yumete_core::say!("import-word.no-revisions", source.display())),
+                    (Some(draft), n) => Some(yumete_core::say!(
+                        "import-word.revisions-kept",
+                        source.display(),
+                        n,
+                        draft.display()
+                    )),
+                    (None, 0) if original => Some(yumete_core::say!(
+                        "import-word.no-revisions",
+                        source.display()
+                    )),
                     (None, 0) => None,
-                    (None, n) => Some(yumete_core::say!("import-word.revisions", source.display(), n)),
+                    (None, n) => Some(yumete_core::say!(
+                        "import-word.revisions",
+                        source.display(),
+                        n
+                    )),
                 };
                 if let Some(told) = told {
                     eprintln!("yumete: {told}");
@@ -1999,9 +2219,13 @@ fn run_export(
     guess: Option<&'static yumete_core::encoding::Encoding>,
 ) -> ExitCode {
     let format = format.trim().to_ascii_lowercase();
-    let known = ["html", "htm", "typst", "typ", "epub", "docx", "csv", "tsv", "pdf"];
+    let known = [
+        "html", "htm", "typst", "typ", "epub", "docx", "csv", "tsv", "pdf",
+    ];
     if !known.contains(&format.as_str()) {
-        eprintln!("yumete: --export takes html, typst, epub, docx, csv, tsv or pdf, not '{format}'");
+        eprintln!(
+            "yumete: --export takes html, typst, epub, docx, csv, tsv or pdf, not '{format}'"
+        );
         return ExitCode::from(2);
     }
     // **The export's words**, as `:export` takes them:
@@ -2030,7 +2254,10 @@ fn run_export(
         return ExitCode::from(2);
     }
     if out.is_some() && files.len() > 1 {
-        eprintln!("yumete: --out names one file, and {} were given", files.len());
+        eprintln!(
+            "yumete: --out names one file, and {} were given",
+            files.len()
+        );
         return ExitCode::from(2);
     }
     if let Some(out) = out {
@@ -2049,14 +2276,22 @@ fn run_export(
     // Typst file compiled to PDF is set as it is written.
     let ignored = yumete_core::export::typst_ignores(editor.export_settings());
     if matches!(format.as_str(), "typst" | "typ" | "pdf") && !ignored.is_empty() {
-        eprintln!("yumete: {}", yumete_core::say!("export.not-for-typst", ignored.join(", ")));
+        eprintln!(
+            "yumete: {}",
+            yumete_core::say!("export.not-for-typst", ignored.join(", "))
+        );
     }
     let ignored = yumete_core::docx::ignores(editor.export_settings());
     if format == "docx" && !ignored.is_empty() {
-        eprintln!("yumete: {}", yumete_core::say!("export.not-for-docx", ignored.join(", ")));
+        eprintln!(
+            "yumete: {}",
+            yumete_core::say!("export.not-for-docx", ignored.join(", "))
+        );
     }
-    let sources: Vec<std::path::PathBuf> =
-        files.iter().map(|f| std::path::PathBuf::from(yumete_config::expand_tilde(f))).collect();
+    let sources: Vec<std::path::PathBuf> = files
+        .iter()
+        .map(|f| std::path::PathBuf::from(yumete_config::expand_tilde(f)))
+        .collect();
     let clashes = clashes_in_the_batch(&sources, &format, out);
     let mut failed = false;
     for (source, clash) in sources.into_iter().zip(clashes) {
@@ -2080,7 +2315,14 @@ fn run_export(
         // to be left out rather than dropped without a word.
         let typst = editor.current_buffer().syntax() == yumete_core::syntax::Syntax::Typst;
         if format == "pdf" && typst && !words.is_empty() {
-            eprintln!("yumete: {}", yumete_core::say!("export.typst-sets-its-own", source.display(), words.join(", ")));
+            eprintln!(
+                "yumete: {}",
+                yumete_core::say!(
+                    "export.typst-sets-its-own",
+                    source.display(),
+                    words.join(", ")
+                )
+            );
         }
         let result = match format.as_str() {
             "pdf" => export_pdf(editor, &source, out),
@@ -2118,12 +2360,17 @@ fn clashes_in_the_batch(
 ) -> Vec<Option<String>> {
     use yumete_core::buffer::{same_file, write_target};
     let real: Vec<bool> = sources.iter().map(|s| s.is_file()).collect();
-    let targets: Vec<std::path::PathBuf> = sources.iter().map(|s| written_path(s, format, out)).collect();
+    let targets: Vec<std::path::PathBuf> = sources
+        .iter()
+        .map(|s| written_path(s, format, out))
+        .collect();
     let resolved: Vec<std::path::PathBuf> = targets.iter().map(|t| write_target(t)).collect();
     let inputs: Vec<std::path::PathBuf> = sources.iter().map(|s| write_target(s)).collect();
     // Spelling resolved for a file not written yet, identity for a hard link.
-    let onto_input = |i: usize, j: usize| resolved[i] == inputs[j] || same_file(&targets[i], &sources[j]);
-    let onto_output = |i: usize, j: usize| resolved[i] == resolved[j] || same_file(&targets[i], &targets[j]);
+    let onto_input =
+        |i: usize, j: usize| resolved[i] == inputs[j] || same_file(&targets[i], &sources[j]);
+    let onto_output =
+        |i: usize, j: usize| resolved[i] == resolved[j] || same_file(&targets[i], &targets[j]);
     (0..sources.len())
         .map(|i| {
             if !real[i] || onto_input(i, i) {
@@ -2159,7 +2406,11 @@ fn export_one(
     out: Option<&str>,
 ) -> Result<std::path::PathBuf, String> {
     let target = written_path(source, format, out);
-    let stamp = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| Ok((m.modified()?, m.len()))).ok();
+    let stamp = |p: &std::path::Path| {
+        std::fs::metadata(p)
+            .and_then(|m| Ok((m.modified()?, m.len())))
+            .ok()
+    };
     let before = stamp(&target);
     let said = editor.export_from_the_command_line(format, out)?;
     match stamp(&target) {
@@ -2207,11 +2458,17 @@ fn export_pdf(
             // Beside the source (its images are relative to it), under a
             // name nothing there has: the draft is deleted afterwards, and a
             // file of the reader's own must never be the one deleted.
-            let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = source
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let draft = (0..)
                 .map(|n| match n {
                     0 => source.with_file_name(format!("{stem}.yumete-export.typ")),
-                    n => source.with_file_name(format!("{stem}.yumete-export-{}-{n}.typ", std::process::id())),
+                    n => source.with_file_name(format!(
+                        "{stem}.yumete-export-{}-{n}.typ",
+                        std::process::id()
+                    )),
                 })
                 .find(|p| !p.exists())
                 .expect("an unused name");
@@ -2228,7 +2485,10 @@ fn export_pdf(
         .arg(&input)
         .arg(&target)
         .output()
-        .map_err(|e| yumete_core::messages::could_not_start("typst", &e).unwrap_or_else(|| format!("typst: {e}")));
+        .map_err(|e| {
+            yumete_core::messages::could_not_start("typst", &e)
+                .unwrap_or_else(|| format!("typst: {e}"))
+        });
     if let Some(draft) = temporary {
         let _ = std::fs::remove_file(draft);
     }
@@ -2357,7 +2617,9 @@ fn run_grep(pattern: &str, where_: &[String], g: &Grep) -> ExitCode {
         };
         {
             let mut put = |hit: &yumete_core::search_panel::Hit| -> bool {
-                let Some(file) = hit.file.as_ref() else { return true };
+                let Some(file) = hit.file.as_ref() else {
+                    return true;
+                };
                 // 這一行要進 stdout 了，先把進度那一行抹乾淨。
                 wipe(&pen);
                 // **印得出來的路徑是相對於你站的地方的**，所以「搜了哪裏」一眼看得
@@ -2586,7 +2848,9 @@ fn parse_size(text: &str) -> Result<(u16, u16), String> {
         // `40x` is a typo, `40x999999` is a number nobody meant.
         match part.parse::<u32>() {
             Err(_) => Err(format!("--shot: {which} is not a number: {part:?}")),
-            Ok(0) => Err(format!("--shot: {which} is 0, and nothing can be drawn in it")),
+            Ok(0) => Err(format!(
+                "--shot: {which} is 0, and nothing can be drawn in it"
+            )),
             Ok(n) if n > MAX_CELLS => Err(format!(
                 "--shot: {which} is {n}, and a terminal is at most {MAX_CELLS} cells across"
             )),
@@ -2595,7 +2859,6 @@ fn parse_size(text: &str) -> Result<(u16, u16), String> {
     };
     Ok((read(w, "the width")?, read(h, "the height")?))
 }
-
 
 /// Load a scheme's 碼表 at startup, for a config that asked for one.
 fn switch_scheme_at_startup(
@@ -3047,7 +3310,14 @@ fn preview(editor: &Editor, config: &yumete_config::Config) {
         writeln!(
             out,
             "{}",
-            yumete_core::say!("cli.preview-heading", buf.display_name(), modified, lines, buf.char_count(), extra)
+            yumete_core::say!(
+                "cli.preview-heading",
+                buf.display_name(),
+                modified,
+                lines,
+                buf.char_count(),
+                extra
+            )
         )?;
 
         // A recovery draft is the one thing a reader must be told about before
@@ -3160,7 +3430,13 @@ mod tests {
 
         // 開面板、打一個字、Enter，再把範圍轉到工作路徑，然後一路往下走。
         // `6` 兩下是 本文件 → 緩衝區 → 工作路徑；`j` 四下到名單，再四下走到底。
-        press(&mut editor, "\\{space}/霜\\n66jjjjjjjj", &config, &mut ime, Some(&mut yumete_tui::Offscreen::new(100, 30)));
+        press(
+            &mut editor,
+            "\\{space}/霜\\n66jjjjjjjj",
+            &config,
+            &mut ime,
+            Some(&mut yumete_tui::Offscreen::new(100, 30)),
+        );
 
         assert_eq!(
             editor.current_buffer().display_name(),

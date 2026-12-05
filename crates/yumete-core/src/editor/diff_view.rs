@@ -196,7 +196,8 @@ impl Editor {
     /// old text when that is a copy, and its new text too when both are
     /// ([`DiffView::home`]).
     pub(super) fn diff_made(&self, id: u64) -> bool {
-        self.diff().is_some_and(|d| (d.copy && d.old == id) || (d.home.is_some() && d.new == id))
+        self.diff()
+            .is_some_and(|d| (d.copy && d.old == id) || (d.home.is_some() && d.new == id))
     }
 
     /// The buffer that stands for `id` among the listed ones: the copy is
@@ -228,7 +229,11 @@ impl Editor {
     /// there. `false` when the keys were in no copy.
     pub(super) fn leave_a_copy(&mut self) -> bool {
         let here = self.buffers[self.current].id();
-        match self.diff_view.as_ref().is_some_and(|d| Self::made_for(d).contains(&Some(here))) {
+        match self
+            .diff_view
+            .as_ref()
+            .is_some_and(|d| Self::made_for(d).contains(&Some(here)))
+        {
             true => self.close_diff_quietly(),
             false => false,
         }
@@ -250,7 +255,11 @@ impl Editor {
     /// **Whether a view with texts of its own is open**, which closing
     /// buffers by the list closes first: its copies are on no list.
     pub(super) fn close_a_view_with_copies(&mut self) {
-        if self.diff_view.as_ref().is_some_and(|d| Self::made_for(d).iter().any(Option::is_some)) {
+        if self
+            .diff_view
+            .as_ref()
+            .is_some_and(|d| Self::made_for(d).iter().any(Option::is_some))
+        {
             self.close_diff_quietly();
         }
     }
@@ -262,7 +271,9 @@ impl Editor {
     /// the view is closed whole before the next frame: no copy is ever a
     /// tab, the buffer with the keys, or left behind.
     pub(super) fn keep_the_view_whole(&mut self) {
-        let Some(d) = self.diff_view.as_ref() else { return };
+        let Some(d) = self.diff_view.as_ref() else {
+            return;
+        };
         let made = Self::made_for(d);
         if made.iter().all(Option::is_none) {
             return;
@@ -271,10 +282,9 @@ impl Editor {
         let whole = open(d.old) && open(d.new) && d.home.is_none_or(open);
         let here = self.buffers[self.current].id();
         let astray = (self.live != d.window && made.contains(&Some(here)))
-            || self
-                .panes
-                .iter()
-                .any(|(window, pane)| *window != d.window && *window != self.live && made.contains(&Some(pane.buffer)));
+            || self.panes.iter().any(|(window, pane)| {
+                *window != d.window && *window != self.live && made.contains(&Some(pane.buffer))
+            });
         if !whole || astray {
             self.close_diff_quietly();
         }
@@ -291,7 +301,10 @@ impl Editor {
     /// **Whether a side-by-side view is open**: its window shows one of its
     /// two texts. The page is horizontal while it is ([`Self::layout`]).
     pub fn diff_is_open(&self) -> bool {
-        self.diff().is_some_and(|d| self.diff_shown(d).is_some_and(|id| id == d.old || id == d.new))
+        self.diff().is_some_and(|d| {
+            self.diff_shown(d)
+                .is_some_and(|id| id == d.old || id == d.new)
+        })
     }
 
     /// Which side of the view is being drawn or has the keys, when what is
@@ -331,7 +344,11 @@ impl Editor {
         let len = self.buffers[index].rope().len_chars();
         Some(match self.diff_shown(d) == Some(id) {
             true if d.window == self.live => (index, self.sel.head().min(len), true),
-            true => (index, self.panes.get(&d.window).map_or(0, |p| p.cursor()).min(len), false),
+            true => (
+                index,
+                self.panes.get(&d.window).map_or(0, |p| p.cursor()).min(len),
+                false,
+            ),
             false => (index, self.buffers[index].saved_cursor().min(len), false),
         })
     }
@@ -339,11 +356,17 @@ impl Editor {
     /// Answer every question about `side` for the length of `f`.
     fn with_side<R>(&self, side: Side, f: impl FnOnce() -> R) -> R {
         let Some(d) = self.diff() else { return f() };
-        let Some((buffer, at, live)) = self.side_place(d, side) else { return f() };
+        let Some((buffer, at, live)) = self.side_place(d, side) else {
+            return f();
+        };
         let previous = self.viewing.get();
         self.viewing.set(match live {
             true => None,
-            false => Some(Viewing { buffer, at, window: d.window }),
+            false => Some(Viewing {
+                buffer,
+                at,
+                window: d.window,
+            }),
         });
         let out = f();
         self.viewing.set(previous);
@@ -356,9 +379,18 @@ impl Editor {
         let d = self.diff()?;
         let other = self.side_in_view()?.other();
         let (buffer, at, _) = self.side_place(d, other)?;
-        let guard = Viewed { editor: self, previous: self.viewing.get(), previous_wrap: self.viewing_wrap.get(), code: Some(&d.code) };
+        let guard = Viewed {
+            editor: self,
+            previous: self.viewing.get(),
+            previous_wrap: self.viewing_wrap.get(),
+            code: Some(&d.code),
+        };
         self.code_cache.swap(&d.code);
-        self.viewing.set(Some(Viewing { buffer, at, window: d.window }));
+        self.viewing.set(Some(Viewing {
+            buffer,
+            at,
+            window: d.window,
+        }));
         self.viewing_wrap.set(Some(self.wrap_for(available)));
         let pane = Pane {
             buffer: self.buffers[buffer].id(),
@@ -388,7 +420,12 @@ impl Editor {
             false => (old, new),
             true => (new, old),
         };
-        Some(DiffColumns { left, right, keys_left: (side == Side::Old) != d.swapped, side })
+        Some(DiffColumns {
+            left,
+            right,
+            keys_left: (side == Side::Old) != d.swapped,
+            side,
+        })
     }
 
     /// The lines the gutter numbers, in the view: the longer text's, so the
@@ -411,13 +448,24 @@ impl Editor {
     /// typing stops ([`Self::diff_tick`]).
     pub(super) fn diff_alignment(&self) -> Option<Rc<Alignment>> {
         let d = self.diff()?;
-        let (l, r) = (&self.buffers[self.buffer_with(d.old)?], &self.buffers[self.buffer_with(d.new)?]);
+        let (l, r) = (
+            &self.buffers[self.buffer_with(d.old)?],
+            &self.buffers[self.buffer_with(d.new)?],
+        );
         let revisions = (l.revision(), r.revision());
-        if let Some(a) = d.aligned.borrow().as_ref().filter(|a| a.revisions == revisions) {
+        if let Some(a) = d
+            .aligned
+            .borrow()
+            .as_ref()
+            .filter(|a| a.revisions == revisions)
+        {
             return Some(a.alignment.clone());
         }
         let (old_text, new_text) = (l.rope().to_string(), r.rope().to_string());
-        let (old, new): (Vec<&str>, Vec<&str>) = (old_text.split('\n').collect(), new_text.split('\n').collect());
+        let (old, new): (Vec<&str>, Vec<&str>) = (
+            old_text.split('\n').collect(),
+            new_text.split('\n').collect(),
+        );
         let hashes = (line_hashes(&old_text), line_hashes(&new_text));
         let segment = |line: &str| self.segmenter.segment(line);
         let alignment = match d.aligned.borrow().as_ref() {
@@ -425,7 +473,13 @@ impl Editor {
                 let kept = |before: &[u64], now: &[u64]| -> (usize, usize) {
                     let head = before.iter().zip(now).take_while(|(a, b)| a == b).count();
                     let room = before.len().min(now.len()) - head;
-                    let tail = before.iter().rev().zip(now.iter().rev()).take(room).take_while(|(a, b)| a == b).count();
+                    let tail = before
+                        .iter()
+                        .rev()
+                        .zip(now.iter().rev())
+                        .take(room)
+                        .take_while(|(a, b)| a == b)
+                        .count();
                     (head, tail)
                 };
                 let window = align::Window {
@@ -440,7 +494,11 @@ impl Editor {
             None => align::align_anchored(&old, &new, &d.anchors.borrow(), &segment),
         };
         let alignment = Rc::new(alignment);
-        *d.aligned.borrow_mut() = Some(Aligned { revisions, hashes, alignment: alignment.clone() });
+        *d.aligned.borrow_mut() = Some(Aligned {
+            revisions,
+            hashes,
+            alignment: alignment.clone(),
+        });
         Some(alignment)
     }
 
@@ -458,16 +516,33 @@ impl Editor {
             return;
         }
         d.full_due.set(None);
-        let (Some(li), Some(ri)) = (self.buffer_with(d.old), self.buffer_with(d.new)) else { return };
+        let (Some(li), Some(ri)) = (self.buffer_with(d.old), self.buffer_with(d.new)) else {
+            return;
+        };
         let revisions = (self.buffers[li].revision(), self.buffers[ri].revision());
-        let (old_text, new_text) = (self.buffers[li].rope().to_string(), self.buffers[ri].rope().to_string());
-        let (old, new): (Vec<&str>, Vec<&str>) = (old_text.split('\n').collect(), new_text.split('\n').collect());
+        let (old_text, new_text) = (
+            self.buffers[li].rope().to_string(),
+            self.buffers[ri].rope().to_string(),
+        );
+        let (old, new): (Vec<&str>, Vec<&str>) = (
+            old_text.split('\n').collect(),
+            new_text.split('\n').collect(),
+        );
         let segment = |line: &str| self.segmenter.segment(line);
-        let alignment = Rc::new(align::align_anchored(&old, &new, &d.anchors.borrow(), &segment));
+        let alignment = Rc::new(align::align_anchored(
+            &old,
+            &new,
+            &d.anchors.borrow(),
+            &segment,
+        ));
         let now = (self.buffers[li].revision(), self.buffers[ri].revision());
         if now == revisions {
             let hashes = (line_hashes(&old_text), line_hashes(&new_text));
-            *d.aligned.borrow_mut() = Some(Aligned { revisions, hashes, alignment });
+            *d.aligned.borrow_mut() = Some(Aligned {
+                revisions,
+                hashes,
+                alignment,
+            });
         }
     }
 
@@ -475,8 +550,17 @@ impl Editor {
     fn diff_rows(&self, side: Side, line: usize, width: usize) -> usize {
         let Some(d) = self.diff() else { return 1 };
         let place = |s: Side| self.side_place(d, s).map_or(0, |p| p.1);
-        let revision = |id: u64| self.buffer_with(id).map_or(0, |i| self.buffers[i].revision());
-        let stamp = (revision(d.old), revision(d.new), width, place(Side::Old), place(Side::New));
+        let revision = |id: u64| {
+            self.buffer_with(id)
+                .map_or(0, |i| self.buffers[i].revision())
+        };
+        let stamp = (
+            revision(d.old),
+            revision(d.new),
+            width,
+            place(Side::Old),
+            place(Side::New),
+        );
         {
             let mut memo = d.rows.borrow_mut();
             if memo.stamp != Some(stamp) {
@@ -510,8 +594,12 @@ impl Editor {
     /// `width` — what the measure asks (`crate::wrap::Measure::pads`). None
     /// outside a view.
     pub fn diff_pads(&self, width: usize, line: usize) -> usize {
-        let Some(side) = self.side_in_view() else { return 0 };
-        let Some(al) = self.diff_alignment() else { return 0 };
+        let Some(side) = self.side_in_view() else {
+            return 0;
+        };
+        let Some(al) = self.diff_alignment() else {
+            return 0;
+        };
         if self.fold_hides(line) {
             return 0;
         }
@@ -524,15 +612,25 @@ impl Editor {
     pub fn diff_key(&self) -> Option<DiffKey> {
         let side = self.side_in_view()?;
         let d = self.diff()?;
-        let revision = |id: u64| self.buffer_with(id).map_or(0, |i| self.buffers[i].revision());
-        Some(DiffKey { revisions: (revision(d.old), revision(d.new)), side })
+        let revision = |id: u64| {
+            self.buffer_with(id)
+                .map_or(0, |i| self.buffers[i].revision())
+        };
+        Some(DiffKey {
+            revisions: (revision(d.old), revision(d.new)),
+            side,
+        })
     }
 
     /// [`Self::diff_pads`] for an estimate: the pads that changes make,
     /// without measuring every unchanged pair ([`Alignment::change_pads_after`]).
     pub fn diff_change_pads(&self, width: usize, line: usize) -> usize {
-        let Some(side) = self.side_in_view() else { return 0 };
-        let Some(al) = self.diff_alignment() else { return 0 };
+        let Some(side) = self.side_in_view() else {
+            return 0;
+        };
+        let Some(al) = self.diff_alignment() else {
+            return 0;
+        };
         if self.fold_hides(line) {
             return 0;
         }
@@ -542,8 +640,12 @@ impl Editor {
     /// **Filler rows before the first line on the page** of the side being
     /// drawn or keyed: the lines the other side has above everything.
     pub fn diff_lead(&self, width: usize) -> crate::wrap::Lead {
-        let Some(side) = self.side_in_view() else { return crate::wrap::Lead::top(0) };
-        let Some(al) = self.diff_alignment() else { return crate::wrap::Lead::top(0) };
+        let Some(side) = self.side_in_view() else {
+            return crate::wrap::Lead::top(0);
+        };
+        let Some(al) = self.diff_alignment() else {
+            return crate::wrap::Lead::top(0);
+        };
         crate::wrap::Lead::top(al.lead(side, &|s, l| self.diff_rows(s, l, width)))
     }
 
@@ -581,14 +683,21 @@ impl Editor {
         let (d, side, al) = (self.diff()?, self.side_in_view()?, self.diff_alignment()?);
         let runs = al.folds().iter().map(|run| {
             let lines = run.on(side);
-            (lines.start, lines.end - 1, !d.opened.contains(&run.old.start), run.old.start)
+            (
+                lines.start,
+                lines.end - 1,
+                !d.opened.contains(&run.old.start),
+                run.old.start,
+            )
         });
         Some(runs.collect())
     }
 
     /// **Open or close the folded run** that starts on `old` of the old text.
     pub(super) fn set_diff_fold_open(&mut self, old: usize, open: bool) {
-        let Some(d) = self.diff_view.as_mut() else { return };
+        let Some(d) = self.diff_view.as_mut() else {
+            return;
+        };
         match open {
             true => d.opened.insert(old),
             false => d.opened.remove(&old),
@@ -619,13 +728,23 @@ impl Editor {
 
     /// **The row beside `top` of `side`**, on the other side.
     pub fn diff_twin_top(&self, side: Side, top: Anchor, width: usize) -> Anchor {
-        let Some(al) = self.diff_alignment() else { return top };
+        let Some(al) = self.diff_alignment() else {
+            return top;
+        };
         let rows = |s: Side, l: usize| self.diff_rows(s, l, width);
         let ((line, index), walk) = al.twin(side, top.line, top.index_in_line, &rows);
         self.with_side(side.other(), || {
             self.with_page_measure(width, |rope, m| {
                 let line = line.min(rope.len_lines().saturating_sub(1));
-                crate::wrap::advance(rope, Anchor { line, index_in_line: index }, m, walk)
+                crate::wrap::advance(
+                    rope,
+                    Anchor {
+                        line,
+                        index_in_line: index,
+                    },
+                    m,
+                    walk,
+                )
             })
         })
     }
@@ -635,18 +754,37 @@ impl Editor {
         let side = self.side_in_view()?;
         let al = self.diff_alignment()?;
         Some(match (al.line(side, line), al.moved(side, line)) {
-            (LineState::Same, _) => DiffInk { side, changed: false, moved: false, marks: Vec::new() },
-            (LineState::Changed(_), Some(_)) => DiffInk { side, changed: true, moved: true, marks: Vec::new() },
-            (LineState::Changed(marks), None) => DiffInk { side, changed: true, moved: false, marks: marks.to_vec() },
+            (LineState::Same, _) => DiffInk {
+                side,
+                changed: false,
+                moved: false,
+                marks: Vec::new(),
+            },
+            (LineState::Changed(_), Some(_)) => DiffInk {
+                side,
+                changed: true,
+                moved: true,
+                marks: Vec::new(),
+            },
+            (LineState::Changed(marks), None) => DiffInk {
+                side,
+                changed: true,
+                moved: false,
+                marks: marks.to_vec(),
+            },
         })
     }
 
     /// **The `␊` a side-by-side diff draws in `line`**: one where a line break
     /// was added or taken away (an empty word mark).
     pub(super) fn diff_breaks_on_line(&self, line: usize) -> Vec<crate::drawn::Run> {
-        let Some(ink) = self.diff_ink(line) else { return Vec::new() };
+        let Some(ink) = self.diff_ink(line) else {
+            return Vec::new();
+        };
         let marks = ink.marks.iter().filter(|r| r.is_empty());
-        marks.map(|r| crate::drawn::Run::new(r.start, "␊", crate::drawn::Ink::DiffBreak)).collect()
+        marks
+            .map(|r| crate::drawn::Run::new(r.start, "␊", crate::drawn::Ink::DiffBreak))
+            .collect()
     }
 
     /// **「moved from line 12」**: where the line the caret is on went or
@@ -665,7 +803,10 @@ impl Editor {
         let side = self.side_in_view()?;
         let changes = self.diff_alignment()?.changes();
         let line = self.cursor_line();
-        let n = changes.iter().filter(|c| Self::change_line(c, side, self.current_buffer().line_count()) <= line).count();
+        let n = changes
+            .iter()
+            .filter(|c| Self::change_line(c, side, self.current_buffer().line_count()) <= line)
+            .count();
         Some((n, changes.len()))
     }
 
@@ -690,7 +831,12 @@ impl Editor {
     /// copy goes by. The view takes the window the file was in, and closing
     /// it — `:diff`, the window, the buffer — drops both copies and puts the
     /// keys back in the file.
-    pub(super) fn open_diff_of_copies(&mut self, old: (String, String), new: (String, String), titles: (String, String)) {
+    pub(super) fn open_diff_of_copies(
+        &mut self,
+        old: (String, String),
+        new: (String, String),
+        titles: (String, String),
+    ) {
         self.close_diff_quietly();
         let home = self.current_buffer().id();
         let line = self.cursor_line();
@@ -703,7 +849,14 @@ impl Editor {
         buffer.save_cursor(at);
         self.buffers.push(buffer);
         self.show_without_a_trace(self.buffers.len() - 1);
-        self.open_diff_from(Base::Copy { text: old.0, name: old.1 }, titles, Some(home));
+        self.open_diff_from(
+            Base::Copy {
+                text: old.0,
+                name: old.1,
+            },
+            titles,
+            Some(home),
+        );
     }
 
     /// Show a buffer the way the view moves between its own texts: no jump
@@ -758,9 +911,11 @@ impl Editor {
         // Lines are compared without their endings, so two texts that differ
         // only there have no change to show; that is said, not hidden.
         let endings = changes == 0
-            && self.diff().is_some_and(|d| match (self.buffer_with(d.old), self.buffer_with(d.new)) {
-                (Some(o), Some(n)) => self.buffers[o].rope() != self.buffers[n].rope(),
-                _ => false,
+            && self.diff().is_some_and(|d| {
+                match (self.buffer_with(d.old), self.buffer_with(d.new)) {
+                    (Some(o), Some(n)) => self.buffers[o].rope() != self.buffers[n].rope(),
+                    _ => false,
+                }
             });
         let said = match (changes, far) {
             (0, _) if endings => say!("diff.view-line-endings"),
@@ -780,14 +935,16 @@ impl Editor {
     /// closed they go to whichever text is still open, and with none, to an
     /// empty one. A window that showed a copy turns to the file as well.
     fn close_diff_quietly(&mut self) -> bool {
-        let Some(d) = self.diff_view.take() else { return false };
+        let Some(d) = self.diff_view.take() else {
+            return false;
+        };
         let made: Vec<u64> = Self::made_for(&d).into_iter().flatten().collect();
         let file = d.home.unwrap_or(d.new);
         let file = Some(file).filter(|id| !made.contains(id) && self.buffer_with(*id).is_some());
         if made.contains(&self.buffers[self.current].id()) {
-            let back = file
-                .and_then(|id| self.buffer_with(id))
-                .or_else(|| (0..self.buffers.len()).find(|&i| !made.contains(&self.buffers[i].id())));
+            let back = file.and_then(|id| self.buffer_with(id)).or_else(|| {
+                (0..self.buffers.len()).find(|&i| !made.contains(&self.buffers[i].id()))
+            });
             let back = back.unwrap_or_else(|| {
                 self.buffers.push(crate::Buffer::scratch());
                 self.buffers.len() - 1
@@ -798,7 +955,11 @@ impl Editor {
             }
         }
         if let Some(file) = file {
-            for pane in self.panes.values_mut().filter(|pane| made.contains(&pane.buffer)) {
+            for pane in self
+                .panes
+                .values_mut()
+                .filter(|pane| made.contains(&pane.buffer))
+            {
                 pane.seen.retain(|&id| id != file);
                 pane.seen.push(file);
             }
@@ -833,7 +994,11 @@ impl Editor {
 
     /// **Closing the view's window closes the view**, and its copy with it.
     pub(super) fn forget_a_closed_diff(&mut self) {
-        if self.diff_view.as_ref().is_some_and(|d| !self.windows.has(d.window)) {
+        if self
+            .diff_view
+            .as_ref()
+            .is_some_and(|d| !self.windows.has(d.window))
+        {
             self.close_diff_quietly();
         }
     }
@@ -871,14 +1036,28 @@ impl Editor {
     /// is titled as the file.
     pub(super) fn diff_with_file(&mut self, other: Option<&str>) {
         self.leave_a_copy();
-        let Some((path, text)) = self.text_to_compare(other) else { return };
+        let Some((path, text)) = self.text_to_compare(other) else {
+            return;
+        };
         let name = self.diff_name();
-        let theirs = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let theirs = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let (title, copy_name) = match self.current_buffer().path() == Some(path.as_path()) {
-            true => (say!("diff.title-saved", name), say!("diff.title-saved", self.current_buffer().display_name())),
+            true => (
+                say!("diff.title-saved", name),
+                say!("diff.title-saved", self.current_buffer().display_name()),
+            ),
             false => (theirs.clone(), say!("diff.title-saved", theirs)),
         };
-        self.open_diff(Base::Copy { text, name: copy_name }, (title, name));
+        self.open_diff(
+            Base::Copy {
+                text,
+                name: copy_name,
+            },
+            (title, name),
+        );
     }
 
     /// `:git-diff [commit]` — **beside what git has**, `HEAD` unless a commit
@@ -895,7 +1074,10 @@ impl Editor {
         };
         let commit = commit.unwrap_or("HEAD");
         let encoding = self.current_buffer().encoding_on_disk();
-        self.show_git_diff(commit, crate::vcs::Changes::text_at(&path, commit, encoding));
+        self.show_git_diff(
+            commit,
+            crate::vcs::Changes::text_at(&path, commit, encoding),
+        );
     }
 
     /// The view beside `text`, what git had of this file at `commit`, or
@@ -911,7 +1093,13 @@ impl Editor {
         let name = self.diff_name();
         let title = say!("diff.title-revision", commit, name);
         let copy_name = format!("{} @ {commit}", self.current_buffer().display_name());
-        self.open_diff(Base::Copy { text, name: copy_name }, (title, name));
+        self.open_diff(
+            Base::Copy {
+                text,
+                name: copy_name,
+            },
+            (title, name),
+        );
     }
 
     /// `:diff-mark` — **this file is the one to compare with** (VS Code's
@@ -929,7 +1117,10 @@ impl Editor {
     /// `m` in the file tree: **the file under the highlight is the one to
     /// compare with**, open or not.
     pub(super) fn diff_mark_file(&mut self, path: std::path::PathBuf) {
-        let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
         self.diff_marked = Some(DiffMark::File(path));
         self.status = say!("diff.marked", name);
     }
@@ -976,10 +1167,16 @@ impl Editor {
     /// **`]c` `[c` (`]g` `[g`) in the view**: the next or previous change.
     /// At the last one it stops and says so; it does not go round.
     pub(super) fn diff_go(&mut self, forward: bool) {
-        let (Some(side), Some(al)) = (self.side_in_view(), self.diff_alignment()) else { return };
+        let (Some(side), Some(al)) = (self.side_in_view(), self.diff_alignment()) else {
+            return;
+        };
         let lines = self.current_buffer().line_count();
         let here = self.cursor_line();
-        let starts: Vec<usize> = al.changes().iter().map(|c| Self::change_line(c, side, lines)).collect();
+        let starts: Vec<usize> = al
+            .changes()
+            .iter()
+            .map(|c| Self::change_line(c, side, lines))
+            .collect();
         let found = match forward {
             true => starts.iter().copied().find(|&l| l > here),
             false => starts.iter().rev().copied().find(|&l| l < here),
@@ -997,7 +1194,9 @@ impl Editor {
 
     /// `]G` `[G` in the view: the last change, or the first.
     pub(super) fn diff_go_to_the_end(&mut self, last: bool) {
-        let (Some(side), Some(al)) = (self.side_in_view(), self.diff_alignment()) else { return };
+        let (Some(side), Some(al)) = (self.side_in_view(), self.diff_alignment()) else {
+            return;
+        };
         let lines = self.current_buffer().line_count();
         let changes = al.changes();
         let pick = match last {
@@ -1040,7 +1239,9 @@ impl Editor {
             self.status = say!("diff.not-in-view");
             return;
         }
-        let Some(d) = self.diff_view.as_mut() else { return };
+        let Some(d) = self.diff_view.as_mut() else {
+            return;
+        };
         d.swapped = !d.swapped;
         self.status = match d.swapped {
             true => say!("diff.swapped-right"),
@@ -1059,7 +1260,9 @@ impl Editor {
             self.status = say!("diff.not-in-view");
             return;
         }
-        let (Some(d), Some(side)) = (self.diff(), self.side_in_view()) else { return };
+        let (Some(d), Some(side)) = (self.diff(), self.side_in_view()) else {
+            return;
+        };
         if off {
             d.anchors.borrow_mut().clear();
             *d.dangling.borrow_mut() = None;
@@ -1069,7 +1272,10 @@ impl Editor {
         }
         let rope = self.current_buffer().rope();
         let (from, to) = self.selection();
-        let (first, last) = (rope.char_to_line(from), rope.char_to_line(to.saturating_sub(1).max(from)));
+        let (first, last) = (
+            rope.char_to_line(from),
+            rope.char_to_line(to.saturating_sub(1).max(from)),
+        );
         let lines: Vec<usize> = match last > first {
             true => vec![first, (last + 1).min(rope.len_lines().saturating_sub(1))],
             false => vec![first],
@@ -1079,7 +1285,11 @@ impl Editor {
             Side::New => pair.1,
         };
         // A line already pinned: that point goes.
-        let pinned = d.anchors.borrow().iter().position(|p| lines.len() == 1 && at(p) == first);
+        let pinned = d
+            .anchors
+            .borrow()
+            .iter()
+            .position(|p| lines.len() == 1 && at(p) == first);
         if let Some(k) = pinned {
             d.anchors.borrow_mut().remove(k);
             *d.aligned.borrow_mut() = None;
@@ -1108,7 +1318,10 @@ impl Editor {
             };
             // Each pair stands in order with the others: one line above
             // another on one side is above it on the other too.
-            if anchors.iter().any(|&(o, n)| (o < pair.0) != (n < pair.1) || (o == pair.0) != (n == pair.1)) {
+            if anchors
+                .iter()
+                .any(|&(o, n)| (o < pair.0) != (n < pair.1) || (o == pair.0) != (n == pair.1))
+            {
                 self.status = say!("diff.align-crosses");
                 return;
             }
@@ -1131,16 +1344,28 @@ impl Editor {
         let (d, side) = (self.diff()?, self.side_in_view()?);
         // The points follow an edit when the texts are aligned again.
         self.diff_alignment()?;
-        let paired = d.anchors.borrow().iter().any(|&(o, n)| line == if side == Side::Old { o } else { n });
-        let waiting = d.dangling.borrow().as_ref().is_some_and(|(s, lines)| *s == side && lines.contains(&line));
+        let paired = d
+            .anchors
+            .borrow()
+            .iter()
+            .any(|&(o, n)| line == if side == Side::Old { o } else { n });
+        let waiting = d
+            .dangling
+            .borrow()
+            .as_ref()
+            .is_some_and(|(s, lines)| *s == side && lines.contains(&line));
         (paired || waiting).then_some(paired)
     }
 
     /// The keys to the other text.
     pub(super) fn diff_cross(&mut self) -> bool {
         let Some(d) = self.diff() else { return false };
-        let Some(side) = self.side_in_view() else { return false };
-        let Some(index) = self.buffer_with(Self::side_id(d, side.other())) else { return false };
+        let Some(side) = self.side_in_view() else {
+            return false;
+        };
+        let Some(index) = self.buffer_with(Self::side_id(d, side.other())) else {
+            return false;
+        };
         // The caret goes to the line beside its own, so the page need not
         // move to find it.
         if let Some(al) = self.diff_alignment() {
@@ -1183,7 +1408,9 @@ impl Editor {
             self.status = say!("change.none-here");
             return;
         };
-        let other = self.diff().and_then(|d| self.buffer_with(Self::side_id(d, side.other())));
+        let other = self
+            .diff()
+            .and_then(|d| self.buffer_with(Self::side_id(d, side.other())));
         if other.is_some_and(|i| self.buffers[i].is_readonly()) {
             self.status = say!("diff.other-read-only");
             return;
@@ -1201,7 +1428,9 @@ impl Editor {
     /// with the other side's, in this file's own line ending.
     fn take_change(&mut self, change: &Change, into: Side) {
         let Some(d) = self.diff() else { return };
-        let Some(from) = self.buffer_with(Self::side_id(d, into.other())) else { return };
+        let Some(from) = self.buffer_with(Self::side_id(d, into.other())) else {
+            return;
+        };
         let source = self.buffers[from].rope();
         let eol = self.current_buffer().ending().to_string();
         let mut text: String = change

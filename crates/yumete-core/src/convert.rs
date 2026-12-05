@@ -424,7 +424,12 @@ mod tests {
     fn the_glyph_tables_are_one_character_for_one_character() {
         for side in [Side::C, Side::G] {
             let map = &table(side).forward;
-            assert!(map.len() > 60, "{} has only {} rows", side.word(), map.len());
+            assert!(
+                map.len() > 60,
+                "{} has only {} rows",
+                side.word(),
+                map.len()
+            );
             // The whole promise of this step: length in equals length out.
             let sample = "說爲內吳呂溫錄羣峯黃橫";
             assert_eq!(
@@ -457,7 +462,10 @@ mod tests {
                 assert_eq!(forward.get(&from), Some(&to), "{from} does not make {to}");
             }
         }
-        assert_eq!(unrespell("説内吴吕温録黄横奬", Side::C), "說內吳呂溫錄黃橫獎");
+        assert_eq!(
+            unrespell("説内吴吕温録黄横奬", Side::C),
+            "說內吳呂溫錄黃橫獎"
+        );
         // 通規 folds 蝨 into 虱 and 嶽 into 岳; going back does not guess.
         assert_eq!(unrespell("虱岳", Side::C), "虱岳");
     }
@@ -626,10 +634,19 @@ mod tests {
     #[test]
     fn a_mainland_standard_route_runs_opencc_then_the_table() {
         // s2t gives 説 as 說 and 内 as 內; the 通規 table turns them back.
-        assert_eq!(run(Side::S, Side::C, false, "他说内人在里面"), "他説内人在裏面");
+        assert_eq!(
+            run(Side::S, Side::C, false, "他说内人在里面"),
+            "他説内人在裏面"
+        );
         // And out of it: the table backwards first, so t2tw can read it.
-        assert_eq!(run(Side::C, Side::Tw, false, "他説内人在裏面，吴先生"), "他說內人在裡面，吳先生");
-        assert_eq!(run(Side::T, Side::Jp, false, "國語學會經濟"), "国語学会経済");
+        assert_eq!(
+            run(Side::C, Side::Tw, false, "他説内人在裏面，吴先生"),
+            "他說內人在裡面，吳先生"
+        );
+        assert_eq!(
+            run(Side::T, Side::Jp, false, "國語學會經濟"),
+            "国語学会経済"
+        );
     }
 
     #[test]

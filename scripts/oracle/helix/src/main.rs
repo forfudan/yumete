@@ -10,9 +10,9 @@
 //! 「照參考實現」這句話只有在**能問得到參考實現**的時候纔是一句話。靠讀 helix 的
 //! 源碼推它會怎麼答，推錯過三次。
 use helix_core::doc_formatter::TextFormat;
+use helix_core::graphemes::next_grapheme_boundary;
 use helix_core::movement::{self, Direction, Movement};
 use helix_core::text_annotations::TextAnnotations;
-use helix_core::graphemes::next_grapheme_boundary;
 use helix_core::{Range, Rope};
 
 fn show(slice: helix_core::RopeSlice, r: Range) -> String {
@@ -56,10 +56,42 @@ fn main() {
             "B" => movement::move_prev_long_word_start(slice, r, count),
             "E" => movement::move_next_long_word_end(slice, r, count),
             "ge" => movement::move_prev_word_end(slice, r, count),
-            "h" => movement::move_horizontally(slice, r, Direction::Backward, count, Movement::Move, &fmt, &mut ann),
-            "l" => movement::move_horizontally(slice, r, Direction::Forward, count, Movement::Move, &fmt, &mut ann),
-            "j" => movement::move_vertically(slice, r, Direction::Forward, count, Movement::Move, &fmt, &mut ann),
-            "k" => movement::move_vertically(slice, r, Direction::Backward, count, Movement::Move, &fmt, &mut ann),
+            "h" => movement::move_horizontally(
+                slice,
+                r,
+                Direction::Backward,
+                count,
+                Movement::Move,
+                &fmt,
+                &mut ann,
+            ),
+            "l" => movement::move_horizontally(
+                slice,
+                r,
+                Direction::Forward,
+                count,
+                Movement::Move,
+                &fmt,
+                &mut ann,
+            ),
+            "j" => movement::move_vertically(
+                slice,
+                r,
+                Direction::Forward,
+                count,
+                Movement::Move,
+                &fmt,
+                &mut ann,
+            ),
+            "k" => movement::move_vertically(
+                slice,
+                r,
+                Direction::Backward,
+                count,
+                Movement::Move,
+                &fmt,
+                &mut ann,
+            ),
             _ => panic!("unknown motion {m}"),
         };
         println!("{m}: {}", show(slice, r));

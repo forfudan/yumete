@@ -260,8 +260,20 @@ impl Default for Settings {
 /// **The words `:export` and `ye --export` take**, each the
 /// setting of the same name for one export. `page=` and `font=` take a value.
 pub const WORDS: &[&str] = &[
-    "vertical", "horizontal", "hanging", "no-hanging", "ruby-html", "no-ruby-html", "ruby-typst", "no-ruby-typst",
-    "ruby-markdown", "no-ruby-markdown", "turn", "jlreq", "page=", "font=",
+    "vertical",
+    "horizontal",
+    "hanging",
+    "no-hanging",
+    "ruby-html",
+    "no-ruby-html",
+    "ruby-typst",
+    "no-ruby-typst",
+    "ruby-markdown",
+    "no-ruby-markdown",
+    "turn",
+    "jlreq",
+    "page=",
+    "font=",
 ];
 
 impl Settings {
@@ -333,7 +345,12 @@ impl Settings {
                 // shell would want it written. `font="A B, serif"` is a list
                 // in double quotes, which CSS would read as one name; `"A B"`
                 // alone is one name, quotes and all.
-                let wrapped = |q: char| list.len() > 1 && list.starts_with(q) && list.ends_with(q) && !list[1..list.len() - 1].contains(q);
+                let wrapped = |q: char| {
+                    list.len() > 1
+                        && list.starts_with(q)
+                        && list.ends_with(q)
+                        && !list[1..list.len() - 1].contains(q)
+                };
                 let list = match wrapped('\'') || (wrapped('"') && list.contains(',')) {
                     true => &list[1..list.len() - 1],
                     false => list,
@@ -430,7 +447,9 @@ pub fn looks_like_a_path(piece: &str) -> bool {
     piece.contains('/')
         || (cfg!(windows) && piece.contains('\\'))
         || piece.starts_with(['~', '.', '"', '\''])
-        || name.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty())
+        || name
+            .rsplit_once('.')
+            .is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty())
 }
 
 /// A path as it was meant: its quotes taken off, or its backslashes read.
@@ -554,7 +573,12 @@ struct Drawing {
 
 impl Drawing {
     fn of(style: &Style) -> Option<Drawing> {
-        style.painter.map(|painter| Drawing { painter, vertical: style.settings.vertical, latin: style.settings.latin, ink: ink_of(style) })
+        style.painter.map(|painter| Drawing {
+            painter,
+            vertical: style.settings.vertical,
+            latin: style.settings.latin,
+            ink: ink_of(style),
+        })
     }
 
     /// **Whether `tex` is turned on its side**. Across the page
@@ -571,7 +595,10 @@ impl Drawing {
 /// a quotation is in the quotation's colour, in a note in the notes', as
 /// the preview draws them. Only the ink of what is written inside changes;
 /// without a look the ink is black throughout.
-fn with_ink(style: &Style, pick: fn(&crate::as_preview::Colours) -> crate::as_preview::Rgba) -> std::borrow::Cow<'_, Style> {
+fn with_ink(
+    style: &Style,
+    pick: fn(&crate::as_preview::Colours) -> crate::as_preview::Rgba,
+) -> std::borrow::Cow<'_, Style> {
     match &style.look {
         None => std::borrow::Cow::Borrowed(style),
         Some(look) => {
@@ -601,11 +628,16 @@ pub fn stands_upright(tex: &str) -> bool {
     let tex = tex.trim();
     let mut chars = tex.chars();
     let one = match (chars.next(), chars.next()) {
-        (Some(c), None) => c.is_ascii_alphanumeric() || matches!(c as u32, 0xBC..=0xBE | 0x2150..=0x215E),
+        (Some(c), None) => {
+            c.is_ascii_alphanumeric() || matches!(c as u32, 0xBC..=0xBE | 0x2150..=0x215E)
+        }
         _ => false,
     };
     one || FRACTION
-        .get_or_init(|| regex::Regex::new(r"^\\[dt]?frac\s*(\d|\{\s*\d+\s*\})\s*(\d|\{\s*\d+\s*\})$").expect("a pattern"))
+        .get_or_init(|| {
+            regex::Regex::new(r"^\\[dt]?frac\s*(\d|\{\s*\d+\s*\})\s*(\d|\{\s*\d+\s*\})$")
+                .expect("a pattern")
+        })
         .is_match(tex)
 }
 
@@ -648,14 +680,26 @@ pub(crate) enum Block {
     Quote(Vec<Block>),
     /// Items with one kind of marker, each item blocks of its own, and
     /// whether it is a task and done (`- [x]`) or not (`- [ ]`).
-    List { ordered: bool, start: usize, items: Vec<(Option<bool>, Vec<Block>)> },
+    List {
+        ordered: bool,
+        start: usize,
+        items: Vec<(Option<bool>, Vec<Block>)>,
+    },
     /// A pipe table: its heading row, how each column aligns, its rows, and
     /// its caption — Pandoc's `Table: …` (or `: …`) paragraph just above or
     /// below it.
-    Table { head: Vec<String>, align: Vec<crate::mdtable::Align>, rows: Vec<Vec<String>>, caption: Option<String> },
+    Table {
+        head: Vec<String>,
+        align: Vec<crate::mdtable::Align>,
+        rows: Vec<Vec<String>>,
+        caption: Option<String>,
+    },
     /// **A picture alone in its paragraph**, `![說明](a.png)`:
     /// a figure, its text the caption, as Pandoc reads it.
-    Figure { caption: String, src: String },
+    Figure {
+        caption: String,
+        src: String,
+    },
     /// **A display formula on lines of its own**: Markdown's
     /// `$$`, the formula, `$$`, delimiters and all. Read as a paragraph, the
     /// three lines came out joined by spaces and no line could be drawn: each
@@ -665,7 +709,13 @@ pub(crate) enum Block {
     /// reads YFM: a `:::` container (`fenced`) or a
     /// GitHub alert, `> [!NOTE]`. Its kind ([`CALLOUTS`]), the word it was
     /// written with, the title written after it, and its blocks.
-    Callout { kind: usize, name: String, title: Option<String>, fenced: bool, body: Vec<Block> },
+    Callout {
+        kind: usize,
+        name: String,
+        title: Option<String>,
+        fenced: bool,
+        body: Vec<Block>,
+    },
     /// **Front matter**, the `---` lines heading the file,
     /// read for a page: the preview shows it in a frame.
     FrontMatter(Vec<String>),
@@ -681,15 +731,76 @@ pub(crate) enum Block {
 /// the end of the line.
 fn opens_html_block(line: &str) -> bool {
     const BLOCKS: &[&str] = &[
-        "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col", "colgroup", "dd",
-        "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset",
-        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "html", "iframe", "legend", "li", "link", "main", "menu",
-        "menuitem", "nav", "noframes", "ol", "optgroup", "option", "p", "param", "search", "section", "summary", "table", "tbody",
-        "td", "tfoot", "th", "thead", "title", "tr", "track", "ul",
+        "address",
+        "article",
+        "aside",
+        "base",
+        "basefont",
+        "blockquote",
+        "body",
+        "caption",
+        "center",
+        "col",
+        "colgroup",
+        "dd",
+        "details",
+        "dialog",
+        "dir",
+        "div",
+        "dl",
+        "dt",
+        "fieldset",
+        "figcaption",
+        "figure",
+        "footer",
+        "form",
+        "frame",
+        "frameset",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "head",
+        "header",
+        "hr",
+        "html",
+        "iframe",
+        "legend",
+        "li",
+        "link",
+        "main",
+        "menu",
+        "menuitem",
+        "nav",
+        "noframes",
+        "ol",
+        "optgroup",
+        "option",
+        "p",
+        "param",
+        "search",
+        "section",
+        "summary",
+        "table",
+        "tbody",
+        "td",
+        "tfoot",
+        "th",
+        "thead",
+        "title",
+        "tr",
+        "track",
+        "ul",
     ];
-    let Some(rest) = line.strip_prefix('<') else { return false };
+    let Some(rest) = line.strip_prefix('<') else {
+        return false;
+    };
     let rest = rest.strip_prefix('/').unwrap_or(rest);
-    let name_len = rest.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len());
+    let name_len = rest
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(rest.len());
     let after = &rest[name_len..];
     BLOCKS.contains(&rest[..name_len].to_ascii_lowercase().as_str())
         && (after.is_empty() || after.starts_with([' ', '\t', '>']) || after.starts_with("/>"))
@@ -704,7 +815,11 @@ fn html_block(lines: &[String]) -> String {
     let mut rest = text.as_str();
     while let Some(c) = rest.chars().next() {
         let tag = match c {
-            '<' if rest[1..].starts_with(|n: char| n.is_ascii_alphabetic() || n == '/' || n == '!') => rest.find('>').map(|end| end + 1),
+            '<' if rest[1..]
+                .starts_with(|n: char| n.is_ascii_alphabetic() || n == '/' || n == '!') =>
+            {
+                rest.find('>').map(|end| end + 1)
+            }
             _ => None,
         };
         if let Some(len) = tag {
@@ -744,7 +859,9 @@ pub(crate) const CALLOUTS: [(&str, &[&str]); 6] = [
 /// Which of [`CALLOUTS`] `word` names, in any case.
 fn callout_kind(word: &str) -> Option<usize> {
     let word = word.to_ascii_lowercase();
-    CALLOUTS.iter().position(|(_, words)| words.contains(&word.as_str()))
+    CALLOUTS
+        .iter()
+        .position(|(_, words)| words.contains(&word.as_str()))
 }
 
 /// A footnote's name and the lines of its text, `[^1]: …`.
@@ -757,15 +874,26 @@ pub(crate) type Note = (String, Vec<String>);
 /// **the Typst export too**: unread, its opening `---` would be a rule and
 /// its closing one would make the lines between a heading,
 /// `== title: … lang: …`.
-pub(crate) fn blocks(text: &str, source: crate::syntax::Syntax, yfm: bool) -> (Vec<Block>, Vec<Note>) {
+pub(crate) fn blocks(
+    text: &str,
+    source: crate::syntax::Syntax,
+    yfm: bool,
+) -> (Vec<Block>, Vec<Note>) {
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     let mut notes = Vec::new();
-    let markdown = !matches!(source, crate::syntax::Syntax::Typst | crate::syntax::Syntax::Text);
+    let markdown = !matches!(
+        source,
+        crate::syntax::Syntax::Typst | crate::syntax::Syntax::Text
+    );
     // Front matter: `---` on the first line, to the `---` or `...` that
     // closes it.
     let mut front = None;
     if markdown && lines.first().is_some_and(|l| l.trim_end() == "---") {
-        if let Some(end) = lines.iter().skip(1).position(|l| matches!(l.trim_end(), "---" | "...")) {
+        if let Some(end) = lines
+            .iter()
+            .skip(1)
+            .position(|l| matches!(l.trim_end(), "---" | "..."))
+        {
             front = Some(lines[1..=end].to_vec());
             lines.drain(..=end + 1);
         }
@@ -802,7 +930,11 @@ fn resolve_the_references(lines: &mut [String]) {
     }
     let mut refs = std::collections::BTreeMap::new();
     let mut defined = vec![false; lines.len()];
-    for (k, line) in lines.iter().enumerate().filter(|(k, line)| !code[*k] && lead(line) < 4) {
+    for (k, line) in lines
+        .iter()
+        .enumerate()
+        .filter(|(k, line)| !code[*k] && lead(line) < 4)
+    {
         if let Some((label, address)) = crate::markdown::link_definition(line.trim_start()) {
             refs.entry(label).or_insert(address);
             defined[k] = true;
@@ -814,7 +946,9 @@ fn resolve_the_references(lines: &mut [String]) {
     for (k, line) in lines.iter_mut().enumerate().filter(|(k, _)| !code[*k]) {
         match defined[k] {
             true => line.clear(),
-            false if line.contains('[') => *line = crate::markdown::resolve_references(line, &refs).0,
+            false if line.contains('[') => {
+                *line = crate::markdown::resolve_references(line, &refs).0
+            }
             false => {}
         }
     }
@@ -826,7 +960,12 @@ fn resolve_the_references(lines: &mut [String]) {
 /// yumete; a paragraph is a run of lines with no blank line in it. Lists are
 /// read in Markdown and in Typst (`+` numbers there); quotes, tables, rules
 /// and footnotes in Markdown, which is where they are written that way.
-fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>, yfm: bool) -> Vec<Block> {
+fn parse(
+    lines: &[String],
+    source: crate::syntax::Syntax,
+    notes: &mut Vec<Note>,
+    yfm: bool,
+) -> Vec<Block> {
     use crate::syntax::Syntax;
     // 標題在 Markdown 裏是 `#`，在 Typst 裏是 `=`。
     let mark = match source {
@@ -902,7 +1041,12 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
             while held.last().is_some_and(|l| l.trim().is_empty()) {
                 held.pop();
             }
-            let longest = held.iter().flat_map(|l| l.split(|c| c != '`')).map(str::len).max().unwrap_or(0);
+            let longest = held
+                .iter()
+                .flat_map(|l| l.split(|c| c != '`'))
+                .map(str::len)
+                .max()
+                .unwrap_or(0);
             let fence = "`".repeat(longest.max(2) + 1);
             let mut block = vec![fence.clone()];
             block.extend(held);
@@ -912,7 +1056,12 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
         }
         if markdown && para.is_empty() {
             if let Some(end) = display_maths_end(lines, i) {
-                out.push(Block::Math(lines[i..=end].iter().map(|l| l.trim().to_string()).collect()));
+                out.push(Block::Math(
+                    lines[i..=end]
+                        .iter()
+                        .map(|l| l.trim().to_string())
+                        .collect(),
+                ));
                 i = end + 1;
                 continue;
             }
@@ -922,7 +1071,10 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
                 flush(&mut para, &mut out);
                 let mut text = vec![first.to_string()];
                 i += 1;
-                while i < lines.len() && lines[i].starts_with([' ', '\t']) && !lines[i].trim().is_empty() {
+                while i < lines.len()
+                    && lines[i].starts_with([' ', '\t'])
+                    && !lines[i].trim().is_empty()
+                {
                     text.push(lines[i].trim().to_string());
                     i += 1;
                 }
@@ -933,7 +1085,10 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
         let depth = crate::markdown::heading_marks(line, mark).unwrap_or(0);
         if depth > 0 && !line[depth..].trim().is_empty() {
             flush(&mut para, &mut out);
-            out.push(Block::Heading(depth.min(6), line[depth..].trim().to_string()));
+            out.push(Block::Heading(
+                depth.min(6),
+                line[depth..].trim().to_string(),
+            ));
             i += 1;
             continue;
         }
@@ -945,7 +1100,11 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
                 _ => None,
             };
             if let Some(level) = level {
-                let title = std::mem::take(&mut para).iter().map(|l| l.trim()).collect::<Vec<_>>().join(" ");
+                let title = std::mem::take(&mut para)
+                    .iter()
+                    .map(|l| l.trim())
+                    .collect::<Vec<_>>()
+                    .join(" ");
                 out.push(Block::Heading(level, title));
                 i += 1;
                 continue;
@@ -971,12 +1130,22 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
                 let close = rest.find(']')?;
                 let kind = callout_kind(&rest[..close])?;
                 let title = rest[close + 1..].trim();
-                Some((kind, rest[..close].to_string(), (!title.is_empty()).then(|| title.to_string())))
+                Some((
+                    kind,
+                    rest[..close].to_string(),
+                    (!title.is_empty()).then(|| title.to_string()),
+                ))
             });
             out.push(match alert {
                 Some((kind, name, title)) => {
                     let body = parse(&inner[1..], source, notes, yfm);
-                    Block::Callout { kind, name, title, fenced: false, body }
+                    Block::Callout {
+                        kind,
+                        name,
+                        title,
+                        fenced: false,
+                        body,
+                    }
                 }
                 None => Block::Quote(parse(&inner, source, notes, yfm)),
             });
@@ -1007,7 +1176,13 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
                 }
                 let body = parse(&inner, source, notes, yfm);
                 let kind = callout_kind(name).unwrap_or(0);
-                out.push(Block::Callout { kind, name: name.to_string(), title, fenced: true, body });
+                out.push(Block::Callout {
+                    kind,
+                    name: name.to_string(),
+                    title,
+                    fenced: true,
+                    body,
+                });
                 continue;
             }
         }
@@ -1037,7 +1212,9 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
             // one just below, a blank line between or not.
             let mut caption = match out.last() {
                 Some(Block::Paragraph(held)) if caption_of(&held.join(" ")).is_some() => {
-                    let Some(Block::Paragraph(held)) = out.pop() else { unreachable!() };
+                    let Some(Block::Paragraph(held)) = out.pop() else {
+                        unreachable!()
+                    };
                     caption_of(&held.join(" ")).map(str::to_string)
                 }
                 _ => None,
@@ -1054,12 +1231,24 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
                     caption = Some(held.join(" "));
                 }
             }
-            out.push(Block::Table { head, align, rows, caption });
+            out.push(Block::Table {
+                head,
+                align,
+                rows,
+                caption,
+            });
             continue;
         }
-        if markdown && para.is_empty() && indent < 4 && lines.get(i + 1).is_none_or(|l| l.trim().is_empty()) {
+        if markdown
+            && para.is_empty()
+            && indent < 4
+            && lines.get(i + 1).is_none_or(|l| l.trim().is_empty())
+        {
             if let Some((caption, src)) = figure_of(body) {
-                out.push(Block::Figure { caption: caption.to_string(), src: src.to_string() });
+                out.push(Block::Figure {
+                    caption: caption.to_string(),
+                    src: src.to_string(),
+                });
                 i += 1;
                 continue;
             }
@@ -1112,14 +1301,22 @@ fn parse(lines: &[String], source: crate::syntax::Syntax, notes: &mut Vec<Note>,
                     at += 1;
                 }
                 match lines.get(at).and_then(|l| list_item(l, source)) {
-                    Some(next) if next.indent == item.indent && next.ordered == item.ordered && at <= i + 1 => {
+                    Some(next)
+                        if next.indent == item.indent
+                            && next.ordered == item.ordered
+                            && at <= i + 1 =>
+                    {
                         i = at;
                         item = next;
                     }
                     _ => break,
                 }
             }
-            out.push(Block::List { ordered: first.ordered, start: first.start, items });
+            out.push(Block::List {
+                ordered: first.ordered,
+                start: first.start,
+                items,
+            });
             continue;
         }
         // The line as written, trailing spaces kept: two of them are a hard
@@ -1182,7 +1379,8 @@ pub(crate) fn fence_of(body: &str) -> Option<(char, usize)> {
 /// least as many of it, and nothing else on the line.
 fn closes_fence(line: &str, mark: char, run: usize) -> bool {
     let body = line.trim();
-    fence_of(body).is_some_and(|(c, n)| c == mark && n >= run) && body.trim_start_matches(mark).is_empty()
+    fence_of(body).is_some_and(|(c, n)| c == mark && n >= run)
+        && body.trim_start_matches(mark).is_empty()
 }
 
 /// **The last line of a display formula opened at `lines[at]`**: a line that
@@ -1209,7 +1407,9 @@ fn display_maths_end(lines: &[String], at: usize) -> Option<usize> {
 
 /// The text of a table's caption line, Pandoc's `Table: …` or `: …`.
 fn caption_of(line: &str) -> Option<&str> {
-    let text = line.strip_prefix("Table:").or_else(|| line.strip_prefix(": "))?;
+    let text = line
+        .strip_prefix("Table:")
+        .or_else(|| line.strip_prefix(": "))?;
     Some(text.trim()).filter(|t| !t.is_empty())
 }
 
@@ -1237,7 +1437,8 @@ fn note_opening(line: &str) -> Option<(&str, &str)> {
     let rest = line.strip_prefix("[^")?;
     let close = rest.find("]:")?;
     let name = &rest[..close];
-    (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| (name, rest[close + 2..].trim()))
+    (!name.is_empty() && !name.contains(char::is_whitespace))
+        .then(|| (name, rest[close + 2..].trim()))
 }
 
 /// `---`, `***`, `___`, spaced or not: three or more of one of them, alone.
@@ -1271,12 +1472,17 @@ fn list_item(line: &str, source: crate::syntax::Syntax) -> Option<Item> {
         return None;
     }
     let typst = source == crate::syntax::Syntax::Typst;
-    let digits = body.find(|c: char| !c.is_ascii_digit()).unwrap_or(body.len());
+    let digits = body
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(body.len());
     let (ordered, start, marker) = match body.chars().next()? {
         '-' => (false, 1, 1),
         '*' if !typst => (false, 1, 1),
         '+' => (typst, 1, 1),
-        c if c.is_ascii_digit() && (1..=9).contains(&digits) && body[digits..].starts_with(['.', ')']) => {
+        c if c.is_ascii_digit()
+            && (1..=9).contains(&digits)
+            && body[digits..].starts_with(['.', ')']) =>
+        {
             (true, body[..digits].parse().ok()?, digits + 1)
         }
         _ => return None,
@@ -1300,7 +1506,14 @@ fn list_item(line: &str, source: crate::syntax::Syntax) -> Option<Item> {
         Some(_) => text + 3 + usize::from(rest[3..].starts_with(' ')),
         None => text,
     };
-    Some(Item { indent, ordered, start, width, text, task })
+    Some(Item {
+        indent,
+        ordered,
+        start,
+        width,
+        text,
+        task,
+    })
 }
 
 /// **How far a line is indented, in bytes of spaces and tabs**.
@@ -1352,7 +1565,9 @@ fn line_into(
     // Warning: **讀的是源檔的語法，不是要寫成的格式**。寫死 `markdown::spans` 的話，
     // 一份 Typst 稿子導出去，`*粗*` 是四個字符、`$a+b$` 被轉義成 `\$a + b\$`。
     let mut marks = match source {
-        Syntax::Typst => crate::jiazhu::with_html_notes(&chars, crate::markdown::typst::spans(line)),
+        Syntax::Typst => {
+            crate::jiazhu::with_html_notes(&chars, crate::markdown::typst::spans(line))
+        }
         Syntax::Text => crate::jiazhu::with_html_notes(&chars, Vec::new()),
         _ if paint.is_some() => crate::markdown::spans(line),
         _ => without_maths(crate::markdown::spans(line)),
@@ -1360,7 +1575,17 @@ fn line_into(
     if dialect == Dialect::Html && source == Syntax::Markdown {
         with_bare_urls(&chars, &mut marks);
     }
-    render(&chars, &groups, &marks, None, 0, chars.len(), dialect, escape, paint)
+    render(
+        &chars,
+        &groups,
+        &marks,
+        None,
+        0,
+        chars.len(),
+        dialect,
+        escape,
+        paint,
+    )
 }
 
 /// **A bare URL is a link on a web page** (GFM's extended autolinks), as
@@ -1369,7 +1594,9 @@ fn line_into(
 fn with_bare_urls(chars: &[char], marks: &mut Vec<crate::markdown::Span>) {
     let mut covered = vec![false; chars.len() + 1];
     for s in marks.iter() {
-        covered[s.start..s.end.min(chars.len())].iter_mut().for_each(|c| *c = true);
+        covered[s.start..s.end.min(chars.len())]
+            .iter_mut()
+            .for_each(|c| *c = true);
     }
     let urls = crate::markdown::bare_urls(chars, &covered);
     let mut construct = marks.iter().map(|s| s.construct + 1).max().unwrap_or(0);
@@ -1380,7 +1607,13 @@ fn with_bare_urls(chars: &[char], marks: &mut Vec<crate::markdown::Span>) {
             continue;
         }
         let end = (i..chars.len()).find(|&k| !urls[k]).unwrap_or(chars.len());
-        marks.push(crate::markdown::Span { start: i, end, kind: crate::markdown::Kind::Link, construct, depth: 0 });
+        marks.push(crate::markdown::Span {
+            start: i,
+            end,
+            kind: crate::markdown::Kind::Link,
+            construct,
+            depth: 0,
+        });
         construct += 1;
         i = end;
     }
@@ -1432,7 +1665,10 @@ fn render(
         // A reading group first: it is markup of its own, and its base may hold
         // characters the Markdown scan would read as delimiters. One inside a
         // 夾注 is the note's, which sets it.
-        if let Some(group) = groups.iter().find(|g| g.start == at && g.end <= to && !in_a_note(marks, parent, g)) {
+        if let Some(group) = groups
+            .iter()
+            .find(|g| g.start == at && g.end <= to && !in_a_note(marks, parent, g))
+        {
             out.push_str(&escape(&std::mem::take(&mut plain)));
             // Read out of the dialect it was written in first (#332).
             let base = group.base_of(chars);
@@ -1511,13 +1747,21 @@ fn render(
                     && chars[start] == ']'
                     && start >= 2
                     && chars[start - 2..start] == ['!', '[']
-                    && marks.iter().any(|m| m.kind == Kind::Marker && m.construct == span.construct && m.end == start);
+                    && marks.iter().any(|m| {
+                        m.kind == Kind::Marker && m.construct == span.construct && m.end == start
+                    });
                 if let Some(src) = link_target(chars, start, start).filter(|_| wordless) {
-                    out.push_str(&format!("<img class=\"inline\" src=\"{}\" alt=\"\">", url_attribute(&src)));
+                    out.push_str(&format!(
+                        "<img class=\"inline\" src=\"{}\" alt=\"\">",
+                        url_attribute(&src)
+                    ));
                 }
                 // **這三種不往裏走。** 代碼與批注裏寫的就是字面（`spans()` 本來
                 // 也不往它們裏面遞），而分隔符自己没有內容。
-                let leaf = matches!(span.kind, Kind::Code | Kind::Comment | Kind::Marker | Kind::Math | Kind::Html);
+                let leaf = matches!(
+                    span.kind,
+                    Kind::Code | Kind::Comment | Kind::Marker | Kind::Math | Kind::Html
+                );
                 let body = match leaf {
                     true => {
                         let text: String = chars[start..end].iter().collect();
@@ -1527,36 +1771,52 @@ fn render(
                         match (span.kind, dialect) {
                             // A formula is read by the maths, not as markup:
                             // `$a_b$` with its `_` escaped is a different formula.
-                            (Kind::Code | Kind::Math, Dialect::Typst) | (Kind::Html, Dialect::Html) => text,
+                            (Kind::Code | Kind::Math, Dialect::Typst)
+                            | (Kind::Html, Dialect::Html) => text,
                             // Code is literal: `&nbsp;` in backticks is six
                             // characters, not a space (CommonMark).
                             (_, Dialect::Html) => escape_html(&text),
                             _ => escape(&text),
                         }
                     }
-                    false => {
-                        render(chars, groups, marks, Some(i), start, end, dialect, escape, paint)
-                    }
+                    false => render(
+                        chars,
+                        groups,
+                        marks,
+                        Some(i),
+                        start,
+                        end,
+                        dialect,
+                        escape,
+                        paint,
+                    ),
                 };
                 // **A link is a link on a web page**: its words
                 // in an `<a href>`, as the Markdown preview shows them. In
                 // Typst the target is the manuscript's scaffolding and only
                 // the words go over.
                 let target = match (span.kind, dialect) {
-                    (Kind::Link, Dialect::Html) => link_target(chars, span.start, span.end).or_else(|| bare_url(&chars[span.start..span.end])),
+                    (Kind::Link, Dialect::Html) => link_target(chars, span.start, span.end)
+                        .or_else(|| bare_url(&chars[span.start..span.end])),
                     _ => None,
                 };
                 // **A picture in a line is a picture**, as the
                 // preview draws it: `![小图](a.png)` among words is not a link
                 // to the file, which in an EPUB would point out of the book.
-                let picture = span.start >= 2 && chars[span.start - 2] == '!' && chars[span.start - 1] == '[';
+                let picture =
+                    span.start >= 2 && chars[span.start - 2] == '!' && chars[span.start - 1] == '[';
                 match target {
                     Some(src) if picture => {
                         let alt: String = chars[span.start..span.end].iter().collect();
                         let alt = escape_html(&alt).replace('"', "&quot;");
-                        out.push_str(&format!("<img class=\"inline\" src=\"{}\" alt=\"{alt}\">", url_attribute(&src)));
+                        out.push_str(&format!(
+                            "<img class=\"inline\" src=\"{}\" alt=\"{alt}\">",
+                            url_attribute(&src)
+                        ));
                     }
-                    Some(href) => out.push_str(&format!("<a href=\"{}\">{body}</a>", url_attribute(&href))),
+                    Some(href) => {
+                        out.push_str(&format!("<a href=\"{}\">{body}</a>", url_attribute(&href)))
+                    }
                     None => out.push_str(&marked(span.kind, &body, dialect)),
                 }
                 at = end.max(at + 1);
@@ -1573,9 +1833,16 @@ fn render(
 
 /// Whether the reading `group` stands inside a 夾注 other than the one being
 /// walked, `parent`: the note sets it, not the line the note is in.
-pub(crate) fn in_a_note(marks: &[crate::markdown::Span], parent: Option<usize>, group: &ruby::Ruby) -> bool {
+pub(crate) fn in_a_note(
+    marks: &[crate::markdown::Span],
+    parent: Option<usize>,
+    group: &ruby::Ruby,
+) -> bool {
     marks.iter().enumerate().any(|(i, m)| {
-        Some(i) != parent && m.kind == crate::markdown::Kind::Jiazhu && m.start <= group.start && group.end <= m.end
+        Some(i) != parent
+            && m.kind == crate::markdown::Kind::Jiazhu
+            && m.start <= group.start
+            && group.end <= m.end
     })
 }
 
@@ -1583,7 +1850,13 @@ pub(crate) fn in_a_note(marks: &[crate::markdown::Span], parent: Option<usize>, 
 /// [`crate::jiazhu::halves`] to halve: the markup inside it and what is not
 /// the book's left out, a reading as its base, an entity as its character.
 /// Two small lines carry no bold of their own.
-pub fn note_words(chars: &[char], groups: &[ruby::Ruby], marks: &[crate::markdown::Span], from: usize, to: usize) -> String {
+pub fn note_words(
+    chars: &[char],
+    groups: &[ruby::Ruby],
+    marks: &[crate::markdown::Span],
+    from: usize,
+    to: usize,
+) -> String {
     use crate::markdown::Kind;
     let mut words = String::new();
     let mut at = from;
@@ -1594,7 +1867,12 @@ pub fn note_words(chars: &[char], groups: &[ruby::Ruby], marks: &[crate::markdow
             continue;
         }
         let off = marks.iter().any(|s| {
-            s.start <= at && at < s.end && matches!(s.kind, Kind::Marker | Kind::Comment | Kind::Html | Kind::Footnote | Kind::Label)
+            s.start <= at
+                && at < s.end
+                && matches!(
+                    s.kind,
+                    Kind::Marker | Kind::Comment | Kind::Html | Kind::Footnote | Kind::Label
+                )
         });
         if !off {
             words.push(chars[at]);
@@ -1636,7 +1914,9 @@ pub fn link_target(chars: &[char], start: usize, end: usize) -> Option<String> {
     let target = target.trim();
     let target = match target.strip_prefix('<') {
         Some(inside) => inside.split('>').next().unwrap_or_default(),
-        None => target.split_once(char::is_whitespace).map_or(target, |(t, _)| t),
+        None => target
+            .split_once(char::is_whitespace)
+            .map_or(target, |(t, _)| t),
     };
     (!target.is_empty()).then(|| target.to_string())
 }
@@ -1653,7 +1933,11 @@ fn url_attribute(path: &str) -> String {
 /// construct.
 pub(crate) fn without_maths(mut marks: Vec<crate::markdown::Span>) -> Vec<crate::markdown::Span> {
     use crate::markdown::Kind;
-    let maths: Vec<(usize, u8)> = marks.iter().filter(|s| s.kind == Kind::Math).map(|s| (s.construct, s.depth)).collect();
+    let maths: Vec<(usize, u8)> = marks
+        .iter()
+        .filter(|s| s.kind == Kind::Math)
+        .map(|s| (s.construct, s.depth))
+        .collect();
     marks.retain(|s| !maths.contains(&(s.construct, s.depth)));
     marks
 }
@@ -1776,10 +2060,32 @@ fn vertical_text(body: &str, latin: Latin, quotes: bool) -> String {
 /// touched here. A quote and its bracket are three bytes each, so each is
 /// put in the other's place.
 fn quotes_cornered(body: &str) -> String {
-    const SKIP: &[&str] = &["code", "pre", "rt", "rp", "script", "style", "svg", "math", "kbd", "samp"];
+    const SKIP: &[&str] = &[
+        "code", "pre", "rt", "rp", "script", "style", "svg", "math", "kbd", "samp",
+    ];
     const BLOCKS: &[&str] = &[
-        "p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "td", "th", "caption", "figcaption", "blockquote", "div", "section", "br", "hr",
-        "table", "tr", "ul", "ol", "figure",
+        "p",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "li",
+        "td",
+        "th",
+        "caption",
+        "figcaption",
+        "blockquote",
+        "div",
+        "section",
+        "br",
+        "hr",
+        "table",
+        "tr",
+        "ul",
+        "ol",
+        "figure",
     ];
     let mut bytes = body.as_bytes().to_vec();
     // The block's text: where each character is, and the character it is.
@@ -1815,7 +2121,12 @@ fn quotes_cornered(body: &str) -> String {
             continue;
         };
         let inner = tag[1..tag.len() - 1].trim();
-        let name = inner.trim_start_matches('/').chars().take_while(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
+        let name = inner
+            .trim_start_matches('/')
+            .chars()
+            .take_while(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_lowercase();
         if BLOCKS.contains(&name.as_str()) {
             flush(&mut held, &mut bytes);
         }
@@ -1836,7 +2147,9 @@ fn quotes_cornered(body: &str) -> String {
 /// what is inside a tag is not touched, nor what is in
 /// `<code>`, `<pre>`, a reading (`<rt>`) or a script.
 pub(crate) fn text_between_tags(body: &str, f: impl Fn(&str) -> String) -> String {
-    const SKIP: &[&str] = &["code", "pre", "rt", "rp", "script", "style", "svg", "math", "kbd", "samp"];
+    const SKIP: &[&str] = &[
+        "code", "pre", "rt", "rp", "script", "style", "svg", "math", "kbd", "samp",
+    ];
     let mut out = String::with_capacity(body.len() + body.len() / 8);
     let mut skipping: Vec<String> = Vec::new();
     let mut text = String::new();
@@ -1976,9 +2289,13 @@ fn jlreq_orientation(run: &[char]) -> Orientation {
 ///   each one) goes by the first letter on its inner side, and by the text
 ///   round it when there is none.
 pub fn corner_quotes(chars: &[char]) -> Vec<char> {
-    let latin_at = |k: Option<usize>| k.and_then(|k| chars.get(k)).is_some_and(|&c| latin_letter(c));
+    let latin_at = |k: Option<usize>| {
+        k.and_then(|k| chars.get(k))
+            .is_some_and(|&c| latin_letter(c))
+    };
     let apostrophe = |k: usize| latin_at(k.checked_sub(1)) && latin_at(Some(k + 1));
-    let cjk = |c: char| (c as u32) >= 0x2E80 && !c.is_whitespace() && !matches!(c, '“' | '”' | '‘' | '’');
+    let cjk =
+        |c: char| (c as u32) >= 0x2E80 && !c.is_whitespace() && !matches!(c, '“' | '”' | '‘' | '’');
     let western = |c: char| c.is_alphabetic() && (c as u32) < 0x1100;
     // What a letter says: Chinese, Western, or nothing (a mark, a digit).
     let says = |c: char| match (cjk(c), western(c)) {
@@ -2010,13 +2327,19 @@ pub fn corner_quotes(chars: &[char]) -> Vec<char> {
     let round = |from: usize, to: usize| {
         let before = chars[..from].iter().rev().find_map(|&c| says(c));
         let after = chars[to + 1..].iter().find_map(|&c| says(c));
-        matches!((before, after), (Some(true), _) | (_, Some(true)) | (None, None))
+        matches!(
+            (before, after),
+            (Some(true), _) | (_, Some(true)) | (None, None)
+        )
     };
     let chinese = |k: usize| match partner[k] {
         Some(other) => {
             let (a, b) = (k.min(other), k.max(other));
             let inside = &chars[a + 1..b];
-            match (inside.iter().any(|&c| cjk(c)), inside.iter().any(|&c| western(c))) {
+            match (
+                inside.iter().any(|&c| cjk(c)),
+                inside.iter().any(|&c| western(c)),
+            ) {
                 (true, _) => true,
                 (false, true) => false,
                 (false, false) => round(a, b),
@@ -2073,7 +2396,10 @@ pub fn upright_mark(c: char) -> bool {
 /// [`Latin::Turn`] every run is turned; under [`Latin::Jlreq`] as
 /// `jlreq_orientation` says.
 pub fn latin_runs(chars: &[char], latin: Latin) -> Vec<(std::ops::Range<usize>, Orientation)> {
-    let latin_at = |k: Option<usize>| k.and_then(|k| chars.get(k)).is_some_and(|&c| latin_letter(c));
+    let latin_at = |k: Option<usize>| {
+        k.and_then(|k| chars.get(k))
+            .is_some_and(|&c| latin_letter(c))
+    };
     let apostrophe = |k: usize| latin_at(k.checked_sub(1)) && latin_at(Some(k + 1));
     let joins = |k: usize| half_width(chars[k]) || (chars[k] == '’' && apostrophe(k));
     // The words: runs of half-width characters with a letter or digit in
@@ -2102,7 +2428,8 @@ pub fn latin_runs(chars: &[char], latin: Latin) -> Vec<(std::ops::Range<usize>, 
     // letters, not a phrase.
     let single = |r: &std::ops::Range<usize>| {
         let word = &chars[r.clone()];
-        word.iter().filter(|c| c.is_alphabetic()).count() == 1 && !word.iter().any(|c| c.is_numeric())
+        word.iter().filter(|c| c.is_alphabetic()).count() == 1
+            && !word.iter().any(|c| c.is_numeric())
     };
     let mut runs: Vec<(std::ops::Range<usize>, bool)> = Vec::new();
     for word in words {
@@ -2125,9 +2452,16 @@ pub fn latin_runs(chars: &[char], latin: Latin) -> Vec<(std::ops::Range<usize>, 
             // written apart) is one character as a reader sees it: cut by its
             // grapheme cluster, not by `char`.
             Latin::Jlreq if one && single(&run) => {
-                let at = run.start + chars[run.clone()].iter().position(|c| c.is_alphabetic()).unwrap_or(0);
+                let at = run.start
+                    + chars[run.clone()]
+                        .iter()
+                        .position(|c| c.is_alphabetic())
+                        .unwrap_or(0);
                 let rest: String = chars[at..run.end].iter().collect();
-                let cluster = yumete_cjk::grapheme::graphemes(&rest).next().map_or(1, |g| g.chars().count()).max(1);
+                let cluster = yumete_cjk::grapheme::graphemes(&rest)
+                    .next()
+                    .map_or(1, |g| g.chars().count())
+                    .max(1);
                 (at..at + cluster, Orientation::Upright)
             }
             Latin::Jlreq => {
@@ -2148,7 +2482,10 @@ fn turned(text: &str, latin: Latin) -> String {
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
         let entity = match c {
-            '&' => rest.find(';').filter(|&n| (2..=12).contains(&n)).map(|n| &rest[..=n]),
+            '&' => rest
+                .find(';')
+                .filter(|&n| (2..=12).contains(&n))
+                .map(|n| &rest[..=n]),
             _ => None,
         };
         let piece = entity.unwrap_or(&rest[..c.len_utf8()]);
@@ -2239,28 +2576,101 @@ pub(crate) fn with_entities_read(text: &str, escape: fn(&str) -> String) -> Stri
 /// long the reference is.
 fn entity_reference(text: &str) -> Option<(char, usize)> {
     const NAMES: &[(&str, char)] = &[
-        ("amp", '&'), ("lt", '<'), ("gt", '>'), ("quot", '"'), ("apos", '\''), ("nbsp", '\u{a0}'), ("ensp", '\u{2002}'),
-        ("emsp", '\u{2003}'), ("thinsp", '\u{2009}'), ("zwnj", '\u{200c}'), ("zwj", '\u{200d}'), ("lrm", '\u{200e}'),
-        ("rlm", '\u{200f}'), ("shy", '\u{ad}'), ("copy", '©'), ("reg", '®'), ("trade", '™'), ("hellip", '…'), ("mdash", '—'),
-        ("ndash", '–'), ("lsquo", '‘'), ("rsquo", '’'), ("sbquo", '‚'), ("ldquo", '“'), ("rdquo", '”'), ("bdquo", '„'),
-        ("laquo", '«'), ("raquo", '»'), ("lsaquo", '‹'), ("rsaquo", '›'), ("middot", '·'), ("bull", '•'), ("deg", '°'),
-        ("plusmn", '±'), ("times", '×'), ("divide", '÷'), ("para", '¶'), ("sect", '§'), ("dagger", '†'), ("Dagger", '‡'),
-        ("prime", '′'), ("Prime", '″'), ("larr", '←'), ("rarr", '→'), ("uarr", '↑'), ("darr", '↓'), ("harr", '↔'),
-        ("le", '≤'), ("ge", '≥'), ("ne", '≠'), ("asymp", '≈'), ("infin", '∞'), ("minus", '−'), ("micro", 'µ'),
-        ("frac12", '½'), ("frac14", '¼'), ("frac34", '¾'), ("sup1", '¹'), ("sup2", '²'), ("sup3", '³'), ("iexcl", '¡'),
-        ("iquest", '¿'), ("cent", '¢'), ("pound", '£'), ("yen", '¥'), ("euro", '€'), ("curren", '¤'),
+        ("amp", '&'),
+        ("lt", '<'),
+        ("gt", '>'),
+        ("quot", '"'),
+        ("apos", '\''),
+        ("nbsp", '\u{a0}'),
+        ("ensp", '\u{2002}'),
+        ("emsp", '\u{2003}'),
+        ("thinsp", '\u{2009}'),
+        ("zwnj", '\u{200c}'),
+        ("zwj", '\u{200d}'),
+        ("lrm", '\u{200e}'),
+        ("rlm", '\u{200f}'),
+        ("shy", '\u{ad}'),
+        ("copy", '©'),
+        ("reg", '®'),
+        ("trade", '™'),
+        ("hellip", '…'),
+        ("mdash", '—'),
+        ("ndash", '–'),
+        ("lsquo", '‘'),
+        ("rsquo", '’'),
+        ("sbquo", '‚'),
+        ("ldquo", '“'),
+        ("rdquo", '”'),
+        ("bdquo", '„'),
+        ("laquo", '«'),
+        ("raquo", '»'),
+        ("lsaquo", '‹'),
+        ("rsaquo", '›'),
+        ("middot", '·'),
+        ("bull", '•'),
+        ("deg", '°'),
+        ("plusmn", '±'),
+        ("times", '×'),
+        ("divide", '÷'),
+        ("para", '¶'),
+        ("sect", '§'),
+        ("dagger", '†'),
+        ("Dagger", '‡'),
+        ("prime", '′'),
+        ("Prime", '″'),
+        ("larr", '←'),
+        ("rarr", '→'),
+        ("uarr", '↑'),
+        ("darr", '↓'),
+        ("harr", '↔'),
+        ("le", '≤'),
+        ("ge", '≥'),
+        ("ne", '≠'),
+        ("asymp", '≈'),
+        ("infin", '∞'),
+        ("minus", '−'),
+        ("micro", 'µ'),
+        ("frac12", '½'),
+        ("frac14", '¼'),
+        ("frac34", '¾'),
+        ("sup1", '¹'),
+        ("sup2", '²'),
+        ("sup3", '³'),
+        ("iexcl", '¡'),
+        ("iquest", '¿'),
+        ("cent", '¢'),
+        ("pound", '£'),
+        ("yen", '¥'),
+        ("euro", '€'),
+        ("curren", '¤'),
     ];
-    let end = text[1..].char_indices().take(33).find(|&(_, c)| c == ';')?.0 + 1;
+    let end = text[1..]
+        .char_indices()
+        .take(33)
+        .find(|&(_, c)| c == ';')?
+        .0
+        + 1;
     let name = &text[1..end];
     let c = match name.strip_prefix('#') {
         Some(number) => {
             let value = match number.strip_prefix(['x', 'X']) {
-                Some(hex) if (1..=6).contains(&hex.len()) && hex.chars().all(|c| c.is_ascii_hexdigit()) => u32::from_str_radix(hex, 16).ok()?,
+                Some(hex)
+                    if (1..=6).contains(&hex.len())
+                        && hex.chars().all(|c| c.is_ascii_hexdigit()) =>
+                {
+                    u32::from_str_radix(hex, 16).ok()?
+                }
                 Some(_) => return None,
-                None if (1..=7).contains(&number.len()) && number.chars().all(|c| c.is_ascii_digit()) => number.parse().ok()?,
+                None if (1..=7).contains(&number.len())
+                    && number.chars().all(|c| c.is_ascii_digit()) =>
+                {
+                    number.parse().ok()?
+                }
                 None => return None,
             };
-            char::from_u32(value).filter(|&c| c != '\0').unwrap_or('\u{fffd}')
+            char::from_u32(value)
+                .filter(|&c| c != '\0')
+                .unwrap_or('\u{fffd}')
         }
         None => NAMES.iter().find(|(n, _)| *n == name)?.1,
     };
@@ -2288,7 +2698,12 @@ fn escape_typst(text: &str) -> String {
 /// writer names it: the default is the system's own faces, as VS Code's
 /// Markdown preview asks for them.
 fn font_list(style: &Style) -> String {
-    let fonts: String = style.settings.fonts.chars().filter(|c| !matches!(c, ';' | '{' | '}' | '<' | '>')).collect();
+    let fonts: String = style
+        .settings
+        .fonts
+        .chars()
+        .filter(|c| !matches!(c, ';' | '{' | '}' | '<' | '>'))
+        .collect();
     match fonts.trim() {
         "" => DEFAULT_FONTS.to_string(),
         fonts => fonts.to_string(),
@@ -2300,7 +2715,9 @@ fn html(text: &str, style: &Style) -> String {
     let lang = document_language(text);
     let text = crate::markdown::strip_comments(text);
     let mut out = String::new();
-    out.push_str(&format!("<!doctype html>\n<html lang=\"{lang}\">\n<meta charset=\"utf-8\">\n"));
+    out.push_str(&format!(
+        "<!doctype html>\n<html lang=\"{lang}\">\n<meta charset=\"utf-8\">\n"
+    ));
     out.push_str(&format!("<title>{}</title>\n", escape_html(&style.title)));
     out.push_str("<style>\n");
     out.push_str(&stylesheet(style, lang, false));
@@ -2323,14 +2740,18 @@ pub(crate) fn stylesheet(style: &Style, lang: &str, book: bool) -> String {
     let cjk = lang != "en";
     let fonts = font_list(style);
     if book {
-        out.push_str(&format!("body {{ font-family: {fonts}; line-height: {LINE_HEIGHT}; }}\n"));
+        out.push_str(&format!(
+            "body {{ font-family: {fonts}; line-height: {LINE_HEIGHT}; }}\n"
+        ));
         if style.settings.vertical {
             out.push_str(
                 "html { -epub-writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl; writing-mode: vertical-rl; }\n\
                  body { -epub-text-orientation: mixed; text-orientation: mixed; line-break: strict; }\n",
             );
         }
-        out.push_str("h1, h2 { break-before: page; }\nbody > :first-child { break-before: auto; }\n");
+        out.push_str(
+            "h1, h2 { break-before: page; }\nbody > :first-child { break-before: auto; }\n",
+        );
     } else {
         out.push_str(&format!(
             "body {{ font-family: {fonts}; line-height: {LINE_HEIGHT}; margin: 4rem; }}\n"
@@ -2377,7 +2798,9 @@ pub(crate) fn stylesheet(style: &Style, lang: &str, book: bool) -> String {
     out.push_str(&crate::jiazhu::css(style.settings.vertical));
     // Callouts, front matter, code in colour and task boxes, in GitHub's
     // light colours: the structure the preview's page has, in print.
-    out.push_str(&crate::as_preview::structure_rules(&crate::as_preview::Colours::github_light()));
+    out.push_str(&crate::as_preview::structure_rules(
+        &crate::as_preview::Colours::github_light(),
+    ));
     out.push_str(
         "blockquote { margin: 1em 2em; }\n\
          table { border-collapse: collapse; margin: 1em 0; }\n\
@@ -2464,7 +2887,10 @@ pub(crate) fn html_body(text: &str, style: &Style, lang: &str) -> String {
             let n = n + 1;
             // A formula in a note is in the notes' ink, as the preview sets it.
             let inked = with_ink(style, |c| c.muted);
-            body.push_str(&format!("<li id=\"fn-{n}\">{}</li>\n", html_lines(lines, &inked)));
+            body.push_str(&format!(
+                "<li id=\"fn-{n}\">{}</li>\n",
+                html_lines(lines, &inked)
+            ));
         }
         body.push_str("</ol>\n</section>\n");
     }
@@ -2492,13 +2918,18 @@ fn heading_ids(body: &str) -> String {
     let reserved = |id: &str| {
         let number = |n: &str| n.parse::<usize>().is_ok();
         id.strip_prefix("fn-").is_some_and(number)
-            || id.strip_prefix("fnref-").is_some_and(|n| match n.split_once('-') {
-                Some((n, k)) => number(n) && number(k),
-                None => number(n),
-            })
+            || id
+                .strip_prefix("fnref-")
+                .is_some_and(|n| match n.split_once('-') {
+                    Some((n, k)) => number(n) && number(k),
+                    None => number(n),
+                })
     };
     for line in body.split_inclusive('\n') {
-        let depth = line.strip_prefix("<h").and_then(|rest| rest.chars().next()).filter(|d| ('1'..='6').contains(d));
+        let depth = line
+            .strip_prefix("<h")
+            .and_then(|rest| rest.chars().next())
+            .filter(|d| ('1'..='6').contains(d));
         let Some(depth) = depth.filter(|_| line.as_bytes().get(3) == Some(&b'>')) else {
             out.push_str(line);
             continue;
@@ -2590,12 +3021,19 @@ pub(crate) fn plain_words(markup: &str) -> String {
         }
     }
     // Back to characters, so an `&amp;` is not escaped twice.
-    out.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#160;", "\u{a0}").replace("&nbsp;", "\u{a0}").replace("&amp;", "&")
+    out.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#160;", "\u{a0}")
+        .replace("&nbsp;", "\u{a0}")
+        .replace("&amp;", "&")
 }
 
 /// How long a table cell is, in squares: a half-width character is half one.
 fn cell_length(text: &str) -> f64 {
-    text.chars().map(|c| if half_width(c) || c == ' ' { 0.5 } else { 1.0 }).sum()
+    text.chars()
+        .map(|c| if half_width(c) || c == ' ' { 0.5 } else { 1.0 })
+        .sum()
 }
 
 /// **Whether a cell of a vertical table keeps its line**: up to
@@ -2614,7 +3052,14 @@ fn short_cell(length: f64, longest: f64) -> bool {
 /// across: down from the line before, then on along this one to an
 /// arrowhead. Two strokes of three points each, in the hang's width and the
 /// line's height from their top left. The preview draws the same.
-pub const CODE_HOOK: [(f32, f32); 6] = [(0.25, 0.2), (0.25, 0.52), (0.72, 0.52), (0.6, 0.42), (0.72, 0.52), (0.6, 0.62)];
+pub const CODE_HOOK: [(f32, f32); 6] = [
+    (0.25, 0.2),
+    (0.25, 0.52),
+    (0.72, 0.52),
+    (0.6, 0.42),
+    (0.72, 0.52),
+    (0.6, 0.62),
+];
 
 /// How far a wrapped code line goes on from the line's start, in cells: a
 /// whole number, so its characters keep their columns.
@@ -2640,7 +3085,13 @@ pub(crate) fn vertical_code_css() -> String {
     // The hook's tile, turned as the line is: a line's pitch wide, the hang
     // tall, in hundredths of an em of a face whose cell is 0.6 em.
     let (wide, tall) = (CODE_LINE * 100.0, f64::from(CODE_HANG) * 60.0);
-    let at = |(a, b): (f32, f32)| format!("{:.0} {:.0}", (1.0 - f64::from(b)) * wide, f64::from(a) * tall);
+    let at = |(a, b): (f32, f32)| {
+        format!(
+            "{:.0} {:.0}",
+            (1.0 - f64::from(b)) * wide,
+            f64::from(a) * tall
+        )
+    };
     let h = CODE_HOOK.map(at);
     let svg = format!(
         "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {wide:.0} {tall:.0}' preserveAspectRatio='none'%3E\
@@ -2667,11 +3118,23 @@ pub(crate) fn vertical_code_css() -> String {
 /// `painted` is its lines in colour ([`painted_code`]), when its language is
 /// known.
 fn code_block_html(lines: &[String], vertical: bool, painted: Option<Vec<String>>) -> String {
-    let escaped = || code_inside(lines).iter().map(|l| escape_html(l)).collect::<Vec<_>>();
+    let escaped = || {
+        code_inside(lines)
+            .iter()
+            .map(|l| escape_html(l))
+            .collect::<Vec<_>>()
+    };
     let body = painted.unwrap_or_else(escaped).into_iter();
     match vertical {
-        false => format!("<pre><code>{}</code></pre>\n", body.collect::<Vec<_>>().join("\n")),
-        true => format!("<pre><code>{}</code></pre>\n", body.map(|l| format!("<span class=\"l\">{l}\n</span>")).collect::<String>()),
+        false => format!(
+            "<pre><code>{}</code></pre>\n",
+            body.collect::<Vec<_>>().join("\n")
+        ),
+        true => format!(
+            "<pre><code>{}</code></pre>\n",
+            body.map(|l| format!("<span class=\"l\">{l}\n</span>"))
+                .collect::<String>()
+        ),
     }
 }
 
@@ -2680,23 +3143,42 @@ fn code_block_html(lines: &[String], vertical: bool, painted: Option<Vec<String>
 /// each line escaped, its tokens in `<span>`s of their class
 /// ([`crate::as_preview::painted_code`]).
 fn painted_code(lines: &[String]) -> Option<Vec<String>> {
-    let info = lines.first()?.trim_start().trim_start_matches(['`', '~']).trim();
+    let info = lines
+        .first()?
+        .trim_start()
+        .trim_start_matches(['`', '~'])
+        .trim();
     let language = crate::code::Language::from_info(info.split_whitespace().next()?)?;
-    Some(crate::as_preview::painted_code(language, code_inside(lines)))
+    Some(crate::as_preview::painted_code(
+        language,
+        code_inside(lines),
+    ))
 }
 
 /// **A fenced block's code**: its lines but the fence that opens it and the
 /// one that closes it, if one does — a block left open has no closing
 /// fence, and its last line is code.
 pub(crate) fn code_inside(lines: &[String]) -> &[String] {
-    let Some((first, rest)) = lines.split_first() else { return lines };
-    let closed = fence_of(first.trim_start()).is_some_and(|(c, n)| rest.last().is_some_and(|last| closes_fence(last, c, n)));
+    let Some((first, rest)) = lines.split_first() else {
+        return lines;
+    };
+    let closed = fence_of(first.trim_start())
+        .is_some_and(|(c, n)| rest.last().is_some_and(|last| closes_fence(last, c, n)));
     &rest[..rest.len() - usize::from(closed)]
 }
 
 /// The blocks as HTML.
 fn html_blocks(blocks: &[Block], style: &Style, out: &mut String) {
-    let line = |text: &str| line_into(text, style.settings.dialects(), Dialect::Html, escape_html_prose, style.source, Drawing::of(style));
+    let line = |text: &str| {
+        line_into(
+            text,
+            style.settings.dialects(),
+            Dialect::Html,
+            escape_html_prose,
+            style.source,
+            Drawing::of(style),
+        )
+    };
     for block in blocks {
         match block {
             Block::Heading(depth, title) => {
@@ -2706,17 +3188,35 @@ fn html_blocks(blocks: &[Block], style: &Style, out: &mut String) {
             // its own whitespace, and the only thing owed to it is HTML's own
             // escaping — no Markdown is read inside a code block (#386).
             // Code in its colours, as the preview draws it.
-            Block::Code(lines) => out.push_str(&code_block_html(lines, style.settings.vertical, painted_code(lines))),
+            Block::Code(lines) => out.push_str(&code_block_html(
+                lines,
+                style.settings.vertical,
+                painted_code(lines),
+            )),
             Block::Paragraph(lines) => {
                 out.push_str(&format!("<p>{}</p>\n", html_lines(lines, style)));
             }
             Block::Math(lines) => {
                 let tex = lines.join("\n");
-                let tex = tex.trim().trim_start_matches("$$").trim_end_matches("$$").trim();
-                let tex_source = !matches!(style.source, crate::syntax::Syntax::Typst | crate::syntax::Syntax::Text);
-                match style.painter.filter(|_| tex_source).map(|paint| paint(tex, true, style.settings.vertical, ink_of(style))) {
+                let tex = tex
+                    .trim()
+                    .trim_start_matches("$$")
+                    .trim_end_matches("$$")
+                    .trim();
+                let tex_source = !matches!(
+                    style.source,
+                    crate::syntax::Syntax::Typst | crate::syntax::Syntax::Text
+                );
+                match style
+                    .painter
+                    .filter(|_| tex_source)
+                    .map(|paint| paint(tex, true, style.settings.vertical, ink_of(style)))
+                {
                     Some(Ok(drawn)) => {
-                        out.push_str(&format!("<p class=\"math\">{}</p>\n", formula_img(&drawn, tex, true, style.settings.vertical)));
+                        out.push_str(&format!(
+                            "<p class=\"math\">{}</p>\n",
+                            formula_img(&drawn, tex, true, style.settings.vertical)
+                        ));
                     }
                     _ => out.push_str(&format!("<p>{}</p>\n", html_lines(lines, style))),
                 }
@@ -2732,7 +3232,11 @@ fn html_blocks(blocks: &[Block], style: &Style, out: &mut String) {
                 html_blocks(inner, &with_ink(style, |c| c.quote), out);
                 out.push_str("</blockquote>\n");
             }
-            Block::List { ordered, start, items } => {
+            Block::List {
+                ordered,
+                start,
+                items,
+            } => {
                 let open = match (ordered, start) {
                     (true, 1) => "<ol>".to_string(),
                     (true, n) => format!("<ol start=\"{n}\">"),
@@ -2745,14 +3249,20 @@ fn html_blocks(blocks: &[Block], style: &Style, out: &mut String) {
                     let (open, tick) = match task {
                         Some(done) => {
                             let checked = if *done { " checked=\"checked\"" } else { "" };
-                            ("<li class=\"task\">", format!("<input type=\"checkbox\" disabled=\"disabled\"{checked}>"))
+                            (
+                                "<li class=\"task\">",
+                                format!("<input type=\"checkbox\" disabled=\"disabled\"{checked}>"),
+                            )
                         }
                         None => ("<li>", String::new()),
                     };
                     // A one-paragraph item is set tight, as a list is read.
                     match item.as_slice() {
                         [Block::Paragraph(lines)] => {
-                            out.push_str(&format!("{open}{tick}{}</li>\n", html_lines(lines, style)));
+                            out.push_str(&format!(
+                                "{open}{tick}{}</li>\n",
+                                html_lines(lines, style)
+                            ));
                         }
                         _ => {
                             let mut held = String::new();
@@ -2767,20 +3277,30 @@ fn html_blocks(blocks: &[Block], style: &Style, out: &mut String) {
                 }
                 out.push_str(if *ordered { "</ol>\n" } else { "</ul>\n" });
             }
-            Block::Table { head, align, rows, caption } => {
+            Block::Table {
+                head,
+                align,
+                rows,
+                caption,
+            } => {
                 // Down the page, a short cell keeps its line (see
                 // `stylesheet` and `short_cell`).
-                let longest = std::iter::once(head).chain(rows).flatten().map(|c| cell_length(c)).fold(0.0, f64::max);
+                let longest = std::iter::once(head)
+                    .chain(rows)
+                    .flatten()
+                    .map(|c| cell_length(c))
+                    .fold(0.0, f64::max);
                 let cell = |tag: &str, n: usize, text: &str| {
                     let side = match align.get(n) {
                         Some(crate::mdtable::Align::Center) => " style=\"text-align: center\"",
                         Some(crate::mdtable::Align::Right) => " style=\"text-align: right\"",
                         _ => "",
                     };
-                    let short = match style.settings.vertical && short_cell(cell_length(text), longest) {
-                        true => " class=\"short\"",
-                        false => "",
-                    };
+                    let short =
+                        match style.settings.vertical && short_cell(cell_length(text), longest) {
+                            true => " class=\"short\"",
+                            false => "",
+                        };
                     format!("<{tag}{short}{side}>{}</{tag}>", line(text))
                 };
                 out.push_str("<table>\n");
@@ -2807,13 +3327,21 @@ fn html_blocks(blocks: &[Block], style: &Style, out: &mut String) {
             Block::Figure { caption, src } => {
                 let alt = escape_html(caption).replace('"', "&quot;");
                 let src = url_attribute(src);
-                out.push_str(&format!("<figure>\n<img class=\"figure\" src=\"{src}\" alt=\"{alt}\">\n"));
+                out.push_str(&format!(
+                    "<figure>\n<img class=\"figure\" src=\"{src}\" alt=\"{alt}\">\n"
+                ));
                 if !caption.trim().is_empty() {
                     out.push_str(&format!("<figcaption>{}</figcaption>\n", line(caption)));
                 }
                 out.push_str("</figure>\n");
             }
-            Block::Callout { kind, name, title, fenced, body } => {
+            Block::Callout {
+                kind,
+                name,
+                title,
+                fenced,
+                body,
+            } => {
                 let class = CALLOUTS[*kind].0;
                 let fenced_class = if *fenced { " fenced" } else { "" };
                 out.push_str(&format!("<div class=\"callout{fenced_class} {class}\">\n"));
@@ -2821,14 +3349,21 @@ fn html_blocks(blocks: &[Block], style: &Style, out: &mut String) {
                     Some(title) => line(title),
                     None => escape_html(&crate::as_preview::callout_title(name, *kind, *fenced)),
                 };
-                let open = if CALLOUTS[*kind].0 == "details" { "▾ " } else { "" };
+                let open = if CALLOUTS[*kind].0 == "details" {
+                    "▾ "
+                } else {
+                    ""
+                };
                 out.push_str(&format!("<p class=\"callout-title\">{open}{title}</p>\n"));
                 html_blocks(body, style, out);
                 out.push_str("</div>\n");
             }
             Block::FrontMatter(lines) => {
                 let lines: Vec<String> = lines.iter().map(|l| escape_html(l)).collect();
-                out.push_str(&format!("<pre class=\"front-matter\">{}</pre>\n", lines.join("\n")));
+                out.push_str(&format!(
+                    "<pre class=\"front-matter\">{}</pre>\n",
+                    lines.join("\n")
+                ));
             }
         }
     }
@@ -2850,7 +3385,14 @@ fn html_lines(lines: &[String], style: &Style) -> String {
                 false => "<br>\n",
             });
         }
-        out.push_str(&line_into(raw.trim(), style.settings.dialects(), Dialect::Html, escape_html_prose, style.source, Drawing::of(style)));
+        out.push_str(&line_into(
+            raw.trim(),
+            style.settings.dialects(),
+            Dialect::Html,
+            escape_html_prose,
+            style.source,
+            Drawing::of(style),
+        ));
     }
     out
 }
@@ -2867,7 +3409,9 @@ const NOTE_CLOSE: char = '\u{FDD1}';
 /// A footnote mark's name as the body carries it: the brackets, the caret
 /// and every backslash gone.
 pub(crate) fn note_name(text: &str) -> String {
-    text.chars().filter(|c| !matches!(c, '\\' | '[' | ']' | '^' | ':')).collect()
+    text.chars()
+        .filter(|c| !matches!(c, '\\' | '[' | ']' | '^' | ':'))
+        .collect()
 }
 
 /// Every footnote mark in `body` replaced by `mark(n, k, note)`, numbered in
@@ -2900,7 +3444,10 @@ fn number_the_notes(
         rest = &after[close + NOTE_CLOSE.len_utf8()..];
         let n = match order.iter().position(|(seen, _)| seen == name) {
             Some(k) => k + 1,
-            None => match notes.iter().find(|(had, _)| had == name || note_name(&escape(had)) == name) {
+            None => match notes
+                .iter()
+                .find(|(had, _)| had == name || note_name(&escape(had)) == name)
+            {
                 Some((_, text)) => {
                     order.push((name.to_string(), text.clone()));
                     order.len()
@@ -2954,7 +3501,8 @@ pub(crate) fn language_of(text: &str) -> &'static str {
 /// URL taken out.
 fn prose_of(text: &str) -> String {
     static ADDRESS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"\]\([^)]*\)|<[A-Za-z][A-Za-z0-9+.-]*:[^>\s]*>|(?:https?://|www\.)\S+").expect("a pattern")
+        regex::Regex::new(r"\]\([^)]*\)|<[A-Za-z][A-Za-z0-9+.-]*:[^>\s]*>|(?:https?://|www\.)\S+")
+            .expect("a pattern")
     });
     let mut out = String::with_capacity(text.len());
     let mut fence: Option<(char, usize)> = None;
@@ -3007,7 +3555,9 @@ fn prose_of(text: &str) -> String {
 /// vertical tab as a space, the rest gone — and U+FFFE and U+FFFF. An EPUB's
 /// page is XML, and one form feed made it a page a strict reader refuses.
 pub(crate) fn legal_text(text: &str) -> std::borrow::Cow<'_, str> {
-    let illegal = |c: char| (c < ' ' && !matches!(c, '\t' | '\n' | '\r')) || matches!(c, '\u{FFFE}' | '\u{FFFF}');
+    let illegal = |c: char| {
+        (c < ' ' && !matches!(c, '\t' | '\n' | '\r')) || matches!(c, '\u{FFFE}' | '\u{FFFF}')
+    };
     if !text.chars().any(illegal) {
         return std::borrow::Cow::Borrowed(text);
     }
@@ -3091,10 +3641,20 @@ fn typst(text: &str, style: &Style) -> String {
     // and the book's: `page=` and `font=` set this file too, and no font is
     // named that the writer has not chosen.
     let paper = style.settings.paper;
-    out.push_str(&format!("#set page(width: {}mm, height: {}mm)\n", paper.width, paper.height));
+    out.push_str(&format!(
+        "#set page(width: {}mm, height: {}mm)\n",
+        paper.width, paper.height
+    ));
     let fonts = match typst_fonts(&style.settings.fonts) {
         fonts if fonts.is_empty() => String::new(),
-        fonts => format!("font: ({},), ", fonts.iter().map(|f| format!("\"{f}\"")).collect::<Vec<_>>().join(", ")),
+        fonts => format!(
+            "font: ({},), ",
+            fonts
+                .iter()
+                .map(|f| format!("\"{f}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     };
     out.push_str(&format!("#set text({fonts}lang: \"{lang}\")\n"));
     match lang {
@@ -3116,7 +3676,16 @@ fn typst(text: &str, style: &Style) -> String {
     let (body, _) = number_the_notes(&body, &notes, escape_typst_prose, |_, _, text| {
         let lines: Vec<String> = text
             .iter()
-            .map(|l| line_into(l, style.settings.dialects(), Dialect::Typst, escape_typst_prose, style.source, None))
+            .map(|l| {
+                line_into(
+                    l,
+                    style.settings.dialects(),
+                    Dialect::Typst,
+                    escape_typst_prose,
+                    style.source,
+                    None,
+                )
+            })
             .collect();
         format!("#footnote[{}]", lines.join(" "))
     });
@@ -3136,8 +3705,20 @@ fn typst(text: &str, style: &Style) -> String {
 /// nothing is named, and no `font:` is written.
 pub(crate) fn typst_fonts(css: &str) -> Vec<String> {
     const GENERIC: &[&str] = &[
-        "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace",
-        "ui-rounded", "emoji", "math", "fangsong", "blinkmacsystemfont",
+        "serif",
+        "sans-serif",
+        "monospace",
+        "cursive",
+        "fantasy",
+        "system-ui",
+        "ui-serif",
+        "ui-sans-serif",
+        "ui-monospace",
+        "ui-rounded",
+        "emoji",
+        "math",
+        "fangsong",
+        "blinkmacsystemfont",
     ];
     if css.trim() == DEFAULT_FONTS {
         return Vec::new();
@@ -3155,7 +3736,11 @@ pub(crate) fn typst_fonts(css: &str) -> Vec<String> {
     names
         .into_iter()
         .map(|n| n.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|n| !n.is_empty() && !n.starts_with('-') && !GENERIC.contains(&n.to_ascii_lowercase().as_str()))
+        .filter(|n| {
+            !n.is_empty()
+                && !n.starts_with('-')
+                && !GENERIC.contains(&n.to_ascii_lowercase().as_str())
+        })
         .map(|n| n.replace('\\', "\\\\").replace('"', "\\\""))
         .collect()
 }
@@ -3180,7 +3765,16 @@ pub fn typst_ignores(settings: &Settings) -> Vec<&'static str> {
 
 /// The blocks as Typst markup.
 fn typst_blocks(blocks: &[Block], style: &Style, out: &mut String) {
-    let line = |text: &str| line_into(text, style.settings.dialects(), Dialect::Typst, escape_typst_prose, style.source, None);
+    let line = |text: &str| {
+        line_into(
+            text,
+            style.settings.dialects(),
+            Dialect::Typst,
+            escape_typst_prose,
+            style.source,
+            None,
+        )
+    };
     for block in blocks {
         match block {
             Block::Heading(depth, title) => {
@@ -3197,7 +3791,12 @@ fn typst_blocks(blocks: &[Block], style: &Style, out: &mut String) {
                 let opening = lines[0].trim_start();
                 let (mark, run) = fence_of(opening).unwrap_or(('`', 3));
                 let inner = code_inside(lines);
-                let longest = inner.iter().flat_map(|l| l.split(|c| c != '`')).map(str::len).max().unwrap_or(0);
+                let longest = inner
+                    .iter()
+                    .flat_map(|l| l.split(|c| c != '`'))
+                    .map(str::len)
+                    .max()
+                    .unwrap_or(0);
                 // **A block left open is closed**: Markdown
                 // ends it with the document or the quotation it stands in, and
                 // Typst's raw text would run on over the rest — the `]` of a
@@ -3239,7 +3838,11 @@ fn typst_blocks(blocks: &[Block], style: &Style, out: &mut String) {
             }
             // Typst's own list markup: `-` an item, `3.` a numbered one, and
             // what belongs to an item indented under it.
-            Block::List { ordered, start, items } => {
+            Block::List {
+                ordered,
+                start,
+                items,
+            } => {
                 for (n, (task, item)) in items.iter().enumerate() {
                     let mut held = String::new();
                     typst_blocks(item, style, &mut held);
@@ -3295,17 +3898,29 @@ fn typst_blocks(blocks: &[Block], style: &Style, out: &mut String) {
                     "#block(width: 100%, inset: 0.6em, stroke: 0.5pt + luma(160), raw(block: true, lang: \"yaml\", \"{text}\"))\n\n"
                 ));
             }
-            Block::Table { head, align, rows, caption, .. } => {
+            Block::Table {
+                head,
+                align,
+                rows,
+                caption,
+                ..
+            } => {
                 let side = |a: &crate::mdtable::Align| match a {
                     crate::mdtable::Align::Center => "center",
                     crate::mdtable::Align::Right => "right",
                     _ => "left",
                 };
                 let cells = |row: &[String]| -> String {
-                    row.iter().map(|c| format!("[{}]", line(c))).collect::<Vec<_>>().join(", ")
+                    row.iter()
+                        .map(|c| format!("[{}]", line(c)))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 };
                 let (open, close) = match caption {
-                    Some(caption) => ("#figure(table(".to_string(), format!("), caption: [{}])\n\n", line(caption))),
+                    Some(caption) => (
+                        "#figure(table(".to_string(),
+                        format!("), caption: [{}])\n\n", line(caption)),
+                    ),
                     None => ("#table(".to_string(), ")\n\n".to_string()),
                 };
                 out.push_str(&format!(
@@ -3329,7 +3944,13 @@ mod tests {
 
     fn style() -> Style {
         Style {
-            settings: Settings { vertical: true, hanging: true, ruby_html: true, ruby_typst: false, ..Settings::default() },
+            settings: Settings {
+                vertical: true,
+                hanging: true,
+                ruby_html: true,
+                ruby_typst: false,
+                ..Settings::default()
+            },
             title: "第一章".to_string(),
             source: crate::syntax::Syntax::Markdown,
             base: None,
@@ -3384,14 +4005,23 @@ mod tests {
         assert!(out.contains("body { font-size: 10.5pt; }"), "{out}");
         assert!(out.contains("版心 44 字 × 17 行"), "{out}");
         let mut a4 = style();
-        a4.settings.paper = Paper { width: 210, height: 297 };
+        a4.settings.paper = Paper {
+            width: 210,
+            height: 297,
+        };
         let out = export("句", Format::Html, &a4);
-        assert!(out.contains("@page { size: 210mm 297mm;") && out.contains("版心 63 字 × 25 行"), "{out}");
+        assert!(
+            out.contains("@page { size: 210mm 297mm;") && out.contains("版心 63 字 × 25 行"),
+            "{out}"
+        );
         // Across the page it is the width that holds the line.
         let mut flat = style();
         flat.settings.vertical = false;
         let out = export("句", Format::Html, &flat);
-        assert!(out.contains("body { font-size: 10.5pt; }") && out.contains("版心 31 字 × 24 行"), "{out}");
+        assert!(
+            out.contains("body { font-size: 10.5pt; }") && out.contains("版心 31 字 × 24 行"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -3417,11 +4047,21 @@ mod tests {
     fn the_screen_page_has_no_measure() {
         let out = export("句", Format::Html, &style());
         assert!(out.contains("html { writing-mode: vertical-rl; }"), "{out}");
-        assert!(out.contains("body { writing-mode: vertical-rl; text-orientation: mixed; line-break: strict; }"), "{out}");
+        assert!(
+            out.contains(
+                "body { writing-mode: vertical-rl; text-orientation: mixed; line-break: strict; }"
+            ),
+            "{out}"
+        );
         let mut flat = style();
         flat.settings.vertical = false;
         for out in [out, export("句", Format::Html, &flat)] {
-            assert!(!out.contains("max-width") && !out.contains("block-size: 32em") && !out.contains("32em"), "{out}");
+            assert!(
+                !out.contains("max-width")
+                    && !out.contains("block-size: 32em")
+                    && !out.contains("32em"),
+                "{out}"
+            );
             assert!(!out.contains("body { max-inline-size"), "{out}");
         }
     }
@@ -3448,7 +4088,13 @@ mod tests {
         // says is not part of the book, so it does not go into the file handed
         // to a publisher.
         let style = Style {
-            settings: Settings { vertical: false, hanging: false, ruby_html: false, ruby_typst: false, ..Settings::default() },
+            settings: Settings {
+                vertical: false,
+                hanging: false,
+                ruby_html: false,
+                ruby_typst: false,
+                ..Settings::default()
+            },
             title: "t".to_string(),
             source: crate::syntax::Syntax::Markdown,
             base: None,
@@ -3458,7 +4104,10 @@ mod tests {
         let out = export("他**很好**，%%這裏要改%%不過還行。\n", Format::Html, &style);
         assert!(out.contains("<strong>很好</strong>"), "{out}");
         assert!(!out.contains("**"), "the asterisks are gone: {out}");
-        assert!(!out.contains("這裏要改"), "the 批注 is not in the book: {out}");
+        assert!(
+            !out.contains("這裏要改"),
+            "the 批注 is not in the book: {out}"
+        );
         assert!(!out.contains("%%"), "{out}");
         assert!(out.contains("不過還行"), "and the writing is: {out}");
 
@@ -3477,7 +4126,13 @@ mod tests {
     #[test]
     fn markup_inside_markup_is_exported_all_the_way_down() {
         let style = |source| Style {
-            settings: Settings { vertical: false, hanging: false, ruby_html: false, ruby_typst: false, ..Settings::default() },
+            settings: Settings {
+                vertical: false,
+                hanging: false,
+                ruby_html: false,
+                ruby_typst: false,
+                ..Settings::default()
+            },
             title: "t".to_string(),
             source,
             base: None,
@@ -3492,7 +4147,10 @@ mod tests {
                 Format::Html => l.starts_with("<p>"),
                 _ => l.contains('甲') || l.contains('說'),
             };
-            out.lines().find(wanted).unwrap_or_else(|| panic!("{out}")).to_string()
+            out.lines()
+                .find(wanted)
+                .unwrap_or_else(|| panic!("{out}"))
+                .to_string()
         };
 
         // 粗體裏的代碼。
@@ -3504,17 +4162,29 @@ mod tests {
         // 粗體裏的斜體。Warning: 反過來寫（`*甲**乙**丙*`）在**解析那一層**就不是
         // 嵌套——`markdown::spans` 把它讀成三段並排的 `Emphasis`。那是解析器的
         // 事，不是這一趟的事。
-        assert_eq!(body("**甲*乙*丙**\n", Format::Html), "<p><strong>甲<em>乙</em>丙</strong></p>");
+        assert_eq!(
+            body("**甲*乙*丙**\n", Format::Html),
+            "<p><strong>甲<em>乙</em>丙</strong></p>"
+        );
 
         // 高亮裏的粗體。
-        assert_eq!(body("==甲**乙**丙==\n", Format::Html), "<p><mark>甲<strong>乙</strong>丙</mark></p>");
+        assert_eq!(
+            body("==甲**乙**丙==\n", Format::Html),
+            "<p><mark>甲<strong>乙</strong>丙</mark></p>"
+        );
 
         // 代碼裏寫着星號，那是代碼，不是標記。
-        assert_eq!(body("甲`a**b`\n", Format::Html), "<p>甲<code>a**b</code></p>");
+        assert_eq!(
+            body("甲`a**b`\n", Format::Html),
+            "<p>甲<code>a**b</code></p>"
+        );
 
         // 稿子裏自己打的尖括號照舊轉義——遞歸之後也只轉一遍。
         // (`<b>` would be an HTML tag, which goes through as HTML.)
-        assert_eq!(body("甲**a<1>c**\n", Format::Html), "<p>甲<strong>a&lt;1&gt;c</strong></p>");
+        assert_eq!(
+            body("甲**a<1>c**\n", Format::Html),
+            "<p>甲<strong>a&lt;1&gt;c</strong></p>"
+        );
 
         // Warning: **一條腳註正好填滿一層標記，兩條 span 一樣大**。腳註那一支不帶前導 `Marker`，所以 `Strong` 與 `Footnote`
         // 的範圍完全相同——只認「不是我自己那一條」的話，兩條互相當對方的裏
@@ -3531,7 +4201,13 @@ mod tests {
     #[test]
     fn a_vertical_page_sets_latin_the_way_縱書_does() {
         let style = Style {
-            settings: Settings { vertical: true, hanging: true, ruby_html: false, ruby_typst: false, ..Settings::default() },
+            settings: Settings {
+                vertical: true,
+                hanging: true,
+                ruby_html: false,
+                ruby_typst: false,
+                ..Settings::default()
+            },
             title: "t".to_string(),
             source: crate::syntax::Syntax::Markdown,
             base: None,
@@ -3541,8 +4217,14 @@ mod tests {
         let out = export("一二三\n", Format::Html, &style);
         // `upright` sets every Latin letter on its own row — a pinyin reading
         // one letter at a time, a year as four.
-        assert!(out.contains("body { writing-mode: vertical-rl; text-orientation: mixed;"), "{out}");
-        assert!(!out.contains("body { writing-mode: vertical-rl; text-orientation: upright"), "{out}");
+        assert!(
+            out.contains("body { writing-mode: vertical-rl; text-orientation: mixed;"),
+            "{out}"
+        );
+        assert!(
+            !out.contains("body { writing-mode: vertical-rl; text-orientation: upright"),
+            "{out}"
+        );
         // `last` narrows the hang to the block's final line, which is not what
         // 標點旁置 means.
         assert!(out.contains("hanging-punctuation: allow-end;"), "{out}");
@@ -3592,7 +4274,10 @@ mod tests {
         across.settings.vertical = false;
         let out = export(text, Format::Html, &across);
         assert!(out.contains("<pre><code>"), "{out}");
-        assert!(out.contains("<span class=\"t-keyword\">fn</span>") && out.contains("x_y"), "{out}");
+        assert!(
+            out.contains("<span class=\"t-keyword\">fn</span>") && out.contains("x_y"),
+            "{out}"
+        );
     }
 
     /// **Task lists**, GFM's `- [ ]` and `- [x]`: a box before
@@ -3604,7 +4289,12 @@ mod tests {
         let mut across = style();
         across.settings.vertical = false;
         let out = export(text, Format::Html, &across);
-        assert!(out.contains("<li class=\"task\"><input type=\"checkbox\" disabled=\"disabled\">買菜</li>"), "{out}");
+        assert!(
+            out.contains(
+                "<li class=\"task\"><input type=\"checkbox\" disabled=\"disabled\">買菜</li>"
+            ),
+            "{out}"
+        );
         assert!(out.contains("<li class=\"task\"><input type=\"checkbox\" disabled=\"disabled\" checked=\"checked\">洗衣</li>"), "{out}");
         assert!(out.contains("<li>[x]真的字</li>"), "{out}");
         let out = export(text, Format::Typst, &across);
@@ -3621,19 +4311,40 @@ mod tests {
         let text = "行内 `取值(x, 12)` 收尾。\n\n```\nfn 主() {}\n\n```\n";
         for s in [style(), jlreq()] {
             let out = export(text, Format::Html, &s);
-            assert!(out.contains("pre, code { -webkit-text-orientation: sideways; text-orientation: sideways; }"), "{out}");
-            assert!(out.contains("<code>取值(x, 12)</code>"), "nothing in a span is wrapped: {out}");
+            assert!(
+                out.contains(
+                    "pre, code { -webkit-text-orientation: sideways; text-orientation: sideways; }"
+                ),
+                "{out}"
+            );
+            assert!(
+                out.contains("<code>取值(x, 12)</code>"),
+                "nothing in a span is wrapped: {out}"
+            );
             assert!(out.contains("<pre><code><span class=\"l\">fn 主() {}\n</span><span class=\"l\">\n</span></code></pre>"), "{out}");
-            assert!(out.contains("white-space: pre-wrap; line-break: anywhere;"), "{out}");
-            assert!(out.contains("pre .l::after") && out.contains("mask-image: url(\"data:image/svg+xml,"), "{out}");
+            assert!(
+                out.contains("white-space: pre-wrap; line-break: anywhere;"),
+                "{out}"
+            );
+            assert!(
+                out.contains("pre .l::after")
+                    && out.contains("mask-image: url(\"data:image/svg+xml,"),
+                "{out}"
+            );
             assert!(!out.contains("horizontal-tb"), "{out}");
         }
         // Across the page a block is as it was.
         let mut flat = style();
         flat.settings.vertical = false;
         let out = export(text, Format::Html, &flat);
-        assert!(out.contains("<pre><code>fn 主() {}\n</code></pre>"), "{out}");
-        assert!(!out.contains("class=\"l\"") && !out.contains("sideways"), "{out}");
+        assert!(
+            out.contains("<pre><code>fn 主() {}\n</code></pre>"),
+            "{out}"
+        );
+        assert!(
+            !out.contains("class=\"l\"") && !out.contains("sideways"),
+            "{out}"
+        );
     }
 
     /// **Typst's backticks hold raw text, so nothing inside them is escaped.**
@@ -3691,11 +4402,7 @@ mod tests {
 
         // What a string *does* need escaping for is the quote and the
         // backslash, and that is written by the dialect itself.
-        let out = export(
-            "<ruby>桜<rt>say \"hi\"</rt></ruby>\n",
-            Format::Typst,
-            &s,
-        );
+        let out = export("<ruby>桜<rt>say \"hi\"</rt></ruby>\n", Format::Typst, &s);
         assert!(out.contains(r#"#ruby("桜", "say \"hi\"")"#), "{out}");
 
         // Coming the other way, the escaping comes back off: a Typst source
@@ -3734,13 +4441,27 @@ mod tests {
         let html = export(text, Format::Html, &flat);
         assert!(html.contains("<html lang=\"en\">"), "{html}");
         assert!(html.contains("<p>Wrapped at the source.<sup class=\"fn\"><a href=\"#fn-1\" id=\"fnref-1\">1</a></sup></p>"), "{html}");
-        assert!(html.contains("<ul>\n<li>one</li>\n<li>\n<p>two</p>\n<ol>\n<li>inner</li>\n</ol>\n</li>\n</ul>"), "{html}");
-        assert!(html.contains("<blockquote>\n<p>quoted on</p>\n</blockquote>"), "{html}");
+        assert!(
+            html.contains(
+                "<ul>\n<li>one</li>\n<li>\n<p>two</p>\n<ol>\n<li>inner</li>\n</ol>\n</li>\n</ul>"
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains("<blockquote>\n<p>quoted on</p>\n</blockquote>"),
+            "{html}"
+        );
         assert!(html.contains("<hr>\n<table>"), "{html}");
-        assert!(html.contains("<td style=\"text-align: right\">3</td>"), "{html}");
+        assert!(
+            html.contains("<td style=\"text-align: right\">3</td>"),
+            "{html}"
+        );
         assert!(html.contains("<li id=\"fn-1\">The note.</li>"), "{html}");
         assert!(!html.contains("[^a]"), "{html}");
-        assert!(html.contains("p { margin: 0 0 1em; }") && !html.contains("text-indent: 2em"), "{html}");
+        assert!(
+            html.contains("p { margin: 0 0 1em; }") && !html.contains("text-indent: 2em"),
+            "{html}"
+        );
 
         let typ = export(text, Format::Typst, &flat);
         assert!(typ.contains("#set text(lang: \"en\")"), "{typ}");
@@ -3749,7 +4470,10 @@ mod tests {
         assert!(typ.contains("  1. inner"), "{typ}");
         assert!(typ.contains("#quote(block: true)[\nquoted\non\n]"), "{typ}");
         assert!(typ.contains("#line(length: 100%)"), "{typ}");
-        assert!(typ.contains("align: (left, right,),\n  table.header([N], [C]),\n  [x], [3],"), "{typ}");
+        assert!(
+            typ.contains("align: (left, right,),\n  table.header([N], [C]),\n  [x], [3],"),
+            "{typ}"
+        );
     }
 
     /// **Footnotes whose name is markup, and a note cited twice**: `[^a&b]`
@@ -3761,15 +4485,34 @@ mod tests {
         flat.settings.vertical = false;
         let text = "甲[^a&b]乙[^<x>]丙[^a&b]。\n\n[^a&b]: 註一。\n[^<x>]: 註二。\n";
         let html = export(text, Format::Html, &flat);
-        assert!(html.contains("<li id=\"fn-1\">註一。</li>\n<li id=\"fn-2\">註二。</li>"), "{html}");
-        assert!(html.contains("甲<sup class=\"fn\"><a href=\"#fn-1\" id=\"fnref-1\">1</a></sup>"), "{html}");
-        assert!(html.contains("乙<sup class=\"fn\"><a href=\"#fn-2\" id=\"fnref-2\">2</a></sup>"), "{html}");
-        assert!(html.contains("丙<sup class=\"fn\"><a href=\"#fn-1\" id=\"fnref-1-2\">1</a></sup>"), "{html}");
+        assert!(
+            html.contains("<li id=\"fn-1\">註一。</li>\n<li id=\"fn-2\">註二。</li>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("甲<sup class=\"fn\"><a href=\"#fn-1\" id=\"fnref-1\">1</a></sup>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("乙<sup class=\"fn\"><a href=\"#fn-2\" id=\"fnref-2\">2</a></sup>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("丙<sup class=\"fn\"><a href=\"#fn-1\" id=\"fnref-1-2\">1</a></sup>"),
+            "{html}"
+        );
         assert!(!html.contains("[^"), "{html}");
         let typ = export(text, Format::Typst, &flat);
-        assert!(typ.contains("甲#footnote[註一。]乙#footnote[註二。]丙#footnote[註一。]"), "{typ}");
+        assert!(
+            typ.contains("甲#footnote[註一。]乙#footnote[註二。]丙#footnote[註一。]"),
+            "{typ}"
+        );
         // A heading of the words a second citation's anchor has does not take it.
-        let html = export("甲[^n]乙[^n]。\n\n# fnref-1-2\n\n[^n]: 註。\n", Format::Html, &flat);
+        let html = export(
+            "甲[^n]乙[^n]。\n\n# fnref-1-2\n\n[^n]: 註。\n",
+            Format::Html,
+            &flat,
+        );
         assert!(html.contains("<h1 id=\"fnref-1-2-1\">"), "{html}");
     }
 
@@ -3786,7 +4529,10 @@ mod tests {
         assert!(html.contains("<tr><td>乙</td><td></td></tr>"), "{html}");
         assert!(!html.contains("多") && !html.contains("餘"), "{html}");
         let typ = export(text, Format::Typst, &flat);
-        assert!(typ.contains("columns: 2,") && typ.contains("  [甲], [1],\n  [乙], [],\n"), "{typ}");
+        assert!(
+            typ.contains("columns: 2,") && typ.contains("  [甲], [1],\n  [乙], [],\n"),
+            "{typ}"
+        );
         let typ = export("|\n| - |\n| 甲 |\n", Format::Typst, &flat);
         assert!(!typ.contains("columns: 0"), "{typ}");
     }
@@ -3798,8 +4544,16 @@ mod tests {
         let body = "<h2>同</h2>\n".repeat(20_000);
         let started = std::time::Instant::now();
         let out = heading_ids(&body);
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
-        assert!(out.starts_with("<h2 id=\"同\">同</h2>\n<h2 id=\"同-1\">"), "{}", &out[..80]);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(
+            out.starts_with("<h2 id=\"同\">同</h2>\n<h2 id=\"同-1\">"),
+            "{}",
+            &out[..80]
+        );
         assert!(out.ends_with("<h2 id=\"同-19999\">同</h2>\n"));
         // The same answers as GitHub's where a heading's words are a suffix.
         let out = heading_ids("<h1>a</h1>\n<h1>a-1</h1>\n<h1>a</h1>\n<h1>a</h1>\n");
@@ -3812,8 +4566,15 @@ mod tests {
     fn front_matter_is_a_frame_in_typst() {
         let mut flat = style();
         flat.settings.vertical = false;
-        let typ = export("---\ntitle: 河邊 \"晨\" \\ 一\nlang: zh\n---\n\n正文。\n", Format::Typst, &flat);
-        assert!(!typ.contains("#line(length: 100%)") && !typ.contains("== title"), "{typ}");
+        let typ = export(
+            "---\ntitle: 河邊 \"晨\" \\ 一\nlang: zh\n---\n\n正文。\n",
+            Format::Typst,
+            &flat,
+        );
+        assert!(
+            !typ.contains("#line(length: 100%)") && !typ.contains("== title"),
+            "{typ}"
+        );
         assert!(
             typ.contains("#block(width: 100%, inset: 0.6em, stroke: 0.5pt + luma(160), raw(block: true, lang: \"yaml\", \"title: 河邊 \\\"晨\\\" \\\\ 一\\nlang: zh\"))"),
             "{typ}"
@@ -3829,13 +4590,23 @@ mod tests {
         let mut flat = style();
         flat.settings.vertical = false;
         let typ = export("那年冬天。\n", Format::Typst, &flat);
-        assert!(typ.contains("#set page(width: 148mm, height: 210mm)\n#set text(lang: \"zh\")\n"), "{typ}");
+        assert!(
+            typ.contains("#set page(width: 148mm, height: 210mm)\n#set text(lang: \"zh\")\n"),
+            "{typ}"
+        );
         assert!(!typ.contains("Source Han"), "{typ}");
         flat.settings.paper = Paper::named("32開").unwrap();
-        flat.settings.fonts = "\"Songti SC\", 'Noto  Serif CJK SC', -apple-system, system-ui, serif".to_string();
+        flat.settings.fonts =
+            "\"Songti SC\", 'Noto  Serif CJK SC', -apple-system, system-ui, serif".to_string();
         let typ = export("那年冬天。\n", Format::Typst, &flat);
-        assert!(typ.contains("#set page(width: 130mm, height: 184mm)\n"), "{typ}");
-        assert!(typ.contains("#set text(font: (\"Songti SC\", \"Noto Serif CJK SC\",), lang: \"zh\")"), "{typ}");
+        assert!(
+            typ.contains("#set page(width: 130mm, height: 184mm)\n"),
+            "{typ}"
+        );
+        assert!(
+            typ.contains("#set text(font: (\"Songti SC\", \"Noto Serif CJK SC\",), lang: \"zh\")"),
+            "{typ}"
+        );
         flat.settings.fonts = "serif".to_string();
         assert!(export("one\n", Format::Typst, &flat).contains("#set text(lang: \"en\")"));
         flat.settings.hanging = false;
@@ -3843,7 +4614,10 @@ mod tests {
         flat.settings.vertical = true;
         flat.settings.hanging = true;
         flat.settings.latin = Latin::Jlreq;
-        assert_eq!(typst_ignores(&flat.settings), ["vertical", "hanging", "jlreq"]);
+        assert_eq!(
+            typst_ignores(&flat.settings),
+            ["vertical", "hanging", "jlreq"]
+        );
     }
 
     /// **An entity is the character it names**, in the page, the book and
@@ -3857,10 +4631,19 @@ mod tests {
         let html = export(text, Format::Html, &flat);
         assert!(html.contains("<p>还有\u{a0}空格…一二\u{fffd}，AT&amp;T，&amp;bogus; 与 <code>&amp;nbsp;</code>。</p>"), "{html}");
         let html = export("甲 &lt;b&gt; 乙\n", Format::Html, &flat);
-        assert!(html.contains("甲 &lt;b&gt; 乙"), "an escaped tag stays words: {html}");
+        assert!(
+            html.contains("甲 &lt;b&gt; 乙"),
+            "an escaped tag stays words: {html}"
+        );
         let typ = export(text, Format::Typst, &flat);
-        assert!(typ.contains("还有\u{a0}空格…一二\u{fffd}，AT&T，&bogus; 与 `&nbsp;`。"), "{typ}");
-        assert!(export("&#35;号\n", Format::Typst, &flat).contains("\\#号"), "an entity's character is escaped as typed one is");
+        assert!(
+            typ.contains("还有\u{a0}空格…一二\u{fffd}，AT&T，&bogus; 与 `&nbsp;`。"),
+            "{typ}"
+        );
+        assert!(
+            export("&#35;号\n", Format::Typst, &flat).contains("\\#号"),
+            "an entity's character is escaped as typed one is"
+        );
     }
 
     /// **An HTML block goes into the page as written**, CommonMark's: a line
@@ -3876,7 +4659,12 @@ mod tests {
         assert!(html.contains("<p><span>行内</span>不算。</p>"), "{html}");
         let typ = export(text, Format::Typst, &flat);
         assert!(typ.contains("展开\n里面 & 更多\u{a0}\n\n居中\n"), "{typ}");
-        assert!(opens_html_block("</DIV>") && opens_html_block("<hr/>") && !opens_html_block("<divx>") && !opens_html_block("<span>"));
+        assert!(
+            opens_html_block("</DIV>")
+                && opens_html_block("<hr/>")
+                && !opens_html_block("<divx>")
+                && !opens_html_block("<span>")
+        );
     }
 
     /// **A line break stays one in Chinese and is a space between Latin
@@ -3886,12 +4674,21 @@ mod tests {
         let mut flat = style();
         flat.settings.vertical = false;
         let html = export("一\n二\n", Format::Html, &flat);
-        assert!(html.contains("<p>一<br>\n二</p>") && html.contains("lang=\"zh\""), "{html}");
+        assert!(
+            html.contains("<p>一<br>\n二</p>") && html.contains("lang=\"zh\""),
+            "{html}"
+        );
         assert!(html.contains("text-indent: 2em"), "{html}");
         let html = export("one\ntwo\n", Format::Html, &flat);
-        assert!(html.contains("<p>one two</p>") && html.contains("lang=\"en\""), "{html}");
+        assert!(
+            html.contains("<p>one two</p>") && html.contains("lang=\"en\""),
+            "{html}"
+        );
         let html = export("一个 word\nand 二\n", Format::Html, &flat);
-        assert!(html.contains("<p>一个 word and 二</p>"), "Latin meets Latin at the break: {html}");
+        assert!(
+            html.contains("<p>一个 word and 二</p>"),
+            "Latin meets Latin at the break: {html}"
+        );
         let html = export("かな漢字\n", Format::Html, &flat);
         assert!(html.contains("lang=\"ja\""), "{html}");
     }
@@ -3902,11 +4699,27 @@ mod tests {
     fn footnotes_are_numbered_by_where_they_are_met() {
         let mut flat = style();
         flat.settings.vertical = false;
-        let html = export("a[^x] b[^y] c[^x]\n\n[^y]: Why.\n[^x]: Ex.\n[^z]: Zed.\n", Format::Html, &flat);
-        assert!(html.contains("a<sup class=\"fn\"><a href=\"#fn-1\""), "{html}");
-        assert!(html.contains("b<sup class=\"fn\"><a href=\"#fn-2\""), "{html}");
-        assert!(html.contains("c<sup class=\"fn\"><a href=\"#fn-1\""), "{html}");
-        assert!(html.contains("<li id=\"fn-1\">Ex.</li>\n<li id=\"fn-2\">Why.</li>"), "{html}");
+        let html = export(
+            "a[^x] b[^y] c[^x]\n\n[^y]: Why.\n[^x]: Ex.\n[^z]: Zed.\n",
+            Format::Html,
+            &flat,
+        );
+        assert!(
+            html.contains("a<sup class=\"fn\"><a href=\"#fn-1\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("b<sup class=\"fn\"><a href=\"#fn-2\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("c<sup class=\"fn\"><a href=\"#fn-1\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("<li id=\"fn-1\">Ex.</li>\n<li id=\"fn-2\">Why.</li>"),
+            "{html}"
+        );
         assert!(!html.contains("Zed"), "{html}");
         let html = export("a[^none]\n", Format::Html, &flat);
         assert!(html.contains("a[^none]"), "{html}");
@@ -3919,7 +4732,11 @@ mod tests {
     fn what_the_night_review_found_in_export() {
         let mut flat = style();
         flat.settings.vertical = false;
-        let html = export("- 第一點\n\u{3000}\u{3000}續寫的一行\n", Format::Html, &flat);
+        let html = export(
+            "- 第一點\n\u{3000}\u{3000}續寫的一行\n",
+            Format::Html,
+            &flat,
+        );
         assert!(html.contains("第一點"), "{html}");
         let html = export("Roses are red,  \nviolets are blue.\n", Format::Html, &flat);
         assert!(html.contains("red,<br>"), "{html}");
@@ -3948,7 +4765,10 @@ mod tests {
         let mut md = style();
         md.settings.vertical = false;
         let out = export("Area $\\frac{a}{b}$ and $$E=mc^2$$\n", Format::Typst, &md);
-        assert!(out.contains(r"Area \$\\frac{a}{b}\$ and \$\$E=mc^2\$\$"), "{out}");
+        assert!(
+            out.contains(r"Area \$\\frac{a}{b}\$ and \$\$E=mc^2\$\$"),
+            "{out}"
+        );
         let out = export("Area $\\frac{a}{b}$ and $$E=mc^2$$\n", Format::Html, &md);
         assert!(out.contains(r"Area $\frac{a}{b}$ and $$E=mc^2$$"), "{out}");
         let out = export("**$x_1$** 粗\n", Format::Typst, &md);
@@ -3964,12 +4784,20 @@ mod tests {
         let out = export("Vec<String> and a<b and c>d\n", Format::Typst, &md);
         assert!(out.contains(r"Vec\<String\> and a\<b and c\>d"), "{out}");
         let out = export("Vec<String> and a<b and c>d\n", Format::Html, &md);
-        assert!(out.contains("Vec&lt;String&gt; and a&lt;b and c&gt;d"), "{out}");
+        assert!(
+            out.contains("Vec&lt;String&gt; and a&lt;b and c&gt;d"),
+            "{out}"
+        );
     }
 
     /// A formula that always draws: three bytes, a size anyone can check.
     fn drawn(_: &str, _: bool, _: bool, _: [u8; 3]) -> Result<Formula, String> {
-        Ok(Formula { png: vec![1, 2, 3], width: 3.0, height: 1.5, depth: 0.25 })
+        Ok(Formula {
+            png: vec![1, 2, 3],
+            width: 3.0,
+            height: 1.5,
+            depth: 0.25,
+        })
     }
 
     fn refused(_: &str, _: bool, _: bool, _: [u8; 3]) -> Result<Formula, String> {
@@ -3980,7 +4808,12 @@ mod tests {
     /// picture is as tall as the upright one is wide.
     fn drawn_turning(_: &str, _: bool, turned: bool, _: [u8; 3]) -> Result<Formula, String> {
         let (width, height) = if turned { (1.5, 3.0) } else { (3.0, 1.5) };
-        Ok(Formula { png: vec![1, 2, 3], width, height, depth: 0.25 })
+        Ok(Formula {
+            png: vec![1, 2, 3],
+            width,
+            height,
+            depth: 0.25,
+        })
     }
 
     fn jlreq() -> Style {
@@ -3994,15 +4827,33 @@ mod tests {
     /// one space between turned as one; nothing set across.
     #[test]
     fn turn_turns_every_run_of_latin() {
-        let out = export("1997年3月12日，A股跌了5%。他说 don’t worry，书店叫 Old Books。\n", Format::Html, &style());
+        let out = export(
+            "1997年3月12日，A股跌了5%。他说 don’t worry，书店叫 Old Books。\n",
+            Format::Html,
+            &style(),
+        );
         assert!(
             out.contains("<span class=\"yoko\">1997</span>年<span class=\"yoko\">3</span>月<span class=\"yoko\">12</span>日，<span class=\"yoko\">A</span>股跌了<span class=\"yoko\">5%</span>。"),
             "{out}"
         );
-        assert!(out.contains("他说 <span class=\"yoko\">don’t worry</span>，"), "{out}");
-        assert!(out.contains("书店叫 <span class=\"yoko\">Old Books</span>。"), "{out}");
-        assert!(!out.contains("class=\"tcy\"") && !out.contains("class=\"tate\""), "{out}");
-        assert!(out.contains(".yoko { -webkit-text-orientation: sideways; text-orientation: sideways; }"), "{out}");
+        assert!(
+            out.contains("他说 <span class=\"yoko\">don’t worry</span>，"),
+            "{out}"
+        );
+        assert!(
+            out.contains("书店叫 <span class=\"yoko\">Old Books</span>。"),
+            "{out}"
+        );
+        assert!(
+            !out.contains("class=\"tcy\"") && !out.contains("class=\"tate\""),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                ".yoko { -webkit-text-orientation: sideways; text-orientation: sideways; }"
+            ),
+            "{out}"
+        );
         // A mark on its own is left to the font.
         let out = export("甲·乙 / 丙\n", Format::Html, &style());
         assert!(out.contains("甲·乙 / 丙"), "{out}");
@@ -4010,7 +4861,10 @@ mod tests {
         let mut flat = style();
         flat.settings.vertical = false;
         let out = export("1997年12月\n", Format::Html, &flat);
-        assert!(!out.contains("class=\"yoko\"") && !out.contains("text-orientation: sideways"), "{out}");
+        assert!(
+            !out.contains("class=\"yoko\"") && !out.contains("text-orientation: sideways"),
+            "{out}"
+        );
     }
 
     /// **`jlreq`**: JLREQ §2.3.2 and clreq. A word turned whole,
@@ -4019,14 +4873,29 @@ mod tests {
     #[test]
     fn jlreq_sets_latin_as_the_requirements_do() {
         let set = |text: &str| vertical_text(text, Latin::Jlreq, true);
-        assert_eq!(set("3月12日"), "<span class=\"tate\">3</span>月<span class=\"tcy\">12</span>日");
+        assert_eq!(
+            set("3月12日"),
+            "<span class=\"tate\">3</span>月<span class=\"tcy\">12</span>日"
+        );
         assert_eq!(set("1997年"), "<span class=\"yoko\">1997</span>年");
-        assert_eq!(set("A股跌了5%"), "<span class=\"tate\">A</span>股跌了<span class=\"tcy\">5%</span>");
+        assert_eq!(
+            set("A股跌了5%"),
+            "<span class=\"tate\">A</span>股跌了<span class=\"tcy\">5%</span>"
+        );
         assert_eq!(set("涨了50%"), "涨了<span class=\"yoko\">50%</span>");
         assert_eq!(set("叫 NHK 的"), "叫 <span class=\"tate\">NHK</span> 的");
-        assert_eq!(set("A4纸与MP3"), "<span class=\"tcy\">A4</span>纸与<span class=\"tate\">MP3</span>");
-        assert_eq!(set("用 Python 写"), "用 <span class=\"yoko\">Python</span> 写");
-        assert_eq!(set("说 don’t worry 了"), "说 <span class=\"yoko\">don’t worry</span> 了");
+        assert_eq!(
+            set("A4纸与MP3"),
+            "<span class=\"tcy\">A4</span>纸与<span class=\"tate\">MP3</span>"
+        );
+        assert_eq!(
+            set("用 Python 写"),
+            "用 <span class=\"yoko\">Python</span> 写"
+        );
+        assert_eq!(
+            set("说 don’t worry 了"),
+            "说 <span class=\"yoko\">don’t worry</span> 了"
+        );
         assert_eq!(set("即 U.S. 的"), "即 <span class=\"yoko\">U.S.</span> 的");
         assert_eq!(set("和 Win10"), "和 <span class=\"yoko\">Win10</span>");
     }
@@ -4051,12 +4920,19 @@ mod tests {
         let out = export("他说：“走吧，‘快’。”\n", Format::Html, &style());
         assert!(out.contains("他说：『走吧，「快」。』"), "{out}");
         let out = export("他说 don’t 了。\n", Format::Html, &style());
-        assert!(out.contains("<span class=\"yoko\">don’t</span>") && !out.contains("」"), "{out}");
+        assert!(
+            out.contains("<span class=\"yoko\">don’t</span>") && !out.contains("」"),
+            "{out}"
+        );
         let mut flat = style();
         flat.settings.vertical = false;
         let out = export("他说：“走吧。”\n", Format::Html, &flat);
         assert!(out.contains("“走吧。”"), "{out}");
-        let out = export("He said “go” and ‘stay’, the end of it.\n", Format::Html, &style());
+        let out = export(
+            "He said “go” and ‘stay’, the end of it.\n",
+            Format::Html,
+            &style(),
+        );
         // Nor are its words wrapped.
         assert!(out.contains("He said “go” and ‘stay’"), "{out}");
     }
@@ -4069,18 +4945,33 @@ mod tests {
     fn a_table_down_the_page_is_a_vertical_table() {
         let text = "| 城 | 年 | 备注 |\n| --- | --- | --- |\n| 甲 | 1997 | 这一格写得很长很长，比它分到的那一段长 |\n\nTable: 表一　雨量\n";
         let out = export(text, Format::Html, &style());
-        assert!(!out.contains("horizontal-tb; }\ntable") && !out.contains("table, pre { writing-mode"), "{out}");
-        assert!(out.contains("<table>\n<caption>表一　雨量</caption>\n<thead>"), "{out}");
-        assert!(out.contains("<td class=\"short\"><span class=\"yoko\">1997</span></td>"), "{out}");
+        assert!(
+            !out.contains("horizontal-tb; }\ntable") && !out.contains("table, pre { writing-mode"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<table>\n<caption>表一　雨量</caption>\n<thead>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<td class=\"short\"><span class=\"yoko\">1997</span></td>"),
+            "{out}"
+        );
         assert!(out.contains("<td>这一格写得很长很长"), "{out}");
         assert!(out.contains(".short { white-space: nowrap; }"), "{out}");
-        assert!(out.contains("table, pre, figure, img.math { break-inside: avoid; }"), "{out}");
+        assert!(
+            out.contains("table, pre, figure, img.math { break-inside: avoid; }"),
+            "{out}"
+        );
         assert!(!out.contains("<p>Table:"), "{out}");
         // Above the table is the same, and Typst writes it as a figure.
         let above = "Table: 表一　雨量\n\n| 城 |\n| --- |\n| 甲 |\n";
         assert!(export(above, Format::Html, &style()).contains("<caption>表一　雨量</caption>"));
         let typ = export(above, Format::Typst, &style());
-        assert!(typ.contains("#figure(table(\n") && typ.contains("), caption: [表一　雨量])"), "{typ}");
+        assert!(
+            typ.contains("#figure(table(\n") && typ.contains("), caption: [表一　雨量])"),
+            "{typ}"
+        );
         let mut flat = style();
         flat.settings.vertical = false;
         let out = export(text, Format::Html, &flat);
@@ -4091,12 +4982,19 @@ mod tests {
     /// picture where the source finds it, its text the caption.
     #[test]
     fn a_picture_alone_is_a_figure() {
-        let out = export("看图。\n\n![一棵树，1997年](pics/tree.png)\n\n完。\n", Format::Html, &style());
+        let out = export(
+            "看图。\n\n![一棵树，1997年](pics/tree.png)\n\n完。\n",
+            Format::Html,
+            &style(),
+        );
         assert!(
             out.contains("<figure>\n<img class=\"figure\" src=\"pics/tree.png\" alt=\"一棵树，1997年\">\n<figcaption>一棵树，<span class=\"yoko\">1997</span>年</figcaption>\n</figure>"),
             "{out}"
         );
-        assert!(out.contains("figure img { display: block; max-inline-size: 100%; }"), "{out}");
+        assert!(
+            out.contains("figure img { display: block; max-inline-size: 100%; }"),
+            "{out}"
+        );
         let typ = export("![一棵树](tree.png)\n", Format::Typst, &style());
         assert!(typ.contains("一棵树") && !typ.contains("tree.png"), "{typ}");
     }
@@ -4106,15 +5004,28 @@ mod tests {
     /// nothing in it can end the rule.
     #[test]
     fn the_fonts_are_the_ones_the_setting_names() {
-        for text in ["中文。\n", "かなの文。\n", "Plain English words only here.\n"] {
+        for text in [
+            "中文。\n",
+            "かなの文。\n",
+            "Plain English words only here.\n",
+        ] {
             let out = export(text, Format::Html, &style());
-            assert!(out.contains(&format!("body {{ font-family: {DEFAULT_FONTS}; ")), "{out}");
+            assert!(
+                out.contains(&format!("body {{ font-family: {DEFAULT_FONTS}; ")),
+                "{out}"
+            );
         }
         let mut s = style();
         s.settings.fonts = "\"LXGW WenKai\", serif; } body { color: red".to_string();
         let out = export("中文。\n", Format::Html, &s);
-        assert!(out.contains("font-family: \"LXGW WenKai\", serif  body  color: red;"), "{out}");
-        assert!(!out.contains("Source Han") && !out.contains("Georgia"), "{out}");
+        assert!(
+            out.contains("font-family: \"LXGW WenKai\", serif  body  color: red;"),
+            "{out}"
+        );
+        assert!(
+            !out.contains("Source Han") && !out.contains("Georgia"),
+            "{out}"
+        );
     }
 
     /// **A TeX formula is drawn** when the front end hands over a painter:
@@ -4130,9 +5041,15 @@ mod tests {
             "{out}"
         );
         let out = export("写下：\n\n$$\n\\frac{a}{b}\n$$\n\n完。\n", Format::Html, &s);
-        assert!(out.contains("<p class=\"math\"><img class=\"math display\" alt=\"\\frac{a}{b}\""), "{out}");
+        assert!(
+            out.contains("<p class=\"math\"><img class=\"math display\" alt=\"\\frac{a}{b}\""),
+            "{out}"
+        );
         let out = export("写下 $$E=mc^2$$ 完。\n", Format::Html, &s);
-        assert!(out.contains("<img class=\"math display\" alt=\"E=mc^2\""), "{out}");
+        assert!(
+            out.contains("<img class=\"math display\" alt=\"E=mc^2\""),
+            "{out}"
+        );
     }
 
     /// **Down the page a formula is turned**, in the bitmap by
@@ -4144,18 +5061,39 @@ mod tests {
         let mut s = style();
         s.painter = Some(drawn_turning);
         let out = export("从 $x$ 到 $\\frac12$ 再到 $x^2+1$。\n", Format::Html, &s);
-        assert_eq!(out.matches("<img class=\"math turned\"").count(), 3, "{out}");
+        assert_eq!(
+            out.matches("<img class=\"math turned\"").count(),
+            3,
+            "{out}"
+        );
         assert!(out.contains("style=\"height: 3.000em;"), "{out}");
         // Not a run of Latin inside the picture's attributes either.
-        assert!(!out.contains("alt=\"<span") && !out.contains("x^<span"), "{out}");
+        assert!(
+            !out.contains("alt=\"<span") && !out.contains("x^<span"),
+            "{out}"
+        );
         let out = export("写下：\n\n$$\nE=mc^2\n$$\n", Format::Html, &s);
-        assert!(out.contains("<p class=\"math\"><img class=\"math display turned\""), "{out}");
-        assert!(out.contains("img.math.display { margin-block: 0.5em; margin-inline: 2em 0;"), "{out}");
+        assert!(
+            out.contains("<p class=\"math\"><img class=\"math display turned\""),
+            "{out}"
+        );
+        assert!(
+            out.contains("img.math.display { margin-block: 0.5em; margin-inline: 2em 0;"),
+            "{out}"
+        );
         let mut j = jlreq();
         j.painter = Some(drawn_turning);
-        let out = export("从 $x$ 到 $\\frac12$、$\\tfrac{3}{4}$、$½$ 再到 $x^2+1$ 和 $\\frac{a}{2}$。\n", Format::Html, &j);
+        let out = export(
+            "从 $x$ 到 $\\frac12$、$\\tfrac{3}{4}$、$½$ 再到 $x^2+1$ 和 $\\frac{a}{2}$。\n",
+            Format::Html,
+            &j,
+        );
         assert_eq!(out.matches("<img class=\"math\" ").count(), 4, "{out}");
-        assert_eq!(out.matches("<img class=\"math turned\"").count(), 2, "{out}");
+        assert_eq!(
+            out.matches("<img class=\"math turned\"").count(),
+            2,
+            "{out}"
+        );
         let out = export("写下：\n\n$$\nx\n$$\n", Format::Html, &j);
         assert!(out.contains("<img class=\"math display turned\""), "{out}");
     }
@@ -4167,10 +5105,17 @@ mod tests {
     fn the_brace_form_goes_out_as_ruby() {
         let mut s = style();
         s.settings.vertical = false;
-        let out = export("山顶的{气象站|qìxiàngzhàn}，{雨量|yǔ|liàng}。\n", Format::Html, &s);
+        let out = export(
+            "山顶的{气象站|qìxiàngzhàn}，{雨量|yǔ|liàng}。\n",
+            Format::Html,
+            &s,
+        );
         assert!(out.contains("山顶的<ruby>气象站<rt>qìxiàngzhàn</rt></ruby>，<ruby>雨<rt>yǔ</rt></ruby><ruby>量<rt>liàng</rt></ruby>。"), "{out}");
         let typ = export("{雨量|yǔ|liàng}\n", Format::Typst, &s);
-        assert!(typ.contains("#ruby(\"雨\", \"yǔ\")#ruby(\"量\", \"liàng\")"), "{typ}");
+        assert!(
+            typ.contains("#ruby(\"雨\", \"yǔ\")#ruby(\"量\", \"liàng\")"),
+            "{typ}"
+        );
         s.settings.ruby_markdown = false;
         assert!(export("{雨|yǔ}\n", Format::Html, &s).contains("{雨|yǔ}"));
         s.settings.ruby_markdown = true;
@@ -4178,8 +5123,15 @@ mod tests {
         assert!(!export("{雨|yǔ}\n", Format::Html, &s).contains("<ruby>"));
         // In a table cell the reading's bar is the cell's.
         s.source = crate::syntax::Syntax::Markdown;
-        let out = export("| 月份 | 雨量 |\n| --- | --- |\n| 七月 | {雨量|yǔ|liàng}多 |\n", Format::Html, &s);
-        assert!(out.contains("<td><ruby>雨<rt>yǔ</rt></ruby><ruby>量<rt>liàng</rt></ruby>多</td>"), "{out}");
+        let out = export(
+            "| 月份 | 雨量 |\n| --- | --- |\n| 七月 | {雨量|yǔ|liàng}多 |\n",
+            Format::Html,
+            &s,
+        );
+        assert!(
+            out.contains("<td><ruby>雨<rt>yǔ</rt></ruby><ruby>量<rt>liàng</rt></ruby>多</td>"),
+            "{out}"
+        );
         let mut words = Settings::default();
         assert_eq!(words.read_line("no-ruby-markdown").unwrap(), None);
         assert!(!words.ruby_markdown && !words.dialects().contains(Dialect::Markdown));
@@ -4203,9 +5155,15 @@ mod tests {
         for text in written {
             let out = export(text, Format::Html, &s);
             assert!(out.contains(boxed), "{out}");
-            assert!(out.contains(".jiazhu { display: inline-block; font-size: 50%;"), "{out}");
+            assert!(
+                out.contains(".jiazhu { display: inline-block; font-size: 50%;"),
+                "{out}"
+            );
             let typ = export(text, Format::Typst, &s);
-            assert!(typ.contains("學而時習之#jiazhu[時者以時][誦習之];不亦說乎"), "{typ}");
+            assert!(
+                typ.contains("學而時習之#jiazhu[時者以時][誦習之];不亦說乎"),
+                "{typ}"
+            );
             assert!(typ.contains("#let jiazhu(first, second) = box("), "{typ}");
         }
         // No note, no definition.
@@ -4214,32 +5172,52 @@ mod tests {
         let long = format!("[{}]{{.jiazhu}}\n", "永和九年歲在癸丑暮春之初會于會稽山陰之蘭亭脩禊事也群賢畢至少長咸集此地有崇山峻嶺茂林脩竹");
         let out = export(&long, Format::Html, &s);
         assert_eq!(out.matches("<span class=\"jiazhu\">").count(), 1, "{out}");
-        assert!(out.contains("<span>禊事也群賢畢至少長咸集此地有崇山峻嶺茂林脩竹</span></span>"), "{out}");
-        assert!(out.trim_end().ends_with("</script>") && out.contains("new Intl.Segmenter"), "{out}");
+        assert!(
+            out.contains("<span>禊事也群賢畢至少長咸集此地有崇山峻嶺茂林脩竹</span></span>"),
+            "{out}"
+        );
+        assert!(
+            out.trim_end().ends_with("</script>") && out.contains("new Intl.Segmenter"),
+            "{out}"
+        );
         assert!(!export("學而時習之不亦說乎\n", Format::Html, &s).contains("<script"));
         assert!(export(&long, Format::Typst, &s).contains("#jiazhu[永和九年歲在癸丑暮春之初會于會稽山陰之蘭亭脩][禊事也群賢畢至少長咸集此地有崇山峻嶺茂林脩竹];"));
         // The words are escaped where they land, an entity read first.
         let out = export("[a<b&amp;c*d]{.jiazhu}\n", Format::Html, &s);
-        assert!(out.contains("<span>a&lt;b&amp;</span><span>c*d</span>"), "{out}");
+        assert!(
+            out.contains("<span>a&lt;b&amp;</span><span>c*d</span>"),
+            "{out}"
+        );
         let typ = export("[a<b&amp;c*d]{.jiazhu}\n", Format::Typst, &s);
         assert!(typ.contains("#jiazhu[a\\<b&][c\\*d];"), "{typ}");
         // Markup inside a note: its words, and a reading's base.
         let out = export("[時**者**以{時|shí}誦習之]{.jiazhu}\n", Format::Html, &s);
-        assert!(out.contains("<span>時者以時</span><span>誦習之</span>"), "{out}");
+        assert!(
+            out.contains("<span>時者以時</span><span>誦習之</span>"),
+            "{out}"
+        );
         // Not a note: in code, escaped, a link, and the brackets in a file that is not Markdown.
-        let out = export("`[時者]{.jiazhu}` \\[時者]{.jiazhu} [時者](x)\n", Format::Html, &s);
+        let out = export(
+            "`[時者]{.jiazhu}` \\[時者]{.jiazhu} [時者](x)\n",
+            Format::Html,
+            &s,
+        );
         assert!(!out.contains("<span class=\"jiazhu\">"), "{out}");
         s.source = crate::syntax::Syntax::Text;
         assert!(!export(written[0], Format::Html, &s).contains("<span class=\"jiazhu\">"));
         assert!(export(written[1], Format::Html, &s).contains(boxed));
         s.source = crate::syntax::Syntax::Typst;
         assert!(!export(written[0], Format::Typst, &s).contains("#jiazhu["));
-        assert!(export(written[1], Format::Typst, &s).contains("學而時習之#jiazhu[時者以時][誦習之];不亦說乎"));
+        assert!(export(written[1], Format::Typst, &s)
+            .contains("學而時習之#jiazhu[時者以時][誦習之];不亦說乎"));
         // Down the page the box stands in the column, its first line on the right.
         s.source = crate::syntax::Syntax::Markdown;
         s.settings.vertical = true;
         let out = export(written[0], Format::Html, &s);
-        assert!(out.contains(boxed) && out.contains("vertical-align: -0.5em;"), "{out}");
+        assert!(
+            out.contains(boxed) && out.contains("vertical-align: -0.5em;"),
+            "{out}"
+        );
     }
 
     /// **The words of an `:export` line**: any order, the path
@@ -4248,42 +5226,100 @@ mod tests {
     #[test]
     fn an_export_line_reads_its_words_and_its_path() {
         let mut s = Settings::default();
-        let path = s.read_line("vertical jlreq page=32開 hanging no-ruby-typst out/book.epub").unwrap();
+        let path = s
+            .read_line("vertical jlreq page=32開 hanging no-ruby-typst out/book.epub")
+            .unwrap();
         assert_eq!(path.as_deref(), Some("out/book.epub"));
         assert!(s.vertical && s.hanging && s.ruby_html && !s.ruby_typst && s.latin == Latin::Jlreq);
-        assert_eq!(s.paper, Paper { width: 130, height: 184 });
+        assert_eq!(
+            s.paper,
+            Paper {
+                width: 130,
+                height: 184
+            }
+        );
         let mut s = Settings::default();
-        assert_eq!(s.read_line(r#"font='"PingFang SC", "Noto Sans CJK SC", sans-serif' turn"#).unwrap(), None);
+        assert_eq!(
+            s.read_line(r#"font='"PingFang SC", "Noto Sans CJK SC", sans-serif' turn"#)
+                .unwrap(),
+            None
+        );
         assert_eq!(s.fonts, r#""PingFang SC", "Noto Sans CJK SC", sans-serif"#);
         assert_eq!(s.read_line(r#"font="Songti SC, serif""#).unwrap(), None);
-        assert_eq!(s.fonts, "Songti SC, serif", "a list in double quotes is a list");
+        assert_eq!(
+            s.fonts, "Songti SC, serif",
+            "a list in double quotes is a list"
+        );
         assert_eq!(s.read_line("font='Songti SC, serif' turn").unwrap(), None);
         assert_eq!(s.fonts, "Songti SC, serif", "as the messages show it");
         assert_eq!(s.read_line(r#"font="Songti SC""#).unwrap(), None);
         assert_eq!(s.fonts, r#""Songti SC""#, "one name keeps its quotes");
         assert_eq!(s.read_line("font=Songti,serif").unwrap(), None);
-        assert_eq!(s.fonts, "Songti,serif", "an unquoted list runs to the space");
-        assert_eq!(s.read_line(r#"font='"Songti SC", serif' "my book.html""#).unwrap().as_deref(), Some("my book.html"));
+        assert_eq!(
+            s.fonts, "Songti,serif",
+            "an unquoted list runs to the space"
+        );
+        assert_eq!(
+            s.read_line(r#"font='"Songti SC", serif' "my book.html""#)
+                .unwrap()
+                .as_deref(),
+            Some("my book.html")
+        );
         assert_eq!(s.fonts, r#""Songti SC", serif"#);
         let mut s = Settings::default();
         assert_eq!(s.read_line("").unwrap(), None);
-        assert_eq!(s.read_line("chapter.html vertical").unwrap_err(), say!("export.words-after-path", "chapter.html"));
-        assert_eq!(s.read_line("verticle").unwrap_err(), say!("export.no-such-word", "verticle"));
-        assert_eq!(s.read_line("./vertical").unwrap().as_deref(), Some("./vertical"));
-        assert_eq!(s.read_line("page=quarto").unwrap_err(), say!("export.no-such-page", "quarto"));
+        assert_eq!(
+            s.read_line("chapter.html vertical").unwrap_err(),
+            say!("export.words-after-path", "chapter.html")
+        );
+        assert_eq!(
+            s.read_line("verticle").unwrap_err(),
+            say!("export.no-such-word", "verticle")
+        );
+        assert_eq!(
+            s.read_line("./vertical").unwrap().as_deref(),
+            Some("./vertical")
+        );
+        assert_eq!(
+            s.read_line("page=quarto").unwrap_err(),
+            say!("export.no-such-page", "quarto")
+        );
         assert!(s.read_line("font=").is_err() && s.read_line(r#"font="Songti"#).is_err());
-        assert_eq!(s, Settings::default(), "nothing is taken from a line that is refused");
+        assert_eq!(
+            s,
+            Settings::default(),
+            "nothing is taken from a line that is refused"
+        );
         // A comma does not carry a word on past a space: the
         // file named after it is not read into the font list.
-        assert_eq!(s.read_line("font=Songti, b.html").unwrap_err(), say!("export.trailing-comma", "font=Songti,"));
-        assert_eq!(s.read_line(r#"font="PingFang SC", serif"#).unwrap_err(), say!("export.trailing-comma", r#"font="PingFang SC","#));
-        assert_eq!(s.read_line("vertical, c.html").unwrap_err(), say!("export.trailing-comma", "vertical,"));
-        assert_eq!(s.read_line("c.html,").unwrap_err(), say!("export.trailing-comma", "c.html,"));
-        assert_eq!(s.read_line("'odd,'").unwrap().as_deref(), Some("odd,"), "a quoted path may end in a comma");
+        assert_eq!(
+            s.read_line("font=Songti, b.html").unwrap_err(),
+            say!("export.trailing-comma", "font=Songti,")
+        );
+        assert_eq!(
+            s.read_line(r#"font="PingFang SC", serif"#).unwrap_err(),
+            say!("export.trailing-comma", r#"font="PingFang SC","#)
+        );
+        assert_eq!(
+            s.read_line("vertical, c.html").unwrap_err(),
+            say!("export.trailing-comma", "vertical,")
+        );
+        assert_eq!(
+            s.read_line("c.html,").unwrap_err(),
+            say!("export.trailing-comma", "c.html,")
+        );
+        assert_eq!(
+            s.read_line("'odd,'").unwrap().as_deref(),
+            Some("odd,"),
+            "a quoted path may end in a comma"
+        );
         // The menu's short spellings are written out by the parser, and a
         // quoted path is left alone.
         let parsed = crate::command::parse(r#":export html v jl "my v.html""#).unwrap();
-        assert!(matches!(parsed, crate::command::Command::Export { ref words, .. } if words == r#"vertical jlreq "my v.html""#), "{parsed:?}");
+        assert!(
+            matches!(parsed, crate::command::Command::Export { ref words, .. } if words == r#"vertical jlreq "my v.html""#),
+            "{parsed:?}"
+        );
     }
 
     /// What does not draw stays as written, and nothing is drawn where the
@@ -4313,12 +5349,25 @@ mod tests {
     fn a_fence_of_tildes_or_of_four_is_read_as_the_preview_reads_it() {
         let mut s = style();
         s.settings.vertical = false;
-        let out = export("前文。\n\n~~~python\n# 注释 *不是标题*\nx = 1\n~~~\n\n后文。\n", Format::Html, &s);
-        assert!(!out.contains("<h1") && out.contains("# 注释 *不是标题*") && !out.contains("<em>"), "{out}");
+        let out = export(
+            "前文。\n\n~~~python\n# 注释 *不是标题*\nx = 1\n~~~\n\n后文。\n",
+            Format::Html,
+            &s,
+        );
+        assert!(
+            !out.contains("<h1") && out.contains("# 注释 *不是标题*") && !out.contains("<em>"),
+            "{out}"
+        );
         assert!(out.contains("<p>后文。</p>"), "{out}");
         let out = export("````\n```\ninner\n```\n````\n\n后文。\n", Format::Html, &s);
-        assert!(out.contains("<pre><code>```\ninner\n```</code></pre>"), "{out}");
-        assert!(out.contains("<p>后文。</p>") && !out.contains("````"), "{out}");
+        assert!(
+            out.contains("<pre><code>```\ninner\n```</code></pre>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<p>后文。</p>") && !out.contains("````"),
+            "{out}"
+        );
         // A shorter fence does not close a longer one, nor `~~~` a backtick one.
         let out = export("````\n```\n~~~~\n````\n", Format::Html, &s);
         assert!(out.contains("<pre><code>```\n~~~~</code></pre>"), "{out}");
@@ -4343,20 +5392,42 @@ mod tests {
         let mut s = style();
         s.settings.vertical = false;
         let out = export("文中有图 ![小图](a.png) 在此。\n", Format::Html, &s);
-        assert!(out.contains("文中有图 <img class=\"inline\" src=\"a.png\" alt=\"小图\"> 在此。"), "{out}");
+        assert!(
+            out.contains("文中有图 <img class=\"inline\" src=\"a.png\" alt=\"小图\"> 在此。"),
+            "{out}"
+        );
         assert!(!out.contains("<a href=\"a.png\""), "{out}");
-        assert!(out.contains("img.inline { max-inline-size: 100%; }"), "{out}");
+        assert!(
+            out.contains("img.inline { max-inline-size: 100%; }"),
+            "{out}"
+        );
         let out = export("![两张](a.png) 和 ![图](b.png)\n", Format::Html, &s);
         assert!(!out.contains("<figure>"), "{out}");
         assert!(out.contains("<img class=\"inline\" src=\"a.png\" alt=\"两张\"> 和 <img class=\"inline\" src=\"b.png\" alt=\"图\">"), "{out}");
         // Angle brackets: the space is the target's, written as a URL writes it.
-        let out = export("[文字](<a b.html>) 与 [普通](x.html \"标题\")\n", Format::Html, &s);
-        assert!(out.contains("<a href=\"a%20b.html\">文字</a> 与 <a href=\"x.html\">普通</a>"), "{out}");
+        let out = export(
+            "[文字](<a b.html>) 与 [普通](x.html \"标题\")\n",
+            Format::Html,
+            &s,
+        );
+        assert!(
+            out.contains("<a href=\"a%20b.html\">文字</a> 与 <a href=\"x.html\">普通</a>"),
+            "{out}"
+        );
         let out = export("![尖括号](<my pic.png>)\n", Format::Html, &s);
-        assert!(out.contains("<img class=\"figure\" src=\"my%20pic.png\" alt=\"尖括号\">"), "{out}");
+        assert!(
+            out.contains("<img class=\"figure\" src=\"my%20pic.png\" alt=\"尖括号\">"),
+            "{out}"
+        );
         let out = export("看 ![x](<my pic.png> 'title') 了\n", Format::Html, &s);
-        assert!(out.contains("<img class=\"inline\" src=\"my%20pic.png\" alt=\"x\">"), "{out}");
-        assert_eq!(figure_of("![图](<my pic.png> \"t\")"), Some(("图", "my pic.png")));
+        assert!(
+            out.contains("<img class=\"inline\" src=\"my%20pic.png\" alt=\"x\">"),
+            "{out}"
+        );
+        assert_eq!(
+            figure_of("![图](<my pic.png> \"t\")"),
+            Some(("图", "my pic.png"))
+        );
         assert_eq!(figure_of("![图](a(1).png)"), Some(("图", "a(1).png")));
         assert_eq!(figure_of("![两张](a.png) 和 ![图](b.png)"), None);
         // In Typst a picture is its words, as before.
@@ -4370,8 +5441,14 @@ mod tests {
     fn the_language_is_read_from_the_prose_alone() {
         let code = "这是一段说明。\n\n```rust\nfn main() { let value = compute_the_answer(); println!(\"{value}\"); }\n```\n\n用 `let mut counter = make_a_counter()` 计数，见 https://example.com/some/long/path/with/words 与 [文档](https://example.com/docs/and/more/words)。\n";
         assert_eq!(language_of(code), "zh");
-        assert_eq!(language_of("~~~\nmany english words in here and here\n~~~\n短文。\n"), "zh");
-        assert_eq!(language_of("An English essay about things, set down the page.\n"), "en");
+        assert_eq!(
+            language_of("~~~\nmany english words in here and here\n~~~\n短文。\n"),
+            "zh"
+        );
+        assert_eq!(
+            language_of("An English essay about things, set down the page.\n"),
+            "en"
+        );
         assert_eq!(language_of("ひらがなとカタカナ。漢字。\n"), "ja");
     }
 
@@ -4393,10 +5470,16 @@ mod tests {
     #[test]
     fn under_jlreq_a_single_letter_stands_upright() {
         let set = |text: &str| vertical_text(text, Latin::Jlreq, true);
-        assert_eq!(set("变量 x 和 A"), "变量 <span class=\"tate\">x</span> 和 <span class=\"tate\">A</span>");
+        assert_eq!(
+            set("变量 x 和 A"),
+            "变量 <span class=\"tate\">x</span> 和 <span class=\"tate\">A</span>"
+        );
         assert_eq!(set("用 xy 写"), "用 <span class=\"yoko\">xy</span> 写");
         assert_eq!(jlreq_orientation(&['x']), Orientation::Upright);
-        assert!(stands_upright("x"), "and the formula $x$ stands as the letter does");
+        assert!(
+            stands_upright("x"),
+            "and the formula $x$ stands as the letter does"
+        );
     }
 
     /// **Corner brackets only round Chinese**: quotes round
@@ -4404,14 +5487,29 @@ mod tests {
     /// too; a pair holding Chinese turns, its words in other tags or not.
     #[test]
     fn quotes_round_western_words_stay_curly() {
-        let out = export("他说“go”，又说“走”，还有‘stay’与‘留’。\n", Format::Html, &style());
+        let out = export(
+            "他说“go”，又说“走”，还有‘stay’与‘留’。\n",
+            Format::Html,
+            &style(),
+        );
         assert!(out.contains("他说“<span class=\"yoko\">go</span>”，又说『走』，还有‘<span class=\"yoko\">stay</span>’与「留」。"), "{out}");
         let out = export("他说：“**走吧**，‘快’。”\n", Format::Html, &style());
-        assert!(out.contains("他说：『<strong>走吧</strong>，「快」。』"), "{out}");
+        assert!(
+            out.contains("他说：『<strong>走吧</strong>，「快」。』"),
+            "{out}"
+        );
         // A quotation running on over paragraphs opens each, and closes once.
         let out = export("“第一段。\n\n“第二段。”\n", Format::Html, &style());
-        assert!(out.contains("<p>『第一段。</p>") && out.contains("<p>『第二段。』</p>"), "{out}");
-        assert_eq!(corner_quotes(&"“go” “走” it’s".chars().collect::<Vec<_>>()).iter().collect::<String>(), "“go” 『走』 it’s");
+        assert!(
+            out.contains("<p>『第一段。</p>") && out.contains("<p>『第二段。』</p>"),
+            "{out}"
+        );
+        assert_eq!(
+            corner_quotes(&"“go” “走” it’s".chars().collect::<Vec<_>>())
+                .iter()
+                .collect::<String>(),
+            "“go” 『走』 it’s"
+        );
     }
 
     /// **A pair of quotes holding no letter follows the text round it**
@@ -4420,15 +5518,39 @@ mod tests {
     /// it, curly; a pair holding a Latin letter and no CJK stays curly.
     #[test]
     fn quotes_holding_no_letter_follow_the_text_round_them() {
-        let q = |t: &str| corner_quotes(&t.chars().collect::<Vec<_>>()).iter().collect::<String>();
-        assert_eq!(q("“……”与“——”与“1949”与“？”。"), "『……』与『——』与『1949』与『？』。");
-        assert_eq!(q("他喊“OK”就走了，那是‘1949’年。"), "他喊“OK”就走了，那是「1949」年。");
-        assert_eq!(q("He wrote “1949” and ‘—’ there."), "He wrote “1949” and ‘—’ there.");
+        let q = |t: &str| {
+            corner_quotes(&t.chars().collect::<Vec<_>>())
+                .iter()
+                .collect::<String>()
+        };
+        assert_eq!(
+            q("“……”与“——”与“1949”与“？”。"),
+            "『……』与『——』与『1949』与『？』。"
+        );
+        assert_eq!(
+            q("他喊“OK”就走了，那是‘1949’年。"),
+            "他喊“OK”就走了，那是「1949」年。"
+        );
+        assert_eq!(
+            q("He wrote “1949” and ‘—’ there."),
+            "He wrote “1949” and ‘—’ there."
+        );
         assert_eq!(q("“……”"), "『……』", "nothing round it: the page is Chinese");
-        assert_eq!(q("“……他说"), "『……他说", "a quote with no partner looks past the marks");
+        assert_eq!(
+            q("“……他说"),
+            "『……他说",
+            "a quote with no partner looks past the marks"
+        );
         // Code is not text a quote is told by: it follows the text round it.
-        let out = vertical_text("<p>代码“<code>走</code>”与“<code>go</code>”。</p>", Latin::Jlreq, true);
-        assert!(out.contains("代码『<code>走</code>』与『<code>go</code>』。"), "{out}");
+        let out = vertical_text(
+            "<p>代码“<code>走</code>”与“<code>go</code>”。</p>",
+            Latin::Jlreq,
+            true,
+        );
+        assert!(
+            out.contains("代码『<code>走</code>』与『<code>go</code>』。"),
+            "{out}"
+        );
     }
 
     /// **Under jlreq a single letter with marks joined to it stands as the
@@ -4439,10 +5561,22 @@ mod tests {
     fn under_jlreq_a_letter_with_its_marks_stands_upright() {
         let set = |text: &str| vertical_text(text, Latin::Jlreq, true);
         let up = |c: &str| format!("<span class=\"tate\">{c}</span>");
-        assert_eq!(set("变量 x, y 和 z。"), format!("变量 {}, {} 和 {}。", up("x"), up("y"), up("z")));
-        assert_eq!(set("又 (x) 与 x. 和 A,"), format!("又 ({}) 与 {}. 和 {},", up("x"), up("x"), up("A")));
-        assert_eq!(set("和 x’s 与 f(x, y)"), "和 <span class=\"yoko\">x’s</span> 与 <span class=\"yoko\">f(x, y)</span>");
-        assert_eq!(vertical_text("变量 x, y", Latin::Turn, true), "变量 <span class=\"yoko\">x, y</span>");
+        assert_eq!(
+            set("变量 x, y 和 z。"),
+            format!("变量 {}, {} 和 {}。", up("x"), up("y"), up("z"))
+        );
+        assert_eq!(
+            set("又 (x) 与 x. 和 A,"),
+            format!("又 ({}) 与 {}. 和 {},", up("x"), up("x"), up("A"))
+        );
+        assert_eq!(
+            set("和 x’s 与 f(x, y)"),
+            "和 <span class=\"yoko\">x’s</span> 与 <span class=\"yoko\">f(x, y)</span>"
+        );
+        assert_eq!(
+            vertical_text("变量 x, y", Latin::Turn, true),
+            "变量 <span class=\"yoko\">x, y</span>"
+        );
     }
 
     /// **A letter written with a combining mark stands whole**: `e` and U+0301 are one character to a reader, so under
@@ -4450,8 +5584,14 @@ mod tests {
     #[test]
     fn under_jlreq_a_letter_with_a_combining_mark_stands_whole() {
         let set = |text: &str| vertical_text(text, Latin::Jlreq, true);
-        assert_eq!(set("又 e\u{301} 写"), "又 <span class=\"tate\">e\u{301}</span> 写");
-        assert_eq!(set("又 (e\u{301}). 写"), "又 (<span class=\"tate\">e\u{301}</span>). 写");
+        assert_eq!(
+            set("又 e\u{301} 写"),
+            "又 <span class=\"tate\">e\u{301}</span> 写"
+        );
+        assert_eq!(
+            set("又 (e\u{301}). 写"),
+            "又 (<span class=\"tate\">e\u{301}</span>). 写"
+        );
         assert_eq!(set("又 é 写"), "又 <span class=\"tate\">é</span> 写");
     }
 
@@ -4484,14 +5624,20 @@ mod tests {
         let out = export("> 引文\n> ```\n> 代码 ]\n\n乙。\n", Format::Typst, &s);
         assert!(out.contains("```\n代码 ]\n```\n]"), "{out}");
         let out = export("```rust\nlet x = 1;\n```\n", Format::Typst, &s);
-        assert!(out.contains("```rust\nlet x = 1;\n```\n") && !out.contains("```\n```"), "{out}");
+        assert!(
+            out.contains("```rust\nlet x = 1;\n```\n") && !out.contains("```\n```"),
+            "{out}"
+        );
     }
 
     /// **A formula in a vertical table's cell is held to the cell**, so a turned one does not run past its band.
     #[test]
     fn a_formula_in_a_vertical_cell_is_held_to_the_cell() {
         let css = stylesheet(&style(), "zh", false);
-        assert!(css.contains("th img.math, td img.math { max-inline-size: 100%; }"), "{css}");
+        assert!(
+            css.contains("th img.math, td img.math { max-inline-size: 100%; }"),
+            "{css}"
+        );
     }
 
     /// **A picture with no words is drawn** (`![](a.png)` is not nothing),
@@ -4500,10 +5646,23 @@ mod tests {
     fn a_picture_with_no_words_is_drawn() {
         let mut s = style();
         s.settings.vertical = false;
-        let out = export("前文 ![](a.png) 后文，又 ![有字](b.png) 与 ![](<my pic.png>) 了。\n", Format::Html, &s);
-        assert!(out.contains("前文 <img class=\"inline\" src=\"a.png\" alt=\"\"> 后文"), "{out}");
-        assert!(out.contains("<img class=\"inline\" src=\"b.png\" alt=\"有字\">"), "{out}");
-        assert!(out.contains("<img class=\"inline\" src=\"my%20pic.png\" alt=\"\">"), "{out}");
+        let out = export(
+            "前文 ![](a.png) 后文，又 ![有字](b.png) 与 ![](<my pic.png>) 了。\n",
+            Format::Html,
+            &s,
+        );
+        assert!(
+            out.contains("前文 <img class=\"inline\" src=\"a.png\" alt=\"\"> 后文"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<img class=\"inline\" src=\"b.png\" alt=\"有字\">"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<img class=\"inline\" src=\"my%20pic.png\" alt=\"\">"),
+            "{out}"
+        );
         assert!(!out.contains("`![](a.png)`"), "{out}");
         let out = export("代码 `![](a.png)` 里的不算。\n", Format::Html, &s);
         assert!(!out.contains("<img"), "{out}");
@@ -4519,10 +5678,22 @@ mod tests {
         s.settings.vertical = false;
         let text = "甲段。\n\n    let x = 1;\n    # 不是标题\n\n乙段。\n\n    ```\n    # 缩进围栏\n    ```\n\n丙段。\n\n\tlet y = 2;\n";
         let out = export(text, Format::Html, &s);
-        assert!(out.contains("<pre><code>let x = 1;\n# 不是标题</code></pre>"), "{out}");
-        assert!(out.contains("<pre><code>```\n# 缩进围栏\n```</code></pre>"), "{out}");
-        assert!(out.contains("<pre><code>let y = 2;</code></pre>"), "a tab: {out}");
-        assert!(!out.contains("<h1") && out.contains("<p>丙段。</p>"), "{out}");
+        assert!(
+            out.contains("<pre><code>let x = 1;\n# 不是标题</code></pre>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<pre><code>```\n# 缩进围栏\n```</code></pre>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<pre><code>let y = 2;</code></pre>"),
+            "a tab: {out}"
+        );
+        assert!(
+            !out.contains("<h1") && out.contains("<p>丙段。</p>"),
+            "{out}"
+        );
         let typ = export(text, Format::Typst, &s);
         assert!(typ.contains("````\n```\n# 缩进围栏\n```\n````"), "{typ}");
         assert!(!typ.contains("= 不是标题"), "{typ}");
@@ -4546,10 +5717,20 @@ mod tests {
     /// English page quoting Chinese keeps its quotes.
     #[test]
     fn quotes_turn_on_a_chinese_page_only() {
-        assert!(corners_quotes(document_language("这是一段中文，引用了“走吧”。\n")));
-        assert!(!corners_quotes(document_language("This essay is mostly written in English words, and it quotes “走吧” once.\n")));
-        assert!(!corners_quotes(document_language("ひらがなとカタカナ。“漢字”。\n")));
-        let out = export("This essay is mostly written in English words, and it quotes “走吧” once.\n", Format::Html, &style());
+        assert!(corners_quotes(document_language(
+            "这是一段中文，引用了“走吧”。\n"
+        )));
+        assert!(!corners_quotes(document_language(
+            "This essay is mostly written in English words, and it quotes “走吧” once.\n"
+        )));
+        assert!(!corners_quotes(document_language(
+            "ひらがなとカタカナ。“漢字”。\n"
+        )));
+        let out = export(
+            "This essay is mostly written in English words, and it quotes “走吧” once.\n",
+            Format::Html,
+            &style(),
+        );
         assert!(out.contains("“走吧”") && !out.contains('『'), "{out}");
     }
 }

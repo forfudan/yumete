@@ -43,17 +43,17 @@ use yume_core::{
 };
 
 pub use reading::{LazyReader, YumeReader};
-pub use yume_core::{CharsetFilterMode, CharsetSortMode};
 pub use segment::YumeSegmenter;
 pub use user_words::{Deleted, Held, ReadFile, UserWordRoots, WordList, WordRow};
 pub use yume_core::engine::WordDisplayPrefs;
 pub use yume_core::SingleCharMode;
-pub use yumete_config::{AnnotationMode, PanelDisplay, InlinePreedit};
+pub use yume_core::{CharsetFilterMode, CharsetSortMode};
+pub use yumete_config::{AnnotationMode, InlinePreedit, PanelDisplay};
 // A frontend that reads [`DataProblem`] has to be able to name its `kind`, and
 // it has no yume-core of its own.
 pub use yume_core::data_manifest::{DataFile, DataKind};
-pub use yume_core::DisplayMode;
 pub use yume_core::CommitStrategy;
+pub use yume_core::DisplayMode;
 // The key table and the lone-tap detector are yume's. Re-exported rather than
 // re-modelled so the TUI drives the same state machine the other frontends do.
 pub use yume_core::key_bindings::{FuncKey, ModifierTap};
@@ -516,13 +516,19 @@ fn weed_overlong(text: &str) -> (Cow<'_, str>, usize) {
     // The common case by far, and a 碼表 is tens of megabytes: one scan says
     // there is nothing to weed, and the borrow means nothing was copied to
     // find that out.
-    if !text.split_ascii_whitespace().any(|field| field.len() > FITS) {
+    if !text
+        .split_ascii_whitespace()
+        .any(|field| field.len() > FITS)
+    {
         return (Cow::Borrowed(text), 0);
     }
     let mut kept = String::with_capacity(text.len());
     let mut skipped = 0;
     for line in text.split_inclusive('\n') {
-        match line.split_ascii_whitespace().any(|field| field.len() > FITS) {
+        match line
+            .split_ascii_whitespace()
+            .any(|field| field.len() > FITS)
+        {
             true => skipped += 1,
             false => kept.push_str(line),
         }
@@ -955,7 +961,11 @@ impl ImeSession {
         });
         let mut ranked: Vec<(char, f64)> = weight
             .into_iter()
-            .filter(|(c, _)| !table.get(*c).is_some_and(|forms| forms.starts_with(other_side)))
+            .filter(|(c, _)| {
+                !table
+                    .get(*c)
+                    .is_some_and(|forms| forms.starts_with(other_side))
+            })
             .collect();
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         ranked.into_iter().take(n).map(|(c, _)| c).collect()
@@ -998,7 +1008,9 @@ impl ImeSession {
     /// The session is not `available`: no code table, so Insert types ASCII.
     pub fn language_only(scheme: Scheme) -> Self {
         let files = data_manifest::shared();
-        Self::only(scheme, files, |kind| matches!(kind, DataKind::Weights | DataKind::Lexicon))
+        Self::only(scheme, files, |kind| {
+            matches!(kind, DataKind::Weights | DataKind::Lexicon)
+        })
     }
 
     /// Just what a [`reader`](Self::reader) reads: the 字料層 and the 讀音表.
@@ -1008,7 +1020,9 @@ impl ImeSession {
     /// here or from the whole scheme. No 碼表 and no scheme selection: the
     /// session is not `available`, and nothing about Insert mode changes.
     pub fn readings_only(scheme: Scheme) -> Self {
-        Self::only(scheme, data_set(scheme), |kind| matches!(kind, DataKind::Annotations | DataKind::Reading))
+        Self::only(scheme, data_set(scheme), |kind| {
+            matches!(kind, DataKind::Annotations | DataKind::Reading)
+        })
     }
 
     /// A session holding only the files of `files` whose kind `keep` takes.
@@ -1134,7 +1148,10 @@ impl ImeSession {
     /// each empty when it gives none.
     pub fn scheme_credits(&self) -> (String, String) {
         let tag = self.scheme.tag();
-        (data_manifest::factory_scheme_series(tag), data_manifest::factory_scheme_author(tag))
+        (
+            data_manifest::factory_scheme_series(tag),
+            data_manifest::factory_scheme_author(tag),
+        )
     }
 
     /// **Another scheme's word lists, read from where this session reads
@@ -1196,7 +1213,10 @@ impl ImeSession {
     pub fn set_active_single_char(&mut self, mode: SingleCharMode) {
         self.engine.set_active_single_char_mode(mode);
         let word_show = self.single_chars.word_show;
-        self.single_chars = SingleChars { word_show, ..SingleChars::of(&self.engine) };
+        self.single_chars = SingleChars {
+            word_show,
+            ..SingleChars::of(&self.engine)
+        };
     }
 
     /// **Where the Yume app's word lists and yumete's own are** — said once
@@ -1219,7 +1239,12 @@ impl ImeSession {
             return;
         }
         let tag = self.scheme.tag();
-        self.user_words = Some(user_words::UserWords::load(&mut self.engine, roots, tag, self.learn));
+        self.user_words = Some(user_words::UserWords::load(
+            &mut self.engine,
+            roots,
+            tag,
+            self.learn,
+        ));
     }
 
     /// **Whether what is learned is kept** (`[ime] learn`). Off — the default
@@ -1239,12 +1264,16 @@ impl ImeSession {
 
     /// The lists the words page shows for this scheme.
     pub fn word_lists(&self) -> Vec<WordList> {
-        self.user_words.as_ref().map_or_else(Vec::new, |w| w.lists())
+        self.user_words
+            .as_ref()
+            .map_or_else(Vec::new, |w| w.lists())
     }
 
     /// Every row of a list, yumete's and the Yume app's.
     pub fn word_rows(&self, list: WordList) -> Vec<WordRow> {
-        self.user_words.as_ref().map_or_else(Vec::new, |w| w.rows(list))
+        self.user_words
+            .as_ref()
+            .map_or_else(Vec::new, |w| w.rows(list))
     }
 
     /// **Delete yumete's copy of a row**, in its file and in the engine at
@@ -1708,7 +1737,11 @@ impl ImeSession {
             // apart: one 拆法 is the ordinary case and a lone「陸」above it is
             // a row spent saying nothing.
             if found.len() > 1 {
-                let label = sources.get(i).copied().map(source_tag).unwrap_or("ime.lookup.source.mainland");
+                let label = sources
+                    .get(i)
+                    .copied()
+                    .map(source_tag)
+                    .unwrap_or("ime.lookup.source.mainland");
                 out.push((label, String::new()));
             }
             let division = match a.decomposition.is_empty() {
@@ -1766,7 +1799,10 @@ impl ImeSession {
         if let Some(block) = ch.chars().next().and_then(yumete_cjk::blocks::block_of) {
             out.push(("ime.lookup.block", block.to_string()));
         }
-        Lookup { rows: out, divided: !found.is_empty() }
+        Lookup {
+            rows: out,
+            divided: !found.is_empty(),
+        }
     }
 
     /// **查一個字答得出東西嗎**——`空格 n` 空手回來時，說的是「表裏沒有這個
@@ -1818,7 +1854,11 @@ impl ImeSession {
         let at = self.engine.comment_mode()?;
         if self.scheme_owns_fields() {
             if let Some(wanted) = self.annotation_wanted.as_deref() {
-                return self.annotation_modes.iter().find(|m| m.name == wanted).map(|m| m.name.as_str());
+                return self
+                    .annotation_modes
+                    .iter()
+                    .find(|m| m.name == wanted)
+                    .map(|m| m.name.as_str());
             }
         }
         self.annotation_modes.get(at).map(|m| m.name.as_str())
@@ -1829,7 +1869,8 @@ impl ImeSession {
     /// private). Its annotation is on or off, and [`Self::annotation`] names
     /// the mode kept for the scheme that comes after it.
     pub fn scheme_owns_fields(&self) -> bool {
-        self.engine.schema.kind == yume_core::SchemeKind::Yinma && !self.engine.schema.annotation_enabled
+        self.engine.schema.kind == yume_core::SchemeKind::Yinma
+            && !self.engine.schema.annotation_enabled
     }
 
     /// Switch to a mode by name, or off with `None`; answers the mode now in
@@ -1855,7 +1896,9 @@ impl ImeSession {
         let on = self.engine.comment_mode().is_some();
         match (self.scheme_owns_fields(), on) {
             (true, true) if self.annotation_wanted.is_some() => {}
-            (true, true) => self.annotation_wanted = self.annotation_modes.first().map(|m| m.name.clone()),
+            (true, true) => {
+                self.annotation_wanted = self.annotation_modes.first().map(|m| m.name.clone())
+            }
             _ => self.annotation_wanted = self.annotation().map(str::to_string),
         }
         self.annotation()
@@ -2072,7 +2115,10 @@ fn find_file(dirs: &[PathBuf], relative: &str) -> Option<PathBuf> {
         return named.is_file().then(|| named.to_path_buf());
     }
     for dir in dirs {
-        if let Some(path) = data_paths_in(dir, relative).into_iter().find(|p| p.is_file()) {
+        if let Some(path) = data_paths_in(dir, relative)
+            .into_iter()
+            .find(|p| p.is_file())
+        {
             return Some(path);
         }
     }
@@ -2199,7 +2245,6 @@ pub struct Lookup {
     /// Whether the 拆分表 had this character.
     pub divided: bool,
 }
-
 
 /// Why [`ImeSession::from_table_file`] took no table. The front end words
 /// it: this crate has no message table.
@@ -2750,8 +2795,9 @@ fn load_data_file_in(
         DataKind::Words => {
             let loaded = match &p {
                 Some(p) => yume_core::word_whitelist::load_binary(p).map_err(|e| e.to_string()),
-                None => yume_core::word_whitelist::load_binary_bytes(&bytes()?)
-                    .map_err(str::to_string),
+                None => {
+                    yume_core::word_whitelist::load_binary_bytes(&bytes()?).map_err(str::to_string)
+                }
             };
             match loaded {
                 Ok(words) => engine.set_word_whitelist(words),
@@ -2897,15 +2943,31 @@ mod tests {
             return;
         }
         let got = ime.glosses("行");
-        let named = |n: &str| got.rows.iter().find(|(name, _)| *name == n).map(|(_, v)| v.as_str());
+        let named = |n: &str| {
+            got.rows
+                .iter()
+                .find(|(name, _)| *name == n)
+                .map(|(_, v)| v.as_str())
+        };
         assert_eq!(named("ime.lookup.full-division"), Some("彳亍"), "{got:?}");
         assert_eq!(named("ime.lookup.codepoint"), Some("U+884C"), "{got:?}");
         // **分隔符是空格，不是 `_` 和 `-`**：核心那兩個記號是
         // 存的寫法，讀的人看見的該是幾個並列的東西。
-        assert_eq!(named("ime.lookup.reading"), Some("háng xíng héng xìng hàng"), "{got:?}");
-        assert!(named("ime.lookup.charset").is_some_and(|s| !s.contains('-')), "{got:?}");
+        assert_eq!(
+            named("ime.lookup.reading"),
+            Some("háng xíng héng xìng hàng"),
+            "{got:?}"
+        );
+        assert!(
+            named("ime.lookup.charset").is_some_and(|s| !s.contains('-')),
+            "{got:?}"
+        );
         // 字根層要方案，沒方案就一行都不該有。
-        for gone in ["ime.lookup.code", "ime.lookup.segmented", "ime.lookup.division"] {
+        for gone in [
+            "ime.lookup.code",
+            "ime.lookup.segmented",
+            "ime.lookup.division",
+        ] {
             assert_eq!(named(gone), None, "{gone} 要方案纔算數：{got:?}");
         }
     }
@@ -2920,8 +2982,17 @@ mod tests {
             return;
         }
         let got = ime.glosses("\u{3402}\u{E0101}");
-        let named = |n: &str| got.rows.iter().find(|(name, _)| *name == n).map(|(_, v)| v.as_str());
-        assert_eq!(named("ime.lookup.codepoint"), Some("U+3402 U+E0101"), "{got:?}");
+        let named = |n: &str| {
+            got.rows
+                .iter()
+                .find(|(name, _)| *name == n)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(
+            named("ime.lookup.codepoint"),
+            Some("U+3402 U+E0101"),
+            "{got:?}"
+        );
         assert!(named("ime.lookup.full-division").is_some(), "{got:?}");
     }
 
@@ -2933,12 +3004,19 @@ mod tests {
     fn every_character_has_a_code_point_and_a_block_even_a_symbol() {
         let ime = ImeSession::empty(Scheme::LINGMING);
         let named = |got: &Lookup, n: &str| {
-            got.rows.iter().find(|(name, _)| *name == n).map(|(_, v)| v.clone())
+            got.rows
+                .iter()
+                .find(|(name, _)| *name == n)
+                .map(|(_, v)| v.clone())
         };
         // 一個符號：表裏沒有它，而這兩行照樣答得出。
         let got = ime.glosses("※");
         assert!(!got.divided, "符號不在拆分表裏");
-        assert_eq!(named(&got, "ime.lookup.codepoint").as_deref(), Some("U+203B"), "{got:?}");
+        assert_eq!(
+            named(&got, "ime.lookup.codepoint").as_deref(),
+            Some("U+203B"),
+            "{got:?}"
+        );
         assert_eq!(
             named(&got, "ime.lookup.block").as_deref(),
             Some("General Punctuation"),
@@ -2946,11 +3024,23 @@ mod tests {
         );
         // 一個拉丁字母也一樣。
         let got = ime.glosses("a");
-        assert_eq!(named(&got, "ime.lookup.codepoint").as_deref(), Some("U+0061"), "{got:?}");
-        assert_eq!(named(&got, "ime.lookup.block").as_deref(), Some("Basic Latin"), "{got:?}");
+        assert_eq!(
+            named(&got, "ime.lookup.codepoint").as_deref(),
+            Some("U+0061"),
+            "{got:?}"
+        );
+        assert_eq!(
+            named(&got, "ime.lookup.block").as_deref(),
+            Some("Basic Latin"),
+            "{got:?}"
+        );
         // **區塊問的是底字**：異體字選擇符自己在別的區裏，而讀者問的是那個漢字。
         let got = ime.glosses("\u{3402}\u{E0101}");
-        assert_eq!(named(&got, "ime.lookup.codepoint").as_deref(), Some("U+3402 U+E0101"), "{got:?}");
+        assert_eq!(
+            named(&got, "ime.lookup.codepoint").as_deref(),
+            Some("U+3402 U+E0101"),
+            "{got:?}"
+        );
         assert_eq!(
             named(&got, "ime.lookup.block").as_deref(),
             Some("CJK Unified Ideographs Extension A"),
@@ -2960,11 +3050,15 @@ mod tests {
         if ime.chaifen_available() {
             let got = ime.glosses("行");
             assert!(got.divided, "{got:?}");
-            let last: Vec<&str> =
-                got.rows.iter().rev().take(4).map(|(n, _)| *n).collect();
+            let last: Vec<&str> = got.rows.iter().rev().take(4).map(|(n, _)| *n).collect();
             assert_eq!(
                 last,
-                ["ime.lookup.block", "ime.lookup.utf8", "ime.lookup.name", "ime.lookup.codepoint"],
+                [
+                    "ime.lookup.block",
+                    "ime.lookup.utf8",
+                    "ime.lookup.name",
+                    "ime.lookup.codepoint"
+                ],
                 "字的事實在最後：碼位、名稱、字節、區塊"
             );
         }
@@ -2976,23 +3070,46 @@ mod tests {
     fn a_character_says_its_name_and_its_bytes() {
         let ime = ImeSession::empty(Scheme::LINGMING);
         let all = |got: &Lookup, n: &str| -> Vec<String> {
-            got.rows.iter().filter(|(name, _)| *name == n).map(|(_, v)| v.clone()).collect()
+            got.rows
+                .iter()
+                .filter(|(name, _)| *name == n)
+                .map(|(_, v)| v.clone())
+                .collect()
         };
         let got = ime.glosses("a");
-        assert_eq!(all(&got, "ime.lookup.name"), ["LATIN SMALL LETTER A"], "{got:?}");
+        assert_eq!(
+            all(&got, "ime.lookup.name"),
+            ["LATIN SMALL LETTER A"],
+            "{got:?}"
+        );
         assert_eq!(all(&got, "ime.lookup.utf8"), ["61"], "{got:?}");
         let got = ime.glosses("\u{963B}");
-        assert_eq!(all(&got, "ime.lookup.name"), ["CJK UNIFIED IDEOGRAPH-963B"], "{got:?}");
+        assert_eq!(
+            all(&got, "ime.lookup.name"),
+            ["CJK UNIFIED IDEOGRAPH-963B"],
+            "{got:?}"
+        );
         assert_eq!(all(&got, "ime.lookup.utf8"), ["e9 98 bb"], "{got:?}");
         // A cluster of two code points: a name to each, the bytes grouped.
         let got = ime.glosses("\u{1F21A}\u{FE0F}");
-        assert_eq!(all(&got, "ime.lookup.codepoint"), ["U+1F21A U+FE0F"], "{got:?}");
         assert_eq!(
-            all(&got, "ime.lookup.name"),
-            ["SQUARED CJK UNIFIED IDEOGRAPH-7121", "VARIATION SELECTOR-16"],
+            all(&got, "ime.lookup.codepoint"),
+            ["U+1F21A U+FE0F"],
             "{got:?}"
         );
-        assert_eq!(all(&got, "ime.lookup.utf8"), ["f0 9f 88 9a · ef b8 8f"], "{got:?}");
+        assert_eq!(
+            all(&got, "ime.lookup.name"),
+            [
+                "SQUARED CJK UNIFIED IDEOGRAPH-7121",
+                "VARIATION SELECTOR-16"
+            ],
+            "{got:?}"
+        );
+        assert_eq!(
+            all(&got, "ime.lookup.utf8"),
+            ["f0 9f 88 9a · ef b8 8f"],
+            "{got:?}"
+        );
     }
 
     #[test]
@@ -3032,7 +3149,10 @@ mod tests {
         ime.set_inline_preedit(InlinePreedit::Composition);
         assert_eq!(ime.inline_text(), ime.display_buffer());
         assert!(!ime.panel_shows_the_code(), "正文裏有了，面板不再寫一遍");
-        assert!(ime.panel_is_full(), "內嵌不把面板關掉——這正是 2026-09-27 報的缺口");
+        assert!(
+            ime.panel_is_full(),
+            "內嵌不把面板關掉——這正是 2026-09-27 報的缺口"
+        );
 
         ime.set_inline_preedit(InlinePreedit::Preview);
         assert_eq!(ime.inline_text(), "吧");
@@ -3046,7 +3166,10 @@ mod tests {
         let mut ime = synthetic_session();
         ime.set_panel_display(PanelDisplay::Bottom);
         ime.input('b');
-        assert!(!ime.panel_is_full(), "the candidates are on the command row");
+        assert!(
+            !ime.panel_is_full(),
+            "the candidates are on the command row"
+        );
         ime.set_panel_display(PanelDisplay::Box);
         assert!(ime.panel_is_full());
     }
@@ -3128,7 +3251,6 @@ mod tests {
         s.toggle_language();
         assert!(s.is_chinese());
     }
-
 }
 
 #[cfg(test)]
@@ -3172,7 +3294,10 @@ mod data_faults {
         let mut engine = Engine::new(CodeTable::new());
         let problem = load_data_file(&mut engine, &[dir], &entry).expect_err("refused");
         assert_eq!(problem.file, entry.file);
-        assert!(problem.is_loud(), "an installed file that does nothing is loud");
+        assert!(
+            problem.is_loud(),
+            "an installed file that does nothing is loud"
+        );
         let DataFault::Rejected { reason, magic } = &problem.fault else {
             panic!("expected a rejection, got {:?}", problem.fault);
         };
@@ -3387,7 +3512,10 @@ mod weeding {
 
         let prose = dir.join("prose.txt");
         std::fs::write(&prose, "第一章\n\n那年冬天很冷。\n").expect("fixture file");
-        assert!(matches!(ImeSession::from_table_file(&prose), Err(TableRefused::NoRows(_))));
+        assert!(matches!(
+            ImeSession::from_table_file(&prose),
+            Err(TableRefused::NoRows(_))
+        ));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3408,18 +3536,34 @@ mod timing {
         println!("language_only:      {:.1?}", t.elapsed());
         let t = Instant::now();
         let seg = ime.segmenter();
-        println!("segmenter():        {:.1?}  (available: {})", t.elapsed(), seg.is_available());
+        println!(
+            "segmenter():        {:.1?}  (available: {})",
+            t.elapsed(),
+            seg.is_available()
+        );
         let t = Instant::now();
-        let words = yumete_cjk::Segmenter::segment(&seg, "那年冬天下雪以後，她聽到了如竹笛般清脆的聲音。");
-        println!("first segment:      {:.1?}  ({} words)", t.elapsed(), words.len());
+        let words =
+            yumete_cjk::Segmenter::segment(&seg, "那年冬天下雪以後，她聽到了如竹笛般清脆的聲音。");
+        println!(
+            "first segment:      {:.1?}  ({} words)",
+            t.elapsed(),
+            words.len()
+        );
         let t = Instant::now();
         for _ in 0..100 {
-            let _ = yumete_cjk::Segmenter::segment(&seg, "那年冬天下雪以後，她聽到了如竹笛般清脆的聲音。");
+            let _ = yumete_cjk::Segmenter::segment(
+                &seg,
+                "那年冬天下雪以後，她聽到了如竹笛般清脆的聲音。",
+            );
         }
         println!("100 more segments:  {:.1?}", t.elapsed());
         let t = Instant::now();
         let mut full = ImeSession::from_default_dirs(Scheme::LINGMING);
-        println!("碼表 (from_default_dirs): {:.1?} (available: {})", t.elapsed(), full.available());
+        println!(
+            "碼表 (from_default_dirs): {:.1?} (available: {})",
+            t.elapsed(),
+            full.available()
+        );
         let _ = &mut full;
     }
 }
@@ -3459,7 +3603,10 @@ mod annotation_modes {
 
     #[test]
     fn the_quickest_code_counts_a_pick_as_a_key() {
-        let ime = ImeSession::from_table_text(Scheme::LINGMING, "xj 相\nxj 想\nxjk 想\nxjkl 相\nab 天\nabc 地\nab 地\n");
+        let ime = ImeSession::from_table_text(
+            Scheme::LINGMING,
+            "xj 相\nxj 想\nxjk 想\nxjkl 相\nab 天\nabc 地\nab 地\n",
+        );
         assert_eq!(ime.quickest_code("相"), Some(("xj".into(), 0)));
         // 想: second on `xj` costs three, first on `xjk` costs three; the first place wins.
         assert_eq!(ime.quickest_code("想"), Some(("xjk".into(), 0)));
@@ -3468,7 +3615,10 @@ mod annotation_modes {
         // Second on two keys beats first on four.
         let ime = ImeSession::from_table_text(Scheme::LINGMING, "xj 相\nxj 想\nxjkl 想\n");
         assert_eq!(ime.quickest_code("想"), Some(("xj".into(), 1)));
-        assert_eq!(ImeSession::empty(Scheme::LINGMING).quickest_code("相"), None);
+        assert_eq!(
+            ImeSession::empty(Scheme::LINGMING).quickest_code("相"),
+            None
+        );
     }
 
     /// `/` while typing steps through the modes, then off, as yume's does;
@@ -3496,7 +3646,8 @@ mod annotation_modes {
     /// name finds another.
     #[test]
     fn a_mode_with_nothing_ticked_is_skipped() {
-        let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "xj 相 \u{2ff0}\u{6728}\u{76ee}\n");
+        let mut ime =
+            ImeSession::from_table_text(Scheme::LINGMING, "xj 相 \u{2ff0}\u{6728}\u{76ee}\n");
         let mut modes = yumete_config::factory_annotation_modes();
         modes[0].fields.clear();
         ime.set_annotation_modes(&modes);
@@ -3511,7 +3662,8 @@ mod annotation_modes {
     fn the_mode_asked_for_outlives_the_session() {
         let mut cold = ImeSession::from_table_text(Scheme::LINGMING, "");
         cold.set_annotation(Some("double"));
-        let mut full = ImeSession::from_table_text(Scheme::LINGMING, "xj 相 \u{2ff0}\u{6728}\u{76ee}\n");
+        let mut full =
+            ImeSession::from_table_text(Scheme::LINGMING, "xj 相 \u{2ff0}\u{6728}\u{76ee}\n");
         full.carry_annotation_from(&cold);
         assert_eq!(full.annotation(), Some("double"));
     }

@@ -50,12 +50,22 @@ pub struct Range {
 impl Range {
     /// 一段塌在 `at` 上的選區——也就是一個光標。
     pub fn at(at: usize) -> Range {
-        Range { anchor: at, head: at, goal: None, goal_slot: None }
+        Range {
+            anchor: at,
+            head: at,
+            goal: None,
+            goal_slot: None,
+        }
     }
 
     /// 兩端給定的一段，目標列還不知道。
     pub fn new(anchor: usize, head: usize) -> Range {
-        Range { anchor, head, goal: None, goal_slot: None }
+        Range {
+            anchor,
+            head,
+            goal: None,
+            goal_slot: None,
+        }
     }
 
     /// 兩端按先後排好。Warning: **方向是要留的信息**（`d` 之後光標落在哪、`;` 塌向哪一端都看
@@ -92,12 +102,18 @@ impl Default for Selections {
 impl Selections {
     /// 一組只有一段、塌在 `at` 上的選區。
     pub fn at(at: usize) -> Selections {
-        Selections { ranges: vec![Range::at(at)], primary: 0 }
+        Selections {
+            ranges: vec![Range::at(at)],
+            primary: 0,
+        }
     }
 
     /// 一組只有這一段的選區。
     pub fn one(one: Range) -> Selections {
-        Selections { ranges: vec![one], primary: 0 }
+        Selections {
+            ranges: vec![one],
+            primary: 0,
+        }
     }
 
     /// 從一串重新裝一組，`primary` 說哪一段是主的。Warning: **裝完就整理**（排序、合併），
@@ -369,11 +385,29 @@ impl Selections {
 
 /// Two ranges as one, from `lo` to `hi`: backward only when neither faces
 /// forward and one faces backward (helix's `Range::merge`).
-fn merged(a: Range, b: Range, lo: usize, hi: usize, goal: Option<usize>, goal_slot: Option<usize>) -> Range {
-    let backward = a.anchor >= a.head && b.anchor >= b.head && (a.anchor > a.head || b.anchor > b.head);
+fn merged(
+    a: Range,
+    b: Range,
+    lo: usize,
+    hi: usize,
+    goal: Option<usize>,
+    goal_slot: Option<usize>,
+) -> Range {
+    let backward =
+        a.anchor >= a.head && b.anchor >= b.head && (a.anchor > a.head || b.anchor > b.head);
     match backward {
-        true => Range { anchor: hi, head: lo, goal, goal_slot },
-        false => Range { anchor: lo, head: hi, goal, goal_slot },
+        true => Range {
+            anchor: hi,
+            head: lo,
+            goal,
+            goal_slot,
+        },
+        false => Range {
+            anchor: lo,
+            head: hi,
+            goal,
+            goal_slot,
+        },
     }
 }
 
@@ -387,7 +421,6 @@ fn overlaps(a: Range, b: Range) -> bool {
     let (b0, b1) = b.span();
     a0 == b0 || (a1 > b0 && b1 > a0)
 }
-
 
 #[cfg(test)]
 mod tests {

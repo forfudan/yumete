@@ -134,7 +134,9 @@ impl Editor {
     /// as helix's status line writes it — `None` with only one, where the
     /// count would say nothing.
     pub fn selection_counter(&self) -> Option<(usize, usize)> {
-        self.sel.is_plural().then(|| (self.sel.primary_index() + 1, self.sel.len()))
+        self.sel
+            .is_plural()
+            .then(|| (self.sel.primary_index() + 1, self.sel.len()))
     }
 
     /// **The register a macro is being recorded into**, while it is:
@@ -209,7 +211,13 @@ impl Editor {
     /// character, as the selection it shows and the one a command reads.
     /// `None` outside it.
     fn visual_lines(&self) -> Option<(usize, usize)> {
-        if !(self.extend && self.vim_lines && self.mode == Mode::Normal && self.block.is_none() && self.viewing.get().is_none() && self.as_vim()) {
+        if !(self.extend
+            && self.vim_lines
+            && self.mode == Mode::Normal
+            && self.block.is_none()
+            && self.viewing.get().is_none()
+            && self.as_vim())
+        {
             return None;
         }
         let rope = self.current_buffer().rope();
@@ -322,7 +330,9 @@ impl Editor {
                     .collect();
                 // Best first; among equals the shorter, then the alphabet.
                 scored.sort_by(|a, b| {
-                    b.0.cmp(&a.0).then(a.1.len().cmp(&b.1.len())).then(a.1.cmp(b.1))
+                    b.0.cmp(&a.0)
+                        .then(a.1.len().cmp(&b.1.len()))
+                        .then(a.1.cmp(b.1))
                 });
                 scored.into_iter().map(|(_, name)| name.clone()).collect()
             }
@@ -378,7 +388,10 @@ impl Editor {
         if self.mode != Mode::Command {
             return None;
         }
-        let asked = self.completion.as_ref().map_or(self.command_line.as_str(), |(p, _)| p.as_str());
+        let asked = self
+            .completion
+            .as_ref()
+            .map_or(self.command_line.as_str(), |(p, _)| p.as_str());
         let (start, list) = self.shell_choices(asked)?;
         let lead = asked[..start].chars().skip(self.prompt_hidden()).collect();
         (!list.is_empty()).then(|| (list, self.completion.as_ref().map(|(_, i)| *i), lead))
@@ -559,7 +572,9 @@ impl Editor {
     pub(super) fn adopt_ghost_word(&mut self) {
         let drawn = self.prompt_ghost();
         let lead = drawn.len() - drawn.trim_start().len();
-        let end = drawn[lead..].find(char::is_whitespace).map_or(drawn.len(), |at| lead + at);
+        let end = drawn[lead..]
+            .find(char::is_whitespace)
+            .map_or(drawn.len(), |at| lead + at);
         self.command_line.push_str(&drawn[..end]);
         self.command_caret = self.command_line.chars().count();
     }
@@ -597,21 +612,29 @@ impl Editor {
         // 不該交給打分：`panel` 在這張表裏信息量太低，`yume-panel` 過不了
         // `SURE_ENOUGH` 那道門檻。排在前綴那幾條後面，所以畫出來是淡的。
         let named: Vec<&str> = rows.iter().map(|c| c.name).collect();
-        rows.extend(command::by_segment(asked).into_iter().filter(|c| !named.contains(&c.name)));
+        rows.extend(
+            command::by_segment(asked)
+                .into_iter()
+                .filter(|c| !named.contains(&c.name)),
+        );
         // …然後纔是猜的那一層，它答的是「我忘了它叫什麼」。
         let named: Vec<&str> = rows.iter().map(|c| c.name).collect();
         rows.extend(
-            crate::lookfor::guesses(asked).into_iter().filter(|c| !named.contains(&c.name)),
+            crate::lookfor::guesses(asked)
+                .into_iter()
+                .filter(|c| !named.contains(&c.name)),
         );
         (rows, exact)
     }
 
     #[cfg(test)]
     pub(super) fn recorded_keys_for_test(&self) -> String {
-        self.last_recorded.map(|name| self.held(name)).unwrap_or_default()
+        self.last_recorded
+            .map(|name| self.held(name))
+            .unwrap_or_default()
     }
 
-        /// The current transient status message (may be empty).
+    /// The current transient status message (may be empty).
     pub fn status(&self) -> &str {
         &self.status
     }
@@ -742,7 +765,9 @@ impl Editor {
             // A run at the caret's own anchor is the one case that splits:
             // what the writer **typed** stands before the caret, and what is
             // derived — the padding reaching on to the pipe — stands after it.
-            .filter(|run| run.column < col || (run.column == col && run.ink == crate::drawn::Ink::Typed))
+            .filter(|run| {
+                run.column < col || (run.column == col && run.ink == crate::drawn::Ink::Typed)
+            })
             .map(|run| yumete_cjk::str_width(&run.text))
             .sum();
         // Warning: **藏起來的那些也要減掉**。這一支加了畫出來的（註號、補齊的格寬），
@@ -811,7 +836,10 @@ impl Editor {
     pub fn alarm_at_cursor(&self) -> Option<char> {
         let rope = self.current_buffer().rope();
         let at = self.sel.head().min(rope.len_chars());
-        if let Some(c) = rope.get_char(at).filter(|&c| crate::alarm::alarm(c).is_some()) {
+        if let Some(c) = rope
+            .get_char(at)
+            .filter(|&c| crate::alarm::alarm(c).is_some())
+        {
             return Some(c);
         }
         let start = rope.line_to_char(rope.char_to_line(at));
@@ -888,7 +916,11 @@ fn programs_on_the_path() -> &'static [String] {
             .filter_map(|dir| std::fs::read_dir(dir).ok())
             .flatten()
             .flatten()
-            .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file() || t.is_symlink()))
+            .filter(|entry| {
+                entry
+                    .file_type()
+                    .is_ok_and(|t| t.is_file() || t.is_symlink())
+            })
             .filter_map(|entry| entry.file_name().into_string().ok())
             .collect();
         names.sort();
@@ -965,10 +997,19 @@ mod tests {
     fn program_names_match_in_order_anywhere() {
         assert!(in_order("git", "gt").is_some(), "gt finds git");
         assert!(in_order("git", "tg").is_none(), "out of order does not");
-        assert!(in_order("gtester", "gt") > in_order("git", "gt"), "together beats apart");
+        assert!(
+            in_order("gtester", "gt") > in_order("git", "gt"),
+            "together beats apart"
+        );
         // A long gap costs what the `-` before the `t` gains, and a tie goes
         // to the shorter name when the list is sorted.
-        assert!(in_order("git", "gt") >= in_order("gpgme-tool", "gt"), "a long gap costs");
-        assert!(in_order("Git", "G").is_some() && in_order("git", "G").is_none(), "smart case");
+        assert!(
+            in_order("git", "gt") >= in_order("gpgme-tool", "gt"),
+            "a long gap costs"
+        );
+        assert!(
+            in_order("Git", "G").is_some() && in_order("git", "G").is_none(),
+            "smart case"
+        );
     }
 }

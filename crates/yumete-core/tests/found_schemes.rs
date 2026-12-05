@@ -16,7 +16,11 @@ fn the_command_table_offers_the_schemes_that_were_found() {
     command::set_schemes(&[("snow-sipin", "冰雪四拼"), ("snow-sanpin", "冰雪三拼")]);
 
     let now: Vec<&str> = command::schemes().iter().map(|w| w.name).collect();
-    assert_eq!(now, ["snow-sipin", "snow-sanpin"], "found replaces built-in");
+    assert_eq!(
+        now,
+        ["snow-sipin", "snow-sanpin"],
+        "found replaces built-in"
+    );
 
     // The completion, the hint and the deep match (#223) all read the same
     // list — the point of routing every reader through `Param::words()`.
@@ -47,7 +51,6 @@ fn the_command_table_offers_the_schemes_that_were_found() {
     // the failure landed on whichever lost the race rather than on the cause.
     // Three intermittent reds before that was chased down; one test cannot
     // race itself.
-
 
     let offered = complete(":yume-scheme ");
     let notes: Vec<Option<&str>> = offered.iter().map(|c| c.note).collect();

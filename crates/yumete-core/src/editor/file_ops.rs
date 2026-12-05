@@ -59,7 +59,9 @@ impl Editor {
         };
         let full = super::rename::tidy(&full);
         match (full.parent(), full.file_name()) {
-            (Some(parent), Some(name)) => std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf()).join(name),
+            (Some(parent), Some(name)) => std::fs::canonicalize(parent)
+                .unwrap_or_else(|_| parent.to_path_buf())
+                .join(name),
             _ => full,
         }
     }
@@ -76,7 +78,9 @@ impl Editor {
             }
         }
         match (path.parent(), path.file_name()) {
-            (Some(parent), Some(name)) => std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf()).join(name),
+            (Some(parent), Some(name)) => std::fs::canonicalize(parent)
+                .unwrap_or_else(|_| parent.to_path_buf())
+                .join(name),
             _ => path.to_path_buf(),
         }
     }
@@ -120,12 +124,20 @@ impl Editor {
             return false;
         }
         let whole = Self::place_of(path);
-        let inside = |b: &Buffer| b.path().is_some_and(|p| Self::place_of(p).starts_with(&whole));
+        let inside = |b: &Buffer| {
+            b.path()
+                .is_some_and(|p| Self::place_of(p).starts_with(&whole))
+        };
         if let Some(unsaved) = self.buffers.iter().find(|b| inside(b) && b.is_modified()) {
             self.status = say!("file.trash-unsaved", unsaved.display_name());
             return false;
         }
-        let open: Vec<u64> = self.buffers.iter().filter(|b| inside(b)).map(Buffer::id).collect();
+        let open: Vec<u64> = self
+            .buffers
+            .iter()
+            .filter(|b| inside(b))
+            .map(Buffer::id)
+            .collect();
         if let Err(why) = self.move_to_trash(path) {
             self.status = say!("file.trash-failed", why);
             return false;
@@ -137,7 +149,10 @@ impl Editor {
         self.forget_missing_paths();
         self.refresh_vcs(true);
         self.refresh_sidebar();
-        let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
         self.status = say!("file.trashed", name);
         true
     }
@@ -148,7 +163,10 @@ impl Editor {
             return system_trash(path);
         };
         std::fs::create_dir_all(folder)?;
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let mut into = folder.join(&name);
         let mut n = 1;
         while into.exists() {
@@ -163,7 +181,9 @@ impl Editor {
     /// windows fall back to what they showed before.
     fn close_a_clean_buffer(&mut self, id: u64) {
         self.close_the_view_of(id);
-        let Some(i) = self.buffer_with(id) else { return };
+        let Some(i) = self.buffer_with(id) else {
+            return;
+        };
         if self.buffers[i].is_preview() {
             self.close_preview(id);
             return;
@@ -192,14 +212,20 @@ impl Editor {
     /// `/`, with the folders above it. `Some(path made)`.
     pub(super) fn new_file(&mut self, typed: &str) -> Option<PathBuf> {
         let typed = typed.trim();
-        if typed.trim_end_matches(['/', std::path::MAIN_SEPARATOR]).is_empty() {
+        if typed
+            .trim_end_matches(['/', std::path::MAIN_SEPARATOR])
+            .is_empty()
+        {
             self.status = say!("file.new-no-name");
             return None;
         }
         let folder = typed.ends_with('/') || typed.ends_with(std::path::MAIN_SEPARATOR);
         let path = self.here_path(typed);
         if path.exists() || path.is_symlink() {
-            self.status = say!("file.new-exists", typed.trim_end_matches(['/', std::path::MAIN_SEPARATOR]));
+            self.status = say!(
+                "file.new-exists",
+                typed.trim_end_matches(['/', std::path::MAIN_SEPARATOR])
+            );
             return None;
         }
         let made = match folder {
@@ -208,7 +234,13 @@ impl Editor {
                 .parent()
                 .filter(|parent| !parent.as_os_str().is_empty())
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map(drop)),
+                .and_then(|()| {
+                    std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&path)
+                        .map(drop)
+                }),
         };
         if let Err(why) = made {
             self.status = say!("file.new-failed", why);
@@ -249,12 +281,15 @@ impl Editor {
         if picker.sieve.is_some() && picker.chosen().is_none() {
             return picker.root.clone();
         }
-        self.picked_on_disk().and_then(|p| p.parent().map(Path::to_path_buf))
+        self.picked_on_disk()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
     }
 
     /// `d` on the list: ask, naming the entry.
     pub(super) fn ask_to_trash_the_entry(&mut self) {
-        let Some(path) = self.picked_on_disk() else { return };
+        let Some(path) = self.picked_on_disk() else {
+            return;
+        };
         let meant = self.meant_path(&path);
         let here = self.working_dir();
         let here = std::fs::canonicalize(&here).unwrap_or(here);
@@ -277,8 +312,14 @@ impl Editor {
             title: say!("file.trash-title"),
             body,
             choices: vec![
-                Answer { key: 'y', label: say!("file.trash-go") },
-                Answer { key: 'n', label: say!("file.trash-keep") },
+                Answer {
+                    key: 'y',
+                    label: say!("file.trash-go"),
+                },
+                Answer {
+                    key: 'n',
+                    label: say!("file.trash-keep"),
+                },
             ],
             what: Asking::TrashFile { path },
             about: None,
@@ -302,7 +343,9 @@ impl Editor {
     /// `a` on the list: the value line, with the folder the entry goes
     /// into written for the name to follow.
     pub(super) fn ask_for_a_new_name(&mut self) {
-        let Some(folder) = self.picker_folder_for_new() else { return };
+        let Some(folder) = self.picker_folder_for_new() else {
+            return;
+        };
         let here = self.working_dir();
         let shown = match folder.strip_prefix(&here) {
             Ok(rest) if rest.as_os_str().is_empty() => String::new(),
@@ -317,8 +360,13 @@ impl Editor {
     /// the caret before its extension, so typing changes the name and keeps
     /// the `.md`.
     pub(super) fn ask_for_the_new_name(&mut self) {
-        let Some(path) = self.picked_on_disk() else { return };
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let Some(path) = self.picked_on_disk() else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         self.file_asking = Some(FileAsk::Rename(path.clone()));
         self.open_value_line(&say!("file.rename-label"), &name);
         let stem = match path.is_dir() {
@@ -335,11 +383,15 @@ impl Editor {
     /// `false` when the line was some other line's. The keys go back to the
     /// list either way, which is where the line was opened from.
     pub(super) fn answer_the_file_line(&mut self, answer: Option<&str>) -> bool {
-        let Some(ask) = self.file_asking.take() else { return false };
+        let Some(ask) = self.file_asking.take() else {
+            return false;
+        };
         if self.picker.is_some() {
             self.mode = Mode::Picker;
         }
-        let Some(text) = answer.map(str::trim).filter(|t| !t.is_empty()) else { return true };
+        let Some(text) = answer.map(str::trim).filter(|t| !t.is_empty()) else {
+            return true;
+        };
         match ask {
             FileAsk::New => {
                 if let Some(made) = self.new_file(text) {
@@ -353,7 +405,9 @@ impl Editor {
                 if let Some(to) = self.rename_entry(&meant, text) {
                     // The list's rows are spelt as the picker spells them.
                     let listed = match to.parent() == meant.parent() {
-                        true => to.file_name().map_or_else(|| to.clone(), |name| from.with_file_name(name)),
+                        true => to
+                            .file_name()
+                            .map_or_else(|| to.clone(), |name| from.with_file_name(name)),
                         false => to,
                     };
                     let status = std::mem::take(&mut self.status);
@@ -369,9 +423,13 @@ impl Editor {
     /// highlighted (both for a rename). The explorer lists its folder again;
     /// any other picker is amended where it stands.
     fn list_after(&mut self, gone: Option<&Path>, new: Option<&Path>) {
-        let Some(picker) = self.picker.as_ref() else { return };
+        let Some(picker) = self.picker.as_ref() else {
+            return;
+        };
         if picker.browsing {
-            let (Some(root), sieve) = (picker.root.clone(), picker.sieve.clone()) else { return };
+            let (Some(root), sieve) = (picker.root.clone(), picker.sieve.clone()) else {
+                return;
+            };
             let query = picker.query().to_string();
             let at = picker.selected();
             self.browse(&root, sieve.unwrap_or_else(Self::explorer_sieve));
@@ -385,7 +443,10 @@ impl Editor {
                     .map(|n| n.to_string_lossy().into_owned())
                     .is_some_and(|name| {
                         let dir = format!("{name}/");
-                        picker.select(|item| matches!(item, Item::File(f) if *f == name) || matches!(item, Item::Dir(d) if *d == dir))
+                        picker.select(|item| {
+                            matches!(item, Item::File(f) if *f == name)
+                                || matches!(item, Item::Dir(d) if *d == dir)
+                        })
                     });
                 if !found {
                     picker.select_at(at);
@@ -404,10 +465,19 @@ impl Editor {
         let new_row = new.filter(|p| p.is_file()).and_then(row_of);
         let walks = picker.sieve.is_some();
         let renamed_row = gone_row.clone().zip(new_row.clone());
-        let Some(picker) = self.picker.as_mut() else { return };
-        let under = |row: &str, of: &str| row == of || row.strip_prefix(of).is_some_and(|rest| rest.starts_with('/'));
+        let Some(picker) = self.picker.as_mut() else {
+            return;
+        };
+        let under = |row: &str, of: &str| {
+            row == of
+                || row
+                    .strip_prefix(of)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        };
         let is_gone = |item: &Item| match (&gone_row, item) {
-            (Some(of), Item::File(row) | Item::Changed(row, _)) => under(row, of) && renamed_row.is_none(),
+            (Some(of), Item::File(row) | Item::Changed(row, _)) => {
+                under(row, of) && renamed_row.is_none()
+            }
             _ => false,
         };
         let renamed = |item: &Item| -> Option<Item> {
@@ -423,7 +493,10 @@ impl Editor {
             _ => None,
         };
         // A folder renamed in the file picker: its files' rows move with it.
-        let folder_moved = gone.zip(new).filter(|(_, to)| to.is_dir()).and_then(|(from, to)| row_of(from).zip(row_of(to)));
+        let folder_moved = gone
+            .zip(new)
+            .filter(|(_, to)| to.is_dir())
+            .and_then(|(from, to)| row_of(from).zip(row_of(to)));
         // A walk still filling must not bring back what went or was
         // renamed, nor list twice what was made.
         if let Some(row) = &gone_row {
@@ -438,7 +511,9 @@ impl Editor {
                 picker.amend(
                     |_| false,
                     |item| match item {
-                        Item::File(row) if under(row, &from) => Some(Item::File(format!("{to}{}", &row[from.len()..]))),
+                        Item::File(row) if under(row, &from) => {
+                            Some(Item::File(format!("{to}{}", &row[from.len()..])))
+                        }
                         Item::Changed(row, said) if under(row, &from) => {
                             Some(Item::Changed(format!("{to}{}", &row[from.len()..]), *said))
                         }
@@ -461,7 +536,9 @@ fn count_entries(dir: &Path) -> usize {
     let mut n = 0;
     let mut left = vec![dir.to_path_buf()];
     while let Some(folder) = left.pop() {
-        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
         for entry in entries.flatten() {
             n += 1;
             if n > COUNTED {
@@ -478,7 +555,11 @@ fn count_entries(dir: &Path) -> usize {
 /// **The system's trash.** On macOS through `NSFileManager`, which asks for
 /// no permission (the Finder route asks to control the Finder from the
 /// terminal, and a terminal editor is no place for that prompt).
-#[cfg(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "android"), not(target_os = "ios"))))]
+#[cfg(any(
+    target_os = "macos",
+    target_os = "windows",
+    all(unix, not(target_os = "android"), not(target_os = "ios"))
+))]
 fn system_trash(path: &Path) -> std::io::Result<()> {
     #[allow(unused_mut)]
     let mut trash = trash::TrashContext::default();
@@ -487,11 +568,17 @@ fn system_trash(path: &Path) -> std::io::Result<()> {
         use trash::macos::{DeleteMethod, TrashContextExtMacos};
         trash.set_delete_method(DeleteMethod::NsFileManager);
     }
-    trash.delete(path).map_err(|why| std::io::Error::other(why.to_string()))
+    trash
+        .delete(path)
+        .map_err(|why| std::io::Error::other(why.to_string()))
 }
 
 /// A system with no trash yumete can reach: refused, never deleted.
-#[cfg(not(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "android"), not(target_os = "ios")))))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    all(unix, not(target_os = "android"), not(target_os = "ios"))
+)))]
 fn system_trash(_path: &Path) -> std::io::Result<()> {
     Err(std::io::Error::other(say!("file.no-trash")))
 }
@@ -503,7 +590,8 @@ mod tests {
 
     /// A scratch folder, emptied.
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-file-ops-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-file-ops-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::canonicalize(&dir).unwrap()
@@ -536,11 +624,16 @@ mod tests {
     }
 
     fn label(ed: &Editor) -> String {
-        ed.picker().and_then(Picker::chosen).map(|i| i.label().to_string()).unwrap_or_default()
+        ed.picker()
+            .and_then(Picker::chosen)
+            .map(|i| i.label().to_string())
+            .unwrap_or_default()
     }
 
     fn labels(ed: &Editor) -> Vec<String> {
-        ed.picker().map(|p| p.matches().iter().map(|i| i.label().to_string()).collect()).unwrap_or_default()
+        ed.picker()
+            .map(|p| p.matches().iter().map(|i| i.label().to_string()).collect())
+            .unwrap_or_default()
     }
 
     fn stand_on(ed: &mut Editor, name: &str) {
@@ -556,7 +649,11 @@ mod tests {
 
     fn in_the_trash(trash: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(trash)
-            .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+            .map(|d| {
+                d.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
             .unwrap_or_default();
         names.sort();
         names
@@ -571,10 +668,19 @@ mod tests {
         let (dir, trash, mut ed) = on_a_folder("d-asks");
         press(&mut ed, " e");
         stand_on(&mut ed, "beta.txt");
-        for keep in [Key::Enter, Key::Esc, Key::Char('n'), Key::Char('x'), Key::Char('d')] {
+        for keep in [
+            Key::Enter,
+            Key::Esc,
+            Key::Char('n'),
+            Key::Char('x'),
+            Key::Char('d'),
+        ] {
             ed.on_key(Key::Char('d'));
             let body = ed.query().map(|q| q.body.clone()).unwrap_or_default();
-            assert!(body.contains("beta.txt"), "the question names the file: {body}");
+            assert!(
+                body.contains("beta.txt"),
+                "the question names the file: {body}"
+            );
             ed.on_key(keep);
             assert!(ed.query().is_none(), "{keep:?} answers the question");
             assert!(dir.join("beta.txt").is_file(), "{keep:?} keeps the file");
@@ -584,8 +690,15 @@ mod tests {
         ed.on_key(Key::Char('d'));
         ed.on_key(Key::Char('y'));
         assert!(!dir.join("beta.txt").exists(), "y moves it");
-        assert_eq!(in_the_trash(&trash), vec!["beta.txt"], "to the trash, not away");
-        assert!(!labels(&ed).contains(&"beta.txt".to_string()), "the list no longer has it");
+        assert_eq!(
+            in_the_trash(&trash),
+            vec!["beta.txt"],
+            "to the trash, not away"
+        );
+        assert!(
+            !labels(&ed).contains(&"beta.txt".to_string()),
+            "the list no longer has it"
+        );
         assert!(ed.picker_lists(), "and the keys are on the list");
     }
 
@@ -597,7 +710,10 @@ mod tests {
         stand_on(&mut ed, "notes/");
         ed.on_key(Key::Char('d'));
         let body = ed.query().map(|q| q.body.clone()).unwrap_or_default();
-        assert!(body.contains("notes") && body.contains('2'), "a folder and its two entries: {body}");
+        assert!(
+            body.contains("notes") && body.contains('2'),
+            "a folder and its two entries: {body}"
+        );
         ed.on_key(Key::Char('y'));
         assert!(!dir.join("notes").exists());
         assert_eq!(in_the_trash(&trash), vec!["notes"]);
@@ -614,13 +730,23 @@ mod tests {
         press(&mut ed, " e");
         stand_on(&mut ed, "beta.txt");
         press(&mut ed, "dy");
-        assert!(dir.join("beta.txt").is_file(), "unsaved changes keep the file");
+        assert!(
+            dir.join("beta.txt").is_file(),
+            "unsaved changes keep the file"
+        );
         assert!(in_the_trash(&trash).is_empty());
         stand_on(&mut ed, "gamma.txt");
         press(&mut ed, "dy");
         assert!(!dir.join("gamma.txt").exists());
-        let open = |ed: &Editor, name: &str| ed.buffers.iter().any(|b| b.path().is_some_and(|p| p.ends_with(name)));
-        assert!(!open(&ed, "gamma.txt"), "its clean buffer is closed with it");
+        let open = |ed: &Editor, name: &str| {
+            ed.buffers
+                .iter()
+                .any(|b| b.path().is_some_and(|p| p.ends_with(name)))
+        };
+        assert!(
+            !open(&ed, "gamma.txt"),
+            "its clean buffer is closed with it"
+        );
         assert!(open(&ed, "beta.txt"), "the one with changes stays open");
     }
 
@@ -629,7 +755,11 @@ mod tests {
         let (dir, _trash, mut ed) = on_a_folder("a-new");
         press(&mut ed, " e");
         ed.on_key(Key::Char('a'));
-        assert_eq!(ed.value_typed(), Some(""), "the explorer's folder is the working directory");
+        assert_eq!(
+            ed.value_typed(),
+            Some(""),
+            "the explorer's folder is the working directory"
+        );
         press(&mut ed, "new.md");
         ed.on_key(Key::Enter);
         assert!(dir.join("new.md").is_file());
@@ -638,7 +768,10 @@ mod tests {
         ed.on_key(Key::Char('a'));
         press(&mut ed, "sub/inner/x.md");
         ed.on_key(Key::Enter);
-        assert!(dir.join("sub/inner/x.md").is_file(), "the folders above it are made");
+        assert!(
+            dir.join("sub/inner/x.md").is_file(),
+            "the folders above it are made"
+        );
         ed.on_key(Key::Char('a'));
         press(&mut ed, "drafts/");
         ed.on_key(Key::Enter);
@@ -647,8 +780,16 @@ mod tests {
         ed.on_key(Key::Char('a'));
         press(&mut ed, "alpha.txt");
         ed.on_key(Key::Enter);
-        assert_eq!(ed.status, say!("file.new-exists", "alpha.txt"), "refused for being there");
-        assert_eq!(std::fs::read_to_string(dir.join("alpha.txt")).unwrap(), "alpha.txt\n", "an existing file is left");
+        assert_eq!(
+            ed.status,
+            say!("file.new-exists", "alpha.txt"),
+            "refused for being there"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("alpha.txt")).unwrap(),
+            "alpha.txt\n",
+            "an existing file is left"
+        );
         ed.on_key(Key::Char('a'));
         ed.on_key(Key::Esc);
         assert_eq!(ed.mode(), Mode::Picker, "Esc gives the list back");
@@ -671,8 +812,15 @@ mod tests {
         press(&mut ed, "2");
         ed.on_key(Key::Enter);
         assert!(dir.join("beta2.txt").is_file() && !dir.join("beta.txt").exists());
-        assert_eq!(label(&ed), "beta2.txt", "the renamed entry stays highlighted");
-        let held = ed.buffers.iter().any(|b| b.path().is_some_and(|p| p.ends_with("beta2.txt")));
+        assert_eq!(
+            label(&ed),
+            "beta2.txt",
+            "the renamed entry stays highlighted"
+        );
+        let held = ed
+            .buffers
+            .iter()
+            .any(|b| b.path().is_some_and(|p| p.ends_with("beta2.txt")));
         assert!(held, "its buffer takes the new name");
         // A folder with an open file in it is not renamed.
         ed.on_key(Key::Esc);
@@ -682,7 +830,10 @@ mod tests {
         ed.on_key(Key::Char('r'));
         press(&mut ed, "2");
         ed.on_key(Key::Enter);
-        assert!(dir.join("notes").is_dir(), "a folder with an open file stays");
+        assert!(
+            dir.join("notes").is_dir(),
+            "a folder with an open file stays"
+        );
     }
 
     #[test]
@@ -696,7 +847,10 @@ mod tests {
         assert!(ed.query().is_none(), "../ is not trashed");
         press(&mut ed, "r");
         assert_eq!(ed.mode(), Mode::Picker, "nor renamed");
-        assert!(!hint(&ed).contains("TrashEntry") && !hint(&ed).contains("\"d"), "nor named");
+        assert!(
+            !hint(&ed).contains("TrashEntry") && !hint(&ed).contains("\"d"),
+            "nor named"
+        );
         ed.on_key(Key::Esc);
         press(&mut ed, " b");
         press(&mut ed, "dar");
@@ -708,7 +862,10 @@ mod tests {
         press(&mut ed, " e");
         press(&mut ed, "d");
         assert!(ed.query().is_none());
-        assert_eq!(ed.picker().map(|p| p.query().to_string()), Some("d".to_string()));
+        assert_eq!(
+            ed.picker().map(|p| p.query().to_string()),
+            Some("d".to_string())
+        );
         assert!(dir.join("beta.txt").is_file() && in_the_trash(&trash).is_empty());
     }
 
@@ -722,8 +879,16 @@ mod tests {
         assert!(dir.join("more/one.md").is_file());
         std::fs::write(dir.join("more/one.md"), "kept\n").unwrap();
         ed.execute(":file-new more/one.md").unwrap();
-        assert_eq!(ed.status, say!("file.new-exists", "more/one.md"), "a second time is refused");
-        assert_eq!(std::fs::read_to_string(dir.join("more/one.md")).unwrap(), "kept\n", "and the file is left");
+        assert_eq!(
+            ed.status,
+            say!("file.new-exists", "more/one.md"),
+            "a second time is refused"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("more/one.md")).unwrap(),
+            "kept\n",
+            "and the file is left"
+        );
         ed.execute(":file-new shelf/").unwrap();
         assert!(dir.join("shelf").is_dir());
         for empty in [":file-new /", ":file-new //"] {
@@ -733,9 +898,13 @@ mod tests {
         // The line is this buffer's new name.
         ed.execute(":file-rename first.txt").unwrap();
         assert!(dir.join("first.txt").is_file() && !dir.join("alpha.txt").exists());
-        assert!(ed.current_buffer().path().is_some_and(|p| p.ends_with("first.txt")));
+        assert!(ed
+            .current_buffer()
+            .path()
+            .is_some_and(|p| p.ends_with("first.txt")));
         // The working directory itself is never trashed.
-        ed.execute(&format!(":file-trash {}", dir.display())).unwrap();
+        ed.execute(&format!(":file-trash {}", dir.display()))
+            .unwrap();
         assert!(dir.is_dir());
         // A buffer with no file has nothing to trash.
         ed.execute(":new").unwrap();
@@ -754,7 +923,11 @@ mod tests {
         ed.on_key(Key::Esc);
         press(&mut ed, " b");
         let row = hint(&ed);
-        assert!(!row.contains(&say!("hint.picker.trash-rename")) && !row.contains(&say!("hint.picker.new-entry")), "{row}");
+        assert!(
+            !row.contains(&say!("hint.picker.trash-rename"))
+                && !row.contains(&say!("hint.picker.new-entry")),
+            "{row}"
+        );
     }
 
     #[test]
@@ -763,11 +936,23 @@ mod tests {
         std::fs::create_dir_all(dir.join("chapter")).unwrap();
         std::fs::create_dir_all(dir.join("my")).unwrap();
         ed.execute(":file-rename chapter 3.md").unwrap();
-        assert!(dir.join("chapter 3.md").is_file(), "the whole line is the new name");
-        assert!(dir.join("chapter").is_dir() && !dir.join("alpha.txt").exists(), "and the folder `chapter` is untouched");
+        assert!(
+            dir.join("chapter 3.md").is_file(),
+            "the whole line is the new name"
+        );
+        assert!(
+            dir.join("chapter").is_dir() && !dir.join("alpha.txt").exists(),
+            "and the folder `chapter` is untouched"
+        );
         ed.execute(":file-rename \"my notes.md\"").unwrap();
-        assert!(dir.join("my notes.md").is_file(), "a quoted name is the new name");
-        assert!(dir.join("my").is_dir() && dir.join("beta.txt").is_file(), "nothing else moved");
+        assert!(
+            dir.join("my notes.md").is_file(),
+            "a quoted name is the new name"
+        );
+        assert!(
+            dir.join("my").is_dir() && dir.join("beta.txt").is_file(),
+            "nothing else moved"
+        );
     }
 
     #[test]
@@ -778,7 +963,10 @@ mod tests {
         ed.execute(":file-trash a/b/..").unwrap();
         assert_eq!(in_the_trash(&trash), vec!["a"], "a/b/.. is a, and a goes");
         assert!(!dir.join("a").exists());
-        assert_eq!(ed.meant_path(Path::new("x/./y/../z.md")), dir.join("x/z.md"));
+        assert_eq!(
+            ed.meant_path(Path::new("x/./y/../z.md")),
+            dir.join("x/z.md")
+        );
     }
 
     #[cfg(unix)]
@@ -797,17 +985,36 @@ mod tests {
         stand_on(&mut ed, "link");
         ed.on_key(Key::Char('d'));
         let body = ed.query().map(|q| q.body.clone()).unwrap_or_default();
-        assert_eq!(body, say!("file.trash-sure-link", "link"), "asked about as a link, with nothing counted");
+        assert_eq!(
+            body,
+            say!("file.trash-sure-link", "link"),
+            "asked about as a link, with nothing counted"
+        );
         ed.on_key(Key::Char('y'));
-        assert_eq!(in_the_trash(&trash), vec!["link"], "the link goes, though a file it reaches is unsaved");
+        assert_eq!(
+            in_the_trash(&trash),
+            vec!["link"],
+            "the link goes, though a file it reaches is unsaved"
+        );
         assert!(dir.join("real/f.txt").is_file(), "what it pointed to stays");
-        assert!(ed.buffers.iter().any(|b| b.path().is_some_and(|p| p.ends_with("real/f.txt"))), "and its buffer stays open");
+        assert!(
+            ed.buffers
+                .iter()
+                .any(|b| b.path().is_some_and(|p| p.ends_with("real/f.txt"))),
+            "and its buffer stays open"
+        );
         stand_on(&mut ed, "link2");
         ed.on_key(Key::Char('r'));
         press(&mut ed, "x");
         ed.on_key(Key::Enter);
-        assert!(dir.join("link2x").is_symlink() && !dir.join("link2").exists(), "the link is renamed");
-        assert!(dir.join("real/f.txt").is_file(), "and the folder behind it is not");
+        assert!(
+            dir.join("link2x").is_symlink() && !dir.join("link2").exists(),
+            "the link is renamed"
+        );
+        assert!(
+            dir.join("real/f.txt").is_file(),
+            "and the folder behind it is not"
+        );
     }
 
     #[test]
@@ -822,13 +1029,19 @@ mod tests {
         {
             std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
             let through = ed.meant_path(Path::new("link/sub"));
-            assert!(ed.rename_entry(&through, "sub2").is_none(), "through a link, the open file is found");
+            assert!(
+                ed.rename_entry(&through, "sub2").is_none(),
+                "through a link, the open file is found"
+            );
             assert!(dir.join("real/sub/f.txt").is_file());
         }
         // A disk that ignores case: `REAL` is `real`.
         if dir.join("REAL").exists() {
             let shouted = ed.meant_path(Path::new("REAL"));
-            assert!(ed.rename_entry(&shouted, "papers").is_none(), "spelt in capitals, the open file is found");
+            assert!(
+                ed.rename_entry(&shouted, "papers").is_none(),
+                "spelt in capitals, the open file is found"
+            );
             assert!(dir.join("real/sub/f.txt").is_file());
         }
     }
@@ -840,7 +1053,10 @@ mod tests {
         assert!(ed.rename_entry(&up, "elsewhere").is_none());
         assert_eq!(ed.status, say!("file.rename-holds-here", up.display()));
         let here = ed.meant_path(Path::new("."));
-        assert!(ed.rename_entry(&here, "book2").is_none(), "nor the working directory itself");
+        assert!(
+            ed.rename_entry(&here, "book2").is_none(),
+            "nor the working directory itself"
+        );
         ed.execute(":file-trash ..").unwrap();
         assert!(dir.is_dir(), "nor sent to the trash");
         // From the list: the folder above, where the working directory is a row.
@@ -850,23 +1066,42 @@ mod tests {
         ed.on_key(Key::Char('r'));
         press(&mut ed, "2");
         ed.on_key(Key::Enter);
-        assert!(dir.is_dir() && !dir.with_file_name("book2").exists(), "r on it renames nothing");
+        assert!(
+            dir.is_dir() && !dir.with_file_name("book2").exists(),
+            "r on it renames nothing"
+        );
     }
 
     #[test]
     fn r_never_replaces_and_a_change_of_case_renames() {
         let (dir, _trash, mut ed) = on_a_folder("r-taken");
         let beta = ed.meant_path(Path::new("beta.txt"));
-        assert!(ed.rename_entry(&beta, "gamma.txt").is_none(), "a file is there");
+        assert!(
+            ed.rename_entry(&beta, "gamma.txt").is_none(),
+            "a file is there"
+        );
         assert_eq!(ed.status, say!("file.rename-taken", "gamma.txt"));
         assert!(!ed.status.contains("!"), "and nothing offers to replace it");
-        assert!(ed.rename_entry(&beta, "notes").is_none(), "a folder is there: not moved into it");
+        assert!(
+            ed.rename_entry(&beta, "notes").is_none(),
+            "a folder is there: not moved into it"
+        );
         assert!(dir.join("beta.txt").is_file() && !dir.join("notes/beta.txt").exists());
-        assert_eq!(std::fs::read_to_string(dir.join("gamma.txt")).unwrap(), "gamma.txt\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("gamma.txt")).unwrap(),
+            "gamma.txt\n"
+        );
         let names = || -> Vec<String> {
-            std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
         };
-        assert!(ed.rename_entry(&beta, "Beta.txt").is_some(), "a change of case renames");
+        assert!(
+            ed.rename_entry(&beta, "Beta.txt").is_some(),
+            "a change of case renames"
+        );
         assert!(names().contains(&"Beta.txt".to_string()), "{:?}", names());
         let notes = ed.meant_path(Path::new("notes"));
         assert!(ed.rename_entry(&notes, "Notes").is_some(), "a folder's too");
@@ -878,7 +1113,8 @@ mod tests {
         let (dir, trash, mut ed) = on_a_folder("view");
         ed.open_file(dir.join("beta.txt")).unwrap();
         ed.execute(":vsplit").unwrap();
-        ed.execute(&format!(":diff {}", dir.join("gamma.txt").display())).unwrap();
+        ed.execute(&format!(":diff {}", dir.join("gamma.txt").display()))
+            .unwrap();
         assert!(ed.diff_is_open(), "beta beside gamma's text");
         ed.on_key(Key::Ctrl('w'));
         ed.on_key(Key::Char('w'));
@@ -886,38 +1122,61 @@ mod tests {
         ed.execute(":file-trash beta.txt").unwrap();
         assert_eq!(in_the_trash(&trash), vec!["beta.txt"]);
         assert!(ed.diff_view.is_none(), "the view of it is closed");
-        assert!(ed.buffers.iter().all(|b| b.path().is_some()), "and no text of the view is left behind");
-        assert!(!ed.buffers.iter().any(|b| b.path().is_some_and(|p| p.ends_with("beta.txt"))));
+        assert!(
+            ed.buffers.iter().all(|b| b.path().is_some()),
+            "and no text of the view is left behind"
+        );
+        assert!(!ed
+            .buffers
+            .iter()
+            .any(|b| b.path().is_some_and(|p| p.ends_with("beta.txt"))));
     }
 
     #[test]
     fn a_list_of_changed_files_is_changed_where_it_stands() {
         let (dir, trash, mut ed) = on_a_folder("changed");
-        let mut picker = Picker::new("changed", vec![
-            Item::Changed("alpha.txt".into(), None),
-            Item::Changed("beta.txt".into(), None),
-            Item::Changed("notes/delta.txt".into(), None),
-        ]);
+        let mut picker = Picker::new(
+            "changed",
+            vec![
+                Item::Changed("alpha.txt".into(), None),
+                Item::Changed("beta.txt".into(), None),
+                Item::Changed("notes/delta.txt".into(), None),
+            ],
+        );
         picker.root = Some(dir.clone());
         ed.picker = Some(picker);
         ed.mode = Mode::Picker;
         ed.file_asking = Some(FileAsk::Rename(dir.join("beta.txt")));
         assert!(ed.answer_the_file_line(Some("b2.txt")));
-        assert_eq!(labels(&ed), vec!["alpha.txt", "b2.txt", "notes/delta.txt"], "renamed in place");
+        assert_eq!(
+            labels(&ed),
+            vec!["alpha.txt", "b2.txt", "notes/delta.txt"],
+            "renamed in place"
+        );
         assert_eq!(label(&ed), "b2.txt", "and highlighted");
         ed.file_asking = Some(FileAsk::Rename(dir.join("notes")));
         assert!(ed.answer_the_file_line(Some("papers")));
-        assert_eq!(labels(&ed), vec!["alpha.txt", "b2.txt", "papers/delta.txt"], "a folder's rows move with it");
+        assert_eq!(
+            labels(&ed),
+            vec!["alpha.txt", "b2.txt", "papers/delta.txt"],
+            "a folder's rows move with it"
+        );
         ed.answer_the_trash(&dir.join("b2.txt"), true);
         assert_eq!(in_the_trash(&trash), vec!["b2.txt"]);
-        assert_eq!(labels(&ed), vec!["alpha.txt", "papers/delta.txt"], "a trashed row goes");
+        assert_eq!(
+            labels(&ed),
+            vec!["alpha.txt", "papers/delta.txt"],
+            "a trashed row goes"
+        );
     }
 
     /// The real trash, only when asked for: `YUMETE_TEST_REAL_TRASH=1`.
     #[test]
     fn the_systems_trash_takes_a_file() {
         if std::env::var_os("YUMETE_TEST_REAL_TRASH").is_none() {
-            eprintln!("skipped: set YUMETE_TEST_REAL_TRASH=1 to move a scratch file to the real trash");
+            eprintln!(
+                "skipped: set YUMETE_TEST_REAL_TRASH=1 to move a scratch file to the real trash"
+            );
             return;
         }
         let dir = scratch("real-trash");

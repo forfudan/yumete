@@ -35,7 +35,12 @@ fn listed(session: &ImeSession, name: &str, text: &str) -> Vec<String> {
     ed.execute(":check-typo").unwrap();
     let rows = match ed.current_buffer().display_name() == format!("{name}.md") {
         true => Vec::new(),
-        false => ed.current_buffer().text().lines().map(str::to_string).collect(),
+        false => ed
+            .current_buffer()
+            .text()
+            .lines()
+            .map(str::to_string)
+            .collect(),
     };
     std::fs::remove_dir_all(&dir).ok();
     rows
@@ -62,9 +67,18 @@ fn check_typo_finds_idiom_slips_and_leaves_words_alone() {
         row.starts_with(&format!("{at}: ")) && row.contains(written) && row.contains(wanted)
     };
     assert_eq!(traditional.len(), 3, "{traditional:#?}");
-    assert!(want(&traditional[0], "1", "再接再勵", "再接再厲"), "{traditional:#?}");
-    assert!(want(&traditional[1], "2", "迫不急待", "迫不及待"), "{traditional:#?}");
-    assert!(want(&traditional[2], "6", "按步就班", "按部就班"), "{traditional:#?}");
+    assert!(
+        want(&traditional[0], "1", "再接再勵", "再接再厲"),
+        "{traditional:#?}"
+    );
+    assert!(
+        want(&traditional[1], "2", "迫不急待", "迫不及待"),
+        "{traditional:#?}"
+    );
+    assert!(
+        want(&traditional[2], "6", "按步就班", "按部就班"),
+        "{traditional:#?}"
+    );
 
     let simplified = listed(
         &session,
@@ -73,7 +87,16 @@ fn check_typo_finds_idiom_slips_and_leaves_words_alone() {
          他高兴地跑，跑得很快，是个快乐的人。\n她每次考试都名列前矛。\n",
     );
     assert_eq!(simplified.len(), 3, "{simplified:#?}");
-    assert!(want(&simplified[0], "1", "再接再励", "再接再厉"), "{simplified:#?}");
-    assert!(want(&simplified[1], "3", "一股作气", "一鼓作气"), "{simplified:#?}");
-    assert!(want(&simplified[2], "5", "名列前矛", "名列前茅"), "{simplified:#?}");
+    assert!(
+        want(&simplified[0], "1", "再接再励", "再接再厉"),
+        "{simplified:#?}"
+    );
+    assert!(
+        want(&simplified[1], "3", "一股作气", "一鼓作气"),
+        "{simplified:#?}"
+    );
+    assert!(
+        want(&simplified[2], "5", "名列前矛", "名列前茅"),
+        "{simplified:#?}"
+    );
 }

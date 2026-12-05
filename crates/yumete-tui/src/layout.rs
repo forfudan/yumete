@@ -73,7 +73,10 @@ impl Areas {
     /// stand, after a row that fills the page.
     pub(crate) fn with_bar(&self, i: usize) -> Rect {
         let pane = self.panes.get(i).copied().unwrap_or(self.panes[0]);
-        Rect { width: pane.width + self.bars.get(i).map_or(0, |&b| beside(pane, b)), ..pane }
+        Rect {
+            width: pane.width + self.bars.get(i).map_or(0, |&b| beside(pane, b)),
+            ..pane
+        }
     }
 }
 
@@ -98,15 +101,25 @@ pub(crate) fn window_at(
 ) -> Option<yumete_core::window::WindowId> {
     let size = size?;
     let top = seats[editor.live_pane()].top.line;
-    let head_rows = 2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
-    let areas = page_areas(editor, config, Rect::new(0, 0, size.width, size.height), head_rows);
+    let head_rows =
+        2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
+    let areas = page_areas(
+        editor,
+        config,
+        Rect::new(0, 0, size.width, size.height),
+        head_rows,
+    );
     let leaves = editor.windows().leaves();
     // A window's status line is the window's too: a click on it goes there.
     // …and so is its scrollbar's column.
     areas.panes.iter().enumerate().find_map(|(i, a)| {
-        let bottom = areas.lines.get(i).map_or(a.y + a.height, |l| l.y + l.height);
+        let bottom = areas
+            .lines
+            .get(i)
+            .map_or(a.y + a.height, |l| l.y + l.height);
         let right = a.x + a.width + areas.bars.get(i).map_or(0, |&b| beside(*a, b));
-        let inside = mouse.column >= a.x && mouse.column < right && mouse.row >= a.y && mouse.row < bottom;
+        let inside =
+            mouse.column >= a.x && mouse.column < right && mouse.row >= a.y && mouse.row < bottom;
         inside.then(|| leaves.get(i).copied()).flatten()
     })
 }
@@ -115,18 +128,39 @@ pub(crate) fn window_at(
 /// rectangle's `width` less its gutter, asked through a peek since the
 /// gutter depends on its buffer. What the frame draws it at and what a
 /// scroll in it steps rows by.
-pub(crate) fn peeked_width(editor: &Editor, config: &Config, pane: &yumete_core::editor::Pane, width: u16) -> usize {
+pub(crate) fn peeked_width(
+    editor: &Editor,
+    config: &Config,
+    pane: &yumete_core::editor::Pane,
+    width: u16,
+) -> usize {
     let _look = editor.view_pane(pane);
-    let gutter = gutter_in(width as usize, editor.current_buffer().line_count(), numbers(editor, config), editor.has_a_problem_lane());
+    let gutter = gutter_in(
+        width as usize,
+        editor.current_buffer().line_count(),
+        numbers(editor, config),
+        editor.has_a_problem_lane(),
+    );
     (width as usize).saturating_sub(gutter)
 }
 
 /// The page's rectangles as the last frame drew them, the table head's two
 /// rows included when they were on it.
-pub(crate) fn drawn_areas(editor: &Editor, config: &Config, size: ratatui::layout::Size, seats: &Seats) -> Areas {
+pub(crate) fn drawn_areas(
+    editor: &Editor,
+    config: &Config,
+    size: ratatui::layout::Size,
+    seats: &Seats,
+) -> Areas {
     let top = seats[editor.live_pane()].top.line;
-    let head_rows = 2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
-    page_areas(editor, config, Rect::new(0, 0, size.width, size.height), head_rows)
+    let head_rows =
+        2 * u16::from(!editor.grid_has_the_pane() && editor.table_head_is_off_the_page(top));
+    page_areas(
+        editor,
+        config,
+        Rect::new(0, 0, size.width, size.height),
+        head_rows,
+    )
 }
 
 /// **When the whole screen is drawn again** (`:redraw`): when it is asked
@@ -163,7 +197,14 @@ pub(crate) fn layout_of(editor: &Editor, config: &Config, size: ratatui::layout:
     let areas = page_areas(editor, config, Rect::new(0, 0, size.width, size.height), 0);
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     (size.width, size.height).hash(&mut hash);
-    (areas.panels, areas.tabs, areas.blocks, &areas.dividers, &areas.lines).hash(&mut hash);
+    (
+        areas.panels,
+        areas.tabs,
+        areas.blocks,
+        &areas.dividers,
+        &areas.lines,
+    )
+        .hash(&mut hash);
     let leaves = editor.windows().leaves();
     for (i, pane) in areas.panes.iter().enumerate() {
         let window = leaves.get(i).copied();
@@ -208,7 +249,12 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
     let [left, right] = sidebar_columns(editor, area.width);
     let panels = [
         Rect::new(area.x, area.y, left, body_h),
-        Rect::new(area.x + area.width.saturating_sub(right), area.y, right, body_h),
+        Rect::new(
+            area.x + area.width.saturating_sub(right),
+            area.y,
+            right,
+            body_h,
+        ),
     ];
     let body = Rect::new(
         area.x + left,
@@ -218,18 +264,23 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
     );
     // The tab bar takes the row off the top of what is left — when a row of
     // writing and the status line are still left under it.
-    let (tabs, page) = match config.editor.tabs.showing(editor.buffer_count()) && body.height > 2 && !editor.zen() {
-        true => (
-            Rect::new(body.x, body.y, body.width, 1),
-            Rect::new(body.x, body.y + 1, body.width, body.height - 1),
-        ),
-        false => (Rect::new(body.x, body.y, body.width, 0), body),
-    };
+    let (tabs, page) =
+        match config.editor.tabs.showing(editor.buffer_count()) && body.height > 2 && !editor.zen()
+        {
+            true => (
+                Rect::new(body.x, body.y, body.width, 1),
+                Rect::new(body.x, body.y + 1, body.width, body.height - 1),
+            ),
+            false => (Rect::new(body.x, body.y, body.width, 0), body),
+        };
     // Two cells at each end of the tab line for the sidebars, taken from
     // the tabs and not from the text: the outer one drawn, over the first
     // window's first column and the last one's scrollbar, the inner one
     // air before the first tab and after the last.
-    let blocked = config.editor.sidebar_buttons && tabs.height > 0 && editor.room_for_a_panel() && tabs.width > 12;
+    let blocked = config.editor.sidebar_buttons
+        && tabs.height > 0
+        && editor.room_for_a_panel()
+        && tabs.width > 12;
     let (tabs, blocks) = match blocked {
         true => (
             Rect::new(tabs.x + BLOCK, tabs.y, tabs.width - 2 * BLOCK, 1),
@@ -245,7 +296,12 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
     // the status line.
     let head_rows = head_rows.min(page.height.saturating_sub(2));
     let head = Rect::new(page.x, page.y, page.width, head_rows);
-    let text = Rect::new(page.x, page.y + head_rows, page.width, page.height - head_rows);
+    let text = Rect::new(
+        page.x,
+        page.y + head_rows,
+        page.width,
+        page.height - head_rows,
+    );
     // 工作區 (Feature #176). **The cut runs across the direction the text
     // advances in**: 橫排 advances downward, so the panes are 上下; 縱書
     // advances leftward, so they are 左右 and the second takes the left. That
@@ -279,19 +335,46 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
     let (panes, bars): (Vec<Rect>, Vec<Rect>) = panes
         .iter()
         .enumerate()
-        .map(|(i, &pane)| match keeps_a_bar(editor, leaves.get(i).copied(), pane) {
-            Some(BarLies::Down) => (
-                Rect { width: pane.width - 1, ..pane },
-                Rect { x: pane.x + pane.width - 1, width: 1, ..pane },
-            ),
-            Some(BarLies::Along) => (pane, Rect { y: pane.y + pane.height - 1, height: 1, ..pane }),
-            None => (pane, Rect { x: pane.x + pane.width, width: 0, ..pane }),
-        })
+        .map(
+            |(i, &pane)| match keeps_a_bar(editor, leaves.get(i).copied(), pane) {
+                Some(BarLies::Down) => (
+                    Rect {
+                        width: pane.width - 1,
+                        ..pane
+                    },
+                    Rect {
+                        x: pane.x + pane.width - 1,
+                        width: 1,
+                        ..pane
+                    },
+                ),
+                Some(BarLies::Along) => (
+                    pane,
+                    Rect {
+                        y: pane.y + pane.height - 1,
+                        height: 1,
+                        ..pane
+                    },
+                ),
+                None => (
+                    pane,
+                    Rect {
+                        x: pane.x + pane.width,
+                        width: 0,
+                        ..pane
+                    },
+                ),
+            },
+        )
         .unzip();
     // The caret after a full row stands in that column, so the rows `j`
     // walks must know it is there before the keys run.
     let live = editor.live_pane();
-    editor.note_cell_past_the_row(bars.get(live).zip(panes.get(live)).is_some_and(|(&b, &p)| beside(p, b) > 0));
+    editor.note_cell_past_the_row(
+        bars.get(live)
+            .zip(panes.get(live))
+            .is_some_and(|(&b, &p)| beside(p, b) > 0),
+    );
     let dividers: Vec<Rect> = rules.iter().map(|r| rect(r.area)).collect();
     let status = lines.get(editor.live_pane()).copied().unwrap_or(lines[0]);
     let floor = match command_rows {

@@ -59,7 +59,11 @@ pub(super) enum Around {
     OwnLines,
     /// `S` on a block: each line's piece, wrapped where it lies; the
     /// block's top-left corner, where the cursor ends, and its size for `.`.
-    Block { pieces: Vec<(usize, usize)>, corner: usize, size: block::Size },
+    Block {
+        pieces: Vec<(usize, usize)>,
+        corner: usize,
+        size: block::Size,
+    },
 }
 
 /// What a key after `ys`, `S`, or `cs`'s old pair puts on.
@@ -73,7 +77,10 @@ enum Put {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Off {
     /// The pair of this closer; `trim` takes the blanks inside too.
-    Pair { closer: char, trim: bool },
+    Pair {
+        closer: char,
+        trim: bool,
+    },
     Tag,
     Call,
     /// The nearest straight quotes of any kind.
@@ -84,34 +91,151 @@ enum Off {
 /// off (`s:wrap` and `s:dosurround`). The code reads it and so do the menus
 /// after `ys`, `ds` and `cs`, where keys that mean the same share a row.
 const KEYS: &[(char, Option<Put>, Option<Off>)] = &[
-    ('(', Some(Put::Pair("( ", " )")), Some(Off::Pair { closer: ')', trim: true })),
-    (')', Some(Put::Pair("(", ")")), Some(Off::Pair { closer: ')', trim: false })),
-    ('b', Some(Put::Pair("(", ")")), Some(Off::Pair { closer: ')', trim: false })),
-    ('{', Some(Put::Pair("{ ", " }")), Some(Off::Pair { closer: '}', trim: true })),
-    ('}', Some(Put::Pair("{", "}")), Some(Off::Pair { closer: '}', trim: false })),
-    ('B', Some(Put::Pair("{", "}")), Some(Off::Pair { closer: '}', trim: false })),
-    ('[', Some(Put::Pair("[ ", " ]")), Some(Off::Pair { closer: ']', trim: true })),
-    (']', Some(Put::Pair("[", "]")), Some(Off::Pair { closer: ']', trim: false })),
-    ('r', Some(Put::Pair("[", "]")), Some(Off::Pair { closer: ']', trim: false })),
-    ('<', Some(Put::Ask(NameAsked::Tag)), Some(Off::Pair { closer: '>', trim: true })),
-    ('>', Some(Put::Pair("<", ">")), Some(Off::Pair { closer: '>', trim: false })),
-    ('a', Some(Put::Pair("<", ">")), Some(Off::Pair { closer: '>', trim: false })),
+    (
+        '(',
+        Some(Put::Pair("( ", " )")),
+        Some(Off::Pair {
+            closer: ')',
+            trim: true,
+        }),
+    ),
+    (
+        ')',
+        Some(Put::Pair("(", ")")),
+        Some(Off::Pair {
+            closer: ')',
+            trim: false,
+        }),
+    ),
+    (
+        'b',
+        Some(Put::Pair("(", ")")),
+        Some(Off::Pair {
+            closer: ')',
+            trim: false,
+        }),
+    ),
+    (
+        '{',
+        Some(Put::Pair("{ ", " }")),
+        Some(Off::Pair {
+            closer: '}',
+            trim: true,
+        }),
+    ),
+    (
+        '}',
+        Some(Put::Pair("{", "}")),
+        Some(Off::Pair {
+            closer: '}',
+            trim: false,
+        }),
+    ),
+    (
+        'B',
+        Some(Put::Pair("{", "}")),
+        Some(Off::Pair {
+            closer: '}',
+            trim: false,
+        }),
+    ),
+    (
+        '[',
+        Some(Put::Pair("[ ", " ]")),
+        Some(Off::Pair {
+            closer: ']',
+            trim: true,
+        }),
+    ),
+    (
+        ']',
+        Some(Put::Pair("[", "]")),
+        Some(Off::Pair {
+            closer: ']',
+            trim: false,
+        }),
+    ),
+    (
+        'r',
+        Some(Put::Pair("[", "]")),
+        Some(Off::Pair {
+            closer: ']',
+            trim: false,
+        }),
+    ),
+    (
+        '<',
+        Some(Put::Ask(NameAsked::Tag)),
+        Some(Off::Pair {
+            closer: '>',
+            trim: true,
+        }),
+    ),
+    (
+        '>',
+        Some(Put::Pair("<", ">")),
+        Some(Off::Pair {
+            closer: '>',
+            trim: false,
+        }),
+    ),
+    (
+        'a',
+        Some(Put::Pair("<", ">")),
+        Some(Off::Pair {
+            closer: '>',
+            trim: false,
+        }),
+    ),
     ('t', Some(Put::Ask(NameAsked::Tag)), Some(Off::Tag)),
-    ('f', Some(Put::Ask(NameAsked::Function { spaced: false })), Some(Off::Call)),
-    ('F', Some(Put::Ask(NameAsked::Function { spaced: true })), None),
+    (
+        'f',
+        Some(Put::Ask(NameAsked::Function { spaced: false })),
+        Some(Off::Call),
+    ),
+    (
+        'F',
+        Some(Put::Ask(NameAsked::Function { spaced: true })),
+        None,
+    ),
     ('s', Some(Put::Pair(" ", "")), None),
     ('q', Some(Put::Pair("\"", "\"")), Some(Off::Quote)),
-    ('"', Some(Put::Pair("\"", "\"")), Some(Off::Pair { closer: '"', trim: false })),
-    ('\'', Some(Put::Pair("'", "'")), Some(Off::Pair { closer: '\'', trim: false })),
-    ('`', Some(Put::Pair("`", "`")), Some(Off::Pair { closer: '`', trim: false })),
+    (
+        '"',
+        Some(Put::Pair("\"", "\"")),
+        Some(Off::Pair {
+            closer: '"',
+            trim: false,
+        }),
+    ),
+    (
+        '\'',
+        Some(Put::Pair("'", "'")),
+        Some(Off::Pair {
+            closer: '\'',
+            trim: false,
+        }),
+    ),
+    (
+        '`',
+        Some(Put::Pair("`", "`")),
+        Some(Off::Pair {
+            closer: '`',
+            trim: false,
+        }),
+    ),
 ];
 
 fn put_of(c: char) -> Option<Put> {
-    KEYS.iter().find(|&&(key, ..)| key == c).and_then(|&(_, put, _)| put)
+    KEYS.iter()
+        .find(|&&(key, ..)| key == c)
+        .and_then(|&(_, put, _)| put)
 }
 
 fn off_of(c: char) -> Option<Off> {
-    KEYS.iter().find(|&&(key, ..)| key == c).and_then(|&(_, _, off)| off)
+    KEYS.iter()
+        .find(|&&(key, ..)| key == c)
+        .and_then(|&(_, _, off)| off)
 }
 
 /// What a character puts around the text.
@@ -140,7 +264,10 @@ type Entry = (char, Option<Put>, Option<Off>);
 
 /// Rows of a menu drawn from [`KEYS`]: the keys whose `side` is the same
 /// share a row, in the table's order.
-fn rows_of<T: PartialEq + Copy>(side: impl Fn(&Entry) -> Option<T>, describe: impl Fn(T) -> String) -> KeyRows {
+fn rows_of<T: PartialEq + Copy>(
+    side: impl Fn(&Entry) -> Option<T>,
+    describe: impl Fn(T) -> String,
+) -> KeyRows {
     let mut grouped: Vec<(String, T)> = Vec::new();
     for entry in KEYS {
         let Some(what) = side(entry) else { continue };
@@ -152,7 +279,10 @@ fn rows_of<T: PartialEq + Copy>(side: impl Fn(&Entry) -> Option<T>, describe: im
             None => grouped.push((entry.0.to_string(), what)),
         }
     }
-    grouped.into_iter().map(|(keys, what)| (keys.into(), describe(what))).collect()
+    grouped
+        .into_iter()
+        .map(|(keys, what)| (keys.into(), describe(what)))
+        .collect()
 }
 
 /// **The menu after `ys`, `S`, or `cs`'s old pair** under vim-surround.
@@ -163,8 +293,12 @@ pub(super) fn put_rows() -> KeyRows {
             Put::Pair(" ", "") => say!("hint.surround.space-before"),
             Put::Pair(open, close) => format!("{open}…{close}"),
             Put::Ask(NameAsked::Tag) => say!("hint.surround.tag"),
-            Put::Ask(NameAsked::Function { spaced: false }) => say!("hint.surround.function", "f(…)"),
-            Put::Ask(NameAsked::Function { spaced: true }) => say!("hint.surround.function", "f( … )"),
+            Put::Ask(NameAsked::Function { spaced: false }) => {
+                say!("hint.surround.function", "f(…)")
+            }
+            Put::Ask(NameAsked::Function { spaced: true }) => {
+                say!("hint.surround.function", "f( … )")
+            }
         },
     );
     rows.push((" ".into(), say!("hint.surround.any-put")));
@@ -223,7 +357,10 @@ fn tag_marks(chars: &[char]) -> Vec<TagMark> {
             continue;
         }
         let mut j = name_at;
-        while chars.get(j).is_some_and(|&c| !c.is_whitespace() && !matches!(c, '>' | '/' | '<')) {
+        while chars
+            .get(j)
+            .is_some_and(|&c| !c.is_whitespace() && !matches!(c, '>' | '/' | '<'))
+        {
             j += 1;
         }
         let mut k = j;
@@ -235,7 +372,12 @@ fn tag_marks(chars: &[char]) -> Vec<TagMark> {
             continue;
         }
         if chars[k - 1] != '/' {
-            out.push(TagMark { start: i, end: k + 1, name: chars[name_at..j].iter().collect(), closing });
+            out.push(TagMark {
+                start: i,
+                end: k + 1,
+                name: chars[name_at..j].iter().collect(),
+                closing,
+            });
         }
         i = k + 1;
     }
@@ -280,7 +422,11 @@ fn names_a_function(c: char) -> bool {
 
 /// **The function call around `here`**, the `count`th out: a name, and the
 /// brackets right after it. The caret on the name is in its call.
-fn function_call_around(rope: &Rope, here: usize, count: usize) -> Option<(usize, usize, usize, usize)> {
+fn function_call_around(
+    rope: &Rope,
+    here: usize,
+    count: usize,
+) -> Option<(usize, usize, usize, usize)> {
     let len = rope.len_chars();
     let name_before = |open: usize| {
         let mut start = open;
@@ -296,7 +442,9 @@ fn function_call_around(rope: &Rope, here: usize, count: usize) -> Option<(usize
             open += 1;
         }
         if open < len && rope.char(open) == '(' {
-            if let (Some(close), Some(start)) = (find_forward(rope, open, '(', ')'), name_before(open)) {
+            if let (Some(close), Some(start)) =
+                (find_forward(rope, open, '(', ')'), name_before(open))
+            {
                 calls.push((start, open, close));
             }
         }
@@ -318,8 +466,12 @@ fn function_call_around(rope: &Rope, here: usize, count: usize) -> Option<(usize
 /// one to keep (vim-surround: 「If replacing a tag, its attributes are
 /// kept」): ` class="x"` of `<p class="x">`.
 fn attributes_of(opener: &str) -> String {
-    let Some(rest) = opener.strip_prefix('<') else { return String::new() };
-    let after_name = rest.find(|c: char| c.is_whitespace() || c == '>').unwrap_or(rest.len());
+    let Some(rest) = opener.strip_prefix('<') else {
+        return String::new();
+    };
+    let after_name = rest
+        .find(|c: char| c.is_whitespace() || c == '>')
+        .unwrap_or(rest.len());
     let rest = &rest[after_name..];
     rest[..rest.find('>').unwrap_or(rest.len())].to_string()
 }
@@ -345,10 +497,11 @@ impl Editor {
     /// vim-surround's `vS` takes Visual mode's kind — `V` the lines,
     /// `C-v` each line's piece of the block.
     pub(super) fn begin_surround(&mut self) {
-        self.surround_around = match self.extend && self.vim_lines && self.keymap_rules().vim_surround {
-            true => Around::Lines { indent: true },
-            false => Around::Text,
-        };
+        self.surround_around =
+            match self.extend && self.vim_lines && self.keymap_rules().vim_surround {
+                true => Around::Lines { indent: true },
+                false => Around::Text,
+            };
         self.pending = Pending::Surround;
     }
 
@@ -359,7 +512,11 @@ impl Editor {
             Around::Text => self.surround_with(open, close),
             Around::Lines { indent } => self.surround_lines(open, close, indent),
             Around::OwnLines => self.surround_on_own_lines(open, close),
-            Around::Block { pieces, corner, size } => self.surround_block(&pieces, corner, size, open, close, typed),
+            Around::Block {
+                pieces,
+                corner,
+                size,
+            } => self.surround_block(&pieces, corner, size, open, close, typed),
         }
         self.leave_visual_after_surround();
     }
@@ -389,10 +546,15 @@ impl Editor {
         let to = rope.line_to_char((last + 1).min(rope.len_lines()));
         let text = rope.slice(from..to).to_string();
         let ending = self.current_buffer().ending();
-        let body = text.strip_suffix('\n').map(|t| t.strip_suffix('\r').unwrap_or(t));
+        let body = text
+            .strip_suffix('\n')
+            .map(|t| t.strip_suffix('\r').unwrap_or(t));
         let broke = body.is_some();
         let body = body.unwrap_or(&text);
-        let initspaces: String = body.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        let initspaces: String = body
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .collect();
         let unit = match indent {
             true => self.indent_unit(&initspaces),
             false => String::new(),
@@ -427,7 +589,11 @@ impl Editor {
         let end = end.max(start);
         let rope = self.current_buffer().rope();
         let line = rope.char_to_line(start.min(rope.len_chars()));
-        let initspaces: String = rope.line(line).chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        let initspaces: String = rope
+            .line(line)
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .collect();
         let kept = rope.slice(start..end).to_string();
         let ending = self.current_buffer().ending();
         let unit = self.indent_unit(&initspaces);
@@ -452,7 +618,10 @@ impl Editor {
     pub(super) fn vim_surround_change(&mut self, from: char, to: char, count: usize) {
         match vim_surround_marks(to) {
             Marks::Put(open, close) => self.change_surround(from, count, &open, &close),
-            Marks::Ask(name) => self.ask_surround_name(SurroundAsk { name, change: Some((from, count)) }),
+            Marks::Ask(name) => self.ask_surround_name(SurroundAsk {
+                name,
+                change: Some((from, count)),
+            }),
             Marks::Nothing => {}
         }
     }
@@ -472,13 +641,16 @@ impl Editor {
     /// Whether the value line is asking for a tag, where `>` ends the answer
     /// (vim-surround maps it to `><CR>` while it asks).
     pub(super) fn asking_for_a_tag(&self) -> bool {
-        self.surround_asking.is_some_and(|ask| ask.name == NameAsked::Tag)
+        self.surround_asking
+            .is_some_and(|ask| ask.name == NameAsked::Tag)
     }
 
     /// The value line closed. `Some(text)` is the answer, `None` Esc.
     /// Whether the line is the surround's to answer.
     pub(super) fn answer_surround_name(&mut self, answer: Option<&str>) -> bool {
-        let Some(ask) = self.surround_asking.take() else { return false };
+        let Some(ask) = self.surround_asking.take() else {
+            return false;
+        };
         let Some(text) = answer.filter(|t| !t.is_empty()) else {
             // vim-surround's put let go leaves the caret where the text it
             // would have wrapped begins, nothing selected.
@@ -502,7 +674,9 @@ impl Editor {
                 let attributes = match (ask.change, keep) {
                     (Some((from, count)), true) => self
                         .pair_to_replace(from, count)
-                        .map(|(out, inn, ..)| attributes_of(&self.current_buffer().rope().slice(out..inn).to_string()))
+                        .map(|(out, inn, ..)| {
+                            attributes_of(&self.current_buffer().rope().slice(out..inn).to_string())
+                        })
                         .unwrap_or_default(),
                     _ => String::new(),
                 };
@@ -538,7 +712,9 @@ impl Editor {
                 let typed = format!("{key}{text}{enter}");
                 self.edit_each(|e| e.wrap_as_named(&open, &close, &typed))
             }
-            Some((from, count)) => self.edit_each(|e| e.change_surround(from, count, &open, &close)),
+            Some((from, count)) => {
+                self.edit_each(|e| e.change_surround(from, count, &open, &close))
+            }
         }
         true
     }
@@ -561,7 +737,9 @@ impl Editor {
         let done = {
             let buffer = self.current_buffer_mut();
             // The closer first, so replacing it cannot shift the opener.
-            buffer.replace(inn_end..out_end, close).and_then(|()| buffer.replace(out..inn, open))
+            buffer
+                .replace(inn_end..out_end, close)
+                .and_then(|()| buffer.replace(out..inn, open))
         };
         if !self.applied(done) {
             return;
@@ -570,7 +748,8 @@ impl Editor {
         // `` `[ ``**: the caret on the new opener, `` `] `` on the closer.
         if vim {
             let put = open.chars().count() + (inn_end - inn) + close.chars().count();
-            self.current_buffer_mut().set_change_span(out, out + put.saturating_sub(1));
+            self.current_buffer_mut()
+                .set_change_span(out, out + put.saturating_sub(1));
             self.set_cursor(out);
             self.clamp_cursor();
             return;
@@ -589,7 +768,11 @@ impl Editor {
     /// `(outer start, inner start, inner end, outer end)`. An opener
     /// (`(` `[` `{` `<`) takes the blanks inside too (`s:dosurround` trims
     /// the kept text for `[\[({<]`).
-    pub(super) fn vim_pair_to_take_off(&self, which: char, count: usize) -> Option<(usize, usize, usize, usize)> {
+    pub(super) fn vim_pair_to_take_off(
+        &self,
+        which: char,
+        count: usize,
+    ) -> Option<(usize, usize, usize, usize)> {
         let rope = self.current_buffer().rope();
         let here = self.sel.head();
         let one_each_side = |(open, close): (usize, usize)| (open, open + 1, close, close + 1);
@@ -602,14 +785,20 @@ impl Editor {
                 .filter_map(|q| self.pair_to_change(q, count))
                 .max_by_key(|&(open, _)| open)
                 .or_else(|| {
-                    ['"', '\'', '`'].into_iter().filter_map(|q| self.pair_ahead(q, count)).min_by_key(|&(open, _)| open)
+                    ['"', '\'', '`']
+                        .into_iter()
+                        .filter_map(|q| self.pair_ahead(q, count))
+                        .min_by_key(|&(open, _)| open)
                 })
                 .map(one_each_side)?,
             (_, Some(Off::Pair { closer, .. })) => self
                 .pair_to_change(closer, count)
                 .or_else(|| self.pair_ahead(closer, count))
                 .map(one_each_side)?,
-            (c, None) => self.pair_to_change(c, count).or_else(|| self.pair_ahead(c, count)).map(one_each_side)?,
+            (c, None) => self
+                .pair_to_change(c, count)
+                .or_else(|| self.pair_ahead(c, count))
+                .map(one_each_side)?,
         };
         if matches!(off_of(which), Some(Off::Pair { trim: true, .. })) {
             let blank = |c: char| c == ' ' || c == '\t';
@@ -647,10 +836,16 @@ impl Editor {
 
     /// The pair `mr`/`cs` change: one character each side under helix's
     /// words, vim-surround's pair under the vim keymap.
-    pub(super) fn pair_to_replace(&self, from: char, count: usize) -> Option<(usize, usize, usize, usize)> {
+    pub(super) fn pair_to_replace(
+        &self,
+        from: char,
+        count: usize,
+    ) -> Option<(usize, usize, usize, usize)> {
         match self.keymap_rules().vim_surround {
             true => self.vim_pair_to_take_off(from, count),
-            false => self.pair_to_change(from, count).map(|(open, close)| (open, open + 1, close, close + 1)),
+            false => self
+                .pair_to_change(from, count)
+                .map(|(open, close)| (open, open + 1, close, close + 1)),
         }
     }
 }

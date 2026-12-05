@@ -6,7 +6,10 @@ use yumete_core::table::{
 };
 
 fn split(line: &str, d: char) -> Vec<String> {
-    cells(line, d).into_iter().map(|s| cell_text(line, s)).collect()
+    cells(line, d)
+        .into_iter()
+        .map(|s| cell_text(line, s))
+        .collect()
 }
 
 #[test]
@@ -23,7 +26,10 @@ fn a_quoted_delimiter_is_part_of_the_field() {
 #[test]
 fn a_doubled_quote_is_one_quote() {
     // RFC 4180: `""` inside a quoted field is a quotation mark.
-    assert_eq!(split("a,\"say \"\"hi\"\"\",b", ','), ["a", "\"say \"\"hi\"\"\"", "b"]);
+    assert_eq!(
+        split("a,\"say \"\"hi\"\"\",b", ','),
+        ["a", "\"say \"\"hi\"\"\"", "b"]
+    );
     assert_eq!(unquote("\"say \"\"hi\"\"\""), "say \"hi\"");
 }
 
@@ -31,7 +37,10 @@ fn a_doubled_quote_is_one_quote() {
 fn a_quote_that_does_not_open_a_field_is_a_character() {
     // `he said "hi"` holds no delimiter, and a writer protecting one would
     // have quoted the whole field.
-    assert_eq!(split("a,he said \"hi\",b", ','), ["a", "he said \"hi\"", "b"]);
+    assert_eq!(
+        split("a,he said \"hi\",b", ','),
+        ["a", "he said \"hi\"", "b"]
+    );
     // …and spaces before the opening quote are ordinary in real files.
     assert_eq!(split("a, \"x,y\" ,b", ','), ["a", " \"x,y\" ", "b"]);
 }
@@ -94,7 +103,11 @@ fn a_quoted_newline_keeps_its_record_whole() {
         "bravo,plain,2\n",
     ];
     assert_eq!(record_lines(file.iter(), ','), 1, "the header is its own");
-    assert_eq!(record_lines(file[1..].iter(), ','), 2, "two lines, one record");
+    assert_eq!(
+        record_lines(file[1..].iter(), ','),
+        2,
+        "two lines, one record"
+    );
     assert_eq!(record_lines(file[3..].iter(), ','), 1);
 
     // Joined, that record cuts into three fields — and the newline is inside
@@ -127,7 +140,10 @@ fn an_unclosed_quote_does_not_swallow_the_file() {
 #[test]
 fn a_value_with_a_newline_is_quoted_on_the_way_out() {
     assert_eq!(quote_for("first\nsecond", ','), "\"first\nsecond\"");
-    assert_eq!(quote_for("say \"hi\"\nagain", ','), "\"say \"\"hi\"\"\nagain\"");
+    assert_eq!(
+        quote_for("say \"hi\"\nagain", ','),
+        "\"say \"\"hi\"\"\nagain\""
+    );
     // Nothing to protect, nothing added — the promise that an untouched value
     // goes out as it came in.
     assert_eq!(quote_for("plain", ','), "plain");

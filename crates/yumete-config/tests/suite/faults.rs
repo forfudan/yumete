@@ -56,10 +56,21 @@ fn every_complaint_names_the_line_its_key_is_on() {
     for (key, line) in want {
         let found = said.iter().find(|f| f.said.contains(key));
         let Some(found) = found else {
-            panic!("nothing said about `{key}`: {:?}", said.iter().map(|f| &f.said).collect::<Vec<_>>())
+            panic!(
+                "nothing said about `{key}`: {:?}",
+                said.iter().map(|f| &f.said).collect::<Vec<_>>()
+            )
         };
-        assert_eq!(found.line, line, "`{key}` is on line {line}: {}", found.said);
-        assert!(!found.fatal, "a value that parses is a warning: {}", found.said);
+        assert_eq!(
+            found.line, line,
+            "`{key}` is on line {line}: {}",
+            found.said
+        );
+        assert!(
+            !found.fatal,
+            "a value that parses is a warning: {}",
+            found.said
+        );
     }
 }
 
@@ -68,7 +79,11 @@ fn every_complaint_names_the_line_its_key_is_on() {
 fn an_unknown_table_is_an_error_on_its_own_line() {
     let text = "[editor]\nlayout = \"vertical\"\n\n[sidebar]\noutline = \"right\"\n";
     let said = faults_in(text);
-    assert_eq!(said.len(), 1, "serde stops at the first thing it cannot read: {said:?}");
+    assert_eq!(
+        said.len(),
+        1,
+        "serde stops at the first thing it cannot read: {said:?}"
+    );
     assert!(said[0].fatal);
     assert_eq!(said[0].line, 3, "the `[sidebar]` line itself");
     assert!(said[0].said.contains("sidebar"), "{}", said[0].said);
@@ -106,7 +121,10 @@ fn a_bad_key_line_is_marked_where_it_is() {
     let faults = yumete_config::faults::faults_in(text);
     let lines: Vec<usize> = faults.iter().map(|f| f.line).collect();
     assert!(lines.contains(&4), "q = 3 is line 5 (0-based 4): {lines:?}");
-    assert!(lines.contains(&6), "[keys.visual] is line 7 (0-based 6): {lines:?}");
+    assert!(
+        lines.contains(&6),
+        "[keys.visual] is line 7 (0-based 6): {lines:?}"
+    );
     assert!(faults.iter().all(|f| !f.fatal), "nothing voids the file");
 }
 
@@ -117,7 +135,11 @@ fn a_bad_key_line_is_marked_where_it_is() {
 fn the_flavor_reads_a_level_and_items_by_name() {
     let text = "[keys]\nflavor = true\n";
     let config = yumete_config::Config::from_toml(text);
-    assert_eq!(config.keys.flavor.level, yumete_config::FlavorLevel::Basic, "a bool is not read");
+    assert_eq!(
+        config.keys.flavor.level,
+        yumete_config::FlavorLevel::Basic,
+        "a bool is not read"
+    );
     let said = faults_in(text);
     assert!(said.iter().any(|f| f.said.contains("\"full\"")), "{said:?}");
 
@@ -147,7 +169,14 @@ fn a_single_character_setting_takes_one_character() {
         assert_eq!((faults[0].line, faults[0].fatal), (2, false), "{text}");
         assert!(faults[0].said.contains(key), "{faults:?}");
     }
-    for (key, good) in [("indent_guides_character", "\"┆\""), ("indent_symbol", "\"¶\""), ("indent_symbol", "\"〇\"")] {
-        assert!(faults_in(&format!("[editor]\n{key} = {good}\n")).is_empty(), "{key} = {good}");
+    for (key, good) in [
+        ("indent_guides_character", "\"┆\""),
+        ("indent_symbol", "\"¶\""),
+        ("indent_symbol", "\"〇\""),
+    ] {
+        assert!(
+            faults_in(&format!("[editor]\n{key} = {good}\n")).is_empty(),
+            "{key} = {good}"
+        );
     }
 }

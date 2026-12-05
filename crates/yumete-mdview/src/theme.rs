@@ -97,7 +97,10 @@ impl Theme {
 
     /// The colour of a run of code.
     pub fn token(&self, token: Token) -> Rgba {
-        TOKENS.iter().position(|t| *t == token).map_or(self.text, |k| self.syntax[k])
+        TOKENS
+            .iter()
+            .position(|t| *t == token)
+            .map_or(self.text, |k| self.syntax[k])
     }
 
     /// Whether the ground is dark.

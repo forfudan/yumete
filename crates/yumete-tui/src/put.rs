@@ -58,7 +58,12 @@ pub(crate) fn put_marked_text(
 /// so nothing has to stay on the screen to be edited: the marks have done
 /// their work once the words have their ink. A heading's hashes go too, with
 /// the space after them, since its weight already says what it is.
-fn read_styles(chars: &[char], text: &str, base: Style, ink: crate::theme::Palette) -> (Vec<Style>, Vec<bool>) {
+fn read_styles(
+    chars: &[char],
+    text: &str,
+    base: Style,
+    ink: crate::theme::Palette,
+) -> (Vec<Style>, Vec<bool>) {
     let spans = yumete_core::markdown::spans(text);
     let styles = run_styles(chars, &spans, base, ink);
     let mut shown = vec![true; chars.len()];
@@ -70,8 +75,15 @@ fn read_styles(chars: &[char], text: &str, base: Style, ink: crate::theme::Palet
     for (from, to) in yumete_core::markdown::hidden(&spans, None) {
         hide(from, to);
     }
-    for span in spans.iter().filter(|s| s.kind == yumete_core::markdown::Kind::HeadingMark) {
-        let space = chars.iter().skip(span.end).take_while(|c| c.is_whitespace()).count();
+    for span in spans
+        .iter()
+        .filter(|s| s.kind == yumete_core::markdown::Kind::HeadingMark)
+    {
+        let space = chars
+            .iter()
+            .skip(span.end)
+            .take_while(|c| c.is_whitespace())
+            .count();
         hide(span.start, span.end + space);
     }
     (styles, shown)
@@ -117,12 +129,19 @@ pub(crate) fn read_rows(
     let (mut styles, shown): (Vec<Style>, Vec<bool>) = match code {
         Some(code) => {
             let styles = run_styles(&chars, &code.spans, Style::default(), ink);
-            (styles, (0..chars.len()).map(|i| code.from <= i && i < code.to).collect())
+            (
+                styles,
+                (0..chars.len())
+                    .map(|i| code.from <= i && i < code.to)
+                    .collect(),
+            )
         }
         None => read_styles(&chars, text, Style::default(), ink),
     };
     if let Some((from, to)) = accent {
-        let over = Style::default().bg(ink.selection()).add_modifier(Modifier::BOLD);
+        let over = Style::default()
+            .bg(ink.selection())
+            .add_modifier(Modifier::BOLD);
         for style in styles.iter_mut().take(to.min(chars.len())).skip(from) {
             *style = style.patch(over);
         }
@@ -159,7 +178,9 @@ pub(crate) fn put_inked(
     base: Style,
 ) -> u16 {
     let chars: Vec<char> = text.chars().collect();
-    let styles: Vec<Style> = (0..chars.len()).map(|i| base.patch(inks.get(i).copied().unwrap_or_default())).collect();
+    let styles: Vec<Style> = (0..chars.len())
+        .map(|i| base.patch(inks.get(i).copied().unwrap_or_default()))
+        .collect();
     put_styled(buf, x, y, limit, &chars, &styles, base)
 }
 
@@ -224,11 +245,25 @@ pub(crate) fn put_styled(
 /// grammar when the fence names one, and its two fence lines the ink of a
 /// mark. The marks of a run are left in the line: this is the file as it is
 /// written, with nothing to hide them for.
-pub(crate) fn markdown_runs(lines: &[String], ink: crate::theme::Palette) -> Vec<(Vec<yumete_core::markdown::Span>, Style)> {
+pub(crate) fn markdown_runs(
+    lines: &[String],
+    ink: crate::theme::Palette,
+) -> Vec<(Vec<yumete_core::markdown::Span>, Style)> {
     use yumete_core::markdown::{self, Block, Kind, Span};
     let mut scanner = markdown::BlockScanner::new();
-    let blocks: Vec<Block> = lines.iter().map(|line| scanner.feed(line, line.len())).collect();
-    let whole = |line: &str, kind: Kind| vec![Span { start: 0, end: line.chars().count(), kind, construct: 0, depth: 0 }];
+    let blocks: Vec<Block> = lines
+        .iter()
+        .map(|line| scanner.feed(line, line.len()))
+        .collect();
+    let whole = |line: &str, kind: Kind| {
+        vec![Span {
+            start: 0,
+            end: line.chars().count(),
+            kind,
+            construct: 0,
+            depth: 0,
+        }]
+    };
     // A fence line: which character it is made of, how many, and what follows.
     let fence = |line: &str| -> Option<(char, usize, String)> {
         let trimmed = line.trim_start();
@@ -248,7 +283,9 @@ pub(crate) fn markdown_runs(lines: &[String], ink: crate::theme::Palette) -> Vec
                 runs[i] = whole(&lines[i], Kind::Marker);
                 let mut close = i + 1;
                 while close < lines.len() && matches!(blocks[close], Block::Code { .. }) {
-                    let closes = fence(&lines[close]).is_some_and(|(m, n, rest)| m == mark && n >= count && rest.trim().is_empty());
+                    let closes = fence(&lines[close]).is_some_and(|(m, n, rest)| {
+                        m == mark && n >= count && rest.trim().is_empty()
+                    });
                     if closes {
                         runs[close] = whole(&lines[close], Kind::Marker);
                         break;
@@ -257,7 +294,10 @@ pub(crate) fn markdown_runs(lines: &[String], ink: crate::theme::Palette) -> Vec
                 }
                 if let Some(language) = yumete_core::code::Language::from_info(&info) {
                     let body = &lines[i + 1..close];
-                    for (k, spans) in yumete_core::code::highlight(language, body).into_iter().enumerate() {
+                    for (k, spans) in yumete_core::code::highlight(language, body)
+                        .into_iter()
+                        .enumerate()
+                    {
                         runs[i + 1 + k] = spans;
                     }
                 }
@@ -271,9 +311,17 @@ pub(crate) fn markdown_runs(lines: &[String], ink: crate::theme::Palette) -> Vec
             Block::Comment { close: None } => runs[i] = whole(&lines[i], Kind::Comment),
             Block::Comment { close: Some(at) } => {
                 let end = (at + 3).min(lines[i].chars().count());
-                runs[i] = vec![Span { start: 0, end, kind: Kind::Comment, construct: 0, depth: 0 }];
+                runs[i] = vec![Span {
+                    start: 0,
+                    end,
+                    kind: Kind::Comment,
+                    construct: 0,
+                    depth: 0,
+                }];
             }
-            Block::Math { first, last } => runs[i] = markdown::maths_block_spans(&lines[i], first, last, false),
+            Block::Math { first, last } => {
+                runs[i] = markdown::maths_block_spans(&lines[i], first, last, false)
+            }
             block if block.is_literal() => {}
             _ => runs[i] = markdown::spans(&lines[i]),
         }
@@ -285,7 +333,11 @@ pub(crate) fn markdown_runs(lines: &[String], ink: crate::theme::Palette) -> Vec
             // The block's ink and weight, never its ground: the preview is
             // one pane of the picker's panel and keeps the panel's ground.
             let of_block = block_style(block, ink).unwrap_or_default();
-            let base = Style { fg: of_block.fg.or(Some(ink.text())), add_modifier: of_block.add_modifier, ..Style::default() };
+            let base = Style {
+                fg: of_block.fg.or(Some(ink.text())),
+                add_modifier: of_block.add_modifier,
+                ..Style::default()
+            };
             (spans, base)
         })
         .collect()

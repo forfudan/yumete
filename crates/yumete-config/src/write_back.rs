@@ -97,7 +97,11 @@ impl Shape {
 
 /// `name` holds a value where a table has to go, in the reader's language.
 fn not_a_table(name: &str) -> String {
-    crate::said(format!("{name} 不是一张表"), format!("{name} 不是一張表"), format!("{name} is not a table"))
+    crate::said(
+        format!("{name} 不是一张表"),
+        format!("{name} 不是一張表"),
+        format!("{name} is not a table"),
+    )
 }
 
 /// **一份 toml，改幾處，字節級別地不動別的。**
@@ -112,7 +116,11 @@ pub fn rewrite(text: &str, changes: &[(String, Change)]) -> Result<String, Strin
         // `表.鍵`, or `表.子表.鍵` for a table inside a table
         // (`keys.flavor_items.esc_collapses`).
         let Some((tables, key)) = path.rsplit_once('.') else {
-            return Err(crate::said(format!("{path} 不是「表.键」"), format!("{path} 不是「表.鍵」"), format!("{path} is not table.key")));
+            return Err(crate::said(
+                format!("{path} 不是「表.键」"),
+                format!("{path} 不是「表.鍵」"),
+                format!("{path} is not table.key"),
+            ));
         };
         let tables: Vec<&str> = tables.split('.').collect();
         match change {
@@ -153,8 +161,11 @@ pub fn rewrite(text: &str, changes: &[(String, Change)]) -> Result<String, Strin
                 // 而那正是我們要的：檔裏没有 `[editor]` 的時候補一個出來。一張只為
                 // 裝子表而補出來的外層表是 implicit 的，不另寫一行空的 `[keys]`。
                 let fresh_outer = doc.get(tables[0]).is_none();
-                let entry = doc.entry(tables[0]).or_insert_with(|| Item::Table(Table::new()));
-                if let (true, true, Some(t)) = (fresh_outer, tables.len() > 1, entry.as_table_mut()) {
+                let entry = doc
+                    .entry(tables[0])
+                    .or_insert_with(|| Item::Table(Table::new()));
+                if let (true, true, Some(t)) = (fresh_outer, tables.len() > 1, entry.as_table_mut())
+                {
                     t.set_implicit(true);
                 }
                 let mut inline = entry.is_inline_table();
@@ -186,7 +197,9 @@ pub fn rewrite(text: &str, changes: &[(String, Change)]) -> Result<String, Strin
                     Change::Tick(on) => (*on).into(),
                     Change::Count(n) => (*n).into(),
                     Change::Text(s) => s.as_str().into(),
-                    Change::Written(repr) => repr.parse::<Value>().unwrap_or_else(|_| repr.as_str().into()),
+                    Change::Written(repr) => repr
+                        .parse::<Value>()
+                        .unwrap_or_else(|_| repr.as_str().into()),
                     Change::Drop => unreachable!("上面那一支接住了"),
                 };
                 match t.get_mut(key) {
@@ -203,8 +216,15 @@ pub fn rewrite(text: &str, changes: &[(String, Change)]) -> Result<String, Strin
                         // The space before an inline table's `}` belongs to its
                         // last value; it moves to the one added after it.
                         let last = t.iter().last().map(|(k, _)| k.to_string());
-                        if let (true, Some(Item::Value(last))) = (inline, last.and_then(|k| t.get_mut(&k))) {
-                            let space = last.decor().suffix().and_then(|s| s.as_str()).unwrap_or("").to_string();
+                        if let (true, Some(Item::Value(last))) =
+                            (inline, last.and_then(|k| t.get_mut(&k)))
+                        {
+                            let space = last
+                                .decor()
+                                .suffix()
+                                .and_then(|s| s.as_str())
+                                .unwrap_or("")
+                                .to_string();
                             if space.trim().is_empty() {
                                 last.decor_mut().set_suffix("");
                                 value.decor_mut().set_prefix(" ");
@@ -232,7 +252,10 @@ fn remove_keeping_comments(t: &mut dyn TableLike, key: &str) -> String {
         .map(comment_lines)
         .unwrap_or_default();
     let next = {
-        let mut keys = t.iter().filter(|(_, item)| item.is_value()).map(|(k, _)| k.to_string());
+        let mut keys = t
+            .iter()
+            .filter(|(_, item)| item.is_value())
+            .map(|(k, _)| k.to_string());
         keys.by_ref().find(|k| k == key);
         keys.next()
     };
@@ -243,7 +266,11 @@ fn remove_keeping_comments(t: &mut dyn TableLike, key: &str) -> String {
     match next.as_deref().and_then(|next| t.key_mut(next)) {
         Some(mut next) => {
             let decor = next.leaf_decor_mut();
-            let had = decor.prefix().and_then(|p| p.as_str()).unwrap_or("").to_string();
+            let had = decor
+                .prefix()
+                .and_then(|p| p.as_str())
+                .unwrap_or("")
+                .to_string();
             decor.set_prefix(format!("{said}{had}"));
             String::new()
         }
@@ -269,7 +296,11 @@ fn put_after_table(doc: &mut DocumentMut, tables: &[&str], said: &str) {
         .and_then(Table::position);
     let mut all = Vec::new();
     positions(doc.as_table(), &mut Vec::new(), &mut all);
-    let next = all.into_iter().filter(|(p, _)| at.is_some_and(|at| *p > at)).min().map(|(_, path)| path);
+    let next = all
+        .into_iter()
+        .filter(|(p, _)| at.is_some_and(|at| *p > at))
+        .min()
+        .map(|(_, path)| path);
     let target = next.and_then(|path| {
         let mut t = doc.as_table_mut();
         for name in &path {
@@ -279,7 +310,12 @@ fn put_after_table(doc: &mut DocumentMut, tables: &[&str], said: &str) {
     });
     match target {
         Some(after) => {
-            let had = after.decor().prefix().and_then(|p| p.as_str()).unwrap_or("").to_string();
+            let had = after
+                .decor()
+                .prefix()
+                .and_then(|p| p.as_str())
+                .unwrap_or("")
+                .to_string();
             after.decor_mut().set_prefix(format!("{said}{had}"));
         }
         None => {
@@ -309,11 +345,18 @@ fn positions(t: &Table, at: &mut Vec<String>, out: &mut Vec<(usize, Vec<String>)
 /// writer's and stay: they move to the table after it, or to the end of the
 /// file when it was the last.
 fn drop_if_empty(doc: &mut DocumentMut, name: &str) {
-    let Some(Item::Table(t)) = doc.get(name) else { return };
+    let Some(Item::Table(t)) = doc.get(name) else {
+        return;
+    };
     if !t.is_empty() {
         return;
     }
-    let said = t.decor().prefix().and_then(|p| p.as_str()).unwrap_or("").to_string();
+    let said = t
+        .decor()
+        .prefix()
+        .and_then(|p| p.as_str())
+        .unwrap_or("")
+        .to_string();
     let at = t.position();
     doc.remove(name);
     if said.trim().is_empty() {
@@ -321,13 +364,25 @@ fn drop_if_empty(doc: &mut DocumentMut, name: &str) {
     }
     let next = doc
         .iter()
-        .filter_map(|(key, item)| item.as_table().and_then(|t| t.position()).map(|p| (p, key.to_string())))
+        .filter_map(|(key, item)| {
+            item.as_table()
+                .and_then(|t| t.position())
+                .map(|p| (p, key.to_string()))
+        })
         .filter(|(p, _)| at.is_none_or(|at| *p > at))
         .min()
         .map(|(_, key)| key);
-    match next.and_then(|key| doc.get_mut(&key)).and_then(Item::as_table_mut) {
+    match next
+        .and_then(|key| doc.get_mut(&key))
+        .and_then(Item::as_table_mut)
+    {
         Some(after) => {
-            let had = after.decor().prefix().and_then(|p| p.as_str()).unwrap_or("").to_string();
+            let had = after
+                .decor()
+                .prefix()
+                .and_then(|p| p.as_str())
+                .unwrap_or("")
+                .to_string();
             after.decor_mut().set_prefix(format!("{said}{had}"));
         }
         None => {
@@ -361,7 +416,10 @@ soft_wrap = true    # 行尾這一句也是我寫的
         ] {
             assert!(after.contains(kept), "掉了 {kept:?}：\n{after}");
         }
-        assert!(after.contains("indent = 2"), "新的那一項寫進去了：\n{after}");
+        assert!(
+            after.contains("indent = 2"),
+            "新的那一項寫進去了：\n{after}"
+        );
     }
 
     /// 改一個已經在的鍵，**行尾那句註釋要留着**。
@@ -404,7 +462,11 @@ indent = 4
 name = \"paper\"
 ";
         let after = rewrite(before, &[("editor.scrolloff".into(), Change::Count(9))]).unwrap();
-        assert_eq!(after, before.replace("scrolloff = 8", "scrolloff = 9"), "only that value moved");
+        assert_eq!(
+            after,
+            before.replace("scrolloff = 8", "scrolloff = 9"),
+            "only that value moved"
+        );
     }
 
     /// **The only key of a table dropped, the header goes too** (`[editor]` is
@@ -412,17 +474,27 @@ name = \"paper\"
     /// comment above it stays, on the table after it or at the end.
     #[test]
     fn dropping_the_last_key_of_a_table_drops_its_header() {
-        let after = rewrite("[editor]\nscrolloff = 8\n", &[("editor.scrolloff".into(), Change::Drop)]).unwrap();
+        let after = rewrite(
+            "[editor]\nscrolloff = 8\n",
+            &[("editor.scrolloff".into(), Change::Drop)],
+        )
+        .unwrap();
         assert_eq!(after.trim(), "", "nothing left: {after:?}");
 
         let before = "# why\n[editor]\nscrolloff = 8\n\n[theme]\nname = \"bw\"\n";
         let after = rewrite(before, &[("editor.scrolloff".into(), Change::Drop)]).unwrap();
         assert!(!after.contains("[editor]"), "{after}");
-        assert!(after.contains("# why") && after.contains("[theme]\nname = \"bw\""), "{after}");
+        assert!(
+            after.contains("# why") && after.contains("[theme]\nname = \"bw\""),
+            "{after}"
+        );
 
         let before = "[theme]\nname = \"bw\"\n\n# why\n[editor]\nscrolloff = 8\n";
         let after = rewrite(before, &[("editor.scrolloff".into(), Change::Drop)]).unwrap();
-        assert!(!after.contains("[editor]") && after.contains("# why"), "{after}");
+        assert!(
+            !after.contains("[editor]") && after.contains("# why"),
+            "{after}"
+        );
         let _: DocumentMut = after.parse().expect("still TOML");
 
         // A table that still holds a table of its own stays.
@@ -440,16 +512,27 @@ name = \"paper\"
         assert_eq!(after, before.replace("scrolloff = 8", "scrolloff = 9"));
         let after = rewrite(before, &[("editor.indent".into(), Change::Count(2))]).unwrap();
         assert!(after.starts_with('\u{feff}'), "{after:?}");
-        assert!(!after.replace("\r\n", "").contains('\n'), "a new line is CRLF too: {after:?}");
-        let after = rewrite("[editor]\nscrolloff = 8\n", &[("editor.scrolloff".into(), Change::Count(9))]).unwrap();
-        assert_eq!(after, "[editor]\nscrolloff = 9\n", "LF stays LF, no BOM is added");
+        assert!(
+            !after.replace("\r\n", "").contains('\n'),
+            "a new line is CRLF too: {after:?}"
+        );
+        let after = rewrite(
+            "[editor]\nscrolloff = 8\n",
+            &[("editor.scrolloff".into(), Change::Count(9))],
+        )
+        .unwrap();
+        assert_eq!(
+            after, "[editor]\nscrolloff = 9\n",
+            "LF stays LF, no BOM is added"
+        );
     }
 
     /// **`r` takes the key, not the comment over it**: the comment goes onto
     /// what follows — the next key, the next table, or the end of the file.
     #[test]
     fn dropping_a_key_keeps_the_comment_above_it() {
-        let drop = |before: &str| rewrite(before, &[("editor.soft_wrap".into(), Change::Drop)]).unwrap();
+        let drop =
+            |before: &str| rewrite(before, &[("editor.soft_wrap".into(), Change::Drop)]).unwrap();
         assert_eq!(
             drop("[editor]\n# about wrapping\nsoft_wrap = true\nindent = 2\n"),
             "[editor]\n# about wrapping\nindent = 2\n"
@@ -463,7 +546,10 @@ name = \"paper\"
             "[editor]\nindent = 2\n# about wrapping\n"
         );
         let after = drop("[editor]\n# about wrapping\nsoft_wrap = true\n");
-        assert!(after.contains("# about wrapping") && !after.contains("soft_wrap"), "{after:?}");
+        assert!(
+            after.contains("# about wrapping") && !after.contains("soft_wrap"),
+            "{after:?}"
+        );
     }
 
     /// **An inline table is written where it stands**, its comment kept, and
@@ -471,12 +557,26 @@ name = \"paper\"
     #[test]
     fn an_inline_table_is_written_where_it_stands() {
         let before = "[keys]\nflavor_items = { tables = false } # trying this\npreset = \"vim\"\n\n[theme]\nname = \"bw\"\n";
-        let after = rewrite(before, &[("keys.flavor_items.tables".into(), Change::Tick(true))]).unwrap();
+        let after = rewrite(
+            before,
+            &[("keys.flavor_items.tables".into(), Change::Tick(true))],
+        )
+        .unwrap();
         assert_eq!(after, before.replace("tables = false", "tables = true"));
-        let after = rewrite(before, &[("keys.flavor_items.lists".into(), Change::Tick(false))]).unwrap();
-        assert_eq!(after, before.replace("tables = false", "tables = false, lists = false"));
+        let after = rewrite(
+            before,
+            &[("keys.flavor_items.lists".into(), Change::Tick(false))],
+        )
+        .unwrap();
+        assert_eq!(
+            after,
+            before.replace("tables = false", "tables = false, lists = false")
+        );
         let after = rewrite(before, &[("keys.flavor_items.tables".into(), Change::Drop)]).unwrap();
-        assert_eq!(after, "[keys]\npreset = \"vim\"\n\n[theme]\nname = \"bw\"\n", "emptied, it goes");
+        assert_eq!(
+            after, "[keys]\npreset = \"vim\"\n\n[theme]\nname = \"bw\"\n",
+            "emptied, it goes"
+        );
 
         let before = "editor = { scrolloff = 3 }\n";
         let after = rewrite(before, &[("editor.scrolloff".into(), Change::Count(4))]).unwrap();
@@ -507,9 +607,15 @@ name = \"paper\"
         )
         .unwrap();
         let back: toml::Value = toml::from_str(&after).expect("讀得回來");
-        let editor = back.get("editor").and_then(|t| t.as_table()).expect("[editor]");
+        let editor = back
+            .get("editor")
+            .and_then(|t| t.as_table())
+            .expect("[editor]");
         assert_eq!(editor.get("indent").and_then(|v| v.as_integer()), Some(4));
-        assert_eq!(editor.get("soft_wrap").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(
+            editor.get("soft_wrap").and_then(|v| v.as_bool()),
+            Some(false)
+        );
     }
 
     /// 壞掉的 toml 不許被「修」成別的東西——原樣報錯，一個字不寫。

@@ -181,7 +181,10 @@ mod tests {
         // **The batch ends at the first escape.** Replaying `\x1b[2;3R` as
         // keys would press `R` in Normal mode, which opens a replace.
         assert_eq!(readable(b"ab\x1b[2;3R"), vec!['a', 'b']);
-        assert_eq!(readable(b"\x1b]11;rgb:1c1c/1c1c/1c1c\x1b\\"), Vec::<char>::new());
+        assert_eq!(
+            readable(b"\x1b]11;rgb:1c1c/1c1c/1c1c\x1b\\"),
+            Vec::<char>::new()
+        );
         // A character that has only half arrived is not a keystroke yet.
         assert_eq!(readable(&[b'a', 0xE4, 0xB8]), vec!['a']);
     }

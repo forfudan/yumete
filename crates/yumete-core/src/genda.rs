@@ -89,7 +89,12 @@ pub struct Switches {
 
 impl Default for Switches {
     fn default() -> Self {
-        Switches { hint: false, auto: true, clean: false, whole: false }
+        Switches {
+            hint: false,
+            auto: true,
+            clean: false,
+            whole: false,
+        }
     }
 }
 
@@ -145,7 +150,9 @@ pub fn top_chars(text: &str, n: usize) -> Vec<char> {
 
 /// The text to type: line breaks and tabs taken out, everything else kept.
 pub fn strip(text: &str) -> Vec<char> {
-    text.chars().filter(|c| !matches!(c, '\n' | '\r' | '\t')).collect()
+    text.chars()
+        .filter(|c| !matches!(c, '\n' | '\r' | '\t'))
+        .collect()
 }
 
 /// How many segments `total` characters make at `length` (`None`: 全文).
@@ -292,7 +299,11 @@ impl Strokes {
         let mut out = Strokes::default();
         for pair in keys.windows(2) {
             let (a, b) = (pair[0], pair[1]);
-            if let Some(value) = a.in_table().zip(b.in_table()).and_then(|(x, y)| crate::equivalence::of(x, y)) {
+            if let Some(value) = a
+                .in_table()
+                .zip(b.in_table())
+                .and_then(|(x, y)| crate::equivalence::of(x, y))
+            {
                 out.equivalence += value;
                 out.pairs += 1;
             }
@@ -307,15 +318,19 @@ impl Strokes {
                 _ => {}
             }
         }
-        let mut counts: std::collections::BTreeMap<Pressed, usize> = std::collections::BTreeMap::new();
+        let mut counts: std::collections::BTreeMap<Pressed, usize> =
+            std::collections::BTreeMap::new();
         for &key in keys {
             *counts.entry(key).or_default() += 1;
         }
         // The first of the most struck in key order, so a tie always names the same key.
-        if let Some((key, n)) = counts.into_iter().fold(None::<(Pressed, usize)>, |best, (k, n)| match best {
-            Some((_, m)) if m >= n => best,
-            _ => Some((k, n)),
-        }) {
+        if let Some((key, n)) = counts
+            .into_iter()
+            .fold(None::<(Pressed, usize)>, |best, (k, n)| match best {
+                Some((_, m)) if m >= n => best,
+                _ => Some((k, n)),
+            })
+        {
             out.top_key = key.name();
             out.top_count = n;
         }
@@ -499,7 +514,11 @@ pub struct Keys {
 impl Run {
     /// A fresh attempt at `target`.
     pub fn new(target: Vec<char>) -> Run {
-        Run { target, measured: true, ..Run::default() }
+        Run {
+            target,
+            measured: true,
+            ..Run::default()
+        }
     }
 
     pub fn target(&self) -> &[char] {
@@ -536,7 +555,10 @@ impl Run {
         if let Some((took, _)) = self.done {
             return took;
         }
-        self.banked + self.running_since.map_or(Duration::ZERO, |since| now.saturating_sub(since))
+        self.banked
+            + self
+                .running_since
+                .map_or(Duration::ZERO, |since| now.saturating_sub(since))
     }
 
     /// Stop the clock (Esc).
@@ -587,7 +609,12 @@ impl Run {
             return true;
         }
         let new = strip(text);
-        let same = self.typed.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let same = self
+            .typed
+            .iter()
+            .zip(&new)
+            .take_while(|(a, b)| a == b)
+            .count();
         let gone = self.typed.len() - same;
         if gone > 0 && stroke.backspace && !stroke.composing {
             self.corrections += gone;
@@ -596,7 +623,11 @@ impl Run {
         self.stamps.truncate(same);
         let added = &new[same..];
         if !added.is_empty() {
-            let join = !stroke.yume && gone == 0 && self.last_commit.is_some_and(|at| now.saturating_sub(at) < BURST);
+            let join = !stroke.yume
+                && gone == 0
+                && self
+                    .last_commit
+                    .is_some_and(|at| now.saturating_sub(at) < BURST);
             self.commit(added, join);
             self.last_commit = Some(now);
             if !join {
@@ -659,7 +690,11 @@ impl Run {
 
     /// Positions typed and not matching the article.
     pub fn errors(&self) -> usize {
-        self.typed.iter().zip(&self.target).filter(|(a, b)| a != b).count()
+        self.typed
+            .iter()
+            .zip(&self.target)
+            .filter(|(a, b)| a != b)
+            .count()
     }
 
     /// What each position of the segment shows.
@@ -730,7 +765,9 @@ impl Run {
                     continue;
                 }
                 let took = end.saturating_sub(from);
-                let better = best.is_none_or(|(c, t)| chars as u128 * t.as_micros() > c as u128 * took.as_micros());
+                let better = best.is_none_or(|(c, t)| {
+                    chars as u128 * t.as_micros() > c as u128 * took.as_micros()
+                });
                 if !took.is_zero() && better {
                     best = Some((chars, took));
                 }
@@ -787,7 +824,12 @@ impl Run {
             None => self.typed.len(),
         };
         let (peak_chars, peak_took) = self.peak();
-        let (stay, stay_text) = self.stay.as_ref().map_or((Duration::ZERO, String::new()), |(wait, _, text)| (*wait, text.clone()));
+        let (stay, stay_text) = self
+            .stay
+            .as_ref()
+            .map_or((Duration::ZERO, String::new()), |(wait, _, text)| {
+                (*wait, text.clone())
+            });
         Record {
             peak_chars,
             peak_millis: peak_took.as_millis() as u64,
@@ -926,7 +968,11 @@ impl Record {
     pub fn stay_text(&self) -> String {
         match self.stay_text.is_empty() {
             true => String::new(),
-            false => format!("[{}]{:.2}s", self.stay_text, self.stay_millis as f64 / 1000.0),
+            false => format!(
+                "[{}]{:.2}s",
+                self.stay_text,
+                self.stay_millis as f64 / 1000.0
+            ),
         }
     }
 
@@ -958,7 +1004,10 @@ impl Record {
     /// **The score line**, in the order the typing community pastes them; the
     /// key fields only when they were measured.
     pub fn score_line(&self) -> String {
-        let mut parts = vec![say!("genda.line.segment", self.segment), say!("genda.line.speed", self.speed_text())];
+        let mut parts = vec![
+            say!("genda.line.segment", self.segment),
+            say!("genda.line.speed", self.speed_text()),
+        ];
         if let (Some(kps), Some(len)) = (self.keys_per_second(), self.code_length()) {
             parts.push(say!("genda.line.kps", format!("{kps:.2}")));
             parts.push(say!("genda.line.code-length", format!("{len:.2}")));
@@ -979,7 +1028,10 @@ impl Record {
         if let Some(accuracy) = self.key_accuracy() {
             parts.push(say!("genda.line.key-accuracy", format!("{accuracy:.2}")));
         }
-        parts.push(say!("genda.line.word-rate", format!("{:.2}", self.word_rate())));
+        parts.push(say!(
+            "genda.line.word-rate",
+            format!("{:.2}", self.word_rate())
+        ));
         if let Some(keys) = self.keys {
             parts.push(say!("genda.line.picks", keys.picks));
         }
@@ -991,11 +1043,17 @@ impl Record {
         // pasted line carries all the history shows of the segment.
         if let Some(s) = &self.strokes {
             parts.push(say!("genda.line.pairs", s.pairs));
-            parts.push(say!("genda.line.alternation-rate", format!("{:.2}", s.alternation_rate())));
+            parts.push(say!(
+                "genda.line.alternation-rate",
+                format!("{:.2}", s.alternation_rate())
+            ));
             parts.push(say!("genda.line.alternating", half(s.alternating)));
             parts.push(say!("genda.line.same-hand", half(s.same_hand)));
             if s.top_count > 0 {
-                parts.push(say!("genda.line.top-key", format!("{}×{}", s.top_key, s.top_count)));
+                parts.push(say!(
+                    "genda.line.top-key",
+                    format!("{}×{}", s.top_key, s.top_count)
+                ));
             }
         }
         parts.push(say!("genda.line.ime", self.ime_name()));
@@ -1046,7 +1104,10 @@ impl Record {
         let heads = columns();
         let cells = self.cells();
         // 當量, 峰值, 停留, then the hands after the article.
-        [5, 9, 10, 16, 17, 18, 19, 20].iter().map(|&i| (heads[i].clone(), cells[i].clone())).collect()
+        [5, 9, 10, 16, 17, 18, 19, 20]
+            .iter()
+            .map(|&i| (heads[i].clone(), cells[i].clone()))
+            .collect()
     }
 
     /// One JSON line.
@@ -1160,7 +1221,14 @@ pub fn tsv(records: &[Record]) -> String {
     let mut out = columns().join("\t");
     for record in records {
         out.push('\n');
-        out.push_str(&record.cells().iter().map(|c| clean(c)).collect::<Vec<_>>().join("\t"));
+        out.push_str(
+            &record
+                .cells()
+                .iter()
+                .map(|c| clean(c))
+                .collect::<Vec<_>>()
+                .join("\t"),
+        );
     }
     out.push('\n');
     out
@@ -1168,7 +1236,9 @@ pub fn tsv(records: &[Record]) -> String {
 
 /// The records in a JSONL text; a line that does not read is passed over.
 pub fn read_records(text: &str) -> Vec<Record> {
-    text.lines().filter_map(|line| serde_json::from_str(line.trim()).ok()).collect()
+    text.lines()
+        .filter_map(|line| serde_json::from_str(line.trim()).ok())
+        .collect()
 }
 
 /// **The records as the history file keeps them**: one JSON line each, in
@@ -1184,8 +1254,17 @@ pub fn jsonl(records: &[Record]) -> String {
 /// `None` when no line is that record.
 pub fn without_record(text: &str, record: &Record) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
-    let at = lines.iter().position(|line| serde_json::from_str::<Record>(line.trim()).ok().as_ref() == Some(record))?;
-    Some(lines.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, line)| format!("{line}\n")).collect())
+    let at = lines.iter().position(|line| {
+        serde_json::from_str::<Record>(line.trim()).ok().as_ref() == Some(record)
+    })?;
+    Some(
+        lines
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != at)
+            .map(|(_, line)| format!("{line}\n"))
+            .collect(),
+    )
 }
 
 /// **The history file's text with `record` back in it**: in front of
@@ -1196,8 +1275,16 @@ pub fn with_record(text: &str, record: &Record, next: Option<&Record>) -> String
     let lines: Vec<&str> = text.lines().collect();
     let read = |line: &&str| serde_json::from_str::<Record>(line.trim()).ok();
     let at = next
-        .and_then(|next| lines.iter().position(|line| read(line).as_ref() == Some(next)))
-        .or_else(|| lines.iter().position(|line| read(line).is_some_and(|r| r.at > record.at)))
+        .and_then(|next| {
+            lines
+                .iter()
+                .position(|line| read(line).as_ref() == Some(next))
+        })
+        .or_else(|| {
+            lines
+                .iter()
+                .position(|line| read(line).is_some_and(|r| r.at > record.at))
+        })
         .unwrap_or(lines.len());
     let mut out = String::with_capacity(text.len() + 256);
     for (i, line) in lines.iter().enumerate() {
@@ -1217,7 +1304,12 @@ pub fn with_record(text: &str, record: &Record, next: Option<&Record>) -> String
 
 /// `m:ss.fff`.
 pub fn clock_text(millis: u64) -> String {
-    format!("{}:{:02}.{:03}", millis / 60_000, millis / 1000 % 60, millis % 1000)
+    format!(
+        "{}:{:02}.{:03}",
+        millis / 60_000,
+        millis / 1000 % 60,
+        millis % 1000
+    )
 }
 
 fn per_minute(chars: f64, seconds: f64) -> f64 {
@@ -1283,9 +1375,24 @@ mod tests {
         Duration::from_millis(n)
     }
 
-    const YUME: Stroke = Stroke { yume: true, composing: false, backspace: false, key: None };
-    const CODE: Stroke = Stroke { yume: true, composing: true, backspace: false, key: None };
-    const SYSTEM: Stroke = Stroke { yume: false, composing: false, backspace: false, key: None };
+    const YUME: Stroke = Stroke {
+        yume: true,
+        composing: false,
+        backspace: false,
+        key: None,
+    };
+    const CODE: Stroke = Stroke {
+        yume: true,
+        composing: true,
+        backspace: false,
+        key: None,
+    };
+    const SYSTEM: Stroke = Stroke {
+        yume: false,
+        composing: false,
+        backspace: false,
+        key: None,
+    };
 
     fn run(target: &str) -> Run {
         Run::new(target.chars().collect())
@@ -1308,7 +1415,10 @@ mod tests {
         r.key(YUME, ms(0));
         assert!(!r.text_now("天地入", YUME, ms(100)));
         assert!(!r.text_now("天地入和", YUME, ms(200)));
-        let back = Stroke { backspace: true, ..YUME };
+        let back = Stroke {
+            backspace: true,
+            ..YUME
+        };
         assert!(!r.text_now("天地入", back, ms(300)));
         assert!(!r.text_now("天地", back, ms(400)));
         assert!(r.text_now("天地人", YUME, ms(500)));
@@ -1327,24 +1437,57 @@ mod tests {
 
     #[test]
     fn one_wrong_costs_five() {
-        let record = Record { chars: 25, errors: 2, millis: 15_000, ..Record::default() };
+        let record = Record {
+            chars: 25,
+            errors: 2,
+            millis: 15_000,
+            ..Record::default()
+        };
         assert_eq!(format!("{:.2}", record.speed()), "100.00");
         assert_eq!(format!("{:.2}", record.penalised()), "60.00");
         assert_eq!(record.speed_text(), "60.00/100.00");
-        let floored = Record { chars: 10, errors: 3, millis: 6_000, ..Record::default() };
+        let floored = Record {
+            chars: 10,
+            errors: 3,
+            millis: 6_000,
+            ..Record::default()
+        };
         assert_eq!(floored.penalised(), 0.0);
-        assert_eq!(Record { errors: 0, ..floored }.speed_text(), "100.00");
+        assert_eq!(
+            Record {
+                errors: 0,
+                ..floored
+            }
+            .speed_text(),
+            "100.00"
+        );
     }
 
     #[test]
     fn a_backspace_in_a_code_is_tuige_and_outside_it_huigai() {
         let mut r = run("天地人");
         r.key(CODE, ms(0));
-        r.key(Stroke { backspace: true, ..CODE }, ms(10));
-        r.text_now("", Stroke { backspace: true, ..CODE }, ms(10));
+        r.key(
+            Stroke {
+                backspace: true,
+                ..CODE
+            },
+            ms(10),
+        );
+        r.text_now(
+            "",
+            Stroke {
+                backspace: true,
+                ..CODE
+            },
+            ms(10),
+        );
         r.key(YUME, ms(20));
         r.text_now("天", YUME, ms(20));
-        let bs = Stroke { backspace: true, ..YUME };
+        let bs = Stroke {
+            backspace: true,
+            ..YUME
+        };
         r.key(bs, ms(30));
         r.text_now("", bs, ms(30));
         let record = r.record(ms(40));
@@ -1385,7 +1528,15 @@ mod tests {
         assert_eq!(record.keys_per_second(), Some(4.0));
         assert_eq!(record.code_length(), Some(4.0));
         assert_eq!(record.key_accuracy(), Some(100.0));
-        let missed = Record { corrections: 1, keys: Some(Keys { keys: 8, backspaces: 2, picks: 0 }), ..record };
+        let missed = Record {
+            corrections: 1,
+            keys: Some(Keys {
+                keys: 8,
+                backspaces: 2,
+                picks: 0,
+            }),
+            ..record
+        };
         assert_eq!(missed.key_accuracy(), Some(25.0));
     }
 
@@ -1420,16 +1571,43 @@ mod tests {
         assert_eq!(segment_count(60, None), 1);
         assert_eq!(segment(60, None, 0), 0..60);
         assert_eq!(segment_count(0, Some(25)), 0);
-        assert_eq!(strip("天\n地\t人\r和 。"), vec!['天', '地', '人', '和', ' ', '。']);
+        assert_eq!(
+            strip("天\n地\t人\r和 。"),
+            vec!['天', '地', '人', '和', ' ', '。']
+        );
     }
 
     #[test]
     fn only_unified_ideographs_and_their_extensions_are_counted() {
-        for c in ['〇', '\u{3400}', '\u{4DBF}', '一', '\u{9FFF}', '\u{20000}', '\u{2A700}', '\u{2EE5D}', '\u{30000}', '\u{323AF}', '\u{323B0}', '\u{3347F}'] {
+        for c in [
+            '〇',
+            '\u{3400}',
+            '\u{4DBF}',
+            '一',
+            '\u{9FFF}',
+            '\u{20000}',
+            '\u{2A700}',
+            '\u{2EE5D}',
+            '\u{30000}',
+            '\u{323AF}',
+            '\u{323B0}',
+            '\u{3347F}',
+        ] {
             assert!(counts_as_han(c), "{:X}", c as u32);
         }
         // Compatibility ideographs, radicals, kana, punctuation, the gap after Ext B.
-        for c in ['\u{F900}', '\u{2F800}', '⺀', '⼀', 'あ', '，', '々', 'a', '\u{2A6E0}', '\u{33480}'] {
+        for c in [
+            '\u{F900}',
+            '\u{2F800}',
+            '⺀',
+            '⼀',
+            'あ',
+            '，',
+            '々',
+            'a',
+            '\u{2A6E0}',
+            '\u{33480}',
+        ] {
             assert!(!counts_as_han(c), "{:X}", c as u32);
         }
     }
@@ -1462,7 +1640,9 @@ mod tests {
         assert_eq!(top_chars(text, 10), vec!['天', '〇', '人', '地', '和']);
         assert_eq!(top_chars(text, 2), vec!['天', '〇']);
         assert_eq!(top_chars("abc，。", 5), Vec::<char>::new());
-        let many: String = ('\u{4E00}'..='\u{4E00}').chain((0..600).map(|i| char::from_u32(0x4E00 + i).unwrap())).collect();
+        let many: String = ('\u{4E00}'..='\u{4E00}')
+            .chain((0..600).map(|i| char::from_u32(0x4E00 + i).unwrap()))
+            .collect();
         assert_eq!(top_chars(&many, DEFAULT_TOP).len(), 500);
     }
 
@@ -1492,7 +1672,11 @@ mod tests {
             retry: 1,
             han: 25,
             han_in_words: 10,
-            keys: Some(Keys { keys: 80, backspaces: 3, picks: 1 }),
+            keys: Some(Keys {
+                keys: 80,
+                backspaces: 3,
+                picks: 1,
+            }),
             strokes: Some(Strokes {
                 equivalence: 92.5,
                 pairs: 70,
@@ -1509,7 +1693,11 @@ mod tests {
             article: "一篇".into(),
             version: "0.22".into(),
         };
-        let text = format!("{}\nnot json\n{}\n", record.to_line(), Record::default().to_line());
+        let text = format!(
+            "{}\nnot json\n{}\n",
+            record.to_line(),
+            Record::default().to_line()
+        );
         let back = read_records(&text);
         assert_eq!(back, vec![record, Record::default()]);
     }
@@ -1524,7 +1712,11 @@ mod tests {
             corrections: 2,
             han: 20,
             han_in_words: 10,
-            keys: Some(Keys { keys: 75, backspaces: 1, picks: 2 }),
+            keys: Some(Keys {
+                keys: 75,
+                backspaces: 1,
+                picks: 2,
+            }),
             strokes: Some(Strokes {
                 equivalence: 111.0,
                 pairs: 74,
@@ -1571,28 +1763,49 @@ mod tests {
         for (label, value) in record.details() {
             assert!(want.contains(&value), "{label} {value} not in {want}");
         }
-        let again = Record { retry: 2, keys: None, strokes: None, scheme: String::new(), ..record.clone() };
+        let again = Record {
+            retry: 2,
+            keys: None,
+            strokes: None,
+            scheme: String::new(),
+            ..record.clone()
+        };
         let line = again.score_line();
         assert!(line.contains(&say!("genda.line.retry", 2)), "{line}");
-        assert!(line.contains(&say!("genda.line.ime", say!("genda.system-ime"))), "{line}");
+        assert!(
+            line.contains(&say!("genda.line.ime", say!("genda.system-ime"))),
+            "{line}"
+        );
         assert!(!line.contains(&say!("genda.line.picks", 2)), "{line}");
-        assert!(!line.contains(&say!("genda.line.equivalence", "1.50")), "{line}");
+        assert!(
+            !line.contains(&say!("genda.line.equivalence", "1.50")),
+            "{line}"
+        );
         assert!(!line.contains(&say!("genda.line.pairs", 74)), "{line}");
         assert!(line.contains(&say!("genda.line.peak", "150.00")), "{line}");
         let table = tsv(&[record.clone(), again]);
         let rows: Vec<&str> = table.lines().collect();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0], columns().join("\t"));
-        assert!(rows.iter().all(|row| row.split('\t').count() == columns().len()));
+        assert!(rows
+            .iter()
+            .all(|row| row.split('\t').count() == columns().len()));
         // Every detail has its column; one not measured is an empty cell.
         let heads: Vec<&str> = rows[0].split('\t').collect();
         let measured: Vec<&str> = rows[1].split('\t').collect();
         let unmeasured: Vec<&str> = rows[2].split('\t').collect();
         for (label, value) in record.details() {
-            let at = heads.iter().position(|h| *h == label).unwrap_or_else(|| panic!("{label} has no column"));
+            let at = heads
+                .iter()
+                .position(|h| *h == label)
+                .unwrap_or_else(|| panic!("{label} has no column"));
             assert_eq!(measured[at], value, "{label}");
         }
-        for label in [say!("genda.label.kps"), say!("genda.label.equivalence"), say!("genda.label.top-key")] {
+        for label in [
+            say!("genda.label.kps"),
+            say!("genda.label.equivalence"),
+            say!("genda.label.top-key"),
+        ] {
             let at = heads.iter().position(|h| *h == label).unwrap();
             assert_eq!(unmeasured[at], "", "{label}");
         }
@@ -1600,13 +1813,24 @@ mod tests {
     }
 
     fn keyed(key: Pressed) -> Stroke {
-        Stroke { key: Some(key), ..CODE }
+        Stroke {
+            key: Some(key),
+            ..CODE
+        }
     }
 
     #[test]
     fn strokes_count_the_pairs_and_the_hands_as_typepad_does() {
         use Pressed::*;
-        let s = Strokes::count(&[Char('D'), Char('K'), Space, Char('J'), Char('J'), Backspace, Shift]);
+        let s = Strokes::count(&[
+            Char('D'),
+            Char('K'),
+            Space,
+            Char('J'),
+            Char('J'),
+            Backspace,
+            Shift,
+        ]);
         // dk 1.1, k␣ 1.2, ␣j 1.4, jj 1.3; J–Backspace and Backspace–Shift are not in the table.
         assert_eq!(s.pairs, 4);
         assert_eq!(format!("{:.2}", s.mean()), "1.25");
@@ -1633,10 +1857,19 @@ mod tests {
         r.text_now("天地", YUME, ms(500));
         let record = r.record(ms(500));
         assert_eq!(record.strokes.as_ref().map(|s| s.pairs), Some(2));
-        assert_eq!(record.equivalence().map(|v| format!("{v:.2}")), Some("1.15".into()));
+        assert_eq!(
+            record.equivalence().map(|v| format!("{v:.2}")),
+            Some("1.15".into())
+        );
         let mut r = run("天地");
         r.key(keyed(Pressed::Char('D')), ms(0));
-        r.key(Stroke { key: Some(Pressed::Char('K')), ..SYSTEM }, ms(10));
+        r.key(
+            Stroke {
+                key: Some(Pressed::Char('K')),
+                ..SYSTEM
+            },
+            ms(10),
+        );
         r.text_now("天地", SYSTEM, ms(500));
         assert_eq!(r.record(ms(500)).strokes, None);
     }
@@ -1676,7 +1909,10 @@ mod tests {
     #[test]
     fn the_stay_is_the_longest_wait_before_a_commit_and_what_it_brought() {
         let record = slow_start().record(ms(9999));
-        assert_eq!((record.stay_millis, record.stay_text.as_str()), (2500, "二"));
+        assert_eq!(
+            (record.stay_millis, record.stay_text.as_str()),
+            (2500, "二")
+        );
         assert_eq!(record.stay_text(), "[二]2.50s");
         // A word that waited is the stay as a whole, joined bursts and all.
         let mut r = run("天地人和");
@@ -1696,7 +1932,10 @@ mod tests {
         r.key(YUME, ms(0));
         r.text_now("天地", YUME, ms(1000));
         r.text_now("天地入", YUME, ms(1100));
-        let back = Stroke { backspace: true, ..YUME };
+        let back = Stroke {
+            backspace: true,
+            ..YUME
+        };
         r.text_now("天地", back, ms(1200));
         r.text_now("天地人", YUME, ms(1300));
         r.text_now("天地人和", YUME, ms(1400));
@@ -1719,16 +1958,47 @@ mod tests {
 
     #[test]
     fn a_goal_names_what_a_record_misses() {
-        let goal = Goal { speed: Some(120.0), kps: Some(6.0), accuracy: None, clean: true };
+        let goal = Goal {
+            speed: Some(120.0),
+            kps: Some(6.0),
+            accuracy: None,
+            clean: true,
+        };
         assert!(goal.is_set() && !Goal::default().is_set());
-        assert_eq!(goal.text(), [say!("genda.goal.speed", "120"), say!("genda.goal.kps", "6"), say!("genda.goal.clean")].join(" "));
+        assert_eq!(
+            goal.text(),
+            [
+                say!("genda.goal.speed", "120"),
+                say!("genda.goal.kps", "6"),
+                say!("genda.goal.clean")
+            ]
+            .join(" ")
+        );
         assert_eq!(Goal::default().text(), say!("genda.goal.none"));
-        let record = Record { chars: 25, errors: 1, millis: 10_000, ..Record::default() };
+        let record = Record {
+            chars: 25,
+            errors: 1,
+            millis: 10_000,
+            ..Record::default()
+        };
         // 150 a minute, 120 after five off the one error; no keys measured, so 擊鍵 is passed over.
         assert_eq!(goal.missed(&record), vec![say!("genda.goal.clean")]);
-        let slow = Record { millis: 15_000, ..record.clone() };
-        assert_eq!(goal.missed(&slow), vec![say!("genda.goal.speed", "120"), say!("genda.goal.clean")]);
-        let keyed = Record { errors: 0, keys: Some(Keys { keys: 50, ..Keys::default() }), ..record };
+        let slow = Record {
+            millis: 15_000,
+            ..record.clone()
+        };
+        assert_eq!(
+            goal.missed(&slow),
+            vec![say!("genda.goal.speed", "120"), say!("genda.goal.clean")]
+        );
+        let keyed = Record {
+            errors: 0,
+            keys: Some(Keys {
+                keys: 50,
+                ..Keys::default()
+            }),
+            ..record
+        };
         assert_eq!(goal.missed(&keyed), vec![say!("genda.goal.kps", "6")]);
         assert_eq!(hundredths("6.5"), Some(650));
         assert_eq!(hundredths("off"), Some(0));
@@ -1741,10 +2011,33 @@ mod tests {
 
     #[test]
     fn the_days_add_up_by_calendar_day_with_a_streak_up_to_today() {
-        let day = |d: u64, chars: usize| Record { at: d * 86_400 + 3600, chars, millis: 1000, ..Record::default() };
-        let records = [day(7, 10), day(9, 20), day(10, 30), day(10, 40), Record { chars: 5, ..Record::default() }];
+        let day = |d: u64, chars: usize| Record {
+            at: d * 86_400 + 3600,
+            chars,
+            millis: 1000,
+            ..Record::default()
+        };
+        let records = [
+            day(7, 10),
+            day(9, 20),
+            day(10, 30),
+            day(10, 40),
+            Record {
+                chars: 5,
+                ..Record::default()
+            },
+        ];
         let daily = Daily::of(&records, |s| (s / 86_400) as i64, 10);
-        assert_eq!(daily, Daily { today_chars: 70, today_millis: 2000, chars: 105, days: 3, streak: 2 });
+        assert_eq!(
+            daily,
+            Daily {
+                today_chars: 70,
+                today_millis: 2000,
+                chars: 105,
+                days: 3,
+                streak: 2
+            }
+        );
         // Tomorrow, before its first segment, the streak still stands.
         assert_eq!(Daily::of(&records, |s| (s / 86_400) as i64, 11).streak, 2);
         assert_eq!(Daily::of(&records, |s| (s / 86_400) as i64, 12).streak, 0);
@@ -1756,14 +2049,37 @@ mod tests {
     #[test]
     fn totals_add_up_the_session() {
         let mut totals = Totals::default();
-        totals.add(&Record { chars: 25, millis: 15_000, keys: Some(Keys { keys: 75, ..Keys::default() }), ..Record::default() });
-        totals.add(&Record { chars: 25, millis: 15_000, ..Record::default() });
+        totals.add(&Record {
+            chars: 25,
+            millis: 15_000,
+            keys: Some(Keys {
+                keys: 75,
+                ..Keys::default()
+            }),
+            ..Record::default()
+        });
+        totals.add(&Record {
+            chars: 25,
+            millis: 15_000,
+            ..Record::default()
+        });
         assert_eq!(totals.segments, 2);
         assert_eq!(totals.speed(), 100.0);
         assert_eq!(totals.keys_per_second(), Some(5.0));
         assert_eq!(totals.code_length(), Some(3.0));
         assert_eq!(totals.fastest, 100.0);
-        let records = [Record { chars: 10, millis: 6_000, ..Record::default() }, Record { chars: 30, millis: 6_000, ..Record::default() }];
+        let records = [
+            Record {
+                chars: 10,
+                millis: 6_000,
+                ..Record::default()
+            },
+            Record {
+                chars: 30,
+                millis: 6_000,
+                ..Record::default()
+            },
+        ];
         let mut added = Totals::default();
         records.iter().for_each(|r| added.add(r));
         assert_eq!(Totals::of(&records), added);
@@ -1772,7 +2088,18 @@ mod tests {
 
     #[test]
     fn the_history_file_reads_back_record_for_record() {
-        let records = vec![Record { segment: 1, chars: 5, ..Record::default() }, Record { segment: 2, chars: 7, ..Record::default() }];
+        let records = vec![
+            Record {
+                segment: 1,
+                chars: 5,
+                ..Record::default()
+            },
+            Record {
+                segment: 2,
+                chars: 7,
+                ..Record::default()
+            },
+        ];
         let text = jsonl(&records);
         assert_eq!(text.lines().count(), 2);
         assert_eq!(read_records(&text), records);
@@ -1784,19 +2111,57 @@ mod tests {
     /// read, both stay; putting it back puts it where its time says.
     #[test]
     fn a_record_comes_out_of_the_file_and_goes_back_by_itself() {
-        let one = Record { at: 10, segment: 1, chars: 5, ..Record::default() };
-        let two = Record { at: 20, segment: 2, chars: 7, ..Record::default() };
-        let theirs = Record { at: 30, segment: 1, chars: 9, ..Record::default() };
-        let text = format!("{}\nnot a record\n{}\n{}\n", one.to_line(), two.to_line(), theirs.to_line());
+        let one = Record {
+            at: 10,
+            segment: 1,
+            chars: 5,
+            ..Record::default()
+        };
+        let two = Record {
+            at: 20,
+            segment: 2,
+            chars: 7,
+            ..Record::default()
+        };
+        let theirs = Record {
+            at: 30,
+            segment: 1,
+            chars: 9,
+            ..Record::default()
+        };
+        let text = format!(
+            "{}\nnot a record\n{}\n{}\n",
+            one.to_line(),
+            two.to_line(),
+            theirs.to_line()
+        );
         let without = without_record(&text, &two).expect("the record is there");
-        assert_eq!(without, format!("{}\nnot a record\n{}\n", one.to_line(), theirs.to_line()));
+        assert_eq!(
+            without,
+            format!("{}\nnot a record\n{}\n", one.to_line(), theirs.to_line())
+        );
         assert_eq!(read_records(&without), vec![one.clone(), theirs.clone()]);
         assert_eq!(without_record(&without, &two), None, "not there twice");
-        assert_eq!(with_record(&without, &two, None), text, "back where its time puts it");
-        assert_eq!(with_record(&without, &two, Some(&theirs)), text, "back in front of the one it stood before");
-        let same_time = Record { at: 30, ..two.clone() };
+        assert_eq!(
+            with_record(&without, &two, None),
+            text,
+            "back where its time puts it"
+        );
+        assert_eq!(
+            with_record(&without, &two, Some(&theirs)),
+            text,
+            "back in front of the one it stood before"
+        );
+        let same_time = Record {
+            at: 30,
+            ..two.clone()
+        };
         let back = with_record(&without, &same_time, Some(&theirs));
-        assert_eq!(read_records(&back), vec![one.clone(), same_time, theirs.clone()], "a tie goes by its neighbour");
+        assert_eq!(
+            read_records(&back),
+            vec![one.clone(), same_time, theirs.clone()],
+            "a tie goes by its neighbour"
+        );
         assert_eq!(with_record("", &one, None), format!("{}\n", one.to_line()));
     }
 }

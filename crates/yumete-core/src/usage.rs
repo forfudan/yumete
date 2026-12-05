@@ -213,7 +213,10 @@ pub fn check(text: &str, extra: &[String]) -> Vec<Slip> {
     }
     let order = |group: usize, text: &str| -> usize {
         let line = match group < base {
-            true => GROUPS[group].split_whitespace().map(str::to_string).collect(),
+            true => GROUPS[group]
+                .split_whitespace()
+                .map(str::to_string)
+                .collect(),
             false => mine[group - base].clone(),
         };
         line.iter().position(|w| w == text).unwrap_or(usize::MAX)
@@ -225,7 +228,9 @@ pub fn check(text: &str, extra: &[String]) -> Vec<Slip> {
             None => true,
             // More wins; on a tie the group's own order decides, which is why
             // the traditional spelling is written first in the table.
-            Some((was, was_n)) => n > *was_n || (n == *was_n && order(*group, text) < order(*group, was)),
+            Some((was, was_n)) => {
+                n > *was_n || (n == *was_n && order(*group, text) < order(*group, was))
+            }
         };
         if better {
             winner.insert(*group, (text.clone(), n));

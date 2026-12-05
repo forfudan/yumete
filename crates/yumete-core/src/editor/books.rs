@@ -93,9 +93,16 @@ impl Books {
         }
         let mut candidates: Vec<PathBuf> = Vec::new();
         let here = file.parent().unwrap_or(Path::new("")).to_path_buf();
-        let folders = self.climbed.entry(here).or_insert_with(|| folders_up(file, home)).clone();
+        let folders = self
+            .climbed
+            .entry(here)
+            .or_insert_with(|| folders_up(file, home))
+            .clone();
         for folder in folders {
-            let files = self.listed.entry(folder).or_insert_with_key(|folder| typst_files_in(folder));
+            let files = self
+                .listed
+                .entry(folder)
+                .or_insert_with_key(|folder| typst_files_in(folder));
             candidates.extend(files.iter().cloned());
         }
         candidates.extend(open.iter().map(|o| o.path.clone()));
@@ -111,7 +118,10 @@ impl Books {
         }
         let mut here = file.to_path_buf();
         let mut seen = HashSet::from([here.clone()]);
-        while let Some(up) = namers.get(&here).and_then(|ups| ups.iter().find(|up| !seen.contains(*up))) {
+        while let Some(up) = namers
+            .get(&here)
+            .and_then(|ups| ups.iter().find(|up| !seen.contains(*up)))
+        {
             here.clone_from(up);
             seen.insert(here.clone());
         }
@@ -153,7 +163,9 @@ impl Books {
         if let Some(o) = open.iter().find(|o| o.path == file) {
             return named_on(o.text.lines().map(Cow::from), dir);
         }
-        let Ok(meta) = std::fs::metadata(file) else { return Vec::new() };
+        let Ok(meta) = std::fs::metadata(file) else {
+            return Vec::new();
+        };
         let stamp = meta.modified().ok().map(|t| (meta.len(), t));
         if let Some((kept, names)) = self.named.get(file) {
             if *kept == stamp && stamp.is_some() {
@@ -161,10 +173,13 @@ impl Books {
             }
         }
         let names = match meta.len() <= LARGEST {
-            true => std::fs::read_to_string(file).map(|text| named_in(&text, dir)).unwrap_or_default(),
+            true => std::fs::read_to_string(file)
+                .map(|text| named_in(&text, dir))
+                .unwrap_or_default(),
             false => Vec::new(),
         };
-        self.named.insert(file.to_path_buf(), (stamp, names.clone()));
+        self.named
+            .insert(file.to_path_buf(), (stamp, names.clone()));
         names
     }
 }
@@ -181,14 +196,18 @@ pub(crate) fn folders_up(file: &Path, home: Option<&Path>) -> Vec<PathBuf> {
         if root || out.len() > CLIMB || Some(here) == home {
             break;
         }
-        folder = here.parent().filter(|up| !up.as_os_str().is_empty() && Some(*up) != home);
+        folder = here
+            .parent()
+            .filter(|up| !up.as_os_str().is_empty() && Some(*up) != home);
     }
     out
 }
 
 /// The Typst files of `folder`, as the disk spells them, in name order.
 fn typst_files_in(folder: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
     let mut out: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
@@ -232,7 +251,11 @@ mod tests {
         let dir = place("climb");
         std::fs::create_dir_all(dir.join("parts")).unwrap();
         std::fs::write(dir.join(".git"), "").unwrap();
-        std::fs::write(dir.join("book.typ"), "#import \"setup.typ\": *\n#include \"parts/one.typ\"\n").unwrap();
+        std::fs::write(
+            dir.join("book.typ"),
+            "#import \"setup.typ\": *\n#include \"parts/one.typ\"\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("setup.typ"), "#let x = 1\n").unwrap();
         std::fs::write(dir.join("parts/one.typ"), "#include \"ch.typ\"\n").unwrap();
         std::fs::write(dir.join("parts/ch.typ"), "= 一\n").unwrap();
@@ -240,13 +263,30 @@ mod tests {
         std::fs::write(dir.join("a.typ"), "#include \"b.typ\"\n").unwrap();
         std::fs::write(dir.join("b.typ"), "#include \"a.typ\"\n").unwrap();
         let mut books = Books::default();
-        assert_eq!(books.top_of(&dir.join("parts/ch.typ"), &[], None), dir.join("book.typ"));
-        assert_eq!(books.top_of(&dir.join("setup.typ"), &[], None), dir.join("book.typ"), "what it imports");
-        assert_eq!(books.top_of(&dir.join("letter.typ"), &[], None), dir.join("letter.typ"), "nobody names it");
+        assert_eq!(
+            books.top_of(&dir.join("parts/ch.typ"), &[], None),
+            dir.join("book.typ")
+        );
+        assert_eq!(
+            books.top_of(&dir.join("setup.typ"), &[], None),
+            dir.join("book.typ"),
+            "what it imports"
+        );
+        assert_eq!(
+            books.top_of(&dir.join("letter.typ"), &[], None),
+            dir.join("letter.typ"),
+            "nobody names it"
+        );
         let top = books.top_of(&dir.join("a.typ"), &[], None);
-        assert!(top == dir.join("b.typ") || top == dir.join("a.typ"), "a cycle ends: {}", top.display());
+        assert!(
+            top == dir.join("b.typ") || top == dir.join("a.typ"),
+            "a cycle ends: {}",
+            top.display()
+        );
         let within = books.within(&dir.join("book.typ"), &[]).clone();
-        assert!(within.contains(&dir.join("parts/ch.typ")) && within.contains(&dir.join("setup.typ")));
+        assert!(
+            within.contains(&dir.join("parts/ch.typ")) && within.contains(&dir.join("setup.typ"))
+        );
         assert!(!within.contains(&dir.join("letter.typ")));
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -261,11 +301,25 @@ mod tests {
         std::fs::write(dir.join("ch.typ"), "= 章\n").unwrap();
         let mut books = Books::default();
         books.note(1);
-        assert_eq!(books.top_of(&dir.join("ch.typ"), &[], None), dir.join("ch.typ"));
-        let open = [Open { path: dir.join("main.typ"), text: ropey::Rope::from_str("#include \"ch.typ\"\n") }];
-        assert_eq!(books.top_of(&dir.join("ch.typ"), &open, None), dir.join("ch.typ"), "kept");
+        assert_eq!(
+            books.top_of(&dir.join("ch.typ"), &[], None),
+            dir.join("ch.typ")
+        );
+        let open = [Open {
+            path: dir.join("main.typ"),
+            text: ropey::Rope::from_str("#include \"ch.typ\"\n"),
+        }];
+        assert_eq!(
+            books.top_of(&dir.join("ch.typ"), &open, None),
+            dir.join("ch.typ"),
+            "kept"
+        );
         books.note(2);
-        assert_eq!(books.top_of(&dir.join("ch.typ"), &open, None), dir.join("main.typ"), "worked out again");
+        assert_eq!(
+            books.top_of(&dir.join("ch.typ"), &open, None),
+            dir.join("main.typ"),
+            "worked out again"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -276,10 +330,21 @@ mod tests {
         std::fs::create_dir_all(dir.join("proj/a/b")).unwrap();
         std::fs::write(dir.join("proj/typst.toml"), "").unwrap();
         let file = dir.join("proj/a/b/x.typ");
-        assert_eq!(folders_up(&file, None), vec![dir.join("proj/a/b"), dir.join("proj/a"), dir.join("proj")]);
+        assert_eq!(
+            folders_up(&file, None),
+            vec![dir.join("proj/a/b"), dir.join("proj/a"), dir.join("proj")]
+        );
         let home = dir.join("proj/a");
-        assert_eq!(folders_up(&file, Some(&home)), vec![dir.join("proj/a/b")], "not into home");
-        assert_eq!(folders_up(&home.join("y.typ"), Some(&home)), vec![home.clone()], "a file in home reads home");
+        assert_eq!(
+            folders_up(&file, Some(&home)),
+            vec![dir.join("proj/a/b")],
+            "not into home"
+        );
+        assert_eq!(
+            folders_up(&home.join("y.typ"), Some(&home)),
+            vec![home.clone()],
+            "a file in home reads home"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

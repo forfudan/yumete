@@ -43,14 +43,25 @@ fn each_carried_scheme_types_with_nothing_installed() {
         (Scheme::PINYIN, "nihao", "你好"),
     ] {
         let mut ime = ImeSession::new(scheme, nowhere());
-        assert!(ime.available(), "{} stands on the carried tables", scheme.tag());
-        assert!(ime.is_builtin(), "{} says they are the carried ones", scheme.tag());
+        assert!(
+            ime.available(),
+            "{} stands on the carried tables",
+            scheme.tag()
+        );
+        assert!(
+            ime.is_builtin(),
+            "{} says they are the carried ones",
+            scheme.tag()
+        );
         for key in keys.chars() {
             ime.input(key);
         }
         assert_eq!(ime.top_candidate(), want, "{} {keys}", scheme.tag());
         let source = ime.table_source().expect("a table, and where it is from");
-        assert!(matches!(source, yumete_ime::TableSource::Builtin(_)), "{source:?}");
+        assert!(
+            matches!(source, yumete_ime::TableSource::Builtin(_)),
+            "{source:?}"
+        );
     }
 }
 
@@ -65,8 +76,15 @@ fn carried_pinyin_has_its_language_model() {
     for key in "zhegewentiyijingjiejuele".chars() {
         ime.input(key);
     }
-    assert!(ime.problems().iter().all(|p| !p.file.ends_with("lang.ygram")));
-    assert!(ime.top_candidate().starts_with("这个问题"), "{}", ime.top_candidate());
+    assert!(ime
+        .problems()
+        .iter()
+        .all(|p| !p.file.ends_with("lang.ygram")));
+    assert!(
+        ime.top_candidate().starts_with("这个问题"),
+        "{}",
+        ime.top_candidate()
+    );
 }
 
 /// Switching goes through the same loader as starting, so it reaches the
@@ -123,8 +141,15 @@ fn a_pinyin_sentence_keeps_to_one_script() {
         ime.input(key);
     }
     let candidates: Vec<String> = ime.page_candidates().into_iter().map(|c| c.text).collect();
-    assert_eq!(candidates.first().map(String::as_str), Some("数学教授在讲台上讲课"), "{candidates:?}");
-    assert!(candidates.iter().any(|c| c == "數學教授在講臺上講課"), "{candidates:?}");
+    assert_eq!(
+        candidates.first().map(String::as_str),
+        Some("数学教授在讲台上讲课"),
+        "{candidates:?}"
+    );
+    assert!(
+        candidates.iter().any(|c| c == "數學教授在講臺上講課"),
+        "{candidates:?}"
+    );
 
     // The first lane decides: 繁 first puts the traditional sentence on top.
     let mut charsets = ime.charsets().clone();
@@ -156,7 +181,10 @@ fn the_carried_words_join_in_both_scripts() {
             .into_iter()
             .map(|(a, b)| chars[a..b].iter().collect())
             .collect();
-        assert!(words.contains(&word.to_string()), "{words:?} never joins {word}");
+        assert!(
+            words.contains(&word.to_string()),
+            "{words:?} never joins {word}"
+        );
     }
 }
 
@@ -171,7 +199,11 @@ fn an_installed_file_this_build_refuses_falls_back_to_the_carried_one() {
     let dir = std::env::temp_dir().join(format!("yumete-refused-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("data")).unwrap();
-    std::fs::write(dir.join("data/pinyin.yflb"), b"YFL3 not this build's format").unwrap();
+    std::fs::write(
+        dir.join("data/pinyin.yflb"),
+        b"YFL3 not this build's format",
+    )
+    .unwrap();
     let mut ime = ImeSession::new(Scheme::PINYIN, vec![dir.clone()]);
     assert!(ime.available(), "{:?}", ime.problems());
     for key in "nihao".chars() {

@@ -51,14 +51,21 @@ pub enum AutoPairs {
 const MINIMAL: &[(char, char)] = &[('(', ')'), ('{', '}'), ('[', ']')];
 
 /// helix's `DEFAULT_PAIRS`.
-const BASIC: &[(char, char)] = &[('(', ')'), ('{', '}'), ('[', ']'), ('\'', '\''), ('"', '"'), ('`', '`')];
+const BASIC: &[(char, char)] = &[
+    ('(', ')'),
+    ('{', '}'),
+    ('[', ']'),
+    ('\'', '\''),
+    ('"', '"'),
+    ('`', '`'),
+];
 
 impl AutoPairs {
     /// A config value or a `:auto-pairs` argument.
     pub fn parse(word: &str) -> Option<AutoPairs> {
         match word.trim().to_ascii_lowercase().as_str() {
             "off" | "none" | "false" => Some(AutoPairs::Off),
-"minimal" => Some(AutoPairs::Minimal),
+            "minimal" => Some(AutoPairs::Minimal),
             "basic" | "on" | "true" => Some(AutoPairs::Basic),
             "full" => Some(AutoPairs::Full),
             _ => None,
@@ -108,7 +115,9 @@ impl Editor {
         if self.mode != Mode::Insert || self.overwriting || self.table_here() {
             return false;
         }
-        let Some((open, close)) = self.auto_pairs.pair_of(c) else { return false };
+        let Some((open, close)) = self.auto_pairs.pair_of(c) else {
+            return false;
+        };
         let rope = self.current_buffer().rope();
         let at = self.sel.head().min(rope.len_chars());
         let next = rope.get_char(at);
@@ -134,7 +143,10 @@ impl Editor {
         }
         let rope = self.current_buffer().rope();
         let at = self.sel.head().min(rope.len_chars());
-        let (Some(prev), Some(next)) = (at.checked_sub(1).and_then(|p| rope.get_char(p)), rope.get_char(at)) else {
+        let (Some(prev), Some(next)) = (
+            at.checked_sub(1).and_then(|p| rope.get_char(p)),
+            rope.get_char(at),
+        ) else {
             return false;
         };
         if self.auto_pairs.pair_of(prev) != Some((prev, next)) {
@@ -158,7 +170,10 @@ impl Editor {
         }
         let rope = self.current_buffer().rope();
         let at = self.sel.head().min(rope.len_chars());
-        let (Some(prev), Some(next)) = (at.checked_sub(1).and_then(|p| rope.get_char(p)), rope.get_char(at)) else {
+        let (Some(prev), Some(next)) = (
+            at.checked_sub(1).and_then(|p| rope.get_char(p)),
+            rope.get_char(at),
+        ) else {
             return None;
         };
         if self.auto_pairs.pair_of(prev) != Some((prev, next)) {
@@ -194,7 +209,9 @@ impl Editor {
         let mut prev = None;
         for c in typed.chars() {
             let before = prev.replace(c);
-            let Some((o, close)) = self.auto_pairs.pair_of(c) else { continue };
+            let Some((o, close)) = self.auto_pairs.pair_of(c) else {
+                continue;
+            };
             match (open.last() == Some(&close), c == o) {
                 (true, _) if c == close => {
                     open.pop();

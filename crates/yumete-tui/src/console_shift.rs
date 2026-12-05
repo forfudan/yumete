@@ -30,7 +30,9 @@
 //! over numbers, so they are tested on every platform; only the three console
 //! calls are Windows code.
 
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, ModifierKeyCode};
+use ratatui::crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, ModifierKeyCode,
+};
 use yumete_ime::{FuncKey, ModifierTap};
 
 /// Virtual-key codes, as `WinUser.h` gives them.
@@ -59,7 +61,11 @@ const CHORD: u32 = RIGHT_ALT_PRESSED | LEFT_ALT_PRESSED | RIGHT_CTRL_PRESSED | L
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Record {
     /// Left or right Shift, down or up; `others` is Ctrl or Alt held with it.
-    Shift { key: FuncKey, down: bool, others: bool },
+    Shift {
+        key: FuncKey,
+        down: bool,
+        others: bool,
+    },
     /// Ctrl or Alt by itself.
     Modifier { down: bool },
     /// Any other key, crossterm's to turn into an event.
@@ -77,7 +83,10 @@ impl Record {
     /// crossterm — exactly the records crossterm reads and discards, so
     /// crossterm loses nothing it would have used.
     pub(crate) fn taken_here(self) -> bool {
-        matches!(self, Record::Shift { .. } | Record::Modifier { .. } | Record::Menu)
+        matches!(
+            self,
+            Record::Shift { .. } | Record::Modifier { .. } | Record::Menu
+        )
     }
 }
 
@@ -90,11 +99,21 @@ pub(crate) fn key_record(vk: u16, scan: u16, down: bool, state: u32, ch: u16) ->
     match vk {
         VK_SHIFT | VK_LSHIFT | VK_RSHIFT => {
             let right = vk == VK_RSHIFT || (vk == VK_SHIFT && scan == SCAN_RIGHT_SHIFT);
-            let key = if right { FuncKey::ShiftR } else { FuncKey::ShiftL };
-            Record::Shift { key, down, others: state & CHORD != 0 }
+            let key = if right {
+                FuncKey::ShiftR
+            } else {
+                FuncKey::ShiftL
+            };
+            Record::Shift {
+                key,
+                down,
+                others: state & CHORD != 0,
+            }
         }
         VK_MENU | VK_LMENU | VK_RMENU if !down && ch != 0 => Record::Key { down },
-        VK_CONTROL | VK_LCONTROL | VK_RCONTROL | VK_MENU | VK_LMENU | VK_RMENU => Record::Modifier { down },
+        VK_CONTROL | VK_LCONTROL | VK_RCONTROL | VK_MENU | VK_LMENU | VK_RMENU => {
+            Record::Modifier { down }
+        }
         _ => Record::Key { down },
     }
 }
@@ -122,7 +141,10 @@ impl LoneShift {
                 self.0.reset();
                 None
             }
-            Record::Modifier { down: false } | Record::Key { down: false } | Record::Menu | Record::Other => None,
+            Record::Modifier { down: false }
+            | Record::Key { down: false }
+            | Record::Menu
+            | Record::Other => None,
         }
     }
 
@@ -165,8 +187,8 @@ pub(crate) mod console {
     use std::time::Duration;
     use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Console::{
-        GetConsoleMode, GetStdHandle, PeekConsoleInputW, ReadConsoleInputW, FOCUS_EVENT, INPUT_RECORD, KEY_EVENT,
-        MENU_EVENT, STD_INPUT_HANDLE,
+        GetConsoleMode, GetStdHandle, PeekConsoleInputW, ReadConsoleInputW, FOCUS_EVENT,
+        INPUT_RECORD, KEY_EVENT, MENU_EVENT, STD_INPUT_HANDLE,
     };
     use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
@@ -236,7 +258,13 @@ pub(crate) mod console {
                 // Safety: `EventType` says which member of the union is set.
                 let key = unsafe { buf.Event.KeyEvent };
                 let ch = unsafe { key.uChar.UnicodeChar };
-                key_record(key.wVirtualKeyCode, key.wVirtualScanCode, key.bKeyDown != 0, key.dwControlKeyState, ch)
+                key_record(
+                    key.wVirtualKeyCode,
+                    key.wVirtualScanCode,
+                    key.bKeyDown != 0,
+                    key.dwControlKeyState,
+                    ch,
+                )
             }
             FOCUS_EVENT => Record::Focus,
             MENU_EVENT => Record::Menu,
@@ -269,9 +297,18 @@ mod tests {
     fn a_lone_shift_is_a_tap_and_the_two_shifts_are_told_apart_by_scan_code() {
         assert_eq!(taps(&[shift_l(true), shift_l(false)]), [FuncKey::ShiftL]);
         assert_eq!(taps(&[shift_r(true), shift_r(false)]), [FuncKey::ShiftR]);
-        assert_eq!(taps(&[key_record(VK_RSHIFT, 0, true, 0, 0), key_record(VK_RSHIFT, 0, false, 0, 0)]), [FuncKey::ShiftR]);
+        assert_eq!(
+            taps(&[
+                key_record(VK_RSHIFT, 0, true, 0, 0),
+                key_record(VK_RSHIFT, 0, false, 0, 0)
+            ]),
+            [FuncKey::ShiftR]
+        );
         // Held long enough to repeat, and still alone: still a tap.
-        assert_eq!(taps(&[shift_l(true), shift_l(true), shift_l(true), shift_l(false)]), [FuncKey::ShiftL]);
+        assert_eq!(
+            taps(&[shift_l(true), shift_l(true), shift_l(true), shift_l(false)]),
+            [FuncKey::ShiftL]
+        );
     }
 
     #[test]
@@ -279,7 +316,15 @@ mod tests {
         // Shift + a letter: a capital, not a switch.
         assert!(taps(&[shift_l(true), letter(true), letter(false), shift_l(false)]).is_empty());
         // Ctrl+Shift, whichever goes down first.
-        let ctrl = |down| key_record(VK_CONTROL, 0x1D, down, if down { LEFT_CTRL_PRESSED } else { 0 }, 0);
+        let ctrl = |down| {
+            key_record(
+                VK_CONTROL,
+                0x1D,
+                down,
+                if down { LEFT_CTRL_PRESSED } else { 0 },
+                0,
+            )
+        };
         assert!(taps(&[shift_l(true), ctrl(true), ctrl(false), shift_l(false)]).is_empty());
         let held = key_record(VK_SHIFT, 0x2A, true, LEFT_CTRL_PRESSED, 0);
         assert!(taps(&[ctrl(true), held, shift_l(false)]).is_empty());
@@ -288,13 +333,19 @@ mod tests {
         assert!(taps(&[shift_l(true), up_with_alt]).is_empty());
         // Left down, right down and up: the right one is the tap, as on the
         // Kitty road; the left one's release ends nothing.
-        assert_eq!(taps(&[shift_l(true), shift_r(true), shift_r(false), shift_l(false)]), [FuncKey::ShiftR]);
+        assert_eq!(
+            taps(&[shift_l(true), shift_r(true), shift_r(false), shift_l(false)]),
+            [FuncKey::ShiftR]
+        );
     }
 
     #[test]
     fn a_key_released_while_shift_goes_down_does_not_spoil_the_tap() {
         // Fast typing: the letter's release lands after Shift is already down.
-        assert_eq!(taps(&[letter(true), shift_l(true), letter(false), shift_l(false)]), [FuncKey::ShiftL]);
+        assert_eq!(
+            taps(&[letter(true), shift_l(true), letter(false), shift_l(false)]),
+            [FuncKey::ShiftL]
+        );
     }
 
     #[test]
@@ -302,7 +353,16 @@ mod tests {
         let focus = Record::Focus;
         assert!(taps(&[shift_l(true), focus, shift_l(false)]).is_empty());
         // …and does not eat the next one.
-        assert_eq!(taps(&[shift_l(true), focus, letter(true), shift_l(true), shift_l(false)]), [FuncKey::ShiftL]);
+        assert_eq!(
+            taps(&[
+                shift_l(true),
+                focus,
+                letter(true),
+                shift_l(true),
+                shift_l(false)
+            ]),
+            [FuncKey::ShiftL]
+        );
     }
 
     #[test]

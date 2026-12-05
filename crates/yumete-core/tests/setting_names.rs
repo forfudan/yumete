@@ -16,7 +16,13 @@ fn a_setting_completes_by_its_name_on_the_panel() {
     ]);
     let offered = |line: &str| -> (usize, Vec<(String, Option<String>)>) {
         let (at, choices) = complete_at(line);
-        (at, choices.iter().map(|c| (c.name.to_string(), c.note.map(str::to_string))).collect())
+        (
+            at,
+            choices
+                .iter()
+                .map(|c| (c.name.to_string(), c.note.map(str::to_string)))
+                .collect(),
+        )
     };
 
     messages::set_language(Language::Simplified);
@@ -26,21 +32,48 @@ fn a_setting_completes_by_its_name_on_the_panel() {
     assert_eq!(at, ":settings ".len());
     assert_eq!(
         rows,
-        [("缩进参考线".to_string(), Some("editor.indent_guides".to_string())), ("首行缩进".to_string(), Some("editor.indent".to_string()))]
+        [
+            (
+                "缩进参考线".to_string(),
+                Some("editor.indent_guides".to_string())
+            ),
+            ("首行缩进".to_string(), Some("editor.indent".to_string()))
+        ]
     );
     // Typed in the other script, offered in this one.
-    assert_eq!(offered(":settings 首行縮").1, [("首行缩进".to_string(), Some("editor.indent".to_string()))]);
+    assert_eq!(
+        offered(":settings 首行縮").1,
+        [("首行缩进".to_string(), Some("editor.indent".to_string()))]
+    );
     // The path still completes, and a path is not offered twice by a name.
-    assert_eq!(offered(":settings editor.scr").1, [("editor.scrolloff".to_string(), None)]);
+    assert_eq!(
+        offered(":settings editor.scr").1,
+        [("editor.scrolloff".to_string(), None)]
+    );
 
     messages::set_language(Language::English);
     // A name with a space in it is one argument, typed on past the space.
     let (at, rows) = offered(":settings first-line in");
     assert_eq!(at, ":settings ".len());
-    assert_eq!(rows, [("first-line indent".to_string(), Some("editor.indent".to_string()))]);
-    assert_eq!(offered(":set FIRST").1, [("first-line indent".to_string(), Some("editor.indent".to_string()))]);
+    assert_eq!(
+        rows,
+        [(
+            "first-line indent".to_string(),
+            Some("editor.indent".to_string())
+        )]
+    );
+    assert_eq!(
+        offered(":set FIRST").1,
+        [(
+            "first-line indent".to_string(),
+            Some("editor.indent".to_string())
+        )]
+    );
     // What the completion writes is what the panel goes to.
-    assert_eq!(parse(":settings first-line indent"), Ok(Command::Settings(Some("first-line indent".to_string()))));
+    assert_eq!(
+        parse(":settings first-line indent"),
+        Ok(Command::Settings(Some("first-line indent".to_string())))
+    );
 
     messages::set_language(Language::Traditional);
 }

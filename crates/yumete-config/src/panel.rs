@@ -33,8 +33,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::settings_ui::{Kind, Setting, GROUPS, SETTINGS, THEME_COLOURS, THEME_COLOURS_ROW};
-use yumete_cjk::{Flavor, FlavorItem, FlavorLevel, KeyPreset};
 use crate::write_back::{rewrite, Change};
+use yumete_cjk::{Flavor, FlavorItem, FlavorLevel, KeyPreset};
 
 /// 一個值是從哪一層來的。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,9 +63,18 @@ pub struct LayerName {
 
 /// 三層，出廠在最底下。
 pub const LAYERS: &[LayerName] = &[
-    LayerName { layer: Layer::Factory, label: "settings.layer.factory" },
-    LayerName { layer: Layer::Global, label: "settings.layer.global" },
-    LayerName { layer: Layer::Local, label: "settings.layer.local" },
+    LayerName {
+        layer: Layer::Factory,
+        label: "settings.layer.factory",
+    },
+    LayerName {
+        layer: Layer::Global,
+        label: "settings.layer.global",
+    },
+    LayerName {
+        layer: Layer::Local,
+        label: "settings.layer.local",
+    },
 ];
 
 impl Layer {
@@ -168,9 +177,11 @@ fn put(path: &std::path::Path, text: Option<&str>) -> Result<(), SaveError> {
                 return Err(SaveError::LinkToNothing(path.to_path_buf()));
             }
             if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| SaveError::Io(format!("{}: {e}", parent.display())))?;
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| SaveError::Io(format!("{}: {e}", parent.display())))?;
             }
-            write_atomically(path, text).map_err(|e| SaveError::Io(format!("{}: {e}", path.display())))
+            write_atomically(path, text)
+                .map_err(|e| SaveError::Io(format!("{}: {e}", path.display())))
         }
         None => match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -188,7 +199,10 @@ impl Sheet {
         let there = read.is_some();
         let text = read.unwrap_or_default();
         let seen = path.as_deref().and_then(stamp);
-        Sheet { stamp: seen, ..Sheet::of_text(path, there, text) }
+        Sheet {
+            stamp: seen,
+            ..Sheet::of_text(path, there, text)
+        }
     }
 
     /// **What the disk holds now, taken in**: the text, whether it is there,
@@ -197,7 +211,11 @@ impl Sheet {
         let edits = std::mem::take(&mut self.edits);
         let fresh = Sheet::of_text(self.path.clone(), read.is_some(), read.unwrap_or_default());
         let seen = self.path.as_deref().and_then(stamp);
-        *self = Sheet { edits, stamp: seen, ..fresh };
+        *self = Sheet {
+            edits,
+            stamp: seen,
+            ..fresh
+        };
     }
 
     /// A sheet of `text`, as if read from `path`.
@@ -240,7 +258,9 @@ impl Sheet {
     /// Whether `path`, or a key under it (a page's row), has an unsaved edit.
     pub fn edited(&self, path: &str) -> bool {
         let under = format!("{path}.");
-        self.edits.keys().any(|k| k == path || k.starts_with(&under))
+        self.edits
+            .keys()
+            .any(|k| k == path || k.starts_with(&under))
     }
 }
 
@@ -304,7 +324,10 @@ pub fn written(change: &Change) -> String {
         // Warning: **要轉義。** 對面 [`declared_in`] 讀的是 `toml_edit` 吐出來的字串，
         // 那一頭轉義過；這一頭不轉，值裏帶一個 `"` 或 `\` 兩邊就永遠對不上，
         // `settle` 判不出「改回原值」，那一筆從此掛着「改了還没存」。
-        Change::Text(s) => toml_edit::Value::from(s.as_str()).to_string().trim().to_string(),
+        Change::Text(s) => toml_edit::Value::from(s.as_str())
+            .to_string()
+            .trim()
+            .to_string(),
         // 撤掉那一項的人看見的不是一個值，[`Sheet::says`] 先接住了。
         Change::Drop => String::new(),
         Change::Written(repr) => repr.clone(),
@@ -331,7 +354,11 @@ fn same_value(a: &str, b: &str) -> bool {
             // the panel: the same list.
             _ => match (x.as_array(), y.as_array()) {
                 (Some(x), Some(y)) => {
-                    let numbers = |a: &toml_edit::Array| a.iter().map(toml_edit::Value::as_integer).collect::<Vec<_>>();
+                    let numbers = |a: &toml_edit::Array| {
+                        a.iter()
+                            .map(toml_edit::Value::as_integer)
+                            .collect::<Vec<_>>()
+                    };
                     numbers(x) == numbers(y)
                 }
                 _ => false,
@@ -344,8 +371,17 @@ fn same_value(a: &str, b: &str) -> bool {
 /// **A list of columns as it is typed**: `[80, 100]` is `80 100`, and the
 /// empty list nothing.
 pub fn columns_typed(repr: &str) -> String {
-    match repr.parse::<toml_edit::Value>().ok().as_ref().and_then(toml_edit::Value::as_array) {
-        Some(list) => list.iter().map(|v| v.to_string().trim().to_string()).collect::<Vec<_>>().join(" "),
+    match repr
+        .parse::<toml_edit::Value>()
+        .ok()
+        .as_ref()
+        .and_then(toml_edit::Value::as_array)
+    {
+        Some(list) => list
+            .iter()
+            .map(|v| v.to_string().trim().to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
         None => repr.to_string(),
     }
 }
@@ -547,7 +583,11 @@ pub enum SaveError {
     /// The file is one the loader cannot read (a TOML error, or a name it
     /// does not take): writing into it would claim settings that are not in
     /// force. The line is 0 起算; the message is the parser's.
-    Unread { path: PathBuf, line: usize, said: String },
+    Unread {
+        path: PathBuf,
+        line: usize,
+        said: String,
+    },
     /// The disk said no.
     Io(String),
     /// The config path is a link whose target is not there: saving would
@@ -631,7 +671,10 @@ pub fn all_rows() -> Vec<&'static Setting> {
     GROUPS
         .iter()
         .flat_map(|named| {
-            SETTINGS.iter().chain(std::iter::once(&THEME_COLOURS_ROW)).filter(move |s| s.group == named.group)
+            SETTINGS
+                .iter()
+                .chain(std::iter::once(&THEME_COLOURS_ROW))
+                .filter(move |s| s.group == named.group)
         })
         .collect()
 }
@@ -680,7 +723,10 @@ impl Panel {
     /// row): the row gets a mark.
     pub fn set_here(&self, path: &str) -> bool {
         let under = format!("{path}.");
-        self.sheet().declared.keys().any(|k| k == path || k.starts_with(&under))
+        self.sheet()
+            .declared
+            .keys()
+            .any(|k| k == path || k.starts_with(&under))
     }
 
     /// The files that cannot be read, global first: the panel says so at the
@@ -727,7 +773,10 @@ impl Panel {
     pub fn narrow_to(&mut self, found: Option<Vec<usize>>, best: Option<usize>) {
         self.narrow(found);
         let all = all_rows();
-        if let Some(at) = best.and_then(|b| all.get(b)).and_then(|b| self.rows().iter().position(|s| s.path() == b.path())) {
+        if let Some(at) = best
+            .and_then(|b| all.get(b))
+            .and_then(|b| self.rows().iter().position(|s| s.path() == b.path()))
+        {
             self.row = at;
         }
     }
@@ -747,13 +796,20 @@ impl Panel {
         let all = all_rows();
         // helix spells its keys in kebab case (`end-of-line-diagnostics`).
         let snake = name.replace('-', "_");
-        let by_path = all.iter().position(|s| s.path() == name || s.path() == snake);
+        let by_path = all
+            .iter()
+            .position(|s| s.path() == name || s.path() == snake);
         let by_key = || {
-            let keyed: Vec<usize> = (0..all.len()).filter(|i| all[*i].key == name || all[*i].key == snake).collect();
+            let keyed: Vec<usize> = (0..all.len())
+                .filter(|i| all[*i].key == name || all[*i].key == snake)
+                .collect();
             (keyed.len() == 1).then(|| keyed[0])
         };
         let folded = name.to_lowercase();
-        let by_label = || all.iter().position(|s| names(s).iter().any(|n| n.trim().to_lowercase() == folded));
+        let by_label = || {
+            all.iter()
+                .position(|s| names(s).iter().any(|n| n.trim().to_lowercase() == folded))
+        };
         match by_path.or_else(by_key).or_else(by_label) {
             Some(at) => {
                 self.found = None;
@@ -836,11 +892,21 @@ impl Panel {
             }
             return value;
         }
-        let Kind::Count { low, high, zero, off } = setting.kind else { return value };
+        let Kind::Count {
+            low,
+            high,
+            zero,
+            off,
+        } = setting.kind
+        else {
+            return value;
+        };
         if off.is_some() && value.trim().parse::<i64>().is_ok_and(|n| n < 0) {
             return "-1".to_string();
         }
-        let Ok(n) = value.trim().parse::<usize>() else { return value };
+        let Ok(n) = value.trim().parse::<usize>() else {
+            return value;
+        };
         if n == 0 && zero.is_some() {
             return value;
         }
@@ -868,7 +934,9 @@ impl Panel {
         let mut moved = Vec::new();
         for which in [Which::Global, Which::Local] {
             let sheet = self.sheet_mut_of(which);
-            let Some(path) = sheet.path.clone() else { continue };
+            let Some(path) = sheet.path.clone() else {
+                continue;
+            };
             if stamp(&path) == sheet.stamp {
                 continue;
             }
@@ -971,7 +1039,9 @@ impl Panel {
 
     /// The group's first row: a click on its name in the left column.
     pub fn to_group(&mut self, group: usize) {
-        let Some(named) = GROUPS.get(group) else { return };
+        let Some(named) = GROUPS.get(group) else {
+            return;
+        };
         self.leave_colours();
         if let Some(at) = self.rows().iter().position(|s| s.group == named.group) {
             self.row = at;
@@ -1015,7 +1085,12 @@ impl Panel {
     /// **Whether this row's value is typed**: a number or a piece of text.
     /// `Enter`, Space and `p` open the one-line editor on it.
     pub fn types_here(&self) -> bool {
-        self.here().is_some_and(|s| matches!(s.kind, Kind::Count { .. } | Kind::Columns { .. } | Kind::Text | Kind::Colour))
+        self.here().is_some_and(|s| {
+            matches!(
+                s.kind,
+                Kind::Count { .. } | Kind::Columns { .. } | Kind::Text | Kind::Colour
+            )
+        })
     }
 
     /// What the one-line editor starts from: this file's value, or what the
@@ -1076,10 +1151,14 @@ impl Panel {
     /// list; for a scheme, the ones installed when the front end said; for
     /// an annotation mode, `off` and every mode either file writes.
     pub fn choices(&self, setting: &Setting) -> Vec<String> {
-        let (Kind::Pick(choices) | Kind::PickOr(choices)) = setting.kind else { return Vec::new() };
+        let (Kind::Pick(choices) | Kind::PickOr(choices)) = setting.kind else {
+            return Vec::new();
+        };
         match (setting.path().as_str(), &self.schemes) {
             ("ime.scheme", Some(schemes)) => schemes.names.clone(),
-            ("ime.annotation", _) => std::iter::once("off".to_string()).chain(self.annotation_modes()).collect(),
+            ("ime.annotation", _) => std::iter::once("off".to_string())
+                .chain(self.annotation_modes())
+                .collect(),
             _ => choices.iter().map(|c| c.word.to_string()).collect(),
         }
     }
@@ -1103,8 +1182,12 @@ impl Panel {
 
     /// `Enter` in the list: that value, for the row.
     pub fn popup_choose(&mut self) {
-        let Some(popup) = self.popup.take() else { return };
-        let (Some(setting), Some(word)) = (self.here(), popup.words.get(popup.at)) else { return };
+        let Some(popup) = self.popup.take() else {
+            return;
+        };
+        let (Some(setting), Some(word)) = (self.here(), popup.words.get(popup.at)) else {
+            return;
+        };
         self.settle(setting, Change::Text(word.clone()));
     }
 
@@ -1114,7 +1197,9 @@ impl Panel {
     /// pulled into it, and a word that is not a number is refused, not
     /// dropped. Gives whether it was taken.
     pub fn commit_value(&mut self, typed: &str) -> bool {
-        let Some(setting) = self.here() else { return false };
+        let Some(setting) = self.here() else {
+            return false;
+        };
         match self.check(setting, typed) {
             // Nothing typed for a colour: the line goes, and the theme's
             // colour is back.
@@ -1142,10 +1227,19 @@ impl Panel {
     pub fn check(&self, setting: &Setting, typed: &str) -> Result<Change, Refusal> {
         let word = typed.trim();
         match setting.kind {
-            Kind::Count { low, high, zero, off } => {
+            Kind::Count {
+                low,
+                high,
+                zero,
+                off,
+            } => {
                 let apart = zero.is_some() && low > 0;
                 let Ok(n) = word.parse::<i64>() else {
-                    return Err(Refusal::NotANumber { low, high, zero: apart });
+                    return Err(Refusal::NotANumber {
+                        low,
+                        high,
+                        zero: apart,
+                    });
                 };
                 // Below zero is the one value under the range, whatever was typed.
                 if off.is_some() && n < 0 {
@@ -1154,25 +1248,44 @@ impl Panel {
                 let inside = (n >= low as i64 && n <= high as i64) || (apart && n == 0);
                 match inside {
                     true => Ok(Change::Count(n)),
-                    false => Err(Refusal::OutOfRange { low, high, zero: apart }),
+                    false => Err(Refusal::OutOfRange {
+                        low,
+                        high,
+                        zero: apart,
+                    }),
                 }
             }
             // Each word a number in the range, as a single count is: a list
             // with one bad column in it is refused whole, not taken in part.
             Kind::Columns { low, high } => {
                 let mut columns = Vec::new();
-                for word in word.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()) {
+                for word in word
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|w| !w.is_empty())
+                {
                     let Ok(n) = word.parse::<i64>() else {
-                        return Err(Refusal::NotANumber { low, high, zero: false });
+                        return Err(Refusal::NotANumber {
+                            low,
+                            high,
+                            zero: false,
+                        });
                     };
                     if n < low as i64 || n > high as i64 {
-                        return Err(Refusal::OutOfRange { low, high, zero: false });
+                        return Err(Refusal::OutOfRange {
+                            low,
+                            high,
+                            zero: false,
+                        });
                     }
                     columns.push(n);
                 }
                 columns.sort_unstable();
                 columns.dedup();
-                let list = columns.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+                let list = columns
+                    .iter()
+                    .map(i64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 Ok(Change::Written(format!("[{list}]")))
             }
             Kind::PickOr(_) | Kind::Pick(_) => {
@@ -1184,20 +1297,30 @@ impl Panel {
                 };
                 match (word.is_empty(), takes) {
                     (true, _) => Err(Refusal::Empty { names }),
-                    (false, false) => Err(Refusal::NotOneOf { word: word.to_string(), names }),
+                    (false, false) => Err(Refusal::NotOneOf {
+                        word: word.to_string(),
+                        names,
+                    }),
                     (false, true) => Ok(Change::Text(word.to_string())),
                 }
             }
             Kind::Tick => match word {
                 "true" => Ok(Change::Tick(true)),
                 "false" => Ok(Change::Tick(false)),
-                _ => Err(Refusal::NotOneOf { word: word.to_string(), names: vec!["true".into(), "false".into()] }),
+                _ => Err(Refusal::NotOneOf {
+                    word: word.to_string(),
+                    names: vec!["true".into(), "false".into()],
+                }),
             },
             // Empty follows the theme again; anything else is what the
             // loader says of it, as it says it of the file.
             Kind::Colour if word.is_empty() => Ok(Change::Drop),
             Kind::Colour => {
-                let said = crate::faults::said_of(setting.table, setting.key, &toml_edit::Value::from(word));
+                let said = crate::faults::said_of(
+                    setting.table,
+                    setting.key,
+                    &toml_edit::Value::from(word),
+                );
                 match said.into_iter().next() {
                     Some(said) => Err(Refusal::Loader(said)),
                     None => Ok(Change::Text(word.to_string())),
@@ -1206,11 +1329,18 @@ impl Panel {
             Kind::Text | Kind::Page => {
                 // An empty list the loader quietly takes as no list at all,
                 // the factory one standing: setting it would change nothing.
-                let wants_some = matches!(setting.path().as_str(), "export.font_family" | "panel.markers");
+                let wants_some = matches!(
+                    setting.path().as_str(),
+                    "export.font_family" | "panel.markers"
+                );
                 if wants_some && word.is_empty() {
                     return Err(Refusal::Empty { names: Vec::new() });
                 }
-                let said = crate::faults::said_of(setting.table, setting.key, &toml_edit::Value::from(typed));
+                let said = crate::faults::said_of(
+                    setting.table,
+                    setting.key,
+                    &toml_edit::Value::from(typed),
+                );
                 match said.into_iter().next() {
                     Some(said) => Err(Refusal::Loader(said)),
                     None => Ok(Change::Text(typed.to_string())),
@@ -1274,7 +1404,10 @@ impl Panel {
     // ---- The flavour's page ----------------------------------------------
 
     fn setting(path: &str) -> &'static Setting {
-        SETTINGS.iter().find(|s| s.path() == path).expect("a row the panel has")
+        SETTINGS
+            .iter()
+            .find(|s| s.path() == path)
+            .expect("a row the panel has")
     }
 
     /// The level in force, as the panel shows it (unsaved edits count).
@@ -1306,7 +1439,11 @@ impl Panel {
 
     /// What the level alone makes of an item.
     pub fn item_by_level(&self, item: FlavorItem) -> bool {
-        Flavor { level: self.flavor_level(), items: Default::default() }.on(item, self.item_keymap(item))
+        Flavor {
+            level: self.flavor_level(),
+            items: Default::default(),
+        }
+        .on(item, self.item_keymap(item))
     }
 
     fn said_bool(raw: Option<String>) -> Option<bool> {
@@ -1339,7 +1476,9 @@ impl Panel {
         let path = Self::item_path(item);
         match self.into {
             Which::Global => self.item_by_level(item),
-            Which::Local => Self::said_bool(self.global.says(&path)).unwrap_or_else(|| self.item_by_level(item)),
+            Which::Local => {
+                Self::said_bool(self.global.says(&path)).unwrap_or_else(|| self.item_by_level(item))
+            }
         }
     }
 
@@ -1380,19 +1519,26 @@ impl Panel {
             FlavorItem::ALL
                 .iter()
                 .copied()
-                .filter(|i| i.info().keymaps.contains(&keymap) && i.info().level == level && !i.by_name())
+                .filter(|i| {
+                    i.info().keymaps.contains(&keymap) && i.info().level == level && !i.by_name()
+                })
                 .collect()
         };
         push(FlavorSection::Basic, here(FlavorLevel::Basic));
         push(FlavorSection::Full, here(FlavorLevel::Full));
-        let named: Vec<FlavorItem> =
-            FlavorItem::ALL.iter().copied().filter(|i| i.info().keymaps.contains(&keymap) && i.by_name()).collect();
+        let named: Vec<FlavorItem> = FlavorItem::ALL
+            .iter()
+            .copied()
+            .filter(|i| i.info().keymaps.contains(&keymap) && i.by_name())
+            .collect();
         push(FlavorSection::ByName, named);
         for other in KeyPreset::ALL.into_iter().filter(|k| *k != keymap) {
             let items: Vec<FlavorItem> = FlavorItem::ALL
                 .iter()
                 .copied()
-                .filter(|i| !i.info().keymaps.contains(&keymap) && i.info().keymaps.contains(&other))
+                .filter(|i| {
+                    !i.info().keymaps.contains(&keymap) && i.info().keymaps.contains(&other)
+                })
                 .collect();
             push(FlavorSection::Other(other), items);
         }
@@ -1403,8 +1549,11 @@ impl Panel {
     /// are written by name in either file.
     pub fn flavor_counts(&self) -> (usize, usize, usize) {
         let keymap = self.flavor_keymap();
-        let here: Vec<FlavorItem> =
-            FlavorItem::ALL.iter().copied().filter(|i| i.info().keymaps.contains(&keymap)).collect();
+        let here: Vec<FlavorItem> = FlavorItem::ALL
+            .iter()
+            .copied()
+            .filter(|i| i.info().keymaps.contains(&keymap))
+            .collect();
         let on = here.iter().filter(|i| self.item_shown(**i).0).count();
         let named = FlavorItem::ALL
             .iter()
@@ -1415,7 +1564,9 @@ impl Panel {
 
     /// The page's row the cursor is on.
     pub fn flavor_here(&self) -> Option<FlavorRow> {
-        let at = self.page.filter(|_| self.subpage() == Some(Subpage::Flavor))?;
+        let at = self
+            .page
+            .filter(|_| self.subpage() == Some(Subpage::Flavor))?;
         self.flavor_rows().get(at).map(|(_, row)| *row)
     }
 
@@ -1534,12 +1685,16 @@ impl Panel {
     /// The modes, as the panel shows them: yume's two, then every name
     /// either file writes, in order.
     pub fn annotation_modes(&self) -> Vec<String> {
-        let mut names: Vec<String> =
-            crate::FACTORY_ANNOTATION_MODES.iter().map(|(n, _)| n.to_string()).collect();
+        let mut names: Vec<String> = crate::FACTORY_ANNOTATION_MODES
+            .iter()
+            .map(|(n, _)| n.to_string())
+            .collect();
         let mut more = std::collections::BTreeSet::new();
         for sheet in [&self.global, &self.local] {
             for path in sheet.declared.keys().chain(sheet.edits.keys()) {
-                let Some(rest) = path.strip_prefix("ime.annotation_modes.") else { continue };
+                let Some(rest) = path.strip_prefix("ime.annotation_modes.") else {
+                    continue;
+                };
                 if let Some((name, _)) = rest.rsplit_once('.') {
                     if crate::annotation_name_usable(name) && !names.iter().any(|n| n == name) {
                         more.insert(name.to_string());
@@ -1557,7 +1712,13 @@ impl Panel {
         let mut rows = Vec::new();
         for mode in self.annotation_modes() {
             for (n, field) in crate::ANNOTATION_FIELDS.iter().enumerate() {
-                rows.push(((n == 0).then(|| mode.clone()), AnnotationRow { mode: mode.clone(), field }));
+                rows.push((
+                    (n == 0).then(|| mode.clone()),
+                    AnnotationRow {
+                        mode: mode.clone(),
+                        field,
+                    },
+                ));
             }
         }
         rows
@@ -1565,8 +1726,13 @@ impl Panel {
 
     /// The page's row the cursor is on.
     pub fn annotation_here(&self) -> Option<AnnotationRow> {
-        let at = self.page.filter(|_| self.subpage() == Some(Subpage::Annotation))?;
-        self.annotation_rows().into_iter().nth(at).map(|(_, row)| row)
+        let at = self
+            .page
+            .filter(|_| self.subpage() == Some(Subpage::Annotation))?;
+        self.annotation_rows()
+            .into_iter()
+            .nth(at)
+            .map(|(_, row)| row)
     }
 
     /// What the factory says of a field: yume's two modes have their ticks,
@@ -1602,16 +1768,25 @@ impl Panel {
         crate::ANNOTATION_FIELDS
             .iter()
             .copied()
-            .filter(|field| self.field_shown(&AnnotationRow { mode: mode.to_string(), field }).0)
+            .filter(|field| {
+                self.field_shown(&AnnotationRow {
+                    mode: mode.to_string(),
+                    field,
+                })
+                .0
+            })
             .collect()
     }
 
     fn annotation_press(&mut self) {
-        let Some(row) = self.annotation_here() else { return };
+        let Some(row) = self.annotation_here() else {
+            return;
+        };
         let path = Self::field_path(&row);
         let below = match self.into {
             Which::Global => Self::field_by_factory(&row),
-            Which::Local => Self::said_bool(self.global.says(&path)).unwrap_or_else(|| Self::field_by_factory(&row)),
+            Which::Local => Self::said_bool(self.global.says(&path))
+                .unwrap_or_else(|| Self::field_by_factory(&row)),
         };
         self.flip(path, below);
     }
@@ -1624,7 +1799,10 @@ impl Panel {
             Some(FlavorRow::Level) => {
                 let level = Self::setting("keys.flavor");
                 let now = unwritten(&self.mine_now(level));
-                let at = FlavorLevel::NAMES.iter().position(|n| *n == now).unwrap_or(0);
+                let at = FlavorLevel::NAMES
+                    .iter()
+                    .position(|n| *n == now)
+                    .unwrap_or(0);
                 let next = FlavorLevel::NAMES[(at + 1) % FlavorLevel::NAMES.len()];
                 self.settle(level, Change::Text(next.to_string()));
             }
@@ -1672,7 +1850,9 @@ impl Panel {
             true => self.undo.pop(),
             false => self.redo.pop(),
         };
-        let Some(mut step) = popped else { return Ok(None) };
+        let Some(mut step) = popped else {
+            return Ok(None);
+        };
         let keep = |panel: &mut Panel, step: Step| match back {
             true => panel.undo.push(step),
             false => panel.redo.push(step),
@@ -1732,7 +1912,10 @@ impl Panel {
                 .iter()
                 .map(|(key, before, after)| {
                     let to = if back { before } else { after };
-                    (key.clone(), to.clone().map_or(Change::Drop, Change::Written))
+                    (
+                        key.clone(),
+                        to.clone().map_or(Change::Drop, Change::Written),
+                    )
                 })
                 .collect();
             rewrite(text, &changes).map_err(SaveError::Io)
@@ -1745,11 +1928,19 @@ impl Panel {
                     false => (&entry.before, &entry.after),
                 };
                 if disk == *from {
-                    return Ok(Replanned { want: want.clone(), other: disk, moved: false });
+                    return Ok(Replanned {
+                        want: want.clone(),
+                        other: disk,
+                        moved: false,
+                    });
                 }
                 let now = disk.as_deref().unwrap_or("");
                 if let Some((line, said)) = crate::faults::unread(now) {
-                    return Err(SaveError::Unread { path: entry.path.clone(), line, said });
+                    return Err(SaveError::Unread {
+                        path: entry.path.clone(),
+                        line,
+                        said,
+                    });
                 }
                 let fresh = keyed(entry, now, back)?;
                 // A file gone, and nothing to put in it: it stays gone.
@@ -1762,7 +1953,11 @@ impl Panel {
                     true => None,
                     false => Some(other),
                 };
-                Ok(Replanned { want, other, moved: true })
+                Ok(Replanned {
+                    want,
+                    other,
+                    moved: true,
+                })
             })
             .collect()
     }
@@ -1800,20 +1995,27 @@ impl Panel {
             // panel read at opening, or changed outside from 3 to 9 and set to 5
             // here, `u` would write 3.
             let was = declared_in(now.as_deref().unwrap_or(""));
-            let keys: Vec<(String, Option<String>, Option<String>)> = std::mem::take(&mut sheet.edits)
-                .into_iter()
-                .map(|(key, change)| {
-                    let after = match change {
-                        Change::Drop => None,
-                        other => Some(written(&other)),
-                    };
-                    (key.clone(), was.get(&key).cloned(), after)
-                })
-                .filter(|(_, before, after)| before != after)
-                .collect();
+            let keys: Vec<(String, Option<String>, Option<String>)> =
+                std::mem::take(&mut sheet.edits)
+                    .into_iter()
+                    .map(|(key, change)| {
+                        let after = match change {
+                            Change::Drop => None,
+                            other => Some(written(&other)),
+                        };
+                        (key.clone(), was.get(&key).cloned(), after)
+                    })
+                    .filter(|(_, before, after)| before != after)
+                    .collect();
             let moved = now.as_deref().unwrap_or("") != sheet.text || now.is_some() != sheet.there;
             if now.as_deref() != Some(fresh.as_str()) {
-                step.push(Stepped { which, path: path.clone(), before: now, after: Some(fresh.clone()), keys });
+                step.push(Stepped {
+                    which,
+                    path: path.clone(),
+                    before: now,
+                    after: Some(fresh.clone()),
+                    keys,
+                });
             }
             sheet.took(Some(fresh));
             if moved {
@@ -1855,8 +2057,11 @@ impl Panel {
             if let Some((line, said)) = crate::faults::unread(text) {
                 return Err(SaveError::Unread { path, line, said });
             }
-            let changes: Vec<(String, Change)> =
-                sheet.edits.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            let changes: Vec<(String, Change)> = sheet
+                .edits
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
             let fresh = rewrite(text, &changes).map_err(SaveError::Io)?;
             plan.push((which, path, now, fresh));
         }
@@ -1903,8 +2108,16 @@ fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
         .unwrap_or(0);
     // The same shape as yumete-core's temporary files, so one
     // ignore line, `*.yumete-tmp`, covers a crash in the middle of either.
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = dir.join(format!(".{}.{}-{}.yumete-tmp", name.trim_start_matches('.'), std::process::id(), nanos));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = dir.join(format!(
+        ".{}.{}-{}.yumete-tmp",
+        name.trim_start_matches('.'),
+        std::process::id(),
+        nanos
+    ));
     let written = (|| -> std::io::Result<()> {
         // Warning: **只讀的檔就不動它。** 同 `yumete_core::buffer::write_bytes_with_model`：`rename` 換的是目録項，
         // 檔自己的權限攔不住——`chmod 444 config.toml` 是有人說「這份別動」。
@@ -1945,8 +2158,16 @@ mod tests {
 
     fn panel(global: &str, local: &str) -> Panel {
         let mut p = Panel::open(None, None);
-        p.global = Sheet::of_text(Some(PathBuf::from("/nowhere/config.toml")), true, global.to_string());
-        p.local = Sheet::of_text(Some(PathBuf::from("/nowhere/.yumete/config.toml")), true, local.to_string());
+        p.global = Sheet::of_text(
+            Some(PathBuf::from("/nowhere/config.toml")),
+            true,
+            global.to_string(),
+        );
+        p.local = Sheet::of_text(
+            Some(PathBuf::from("/nowhere/.yumete/config.toml")),
+            true,
+            local.to_string(),
+        );
         p
     }
 
@@ -1978,18 +2199,40 @@ mod tests {
         assert_eq!(shown.under, Some((Layer::Global, "4".to_string())));
         let bare = panel("", "");
         let shown = bare.shown(find("editor.indent"));
-        assert_eq!((shown.value.as_str(), shown.from, shown.under), ("0", Layer::Factory, None));
+        assert_eq!(
+            (shown.value.as_str(), shown.from, shown.under),
+            ("0", Layer::Factory, None)
+        );
     }
 
     /// **面板顯示的要是編輯器真用的那個值**。
     #[test]
     fn the_panel_shows_what_the_editor_takes_not_what_the_file_says() {
-        let p = panel("[editor]\nzong_length = 2\npages_vertical = 99\n\n[panel]\nmarkers = \"\"\n", "");
-        assert_eq!(p.shown(find("editor.zong_length")).value, "8", "域是「0，或者 8 到 64」");
-        assert_eq!(p.shown(find("editor.pages_vertical")).value, "4", "上限夾住");
-        assert_eq!(p.shown(find("panel.markers")).value, find("panel.markers").factory, "空的留出廠那一串");
+        let p = panel(
+            "[editor]\nzong_length = 2\npages_vertical = 99\n\n[panel]\nmarkers = \"\"\n",
+            "",
+        );
+        assert_eq!(
+            p.shown(find("editor.zong_length")).value,
+            "8",
+            "域是「0，或者 8 到 64」"
+        );
+        assert_eq!(
+            p.shown(find("editor.pages_vertical")).value,
+            "4",
+            "上限夾住"
+        );
+        assert_eq!(
+            p.shown(find("panel.markers")).value,
+            find("panel.markers").factory,
+            "空的留出廠那一串"
+        );
         let zero = panel("[editor]\nzong_length = 0\n", "");
-        assert_eq!(zero.shown(find("editor.zong_length")).value, "0", "0 ＝與窗口同高");
+        assert_eq!(
+            zero.shown(find("editor.zong_length")).value,
+            "0",
+            "0 ＝與窗口同高"
+        );
     }
 
     /// **One list, the groups its headings**: `j` walks from
@@ -1999,12 +2242,23 @@ mod tests {
     fn the_rows_are_one_list_across_the_groups() {
         let mut p = panel("", "");
         let all = all_rows();
-        assert_eq!(all.len(), SETTINGS.len() + 1, "every setting, once, and the row of the colours");
-        let first_of_marks = all.iter().position(|s| s.group == crate::settings_ui::Group::Marks).unwrap();
+        assert_eq!(
+            all.len(),
+            SETTINGS.len() + 1,
+            "every setting, once, and the row of the colours"
+        );
+        let first_of_marks = all
+            .iter()
+            .position(|s| s.group == crate::settings_ui::Group::Marks)
+            .unwrap();
         p.row = first_of_marks - 1;
         assert_eq!(p.group(), 0);
         p.step(true);
-        assert_eq!((p.row, p.group()), (first_of_marks, 1), "into the next group");
+        assert_eq!(
+            (p.row, p.group()),
+            (first_of_marks, 1),
+            "into the next group"
+        );
         p.last();
         assert_eq!(p.row, all.len() - 1);
         p.step(true);
@@ -2044,8 +2298,15 @@ mod tests {
         assert_eq!(p.here().map(|s| s.path()), Some("export.page".into()));
         assert!(p.go_to("scrolloff", |_| Vec::new()));
         assert_eq!(p.here().map(|s| s.key), Some("scrolloff"));
-        assert!(!p.go_to("editor", |_| Vec::new()), "a table is not a setting");
-        assert!(p.go_to("光標邊距", |s| if s.key == "scrolloff" { vec!["光標邊距".into()] } else { Vec::new() }));
+        assert!(
+            !p.go_to("editor", |_| Vec::new()),
+            "a table is not a setting"
+        );
+        assert!(p.go_to("光標邊距", |s| if s.key == "scrolloff" {
+            vec!["光標邊距".into()]
+        } else {
+            Vec::new()
+        }));
         assert!(!p.go_to("nosuch", |_| Vec::new()));
     }
 
@@ -2059,11 +2320,19 @@ mod tests {
         p.press();
         assert_eq!(p.shown(find("editor.layout")).value, "\"vertical\"");
         p.press();
-        assert_eq!(p.shown(find("editor.layout")).value, "\"horizontal\"", "轉回來");
+        assert_eq!(
+            p.shown(find("editor.layout")).value,
+            "\"horizontal\"",
+            "轉回來"
+        );
         let mut p = on(p, "editor.pages_vertical");
         assert!(p.types_here());
         p.press();
-        assert_eq!(p.shown(find("editor.pages_vertical")).value, "1", "typed, not stepped");
+        assert_eq!(
+            p.shown(find("editor.pages_vertical")).value,
+            "1",
+            "typed, not stepped"
+        );
         assert_eq!(p.typing_from(), "1");
     }
 
@@ -2097,7 +2366,10 @@ mod tests {
     /// says when there was none.
     #[test]
     fn reset_falls_back_to_the_layer_below() {
-        let mut p = on(panel("[editor]\nindent = 4\n", "[editor]\nindent = 2\n"), "editor.indent");
+        let mut p = on(
+            panel("[editor]\nindent = 4\n", "[editor]\nindent = 2\n"),
+            "editor.indent",
+        );
         p.into = Which::Local;
         assert_eq!(p.reset(), Some(true));
         let shown = p.shown(find("editor.indent"));
@@ -2114,7 +2386,10 @@ mod tests {
         // One character each, as the symbol is one character: a quote, and a
         // backslash.
         for (file, value) in [("\"\\\"\"", "\""), ("\"\\\\\"", "\\")] {
-            let mut p = on(panel(&format!("[editor]\nindent_symbol = {file}\n"), ""), "editor.indent_symbol");
+            let mut p = on(
+                panel(&format!("[editor]\nindent_symbol = {file}\n"), ""),
+                "editor.indent_symbol",
+            );
             assert_eq!(p.typing_from(), value, "還原成值本身，不是它的寫法");
             assert!(p.commit_value(value));
             assert!(!p.dirty(), "一個字没改，不算改過：{:?}", p.global.edits);
@@ -2141,10 +2416,16 @@ mod tests {
     /// **「把全局設成和本項目一樣」是一次真的改動**，而被本項目蓋着說得出來。
     #[test]
     fn matching_what_the_project_says_still_changes_the_global_file() {
-        let mut p = on(panel("", "[editor]\nlayout = \"vertical\"\n"), "editor.layout");
+        let mut p = on(
+            panel("", "[editor]\nlayout = \"vertical\"\n"),
+            "editor.layout",
+        );
         assert!(p.shadowed(find("editor.layout")));
         p.press();
-        assert_eq!(p.global.says("editor.layout").as_deref(), Some("\"vertical\""));
+        assert_eq!(
+            p.global.says("editor.layout").as_deref(),
+            Some("\"vertical\"")
+        );
         p.into = Which::Local;
         assert!(!p.shadowed(find("editor.layout")));
     }
@@ -2190,7 +2471,10 @@ mod tests {
         p.press();
         let saved = p.flush().unwrap().unwrap();
         let after = std::fs::read_to_string(&path).unwrap();
-        assert!(after.contains("soft_wrap = false") && after.contains("measure = 30"), "{after}");
+        assert!(
+            after.contains("soft_wrap = false") && after.contains("measure = 30"),
+            "{after}"
+        );
         assert_eq!(saved.changed_underneath, vec![path]);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2211,16 +2495,27 @@ mod tests {
         assert_eq!(p.reset(), Some(true));
         p.flush().unwrap();
         let changed = std::fs::read_to_string(&path).unwrap();
-        assert!(changed.contains("layout = \"horizontal\"") && !changed.contains("indent"), "{changed}");
+        assert!(
+            changed.contains("layout = \"horizontal\"") && !changed.contains("indent"),
+            "{changed}"
+        );
 
         assert!(p.undo().unwrap().is_some());
-        assert!(std::fs::read_to_string(&path).unwrap().contains("indent = 4"));
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("indent = 4"));
         assert!(p.undo().unwrap().is_some());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "back as it was, quotes and note");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            before,
+            "back as it was, quotes and note"
+        );
         assert_eq!(p.undo(), Ok(None), "nothing more");
 
         assert!(p.redo().unwrap().is_some());
-        assert!(std::fs::read_to_string(&path).unwrap().contains("layout = \"horizontal\""));
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("layout = \"horizontal\""));
         assert!(p.can_redo());
         let mut p = on(p, "editor.soft_wrap");
         p.press();
@@ -2235,7 +2530,14 @@ mod tests {
         let mut p = on(panel("[editor]\nindent = 4\n", ""), "editor.indent");
         assert!(!p.commit_value("兩格"));
         assert!(!p.dirty());
-        assert_eq!(p.refusal, Some(Refusal::NotANumber { low: 0, high: 8, zero: false }));
+        assert_eq!(
+            p.refusal,
+            Some(Refusal::NotANumber {
+                low: 0,
+                high: 8,
+                zero: false
+            })
+        );
         assert!(!p.commit_value(""), "empty is not a number either");
         assert!(p.commit_value("2"));
         assert_eq!(p.refusal, None, "taken, the word goes");
@@ -2249,13 +2551,37 @@ mod tests {
     fn a_number_out_of_range_is_refused_not_pulled_in() {
         let mut p = on(panel("", ""), "editor.pages_vertical");
         assert!(!p.commit_value("99"));
-        assert_eq!(p.refusal, Some(Refusal::OutOfRange { low: 1, high: 4, zero: false }));
+        assert_eq!(
+            p.refusal,
+            Some(Refusal::OutOfRange {
+                low: 1,
+                high: 4,
+                zero: false
+            })
+        );
         assert!(!p.commit_value("-1"));
         let p = on(p, "editor.zong_length");
-        for (typed, ok) in [("0", true), ("4", false), ("8", true), ("64", true), ("65", false)] {
-            assert_eq!(p.check(find("editor.zong_length"), typed).is_ok(), ok, "{typed}");
+        for (typed, ok) in [
+            ("0", true),
+            ("4", false),
+            ("8", true),
+            ("64", true),
+            ("65", false),
+        ] {
+            assert_eq!(
+                p.check(find("editor.zong_length"), typed).is_ok(),
+                ok,
+                "{typed}"
+            );
         }
-        assert_eq!(p.check(find("editor.zong_length"), "4"), Err(Refusal::OutOfRange { low: 8, high: 64, zero: true }));
+        assert_eq!(
+            p.check(find("editor.zong_length"), "4"),
+            Err(Refusal::OutOfRange {
+                low: 8,
+                high: 64,
+                zero: true
+            })
+        );
     }
 
     /// **A number whose below-zero means off** (`key_menu_delay`): any
@@ -2269,7 +2595,10 @@ mod tests {
         assert_eq!(p.check(delay, "-40"), Ok(Change::Count(-1)));
         assert_eq!(p.check(delay, "0"), Ok(Change::Count(0)));
         assert_eq!(p.check(delay, "500"), Ok(Change::Count(500)));
-        assert!(matches!(p.check(delay, "5001"), Err(Refusal::OutOfRange { .. })));
+        assert!(matches!(
+            p.check(delay, "5001"),
+            Err(Refusal::OutOfRange { .. })
+        ));
         // Elsewhere below zero is still refused.
         assert!(p.check(find("editor.pages_vertical"), "-1").is_err());
     }
@@ -2285,16 +2614,46 @@ mod tests {
         let mut p = on(panel("[editor]\nrulers = [80,100]\n", ""), "editor.rulers");
         assert!(p.types_here());
         assert_eq!(p.typing_from(), "80 100");
-        assert_eq!(p.check(rulers, "100 80 80"), Ok(Change::Written("[80, 100]".into())));
-        assert_eq!(p.check(rulers, "72, 120"), Ok(Change::Written("[72, 120]".into())));
+        assert_eq!(
+            p.check(rulers, "100 80 80"),
+            Ok(Change::Written("[80, 100]".into()))
+        );
+        assert_eq!(
+            p.check(rulers, "72, 120"),
+            Ok(Change::Written("[72, 120]".into()))
+        );
         assert_eq!(p.check(rulers, "  "), Ok(Change::Written("[]".into())));
-        assert_eq!(p.check(rulers, "80 401"), Err(Refusal::OutOfRange { low: 1, high: 400, zero: false }));
-        assert_eq!(p.check(rulers, "80 0"), Err(Refusal::OutOfRange { low: 1, high: 400, zero: false }));
-        assert_eq!(p.check(rulers, "80 x"), Err(Refusal::NotANumber { low: 1, high: 400, zero: false }));
+        assert_eq!(
+            p.check(rulers, "80 401"),
+            Err(Refusal::OutOfRange {
+                low: 1,
+                high: 400,
+                zero: false
+            })
+        );
+        assert_eq!(
+            p.check(rulers, "80 0"),
+            Err(Refusal::OutOfRange {
+                low: 1,
+                high: 400,
+                zero: false
+            })
+        );
+        assert_eq!(
+            p.check(rulers, "80 x"),
+            Err(Refusal::NotANumber {
+                low: 1,
+                high: 400,
+                zero: false
+            })
+        );
         assert!(p.commit_value("100 80"));
         assert!(!p.dirty(), "the same list: {:?}", p.global.edits);
         assert!(p.commit_value("72"));
-        assert_eq!(p.global.edits.get("editor.rulers"), Some(&Change::Written("[72]".into())));
+        assert_eq!(
+            p.global.edits.get("editor.rulers"),
+            Some(&Change::Written("[72]".into()))
+        );
         assert_eq!(columns_typed("[]"), "");
     }
 
@@ -2305,18 +2664,33 @@ mod tests {
         let mut p = panel("[ime.annotation_modes.mine]\nunicode = true\n", "");
         let theme = find("theme.name");
         assert_eq!(p.check(theme, "bw"), Ok(Change::Text("bw".into())));
-        assert_eq!(p.check(theme, "墨香"), Ok(Change::Text("墨香".into())), "the loader takes it");
-        assert!(matches!(p.check(theme, "nosuch"), Err(Refusal::NotOneOf { ref names, .. }) if names.contains(&"ink".to_string())));
+        assert_eq!(
+            p.check(theme, "墨香"),
+            Ok(Change::Text("墨香".into())),
+            "the loader takes it"
+        );
+        assert!(
+            matches!(p.check(theme, "nosuch"), Err(Refusal::NotOneOf { ref names, .. }) if names.contains(&"ink".to_string()))
+        );
         assert!(matches!(p.check(theme, "  "), Err(Refusal::Empty { .. })));
         let scheme = find("ime.scheme");
         assert!(p.check(scheme, "custom").is_ok(), "no list, any name");
-        p.schemes = Some(Names { takes: |w| w == "lingming", names: vec!["lingming".into()] });
+        p.schemes = Some(Names {
+            takes: |w| w == "lingming",
+            names: vec!["lingming".into()],
+        });
         assert!(p.check(scheme, "lingming").is_ok());
-        assert!(matches!(p.check(scheme, "custom"), Err(Refusal::NotOneOf { .. })));
+        assert!(matches!(
+            p.check(scheme, "custom"),
+            Err(Refusal::NotOneOf { .. })
+        ));
         assert_eq!(p.choices(scheme), ["lingming"]);
         let annotation = find("ime.annotation");
         assert!(p.check(annotation, "mine").is_ok(), "a mode the file adds");
-        assert!(matches!(p.check(annotation, "nosuch"), Err(Refusal::NotOneOf { .. })));
+        assert!(matches!(
+            p.check(annotation, "nosuch"),
+            Err(Refusal::NotOneOf { .. })
+        ));
         assert_eq!(p.choices(annotation), ["off", "multi", "double", "mine"]);
     }
 
@@ -2329,16 +2703,34 @@ mod tests {
         assert!(p.check(page, "a5").is_ok() && p.check(page, "137x195").is_ok());
         for bad in ["ZZZ", ""] {
             match p.check(page, bad) {
-                Err(Refusal::Loader(said)) => assert!(said.contains("a4") && said.contains("[export] page"), "{said}"),
+                Err(Refusal::Loader(said)) => assert!(
+                    said.contains("a4") && said.contains("[export] page"),
+                    "{said}"
+                ),
                 other => panic!("{bad:?}: {other:?}"),
             }
         }
-        assert!(matches!(p.check(find("export.font_family"), " "), Err(Refusal::Empty { .. })));
-        assert!(matches!(p.check(find("panel.markers"), "ABC"), Err(Refusal::Loader(_))));
+        assert!(matches!(
+            p.check(find("export.font_family"), " "),
+            Err(Refusal::Empty { .. })
+        ));
+        assert!(matches!(
+            p.check(find("panel.markers"), "ABC"),
+            Err(Refusal::Loader(_))
+        ));
         assert!(p.check(find("panel.markers"), "１２３４５６７８９").is_ok());
-        assert!(matches!(p.check(find("editor.which_wrap"), "bs"), Err(Refusal::Loader(_))));
-        assert!(p.check(find("editor.which_wrap"), "").is_ok(), "no key wraps: a setting of its own");
-        assert!(matches!(p.check(find("editor.language_key"), "C-"), Err(Refusal::Loader(_))));
+        assert!(matches!(
+            p.check(find("editor.which_wrap"), "bs"),
+            Err(Refusal::Loader(_))
+        ));
+        assert!(
+            p.check(find("editor.which_wrap"), "").is_ok(),
+            "no key wraps: a setting of its own"
+        );
+        assert!(matches!(
+            p.check(find("editor.language_key"), "C-"),
+            Err(Refusal::Loader(_))
+        ));
     }
 
     /// **A file the loader cannot read**: what it says is not shown as in
@@ -2349,31 +2741,48 @@ mod tests {
         let dir = scratch("unread");
         let global = dir.join("config.toml");
         let local = dir.join("local.toml");
-        for (text, line) in [("[editor]\nscrolloff = 8\nindent 2\n", 2), ("[editor]\nscrolloff = 8\ntypo_key = true\n", 2)] {
+        for (text, line) in [
+            ("[editor]\nscrolloff = 8\nindent 2\n", 2),
+            ("[editor]\nscrolloff = 8\ntypo_key = true\n", 2),
+        ] {
             std::fs::write(&global, text).unwrap();
             std::fs::write(&local, "").unwrap();
             let mut p = Panel::open(Some(global.clone()), Some(local.clone()));
             let unread = p.unread();
             assert_eq!(unread.len(), 1, "{text}");
             assert_eq!(unread[0].1 .0, line, "{:?}", unread[0]);
-            assert_eq!(p.shown(find("editor.scrolloff")).from, Layer::Factory, "not in force");
+            assert_eq!(
+                p.shown(find("editor.scrolloff")).from,
+                Layer::Factory,
+                "not in force"
+            );
             let mut p2 = on(p.clone(), "editor.soft_wrap");
             p2.press();
             match p2.flush() {
-                Err(SaveError::Unread { path, line: at, said }) => {
+                Err(SaveError::Unread {
+                    path,
+                    line: at,
+                    said,
+                }) => {
                     assert_eq!((path, at), (global.clone(), line));
                     assert!(!said.is_empty());
                 }
                 other => panic!("{other:?}"),
             }
             assert!(!p2.dirty(), "the change is let go");
-            assert_eq!(std::fs::read_to_string(&global).unwrap(), text, "not touched");
+            assert_eq!(
+                std::fs::read_to_string(&global).unwrap(),
+                text,
+                "not touched"
+            );
             // The other file is written as ever.
             p = on(p, "editor.soft_wrap");
             p.into = Which::Local;
             p.press();
             assert!(p.flush().is_ok());
-            assert!(std::fs::read_to_string(&local).unwrap().contains("soft_wrap = false"));
+            assert!(std::fs::read_to_string(&local)
+                .unwrap()
+                .contains("soft_wrap = false"));
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2388,11 +2797,18 @@ mod tests {
         p.flip_into();
         assert!(!p.local.there);
         p.press();
-        assert_eq!(p.flush().unwrap().map(|s| s.wrote), Some(vec![local.clone()]));
+        assert_eq!(
+            p.flush().unwrap().map(|s| s.wrote),
+            Some(vec![local.clone()])
+        );
         assert!(p.local.there && p.set_here("editor.soft_wrap"));
         p.reset();
         p.flush().unwrap();
-        assert_eq!(std::fs::read_to_string(&local).unwrap().trim(), "", "no `[editor]` left alone");
+        assert_eq!(
+            std::fs::read_to_string(&local).unwrap().trim(),
+            "",
+            "no `[editor]` left alone"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2418,14 +2834,24 @@ mod tests {
     #[test]
     fn no_group_is_empty() {
         for named in GROUPS {
-            assert!(SETTINGS.iter().any(|s| s.group == named.group), "{}", named.label);
+            assert!(
+                SETTINGS.iter().any(|s| s.group == named.group),
+                "{}",
+                named.label
+            );
         }
     }
 
     /// **`e` opens the file at the row's line**, or its table's header.
     #[test]
     fn the_line_of_a_row_is_found_in_the_file() {
-        let p = on(panel("# top\n[editor]\nindent = 4\nscrolloff = 8\n\n[theme]\nname = \"bw\"\n", ""), "editor.scrolloff");
+        let p = on(
+            panel(
+                "# top\n[editor]\nindent = 4\nscrolloff = 8\n\n[theme]\nname = \"bw\"\n",
+                "",
+            ),
+            "editor.scrolloff",
+        );
         assert_eq!(p.line_here(), 3);
         let p = on(p, "theme.mode");
         assert_eq!(p.line_here(), 5, "the table's header");
@@ -2441,35 +2867,62 @@ mod tests {
         use yumete_cjk::FlavorItem;
         let dir = scratch("flavor");
         let path = dir.join("config.toml");
-        std::fs::write(&path, "[keys]\npreset = \"helix\"\n\n[keys.normal]\n\"A-j\" = \"page_down\"\n").unwrap();
+        std::fs::write(
+            &path,
+            "[keys]\npreset = \"helix\"\n\n[keys.normal]\n\"A-j\" = \"page_down\"\n",
+        )
+        .unwrap();
         let mut p = on(Panel::open(Some(path.clone()), None), "keys.flavor_items");
         p.press();
         assert_eq!(p.page, Some(0), "Space on the row goes in");
         assert_eq!(p.flavor_here(), Some(FlavorRow::Level));
-        let at = |p: &Panel, item: FlavorItem| p.flavor_rows().iter().position(|(_, r)| *r == FlavorRow::Item(item)).unwrap();
+        let at = |p: &Panel, item: FlavorItem| {
+            p.flavor_rows()
+                .iter()
+                .position(|(_, r)| *r == FlavorRow::Item(item))
+                .unwrap()
+        };
         p.page = Some(at(&p, FlavorItem::Tables));
         assert_eq!(p.item_shown(FlavorItem::Tables), (true, ItemFrom::Level));
         p.page_press();
-        assert_eq!(p.item_shown(FlavorItem::Tables), (false, ItemFrom::Layer(Layer::Global)));
+        assert_eq!(
+            p.item_shown(FlavorItem::Tables),
+            (false, ItemFrom::Layer(Layer::Global))
+        );
         assert_eq!(p.item_taken(FlavorItem::MoveLines), vec!["A-j"]);
         p.flush().expect("written");
         let after = std::fs::read_to_string(&path).unwrap();
-        assert!(after.contains("[keys.flavor_items]") && after.contains("tables = false"), "{after}");
-        assert!(p.set_here("keys.flavor_items"), "the row is marked as set here");
+        assert!(
+            after.contains("[keys.flavor_items]") && after.contains("tables = false"),
+            "{after}"
+        );
+        assert!(
+            p.set_here("keys.flavor_items"),
+            "the row is marked as set here"
+        );
         p.page_press();
         p.flush().expect("written");
         let after = std::fs::read_to_string(&path).unwrap();
         assert!(!after.contains("flavor_items"), "{after}");
-        assert!(after.contains("\"A-j\" = \"page_down\""), "the binding stays: {after}");
+        assert!(
+            after.contains("\"A-j\" = \"page_down\""),
+            "the binding stays: {after}"
+        );
         p.page = Some(at(&p, FlavorItem::EscCollapses));
         p.page_press();
-        assert_eq!(p.item_shown(FlavorItem::EscCollapses), (true, ItemFrom::Layer(Layer::Global)));
+        assert_eq!(
+            p.item_shown(FlavorItem::EscCollapses),
+            (true, ItemFrom::Layer(Layer::Global))
+        );
         p.page = Some(0);
         p.page_press();
         assert_eq!(p.flavor_level(), yumete_cjk::FlavorLevel::Full);
         p.page = Some(at(&p, FlavorItem::EscCollapses));
         p.reset();
-        assert_eq!(p.item_shown(FlavorItem::EscCollapses), (true, ItemFrom::Level));
+        assert_eq!(
+            p.item_shown(FlavorItem::EscCollapses),
+            (true, ItemFrom::Level)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2481,24 +2934,39 @@ mod tests {
         let dir = scratch("annotation");
         let path = dir.join("config.toml");
         std::fs::write(&path, "[ime.annotation_modes.mine]\nunicode = true\n").unwrap();
-        let mut p = on(Panel::open(Some(path.clone()), None), "ime.annotation_modes");
+        let mut p = on(
+            Panel::open(Some(path.clone()), None),
+            "ime.annotation_modes",
+        );
         p.change();
         assert_eq!(p.page, Some(0), "Enter on the row goes in");
         assert_eq!(p.annotation_modes(), ["multi", "double", "mine"]);
         assert_eq!(p.mode_fields("double"), ["chaifen", "code"]);
         let at = |p: &Panel, mode: &str, field: &str| {
-            p.annotation_rows().iter().position(|(_, r)| r.mode == mode && r.field == field).unwrap()
+            p.annotation_rows()
+                .iter()
+                .position(|(_, r)| r.mode == mode && r.field == field)
+                .unwrap()
         };
         p.page = Some(at(&p, "double", "reading"));
         p.page_press();
         p.flush().unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("[ime.annotation_modes.double]\nreading = true"), "{text}");
-        assert_eq!(crate::Config::from_toml(&text).ime.annotation_modes[1].fields, ["chaifen", "code", "reading"]);
+        assert!(
+            text.contains("[ime.annotation_modes.double]\nreading = true"),
+            "{text}"
+        );
+        assert_eq!(
+            crate::Config::from_toml(&text).ime.annotation_modes[1].fields,
+            ["chaifen", "code", "reading"]
+        );
         p.page_press();
         p.flush().unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(!text.contains("double") && text.contains("[ime.annotation_modes.mine]"), "{text}");
+        assert!(
+            !text.contains("double") && text.contains("[ime.annotation_modes.mine]"),
+            "{text}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2507,17 +2975,34 @@ mod tests {
     fn an_inline_table_and_a_trailing_comment_are_read_as_written() {
         use yumete_cjk::FlavorItem;
         let p = panel("[keys]\nflavor_items = { tables = false }\n", "");
-        assert_eq!(p.item_shown(FlavorItem::Tables), (false, ItemFrom::Layer(Layer::Global)));
+        assert_eq!(
+            p.item_shown(FlavorItem::Tables),
+            (false, ItemFrom::Layer(Layer::Global))
+        );
         let p = panel("[keys.flavor_items]\ntables = false # off for now\n", "");
-        assert_eq!(p.item_shown(FlavorItem::Tables), (false, ItemFrom::Layer(Layer::Global)));
+        assert_eq!(
+            p.item_shown(FlavorItem::Tables),
+            (false, ItemFrom::Layer(Layer::Global))
+        );
         let text = rewrite(
             "[keys]\nflavor_items = { tables = false }\n",
-            &[("keys.flavor_items.move_lines".to_string(), Change::Tick(false))],
+            &[(
+                "keys.flavor_items.move_lines".to_string(),
+                Change::Tick(false),
+            )],
         )
         .expect("an inline table takes a key");
         let config = crate::Config::from_toml(&text);
-        assert_eq!(config.keys.flavor.items.get(&FlavorItem::Tables), Some(&false), "{text}");
-        assert_eq!(config.keys.flavor.items.get(&FlavorItem::MoveLines), Some(&false), "{text}");
+        assert_eq!(
+            config.keys.flavor.items.get(&FlavorItem::Tables),
+            Some(&false),
+            "{text}"
+        );
+        assert_eq!(
+            config.keys.flavor.items.get(&FlavorItem::MoveLines),
+            Some(&false),
+            "{text}"
+        );
     }
 
     /// **A top-level inline table is read and written**: `editor = {
@@ -2533,7 +3018,10 @@ mod tests {
         let mut p = on(Panel::open(Some(path.clone()), None), "editor.indent");
         assert!(p.commit_value("4"));
         p.flush().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "editor = { indent = 4 } # mine\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "editor = { indent = 4 } # mine\n"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2548,7 +3036,13 @@ mod tests {
         let mut p = on(Panel::open(Some(path.clone()), None), "editor.indent");
         assert!(p.commit_value("4"));
         assert_eq!(p.flush(), Err(SaveError::LinkToNothing(path.clone())));
-        assert!(std::fs::symlink_metadata(&path).unwrap().file_type().is_symlink(), "still a link");
+        assert!(
+            std::fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "still a link"
+        );
         assert!(!dir.join("dotfiles").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2563,9 +3057,16 @@ mod tests {
         assert!(p.commit_value(typed));
         p.flush().unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(crate::Config::from_toml(&text).export.font_family, typed, "{text}");
+        assert_eq!(
+            crate::Config::from_toml(&text).export.font_family,
+            typed,
+            "{text}"
+        );
         let again = Panel::open(Some(path.clone()), None);
-        assert_eq!(unwritten(&again.shown(find("export.font_family")).value), typed);
+        assert_eq!(
+            unwritten(&again.shown(find("export.font_family")).value),
+            typed
+        );
         assert_eq!(p.value_here().as_deref(), Some(typed), "what `y` copies");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2577,22 +3078,36 @@ mod tests {
     fn the_preview_fonts_take_an_empty_list() {
         let p = panel("", "");
         let fonts = find("editor.preview_font_family");
-        assert!(matches!(p.check(fonts, ""), Ok(Change::Text(t)) if t.is_empty()), "empty follows the export");
+        assert!(
+            matches!(p.check(fonts, ""), Ok(Change::Text(t)) if t.is_empty()),
+            "empty follows the export"
+        );
         assert!(p.check(fonts, "'Kaiti SC', serif").is_ok());
         let dir = scratch("preview-font");
         let path = dir.join("config.toml");
         std::fs::write(&path, "[editor]\npreview_font_family = \"Kaiti, serif\"\n").unwrap();
-        let mut p = on(Panel::open(Some(path.clone()), None), "editor.preview_font_family");
+        let mut p = on(
+            Panel::open(Some(path.clone()), None),
+            "editor.preview_font_family",
+        );
         assert!(p.commit_value(""));
         p.flush().unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("preview_font_family = \"\""), "{text}");
-        assert_eq!(crate::Config::from_toml(&text).editor.preview_font_family, "", "{text}");
+        assert_eq!(
+            crate::Config::from_toml(&text).editor.preview_font_family,
+            "",
+            "{text}"
+        );
         let typed = "\"LXGW WenKai Screen\", 'Songti SC', serif";
         assert!(p.commit_value(typed));
         p.flush().unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(crate::Config::from_toml(&text).editor.preview_font_family, typed, "{text}");
+        assert_eq!(
+            crate::Config::from_toml(&text).editor.preview_font_family,
+            typed,
+            "{text}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2612,7 +3127,11 @@ mod tests {
         let after_r = std::fs::read_to_string(&path).unwrap();
         assert!(!after_r.contains("scrolloff"), "{after_r}");
         p.undo().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "the comment after the line is back");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            before,
+            "the comment after the line is back"
+        );
         p.redo().unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), after_r);
         p.undo().unwrap();
@@ -2622,8 +3141,16 @@ mod tests {
         p.flush().unwrap();
         assert!(!std::fs::read_to_string(&path).unwrap().contains("[theme]"));
         p.undo().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "the table with its comments");
-        assert_eq!(p.shown(find("theme.name")).value, "\"ink\"", "the panel reads it back");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            before,
+            "the table with its comments"
+        );
+        assert_eq!(
+            p.shown(find("theme.name")).value,
+            "\"ink\"",
+            "the panel reads it back"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2643,16 +3170,30 @@ mod tests {
         let saved = p.flush().unwrap().unwrap();
         assert_eq!(saved.changed_underneath, vec![path.clone()]);
         p.undo().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[editor]\nscrolloff = 9 # a\nindent = 2\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[editor]\nscrolloff = 9 # a\nindent = 2\n"
+        );
         // Set again, then a line added outside: `u` keeps it.
         assert!(p.commit_value("4"));
         p.flush().unwrap();
-        std::fs::write(&path, "[editor]\nscrolloff = 4 # a\nindent = 2\ntint_past = 72 # mine\n").unwrap();
+        std::fs::write(
+            &path,
+            "[editor]\nscrolloff = 4 # a\nindent = 2\ntint_past = 72 # mine\n",
+        )
+        .unwrap();
         let saved = p.undo().unwrap().unwrap();
         assert_eq!(saved.changed_underneath, vec![path.clone()]);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[editor]\nscrolloff = 9 # a\nindent = 2\ntint_past = 72 # mine\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[editor]\nscrolloff = 9 # a\nindent = 2\ntint_past = 72 # mine\n"
+        );
         p.redo().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[editor]\nscrolloff = 4 # a\nindent = 2\ntint_past = 72 # mine\n", "exact again");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[editor]\nscrolloff = 4 # a\nindent = 2\ntint_past = 72 # mine\n",
+            "exact again"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2670,12 +3211,23 @@ mod tests {
         p.flush().unwrap();
         std::fs::write(&path, "[editor]\nscrolloff = 7 # a\nindent = 2\n").unwrap();
         p.undo().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[editor]\nscrolloff = 3 # a\nindent = 2\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[editor]\nscrolloff = 3 # a\nindent = 2\n"
+        );
         let saved = p.redo().unwrap().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[editor]\nscrolloff = 5 # a\nindent = 2\n", "the step's 5, not the 7");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[editor]\nscrolloff = 5 # a\nindent = 2\n",
+            "the step's 5, not the 7"
+        );
         assert!(saved.removed.is_empty() && saved.wrote == vec![path.clone()]);
         p.undo().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[editor]\nscrolloff = 3 # a\nindent = 2\n", "and back, exactly");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[editor]\nscrolloff = 3 # a\nindent = 2\n",
+            "and back, exactly"
+        );
 
         // Deleted outside after the change.
         let mut p = on(p, "editor.indent");
@@ -2683,10 +3235,16 @@ mod tests {
         p.flush().unwrap();
         std::fs::remove_file(&path).unwrap();
         p.undo().unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "[editor]\nindent = 2");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap().trim(),
+            "[editor]\nindent = 2"
+        );
         let saved = p.redo().unwrap().unwrap();
         assert!(saved.removed.is_empty(), "written, not removed");
-        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "[editor]\nindent = 4");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap().trim(),
+            "[editor]\nindent = 4"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2700,7 +3258,11 @@ mod tests {
         std::fs::write(&path, "[editor]\nscrolloff = 3\nindent = 2\n").unwrap();
         let mut p = on(Panel::open(Some(path.clone()), None), "editor.scrolloff");
         assert!(p.refresh().is_empty(), "nothing changed");
-        std::fs::write(&path, "[editor]\nscrolloff = 9\nindent = 2\ntint_past = 80\n").unwrap();
+        std::fs::write(
+            &path,
+            "[editor]\nscrolloff = 9\nindent = 2\ntint_past = 80\n",
+        )
+        .unwrap();
         assert_eq!(p.refresh(), vec![path.clone()]);
         assert_eq!(p.shown(find("editor.scrolloff")).value, "9");
         assert!(p.refresh().is_empty(), "said once");
@@ -2717,7 +3279,10 @@ mod tests {
         assert!(p.commit_value("4"));
         let saved = p.flush().unwrap().unwrap();
         assert_eq!(saved.changed_underneath, vec![path.clone()]);
-        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "[editor]\nindent = 4");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap().trim(),
+            "[editor]\nindent = 4"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2734,9 +3299,15 @@ mod tests {
         assert!(local.exists());
         let saved = p.undo().unwrap().unwrap();
         assert!(!local.exists() && !p.local.there);
-        assert_eq!((saved.wrote, saved.removed), (Vec::new(), vec![local.clone()]), "removed, not written");
+        assert_eq!(
+            (saved.wrote, saved.removed),
+            (Vec::new(), vec![local.clone()]),
+            "removed, not written"
+        );
         p.redo().unwrap();
-        assert!(std::fs::read_to_string(&local).unwrap().contains("soft_wrap = false"));
+        assert!(std::fs::read_to_string(&local)
+            .unwrap()
+            .contains("soft_wrap = false"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2744,10 +3315,19 @@ mod tests {
     #[test]
     fn go_to_lets_quotes_and_case_go() {
         let names = |s: &Setting| match s.key == "indent" && s.table == "editor" {
-            true => vec!["首行縮進".to_string(), "首行缩进".to_string(), "first-line indent".to_string()],
+            true => vec![
+                "首行縮進".to_string(),
+                "首行缩进".to_string(),
+                "first-line indent".to_string(),
+            ],
             false => Vec::new(),
         };
-        for typed in ["\"first-line indent\"", "'首行缩进'", "First-Line Indent ", "首行縮進"] {
+        for typed in [
+            "\"first-line indent\"",
+            "'首行缩进'",
+            "First-Line Indent ",
+            "首行縮進",
+        ] {
             let mut p = panel("", "");
             assert!(p.go_to(typed, names), "{typed}");
             assert_eq!(p.here().map(|s| s.key), Some("indent"));

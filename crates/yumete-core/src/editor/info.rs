@@ -17,8 +17,8 @@
 //! | 有没有東西可畫 | [`Editor::info_has_body`] | 不存 |
 
 use super::*;
-use yumete_cjk::actions::NormalCmd;
 use crate::sidebar::{Info, Side, View};
+use yumete_cjk::actions::NormalCmd;
 
 impl Editor {
     /// **這一份稿子即時顯示哪一種**（#426）。
@@ -94,7 +94,8 @@ impl Editor {
 
     /// 鍵此刻是不是就在那一格裏。
     pub(super) fn reading_the_info(&self) -> bool {
-        self.info_in_the_sidebar().is_some_and(|side| self.panel_focus == Some(side))
+        self.info_in_the_sidebar()
+            .is_some_and(|side| self.panel_focus == Some(side))
     }
 
     /// **那一種此刻有没有東西可畫**（#426）。
@@ -131,7 +132,10 @@ impl Editor {
             return None;
         }
 
-        self.info_in_the_sidebar().is_none().then(|| self.info_now()).flatten()
+        self.info_in_the_sidebar()
+            .is_none()
+            .then(|| self.info_now())
+            .flatten()
     }
 
     /// **這一種此刻真的畫在屏幕上，而且畫在這一鍵要的那個地方。**
@@ -180,7 +184,9 @@ impl Editor {
     ///
     /// 掃在派鍵之前，所以挪開光標的那一鍵掃的時候光標還没挪，下一鍵纔掃得掉。
     pub(super) fn forget_a_change_the_cursor_has_left(&mut self) {
-        let Some((Info::Change, at)) = self.info_asked else { return };
+        let Some((Info::Change, at)) = self.info_asked else {
+            return;
+        };
         if at == self.sel.head() || self.reading_the_info() || self.still_the_same_change(at) {
             return;
         }
@@ -303,7 +309,10 @@ impl Editor {
         self.docs_moved = Some(std::time::Instant::now());
         self.status = match one {
             Some(one) => say!("info.live-is", crate::messages::say(one.tag(), &[])),
-            None => say!("info.live-by-the-file", crate::messages::say(self.info_live().tag(), &[])),
+            None => say!(
+                "info.live-by-the-file",
+                crate::messages::say(self.info_live().tag(), &[])
+            ),
         };
         self.refresh_sidebar();
     }
@@ -328,7 +337,11 @@ impl Editor {
             _ => NormalCmd::ShowRecordPanel,
         };
         self.normal_keys_for(name.name())
-            .map(|run| run.chars().map(|c| super::places::hint_key(super::keys::pressed(c))).collect())
+            .map(|run| {
+                run.chars()
+                    .map(|c| super::places::hint_key(super::keys::pressed(c)))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 }

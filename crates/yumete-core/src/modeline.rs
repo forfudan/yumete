@@ -124,7 +124,10 @@ fn prefix(rest: &str, may_start: bool, blank_before: bool) -> Option<(usize, boo
         c if c.is_ascii_digit() => ('>', 0),
         _ => return None,
     };
-    let digits: String = tail[digits_from..].chars().take_while(char::is_ascii_digit).collect();
+    let digits: String = tail[digits_from..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
     let end = digits_from + digits.len();
     if digits.is_empty() || !tail[end..].starts_with(':') {
         return None;
@@ -237,7 +240,11 @@ fn number(value: &str, low: usize, high: usize) -> Option<usize> {
 /// A file type by vim's name, when yumete has that syntax. Only plain names
 /// are looked up (`[A-Za-z0-9._-]`); `a.b` is its first part yumete knows.
 pub(crate) fn syntax_named(value: &str) -> Option<crate::syntax::Syntax> {
-    if value.is_empty() || !value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
+    if value.is_empty()
+        || !value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
         return None;
     }
     value.split('.').find_map(|one| {
@@ -263,29 +270,52 @@ mod tests {
     #[test]
     fn both_forms_and_their_prefixes() {
         let m = of("# vim: set ts=2 sw=2 et ft=python:\nbody\n");
-        assert_eq!((m.tab_stop, m.indent_width, m.tab_spaces), (Some(2), Some(2), Some(true)));
+        assert_eq!(
+            (m.tab_stop, m.indent_width, m.tab_spaces),
+            (Some(2), Some(2), Some(true))
+        );
         assert_eq!(m.syntax.map(Syntax::name), Some("python"));
         let m = of("/* vim: ts=4 noet */\n");
-        assert_eq!((m.tab_stop, m.tab_spaces), (Some(4), Some(false)), "the first form, up to what vim refuses");
+        assert_eq!(
+            (m.tab_stop, m.tab_spaces),
+            (Some(4), Some(false)),
+            "the first form, up to what vim refuses"
+        );
         assert_eq!(of("<!-- vim: set ft=html ts=2: -->\n").tab_stop, Some(2));
         assert_eq!(of("vi: ts=3\n").tab_stop, Some(3));
         assert_eq!(of(" ex: ts=5\n").tab_stop, Some(5), "ex: after a blank");
-        assert_eq!(of("ex: ts=5\n").tab_stop, None, "ex: at the start is not one");
-        assert_eq!(of("Vim: ts=6\n").tab_stop, None, "Vim: only in the set form");
+        assert_eq!(
+            of("ex: ts=5\n").tab_stop,
+            None,
+            "ex: at the start is not one"
+        );
+        assert_eq!(
+            of("Vim: ts=6\n").tab_stop,
+            None,
+            "Vim: only in the set form"
+        );
         assert_eq!(of("Vim: set ts=6:\n").tab_stop, Some(6));
     }
 
     #[test]
     fn the_set_form_needs_its_closing_colon() {
         assert_eq!(of("# vim: set ts=2\n").tab_stop, None);
-        assert_eq!(of("# vim: set ts=2: sw=7\n").indent_width, None, "after the colon is not read");
+        assert_eq!(
+            of("# vim: set ts=2: sw=7\n").indent_width,
+            None,
+            "after the colon is not read"
+        );
     }
 
     #[test]
     fn only_the_first_and_last_five_lines() {
         let mut text: Vec<String> = (0..12).map(|i| format!("line {i}")).collect();
         text[5] = "vim: ts=2".into();
-        assert_eq!(of(&text.join("\n")).tab_stop, None, "line 6 of 12 is in neither end");
+        assert_eq!(
+            of(&text.join("\n")).tab_stop,
+            None,
+            "line 6 of 12 is in neither end"
+        );
         text[5] = "line 5".into();
         text[11] = "vim: ts=3".into();
         assert_eq!(of(&text.join("\n")).tab_stop, Some(3));
@@ -297,7 +327,11 @@ mod tests {
         assert_eq!(of("vim900: ts=2\n").tab_stop, None);
         assert_eq!(of("vim<900: ts=2\n").tab_stop, Some(2));
         assert_eq!(of("vim=801: ts=2\n").tab_stop, Some(2));
-        assert_eq!(of("Vim600: set ts=2:\n").tab_stop, Some(2), "Vim with a version, in the set form");
+        assert_eq!(
+            of("Vim600: set ts=2:\n").tab_stop,
+            Some(2),
+            "Vim with a version, in the set form"
+        );
         assert_eq!(of("Vim600: ts=2\n").tab_stop, None);
     }
 
@@ -305,20 +339,49 @@ mod tests {
     fn nothing_is_taken_that_could_be_run_or_is_out_of_range() {
         let m = of("vim: set ft=../../x ts=40 tw=5000:\n");
         assert!(m.is_empty(), "{m:?}");
-        assert_eq!(of("vim: set ft=xml:\n").syntax, None, "no XML here, and no stand-in");
+        assert_eq!(
+            of("vim: set ft=xml:\n").syntax,
+            None,
+            "no XML here, and no stand-in"
+        );
         let m = of("vim: set fdm=marker spell ts=2:\n");
         assert_eq!(m.tab_stop, Some(2), "options vim knows are passed over");
-        for line in ["vim: set fo+=t ts=2:", "vim: set cul ts=2:", "vim: set et! ts=2:", "vim: set foo=1 ts=2:"] {
-            assert_eq!(of(line).tab_stop, Some(2), "{line}: what yumete does not use is passed over");
+        for line in [
+            "vim: set fo+=t ts=2:",
+            "vim: set cul ts=2:",
+            "vim: set et! ts=2:",
+            "vim: set foo=1 ts=2:",
+        ] {
+            assert_eq!(
+                of(line).tab_stop,
+                Some(2),
+                "{line}: what yumete does not use is passed over"
+            );
         }
-        assert_eq!(of("vim: set sw=0 ts=4:\n").indent_width, Some(0), "sw=0 follows the tab stop");
-        assert_eq!(of("vim: set ft=typescriptreact:\n").syntax.map(Syntax::name), Some("tsx"));
+        assert_eq!(
+            of("vim: set sw=0 ts=4:\n").indent_width,
+            Some(0),
+            "sw=0 follows the tab stop"
+        );
+        assert_eq!(
+            of("vim: set ft=typescriptreact:\n")
+                .syntax
+                .map(Syntax::name),
+            Some("tsx")
+        );
     }
 
     #[test]
     fn nomodeline_stops_the_lines_after_it() {
         assert_eq!(of("vim: set noml:\nvim: ts=2\n").tab_stop, None);
-        assert_eq!(of("vim: set noml ts=3:\n").tab_stop, Some(3), "its own line still counts");
-        assert!(of("For ex: see the notes\n").is_empty(), "prose is not a modeline");
+        assert_eq!(
+            of("vim: set noml ts=3:\n").tab_stop,
+            Some(3),
+            "its own line still counts"
+        );
+        assert!(
+            of("For ex: see the notes\n").is_empty(),
+            "prose is not a modeline"
+        );
     }
 }

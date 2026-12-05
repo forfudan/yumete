@@ -24,7 +24,9 @@
 use std::fmt;
 use std::path::PathBuf;
 
-pub use encoding_rs::{Encoding, BIG5, EUC_JP, EUC_KR, GB18030, SHIFT_JIS, UTF_16BE, UTF_16LE, UTF_8};
+pub use encoding_rs::{
+    Encoding, BIG5, EUC_JP, EUC_KR, GB18030, SHIFT_JIS, UTF_16BE, UTF_16LE, UTF_8,
+};
 
 /// The three, in the order a picker offers them when nothing else decides.
 pub const LEGACY: [&Encoding; 3] = [GB18030, BIG5, SHIFT_JIS];
@@ -87,8 +89,16 @@ pub fn name(encoding: &'static Encoding) -> &'static str {
 }
 
 /// The words `:encoding` completes.
-pub const NAMES: [&str; 8] =
-    ["utf-8", "gb18030", "big5", "shift-jis", "euc-jp", "euc-kr", "utf-16le", "utf-16be"];
+pub const NAMES: [&str; 8] = [
+    "utf-8",
+    "gb18030",
+    "big5",
+    "shift-jis",
+    "euc-jp",
+    "euc-kr",
+    "utf-16le",
+    "utf-16be",
+];
 
 /// The whole of `bytes` in `encoding`, or `None` at the first byte that is not.
 ///
@@ -140,7 +150,11 @@ pub fn read_bytes(bytes: &[u8], encoding: &'static Encoding) -> Option<String> {
 }
 
 /// [`read_bytes`] of a file, or [`read_other`] when it is `other`.
-pub fn read_file(path: &std::path::Path, encoding: &'static Encoding, other: bool) -> std::io::Result<String> {
+pub fn read_file(
+    path: &std::path::Path,
+    encoding: &'static Encoding,
+    other: bool,
+) -> std::io::Result<String> {
     let bytes = std::fs::read(path)?;
     let text = match other {
         true => read_other(&bytes, encoding),
@@ -187,7 +201,11 @@ pub fn detect(bytes: &[u8]) -> Detected {
     let last = bytes.len() <= SNIFF;
     sniff.feed(&bytes[..bytes.len().min(SNIFF)], last);
     let guess = sniff.guess(None, chardetng::Utf8Detection::Deny);
-    let guess = if guess == encoding_rs::GBK { GB18030 } else { guess };
+    let guess = if guess == encoding_rs::GBK {
+        GB18030
+    } else {
+        guess
+    };
     let non_ascii = |text: &str| text.chars().filter(|c| !c.is_ascii()).count();
     let euc = match SURE_ONLY.contains(&guess) {
         true => decode_strict(guess, bytes),
@@ -244,7 +262,11 @@ pub struct Undecided {
 impl fmt::Display for Undecided {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names: Vec<&str> = self.candidates.iter().map(|e| name(e)).collect();
-        write!(f, "{}", crate::say!("encoding.undecided", self.path.display(), names.join(" / ")))
+        write!(
+            f,
+            "{}",
+            crate::say!("encoding.undecided", self.path.display(), names.join(" / "))
+        )
     }
 }
 
@@ -269,7 +291,14 @@ impl fmt::Display for Unencodable {
         write!(
             f,
             "{}",
-            crate::say!("encoding.cannot-hold", name(self.encoding), c, line, col, self.count)
+            crate::say!(
+                "encoding.cannot-hold",
+                name(self.encoding),
+                c,
+                line,
+                col,
+                self.count
+            )
         )
     }
 }
@@ -304,12 +333,17 @@ fn written_back(encoding: &'static Encoding) -> &'static Back {
             two_byte(0x81..=0xFC, &[0x40..=0x7E, 0x80..=0xFC])
         } else {
             let pairs = two_byte(0xA1..=0xFE, std::slice::from_ref(&(0xA1..=0xFE)));
-            let threes: Vec<Vec<u8>> = pairs.iter().map(|code| [&[0x8F][..], code].concat()).collect();
+            let threes: Vec<Vec<u8>> = pairs
+                .iter()
+                .map(|code| [&[0x8F][..], code].concat())
+                .collect();
             [pairs, threes].concat()
         };
         let mut back = Back::default();
         for code in codes {
-            let Some(text) = decode_strict(encoding, &code) else { continue };
+            let Some(text) = decode_strict(encoding, &code) else {
+                continue;
+            };
             let mut chars = text.chars();
             match (chars.next(), chars.next(), chars.next()) {
                 (Some(c), None, _) => {
@@ -341,14 +375,25 @@ impl Back {
     /// The code `a` followed by `b` is written as together, if any.
     fn pair(&self, a: char, b: Option<char>) -> Option<&[u8]> {
         let b = b?;
-        self.two.iter().find(|(p, _)| *p == (a, b)).map(|(_, code)| &code[..])
+        self.two
+            .iter()
+            .find(|(p, _)| *p == (a, b))
+            .map(|(_, code)| &code[..])
     }
 }
 
 /// Every two-byte code from `leads` and `trails`.
-fn two_byte(leads: std::ops::RangeInclusive<u8>, trails: &[std::ops::RangeInclusive<u8>]) -> Vec<Vec<u8>> {
+fn two_byte(
+    leads: std::ops::RangeInclusive<u8>,
+    trails: &[std::ops::RangeInclusive<u8>],
+) -> Vec<Vec<u8>> {
     leads
-        .flat_map(|lead| trails.iter().flat_map(|r| r.clone()).map(move |trail| vec![lead, trail]))
+        .flat_map(|lead| {
+            trails
+                .iter()
+                .flat_map(|r| r.clone())
+                .map(move |trail| vec![lead, trail])
+        })
         .collect()
 }
 
@@ -364,7 +409,10 @@ fn holds(encoding: &'static Encoding, c: char) -> bool {
 
 /// Each character of `text` with whether `encoding` holds it; the mark of a
 /// pair that has a code of its own counts as held.
-fn each_held<'a>(encoding: &'static Encoding, text: &'a str) -> impl Iterator<Item = (char, bool)> + 'a {
+fn each_held<'a>(
+    encoding: &'static Encoding,
+    text: &'a str,
+) -> impl Iterator<Item = (char, bool)> + 'a {
     let back = written_back(encoding);
     let mut chars = text.chars().peekable();
     let mut paired = false;
@@ -404,7 +452,12 @@ pub fn unencodable(encoding: &'static Encoding, text: &str) -> Option<Unencodabl
             }
         }
     }
-    first.map(|first| Unencodable { encoding, first, count, sample })
+    first.map(|first| Unencodable {
+        encoding,
+        first,
+        count,
+        sample,
+    })
 }
 
 /// `text` in `encoding`; a character it cannot hold becomes `&#NNNN;`, as
@@ -501,8 +554,16 @@ mod tests {
 
     #[test]
     fn what_is_none_of_the_three_is_refused() {
-        assert_eq!(detect(b"caf\xe9 au lait, s'il vous pla\xeet"), Detected::No, "Latin-1");
-        assert_eq!(detect(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"), Detected::No, "a picture");
+        assert_eq!(
+            detect(b"caf\xe9 au lait, s'il vous pla\xeet"),
+            Detected::No,
+            "Latin-1"
+        );
+        assert_eq!(
+            detect(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"),
+            Detected::No,
+            "a picture"
+        );
     }
 
     #[test]
@@ -512,7 +573,11 @@ mod tests {
         assert_eq!(found.first, (2, 3, '简'));
         assert_eq!(found.count, 2, "简 and 这");
         assert_eq!(found.sample, ['简', '这']);
-        assert_eq!(unencodable(GB18030, text), None, "GB18030 holds every character");
+        assert_eq!(
+            unencodable(GB18030, text),
+            None,
+            "GB18030 holds every character"
+        );
         assert_eq!(with_references(BIG5, "a简"), "a&#31616;");
         assert_eq!(encode(BIG5, "a简"), b"a&#31616;");
     }
@@ -538,7 +603,10 @@ mod tests {
     #[test]
     fn another_file_in_utf8_is_read_as_utf8_whatever_this_one_is() {
         let note = "清晨的雾气还没有散去".as_bytes();
-        assert_eq!(read_other(note, GB18030).as_deref(), Some("清晨的雾气还没有散去"));
+        assert_eq!(
+            read_other(note, GB18030).as_deref(),
+            Some("清晨的雾气还没有散去")
+        );
     }
 
     #[test]
@@ -549,14 +617,23 @@ mod tests {
         assert_eq!(by_name("latin1"), None);
         assert_eq!(by_name("EUC-KR"), Some(EUC_KR));
         assert_eq!(by_name("utf-16le"), Some(UTF_16LE));
-        assert_eq!(by_name("utf-16"), None, "vim reads it as big-endian, helix as little-endian");
+        assert_eq!(
+            by_name("utf-16"),
+            None,
+            "vim reads it as big-endian, helix as little-endian"
+        );
         for word in NAMES {
             let encoding = by_name(word).unwrap_or_else(|| panic!("{word}"));
-            assert_eq!(by_name(name(encoding)), Some(encoding), "the shown name reads back");
+            assert_eq!(
+                by_name(name(encoding)),
+                Some(encoding),
+                "the shown name reads back"
+            );
         }
     }
 
-    const KO: &str = "아침 안개가 아직 걷히지 않았는데 작은 마을의 돌길에는 벌써 사람들이 걷고 있었다.";
+    const KO: &str =
+        "아침 안개가 아직 걷히지 않았는데 작은 마을의 돌길에는 벌써 사람들이 걷고 있었다.";
 
     /// **Notepad's 「Unicode」**: UTF-16 behind its mark, either byte order,
     /// read whole and written back to the same bytes.
@@ -565,7 +642,11 @@ mod tests {
         let text = "清晨的雾气还没有散去。\r\nA line with 𠀀 outside the BMP.\r\n";
         for encoding in [UTF_16LE, UTF_16BE] {
             let file = encode(encoding, text);
-            let mark: &[u8] = if encoding == UTF_16LE { &[0xFF, 0xFE] } else { &[0xFE, 0xFF] };
+            let mark: &[u8] = if encoding == UTF_16LE {
+                &[0xFF, 0xFE]
+            } else {
+                &[0xFE, 0xFF]
+            };
             assert!(file.starts_with(mark), "{}", name(encoding));
             match detect(&file) {
                 Detected::Sure(got, read) => {
@@ -575,10 +656,17 @@ mod tests {
                 other => panic!("{}: {other:?}", name(encoding)),
             }
             assert_eq!(read_bytes(&file, encoding).as_deref(), Some(text));
-            assert_eq!(unencodable(encoding, text), None, "UTF-16 holds every character");
+            assert_eq!(
+                unencodable(encoding, text),
+                None,
+                "UTF-16 holds every character"
+            );
         }
         // A short ASCII file is UTF-16 too: its zero bytes are not a binary's.
-        assert_eq!(detect(&encode(UTF_16LE, "ab")), Detected::Sure(UTF_16LE, "ab".into()));
+        assert_eq!(
+            detect(&encode(UTF_16LE, "ab")),
+            Detected::Sure(UTF_16LE, "ab".into())
+        );
         // Without the mark it is not read as UTF-16: almost any bytes would be.
         assert_eq!(decode_strict(UTF_16LE, "ab".as_bytes()), None);
         // A lone surrogate is not UTF-16.
@@ -615,7 +703,10 @@ mod tests {
     fn a_short_euc_file_is_offered_after_the_three() {
         if let Detected::Ask(candidates) = detect(&bytes(EUC_KR, "안개")) {
             if let Some(at) = candidates.iter().position(|e| *e == EUC_KR) {
-                assert!(candidates[..at].iter().all(|e| LEGACY.contains(e)), "{candidates:?}");
+                assert!(
+                    candidates[..at].iter().all(|e| LEGACY.contains(e)),
+                    "{candidates:?}"
+                );
                 assert_eq!(at, candidates.len() - 1);
             }
         }
@@ -628,15 +719,24 @@ mod tests {
     #[test]
     fn every_big5_code_saves_back_to_a_code_for_the_same_text() {
         for code in two_byte(0x81..=0xFE, &[0x40..=0x7E, 0xA1..=0xFE]) {
-            let Some(text) = decode_strict(BIG5, &code) else { continue };
+            let Some(text) = decode_strict(BIG5, &code) else {
+                continue;
+            };
             assert_eq!(unencodable(BIG5, &text), None, "{code:x?} {text}");
             let back = encode(BIG5, &text);
-            assert_eq!(decode_strict(BIG5, &back).as_deref(), Some(&text[..]), "{code:x?}");
+            assert_eq!(
+                decode_strict(BIG5, &back).as_deref(),
+                Some(&text[..]),
+                "{code:x?}"
+            );
         }
         // 0x88 0x62 is Ê̄, two characters.
         let text = decode_strict(BIG5, &[0x88, 0x62]).unwrap();
         assert_eq!(text.chars().count(), 2);
-        assert_eq!(encode(BIG5, &format!("a{text}b")), [b"a".as_slice(), &[0x88, 0x62], b"b"].concat());
+        assert_eq!(
+            encode(BIG5, &format!("a{text}b")),
+            [b"a".as_slice(), &[0x88, 0x62], b"b"].concat()
+        );
         assert_eq!(with_references(BIG5, &text), text);
     }
 }

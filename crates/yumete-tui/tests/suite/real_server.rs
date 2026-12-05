@@ -157,7 +157,12 @@ fn rust_analyzer_says_where_a_function_is_written() {
     let landed = editor.cursor_line();
     servers.stop();
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(landed, 1, "跳到了 `counted` 寫着的那一行（狀態：{}）", editor.status());
+    assert_eq!(
+        landed,
+        1,
+        "跳到了 `counted` 寫着的那一行（狀態：{}）",
+        editor.status()
+    );
 }
 
 /// **Deleting the bad line really takes the mark away**: the error goes with
@@ -191,7 +196,10 @@ fn a_mistake_that_is_deleted_and_saved_stops_being_reported() {
         servers.collect(&mut editor);
         std::thread::sleep(Duration::from_millis(200));
     }
-    assert!(editor.problem_count() > 0, "rust-analyzer 一句話都没說（90 秒）");
+    assert!(
+        editor.problem_count() > 0,
+        "rust-analyzer 一句話都没說（90 秒）"
+    );
 
     // 刪掉出錯那一行（`:2` 是 1 起算的第 2 行；`x` 選整行、`d` 刪掉選區——
     // Warning: 默認鍵位是 helix 的，`dd` 在這裏是刪兩個字符，不是刪一行）。
@@ -269,7 +277,10 @@ fn rust_analyzer_says_what_a_function_is() {
         }
         editor.on_key(yumete_core::input::Key::Char('l'));
     }
-    assert!(standing_on(&editor).starts_with("counted"), "光標站在 counted 上");
+    assert!(
+        standing_on(&editor).starts_with("counted"),
+        "光標站在 counted 上"
+    );
 
     // Warning: **問不到就再問一次。** 服務器要先把整個項目讀完纔答得出來，而在那之前
     // 它答的是「無話可說」——這一份沒有錯誤，所以也沒有診斷可以拿來當「讀完了」
@@ -296,14 +307,24 @@ fn rust_analyzer_says_what_a_function_is() {
     let told = told.expect("服務器說了點什麽（90 秒）");
     // The signature's fence names `rust`, so its line is coloured by the Rust
     // grammar: `fn` is a keyword and `usize` a type, inside the backticks.
-    let kinds_on = |code: &yumete_core::lsp::CodeLine| -> Vec<(yumete_core::markdown::Kind, String)> {
-        let line: Vec<char> = told.lines().nth(code.line).unwrap_or("").chars().collect();
-        code.spans.iter().map(|s| (s.kind, line[s.start..s.end].iter().collect())).collect()
-    };
+    let kinds_on =
+        |code: &yumete_core::lsp::CodeLine| -> Vec<(yumete_core::markdown::Kind, String)> {
+            let line: Vec<char> = told.lines().nth(code.line).unwrap_or("").chars().collect();
+            code.spans
+                .iter()
+                .map(|s| (s.kind, line[s.start..s.end].iter().collect()))
+                .collect()
+        };
     let all: Vec<_> = code.iter().flat_map(kinds_on).collect();
     let token = |t| yumete_core::markdown::Kind::Token(t);
-    assert!(all.contains(&(token(yumete_core::code::Token::Keyword), "fn".to_string())), "{all:?}\n{told}");
-    assert!(all.contains(&(token(yumete_core::code::Token::Type), "usize".to_string())), "{all:?}\n{told}");
+    assert!(
+        all.contains(&(token(yumete_core::code::Token::Keyword), "fn".to_string())),
+        "{all:?}\n{told}"
+    );
+    assert!(
+        all.contains(&(token(yumete_core::code::Token::Type), "usize".to_string())),
+        "{all:?}\n{told}"
+    );
     assert!(told.contains("counted"), "說的是這個函數：{told:?}");
     assert!(told.contains("usize"), "簽名在裏面：{told:?}");
     assert!(!told.contains("```"), "圍欄換成了行內代碼：{told:?}");
@@ -323,13 +344,23 @@ fn rust_analyzer_s_signature_is_coloured_and_marks_the_parameter() {
     let dir = std::env::temp_dir().join(format!("yumete-signature-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"signing\"\nversion = \"0.0.0\"\nedition = \"2021\"\n")
-        .unwrap();
-    std::fs::write(dir.join("src/main.rs"), "fn main() {\n    let mut v: Vec<i32> = Vec::new();\n    v.push\n}\n").unwrap();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"signing\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/main.rs"),
+        "fn main() {\n    let mut v: Vec<i32> = Vec::new();\n    v.push\n}\n",
+    )
+    .unwrap();
 
     let mut editor = yumete_core::editor::Editor::new();
     editor.open_file(dir.join("src/main.rs")).unwrap();
-    let config = yumete_config::Config { lsp: yumete_config::factory_servers(), ..Default::default() };
+    let config = yumete_config::Config {
+        lsp: yumete_config::factory_servers(),
+        ..Default::default()
+    };
     let mut servers = yumete_tui::server::Servers::default();
     editor.execute(":3").unwrap();
     editor.on_key(yumete_core::input::Key::Char('A'));
@@ -337,7 +368,9 @@ fn rust_analyzer_s_signature_is_coloured_and_marks_the_parameter() {
     // The server answers nothing until it has read the project: type the
     // bracket again every three seconds until it does.
     let labelled = |editor: &yumete_core::editor::Editor| {
-        editor.signature_here().is_some_and(|s| s.label_rows > 0 && s.label().contains("push"))
+        editor
+            .signature_here()
+            .is_some_and(|s| s.label_rows > 0 && s.label().contains("push"))
     };
     let gave_up = Instant::now() + Duration::from_secs(120);
     let mut typed = Instant::now() - Duration::from_secs(10);
@@ -362,15 +395,42 @@ fn rust_analyzer_s_signature_is_coloured_and_marks_the_parameter() {
 
     let shown = shown.expect("a signature (120 s)");
     let label = shown.label();
-    assert!(label.contains("push") && label.contains("value"), "{label:?}");
-    let first: Vec<char> = shown.text.split('\n').next().unwrap_or("").chars().collect();
-    let code = shown.code.iter().find(|c| c.line == 0).expect("the label is a code line");
-    let kinds: Vec<(yumete_core::markdown::Kind, String)> =
-        code.spans.iter().map(|s| (s.kind, first[s.start..s.end].iter().collect())).collect();
+    assert!(
+        label.contains("push") && label.contains("value"),
+        "{label:?}"
+    );
+    let first: Vec<char> = shown
+        .text
+        .split('\n')
+        .next()
+        .unwrap_or("")
+        .chars()
+        .collect();
+    let code = shown
+        .code
+        .iter()
+        .find(|c| c.line == 0)
+        .expect("the label is a code line");
+    let kinds: Vec<(yumete_core::markdown::Kind, String)> = code
+        .spans
+        .iter()
+        .map(|s| (s.kind, first[s.start..s.end].iter().collect()))
+        .collect();
     let keyword = yumete_core::markdown::Kind::Token(yumete_core::code::Token::Keyword);
-    assert!(kinds.contains(&(keyword, "fn".to_string())), "{kinds:?}\n{label}");
+    assert!(
+        kinds.contains(&(keyword, "fn".to_string())),
+        "{kinds:?}\n{label}"
+    );
     let (row, from, to) = shown.accent.expect("the parameter being filled");
-    let marked: String = shown.text.split('\n').nth(row).unwrap_or("").chars().skip(from).take(to - from).collect();
+    let marked: String = shown
+        .text
+        .split('\n')
+        .nth(row)
+        .unwrap_or("")
+        .chars()
+        .skip(from)
+        .take(to - from)
+        .collect();
     assert!(marked.starts_with("value"), "{marked:?} in {label:?}");
 }
 
@@ -582,7 +642,10 @@ fn the_mojo_server_really_answers() {
         lsp: yumete_config::factory_servers(),
         ..Default::default()
     };
-    assert!(config.lsp.contains_key("mojo"), "出廠那張表上要有 mojo 這一行");
+    assert!(
+        config.lsp.contains_key("mojo"),
+        "出廠那張表上要有 mojo 這一行"
+    );
     let mut servers = yumete_tui::server::Servers::default();
 
     let gave_up = Instant::now() + Duration::from_secs(60);
@@ -599,7 +662,11 @@ fn the_mojo_server_really_answers() {
     servers.stop();
     let _ = std::fs::remove_dir_all(&dir);
 
-    assert!(said > 0, "mojo-lsp-server 一句話都沒說（60 秒）：{}", editor.status());
+    assert!(
+        said > 0,
+        "mojo-lsp-server 一句話都沒說（60 秒）：{}",
+        editor.status()
+    );
     assert!(editor.problem_on_line(1).is_some(), "錯處標在第 2 行上");
 }
 
@@ -655,19 +722,29 @@ fn a_real_mojo_file_gets_no_false_diagnostics() {
     // command = "mojo-lsp-server"
     // args = ["-I", "src"]
     // ```
-    assert!(said < 10, "{} 上冒出了 {said} 條診斷——標準庫又找不到了", one.display());
+    assert!(
+        said < 10,
+        "{} 上冒出了 {said} 條診斷——標準庫又找不到了",
+        one.display()
+    );
 }
 
 /// 那個目錄樹底下第一個 `.mojo`，名字排序，所以兩次跑的是同一個。
 fn first_mojo_under(dir: &Path) -> Option<PathBuf> {
-    let mut here: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).collect();
+    let mut here: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
     here.sort();
     for one in &here {
         if one.extension().is_some_and(|e| e == "mojo") {
             return Some(one.clone());
         }
     }
-    here.iter().filter(|one| one.is_dir()).find_map(|one| first_mojo_under(one))
+    here.iter()
+        .filter(|one| one.is_dir())
+        .find_map(|one| first_mojo_under(one))
 }
 
 fn no_tool(program: &str) -> bool {

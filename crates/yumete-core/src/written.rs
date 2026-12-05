@@ -161,9 +161,18 @@ mod tests {
     /// 打一個字母也答得了：界面每敲一鍵問一次，命中跟着收窄。
     #[test]
     fn one_letter_is_a_question_too() {
-        assert_eq!(targets("冬天東風", "d").han, [('冬', vec![0]), ('東', vec![2])]);
-        assert_eq!(targets("冬天東風", "do").han, [('冬', vec![0]), ('東', vec![2])]);
-        assert_eq!(targets("冬天東風", "don").han, [('冬', vec![0]), ('東', vec![2])]);
+        assert_eq!(
+            targets("冬天東風", "d").han,
+            [('冬', vec![0]), ('東', vec![2])]
+        );
+        assert_eq!(
+            targets("冬天東風", "do").han,
+            [('冬', vec![0]), ('東', vec![2])]
+        );
+        assert_eq!(
+            targets("冬天東風", "don").han,
+            [('冬', vec![0]), ('東', vec![2])]
+        );
         // `dongt` 不是任何一個字的讀音開頭。
         assert!(targets("冬天東風", "dongt").is_empty());
     }
@@ -231,14 +240,18 @@ mod measure {
             "../../docs/manual_tc.md",
             "docs/manual_tc.md",
         ]
-            .iter()
-            .find_map(|p| std::fs::read_to_string(p).ok())
-        else {
+        .iter()
+        .find_map(|p| std::fs::read_to_string(p).ok()) else {
             println!("找不到 manual_tc.md（local/ 或 docs/），跳過");
             return;
         };
         // 一屏約四十行。
-        let screen: String = all.lines().skip(600).take(40).collect::<Vec<_>>().join("\n");
+        let screen: String = all
+            .lines()
+            .skip(600)
+            .take(40)
+            .collect::<Vec<_>>()
+            .join("\n");
         for q in ["do", "zh", "sh", "ji", "yi", "w", "zho"] {
             let t = super::targets(&screen, q);
             println!(

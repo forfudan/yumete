@@ -187,7 +187,11 @@ impl Job {
     /// `yumete_config::Runner::argv`. A server declared in a project's config
     /// is therefore a program with arguments, never a line somebody can hide a
     /// second command in.
-    pub(crate) fn server(program: &str, args: &[String], file: &std::path::Path) -> Result<Job, String> {
+    pub(crate) fn server(
+        program: &str,
+        args: &[String],
+        file: &std::path::Path,
+    ) -> Result<Job, String> {
         // Not the terminal's stdin: the editor's reader thread owns that, and
         // a server reading it would take keystrokes.
         let mut child = std::process::Command::new(program)
@@ -221,9 +225,8 @@ impl Job {
             redial: None,
             caret: None,
             pushed: None,
-            named: std::fs::canonicalize(file).unwrap_or_else(|_| {
-                std::env::current_dir().unwrap_or_default().join(file)
-            }),
+            named: std::fs::canonicalize(file)
+                .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(file)),
         })
     }
 
@@ -244,11 +247,16 @@ impl Job {
         // goes down the wire: a frame sent to a server that has not upgraded
         // is read as HTTP and the connection is dropped.
         let key = yumete_core::preview::key(a_number());
-        if socket.write_all(yumete_core::preview::handshake(at, &key).as_bytes()).is_err() {
+        if socket
+            .write_all(yumete_core::preview::handshake(at, &key).as_bytes())
+            .is_err()
+        {
             return;
         }
         let mut head = [0u8; 1024];
-        let Ok(n) = socket.read(&mut head) else { return };
+        let Ok(n) = socket.read(&mut head) else {
+            return;
+        };
         let head = String::from_utf8_lossy(&head[..n]).to_string();
         if !yumete_core::preview::accepted(&head) {
             trace(&format!("  refused: {:?}", head.lines().next()));
@@ -292,7 +300,9 @@ impl Job {
     /// 斷了之後，這一刻可不可以再撥一次。
     fn can_redial(&self) -> bool {
         self.control_at.is_some()
-            && self.redial.is_some_and(|when| std::time::Instant::now() >= when)
+            && self
+                .redial
+                .is_some_and(|when| std::time::Instant::now() >= when)
     }
 
     /// 斷了就接回來 —— 接上了回 `true`。
@@ -306,7 +316,9 @@ impl Job {
         if !self.can_redial() {
             return false;
         }
-        let Some(at) = self.control_at.clone() else { return false };
+        let Some(at) = self.control_at.clone() else {
+            return false;
+        };
         self.redial = Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
         trace("redial");
         self.listen_in(&at);
@@ -379,9 +391,15 @@ impl Job {
 /// told, and the only thing that tells them apart is whether the message went
 /// out. Off unless asked for.
 fn trace(what: &str) {
-    let Some(path) = std::env::var_os("YUMETE_PREVIEW_TRACE") else { return };
+    let Some(path) = std::env::var_os("YUMETE_PREVIEW_TRACE") else {
+        return;
+    };
     use std::io::Write;
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = writeln!(file, "{what}");
     }
 }
@@ -397,7 +415,10 @@ fn mask() -> [u8; 4] {
 /// same nanosecond.
 fn a_number() -> u128 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
     let here = Box::into_raw(Box::new(0u8));
     // Safety: the pointer came from `Box::into_raw` one line above and has not
     // been used for anything but its own value.
@@ -460,23 +481,39 @@ pub(crate) fn server_addresses(lines: impl Iterator<Item = String>) -> Addresses
         if let Some(rest) = line.split("Static file server listening on:").nth(1) {
             let at = rest.trim();
             if !at.is_empty() {
-                return Addresses { page: Some(format!("http://{at}")), control };
+                return Addresses {
+                    page: Some(format!("http://{at}")),
+                    control,
+                };
             }
         }
         if let Some(at) = line.find("http://") {
-            let url: String = line[at..].chars().take_while(|c| !c.is_whitespace()).collect();
+            let url: String = line[at..]
+                .chars()
+                .take_while(|c| !c.is_whitespace())
+                .collect();
             first.get_or_insert(url);
         }
     }
-    Addresses { page: first, control }
+    Addresses {
+        page: first,
+        control,
+    }
 }
 
 /// **What the browser shows now**: the preview, by its tab's id, and its
 /// document — of the typesetter running, or of the Markdown page written.
-fn in_the_browser(job: &Option<Job>, md_page: &Option<MdPage>) -> Option<(u64, std::path::PathBuf)> {
+fn in_the_browser(
+    job: &Option<Job>,
+    md_page: &Option<MdPage>,
+) -> Option<(u64, std::path::PathBuf)> {
     job.as_ref()
         .map(|running| (running.preview, running.file.clone()))
-        .or_else(|| md_page.as_ref().map(|page| (page.preview, page.main.clone())))
+        .or_else(|| {
+            md_page
+                .as_ref()
+                .map(|page| (page.preview, page.main.clone()))
+        })
 }
 
 /// **Make the browser show what the editor says it shows**
@@ -501,7 +538,12 @@ pub(crate) fn follow_in_the_browser(
         let stopped = stop_the_browser_preview(editor, job, md_page);
         match want {
             Some((id, kind, main)) => {
-                let target = BrowserTarget { preview: id, path: &main, syntax: kind.syntax(), shown };
+                let target = BrowserTarget {
+                    preview: id,
+                    path: &main,
+                    syntax: kind.syntax(),
+                    shown,
+                };
                 match start_the_browser_preview(editor, config, job, md_page, target) {
                     true => {
                         if let Some(why) = why.take() {
@@ -532,7 +574,11 @@ pub(crate) fn follow_in_the_browser(
 
 /// Stop what serves the browser's preview; the typesetter's name, when one
 /// was running.
-fn stop_the_browser_preview(editor: &mut Editor, job: &mut Option<Job>, md_page: &mut Option<MdPage>) -> Option<&'static str> {
+fn stop_the_browser_preview(
+    editor: &mut Editor,
+    job: &mut Option<Job>,
+    md_page: &mut Option<MdPage>,
+) -> Option<&'static str> {
     let mut stopped = None;
     if let Some(mut running) = job.take() {
         let _ = running.child.kill();
@@ -569,7 +615,12 @@ fn start_the_browser_preview(
     md_page: &mut Option<MdPage>,
     target: BrowserTarget,
 ) -> bool {
-    let BrowserTarget { preview, path, syntax, shown } = target;
+    let BrowserTarget {
+        preview,
+        path,
+        syntax,
+        shown,
+    } = target;
     // **What the config says, if it says anything.** The
     // typesetter for a language is a fact about the
     // reader's machine, not about the editor — see
@@ -582,7 +633,10 @@ fn start_the_browser_preview(
         .filter(|r| r.kind == yumete_config::RunKind::Server);
     if let Some(runner) = declared {
         let file = path.display().to_string();
-        match runner.argv(&file).and_then(|argv| argv.split_first().map(|(p, a)| (p.clone(), a.to_vec()))) {
+        match runner
+            .argv(&file)
+            .and_then(|argv| argv.split_first().map(|(p, a)| (p.clone(), a.to_vec())))
+        {
             Some((program, args)) => match Job::server(&program, &args, path) {
                 Ok(mut started) => {
                     editor.set_status(say!("preview.starting", program));
@@ -633,7 +687,9 @@ fn start_the_browser_preview(
         // Nothing to typeset: a file with no markup is
         // already what it is going to look like, and a
         // `:diff` listing is a report about two of them.
-        yumete_core::syntax::Syntax::Text | yumete_core::syntax::Syntax::Diff | yumete_core::syntax::Syntax::Code(_) => {
+        yumete_core::syntax::Syntax::Text
+        | yumete_core::syntax::Syntax::Diff
+        | yumete_core::syntax::Syntax::Code(_) => {
             editor.set_status(say!("preview.nothing-to-preview"));
             false
         }
@@ -672,7 +728,11 @@ pub(crate) struct MdPage {
 
 impl MdPage {
     /// Write the page of `main` for the first time.
-    pub(crate) fn start(editor: &Editor, preview: u64, main: &std::path::Path) -> Result<MdPage, String> {
+    pub(crate) fn start(
+        editor: &Editor,
+        preview: u64,
+        main: &std::path::Path,
+    ) -> Result<MdPage, String> {
         let dir = std::env::temp_dir();
         let pid = std::process::id();
         let mut page = MdPage {
@@ -694,10 +754,15 @@ impl MdPage {
         let stamp = format!("{}-{}", std::process::id(), self.count);
         let html = editor.html_of(&self.main).map_err(|e| e.to_string())?;
         let html = String::from_utf8_lossy(&html);
-        let name = self.stamp.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = self
+            .stamp
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let html = with_reload(&html, &name, &stamp);
         std::fs::write(&self.page, html).map_err(|e| e.to_string())?;
-        std::fs::write(&self.stamp, format!("window.yumeteStamp = \"{stamp}\";\n")).map_err(|e| e.to_string())?;
+        std::fs::write(&self.stamp, format!("window.yumeteStamp = \"{stamp}\";\n"))
+            .map_err(|e| e.to_string())?;
         self.written = editor.revision_of(&self.main);
         Ok(())
     }
@@ -722,7 +787,11 @@ impl MdPage {
 
     /// How long the loop may sleep before the page is due to be written.
     pub(crate) fn due_in(&self) -> Option<std::time::Duration> {
-        self.changed.map(|since| MD_PAGE_SETTLE.saturating_sub(since.elapsed()).max(std::time::Duration::from_millis(1)))
+        self.changed.map(|since| {
+            MD_PAGE_SETTLE
+                .saturating_sub(since.elapsed())
+                .max(std::time::Duration::from_millis(1))
+        })
     }
 
     /// Take the page and its stamp away.
@@ -776,7 +845,9 @@ mod preview_wire {
         let (_tx, rx) = std::sync::mpsc::channel();
         Job {
             what: "test",
-            child: std::process::Command::new("true").spawn().expect("`true` 跑得起來"),
+            child: std::process::Command::new("true")
+                .spawn()
+                .expect("`true` 跑得起來"),
             said: rx,
             file: std::path::PathBuf::from("/nowhere/a.typ"),
             preview: 0,

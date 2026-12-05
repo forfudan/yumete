@@ -80,7 +80,11 @@ impl Measured {
         let n = self.len();
         let fits = |range: Range<usize>| self.length(range) <= room + NEAR;
         let closes = |k: usize| strict && self.closes.get(k).copied().unwrap_or(false);
-        let whole = |half: usize| Part { first: at..half, second: half..n, length: self.length(at..half).max(self.length(half..n)) };
+        let whole = |half: usize| Part {
+            first: at..half,
+            second: half..n,
+            length: self.length(at..half).max(self.length(half..n)),
+        };
         let rest = self.length(at..n);
         let (mut even, mut before) = (at, 0.0);
         while even < n && before + NEAR < rest - before {
@@ -99,7 +103,11 @@ impl Measured {
             half += 1;
         }
         if half == at + 1 && closes(half) {
-            return Part { first: at..at, second: at..at, length: room };
+            return Part {
+                first: at..at,
+                second: at..at,
+                length: room,
+            };
         }
         while half > at + 1 && closes(half) {
             half -= 1;
@@ -113,7 +121,11 @@ impl Measured {
         }
         match end == n {
             true => whole(half),
-            false => Part { first: at..half, second: half..end, length: room },
+            false => Part {
+                first: at..half,
+                second: half..end,
+                length: room,
+            },
         }
     }
 
@@ -142,7 +154,10 @@ mod tests {
     /// A note of `text`, every grapheme one long.
     fn note(text: &str) -> Measured {
         let closes: Vec<bool> = text.chars().map(closes).collect();
-        Measured { lengths: vec![1.0; closes.len()], closes }
+        Measured {
+            lengths: vec![1.0; closes.len()],
+            closes,
+        }
     }
 
     /// The parts of `text` in `rooms`, as the words of their small lines.
@@ -151,7 +166,10 @@ mod tests {
         let words = |r: &Range<usize>| chars[r.clone()].iter().collect::<String>();
         let (parts, held) = note(text).divide(rooms, true);
         assert_eq!(held, chars.len(), "the rooms hold the note");
-        parts.iter().map(|p| (words(&p.first), words(&p.second))).collect()
+        parts
+            .iter()
+            .map(|p| (words(&p.first), words(&p.second)))
+            .collect()
     }
 
     fn pair(first: &str, second: &str) -> (String, String) {
@@ -161,7 +179,10 @@ mod tests {
     #[test]
     fn a_note_that_fits_is_halved_the_first_line_the_longer() {
         assert_eq!(parts("包曰同門曰朋", &[10.0]), [pair("包曰同", "門曰朋")]);
-        assert_eq!(parts("孔子弟子有若也", &[4.0]), [pair("孔子弟子", "有若也")]);
+        assert_eq!(
+            parts("孔子弟子有若也", &[4.0]),
+            [pair("孔子弟子", "有若也")]
+        );
         assert_eq!(parts("悅", &[1.0]), [pair("悅", "")]);
         let p = note("孔子弟子有若也").part(0, 9.0, true);
         assert_eq!(p.length, 4.0, "as long as its longer line");
@@ -183,27 +204,51 @@ mod tests {
         assert_eq!((parts.len(), held), (1, 4));
         // A room shorter than a grapheme still takes one.
         let (parts, held) = note("馬曰").divide(&[0.2], true);
-        assert_eq!((parts[0].first.clone(), parts[0].second.clone(), held), (0..1, 1..1, 1));
+        assert_eq!(
+            (parts[0].first.clone(), parts[0].second.clone(), held),
+            (0..1, 1..1, 1)
+        );
     }
 
     #[test]
     fn no_small_line_begins_with_a_closing_mark() {
         // Halved evenly the second line would begin with 「。」: the first
         // line takes it when there is room.
-        assert_eq!(parts("言凡事乎。得無素", &[5.0]), [pair("言凡事乎。", "得無素")]);
+        assert_eq!(
+            parts("言凡事乎。得無素", &[5.0]),
+            [pair("言凡事乎。", "得無素")]
+        );
         // With no room for it the first line gives up its last grapheme.
-        assert_eq!(parts("言凡事乎。得無", &[4.0]), [pair("言凡事", "乎。得無")]);
+        assert_eq!(
+            parts("言凡事乎。得無", &[4.0]),
+            [pair("言凡事", "乎。得無")]
+        );
         assert_eq!(note("言凡事乎。得無").part(0, 4.0, true).length, 4.0);
-        assert_eq!(parts("言凡事乎。得無素", &[4.0, 4.0]), [pair("言凡事", "乎。得無"), pair("素", "")]);
+        assert_eq!(
+            parts("言凡事乎。得無素", &[4.0, 4.0]),
+            [pair("言凡事", "乎。得無"), pair("素", "")]
+        );
         // A part that fills its line: the second line does not begin with
         // the mark, and neither does the part after it.
-        assert_eq!(parts("得無素。不講習而傳之乎", &[3.0, 9.0]), [pair("得無", "素。不"), pair("講習而", "傳之乎")]);
-        assert_eq!(parts("得無素不講習。而傳之乎", &[3.0, 9.0]), [pair("得無素", "不講"), pair("習。而", "傳之乎")]);
+        assert_eq!(
+            parts("得無素。不講習而傳之乎", &[3.0, 9.0]),
+            [pair("得無", "素。不"), pair("講習而", "傳之乎")]
+        );
+        assert_eq!(
+            parts("得無素不講習。而傳之乎", &[3.0, 9.0]),
+            [pair("得無素", "不講"), pair("習。而", "傳之乎")]
+        );
         // One grapheme to a small line: the second is left empty for the
         // grapheme the mark follows, and a room that could only part the
         // two is left blank.
-        assert_eq!(parts("包曰：同門曰朋", &[1.0, 9.0]), [pair("包", ""), pair("曰：同", "門曰朋")]);
-        assert_eq!(parts("乎。得無素", &[1.0, 9.0]), [pair("", ""), pair("乎。得", "無素")]);
+        assert_eq!(
+            parts("包曰：同門曰朋", &[1.0, 9.0]),
+            [pair("包", ""), pair("曰：同", "門曰朋")]
+        );
+        assert_eq!(
+            parts("乎。得無素", &[1.0, 9.0]),
+            [pair("", ""), pair("乎。得", "無素")]
+        );
         // Not strict, the marks fall where they fall.
         let (loose, _) = note("得無素。不講習而傳之乎").divide(&[3.0, 9.0], false);
         assert_eq!(loose[0].second, 3..6);
@@ -211,13 +256,25 @@ mod tests {
 
     #[test]
     fn graphemes_of_many_lengths_fill_by_length() {
-        let m = Measured { lengths: vec![1.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0], closes: vec![false; 7] };
+        let m = Measured {
+            lengths: vec![1.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0],
+            closes: vec![false; 7],
+        };
         let (parts, held) = m.divide(&[2.0, 9.0], true);
         assert_eq!(held, 7);
-        assert_eq!((parts[0].first.clone(), parts[0].second.clone()), (0..3, 3..5));
-        assert_eq!((parts[1].first.clone(), parts[1].second.clone()), (5..6, 6..7));
+        assert_eq!(
+            (parts[0].first.clone(), parts[0].second.clone()),
+            (0..3, 3..5)
+        );
+        assert_eq!(
+            (parts[1].first.clone(), parts[1].second.clone()),
+            (5..6, 6..7)
+        );
         // The rest is halved by length: the first small line the longer.
-        let m = Measured { lengths: vec![1.0, 1.0, 1.0, 3.0, 2.0], closes: vec![false; 5] };
+        let m = Measured {
+            lengths: vec![1.0, 1.0, 1.0, 3.0, 2.0],
+            closes: vec![false; 5],
+        };
         let p = m.part(0, 9.0, true);
         assert_eq!((p.first, p.second, p.length), (0..4, 4..5, 6.0));
     }

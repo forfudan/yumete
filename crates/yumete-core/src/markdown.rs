@@ -147,10 +147,7 @@ pub enum Block {
     /// one walking the document in order: a renderer that counts backwards
     /// from the line it is drawing does it again for every row on the screen,
     /// and gets it wrong for a table whose head has scrolled off the top.
-    Table {
-        nth: usize,
-        inside: Option<Callout>,
-    },
+    Table { nth: usize, inside: Option<Callout> },
     /// `[^1]: the note itself`.
     FootnoteDef,
     /// A line **after** the one a `<!--` or `%%` opened on, up to the line that
@@ -799,17 +796,23 @@ fn scan(
         // Warning: **可轉義的只有 ASCII 標點**，CommonMark §2.4 的規矩，兩家實現也一樣：
         // `\甲` 裏那個反斜杠是一個反斜杠，不是轉義。要是連漢字都能轉義，稿子裏每一個
         // 反斜杠都會憑空消失。
-        if chars[at] == '\\'
-            && chars.get(at + 1).is_some_and(|&c| escapable(c)) {
-                mark(out, at, at + 1, Kind::Marker, *construct, depth);
-                *construct += 1;
-                at += 2;
-                continue;
-            }
+        if chars[at] == '\\' && chars.get(at + 1).is_some_and(|&c| escapable(c)) {
+            mark(out, at, at + 1, Kind::Marker, *construct, depth);
+            *construct += 1;
+            at += 2;
+            continue;
+        }
         if let Some((open, close, end)) = comment(chars, at).filter(|&(_, _, e)| e <= to) {
             // Warning: **批注裏面不掃**：`%%…%%` 整個是寫的人對自己說的話，標記也是他的。
             mark(out, at, at + open, Kind::Marker, *construct, depth);
-            mark(out, at + open, end - close, Kind::Comment, *construct, depth);
+            mark(
+                out,
+                at + open,
+                end - close,
+                Kind::Comment,
+                *construct,
+                depth,
+            );
             mark(out, end - close, end, Kind::Marker, *construct, depth);
             at = end;
             *construct += 1;
@@ -905,7 +908,14 @@ fn scan(
                     .unwrap_or(body);
                 // Warning: **雙鏈裏面不掃**：那是一個頁名（或者頁名加一個別名），不是正文。
                 mark(out, at, shown.start, Kind::Marker, *construct, depth);
-                mark(out, shown.start, shown.end, Kind::WikiLink, *construct, depth);
+                mark(
+                    out,
+                    shown.start,
+                    shown.end,
+                    Kind::WikiLink,
+                    *construct,
+                    depth,
+                );
                 mark(out, shown.end, close + 2, Kind::Marker, *construct, depth);
                 at = close + 2;
                 *construct += 1;
@@ -1000,7 +1010,9 @@ pub(crate) fn math(chars: &[char], at: usize, to: usize) -> Option<(usize, usize
     if chars.get(at + 1).is_none_or(|c| c.is_whitespace()) {
         return None;
     }
-    let close = (at + 1..to).find(|&i| stop(i)).filter(|&i| chars[i] == '$')?;
+    let close = (at + 1..to)
+        .find(|&i| stop(i))
+        .filter(|&i| chars[i] == '$')?;
     let shuts = !chars[close - 1].is_whitespace()
         && !chars.get(close + 1).is_some_and(|c| c.is_ascii_digit());
     shuts.then_some((1, close))
@@ -1009,12 +1021,16 @@ pub(crate) fn math(chars: &[char], at: usize, to: usize) -> Option<(usize, usize
 /// An autolink opening at `at`, CommonMark's two kinds: `<scheme:…>` and
 /// `<name@host>`. Where it ends, past its `>`.
 fn autolink(chars: &[char], at: usize, to: usize) -> Option<usize> {
-    let close = (at + 1..to).find(|&i| matches!(chars[i], '>' | '<' | '`') || chars[i].is_whitespace())?;
+    let close =
+        (at + 1..to).find(|&i| matches!(chars[i], '>' | '<' | '`') || chars[i].is_whitespace())?;
     if chars[close] != '>' {
         return None;
     }
     let body = &chars[at + 1..close];
-    let scheme = body.iter().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-')).count();
+    let scheme = body
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+        .count();
     let uri = (2..=32).contains(&scheme)
         && body[0].is_ascii_alphabetic()
         && body.get(scheme) == Some(&':');
@@ -1024,7 +1040,9 @@ fn autolink(chars: &[char], at: usize, to: usize) -> Option<usize> {
         };
         let (local, host) = (&body[..sign], &body[sign + 1..]);
         !local.is_empty()
-            && local.iter().all(|&c| c.is_ascii_alphanumeric() || ".!#$%&'*+/=?^_`{|}~-".contains(c))
+            && local
+                .iter()
+                .all(|&c| c.is_ascii_alphanumeric() || ".!#$%&'*+/=?^_`{|}~-".contains(c))
             && host.split(|&c| c == '.').all(|label| {
                 !label.is_empty()
                     && label.iter().all(|&c| c.is_ascii_alphanumeric() || c == '-')
@@ -1038,15 +1056,77 @@ fn autolink(chars: &[char], at: usize, to: usize) -> Option<usize> {
 /// The elements a tag in prose may name. CommonMark takes any name, and
 /// `Vec<String>` or `a<b and c>d` then lost their words on export.
 const HTML_ELEMENTS: &[&str] = &[
-    "a", "abbr", "audio", "b", "bdi", "bdo", "blockquote", "br", "center", "cite", "code", "dd", "del", "details",
-    "dfn", "div", "dl", "dt", "em", "figcaption", "figure", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i",
-    "iframe", "img", "ins", "kbd", "li", "mark", "ol", "p", "picture", "pre", "q", "rp", "rt", "ruby", "s", "samp",
-    "small", "source", "span", "strong", "sub", "summary", "sup", "table", "tbody", "td", "tfoot", "th", "thead",
-    "tr", "u", "ul", "var", "video", "wbr",
+    "a",
+    "abbr",
+    "audio",
+    "b",
+    "bdi",
+    "bdo",
+    "blockquote",
+    "br",
+    "center",
+    "cite",
+    "code",
+    "dd",
+    "del",
+    "details",
+    "dfn",
+    "div",
+    "dl",
+    "dt",
+    "em",
+    "figcaption",
+    "figure",
+    "font",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "i",
+    "iframe",
+    "img",
+    "ins",
+    "kbd",
+    "li",
+    "mark",
+    "ol",
+    "p",
+    "picture",
+    "pre",
+    "q",
+    "rp",
+    "rt",
+    "ruby",
+    "s",
+    "samp",
+    "small",
+    "source",
+    "span",
+    "strong",
+    "sub",
+    "summary",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "u",
+    "ul",
+    "var",
+    "video",
+    "wbr",
 ];
 
 /// The attributes a tag may carry without a value.
-const HTML_FLAGS: &[&str] = &["autoplay", "checked", "controls", "disabled", "hidden", "loop", "muted", "open"];
+const HTML_FLAGS: &[&str] = &[
+    "autoplay", "checked", "controls", "disabled", "hidden", "loop", "muted", "open",
+];
 
 /// An HTML tag opening at `at` — `<kbd>`, `<br/>`, `<a href="x">`, `</kbd>` —
 /// on one line: a name from [`HTML_ELEMENTS`], and attributes written
@@ -1063,7 +1143,10 @@ fn html_tag(chars: &[char], at: usize, to: usize) -> Option<usize> {
     while get(i).is_some_and(|c| c.is_ascii_alphanumeric() || c == '-') {
         i += 1;
     }
-    let name = chars[name_at..i].iter().collect::<String>().to_ascii_lowercase();
+    let name = chars[name_at..i]
+        .iter()
+        .collect::<String>()
+        .to_ascii_lowercase();
     if !HTML_ELEMENTS.contains(&name.as_str()) {
         return None;
     }
@@ -1078,14 +1161,21 @@ fn html_tag(chars: &[char], at: usize, to: usize) -> Option<usize> {
         // Attributes, each after a space: a name, and maybe `=` and a value.
         loop {
             let mut j = i;
-            if !space(&mut j) || !get(j).is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | ':')) {
+            if !space(&mut j)
+                || !get(j).is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | ':'))
+            {
                 break;
             }
             let attribute_at = j;
-            while get(j).is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-')) {
+            while get(j)
+                .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'))
+            {
                 j += 1;
             }
-            let attribute = chars[attribute_at..j].iter().collect::<String>().to_ascii_lowercase();
+            let attribute = chars[attribute_at..j]
+                .iter()
+                .collect::<String>()
+                .to_ascii_lowercase();
             let mut k = j;
             space(&mut k);
             if get(k) != Some('=') && !HTML_FLAGS.contains(&attribute.as_str()) {
@@ -1155,8 +1245,9 @@ pub fn link_at(line: &str, at: usize) -> Option<Link> {
         .iter()
         .filter(|s| (s.start..s.end).contains(&at))
         .filter(|s| {
-            all.iter()
-                .any(|t| t.construct == s.construct && matches!(t.kind, Kind::Link | Kind::WikiLink))
+            all.iter().any(|t| {
+                t.construct == s.construct && matches!(t.kind, Kind::Link | Kind::WikiLink)
+            })
         })
         .max_by_key(|s| s.start)?
         .construct;
@@ -1212,16 +1303,23 @@ pub fn link_at(line: &str, at: usize) -> Option<Link> {
 
 /// `[name]: target`: a link reference definition, which is not shown.
 fn is_link_definition(body: &str) -> bool {
-    let Some(rest) = body.strip_prefix('[') else { return false };
+    let Some(rest) = body.strip_prefix('[') else {
+        return false;
+    };
     if rest.starts_with('^') {
         return false;
     }
-    rest.find("]:").is_some_and(|close| close > 0 && !rest[close + 2..].trim().is_empty())
+    rest.find("]:")
+        .is_some_and(|close| close > 0 && !rest[close + 2..].trim().is_empty())
 }
 
 /// A link label as CommonMark matches it: case and runs of spaces folded.
 pub fn fold_label(label: &str) -> String {
-    label.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// **A link reference definition** `[label]: address "title"`, which is
@@ -1248,7 +1346,10 @@ pub fn link_definition(body: &str) -> Option<(String, String)> {
 ///
 /// With the text, where each of its characters stands in `line`: an address
 /// written in counts from the label it replaces.
-pub fn resolve_references(line: &str, refs: &std::collections::BTreeMap<String, String>) -> (String, Vec<usize>) {
+pub fn resolve_references(
+    line: &str,
+    refs: &std::collections::BTreeMap<String, String>,
+) -> (String, Vec<usize>) {
     if refs.is_empty() || !line.contains('[') {
         return (line.to_string(), (0..line.chars().count()).collect());
     }
@@ -1284,7 +1385,10 @@ pub fn resolve_references(line: &str, refs: &std::collections::BTreeMap<String, 
     // from `close + 1`.
     let link = |out: &mut String, at: &mut Vec<usize>, open: usize, close: usize, a: &str| {
         let text = chars[open + 1..close].len();
-        let written = format!("[{}]({a})", chars[open + 1..close].iter().collect::<String>());
+        let written = format!(
+            "[{}]({a})",
+            chars[open + 1..close].iter().collect::<String>()
+        );
         let k = written.chars().count();
         out.push_str(&written);
         at.extend(open..=close);
@@ -1296,7 +1400,10 @@ pub fn resolve_references(line: &str, refs: &std::collections::BTreeMap<String, 
         // A code span is copied as it stands.
         if c == '`' {
             let ticks = chars[i..].iter().take_while(|&&t| t == '`').count();
-            let shut = (i + ticks..chars.len()).find(|&k| chars[k..].iter().take_while(|&&t| t == '`').count() == ticks && (k == 0 || chars[k - 1] != '`'));
+            let shut = (i + ticks..chars.len()).find(|&k| {
+                chars[k..].iter().take_while(|&&t| t == '`').count() == ticks
+                    && (k == 0 || chars[k - 1] != '`')
+            });
             let end = shut.map_or(i + ticks, |k| k + ticks);
             copy(&mut out, &mut at, i, end);
             i = end;
@@ -1306,7 +1413,9 @@ pub fn resolve_references(line: &str, refs: &std::collections::BTreeMap<String, 
         if c != '[' || escaped || chars.get(i + 1).is_some_and(|&n| n == '[' || n == '^') {
             // `[[wiki]]` is skipped whole, so its inner `[` is not read.
             if c == '[' && chars.get(i + 1) == Some(&'[') {
-                if let Some(end) = (i + 2..chars.len().saturating_sub(1)).find(|&k| chars[k] == ']' && chars[k + 1] == ']') {
+                if let Some(end) = (i + 2..chars.len().saturating_sub(1))
+                    .find(|&k| chars[k] == ']' && chars[k + 1] == ']')
+                {
                     copy(&mut out, &mut at, i, end + 2);
                     i = end + 2;
                     continue;
@@ -1330,7 +1439,11 @@ pub fn resolve_references(line: &str, refs: &std::collections::BTreeMap<String, 
             Some('[') => match close_of(close + 2) {
                 Some(end) => {
                     let label: String = chars[close + 2..end].iter().collect();
-                    let label = if label.trim().is_empty() { text.clone() } else { label };
+                    let label = if label.trim().is_empty() {
+                        text.clone()
+                    } else {
+                        label
+                    };
                     match address(&label) {
                         Some(a) => link(&mut out, &mut at, i, close, &a),
                         None => copy(&mut out, &mut at, i, end + 1),
@@ -1360,17 +1473,37 @@ pub fn resolve_references(line: &str, refs: &std::collections::BTreeMap<String, 
 pub fn bare_urls(chars: &[char], covered: &[bool]) -> Vec<bool> {
     let mut out = vec![false; chars.len() + 1];
     let covered = |i: usize| covered[i];
-    let starts_with = |i: usize, s: &str| s.chars().enumerate().all(|(k, c)| chars.get(i + k) == Some(&c));
+    let starts_with = |i: usize, s: &str| {
+        s.chars()
+            .enumerate()
+            .all(|(k, c)| chars.get(i + k) == Some(&c))
+    };
     let mut i = 0;
     while i < chars.len() {
         let word_start = i == 0 || !chars[i - 1].is_ascii_alphanumeric();
-        if word_start && !covered(i) && (starts_with(i, "https://") || starts_with(i, "http://") || starts_with(i, "www.")) {
+        if word_start
+            && !covered(i)
+            && (starts_with(i, "https://") || starts_with(i, "http://") || starts_with(i, "www."))
+        {
             let mut end = i;
-            while end < chars.len() && !chars[end].is_whitespace() && yumete_cjk::char_width(chars[end]) == 1 && chars[end] != '<' && !covered(end) {
+            while end < chars.len()
+                && !chars[end].is_whitespace()
+                && yumete_cjk::char_width(chars[end]) == 1
+                && chars[end] != '<'
+                && !covered(end)
+            {
                 end += 1;
             }
-            while end > i && matches!(chars[end - 1], '.' | ',' | ':' | ';' | '!' | '?' | '\'' | '"' | ')') {
-                if chars[end - 1] == ')' && chars[i..end].iter().filter(|&&c| c == '(').count() >= chars[i..end].iter().filter(|&&c| c == ')').count() {
+            while end > i
+                && matches!(
+                    chars[end - 1],
+                    '.' | ',' | ':' | ';' | '!' | '?' | '\'' | '"' | ')'
+                )
+            {
+                if chars[end - 1] == ')'
+                    && chars[i..end].iter().filter(|&&c| c == '(').count()
+                        >= chars[i..end].iter().filter(|&&c| c == ')').count()
+                {
                     break;
                 }
                 end -= 1;
@@ -1573,7 +1706,11 @@ fn comment(chars: &[char], at: usize) -> Option<(usize, usize, usize)> {
             // Both markers are ASCII: a byte is a char.
             let found = run(chars, at + open.len(), close);
             let end = found.map_or(chars.len(), |i| i + close.len());
-            return Some((open.len(), if found.is_some() { close.len() } else { 0 }, end));
+            return Some((
+                open.len(),
+                if found.is_some() { close.len() } else { 0 },
+                end,
+            ));
         }
     }
     None
@@ -1581,7 +1718,9 @@ fn comment(chars: &[char], at: usize) -> Option<(usize, usize, usize)> {
 
 /// Whether `text` stands in `chars` at `at`.
 fn starts_at(chars: &[char], at: usize, text: &str) -> bool {
-    (at..).zip(text.chars()).all(|(k, c)| chars.get(k) == Some(&c))
+    (at..)
+        .zip(text.chars())
+        .all(|(k, c)| chars.get(k) == Some(&c))
 }
 
 /// The closer of a `<!--` or `%%` that `line` opens and does not close, if it
@@ -1821,7 +1960,9 @@ pub fn maths_blocks(
     has_dollar: impl Fn(usize) -> bool,
     text: impl Fn(usize) -> String,
 ) {
-    let opens = |i: usize| has_dollar(i) && maths_opener(&text(i).chars().collect::<Vec<_>>(), typst).is_some();
+    let opens = |i: usize| {
+        has_dollar(i) && maths_opener(&text(i).chars().collect::<Vec<_>>(), typst).is_some()
+    };
     let blank = |j: usize| text(j).trim().is_empty();
     let closes = |j: usize| maths_closer(&text(j).chars().collect::<Vec<_>>(), 0, typst).is_some();
     maths_blocks_by(blocks, typst, opens, blank, closes);
@@ -1868,7 +2009,10 @@ pub fn maths_blocks_by(
 ) {
     let opens_here = |block: Block| match typst {
         true => matches!(block, Block::Prose | Block::Item { .. }),
-        false => matches!(block, Block::Prose | Block::Item { .. } | Block::FootnoteDef),
+        false => matches!(
+            block,
+            Block::Prose | Block::Item { .. } | Block::FootnoteDef
+        ),
     };
     // What may stand inside one: anything a formula's own lines can look like
     // (`- b`, `| x |`, `= y`), but not the structure a fence or a merge is.
@@ -1897,7 +2041,10 @@ pub fn maths_blocks_by(
             continue;
         };
         for (j, block) in blocks.iter_mut().enumerate().take(last + 1).skip(i) {
-            *block = Block::Math { first: j == i, last: j == last };
+            *block = Block::Math {
+                first: j == i,
+                last: j == last,
+            };
         }
         i = last + 1;
     }
@@ -1912,7 +2059,9 @@ fn maths_opener(chars: &[char], typst: bool) -> Option<std::ops::Range<usize>> {
         let line: String = chars.iter().collect();
         let spans = typst::spans(&line);
         let at = (0..chars.len()).rev().find(|&i| {
-            chars[i] == '$' && !escaped(chars, i) && !spans.iter().any(|s| s.start <= i && i < s.end)
+            chars[i] == '$'
+                && !escaped(chars, i)
+                && !spans.iter().any(|s| s.start <= i && i < s.end)
         })?;
         return Some(at..at + 1);
     }
@@ -1940,7 +2089,11 @@ fn maths_parts(
     first: bool,
     last: bool,
     typst: bool,
-) -> (Option<std::ops::Range<usize>>, std::ops::Range<usize>, Option<std::ops::Range<usize>>) {
+) -> (
+    Option<std::ops::Range<usize>>,
+    std::ops::Range<usize>,
+    Option<std::ops::Range<usize>>,
+) {
     let open = first.then(|| maths_opener(chars, typst)).flatten();
     let from = open.as_ref().map_or(0, |o| o.end);
     let close = last.then(|| maths_closer(chars, from, typst)).flatten();
@@ -2009,7 +2162,9 @@ pub fn maths_at(line: &str, runs: &[Span], column: usize, typst: bool) -> Option
         .filter(|s| matches!(s.kind, Kind::Math | Kind::Marker))
         .max_by_key(|s| s.start)?
         .construct;
-    let body = runs.iter().find(|s| s.kind == Kind::Math && s.construct == construct)?;
+    let body = runs
+        .iter()
+        .find(|s| s.kind == Kind::Math && s.construct == construct)?;
     let chars: Vec<char> = line.chars().collect();
     let source: String = chars[body.start..body.end].iter().collect();
     let display = match typst {
@@ -2017,18 +2172,15 @@ pub fn maths_at(line: &str, runs: &[Span], column: usize, typst: bool) -> Option
         true => source.starts_with(char::is_whitespace) && source.ends_with(char::is_whitespace),
         false => body.start >= 2 && chars[body.start - 2] == '$' && chars[body.start - 1] == '$',
     };
-    Some(Maths { source: source.trim().to_string(), latex: !typst, display })
+    Some(Maths {
+        source: source.trim().to_string(),
+        latex: !typst,
+        display,
+    })
 }
 
 /// Push a span, dropping empty ones.
-fn mark(
-    out: &mut Vec<Span>,
-    start: usize,
-    end: usize,
-    kind: Kind,
-    construct: usize,
-    depth: u8,
-) {
+fn mark(out: &mut Vec<Span>, start: usize, end: usize, kind: Kind, construct: usize, depth: u8) {
     if end > start {
         out.push(Span {
             start,
@@ -2053,7 +2205,10 @@ pub fn footnote_tags(text: &str) -> Vec<String> {
     while i + 2 < chars.len() {
         if chars[i] == '[' && chars[i + 1] == '^' {
             let mut j = i + 2;
-            while j < chars.len() && !matches!(chars[j], ']' | '[' | '^') && !chars[j].is_whitespace() {
+            while j < chars.len()
+                && !matches!(chars[j], ']' | '[' | '^')
+                && !chars[j].is_whitespace()
+            {
                 j += 1;
             }
             if j > i + 2 && chars.get(j) == Some(&']') {
@@ -2110,7 +2265,9 @@ pub fn footnote_numbers(text: &str) -> Vec<usize> {
             let mut n = 0usize;
             let mut digits = 0;
             while j < chars.len() && chars[j].is_ascii_digit() {
-                n = n.saturating_mul(10).saturating_add(chars[j] as usize - '0' as usize);
+                n = n
+                    .saturating_mul(10)
+                    .saturating_add(chars[j] as usize - '0' as usize);
                 j += 1;
                 digits += 1;
             }
@@ -2123,7 +2280,6 @@ pub fn footnote_numbers(text: &str) -> Vec<usize> {
     }
     out
 }
-
 
 /// Typst's inline markup, in the shape the rest of this module works in.
 ///
@@ -2201,7 +2357,9 @@ pub mod typst {
             // see what produces the page. `#(1 + 2)`, `#{…}` and `#[…]` are code
             // too, the last with writing inside.
             if chars[at] == '#'
-                && chars.get(at + 1).is_some_and(|&c| c.is_alphabetic() || matches!(c, '(' | '{' | '['))
+                && chars
+                    .get(at + 1)
+                    .is_some_and(|&c| c.is_alphabetic() || matches!(c, '(' | '{' | '['))
             {
                 let (end, bodies) = code_parts(chars, at + 1);
                 let mine = construct;
@@ -2220,7 +2378,12 @@ pub mod typst {
                 let mut cut = at;
                 for (a, b) in bodies {
                     push(&mut out, cut, a, Kind::Code2, mine);
-                    graft(&mut out, scan(&chars[a..b], true, depth + 1), a, &mut construct);
+                    graft(
+                        &mut out,
+                        scan(&chars[a..b], true, depth + 1),
+                        a,
+                        &mut construct,
+                    );
                     cut = b;
                 }
                 push(&mut out, cut, end, Kind::Code2, mine);
@@ -2246,7 +2409,8 @@ pub mod typst {
                     .map(|i| i + 1);
                 // A `.` or `:` at the end ends the sentence, not the name, as
                 // typst reads it: `See @intro.` refers to `intro`.
-                while let Some(e) = end.filter(|&e| e > at + 1 && matches!(chars[e - 1], '.' | ':')) {
+                while let Some(e) = end.filter(|&e| e > at + 1 && matches!(chars[e - 1], '.' | ':'))
+                {
                     end = Some(e - 1);
                 }
                 let end = end.filter(|&e| e > at + 1);
@@ -2291,7 +2455,12 @@ pub mod typst {
                     // styles land on 斜的. Before the closing marker, to keep
                     // the runs in order.
                     if depth + 1 < DEPTH {
-                        graft(&mut out, scan(&chars[at + 1..close], false, depth + 1), at + 1, &mut construct);
+                        graft(
+                            &mut out,
+                            scan(&chars[at + 1..close], false, depth + 1),
+                            at + 1,
+                            &mut construct,
+                        );
                     }
                     push(&mut out, close, close + 1, Kind::Marker, mine);
                     at = close + 1;
@@ -2311,7 +2480,13 @@ pub mod typst {
                     (_, 0) => end - ticks,
                     _ => end,
                 };
-                push(&mut out, at, at + ticks.min(end - at), Kind::Marker, construct);
+                push(
+                    &mut out,
+                    at,
+                    at + ticks.min(end - at),
+                    Kind::Marker,
+                    construct,
+                );
                 push(&mut out, at + ticks, close, Kind::Code, construct);
                 push(&mut out, close, end, Kind::Marker, construct);
                 at = end;
@@ -2537,7 +2712,9 @@ pub mod typst {
         let n = chars.len();
         let mut out = vec![Piece::Writing; n];
         let word_end = |from: usize| {
-            (from..n).find(|&i| !(chars[i].is_alphanumeric() || chars[i] == '_')).unwrap_or(n)
+            (from..n)
+                .find(|&i| !(chars[i].is_alphanumeric() || chars[i] == '_'))
+                .unwrap_or(n)
         };
         let mut at = 0usize;
         while at < n {
@@ -2564,7 +2741,9 @@ pub mod typst {
                     '(' => frames.push(Frame::Paren),
                     '[' => frames.push(Frame::Bracket),
                     '{' => frames.push(Frame::Brace),
-                    '.' if next.is_some_and(|d| d.is_alphabetic() || d == '_') => end = word_end(at + 1),
+                    '.' if next.is_some_and(|d| d.is_alphabetic() || d == '_') => {
+                        end = word_end(at + 1)
+                    }
                     _ => {
                         frames.pop();
                         continue;
@@ -2589,7 +2768,9 @@ pub mod typst {
                     if c == '\\' && next.is_some_and(super::escapable) {
                         end = at + 2;
                     } else if (at == 0 || !chars[at - 1].is_alphanumeric())
-                        && ["https://", "http://"].iter().any(|p| chars[at..].starts_with(&p.chars().collect::<Vec<_>>()))
+                        && ["https://", "http://"]
+                            .iter()
+                            .any(|p| chars[at..].starts_with(&p.chars().collect::<Vec<_>>()))
                     {
                         end = (at..n).find(|&i| chars[i].is_whitespace()).unwrap_or(n);
                     } else if c == '/' && next == Some('/') {
@@ -2603,12 +2784,16 @@ pub mod typst {
                             Some(close) => (close, false),
                             None => (n, true),
                         };
-                    } else if c == '#' && next.is_some_and(|d| d.is_alphabetic() || matches!(d, '(' | '{' | '[')) {
+                    } else if c == '#'
+                        && next.is_some_and(|d| d.is_alphabetic() || matches!(d, '(' | '{' | '['))
+                    {
                         piece = Piece::Code;
                         end = word_end(at + 1);
                         let word: String = chars[at + 1..end].iter().collect();
                         frames.push(match word.as_str() {
-                            "let" | "set" | "show" | "import" | "include" | "context" => Frame::Statement,
+                            "let" | "set" | "show" | "import" | "include" | "context" => {
+                                Frame::Statement
+                            }
                             "if" | "for" | "while" => Frame::Head(false),
                             _ => Frame::Call,
                         });
@@ -2680,7 +2865,12 @@ pub mod typst {
         // A `#` expression in writing ends with its line; a bracket does not,
         // nor does an equation it opened (`#let x = $a` on one line, `b$` on
         // the next): the expression goes on past the `$` that closes it.
-        while !open.math && matches!(frames.last(), Some(Frame::Statement | Frame::Call | Frame::Head(_))) {
+        while !open.math
+            && matches!(
+                frames.last(),
+                Some(Frame::Statement | Frame::Call | Frame::Head(_))
+            )
+        {
             frames.pop();
         }
         out
@@ -2716,7 +2906,10 @@ pub mod typst {
         if !left.is_empty() {
             return 0;
         }
-        let from = pieces.iter().rposition(|&p| p != Piece::Writing).map_or(0, |at| at + 1);
+        let from = pieces
+            .iter()
+            .rposition(|&p| p != Piece::Writing)
+            .map_or(0, |at| at + 1);
         comment_depth_left(&chars[from..].iter().collect::<String>())
     }
 
@@ -2739,16 +2932,29 @@ pub mod typst {
         let mut at = 0usize;
         while at < chars.len() {
             let piece = pieces[at];
-            let end = (at..chars.len()).find(|&i| pieces[i] != piece).unwrap_or(chars.len());
+            let end = (at..chars.len())
+                .find(|&i| pieces[i] != piece)
+                .unwrap_or(chars.len());
             match piece {
                 Piece::Code => push(&mut out, at, end, Kind::Code2, construct),
                 Piece::Comment => push(&mut out, at, end, Kind::Comment, construct),
                 Piece::Writing => {
                     if code {
-                        push(&mut out, at, end, Kind::Token(crate::code::Token::Plain), construct);
+                        push(
+                            &mut out,
+                            at,
+                            end,
+                            Kind::Token(crate::code::Token::Plain),
+                            construct,
+                        );
                     }
                     construct += 1;
-                    graft(&mut out, scan(&chars[at..end], at == 0, 0), at, &mut construct);
+                    graft(
+                        &mut out,
+                        scan(&chars[at..end], at == 0, 0),
+                        at,
+                        &mut construct,
+                    );
                 }
             }
             construct += 1;
@@ -2816,7 +3022,12 @@ pub mod typst {
         /// line when the opening is not all of it and the line has to be
         /// walked — the first line of a body, or one inside it, or one with
         /// a backtick in it.
-        pub fn feed_line(&mut self, prefix: &str, len: usize, whole: impl FnOnce() -> Option<String>) -> Block {
+        pub fn feed_line(
+            &mut self,
+            prefix: &str,
+            len: usize,
+            whole: impl FnOnce() -> Option<String>,
+        ) -> Block {
             self.feed_line_ticked(prefix, len, None, whole)
         }
 
@@ -2836,13 +3047,18 @@ pub mod typst {
             let mut text = |line: &str| -> Option<Vec<char>> {
                 match len <= super::PREFIX {
                     true => Some(line.chars().collect()),
-                    false => whole.take().and_then(|w| w()).map(|l| l.trim_end_matches(['\n', '\r']).chars().collect()),
+                    false => whole
+                        .take()
+                        .and_then(|w| w())
+                        .map(|l| l.trim_end_matches(['\n', '\r']).chars().collect()),
                 }
             };
             // Inside a raw text: to the run of backticks that closes it, and
             // what follows that read as any line's rest.
             if self.open.raw > 0 {
-                let Some(chars) = text(line) else { return Block::Code { inside: None } };
+                let Some(chars) = text(line) else {
+                    return Block::Code { inside: None };
+                };
                 if let Some(end) = raw_end(&chars, 0, self.open.raw) {
                     self.open.raw = 0;
                     self.walk_rest(&chars[end..]);
@@ -2967,9 +3183,15 @@ pub mod typst {
         let mut at = from;
         // A `.` goes on only into a field or method (`#w.len()`); the one
         // in `第 #w. 項` ends the sentence, as Typst reads it.
-        let goes_on = |i: usize| chars.get(i + 1).is_some_and(|&c| c.is_alphanumeric() || c == '_');
+        let goes_on = |i: usize| {
+            chars
+                .get(i + 1)
+                .is_some_and(|&c| c.is_alphanumeric() || c == '_')
+        };
         while at < chars.len()
-            && (chars[at].is_alphanumeric() || chars[at] == '_' || (chars[at] == '.' && goes_on(at)))
+            && (chars[at].is_alphanumeric()
+                || chars[at] == '_'
+                || (chars[at] == '.' && goes_on(at)))
         {
             at += 1;
         }
@@ -3043,8 +3265,13 @@ pub mod typst {
                 return chars.len();
             };
             at = close + 1;
-            let next = (at..chars.len()).find(|&i| chars[i] != ' ').unwrap_or(chars.len());
-            let word: String = chars[next..].iter().take_while(|c| c.is_alphanumeric()).collect();
+            let next = (at..chars.len())
+                .find(|&i| chars[i] != ' ')
+                .unwrap_or(chars.len());
+            let word: String = chars[next..]
+                .iter()
+                .take_while(|c| c.is_alphanumeric())
+                .collect();
             if word != "else" {
                 return at;
             }
@@ -3070,9 +3297,7 @@ pub mod typst {
     /// Warning: **漢字、假名、諺文明確排除在「詞內」之外**，這是官方自己寫的，不是我們加的。
     /// 所以 `這*是*重點` 照樣是強調，而中文這一側一個字符都不用另立規矩。
     fn in_word(chars: &[char], at: usize) -> bool {
-        let wordy = |c: Option<&char>| {
-            c.is_some_and(|&c| c.is_alphanumeric() && !cjk_script(c))
-        };
+        let wordy = |c: Option<&char>| c.is_some_and(|&c| c.is_alphanumeric() && !cjk_script(c));
         wordy(at.checked_sub(1).and_then(|i| chars.get(i))) && wordy(chars.get(at + 1))
     }
 
@@ -3089,7 +3314,7 @@ pub mod typst {
                 | 0xFF66..=0xFF9D    // 半角片假名
                 | 0x1100..=0x11FF    // 諺文字母
                 | 0x3130..=0x318F    // 諺文兼容字母
-                | 0xAC00..=0xD7AF)   // 諺文音節
+                | 0xAC00..=0xD7AF) // 諺文音節
     }
 
     /// Where the `*` or `_` that closes a run opened before `from` stands.
@@ -3134,12 +3359,21 @@ pub mod typst {
     /// in writing: to a space, less the stop or comma after it.
     fn link_end(chars: &[char], at: usize) -> Option<usize> {
         let starts = (at == 0 || !chars[at - 1].is_alphanumeric())
-            && ["https://", "http://"].iter().any(|p| chars[at..].starts_with(&p.chars().collect::<Vec<_>>()));
+            && ["https://", "http://"]
+                .iter()
+                .any(|p| chars[at..].starts_with(&p.chars().collect::<Vec<_>>()));
         if !starts {
             return None;
         }
-        let mut end = (at..chars.len()).find(|&i| chars[i].is_whitespace()).unwrap_or(chars.len());
-        while end > at && matches!(chars[end - 1], '.' | ',' | ';' | ':' | '!' | '?' | ')' | '。' | '，') {
+        let mut end = (at..chars.len())
+            .find(|&i| chars[i].is_whitespace())
+            .unwrap_or(chars.len());
+        while end > at
+            && matches!(
+                chars[end - 1],
+                '.' | ',' | ';' | ':' | '!' | '?' | ')' | '。' | '，'
+            )
+        {
             end -= 1;
         }
         Some(end)
@@ -3167,11 +3401,19 @@ mod typst_tests {
     #[test]
     fn a_reference_leaves_the_full_stop_to_the_sentence() {
         let refs = |line: &str| -> Vec<(usize, usize)> {
-            spans(line).into_iter().filter(|s| s.kind == Kind::Ref).map(|s| (s.start, s.end)).collect()
+            spans(line)
+                .into_iter()
+                .filter(|s| s.kind == Kind::Ref)
+                .map(|s| (s.start, s.end))
+                .collect()
         };
         assert_eq!(refs("See @intro."), [(4, 10)]);
         assert_eq!(refs("See @fig:a: here"), [(4, 10)]);
-        assert_eq!(refs("See @sec.two now"), [(4, 12)], "a dot inside the name stays");
+        assert_eq!(
+            refs("See @sec.two now"),
+            [(4, 12)],
+            "a dot inside the name stays"
+        );
     }
 
     fn shape(line: &str) -> String {
@@ -3244,10 +3486,33 @@ mod typst_tests {
         use super::{maths_at, maths_block_source, maths_blocks, Maths};
         let doc = ["見 $x$ 與 $", "  a + b", "  = c $ 下文", "後文 $y$"];
         let mut blocks = vec![Block::Prose; doc.len()];
-        maths_blocks(&mut blocks, true, |i| doc[i].contains('$'), |i| doc[i].to_string());
-        assert_eq!(blocks[0], Block::Math { first: true, last: false });
-        assert_eq!(blocks[1], Block::Math { first: false, last: false });
-        assert_eq!(blocks[2], Block::Math { first: false, last: true });
+        maths_blocks(
+            &mut blocks,
+            true,
+            |i| doc[i].contains('$'),
+            |i| doc[i].to_string(),
+        );
+        assert_eq!(
+            blocks[0],
+            Block::Math {
+                first: true,
+                last: false
+            }
+        );
+        assert_eq!(
+            blocks[1],
+            Block::Math {
+                first: false,
+                last: false
+            }
+        );
+        assert_eq!(
+            blocks[2],
+            Block::Math {
+                first: false,
+                last: true
+            }
+        );
         assert_eq!(blocks[3], Block::Prose, "a closed `$y$` opens nothing");
         let shape = |line, first, last| super::tests::block_shape(line, first, last, true);
         // `= c` is the formula going on, not a heading.
@@ -3258,11 +3523,30 @@ mod typst_tests {
         // A blank line ends the guess.
         let doc = ["$ a", "", "b $"];
         let mut blocks = vec![Block::Prose; doc.len()];
-        maths_blocks(&mut blocks, true, |i| doc[i].contains('$'), |i| doc[i].to_string());
+        maths_blocks(
+            &mut blocks,
+            true,
+            |i| doc[i].contains('$'),
+            |i| doc[i].to_string(),
+        );
         assert!(blocks.iter().all(|b| *b == Block::Prose));
         // One-line forms: space inside both ends sets it on its own.
-        assert_eq!(maths_at("$ x $", &spans("$ x $"), 2, true), Some(Maths { source: "x".into(), latex: false, display: true }));
-        assert_eq!(maths_at("文 $x$", &spans("文 $x$"), 3, true), Some(Maths { source: "x".into(), latex: false, display: false }));
+        assert_eq!(
+            maths_at("$ x $", &spans("$ x $"), 2, true),
+            Some(Maths {
+                source: "x".into(),
+                latex: false,
+                display: true
+            })
+        );
+        assert_eq!(
+            maths_at("文 $x$", &spans("文 $x$"), 3, true),
+            Some(Maths {
+                source: "x".into(),
+                latex: false,
+                display: false
+            })
+        );
     }
 
     /// **Typst 官方那條「詞內不算分隔符」**（`typst-syntax/src/lexer.rs` 的
@@ -3344,8 +3628,12 @@ mod typst_tests {
     /// the whole rest of the manuscript — would come back `Code`.
     #[test]
     fn a_line_too_long_to_be_seen_whole_may_not_open_a_code_block() {
-        let long = "#set par(first-line-indent: (amount: 2em, all: true), leading: 1em, justify: true)";
-        assert!(long.chars().count() > crate::markdown::PREFIX, "the case is the truncation");
+        let long =
+            "#set par(first-line-indent: (amount: 2em, all: true), leading: 1em, justify: true)";
+        assert!(
+            long.chars().count() > crate::markdown::PREFIX,
+            "the case is the truncation"
+        );
         let text = format!("{long}\n#set text(size: 10pt)\n= 第一章\n那年冬天雪下得早。\n");
 
         let mut scanner = BlockScanner::new();
@@ -3410,7 +3698,10 @@ mod typst_tests {
     #[test]
     fn typst_raw_text_opens_and_closes_where_typst_s_does() {
         // Opened at the end of a line, closed in the middle of one.
-        assert_eq!(raw_and_maths("那年 ```rust\nlet s = 1;\nlet t = 2;``` 雪\n後來"), ".``.");
+        assert_eq!(
+            raw_and_maths("那年 ```rust\nlet s = 1;\nlet t = 2;``` 雪\n後來"),
+            ".``."
+        );
         // One backtick runs over lines, as Typst's does.
         assert_eq!(raw_and_maths("甲 `乙\n丙\n丁` 戊\n己"), ".``.");
         // Two are an empty raw.
@@ -3430,7 +3721,10 @@ mod typst_tests {
         // In code: a string's backtick is none; a raw in a code body opens
         // and the body goes on after it.
         assert_eq!(raw_and_maths("#let s = \"`\"\n甲"), "..");
-        assert_eq!(raw_and_maths("#let f() = {\n  let r = ```\n  }\n  ```\n  r\n}\n甲"), ".`````.");
+        assert_eq!(
+            raw_and_maths("#let f() = {\n  let r = ```\n  }\n  ```\n  r\n}\n甲"),
+            ".`````."
+        );
     }
 
     /// **An equation runs to its `$`, over blank lines too**, as Typst's
@@ -3456,7 +3750,10 @@ mod typst_tests {
         assert_eq!(raw_and_maths("#let x = $a `\nb$ + 1\n甲"), ".$.");
         // In a code body: the body's lines stay code, and a `(` or a `}` in
         // the maths does not open or close the body.
-        assert_eq!(raw_and_maths("#let f() = {\n  let y = $ ( } `\n  b $\n  y\n}\n甲"), ".`$``.");
+        assert_eq!(
+            raw_and_maths("#let f() = {\n  let y = $ ( } `\n  b $\n  y\n}\n甲"),
+            ".`$``."
+        );
         let mut scanner = BlockScanner::new();
         for line in ["#let f() = {", "  let y = $ ( } `", "  b $"] {
             scanner.feed_line(line, line.chars().count(), || Some(line.to_string()));
@@ -3528,34 +3825,83 @@ mod typst_tests {
         let got = walked(text);
         let line = |n: usize| got[n].as_str();
         let width = |n: usize| text.lines().nth(n).map_or(0, |l| l.chars().count());
-        assert_eq!(line(0), format!(".{}", "#".repeat(width(0))), "an import is code to its end");
-        assert_eq!(line(2), format!(".{}", "#".repeat(width(2))), "the opening line is the line scan's");
+        assert_eq!(
+            line(0),
+            format!(".{}", "#".repeat(width(0))),
+            "an import is code to its end"
+        );
+        assert_eq!(
+            line(2),
+            format!(".{}", "#".repeat(width(2))),
+            "the opening line is the line scan's"
+        );
         for (n, shape) in got.iter().enumerate().take(18).skip(3) {
             let blank = text.lines().nth(n).is_some_and(|l| l.trim().is_empty());
             assert_eq!(shape.starts_with('`'), !blank, "line {n} is code: {got:#?}");
         }
-        assert_eq!(line(3), format!("`{}", "#".repeat(width(3))), "a set rule is code, every character");
-        assert_eq!(line(4), format!("`##{}", "%".repeat(width(4) - 2)), "a comment in a code block is a comment");
+        assert_eq!(
+            line(3),
+            format!("`{}", "#".repeat(width(3))),
+            "a set rule is code, every character"
+        );
+        assert_eq!(
+            line(4),
+            format!("`##{}", "%".repeat(width(4) - 2)),
+            "a comment in a code block is a comment"
+        );
         assert_eq!(&line(5)[..3], "`##", "{}", line(5));
-        assert!(line(5).ends_with("#%%%%%%%"), "the comment after a rule: {}", line(5));
-        assert!(!line(5)[..line(5).len() - 7].contains('%'), "the font name is a string: {}", line(5));
-        assert_eq!(line(7), format!("`{}", "#".repeat(width(7))), "after a blank line, still code");
+        assert!(
+            line(5).ends_with("#%%%%%%%"),
+            "the comment after a rule: {}",
+            line(5)
+        );
+        assert!(
+            !line(5)[..line(5).len() - 7].contains('%'),
+            "the font name is a string: {}",
+            line(5)
+        );
+        assert_eq!(
+            line(7),
+            format!("`{}", "#".repeat(width(7))),
+            "after a blank line, still code"
+        );
         // The writing in `[…]` is writing, and the `#` in it code again.
-        let content: String = text.lines().nth(9).unwrap().chars().zip(line(9).chars().skip(1)).filter(|&(_, m)| m == 'w').map(|(c, _)| c).collect();
+        let content: String = text
+            .lines()
+            .nth(9)
+            .unwrap()
+            .chars()
+            .zip(line(9).chars().skip(1))
+            .filter(|&(_, m)| m == 'w')
+            .map(|(c, _)| c)
+            .collect();
         assert_eq!(content, "第  章", "{}", line(9));
         // A `(` in a string opens nothing: the lines after it are code still.
         assert!(line(12).starts_with('`'), "{}", line(12));
-        let content: String = text.lines().nth(12).unwrap().chars().zip(line(12).chars().skip(1)).filter(|&(_, m)| m == 'w').map(|(c, _)| c).collect();
+        let content: String = text
+            .lines()
+            .nth(12)
+            .unwrap()
+            .chars()
+            .zip(line(12).chars().skip(1))
+            .filter(|&(_, m)| m == 'w')
+            .map(|(c, _)| c)
+            .collect();
         assert_eq!(content, "無題");
         assert_eq!(line(17), "`#", "the closing brace");
-        assert_eq!(line(18), ".     .B.    ", "and the writing after the block is writing");
+        assert_eq!(
+            line(18),
+            ".     .B.    ",
+            "and the writing after the block is writing"
+        );
     }
 
     /// An argument list over several lines, with a note after each argument:
     /// the bracket in a comment closes nothing.
     #[test]
     fn an_argument_list_is_code_and_its_comments_are_comments() {
-        let got = walked("#let ruby = get-ruby(\n  size: 0.5em, // 註音字號（(大小\n  dy: 0pt,\n)\n那年");
+        let got =
+            walked("#let ruby = get-ruby(\n  size: 0.5em, // 註音字號（(大小\n  dy: 0pt,\n)\n那年");
         assert_eq!(got[1], "`###############%%%%%%%%%%%");
         assert_eq!(got[2], "`##########");
         assert_eq!(got[3], "`#");
@@ -3580,7 +3926,12 @@ mod typst_tests {
         scanner.feed("#if x [甲] else [乙] 丙", 18);
         assert!(scanner.frames().is_empty(), "{:?}", scanner.frames());
         let got = walked("#if x {\n  a\n} else {\n  b\n}\n丙");
-        assert_eq!(got.iter().map(|l| l.chars().next().unwrap()).collect::<String>(), ".````.");
+        assert_eq!(
+            got.iter()
+                .map(|l| l.chars().next().unwrap())
+                .collect::<String>(),
+            ".````."
+        );
         assert_eq!(got[5], ". ");
     }
 
@@ -3592,7 +3943,12 @@ mod typst_tests {
         let got = walked("#emph(那年\n\n　　冬天雪下得早。\n");
         assert!(got[2].starts_with('.'), "{got:?}");
         let got = walked("#let f(x) = {\n  x\n\n  x\n}\n");
-        assert_eq!(got.iter().map(|l| l.chars().next().unwrap()).collect::<String>(), ".`.``");
+        assert_eq!(
+            got.iter()
+                .map(|l| l.chars().next().unwrap())
+                .collect::<String>(),
+            ".`.``"
+        );
     }
 
     /// A line longer than the opening the scanner is handed is walked whole
@@ -3600,9 +3956,17 @@ mod typst_tests {
     #[test]
     fn a_long_opening_line_is_walked_whole() {
         let long = "#let style(body) = { // the style every chapter of the book shares";
-        assert!(long.chars().count() > crate::markdown::PREFIX, "the case is the truncation");
+        assert!(
+            long.chars().count() > crate::markdown::PREFIX,
+            "the case is the truncation"
+        );
         let got = walked(&format!("{long}\n  set text(size: 10pt)\n}}\n那年"));
-        assert_eq!(got.iter().map(|l| l.chars().next().unwrap()).collect::<String>(), ".``.");
+        assert_eq!(
+            got.iter()
+                .map(|l| l.chars().next().unwrap())
+                .collect::<String>(),
+            ".``."
+        );
     }
 
     /// `/* … */` is a comment, as `//` is: its `*` opened a
@@ -3659,7 +4023,11 @@ mod typst_tests {
     #[test]
     fn emphasis_and_strong_nest_inside_each_other() {
         let kinds_at = |line: &str, at: usize| -> Vec<Kind> {
-            spans(line).iter().filter(|s| s.start <= at && at < s.end).map(|s| s.kind).collect()
+            spans(line)
+                .iter()
+                .filter(|s| s.start <= at && at < s.end)
+                .map(|s| s.kind)
+                .collect()
         };
         assert_eq!(kinds_at("*粗 _斜_ 粗*", 4), [Kind::Strong, Kind::Emphasis]);
         assert_eq!(kinds_at("_斜 *粗* 斜_", 4), [Kind::Emphasis, Kind::Strong]);
@@ -3686,7 +4054,10 @@ mod typst_tests {
     /// **A bare URL is a link, not a comment from its `//`**.
     #[test]
     fn a_bare_url_is_a_link() {
-        assert_eq!(shape("see https://e.com/a. Then"), "    LLLLLLLLLLLLLLL      ");
+        assert_eq!(
+            shape("see https://e.com/a. Then"),
+            "    LLLLLLLLLLLLLLL      "
+        );
         assert_eq!(shape("x // note"), "  %%%%%%%");
     }
 
@@ -3695,8 +4066,14 @@ mod typst_tests {
     #[test]
     fn a_keyword_block_is_code_around_writing() {
         assert_eq!(shape("#if x [甲 *乙*] else [丙]"), "#######  .B.######## #");
-        assert_eq!(shape("#for x in (1, 2) [第 #x 項]"), "##################  ##  #");
-        assert_eq!(shape("#while i < 3 { i += 1 } 後"), "#######################  ");
+        assert_eq!(
+            shape("#for x in (1, 2) [第 #x 項]"),
+            "##################  ##  #"
+        );
+        assert_eq!(
+            shape("#while i < 3 { i += 1 } 後"),
+            "#######################  "
+        );
         // A block left open runs on below: the line is all head.
         assert_eq!(shape("#if cond ["), "##########");
     }
@@ -3727,7 +4104,11 @@ mod reference_tests {
     #[test]
     fn a_tag_is_whatever_stands_between_the_caret_and_the_bracket() {
         let text = "甲[^1]乙[^舊註]丙[^1]\n\n[^1]: 一\n[^舊註]: 二\n";
-        assert_eq!(footnote_tags(text), ["1", "舊註"], "in file order, and each one once");
+        assert_eq!(
+            footnote_tags(text),
+            ["1", "舊註"],
+            "in file order, and each one once"
+        );
         // Not a tag: a space in it, nothing in it, or no bracket to close it.
         assert!(footnote_tags("[^ 甲] [^] [^乙").is_empty());
     }
@@ -3736,8 +4117,16 @@ mod reference_tests {
     fn an_anchor_is_the_heading_lower_cased_with_its_spaces_hyphenated() {
         assert_eq!(anchor("卷一 開端"), "卷一-開端");
         assert_eq!(anchor("The Long Way"), "the-long-way");
-        assert_eq!(anchor("第三節：雨"), "第三節雨", "punctuation is dropped, not hyphenated");
-        assert_eq!(anchor("  兩   個  "), "兩-個", "a run of space is one hyphen");
+        assert_eq!(
+            anchor("第三節：雨"),
+            "第三節雨",
+            "punctuation is dropped, not hyphenated"
+        );
+        assert_eq!(
+            anchor("  兩   個  "),
+            "兩-個",
+            "a run of space is one hyphen"
+        );
         assert_eq!(anchor("《》"), "", "a heading with nothing to name it by");
     }
 }
@@ -3776,12 +4165,12 @@ mod list_tests {
     #[test]
     fn a_dash_is_not_always_a_list() {
         for line in [
-            "-甲",         // no space: a dash whose word has begun
-            "-",           // no space, and nothing after it
-            "---",         // a scene break
-            "- - -",       // the same break, drawn spaced
-            "| 甲 | 乙 |", // a table row
-            "1.甲",        // no space again
+            "-甲",            // no space: a dash whose word has begun
+            "-",              // no space, and nothing after it
+            "---",            // a scene break
+            "- - -",          // the same break, drawn spaced
+            "| 甲 | 乙 |",    // a table row
+            "1.甲",           // no space again
             "1234567890. 甲", // ten digits is not a list
             "甲乙丙",
             "",
@@ -3841,7 +4230,16 @@ mod tests {
         };
         // Warning: A lone ``` **opens** a fence and swallows what follows, so the
         // fence case is a fence: opened and closed.
-        for between in ["", "## 標題", ":::", "```\n```", "> 注", "- 注", "---", "[^1]: 註"] {
+        for between in [
+            "",
+            "## 標題",
+            ":::",
+            "```\n```",
+            "> 注",
+            "- 注",
+            "---",
+            "[^1]: 註",
+        ] {
             assert_eq!(
                 nths(between),
                 vec![0, 1, 0, 1],
@@ -3872,11 +4270,44 @@ mod tests {
         let mut scan = BlockScanner::new();
         let doc = "::: note\n> 引\n```\nx\n```\n| 甲 |\n| --- |\n散文\n:::";
         let got: Vec<Block> = doc.lines().map(|l| scan.feed(l, l.len())).collect();
-        assert!(matches!(got[1], Block::Quote { inside: Some(Callout::Note) }), "{:?}", got[1]);
-        assert!(matches!(got[2], Block::Code { inside: Some(Callout::Note) }), "{:?}", got[2]);
-        assert!(matches!(got[4], Block::Code { inside: Some(Callout::Note) }), "{:?}", got[4]);
         assert!(
-            matches!(got[5], Block::Table { nth: 0, inside: Some(Callout::Note) }),
+            matches!(
+                got[1],
+                Block::Quote {
+                    inside: Some(Callout::Note)
+                }
+            ),
+            "{:?}",
+            got[1]
+        );
+        assert!(
+            matches!(
+                got[2],
+                Block::Code {
+                    inside: Some(Callout::Note)
+                }
+            ),
+            "{:?}",
+            got[2]
+        );
+        assert!(
+            matches!(
+                got[4],
+                Block::Code {
+                    inside: Some(Callout::Note)
+                }
+            ),
+            "{:?}",
+            got[4]
+        );
+        assert!(
+            matches!(
+                got[5],
+                Block::Table {
+                    nth: 0,
+                    inside: Some(Callout::Note)
+                }
+            ),
             "{:?}",
             got[5]
         );
@@ -3990,7 +4421,11 @@ mod tests {
     #[test]
     fn a_code_span_closes_on_as_many_backticks_as_opened_it() {
         assert_eq!(shape("``%%``"), "..CC..", "兩個開，兩個關");
-        assert_eq!(shape("`` `裏面` ``"), "..CCCCCC..", "裏面那一個反引號是內容");
+        assert_eq!(
+            shape("`` `裏面` ``"),
+            "..CCCCCC..",
+            "裏面那一個反引號是內容"
+        );
         assert_eq!(shape("``%%`` 後面"), "..CC..   ", "後面是正文，不是註釋");
         // 單個的照舊。
         assert_eq!(shape("`%%`"), ".CC.");
@@ -4031,7 +4466,10 @@ mod tests {
             target("見[[第三章#雪]]"),
             Some(("第三章".into(), Some("雪".into()), true))
         );
-        assert_eq!(target("見[雪](#雪)"), Some((String::new(), Some("雪".into()), false)));
+        assert_eq!(
+            target("見[雪](#雪)"),
+            Some((String::new(), Some("雪".into()), false))
+        );
         // A title is written for a reader, not for whatever opens the link;
         // and angle brackets are how a destination with a space in it is
         // written, which is the only way that one works at all.
@@ -4115,7 +4553,10 @@ mod tests {
     #[test]
     fn a_footnote_runs_on_over_its_indented_and_lazy_lines() {
         // Indented lines, a second paragraph after a blank, then writing again.
-        assert_eq!(walk("[^a]: one\n    two\n    three\n\n    four\n\n那年"), "FFF.F..");
+        assert_eq!(
+            walk("[^a]: one\n    two\n    three\n\n    four\n\n那年"),
+            "FFF.F.."
+        );
         // A plain line straight after is the note's; after a blank it is not.
         assert_eq!(walk("[^a]: one\ntwo\n\nthree"), "FF..");
         // A heading, a list item or the next note ends it.
@@ -4244,20 +4685,50 @@ mod tests {
             spans(line)
                 .into_iter()
                 .filter(|s| s.kind == want)
-                .map(|s| line.chars().skip(s.start).take(s.end - s.start).collect::<String>())
+                .map(|s| {
+                    line.chars()
+                        .skip(s.start)
+                        .take(s.end - s.start)
+                        .collect::<String>()
+                })
                 .collect::<Vec<_>>()
         };
-        assert_eq!(inner("**粗的`碼`**", Kind::Code), vec!["碼"], "粗體裏的行內代碼");
-        assert_eq!(inner("**粗的`碼`**", Kind::Strong), vec!["粗的`碼`"], "外層照舊蓋着");
-        assert_eq!(inner("[**粗**的](x)", Kind::Strong), vec!["粗"], "鏈接文字裏的粗體");
-        assert_eq!(inner("==**重點**==", Kind::Strong), vec!["重點"], "標記裏的粗體");
+        assert_eq!(
+            inner("**粗的`碼`**", Kind::Code),
+            vec!["碼"],
+            "粗體裏的行內代碼"
+        );
+        assert_eq!(
+            inner("**粗的`碼`**", Kind::Strong),
+            vec!["粗的`碼`"],
+            "外層照舊蓋着"
+        );
+        assert_eq!(
+            inner("[**粗**的](x)", Kind::Strong),
+            vec!["粗"],
+            "鏈接文字裏的粗體"
+        );
+        assert_eq!(
+            inner("==**重點**==", Kind::Strong),
+            vec!["重點"],
+            "標記裏的粗體"
+        );
 
         // Warning: **行內代碼與批注裏面不掃。**
-        assert!(inner("`a*b*c`", Kind::Emphasis).is_empty(), "代碼裏的星號是代碼");
-        assert!(inner("%%批注 **粗**%%", Kind::Strong).is_empty(), "批注整個是寫的人的");
+        assert!(
+            inner("`a*b*c`", Kind::Emphasis).is_empty(),
+            "代碼裏的星號是代碼"
+        );
+        assert!(
+            inner("%%批注 **粗**%%", Kind::Strong).is_empty(),
+            "批注整個是寫的人的"
+        );
 
         // Warning: **遞歸不許越過外層的閉合符**：``**a`b**c`` 裏那個反引號後面没有配對的。
-        assert!(inner("**a`b**c", Kind::Code).is_empty(), "反引號不許找到外面去");
+        assert!(
+            inner("**a`b**c", Kind::Code).is_empty(),
+            "反引號不許找到外面去"
+        );
     }
 
     /// **一層套一層的強調**。
@@ -4270,12 +4741,20 @@ mod tests {
             spans(line)
                 .into_iter()
                 .filter(|s| s.kind == want)
-                .map(|s| line.chars().skip(s.start).take(s.end - s.start).collect::<String>())
+                .map(|s| {
+                    line.chars()
+                        .skip(s.start)
+                        .take(s.end - s.start)
+                        .collect::<String>()
+                })
                 .collect::<Vec<_>>()
         };
 
         // 一顆星的強調不許收在 `**` 的第二顆上。
-        assert_eq!(inner("*em **strong** em*", Kind::Emphasis), vec!["em **strong** em"]);
+        assert_eq!(
+            inner("*em **strong** em*", Kind::Emphasis),
+            vec!["em **strong** em"]
+        );
         assert_eq!(inner("*em **strong** em*", Kind::Strong), vec!["strong"]);
 
         // 一串三顆：外面一顆是斜，裏面兩顆是粗（CommonMark 也是這麼讀的）。
@@ -4283,8 +4762,14 @@ mod tests {
         assert_eq!(inner("***both***", Kind::Strong), vec!["both"]);
 
         // 本來就對的那一條，別改壞。
-        assert_eq!(inner("**outer *inner* outer**", Kind::Strong), vec!["outer *inner* outer"]);
-        assert_eq!(inner("**outer *inner* outer**", Kind::Emphasis), vec!["inner"]);
+        assert_eq!(
+            inner("**outer *inner* outer**", Kind::Strong),
+            vec!["outer *inner* outer"]
+        );
+        assert_eq!(
+            inner("**outer *inner* outer**", Kind::Emphasis),
+            vec!["inner"]
+        );
 
         // 一行上兩段，各自配各自的。
         assert_eq!(inner("**甲**和**乙**", Kind::Strong), vec!["甲", "乙"]);
@@ -4336,7 +4821,6 @@ mod tests {
         }
     }
 
-
     /// **鏈接那三個洞**。
     #[test]
     fn a_link_holds_together_through_brackets_and_a_bang() {
@@ -4344,14 +4828,24 @@ mod tests {
             spans(line)
                 .into_iter()
                 .filter(|s| s.kind == Kind::Marker)
-                .map(|s| line.chars().skip(s.start).take(s.end - s.start).collect::<String>())
+                .map(|s| {
+                    line.chars()
+                        .skip(s.start)
+                        .take(s.end - s.start)
+                        .collect::<String>()
+                })
                 .collect::<Vec<_>>()
         };
         let text = |line: &str| {
             spans(line)
                 .into_iter()
                 .find(|s| s.kind == Kind::Link)
-                .map(|s| line.chars().skip(s.start).take(s.end - s.start).collect::<String>())
+                .map(|s| {
+                    line.chars()
+                        .skip(s.start)
+                        .take(s.end - s.start)
+                        .collect::<String>()
+                })
         };
 
         // Warning: 一、`!` 在構造裏——不然所見即所得會留一個孤零零的驚嘆號。
@@ -4366,7 +4860,11 @@ mod tests {
 
         // 一行兩條鏈接還是兩條，没有被貪心地併成一條。
         let two = spans("看 [甲](b) 和 [乙](c)");
-        let links: Vec<usize> = two.iter().filter(|s| s.kind == Kind::Link).map(|s| s.start).collect();
+        let links: Vec<usize> = two
+            .iter()
+            .filter(|s| s.kind == Kind::Link)
+            .map(|s| s.start)
+            .collect();
         assert_eq!(links.len(), 2, "兩條各歸各的：{two:?}");
 
         // 没配對的不算鏈接。
@@ -4384,7 +4882,6 @@ mod tests {
         assert_eq!(got.target, "地址");
     }
 
-
     /// **反斜杠轉義**：没有它，正文裏寫不出一個字面的星號。
     ///
     /// Warning: 這個倉自己的 `export.rs` 正在生成 `\*`，導出的檔用自己的編輯器打開會亂。
@@ -4399,7 +4896,13 @@ mod tests {
         let body = spans(r"*斜\*體*")
             .into_iter()
             .find(|s| s.kind == Kind::Emphasis)
-            .map(|s| r"*斜\*體*".chars().skip(s.start).take(s.end - s.start).collect::<String>());
+            .map(|s| {
+                r"*斜\*體*"
+                    .chars()
+                    .skip(s.start)
+                    .take(s.end - s.start)
+                    .collect::<String>()
+            });
         assert_eq!(body.as_deref(), Some(r"斜\*體"));
 
         // Warning: **只有 ASCII 標點能被轉義。** 漢字前面那個反斜杠就是一個反斜杠。
@@ -4409,13 +4912,21 @@ mod tests {
         let text = spans(r"[文字\]還在](x)")
             .into_iter()
             .find(|s| s.kind == Kind::Link)
-            .map(|s| r"[文字\]還在](x)".chars().skip(s.start).take(s.end - s.start).collect::<String>());
+            .map(|s| {
+                r"[文字\]還在](x)"
+                    .chars()
+                    .skip(s.start)
+                    .take(s.end - s.start)
+                    .collect::<String>()
+            });
         assert_eq!(text.as_deref(), Some(r"文字\]還在"));
 
         // 没被轉義的照舊。
-        assert_eq!(kinds("*真斜體*"), vec![Kind::Marker, Kind::Emphasis, Kind::Marker]);
+        assert_eq!(
+            kinds("*真斜體*"),
+            vec![Kind::Marker, Kind::Emphasis, Kind::Marker]
+        );
     }
-
 
     /// Warning: **`_` 的詞中保護不許把漢字也擋掉**。
     ///
@@ -4450,7 +4961,10 @@ mod tests {
         }
         // 真的高亮照舊。
         let kinds = |line: &str| spans(line).into_iter().map(|s| s.kind).collect::<Vec<_>>();
-        assert_eq!(kinds("==重點=="), vec![Kind::Marker, Kind::Highlight, Kind::Marker]);
+        assert_eq!(
+            kinds("==重點=="),
+            vec![Kind::Marker, Kind::Highlight, Kind::Marker]
+        );
     }
 
     /// **`***三個***` 兩層都算數**。
@@ -4487,14 +5001,24 @@ mod tests {
         let line = "*斜 **粗** 斜*";
         let got: Vec<(Kind, String)> = spans(line)
             .into_iter()
-            .map(|s| (s.kind, line.chars().skip(s.start).take(s.end - s.start).collect()))
+            .map(|s| {
+                (
+                    s.kind,
+                    line.chars().skip(s.start).take(s.end - s.start).collect(),
+                )
+            })
             .collect();
         let said = |kind: Kind| -> Vec<String> {
-            got.iter().filter(|(k, _)| *k == kind).map(|(_, t)| t.clone()).collect()
+            got.iter()
+                .filter(|(k, _)| *k == kind)
+                .map(|(_, t)| t.clone())
+                .collect()
         };
         assert_eq!(said(Kind::Strong), ["粗"], "裏層：{got:?}");
         assert!(
-            said(Kind::Emphasis).iter().any(|one| one.contains("斜 ") && one.ends_with(" 斜")),
+            said(Kind::Emphasis)
+                .iter()
+                .any(|one| one.contains("斜 ") && one.ends_with(" 斜")),
             "外層從頭斜到尾：{got:?}"
         );
     }
@@ -4519,7 +5043,12 @@ mod tests {
     /// The labels [`maths_blocks`] gives a small document, a line each.
     fn maths_labels(doc: &[&str], typst: bool) -> Vec<Block> {
         let mut blocks = vec![Block::Prose; doc.len()];
-        maths_blocks(&mut blocks, typst, |i| doc[i].contains('$'), |i| doc[i].to_string());
+        maths_blocks(
+            &mut blocks,
+            typst,
+            |i| doc[i].contains('$'),
+            |i| doc[i].to_string(),
+        );
         blocks
     }
 
@@ -4546,12 +5075,38 @@ mod tests {
     /// is not drawn as prose.
     #[test]
     fn display_maths_over_several_lines_is_maths() {
-        let doc = ["前文", "$$", r"\begin{aligned}", r"a &= b \\", r"\end{aligned}", "$$", "後文"];
+        let doc = [
+            "前文",
+            "$$",
+            r"\begin{aligned}",
+            r"a &= b \\",
+            r"\end{aligned}",
+            "$$",
+            "後文",
+        ];
         let blocks = maths_labels(&doc, false);
         assert_eq!(blocks[0], Block::Prose);
-        assert_eq!(blocks[1], Block::Math { first: true, last: false });
-        assert_eq!(blocks[3], Block::Math { first: false, last: false });
-        assert_eq!(blocks[5], Block::Math { first: false, last: true });
+        assert_eq!(
+            blocks[1],
+            Block::Math {
+                first: true,
+                last: false
+            }
+        );
+        assert_eq!(
+            blocks[3],
+            Block::Math {
+                first: false,
+                last: false
+            }
+        );
+        assert_eq!(
+            blocks[5],
+            Block::Math {
+                first: false,
+                last: true
+            }
+        );
         assert_eq!(blocks[6], Block::Prose);
         assert_eq!(block_shape("$$", true, false, false), "..");
         assert_eq!(block_shape(r"a &= b \\", false, false, false), "$$$$$$$$$");
@@ -4560,21 +5115,33 @@ mod tests {
         assert_eq!(block_shape("$$ x +", true, false, false), "..$$$$");
         assert_eq!(block_shape("y $$ **是**", false, true, false), "$$.. ..B..");
         let lines: Vec<String> = doc[1..6].iter().map(|s| s.to_string()).collect();
-        assert_eq!(maths_block_source(&lines, false), "\n\\begin{aligned}\na &= b \\\\\n\\end{aligned}\n");
+        assert_eq!(
+            maths_block_source(&lines, false),
+            "\n\\begin{aligned}\na &= b \\\\\n\\end{aligned}\n"
+        );
     }
 
     /// **A blank line before the close means it was never maths** — Pandoc
     /// ends the paragraph there, and a stray `$$` must not tint the chapter.
     #[test]
     fn a_dollar_pair_with_a_blank_line_between_is_not_a_block() {
-        assert!(maths_labels(&["$$", "a", "", "b", "$$"], false).iter().all(|b| *b == Block::Prose));
+        assert!(maths_labels(&["$$", "a", "", "b", "$$"], false)
+            .iter()
+            .all(|b| *b == Block::Prose));
         // A one-line formula is not a block, and neither is a price.
         assert!(maths_labels(&["$$x$$", "a", "$$"], false)[0] == Block::Prose);
-        assert!(maths_labels(&["價 $3", "和 $5"], false).iter().all(|b| *b == Block::Prose));
+        assert!(maths_labels(&["價 $3", "和 $5"], false)
+            .iter()
+            .all(|b| *b == Block::Prose));
         // A fence between them is a fence.
         let mut blocks = vec![Block::Prose, Block::Code { inside: None }, Block::Prose];
         let doc = ["$$", "```", "$$"];
-        maths_blocks(&mut blocks, false, |i| doc[i].contains('$'), |i| doc[i].to_string());
+        maths_blocks(
+            &mut blocks,
+            false,
+            |i| doc[i].contains('$'),
+            |i| doc[i].to_string(),
+        );
         assert_eq!(blocks[0], Block::Prose);
     }
 
@@ -4582,17 +5149,36 @@ mod tests {
     #[test]
     fn the_formula_under_a_column() {
         let line = "式 $a + b$ 和 $$x^2$$";
-        let inline = Maths { source: "a + b".into(), latex: true, display: false };
-        assert_eq!(maths_at(line, &spans(line), 2, false), Some(inline.clone()), "on the opening `$`");
+        let inline = Maths {
+            source: "a + b".into(),
+            latex: true,
+            display: false,
+        };
+        assert_eq!(
+            maths_at(line, &spans(line), 2, false),
+            Some(inline.clone()),
+            "on the opening `$`"
+        );
         assert_eq!(maths_at(line, &spans(line), 4, false), Some(inline.clone()));
-        assert_eq!(maths_at(line, &spans(line), 8, false), Some(inline), "on the closing `$`");
+        assert_eq!(
+            maths_at(line, &spans(line), 8, false),
+            Some(inline),
+            "on the closing `$`"
+        );
         assert_eq!(maths_at(line, &spans(line), 9, false), None, "past it");
         assert_eq!(maths_at(line, &spans(line), 0, false), None);
         assert_eq!(
             maths_at(line, &spans(line), 14, false),
-            Some(Maths { source: "x^2".into(), latex: true, display: true })
+            Some(Maths {
+                source: "x^2".into(),
+                latex: true,
+                display: true
+            })
         );
-        assert_eq!(maths_at("價 $3 and $5", &spans("價 $3 and $5"), 3, false), None);
+        assert_eq!(
+            maths_at("價 $3 and $5", &spans("價 $3 and $5"), 3, false),
+            None
+        );
     }
 
     /// `<https://…>` and `<name@host>` are links, and say where
@@ -4602,8 +5188,14 @@ mod tests {
         assert_eq!(shape("見 <https://a.b/c> 頁"), "  .LLLLLLLLLLLLL.  ");
         assert_eq!(shape("<mailto:a@b.c>"), ".LLLLLLLLLLLL.");
         assert_eq!(shape("<a@b.cn>"), ".LLLLLL.");
-        assert_eq!(link_at("見 <https://a.b/c> 頁", 5).map(|l| l.target), Some("https://a.b/c".into()));
-        assert_eq!(link_at("<a@b.cn>", 0).map(|l| l.target), Some("mailto:a@b.cn".into()));
+        assert_eq!(
+            link_at("見 <https://a.b/c> 頁", 5).map(|l| l.target),
+            Some("https://a.b/c".into())
+        );
+        assert_eq!(
+            link_at("<a@b.cn>", 0).map(|l| l.target),
+            Some("mailto:a@b.cn".into())
+        );
         // A space, or no scheme, and it is not one.
         assert_eq!(shape("<https://a b>"), "             ");
         assert_eq!(shape("1 < 2 > 3"), "         ");
@@ -4615,8 +5207,14 @@ mod tests {
     fn an_html_tag_is_markup_and_what_it_holds_is_prose() {
         assert_eq!(shape("按 <kbd>Esc</kbd> 鍵"), "  TTTTT   TTTTTT  ");
         assert_eq!(shape("行<br>行<br/>"), " TTTT TTTTT");
-        assert_eq!(shape(r#"<a href="x y" id=z>甲</a>"#), "TTTTTTTTTTTTTTTTTTT TTTT");
-        assert!(hidden(&spans("按 <kbd>Esc</kbd>"), None).is_empty(), "a tag stays on the page");
+        assert_eq!(
+            shape(r#"<a href="x y" id=z>甲</a>"#),
+            "TTTTTTTTTTTTTTTTTTT TTTT"
+        );
+        assert!(
+            hidden(&spans("按 <kbd>Esc</kbd>"), None).is_empty(),
+            "a tag stays on the page"
+        );
         // Not a tag: a space after `<`, an attribute without a space before it.
         assert_eq!(shape("a < b > c"), "         ");
         assert_eq!(shape("<a\"x\">"), "      ");
@@ -4647,8 +5245,14 @@ mod tests {
     #[test]
     fn a_note_set_in_the_line_is_its_words_between_its_markup() {
         assert_eq!(shape("習之[時者誦習]{.jiazhu}不亦"), "  .JJJJ..........  ");
-        assert_eq!(shape(r#"習之<small class="jiazhu">時者</small>不亦"#), "  ......................JJ........  ");
-        assert_eq!(shape(r#"<span class="jiazhu">時者</span>"#), ".....................JJ.......");
+        assert_eq!(
+            shape(r#"習之<small class="jiazhu">時者</small>不亦"#),
+            "  ......................JJ........  "
+        );
+        assert_eq!(
+            shape(r#"<span class="jiazhu">時者</span>"#),
+            ".....................JJ......."
+        );
         // What a note holds is marked as anywhere else.
         assert_eq!(shape("[時**者**誦習]{.jiazhu}"), ".J..B..JJ..........");
         // Not a note: escaped, a link, another attribute, code, a formula.
@@ -4657,7 +5261,10 @@ mod tests {
         assert_eq!(shape("[時者]{.other}"), "            ");
         assert_eq!(shape("`[時者]{.jiazhu}`"), ".CCCCCCCCCCCCC.");
         assert_eq!(shape("$[a]{.jiazhu}$"), ".$$$$$$$$$$$$.");
-        assert_eq!(shape(r#"<small class="x">時者</small>"#), "TTTTTTTTTTTTTTTTT  TTTTTTTT");
+        assert_eq!(
+            shape(r#"<small class="x">時者</small>"#),
+            "TTTTTTTTTTTTTTTTT  TTTTTTTT"
+        );
         // Hidden with the page's other markup, and open under the cursor.
         let line = "習之[時者誦習]{.jiazhu}不亦";
         assert_eq!(hidden(&spans(line), None), vec![(2, 3), (7, 17)]);

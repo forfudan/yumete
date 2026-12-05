@@ -43,7 +43,10 @@ fn grep_into(dir: &std::path::Path, out: &str) -> (u64, String) {
     // The safety net: one megabyte, set in the child between fork and exec.
     unsafe {
         child.pre_exec(|| {
-            let lim = libc::rlimit { rlim_cur: 1 << 20, rlim_max: 1 << 20 };
+            let lim = libc::rlimit {
+                rlim_cur: 1 << 20,
+                rlim_max: 1 << 20,
+            };
             match libc::setrlimit(libc::RLIMIT_FSIZE, &lim) {
                 0 => Ok(()),
                 _ => Err(std::io::Error::last_os_error()),
@@ -75,7 +78,10 @@ fn a_search_does_not_read_the_file_its_own_output_is_going_to() {
     assert!(size < 4096, "the output stayed small: {size} bytes");
     // **Said, not silent.** A search that skips a file and keeps quiet is the
     // one thing this tool may not do.
-    assert!(said.contains("g.txt"), "stderr names the file it skipped: {said:?}");
+    assert!(
+        said.contains("g.txt"),
+        "stderr names the file it skipped: {said:?}"
+    );
     assert!(said.contains("where this output is going"), "{said:?}");
 
     let _ = std::fs::remove_dir_all(&dir);

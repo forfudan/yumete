@@ -59,7 +59,10 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>, SystemTime)> {
 }
 
 fn roots(app: &Path, own: &Path) -> UserWordRoots {
-    UserWordRoots { app: Some(app.to_path_buf()), own: Some(own.to_path_buf()) }
+    UserWordRoots {
+        app: Some(app.to_path_buf()),
+        own: Some(own.to_path_buf()),
+    }
 }
 
 // ---- 單字派 ----------------------------------------------------------------
@@ -69,29 +72,53 @@ fn strict_hides_a_two_character_word_but_keeps_the_users_own() {
     let app = scratch("strict-app");
     put(&app, "data/lingming_user_dict.txt", "你们\tjk\n");
     let mut ime = session();
-    ime.set_user_word_roots(UserWordRoots { app: Some(app.clone()), own: None });
-    assert!(typed(&mut ime, "jk").contains(&"你好".to_string()), "字詞同出 shows the word");
+    ime.set_user_word_roots(UserWordRoots {
+        app: Some(app.clone()),
+        own: None,
+    });
+    assert!(
+        typed(&mut ime, "jk").contains(&"你好".to_string()),
+        "字詞同出 shows the word"
+    );
     let mut single = ime.single_chars();
     single.char_by_char = SingleCharMode::Strict;
     ime.set_single_chars(single);
     let got = typed(&mut ime, "jk");
-    assert!(!got.contains(&"你好".to_string()), "嚴格單字 hides the 碼表's word: {got:?}");
+    assert!(
+        !got.contains(&"你好".to_string()),
+        "嚴格單字 hides the 碼表's word: {got:?}"
+    );
     assert!(got.contains(&"你".to_string()), "{got:?}");
-    assert!(got.contains(&"你们".to_string()), "the writer's own word stays: {got:?}");
+    assert!(
+        got.contains(&"你们".to_string()),
+        "the writer's own word stays: {got:?}"
+    );
 }
 
 #[test]
 fn the_sentence_copy_is_its_own() {
     let mut ime = session();
     assert_eq!(ime.single_chars(), SingleChars::default());
-    assert_eq!(ime.single_chars().sentence, SingleCharMode::Strict, "Yume's 整句 default");
-    assert_eq!(ime.active_single_char(), SingleCharMode::Both, "延遲 reads the other copy");
+    assert_eq!(
+        ime.single_chars().sentence,
+        SingleCharMode::Strict,
+        "Yume's 整句 default"
+    );
+    assert_eq!(
+        ime.active_single_char(),
+        SingleCharMode::Both,
+        "延遲 reads the other copy"
+    );
     ime.set_commit_strategy(Some(CommitStrategy::Fluency));
     assert!(ime.single_char_is_sentence());
     assert_eq!(ime.active_single_char(), SingleCharMode::Strict);
     ime.set_active_single_char(SingleCharMode::Primary);
     assert_eq!(ime.single_chars().sentence, SingleCharMode::Primary);
-    assert_eq!(ime.single_chars().char_by_char, SingleCharMode::Both, "untouched");
+    assert_eq!(
+        ime.single_chars().char_by_char,
+        SingleCharMode::Both,
+        "untouched"
+    );
     ime.set_commit_strategy(Some(CommitStrategy::Delayed));
     assert_eq!(ime.active_single_char(), SingleCharMode::Both);
 }
@@ -102,12 +129,19 @@ fn the_setting_survives_a_scheme_switch() {
     let want = SingleChars {
         char_by_char: SingleCharMode::Primary,
         sentence: SingleCharMode::Both,
-        word_show: WordDisplayPrefs { show_two: true, ..WordDisplayPrefs::default() },
+        word_show: WordDisplayPrefs {
+            show_two: true,
+            ..WordDisplayPrefs::default()
+        },
     };
     ime.set_single_chars(want);
     ime.set_scheme(Scheme::XINGCHEN);
     assert_eq!(ime.single_chars(), want);
-    assert_eq!(SingleChars::of(&ime.engine), want, "pushed into the new engine");
+    assert_eq!(
+        SingleChars::of(&ime.engine),
+        want,
+        "pushed into the new engine"
+    );
     let mut next = session();
     next.carry_settings_from(&mut ime);
     assert_eq!(next.single_chars(), want);
@@ -120,7 +154,10 @@ fn the_config_words_read_as_yume_names() {
     assert_eq!(got.sentence, SingleCharMode::Both);
     assert!(got.word_show.show_two && got.word_show.show_whitelist);
     assert!(!got.word_show.show_three && !got.word_show.show_four && !got.word_show.show_longer);
-    assert_eq!(SingleChars::from_words("nonsense", "", &[]), SingleChars::default());
+    assert_eq!(
+        SingleChars::from_words("nonsense", "", &[]),
+        SingleChars::default()
+    );
 }
 
 #[test]
@@ -131,7 +168,14 @@ fn the_cycle_is_yumes() {
         mode = SingleChars::next(mode);
         seen.push(mode);
     }
-    assert_eq!(seen, [SingleCharMode::Primary, SingleCharMode::Strict, SingleCharMode::Both]);
+    assert_eq!(
+        seen,
+        [
+            SingleCharMode::Primary,
+            SingleCharMode::Strict,
+            SingleCharMode::Both
+        ]
+    );
 }
 
 // ---- The app's word lists --------------------------------------------------
@@ -143,15 +187,29 @@ fn the_apps_files_change_the_candidates() {
     // The old stem: 靈明's words saved before the rename.
     put(&app, "data/ling_user_dict.txt", "你们\tjk\n");
     put(&app, "schemes/lingming/pins.txt", "df\t她\t1\n");
-    put(&app, "schemes/lingming/freq.txt", "#tick\t20\ndf\t她\t9\t5.0e0\t20\n");
+    put(
+        &app,
+        "schemes/lingming/freq.txt",
+        "#tick\t20\ndf\t她\t9\t5.0e0\t20\n",
+    );
     let mut ime = session();
     let before = typed(&mut ime, "df");
     assert_eq!(before.first().map(String::as_str), Some("他"), "{before:?}");
     ime.set_user_word_roots(roots(&app, &own));
-    assert!(typed(&mut ime, "jk").contains(&"你们".to_string()), "the old ling stem is read");
+    assert!(
+        typed(&mut ime, "jk").contains(&"你们".to_string()),
+        "the old ling stem is read"
+    );
     let pinned = typed(&mut ime, "df");
-    assert_eq!(pinned.first().map(String::as_str), Some("她"), "固頂: {pinned:?}");
-    assert!(ime.engine.user_freq().log_weight("df", "她").is_some(), "調頻 is read");
+    assert_eq!(
+        pinned.first().map(String::as_str),
+        Some("她"),
+        "固頂: {pinned:?}"
+    );
+    assert!(
+        ime.engine.user_freq().log_weight("df", "她").is_some(),
+        "調頻 is read"
+    );
     let read = ime.user_files_read();
     assert_eq!(read.len(), 3, "{read:?}");
     assert!(read.iter().all(|f| !f.own && f.entries == 1), "{read:?}");
@@ -161,7 +219,11 @@ fn the_apps_files_change_the_candidates() {
 fn the_shared_pinyin_dictionary_is_read() {
     let app = scratch("shared");
     put(&app, "data/snow-pinyin_user_dict.txt", "她们\tdf\n");
-    put(&app, "schemes/snow-pinyin/freq.txt", "#tick\t3\nta1 men5\t她们\t2\t1.0e0\t3\n");
+    put(
+        &app,
+        "schemes/snow-pinyin/freq.txt",
+        "#tick\t3\nta1 men5\t她们\t2\t1.0e0\t3\n",
+    );
     let mut table = CodeTable::new();
     table.load_text(TABLE);
     let mut engine = Engine::new(table);
@@ -170,12 +232,25 @@ fn the_shared_pinyin_dictionary_is_read() {
         ..yume_core::schema::Schema::default()
     });
     let mut ime = ImeSession::from_engine(engine, Scheme::LINGMING);
-    ime.set_user_word_roots(UserWordRoots { app: Some(app.clone()), own: None });
+    ime.set_user_word_roots(UserWordRoots {
+        app: Some(app.clone()),
+        own: None,
+    });
     assert!(typed(&mut ime, "df").contains(&"她们".to_string()));
     assert_eq!(ime.engine.pinyin_freq().len(), 1, "the shared 調頻");
-    let names: Vec<_> = ime.user_files_read().iter().map(|f| f.path.clone()).collect();
-    assert!(names.contains(&app.join("data/snow-pinyin_user_dict.txt")), "{names:?}");
-    assert!(names.contains(&app.join("schemes/snow-pinyin/freq.txt")), "{names:?}");
+    let names: Vec<_> = ime
+        .user_files_read()
+        .iter()
+        .map(|f| f.path.clone())
+        .collect();
+    assert!(
+        names.contains(&app.join("data/snow-pinyin_user_dict.txt")),
+        "{names:?}"
+    );
+    assert!(
+        names.contains(&app.join("schemes/snow-pinyin/freq.txt")),
+        "{names:?}"
+    );
 }
 
 #[test]
@@ -183,28 +258,45 @@ fn a_file_the_app_saves_is_read_again() {
     let app = scratch("mtime");
     let dict = put(&app, "data/lingming_user_dict.txt", "你们\tjk\n");
     let mut ime = session();
-    ime.set_user_word_roots(UserWordRoots { app: Some(app.clone()), own: None });
+    ime.set_user_word_roots(UserWordRoots {
+        app: Some(app.clone()),
+        own: None,
+    });
     assert!(!ime.refresh_user_words(), "nothing changed");
     std::fs::write(&dict, "你们\tjk\n他们\tdf\n").unwrap();
     let later = SystemTime::now() + Duration::from_secs(5);
-    std::fs::File::options().write(true).open(&dict).unwrap().set_modified(later).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&dict)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
     assert!(ime.refresh_user_words());
     assert!(typed(&mut ime, "df").contains(&"他们".to_string()));
     // A file that was not there and now is counts as a change too.
     put(&app, "schemes/lingming/pins.txt", "jk\t你好\t1\n");
     assert!(ime.refresh_user_words());
-    assert_eq!(typed(&mut ime, "jk").first().map(String::as_str), Some("你好"));
+    assert_eq!(
+        typed(&mut ime, "jk").first().map(String::as_str),
+        Some("你好")
+    );
 }
 
 #[test]
 fn no_app_folder_is_no_failure() {
     let nowhere = scratch("none").join("not-there");
     let mut ime = session();
-    ime.set_user_word_roots(UserWordRoots { app: Some(nowhere.clone()), own: None });
+    ime.set_user_word_roots(UserWordRoots {
+        app: Some(nowhere.clone()),
+        own: None,
+    });
     assert!(ime.user_files_read().is_empty());
     assert!(!ime.refresh_user_words());
     ime.save_learning();
-    assert_eq!(typed(&mut ime, "jk").first().map(String::as_str), Some("你"));
+    assert_eq!(
+        typed(&mut ime, "jk").first().map(String::as_str),
+        Some("你")
+    );
     assert!(!nowhere.exists(), "nothing is made where the app would be");
     let mut bare = session();
     bare.set_user_word_roots(UserWordRoots::default());
@@ -218,7 +310,11 @@ fn a_learned_word_persists_and_loads_after_the_apps() {
     let app = scratch("own-app");
     let own = scratch("own-own");
     put(&app, "data/lingming_user_dict.txt", "你们\tjk\n");
-    put(&app, "schemes/lingming/freq.txt", "#tick\t10\ndf\t她\t5\t2.0e0\t10\n");
+    put(
+        &app,
+        "schemes/lingming/freq.txt",
+        "#tick\t10\ndf\t她\t5\t2.0e0\t10\n",
+    );
     let before = snapshot(&app);
     {
         let mut ime = session();
@@ -242,7 +338,10 @@ fn a_learned_word_persists_and_loads_after_the_apps() {
     assert_eq!(dict, "他们\tdf\n");
     let mut ime = session();
     ime.set_user_word_roots(roots(&app, &own));
-    assert!(typed(&mut ime, "df").contains(&"他们".to_string()), "a new session has it");
+    assert!(
+        typed(&mut ime, "df").contains(&"他们".to_string()),
+        "a new session has it"
+    );
     let commits = ime
         .engine
         .user_freq()
@@ -251,16 +350,25 @@ fn a_learned_word_persists_and_loads_after_the_apps() {
         .map(|(_, r)| r.commits);
     assert_eq!(commits, Some(7), "the app's 5 and yumete's 2, summed");
     let own_freq = std::fs::read_to_string(own.join("lingming/freq.txt")).unwrap();
-    assert!(own_freq.contains("df\t她\t2\t"), "only yumete's two: {own_freq}");
+    assert!(
+        own_freq.contains("df\t她\t2\t"),
+        "only yumete's two: {own_freq}"
+    );
     let read = ime.user_files_read();
     let own_files: Vec<_> = read.iter().filter(|f| f.own).collect();
     assert_eq!(own_files.len(), 2, "{read:?}");
     let first_own = read.iter().position(|f| f.own).unwrap();
-    assert!(read[..first_own].iter().all(|f| !f.own), "the app's are read first: {read:?}");
+    assert!(
+        read[..first_own].iter().all(|f| !f.own),
+        "the app's are read first: {read:?}"
+    );
     // And it can be taken back out.
     assert_eq!(ime.forget_own_word("他们"), 1);
     assert!(!typed(&mut ime, "df").contains(&"他们".to_string()));
-    assert_eq!(std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(), "");
+    assert_eq!(
+        std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(),
+        ""
+    );
     ime.save_learning();
     ime.refresh_user_words();
     assert_eq!(snapshot(&app), before, "still untouched");
@@ -270,7 +378,10 @@ fn a_learned_word_persists_and_loads_after_the_apps() {
 fn a_commit_empties_the_engines_queues() {
     let own = scratch("queues");
     let mut ime = session();
-    ime.set_user_word_roots(UserWordRoots { app: None, own: Some(own.clone()) });
+    ime.set_user_word_roots(UserWordRoots {
+        app: None,
+        own: Some(own.clone()),
+    });
     ime.input('j');
     ime.input('k');
     ime.space();
@@ -284,20 +395,33 @@ fn a_commit_empties_the_engines_queues() {
 
 /// How many times `code` gave `text`, as the engine holds it.
 fn count(ime: &ImeSession, code: &str, text: &str) -> Option<u32> {
-    ime.engine.user_freq().rows().find(|((c, t), _)| c == code && t == text).map(|(_, r)| r.commits)
+    ime.engine
+        .user_freq()
+        .rows()
+        .find(|((c, t), _)| c == code && t == text)
+        .map(|(_, r)| r.commits)
 }
 
 /// A file's modification time moved on, so a re-read notices it.
 fn touch_later(path: &Path) {
     let later = SystemTime::now() + Duration::from_secs(5);
-    std::fs::File::options().write(true).open(path).unwrap().set_modified(later).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
 }
 
 #[test]
 fn a_change_made_in_the_app_shows_through_yumetes_own() {
     let app = scratch("layers-app");
     let own = scratch("layers-own");
-    let freq = put(&app, "schemes/lingming/freq.txt", "#tick\t10\ndf\t她\t5\t2.0e0\t10\n");
+    let freq = put(
+        &app,
+        "schemes/lingming/freq.txt",
+        "#tick\t10\ndf\t她\t5\t2.0e0\t10\n",
+    );
     put(&own, "lingming/freq.txt", "#tick\t4\ndf\t她\t2\t1.0e0\t4\n");
     let mut ime = session();
     ime.set_user_word_roots(roots(&app, &own));
@@ -305,9 +429,16 @@ fn a_change_made_in_the_app_shows_through_yumetes_own() {
     std::fs::write(&freq, "#tick\t12\ndf\t她\t9\t3.0e0\t12\n").unwrap();
     touch_later(&freq);
     assert!(ime.refresh_user_words());
-    assert_eq!(count(&ime, "df", "她"), Some(11), "the app's 9 shows, yumete's 2 stays");
+    assert_eq!(
+        count(&ime, "df", "她"),
+        Some(11),
+        "the app's 9 shows, yumete's 2 stays"
+    );
     let kept = std::fs::read_to_string(own.join("lingming/freq.txt")).unwrap();
-    assert!(kept.contains("df\t她\t2\t"), "yumete's file is its own: {kept}");
+    assert!(
+        kept.contains("df\t她\t2\t"),
+        "yumete's file is its own: {kept}"
+    );
 }
 
 #[test]
@@ -315,37 +446,61 @@ fn without_yumetes_files_the_apps_rows_stand_alone() {
     let app = scratch("alone-app");
     let own = scratch("alone-own");
     put(&app, "data/lingming_user_dict.txt", "你们\tjk\n");
-    put(&app, "schemes/lingming/freq.txt", "#tick\t10\ndf\t她\t5\t2.0e0\t10\n");
+    put(
+        &app,
+        "schemes/lingming/freq.txt",
+        "#tick\t10\ndf\t她\t5\t2.0e0\t10\n",
+    );
     put(&app, "schemes/lingming/pins.txt", "df\t她\t1\n");
     let mut app_only = session();
-    app_only.set_user_word_roots(UserWordRoots { app: Some(app.clone()), own: None });
+    app_only.set_user_word_roots(UserWordRoots {
+        app: Some(app.clone()),
+        own: None,
+    });
     put(&own, "lingming/user_dict.txt", "他们\tdf\n");
     put(&own, "lingming/freq.txt", "#tick\t3\ndf\t她\t3\t1.0e0\t3\n");
     put(&own, "lingming/pins.txt", "jk\t你好\t1\n");
     let mut ime = session();
     ime.set_user_word_roots(roots(&app, &own));
     assert!(typed(&mut ime, "df").contains(&"他们".to_string()));
-    assert_eq!(typed(&mut ime, "jk").first().map(String::as_str), Some("你好"));
+    assert_eq!(
+        typed(&mut ime, "jk").first().map(String::as_str),
+        Some("你好")
+    );
     std::fs::remove_dir_all(own.join("lingming")).unwrap();
     assert!(ime.refresh_user_words(), "a file gone is a change");
     for code in ["jk", "df"] {
-        assert_eq!(typed(&mut ime, code), typed(&mut app_only, code), "{code}: as the app alone");
+        assert_eq!(
+            typed(&mut ime, code),
+            typed(&mut app_only, code),
+            "{code}: as the app alone"
+        );
     }
     assert_eq!(count(&ime, "df", "她"), Some(5));
-    assert_eq!(ime.engine.records(yume_core::user_records::Kind::Pin).len(), 1);
+    assert_eq!(
+        ime.engine.records(yume_core::user_records::Kind::Pin).len(),
+        1
+    );
 }
 
 #[test]
 fn learning_off_writes_nothing_and_empties_the_queues() {
     let app = scratch("off-app");
     let own = scratch("off-own");
-    put(&app, "schemes/lingming/freq.txt", "#tick\t10\ndf\t她\t5\t2.0e0\t10\n");
+    put(
+        &app,
+        "schemes/lingming/freq.txt",
+        "#tick\t10\ndf\t她\t5\t2.0e0\t10\n",
+    );
     put(&own, "lingming/user_dict.txt", "他们\tdf\n");
     let before = snapshot(&own);
     let mut ime = session();
     assert!(!ime.learn(), "off by default");
     ime.set_user_word_roots(roots(&app, &own));
-    assert!(typed(&mut ime, "df").contains(&"他们".to_string()), "yumete's own files are read when off");
+    assert!(
+        typed(&mut ime, "df").contains(&"他们".to_string()),
+        "yumete's own files are read when off"
+    );
     ime.engine.set_adaptive(true);
     ime.engine.user_freq_mut().note("df", "她");
     ime.engine.pin_dict_mut().set("jk", "你好", 1);
@@ -357,14 +512,20 @@ fn learning_off_writes_nothing_and_empties_the_queues() {
     assert!(ime.engine.take_new_words().is_empty());
     assert!(ime.engine.take_new_codes().is_empty());
     assert!(ime.engine.take_new_pinyin_words().is_empty());
-    assert!(count(&ime, "df", "她") >= Some(6), "the engine still reorders for the session");
+    assert!(
+        count(&ime, "df", "她") >= Some(6),
+        "the engine still reorders for the session"
+    );
     assert_eq!(snapshot(&own), before, "nothing is written");
     // On from here: what is learned from here on is kept, and only that.
     ime.set_learn(true);
     ime.engine.user_freq_mut().note("df", "她");
     ime.save_learning();
     let kept = std::fs::read_to_string(own.join("lingming/freq.txt")).unwrap();
-    assert!(kept.contains("df\t她\t1\t"), "one choice, made while learning: {kept}");
+    assert!(
+        kept.contains("df\t她\t1\t"),
+        "one choice, made while learning: {kept}"
+    );
 }
 
 #[test]
@@ -372,7 +533,11 @@ fn learning_on_writes_only_what_yumete_learned() {
     let app = scratch("on-app");
     let own = scratch("on-own");
     put(&app, "data/lingming_user_dict.txt", "你们\tjk\n");
-    put(&app, "schemes/lingming/freq.txt", "#tick\t10\ndf\t她\t5\t2.0e0\t10\njk\t你好\t3\t1.0e0\t9\n");
+    put(
+        &app,
+        "schemes/lingming/freq.txt",
+        "#tick\t10\ndf\t她\t5\t2.0e0\t10\njk\t你好\t3\t1.0e0\t9\n",
+    );
     put(&app, "schemes/lingming/pins.txt", "df\t她\t1\n");
     let app_before = snapshot(&app);
     let mut ime = session();
@@ -386,9 +551,19 @@ fn learning_on_writes_only_what_yumete_learned() {
     let rows: Vec<&str> = freq.lines().filter(|l| !l.starts_with('#')).collect();
     assert_eq!(rows.len(), 1, "{freq}");
     assert!(rows[0].starts_with("df\t他\t1\t"), "{freq}");
-    assert_eq!(std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(), "jk\t你好\t1\n");
-    assert!(!own.join("lingming/user_dict.txt").exists(), "no word learned, no word file");
-    assert_eq!(snapshot(&app), app_before, "the app's files are never written");
+    assert_eq!(
+        std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(),
+        "jk\t你好\t1\n"
+    );
+    assert!(
+        !own.join("lingming/user_dict.txt").exists(),
+        "no word learned, no word file"
+    );
+    assert_eq!(
+        snapshot(&app),
+        app_before,
+        "the app's files are never written"
+    );
     // A pin of the app's taken away in yumete: yumete's own row says so.
     ime.engine.pin_dict_mut().remove("df", "她");
     ime.take_committed();
@@ -402,30 +577,66 @@ fn deleting_and_putting_back_each_list() {
     let app = scratch("page-app");
     let own = scratch("page-own");
     put(&app, "data/lingming_user_dict.txt", "你们\tjk\n");
-    put(&app, "schemes/lingming/freq.txt", "#tick\t10\ndf\t她\t5\t2.0e0\t10\n");
+    put(
+        &app,
+        "schemes/lingming/freq.txt",
+        "#tick\t10\ndf\t她\t5\t2.0e0\t10\n",
+    );
     put(&app, "schemes/lingming/pins.txt", "jk\t你\t2\n");
-    put(&own, "lingming/user_dict.txt", "# mine\n他们\tdf\n你们\tjk\n他们\tdff\n");
-    put(&own, "lingming/freq.txt", "#tick\t4\ndf\t她\t2\t1.0e0\t4\ndf\t他\t1\t1.0e0\t3\n");
+    put(
+        &own,
+        "lingming/user_dict.txt",
+        "# mine\n他们\tdf\n你们\tjk\n他们\tdff\n",
+    );
+    put(
+        &own,
+        "lingming/freq.txt",
+        "#tick\t4\ndf\t她\t2\t1.0e0\t4\ndf\t他\t1\t1.0e0\t3\n",
+    );
     put(&own, "lingming/pins.txt", "df\t她\t1\n");
     let app_before = snapshot(&app);
     let mut ime = session();
     ime.set_user_word_roots(roots(&app, &own));
-    assert_eq!(ime.word_lists(), vec![WordList::Words, WordList::Freq, WordList::Pins]);
+    assert_eq!(
+        ime.word_lists(),
+        vec![WordList::Words, WordList::Freq, WordList::Pins]
+    );
 
     // 用户詞庫: a word only yumete has, a word both have.
     let words = ime.word_rows(WordList::Words);
-    let held: Vec<(&str, &str, Held)> = words.iter().map(|r| (r.word.as_str(), r.code.as_str(), r.held)).collect();
-    assert_eq!(held, [("他们", "df dff", Held::Own), ("你们", "jk", Held::Both)]);
+    let held: Vec<(&str, &str, Held)> = words
+        .iter()
+        .map(|r| (r.word.as_str(), r.code.as_str(), r.held))
+        .collect();
+    assert_eq!(
+        held,
+        [("他们", "df dff", Held::Own), ("你们", "jk", Held::Both)]
+    );
     assert_eq!(words[0].line, Some(2), "the line in yumete's file");
     let both = words[1].clone();
-    let gone = ime.delete_own_row(WordList::Words, &both).expect("yumete's copy");
+    let gone = ime
+        .delete_own_row(WordList::Words, &both)
+        .expect("yumete's copy");
     let after = ime.word_rows(WordList::Words);
-    assert_eq!(after.iter().find(|r| r.word == "你们").map(|r| r.held), Some(Held::App), "stays, as the app's");
-    assert!(typed(&mut ime, "jk").contains(&"你们".to_string()), "the app still has it");
+    assert_eq!(
+        after.iter().find(|r| r.word == "你们").map(|r| r.held),
+        Some(Held::App),
+        "stays, as the app's"
+    );
+    assert!(
+        typed(&mut ime, "jk").contains(&"你们".to_string()),
+        "the app still has it"
+    );
     let mine = after[0].clone();
     let gone_too = ime.delete_own_row(WordList::Words, &mine).unwrap();
-    assert!(!typed(&mut ime, "df").contains(&"他们".to_string()), "gone at once");
-    assert_eq!(std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(), "# mine\n");
+    assert!(
+        !typed(&mut ime, "df").contains(&"他们".to_string()),
+        "gone at once"
+    );
+    assert_eq!(
+        std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(),
+        "# mine\n"
+    );
     assert!(ime.restore_own_row(gone_too));
     assert!(ime.restore_own_row(gone));
     assert_eq!(
@@ -448,18 +659,45 @@ fn deleting_and_putting_back_each_list() {
     assert_eq!(count(&ime, "df", "她"), Some(7));
 
     // 固頂.
-    assert_eq!(typed(&mut ime, "df").first().map(String::as_str), Some("她"));
-    let pin = ime.word_rows(WordList::Pins).into_iter().find(|r| r.held == Held::Own).unwrap();
+    assert_eq!(
+        typed(&mut ime, "df").first().map(String::as_str),
+        Some("她")
+    );
+    let pin = ime
+        .word_rows(WordList::Pins)
+        .into_iter()
+        .find(|r| r.held == Held::Own)
+        .unwrap();
     let gone = ime.delete_own_row(WordList::Pins, &pin).unwrap();
-    assert_eq!(std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(), "");
-    assert!(ime.engine.records(yume_core::user_records::Kind::Pin).iter().all(|r| r.text != "她"), "unpinned at once");
+    assert_eq!(
+        std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(),
+        ""
+    );
+    assert!(
+        ime.engine
+            .records(yume_core::user_records::Kind::Pin)
+            .iter()
+            .all(|r| r.text != "她"),
+        "unpinned at once"
+    );
     assert!(ime.restore_own_row(gone));
-    assert_eq!(typed(&mut ime, "df").first().map(String::as_str), Some("她"));
+    assert_eq!(
+        typed(&mut ime, "df").first().map(String::as_str),
+        Some("她")
+    );
 
     // The app's rows are not deleted here.
-    let theirs = ime.word_rows(WordList::Pins).into_iter().find(|r| r.held == Held::App).unwrap();
+    let theirs = ime
+        .word_rows(WordList::Pins)
+        .into_iter()
+        .find(|r| r.held == Held::App)
+        .unwrap();
     assert!(ime.delete_own_row(WordList::Pins, &theirs).is_none());
-    assert_eq!(snapshot(&app), app_before, "the app's files are never written");
+    assert_eq!(
+        snapshot(&app),
+        app_before,
+        "the app's files are never written"
+    );
 }
 
 #[test]
@@ -467,11 +705,20 @@ fn a_deletion_belongs_to_its_scheme() {
     let own = scratch("other-scheme");
     put(&own, "lingming/user_dict.txt", "他们\tdf\n");
     let mut ime = session();
-    ime.set_user_word_roots(UserWordRoots { app: None, own: Some(own.clone()) });
+    ime.set_user_word_roots(UserWordRoots {
+        app: None,
+        own: Some(own.clone()),
+    });
     let row = ime.word_rows(WordList::Words).remove(0);
     let gone = ime.delete_own_row(WordList::Words, &row).unwrap();
     assert_eq!(gone.tag(), "lingming");
     let mut other = ImeSession::from_table_text(Scheme::XINGCHEN, TABLE);
-    other.set_user_word_roots(UserWordRoots { app: None, own: Some(own.clone()) });
-    assert!(!other.restore_own_row(gone), "another scheme's lists refuse it");
+    other.set_user_word_roots(UserWordRoots {
+        app: None,
+        own: Some(own.clone()),
+    });
+    assert!(
+        !other.restore_own_row(gone),
+        "another scheme's lists refuse it"
+    );
 }

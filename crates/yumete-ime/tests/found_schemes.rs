@@ -34,17 +34,28 @@ fn what_is_in_the_directory_is_what_the_editor_offers() {
     // stop the two that are.
     std::fs::write(schemes.join("notes.txt"), "not a scheme").unwrap();
 
-    assert_eq!(yumete_ime::discover(std::slice::from_ref(&dir)), 2, "both taken");
+    assert_eq!(
+        yumete_ime::discover(std::slice::from_ref(&dir)),
+        2,
+        "both taken"
+    );
     let tags: Vec<&str> = Scheme::all().iter().map(|s| s.tag()).collect();
     assert_eq!(tags, ["aaa", "zzz"], "the file's own index orders the menu");
-    assert_eq!(Scheme::from_tag("aaa").map(|s| s.found_name()), Some("前面那個"));
+    assert_eq!(
+        Scheme::from_tag("aaa").map(|s| s.found_name()),
+        Some("前面那個")
+    );
 
     // **A scheme that is not installed is not offered.** This is the half that
     // makes the feature worth having: a build carrying only these two must not
     // put 靈明 on the menu, because picking it would load 靈明's `Schema` over
     // whatever 碼表 was actually there.
     assert_eq!(Scheme::from_tag("lingming"), None);
-    assert_eq!(Scheme::from_tag("ling"), None, "an alias is no way in either");
+    assert_eq!(
+        Scheme::from_tag("ling"),
+        None,
+        "an alias is no way in either"
+    );
 
     // Cycling stays inside what was found.
     let first = Scheme::from_tag("aaa").expect("found");

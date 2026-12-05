@@ -12,7 +12,11 @@ fn typed(text: &str) -> Editor {
     let mut ed = Editor::new();
     ed.on_key(Key::Char('i'));
     for c in text.chars() {
-        ed.on_key(if c == '\t' { Key::Char('\t') } else { Key::Char(c) });
+        ed.on_key(if c == '\t' {
+            Key::Char('\t')
+        } else {
+            Key::Char(c)
+        });
     }
     ed.on_key(Key::Esc);
     ed
@@ -24,17 +28,21 @@ fn a_tab_advances_to_the_next_stop() {
     // the file readable is that both put their character in the same column.
     let ed = typed("ch\t錐");
     let runs = ed.drawn_runs_on_line(0);
-    let tab: Vec<&yumete_core::drawn::Run> =
-        runs.iter().filter(|r| r.ink == Ink::Tab).collect();
+    let tab: Vec<&yumete_core::drawn::Run> = runs.iter().filter(|r| r.ink == Ink::Tab).collect();
     assert_eq!(tab.len(), 1, "{runs:?}");
     assert_eq!(tab[0].column, 2, "it stands where the tab is");
-    assert_eq!(tab[0].text, "     ", "five drawn, and the tab's own cell is the sixth");
+    assert_eq!(
+        tab[0].text, "     ",
+        "five drawn, and the tab's own cell is the sixth"
+    );
 
     let ed = typed("bkd\t蜘");
     let runs = ed.drawn_runs_on_line(0);
-    let tab: Vec<&yumete_core::drawn::Run> =
-        runs.iter().filter(|r| r.ink == Ink::Tab).collect();
-    assert_eq!(tab[0].text, "    ", "one fewer drawn, and the same column reached");
+    let tab: Vec<&yumete_core::drawn::Run> = runs.iter().filter(|r| r.ink == Ink::Tab).collect();
+    assert_eq!(
+        tab[0].text, "    ",
+        "one fewer drawn, and the same column reached"
+    );
 }
 
 #[test]
@@ -42,9 +50,12 @@ fn a_tab_at_a_stop_advances_a_whole_one() {
     // Never nothing: a tab always moves.
     let ed = typed("fvtf\t裘");
     let runs = ed.drawn_runs_on_line(0);
-    let tab: Vec<&yumete_core::drawn::Run> =
-        runs.iter().filter(|r| r.ink == Ink::Tab).collect();
-    assert_eq!(tab[0].text.chars().count(), 3, "three drawn plus its own: on to eight");
+    let tab: Vec<&yumete_core::drawn::Run> = runs.iter().filter(|r| r.ink == Ink::Tab).collect();
+    assert_eq!(
+        tab[0].text.chars().count(),
+        3,
+        "three drawn plus its own: on to eight"
+    );
 }
 
 #[test]
@@ -52,9 +63,12 @@ fn a_wide_character_is_counted_in_cells() {
     // 漢字 are two cells each, so a tab after two of them is already at four.
     let ed = typed("漢字\t甲");
     let runs = ed.drawn_runs_on_line(0);
-    let tab: Vec<&yumete_core::drawn::Run> =
-        runs.iter().filter(|r| r.ink == Ink::Tab).collect();
-    assert_eq!(tab[0].text.chars().count(), 3, "four cells used, four to go, three of them drawn");
+    let tab: Vec<&yumete_core::drawn::Run> = runs.iter().filter(|r| r.ink == Ink::Tab).collect();
+    assert_eq!(
+        tab[0].text.chars().count(),
+        3,
+        "four cells used, four to go, three of them drawn"
+    );
 }
 
 #[test]
@@ -92,7 +106,10 @@ fn the_caret_stands_where_the_tab_put_it() {
 fn a_tab_a_table_has_taken_over_is_a_separator_and_not_a_stop() {
     let mut ed = typed("ch\t錐\nbkd\t蜘\n");
     let tabs = |ed: &Editor| -> usize {
-        ed.drawn_runs_on_line(0).iter().filter(|r| r.ink == Ink::Tab).count()
+        ed.drawn_runs_on_line(0)
+            .iter()
+            .filter(|r| r.ink == Ink::Tab)
+            .count()
     };
     ed.on_key(Key::Char('g'));
     ed.on_key(Key::Char('g'));
@@ -101,7 +118,12 @@ fn a_tab_a_table_has_taken_over_is_a_separator_and_not_a_stop() {
     for c in " to".chars() {
         ed.on_key(Key::Char(c));
     }
-    assert_eq!(tabs(&ed), 1, "源碼 draws the file as it is written: {}", ed.status());
+    assert_eq!(
+        tabs(&ed),
+        1,
+        "源碼 draws the file as it is written: {}",
+        ed.status()
+    );
 
     // 基本 and 全 both read it as a table, and in both the separator is the
     // table's punctuation — one cell, like a pipe.
@@ -109,7 +131,12 @@ fn a_tab_a_table_has_taken_over_is_a_separator_and_not_a_stop() {
         for c in level.chars() {
             ed.on_key(Key::Char(c));
         }
-        assert_eq!(tabs(&ed), 0, "{level} takes the separator over: {}", ed.status());
+        assert_eq!(
+            tabs(&ed),
+            0,
+            "{level} takes the separator over: {}",
+            ed.status()
+        );
     }
 
     // And the table knows that very character as its wall, which is only
@@ -118,7 +145,12 @@ fn a_tab_a_table_has_taken_over_is_a_separator_and_not_a_stop() {
     // **Asked of the table, not of the page**: no level drawn into a document
     // paints over the punctuation you typed, so where the walls *are* is the
     // question.
-    assert_eq!(ed.wall_columns(0), vec![2], "the wall stands on the tab: {}", ed.status());
+    assert_eq!(
+        ed.wall_columns(0),
+        vec![2],
+        "the wall stands on the tab: {}",
+        ed.status()
+    );
 }
 
 /// The same rule with the same code path, in the punctuation everyone else
@@ -132,5 +164,10 @@ fn a_pipe_and_a_comma_are_walls_by_the_very_same_door() {
     for c in " tb".chars() {
         ed.on_key(Key::Char(c));
     }
-    assert_eq!(ed.wall_columns(0), vec![1, 4], "both commas: {}", ed.status());
+    assert_eq!(
+        ed.wall_columns(0),
+        vec![1, 4],
+        "both commas: {}",
+        ed.status()
+    );
 }

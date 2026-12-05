@@ -39,7 +39,10 @@ pub struct PageWindow {
 pub fn in_the_book(main: &Path, path: &Path, syntax: crate::syntax::Syntax) -> bool {
     // A Markdown file is its own document: nothing is a chapter of it.
     let book = crate::buffer::PreviewKind::for_path(main) == crate::buffer::PreviewKind::Typst;
-    path == main || (book && syntax == crate::syntax::Syntax::Typst && main.parent().is_some_and(|book| path.starts_with(book)))
+    path == main
+        || (book
+            && syntax == crate::syntax::Syntax::Typst
+            && main.parent().is_some_and(|book| path.starts_with(book)))
 }
 
 /// **Which preview a document has**, as the preview commands read it.
@@ -140,11 +143,19 @@ const FOLLOW_REACH: usize = 1000;
 /// the one below at its first character; the nearer wins, the one above when
 /// they are as near.
 pub fn follow_place(rope: &ropey::Rope, line: usize, character: usize) -> (usize, usize) {
-    let length = |k: usize| rope.line(k).chars().take_while(|c| *c != '\n' && *c != '\r').count();
+    let length = |k: usize| {
+        rope.line(k)
+            .chars()
+            .take_while(|c| *c != '\n' && *c != '\r')
+            .count()
+    };
     let blank = |k: usize| rope.line(k).chars().all(char::is_whitespace);
     let lines = rope.len_lines();
     if line >= lines || !blank(line) {
-        return (line, (character + 1).min(length(line.min(lines.saturating_sub(1)))));
+        return (
+            line,
+            (character + 1).min(length(line.min(lines.saturating_sub(1)))),
+        );
     }
     for d in 1..=FOLLOW_REACH {
         if let Some(above) = line.checked_sub(d).filter(|&k| !blank(k)) {
@@ -174,7 +185,11 @@ impl Editor {
     fn buffer_in_window(&self, id: WindowId) -> Option<&Buffer> {
         match id == self.live {
             true => Some(&self.buffers[self.current]),
-            false => self.panes.get(&id).and_then(|pane| self.buffer_with(pane.buffer)).map(|i| &self.buffers[i]),
+            false => self
+                .panes
+                .get(&id)
+                .and_then(|pane| self.buffer_with(pane.buffer))
+                .map(|i| &self.buffers[i]),
         }
     }
 
@@ -186,7 +201,13 @@ impl Editor {
             .filter_map(|id| {
                 let buffer = self.buffer_in_window(id)?;
                 let main = buffer.preview_main()?.to_path_buf();
-                Some((id, PageWindow { preview: buffer.id(), main }))
+                Some((
+                    id,
+                    PageWindow {
+                        preview: buffer.id(),
+                        main,
+                    },
+                ))
             })
             .collect()
     }
@@ -203,28 +224,39 @@ impl Editor {
 
     /// The preview the keys are in, by its tab's id.
     pub fn preview_with_the_keys(&self) -> Option<u64> {
-        self.page_window_has_the_keys().then(|| self.buffers[self.current].id())
+        self.page_window_has_the_keys()
+            .then(|| self.buffers[self.current].id())
     }
 
     /// **Every preview tab**: its id and the file it typesets, in tab order.
     pub fn previews(&self) -> Vec<(u64, PathBuf)> {
-        self.buffers.iter().filter_map(|b| Some((b.id(), b.preview_main()?.to_path_buf()))).collect()
+        self.buffers
+            .iter()
+            .filter_map(|b| Some((b.id(), b.preview_main()?.to_path_buf())))
+            .collect()
     }
 
     /// The preview window `id` shows, by its tab's id.
     pub fn preview_in(&self, id: WindowId) -> Option<u64> {
-        self.buffer_in_window(id).filter(|b| b.is_preview()).map(Buffer::id)
+        self.buffer_in_window(id)
+            .filter(|b| b.is_preview())
+            .map(Buffer::id)
     }
 
     /// Whether preview `id` is on the screen, in some window.
     pub fn preview_on_screen(&self, id: u64) -> bool {
-        self.page_windows().iter().any(|(_, page)| page.preview == id)
+        self.page_windows()
+            .iter()
+            .any(|(_, page)| page.preview == id)
     }
 
     /// The preview tab of `main`, by its id, of whichever kind.
     pub fn preview_of(&self, main: &Path) -> Option<u64> {
         let main = self.real(main);
-        self.buffers.iter().find(|b| b.preview_main().is_some_and(|m| self.real(m) == main)).map(Buffer::id)
+        self.buffers
+            .iter()
+            .find(|b| b.preview_main().is_some_and(|m| self.real(m) == main))
+            .map(Buffer::id)
     }
 
     /// **The text of the open buffer holding `path`**, with the buffer's id
@@ -245,15 +277,21 @@ impl Editor {
 
     /// The buffer holding `path`, by its spelling first, by the disk's after.
     fn buffer_of_file(&self, path: &Path) -> Option<usize> {
-        self.buffers.iter().position(|b| b.path() == Some(path)).or_else(|| {
-            let want = self.real(path);
-            self.buffers.iter().position(|b| !b.is_preview() && b.path().is_some_and(|p| self.real(p) == want))
-        })
+        self.buffers
+            .iter()
+            .position(|b| b.path() == Some(path))
+            .or_else(|| {
+                let want = self.real(path);
+                self.buffers
+                    .iter()
+                    .position(|b| !b.is_preview() && b.path().is_some_and(|p| self.real(p) == want))
+            })
     }
 
     /// Whether preview `id` is locked to its document.
     pub fn preview_is_locked(&self, id: u64) -> bool {
-        self.buffer_with(id).is_some_and(|i| self.buffers[i].preview_locked())
+        self.buffer_with(id)
+            .is_some_and(|i| self.buffers[i].preview_locked())
     }
 
     /// **The HTML export of the Markdown file `path`**, as `:export html`
@@ -266,8 +304,15 @@ impl Editor {
                 (b.text(), b.display_name(), b.syntax())
             }
             None => {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                (std::fs::read_to_string(path)?, name, crate::syntax::Syntax::Markdown)
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                (
+                    std::fs::read_to_string(path)?,
+                    name,
+                    crate::syntax::Syntax::Markdown,
+                )
             }
         };
         let style = crate::export::Style {
@@ -278,12 +323,17 @@ impl Editor {
             painter: self.formula_painter,
             look: None,
         };
-        Ok(crate::export::export_file(&text, crate::export::Format::Html, &style))
+        Ok(crate::export::export_file(
+            &text,
+            crate::export::Format::Html,
+            &style,
+        ))
     }
 
     /// What kind of preview tab `id` is.
     pub fn preview_kind_of(&self, id: u64) -> Option<crate::buffer::PreviewKind> {
-        self.buffer_with(id).and_then(|i| self.buffers[i].preview_kind())
+        self.buffer_with(id)
+            .and_then(|i| self.buffers[i].preview_kind())
     }
 
     /// A path as the disk spells it, for telling two spellings of one file
@@ -295,7 +345,10 @@ impl Editor {
     /// The name a preview of `main` goes by in the tab line: the file's
     /// name, and whether it is locked to it.
     fn preview_label(main: &Path, locked: bool) -> String {
-        let name = main.file_name().map_or_else(|| main.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let name = main.file_name().map_or_else(
+            || main.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
         match locked {
             true => say!("preview.tab-locked", name),
             false => say!("preview.tab", name),
@@ -312,7 +365,12 @@ impl Editor {
     /// **The preview of `main`**, of `kind`, without showing it: the one it
     /// has; else, unless `locked`, the following preview of its kind moved
     /// to it; else a new tab. Its id.
-    pub(super) fn add_preview_tab_of(&mut self, main: PathBuf, kind: crate::buffer::PreviewKind, locked: bool) -> u64 {
+    pub(super) fn add_preview_tab_of(
+        &mut self,
+        main: PathBuf,
+        kind: crate::buffer::PreviewKind,
+        locked: bool,
+    ) -> u64 {
         if let Some(id) = self.preview_of(&main) {
             return id;
         }
@@ -347,22 +405,34 @@ impl Editor {
 
     /// The following preview of `kind`, by its index.
     fn following(&self, kind: crate::buffer::PreviewKind) -> Option<usize> {
-        self.buffers.iter().position(|b| b.preview_kind() == Some(kind) && !b.preview_locked())
+        self.buffers
+            .iter()
+            .position(|b| b.preview_kind() == Some(kind) && !b.preview_locked())
     }
 
     /// The preview locked to the document `main`, by its index.
     fn locked_to(&self, kind: crate::buffer::PreviewKind, main: &Path) -> Option<usize> {
         self.buffers.iter().position(|b| {
-            b.preview_kind() == Some(kind) && b.preview_locked() && b.preview_main().is_some_and(|m| self.real(m) == main)
+            b.preview_kind() == Some(kind)
+                && b.preview_locked()
+                && b.preview_main().is_some_and(|m| self.real(m) == main)
         })
     }
 
     /// **Which preview the document `main` has**, and that preview's index.
-    pub(super) fn preview_state(&self, kind: crate::buffer::PreviewKind, main: &Path) -> (PreviewState, Option<usize>) {
+    pub(super) fn preview_state(
+        &self,
+        kind: crate::buffer::PreviewKind,
+        main: &Path,
+    ) -> (PreviewState, Option<usize>) {
         if let Some(i) = self.locked_to(kind, main) {
             return (PreviewState::Locked, Some(i));
         }
-        match self.following(kind).filter(|&i| self.buffers[i].preview_main().is_some_and(|m| self.real(m) == main)) {
+        match self.following(kind).filter(|&i| {
+            self.buffers[i]
+                .preview_main()
+                .is_some_and(|m| self.real(m) == main)
+        }) {
             Some(i) => (PreviewState::Following, Some(i)),
             None => (PreviewState::None, None),
         }
@@ -373,7 +443,11 @@ impl Editor {
     /// changes it, and with it the books worked out.
     fn note_books(&self) {
         let mut hasher = DefaultHasher::new();
-        for b in self.buffers.iter().filter(|b| !b.is_preview() && b.syntax() == crate::syntax::Syntax::Typst) {
+        for b in self
+            .buffers
+            .iter()
+            .filter(|b| !b.is_preview() && b.syntax() == crate::syntax::Syntax::Typst)
+        {
             b.path().hash(&mut hasher);
             b.disk_stamp().hash(&mut hasher);
         }
@@ -386,7 +460,12 @@ impl Editor {
         self.buffers
             .iter()
             .filter(|b| !b.is_preview() && b.syntax() == crate::syntax::Syntax::Typst)
-            .filter_map(|b| Some(super::books::Open { path: self.real(b.path()?), text: b.rope().clone() }))
+            .filter_map(|b| {
+                Some(super::books::Open {
+                    path: self.real(b.path()?),
+                    text: b.rope().clone(),
+                })
+            })
             .collect()
     }
 
@@ -405,7 +484,12 @@ impl Editor {
     /// the file nobody names above it, the open buffers (`open`, read once
     /// when first wanted) and the disk read (see [`super::books`]).
     /// [`Self::note_books`] first.
-    fn book_with(&self, path: &Path, mains: &[PathBuf], open: &mut Option<Vec<super::books::Open>>) -> PathBuf {
+    fn book_with(
+        &self,
+        path: &Path,
+        mains: &[PathBuf],
+        open: &mut Option<Vec<super::books::Open>>,
+    ) -> PathBuf {
         if let Some(main) = mains.iter().find(|m| m.as_path() == path) {
             return main.clone();
         }
@@ -422,7 +506,11 @@ impl Editor {
             return top;
         }
         let home = Self::home_dir().map(|h| self.real(&h));
-        books.top_of(path, open.get_or_insert_with(|| self.open_typst()), home.as_deref())
+        books.top_of(
+            path,
+            open.get_or_insert_with(|| self.open_typst()),
+            home.as_deref(),
+        )
     }
 
     /// **The document buffer `i` is in**: the preview's own for a preview;
@@ -434,7 +522,12 @@ impl Editor {
 
     /// [`Self::document_of`], with the previews' main files and the open
     /// Typst buffers worked out once for every buffer asked about.
-    fn document_with(&self, i: usize, mains: &[PathBuf], open: &mut Option<Vec<super::books::Open>>) -> Option<Document> {
+    fn document_with(
+        &self,
+        i: usize,
+        mains: &[PathBuf],
+        open: &mut Option<Vec<super::books::Open>>,
+    ) -> Option<Document> {
         use crate::buffer::PreviewKind;
         #[cfg(test)]
         self.documents_asked.set(self.documents_asked.get() + 1);
@@ -445,7 +538,9 @@ impl Editor {
         let path = self.real(b.path()?);
         match b.syntax() {
             crate::syntax::Syntax::Markdown => Some((PreviewKind::Markdown, path)),
-            crate::syntax::Syntax::Typst => Some((PreviewKind::Typst, self.book_with(&path, mains, open))),
+            crate::syntax::Syntax::Typst => {
+                Some((PreviewKind::Typst, self.book_with(&path, mains, open)))
+            }
             _ => None,
         }
     }
@@ -503,7 +598,10 @@ impl Editor {
         }
         let mut documents = self.open_documents();
         if !self.buffers[self.current].is_preview() {
-            let here = documents.iter().find(|(i, _)| *i == self.current).map(|(_, d)| d.clone());
+            let here = documents
+                .iter()
+                .find(|(i, _)| *i == self.current)
+                .map(|(_, d)| d.clone());
             if let Some((kind, main)) = here {
                 if self.locked_to(kind, &main).is_none() {
                     if let Some(i) = self.following(kind) {
@@ -518,7 +616,14 @@ impl Editor {
         let previews: Vec<(u64, crate::buffer::PreviewKind, PathBuf, bool)> = self
             .buffers
             .iter()
-            .filter_map(|b| Some((b.id(), b.preview_kind()?, b.preview_main()?.to_path_buf(), b.preview_locked())))
+            .filter_map(|b| {
+                Some((
+                    b.id(),
+                    b.preview_kind()?,
+                    b.preview_main()?.to_path_buf(),
+                    b.preview_locked(),
+                ))
+            })
             .collect();
         for (id, kind, main, locked) in previews {
             if documents.iter().any(|(_, (k, m))| *k == kind && *m == main) {
@@ -542,7 +647,11 @@ impl Editor {
     /// **An open document of `kind` without a locked preview**, for the
     /// following preview to move to: the one the keys are in first, then in
     /// tab order.
-    fn another_document(&self, kind: crate::buffer::PreviewKind, documents: &[(usize, Document)]) -> Option<PathBuf> {
+    fn another_document(
+        &self,
+        kind: crate::buffer::PreviewKind,
+        documents: &[(usize, Document)],
+    ) -> Option<PathBuf> {
         let here = documents.iter().filter(|(i, _)| *i == self.current);
         here.chain(documents.iter())
             .map(|(_, d)| d)
@@ -566,7 +675,11 @@ impl Editor {
     pub(super) fn unsaved_in_the_book(&self, main: &Path) -> usize {
         self.buffers
             .iter()
-            .filter(|b| b.is_modified() && b.path().is_some_and(|p| in_the_book(main, &self.real(p), b.syntax())))
+            .filter(|b| {
+                b.is_modified()
+                    && b.path()
+                        .is_some_and(|p| in_the_book(main, &self.real(p), b.syntax()))
+            })
             .count()
     }
 
@@ -590,11 +703,20 @@ impl Editor {
     /// preview opened to the side leaves them in VS Code. A preview already
     /// on the screen is said to be open instead. The window, or `None` when
     /// there is no room.
-    pub fn open_page_window_of(&mut self, main: PathBuf, kind: crate::buffer::PreviewKind, locked: bool) -> Option<WindowId> {
+    pub fn open_page_window_of(
+        &mut self,
+        main: PathBuf,
+        kind: crate::buffer::PreviewKind,
+        locked: bool,
+    ) -> Option<WindowId> {
         let tabs = self.buffers.len();
         let preview = self.add_preview_tab_of(main, kind, locked);
         let fresh_tab = self.buffers.len() > tabs;
-        if let Some((id, _)) = self.page_windows().into_iter().find(|(_, page)| page.preview == preview) {
+        if let Some((id, _)) = self
+            .page_windows()
+            .into_iter()
+            .find(|(_, page)| page.preview == preview)
+        {
             self.status = say!("preview.window-open");
             return Some(id);
         }
@@ -607,13 +729,18 @@ impl Editor {
         };
         if let Some(area) = self.text_area.get() {
             let mut tried = self.windows.clone();
-            let room = tried.split_on(from, how, false, false).is_some_and(|fresh| {
-                let (placed, _) = tried.place(area);
-                placed
-                    .iter()
-                    .filter(|p| p.id == fresh || p.id == from)
-                    .all(|p| p.area.height >= Self::WINDOW_MIN_ROWS && p.area.width >= Self::WINDOW_MIN_COLUMNS)
-            });
+            let room = tried
+                .split_on(from, how, false, false)
+                .is_some_and(|fresh| {
+                    let (placed, _) = tried.place(area);
+                    placed
+                        .iter()
+                        .filter(|p| p.id == fresh || p.id == from)
+                        .all(|p| {
+                            p.area.height >= Self::WINDOW_MIN_ROWS
+                                && p.area.width >= Self::WINDOW_MIN_COLUMNS
+                        })
+                });
             if !room {
                 // Nothing was opened, so neither is the tab.
                 if fresh_tab {
@@ -624,23 +751,32 @@ impl Editor {
             }
         }
         let fresh = self.windows.split_on(from, how, false, false)?;
-        let caption = self.buffer_with(preview).map(|i| self.buffers[i].display_name()).unwrap_or_default();
-        self.panes.insert(fresh, Pane {
-            buffer: preview,
-            cursor: 0,
-            anchor: 0,
-            goal_column: None,
-            goal_slot: None,
-            extend: false,
-            highlight: None,
-            caption,
-            jumps: Vec::new(),
-            jump_at: 0,
-            seen: vec![preview],
-            preview: false,
-            half_page: None,
-            table: super::PaneTable::Kept { view: None, turned: false },
-        });
+        let caption = self
+            .buffer_with(preview)
+            .map(|i| self.buffers[i].display_name())
+            .unwrap_or_default();
+        self.panes.insert(
+            fresh,
+            Pane {
+                buffer: preview,
+                cursor: 0,
+                anchor: 0,
+                goal_column: None,
+                goal_slot: None,
+                extend: false,
+                highlight: None,
+                caption,
+                jumps: Vec::new(),
+                jump_at: 0,
+                seen: vec![preview],
+                preview: false,
+                half_page: None,
+                table: super::PaneTable::Kept {
+                    view: None,
+                    turned: false,
+                },
+            },
+        );
         Some(fresh)
     }
 
@@ -666,7 +802,9 @@ impl Editor {
     /// drawn.
     pub(super) fn preview_switch(&mut self, how: crate::command::Switch, fallback: bool) {
         self.steer_previews();
-        let Some((kind, main)) = self.preview_document_here() else { return };
+        let Some((kind, main)) = self.preview_document_here() else {
+            return;
+        };
         let (state, at) = self.preview_state(kind, &main);
         let on = match how {
             crate::command::Switch::Flip => state == PreviewState::None,
@@ -674,10 +812,17 @@ impl Editor {
         };
         let id = at.map(|i| self.buffers[i].id());
         match (on, id) {
-            (true, Some(id)) if self.preview_on_screen(id) => self.status = say!("preview.window-open"),
+            (true, Some(id)) if self.preview_on_screen(id) => {
+                self.status = say!("preview.window-open")
+            }
             (true, _) => {
                 let locked = state == PreviewState::Locked;
-                self.preview_request = Some(Preview::Window { path: main, syntax: kind.syntax(), fallback, locked });
+                self.preview_request = Some(Preview::Window {
+                    path: main,
+                    syntax: kind.syntax(),
+                    fallback,
+                    locked,
+                });
             }
             (false, None) => self.status = say!("preview.not-open"),
             (false, Some(id)) => {
@@ -699,12 +844,19 @@ impl Editor {
     /// is locked.
     pub(super) fn preview_lock(&mut self, how: crate::command::Switch) {
         self.steer_previews();
-        let Some((kind, main)) = self.preview_document_here() else { return };
+        let Some((kind, main)) = self.preview_document_here() else {
+            return;
+        };
         let (state, at) = self.preview_state(kind, &main);
         let id = at.map(|i| self.buffers[i].id());
         match (how.over(state == PreviewState::Locked), state, at) {
             (true, PreviewState::None, _) => {
-                self.preview_request = Some(Preview::Window { path: main, syntax: kind.syntax(), fallback: true, locked: true });
+                self.preview_request = Some(Preview::Window {
+                    path: main,
+                    syntax: kind.syntax(),
+                    fallback: true,
+                    locked: true,
+                });
             }
             (true, PreviewState::Following, Some(i)) => {
                 self.repoint(i, main, true);
@@ -730,7 +882,9 @@ impl Editor {
     /// it shows. Bare is on unless it shows this document's.
     pub(super) fn preview_browser(&mut self, how: crate::command::Switch) {
         self.steer_previews();
-        let Some((kind, main)) = self.preview_document_here() else { return };
+        let Some((kind, main)) = self.preview_document_here() else {
+            return;
+        };
         let (_, at) = self.preview_state(kind, &main);
         let id = at.map(|i| self.buffers[i].id());
         let shown = id.is_some() && self.browser == id;
@@ -750,7 +904,12 @@ impl Editor {
     /// **Show the preview of `main` in the browser** in place of a window
     /// that cannot be drawn: the preview it has, else one of `kind`,
     /// following or `locked`, opened without a window. Its id.
-    pub fn show_in_the_browser(&mut self, main: PathBuf, kind: crate::buffer::PreviewKind, locked: bool) -> u64 {
+    pub fn show_in_the_browser(
+        &mut self,
+        main: PathBuf,
+        kind: crate::buffer::PreviewKind,
+        locked: bool,
+    ) -> u64 {
         let id = self.add_preview_tab_of(main, kind, locked);
         self.browser = Some(id);
         id
@@ -771,7 +930,9 @@ impl Editor {
     /// Whether the preview of the document the keys are in is the one the
     /// browser shows.
     pub(super) fn browser_shows_here(&self) -> bool {
-        let Some((kind, main)) = self.document_here() else { return false };
+        let Some((kind, main)) = self.document_here() else {
+            return false;
+        };
         let (_, at) = self.preview_state(kind, &main);
         at.is_some_and(|i| self.browser == Some(self.buffers[i].id()))
     }
@@ -809,11 +970,19 @@ impl Editor {
     /// keys going to the window they were in last. `false` when there is no
     /// such preview.
     pub fn close_preview(&mut self, id: u64) -> bool {
-        let Some(index) = self.buffer_with(id).filter(|&i| self.buffers[i].is_preview()) else {
+        let Some(index) = self
+            .buffer_with(id)
+            .filter(|&i| self.buffers[i].is_preview())
+        else {
             return false;
         };
         if index == self.current {
-            let back = self.seen_here.iter().rev().copied().find(|&b| b != id && self.buffer_with(b).is_some());
+            let back = self
+                .seen_here
+                .iter()
+                .rev()
+                .copied()
+                .find(|&b| b != id && self.buffer_with(b).is_some());
             match back.and_then(|b| self.buffer_with(b)) {
                 Some(i) => self.show_buffer(i),
                 None => {
@@ -834,7 +1003,9 @@ impl Editor {
     /// last window, with no other tab seen in it — the one beside it shows,
     /// as `:bc` leaves it, or an empty scratch when it was the only tab.
     fn drop_preview_tab(&mut self, id: u64) {
-        let Some(index) = self.buffer_with(id) else { return };
+        let Some(index) = self.buffer_with(id) else {
+            return;
+        };
         if self.buffers.len() == 1 {
             self.buffers[0] = Buffer::scratch();
             self.set_cursor(0);
@@ -865,7 +1036,9 @@ impl Editor {
     /// file or a chapter of its book; `None` otherwise, and the preview
     /// keeps its place.
     pub fn page_target(&self, id: u64) -> Option<PageTarget> {
-        let main = self.buffer_with(id).and_then(|i| self.buffers[i].preview_main())?;
+        let main = self
+            .buffer_with(id)
+            .and_then(|i| self.buffers[i].preview_main())?;
         if self.panel_focus.is_some() {
             return None;
         }
@@ -878,7 +1051,10 @@ impl Editor {
         let at = self.sel.head().min(rope.len_chars());
         let line = rope.char_to_line(at);
         let text = rope.line(line);
-        let line_length = text.chars().take_while(|c| *c != '\n' && *c != '\r').count();
+        let line_length = text
+            .chars()
+            .take_while(|c| *c != '\n' && *c != '\r')
+            .count();
         Some(PageTarget {
             path: Some(path),
             syntax: buffer.syntax(),
@@ -976,11 +1152,16 @@ impl Editor {
         let mut count = self.page_count.take();
         if std::mem::take(&mut self.page_g) {
             let after = match key {
-                Key::Char(c) => super::places::PREVIEW_G_KEYS.iter().find(|(k, _)| *k == c).map(|(_, name)| *name),
+                Key::Char(c) => super::places::PREVIEW_G_KEYS
+                    .iter()
+                    .find(|(k, _)| *k == c)
+                    .map(|(_, name)| *name),
                 _ => None,
             };
             match after {
-                Some("goto_file_start") => self.page_steps.push(count.map_or(PageStep::Top, PageStep::Goto)),
+                Some("goto_file_start") => self
+                    .page_steps
+                    .push(count.map_or(PageStep::Top, PageStep::Goto)),
                 Some("goto_next_buffer") => self.next_buffer(),
                 Some("goto_previous_buffer") => self.prev_buffer(),
                 Some("goto_last_accessed_file") => self.goto_last_file(),
@@ -1006,7 +1187,8 @@ impl Editor {
         let typed = super::keys::key_internal(key);
         let theirs = !self.expanding_alias
             && !typed.is_empty()
-            && (self.place_bindings[place as usize].contains_key(&typed) || self.inherited(place, &typed).is_some());
+            && (self.place_bindings[place as usize].contains_key(&typed)
+                || self.inherited(place, &typed).is_some());
         if key == Key::Char('Z') && self.vim_keymap() && !theirs {
             self.page_z = true;
             return true;
@@ -1026,9 +1208,16 @@ impl Editor {
         // `Space`, `C-w`, `C-o` and `C-i` reach there what they reach in the
         // text, the reader's lines that begin with them included. A line of
         // theirs that names the default's own command is the default.
-        let default = super::places::PREVIEW_KEYS.iter().find(|(k, _)| *k == key).map(|(_, cmd)| vec![cmd.name().to_string()]);
+        let default = super::places::PREVIEW_KEYS
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, cmd)| vec![cmd.name().to_string()]);
         let as_default = !theirs || default.as_ref() == Some(&commands);
-        if as_default && !commands.iter().all(|one| Self::a_page_command(one).is_some()) {
+        if as_default
+            && !commands
+                .iter()
+                .all(|one| Self::a_page_command(one).is_some())
+        {
             return false;
         }
         for one in &commands {
@@ -1116,7 +1305,11 @@ mod tests {
         let rope = ropey::Rope::from_str("= 第一章\n\n第一段。\n\n\n\n第二段。\n   \n");
         assert_eq!(follow_place(&rope, 0, 0), (0, 1), "after the character");
         assert_eq!(follow_place(&rope, 2, 3), (2, 4), "at the end, the end");
-        assert_eq!(follow_place(&rope, 1, 0), (0, 5), "the line above, at its end");
+        assert_eq!(
+            follow_place(&rope, 1, 0),
+            (0, 5),
+            "the line above, at its end"
+        );
         assert_eq!(follow_place(&rope, 3, 0), (2, 4), "above, the nearer");
         assert_eq!(follow_place(&rope, 5, 0), (6, 1), "below, the nearer");
         assert_eq!(follow_place(&rope, 4, 0), (2, 4), "as near: the one above");
@@ -1124,6 +1317,10 @@ mod tests {
         assert_eq!(follow_place(&rope, 8, 0), (6, 4), "the empty last line");
         let rope = ropey::Rope::from_str("\n\n\n標題\n");
         assert_eq!(follow_place(&rope, 0, 0), (3, 1), "nothing above");
-        assert_eq!(follow_place(&ropey::Rope::from_str("\n\n"), 1, 0), (1, 0), "no text at all");
+        assert_eq!(
+            follow_place(&ropey::Rope::from_str("\n\n"), 1, 0),
+            (1, 0),
+            "no text at all"
+        );
     }
 }

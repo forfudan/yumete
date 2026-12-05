@@ -95,7 +95,9 @@ pub(crate) fn install_detected(
 /// The receiver clears `detecting` on anything it takes and installs nothing
 /// for an empty list, so this costs one channel message and buys the guarantee
 /// that a dead worker cannot switch the feature off for the session.
-pub(crate) struct Unlatch(pub(crate) std::sync::mpsc::Sender<(Vec<yumete_core::discover::Found>, usize)>);
+pub(crate) struct Unlatch(
+    pub(crate) std::sync::mpsc::Sender<(Vec<yumete_core::discover::Found>, usize)>,
+);
 
 impl Drop for Unlatch {
     fn drop(&mut self) {

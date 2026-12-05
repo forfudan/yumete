@@ -14,10 +14,10 @@
 //! groups, the table and vertical-layout layers — is still decided in
 //! `on_normal_key`, ahead of the `match`; [`Cx`] carries what a command reads.
 
+use super::groups::Only;
 use super::*;
 use yumete_cjk::actions::NormalCmd;
 use yumete_cjk::FlavorItem;
-use super::groups::Only;
 
 /// What a Normal command is handed: the key it was reached by (several
 /// commands share one body and tell their keys apart), the count, the count
@@ -50,312 +50,1063 @@ pub(super) type NormalCommand = (NormalCmd, fn(&mut Editor, Cx), Key);
 /// to by default: the vim preset's own where it has one, helix's otherwise.
 ///
 pub(super) const NORMAL_COMMANDS: &[NormalCommand] = &[
-    (NormalCmd::MoveCharLeft, Editor::cmd_move_char_left, Key::Char('h')),
-    (NormalCmd::MoveCharRight, Editor::cmd_move_char_right, Key::Char('l')),
-    (NormalCmd::MoveVisualLineUp, Editor::cmd_move_visual_line_up, Key::Char('k')),
-    (NormalCmd::MoveVisualLineDown, Editor::cmd_move_visual_line_down, Key::Char('j')),
-    (NormalCmd::MoveLineUp, Editor::cmd_move_line_up, Key::Char('k')),
-    (NormalCmd::MoveLineDown, Editor::cmd_move_line_down, Key::Char('j')),
-    (NormalCmd::GotoLineStart, Editor::cmd_goto_line_start, Key::Home),
-    (NormalCmd::GotoLineEnd, |e, cx| e.acting(false, |e| e.cmd_goto_line_end(cx)), Key::End),
-    (NormalCmd::VimGotoLineEnd, |e, cx| e.acting(true, |e| e.cmd_goto_line_end(cx)), Key::End),
-    (NormalCmd::GotoNextLineNonwhitespace, Editor::cmd_goto_next_line_nonwhitespace, Key::Enter),
-    (NormalCmd::GotoPrevLineNonwhitespace, |e, cx| e.cmd_goto_next_line_nonwhitespace(cx.with_key(Key::Char('-'))), Key::Char('-')),
-    (NormalCmd::JumpNextWordStart, |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('w'))), Key::Char('w')),
-    (NormalCmd::JumpNextLongWordStart, |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('W'))), Key::Char('W')),
-    (NormalCmd::JumpPrevWordStart, |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('b'))), Key::Char('b')),
-    (NormalCmd::JumpPrevLongWordStart, |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('B'))), Key::Char('B')),
-    (NormalCmd::JumpNextWordEnd, |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('e'))), Key::Char('e')),
-    (NormalCmd::JumpNextLongWordEnd, |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('E'))), Key::Char('E')),
+    (
+        NormalCmd::MoveCharLeft,
+        Editor::cmd_move_char_left,
+        Key::Char('h'),
+    ),
+    (
+        NormalCmd::MoveCharRight,
+        Editor::cmd_move_char_right,
+        Key::Char('l'),
+    ),
+    (
+        NormalCmd::MoveVisualLineUp,
+        Editor::cmd_move_visual_line_up,
+        Key::Char('k'),
+    ),
+    (
+        NormalCmd::MoveVisualLineDown,
+        Editor::cmd_move_visual_line_down,
+        Key::Char('j'),
+    ),
+    (
+        NormalCmd::MoveLineUp,
+        Editor::cmd_move_line_up,
+        Key::Char('k'),
+    ),
+    (
+        NormalCmd::MoveLineDown,
+        Editor::cmd_move_line_down,
+        Key::Char('j'),
+    ),
+    (
+        NormalCmd::GotoLineStart,
+        Editor::cmd_goto_line_start,
+        Key::Home,
+    ),
+    (
+        NormalCmd::GotoLineEnd,
+        |e, cx| e.acting(false, |e| e.cmd_goto_line_end(cx)),
+        Key::End,
+    ),
+    (
+        NormalCmd::VimGotoLineEnd,
+        |e, cx| e.acting(true, |e| e.cmd_goto_line_end(cx)),
+        Key::End,
+    ),
+    (
+        NormalCmd::GotoNextLineNonwhitespace,
+        Editor::cmd_goto_next_line_nonwhitespace,
+        Key::Enter,
+    ),
+    (
+        NormalCmd::GotoPrevLineNonwhitespace,
+        |e, cx| e.cmd_goto_next_line_nonwhitespace(cx.with_key(Key::Char('-'))),
+        Key::Char('-'),
+    ),
+    (
+        NormalCmd::JumpNextWordStart,
+        |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('w'))),
+        Key::Char('w'),
+    ),
+    (
+        NormalCmd::JumpNextLongWordStart,
+        |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('W'))),
+        Key::Char('W'),
+    ),
+    (
+        NormalCmd::JumpPrevWordStart,
+        |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('b'))),
+        Key::Char('b'),
+    ),
+    (
+        NormalCmd::JumpPrevLongWordStart,
+        |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('B'))),
+        Key::Char('B'),
+    ),
+    (
+        NormalCmd::JumpNextWordEnd,
+        |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('e'))),
+        Key::Char('e'),
+    ),
+    (
+        NormalCmd::JumpNextLongWordEnd,
+        |e, cx| e.cmd_jump_by_word(cx.with_key(Key::Char('E'))),
+        Key::Char('E'),
+    ),
     // vim's `{` `}` `(` `)` are jumps (`:h jump-motions`), noted without
     // moving the page, as vim's.
-    (NormalCmd::JumpNextParagraph, |e, cx| {
-        if e.paragraphs_run_out(true, cx.count) {
-            return;
-        }
-        e.note_where_we_came_from();
-        e.cmd_jump_by_word(cx.with_key(Key::Char('}')))
-    }, Key::Char('}')),
-    (NormalCmd::JumpPrevParagraph, |e, cx| {
-        if e.paragraphs_run_out(false, cx.count) {
-            return;
-        }
-        e.note_where_we_came_from();
-        e.cmd_jump_by_word(cx.with_key(Key::Char('{')))
-    }, Key::Char('{')),
-    (NormalCmd::MoveNextWordStart, Editor::cmd_move_next_word_start, Key::Char('w')),
-    (NormalCmd::MoveNextWordEnd, Editor::cmd_move_next_word_end, Key::Char('e')),
-    (NormalCmd::MovePrevWordStart, Editor::cmd_move_prev_word_start, Key::Char('b')),
-    (NormalCmd::MoveNextParagraph, Editor::cmd_move_next_paragraph, Key::Char('}')),
-    (NormalCmd::MovePrevParagraph, Editor::cmd_move_prev_paragraph, Key::Char('{')),
-    (NormalCmd::GotoWindowTop, |e, cx| e.go_to_screen('H', cx.count), Key::Char('H')),
-    (NormalCmd::GotoWindowCenter, |e, cx| e.go_to_screen('M', cx.count), Key::Char('M')),
-    (NormalCmd::GotoWindowBottom, |e, cx| e.go_to_screen('L', cx.count), Key::Char('L')),
-    (NormalCmd::JumpPrevSentence, |e, cx| {
-        e.note_where_we_came_from();
-        e.cmd_jump_by_sentence(cx.with_key(Key::Char('(')))
-    }, Key::Char('(')),
-    (NormalCmd::JumpNextSentence, |e, cx| {
-        e.note_where_we_came_from();
-        e.cmd_jump_by_sentence(cx.with_key(Key::Char(')')))
-    }, Key::Char(')')),
-    (NormalCmd::GotoNextSentence, Editor::cmd_goto_next_sentence, Key::Char('L')),
-    (NormalCmd::GotoPrevSentence, Editor::cmd_goto_prev_sentence, Key::Char('H')),
+    (
+        NormalCmd::JumpNextParagraph,
+        |e, cx| {
+            if e.paragraphs_run_out(true, cx.count) {
+                return;
+            }
+            e.note_where_we_came_from();
+            e.cmd_jump_by_word(cx.with_key(Key::Char('}')))
+        },
+        Key::Char('}'),
+    ),
+    (
+        NormalCmd::JumpPrevParagraph,
+        |e, cx| {
+            if e.paragraphs_run_out(false, cx.count) {
+                return;
+            }
+            e.note_where_we_came_from();
+            e.cmd_jump_by_word(cx.with_key(Key::Char('{')))
+        },
+        Key::Char('{'),
+    ),
+    (
+        NormalCmd::MoveNextWordStart,
+        Editor::cmd_move_next_word_start,
+        Key::Char('w'),
+    ),
+    (
+        NormalCmd::MoveNextWordEnd,
+        Editor::cmd_move_next_word_end,
+        Key::Char('e'),
+    ),
+    (
+        NormalCmd::MovePrevWordStart,
+        Editor::cmd_move_prev_word_start,
+        Key::Char('b'),
+    ),
+    (
+        NormalCmd::MoveNextParagraph,
+        Editor::cmd_move_next_paragraph,
+        Key::Char('}'),
+    ),
+    (
+        NormalCmd::MovePrevParagraph,
+        Editor::cmd_move_prev_paragraph,
+        Key::Char('{'),
+    ),
+    (
+        NormalCmd::GotoWindowTop,
+        |e, cx| e.go_to_screen('H', cx.count),
+        Key::Char('H'),
+    ),
+    (
+        NormalCmd::GotoWindowCenter,
+        |e, cx| e.go_to_screen('M', cx.count),
+        Key::Char('M'),
+    ),
+    (
+        NormalCmd::GotoWindowBottom,
+        |e, cx| e.go_to_screen('L', cx.count),
+        Key::Char('L'),
+    ),
+    (
+        NormalCmd::JumpPrevSentence,
+        |e, cx| {
+            e.note_where_we_came_from();
+            e.cmd_jump_by_sentence(cx.with_key(Key::Char('(')))
+        },
+        Key::Char('('),
+    ),
+    (
+        NormalCmd::JumpNextSentence,
+        |e, cx| {
+            e.note_where_we_came_from();
+            e.cmd_jump_by_sentence(cx.with_key(Key::Char(')')))
+        },
+        Key::Char(')'),
+    ),
+    (
+        NormalCmd::GotoNextSentence,
+        Editor::cmd_goto_next_sentence,
+        Key::Char('L'),
+    ),
+    (
+        NormalCmd::GotoPrevSentence,
+        Editor::cmd_goto_prev_sentence,
+        Key::Char('H'),
+    ),
     (NormalCmd::AddMark, Editor::cmd_add_mark, Key::Char('M')),
     (NormalCmd::GotoMark, Editor::cmd_goto_mark, Key::Char('\'')),
-    (NormalCmd::GotoMarkExact, |e, _| {
-        e.recall_exact = true;
-        e.pending = Pending::Recall;
-    }, Key::Char('`')),
+    (
+        NormalCmd::GotoMarkExact,
+        |e, _| {
+            e.recall_exact = true;
+            e.pending = Pending::Recall;
+        },
+        Key::Char('`'),
+    ),
     (NormalCmd::ViewMode, Editor::cmd_view_mode, Key::Char('z')),
-    (NormalCmd::StickyViewMode, Editor::cmd_sticky_view_mode, Key::Char('Z')),
-    (NormalCmd::RightBracketMode, |e, cx| e.cmd_bracket_mode(cx.with_key(Key::Char(']'))), Key::Char(']')),
-    (NormalCmd::LeftBracketMode, |e, cx| e.cmd_bracket_mode(cx.with_key(Key::Char('['))), Key::Char('[')),
-    (NormalCmd::MoveNextLongWordStart, Editor::cmd_move_next_long_word_start, Key::Char('W')),
-    (NormalCmd::MoveNextLongWordEnd, Editor::cmd_move_next_long_word_end, Key::Char('E')),
-    (NormalCmd::MovePrevLongWordStart, Editor::cmd_move_prev_long_word_start, Key::Char('B')),
+    (
+        NormalCmd::StickyViewMode,
+        Editor::cmd_sticky_view_mode,
+        Key::Char('Z'),
+    ),
+    (
+        NormalCmd::RightBracketMode,
+        |e, cx| e.cmd_bracket_mode(cx.with_key(Key::Char(']'))),
+        Key::Char(']'),
+    ),
+    (
+        NormalCmd::LeftBracketMode,
+        |e, cx| e.cmd_bracket_mode(cx.with_key(Key::Char('['))),
+        Key::Char('['),
+    ),
+    (
+        NormalCmd::MoveNextLongWordStart,
+        Editor::cmd_move_next_long_word_start,
+        Key::Char('W'),
+    ),
+    (
+        NormalCmd::MoveNextLongWordEnd,
+        Editor::cmd_move_next_long_word_end,
+        Key::Char('E'),
+    ),
+    (
+        NormalCmd::MovePrevLongWordStart,
+        Editor::cmd_move_prev_long_word_start,
+        Key::Char('B'),
+    ),
     (NormalCmd::GotoMode, Editor::cmd_goto_mode, Key::Char('g')),
     (NormalCmd::SpaceMode, Editor::cmd_space_mode, Key::Char(' ')),
-    (NormalCmd::FindNextChar, |e, cx| e.cmd_find_char(cx.with_key(Key::Char('f'))), Key::Char('f')),
-    (NormalCmd::FindPrevChar, |e, cx| e.cmd_find_char(cx.with_key(Key::Char('F'))), Key::Char('F')),
-    (NormalCmd::FindTillChar, |e, cx| e.cmd_find_char(cx.with_key(Key::Char('t'))), Key::Char('t')),
-    (NormalCmd::TillPrevChar, |e, cx| e.cmd_find_char(cx.with_key(Key::Char('T'))), Key::Char('T')),
-    (NormalCmd::SelectLineMode, Editor::cmd_select_line_mode, Key::Char('V')),
-    (NormalCmd::SelectMode, Editor::cmd_select_mode, Key::Char('v')),
-    (NormalCmd::NormalMode, |e, cx| e.acting(false, |e| e.cmd_normal_mode(cx)), Key::Esc),
-    (NormalCmd::VimNormalMode, |e, cx| e.acting(true, |e| e.cmd_normal_mode(cx)), Key::Esc),
-    (NormalCmd::RepeatFindChar, |e, cx| e.cmd_repeat_find(cx.with_key(Key::Char(';'))), Key::Char(';')),
-    (NormalCmd::RepeatFindCharReverse, |e, cx| e.cmd_repeat_find(cx.with_key(Key::Char(','))), Key::Char(',')),
-    (NormalCmd::CollapseSelection, Editor::cmd_collapse_selection, Key::Char(';')),
-    (NormalCmd::CopySelectionOnNextLine, Editor::cmd_copy_selection_on_next_line, Key::Char('C')),
-    (NormalCmd::CopySelectionOnPrevLine, Editor::cmd_copy_selection_on_prev_line, Key::Alt('C')),
-    (NormalCmd::KeepPrimarySelection, Editor::cmd_keep_primary_selection, Key::Char(',')),
-    (NormalCmd::RemovePrimarySelection, Editor::cmd_remove_primary_selection, Key::Alt(',')),
-    (NormalCmd::MergeSelections, Editor::cmd_merge_selections, Key::Alt('-')),
-    (NormalCmd::MergeConsecutiveSelections, Editor::cmd_merge_consecutive_selections, Key::Alt('_')),
-    (NormalCmd::EnsureSelectionsForward, Editor::cmd_ensure_selections_forward, Key::Alt(':')),
-    (NormalCmd::ShrinkToLineBounds, Editor::cmd_shrink_to_line_bounds, Key::Alt('x')),
-    (NormalCmd::SplitSelectionOnNewline, Editor::cmd_split_selection_on_newline, Key::Alt('s')),
-    (NormalCmd::RotateSelectionsForward, Editor::cmd_rotate_selections_forward, Key::Char(')')),
-    (NormalCmd::RotateSelectionsBackward, Editor::cmd_rotate_selections_backward, Key::Char('(')),
-    (NormalCmd::TrimSelections, Editor::cmd_trim_selections, Key::Char('_')),
-    (NormalCmd::AlignSelections, Editor::cmd_align_selections, Key::Char('&')),
-    (NormalCmd::RotateSelectionContentsForward, Editor::cmd_rotate_selection_contents_forward, Key::Alt(')')),
-    (NormalCmd::RotateSelectionContentsBackward, Editor::cmd_rotate_selection_contents_backward, Key::Alt('(')),
-    (NormalCmd::SelectRegex, Editor::cmd_select_regex, Key::Char('s')),
-    (NormalCmd::SplitSelection, Editor::cmd_split_selection, Key::Char('S')),
-    (NormalCmd::KeepSelections, Editor::cmd_keep_selections, Key::Alt('k')),
-    (NormalCmd::RemoveSelections, Editor::cmd_remove_selections, Key::Alt('K')),
-    (NormalCmd::ExtendLineBelow, Editor::cmd_extend_line_below, Key::Char('x')),
-    (NormalCmd::OperatorDelete, |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('d'))), Key::Char('d')),
-    (NormalCmd::OperatorChange, |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('c'))), Key::Char('c')),
+    (
+        NormalCmd::FindNextChar,
+        |e, cx| e.cmd_find_char(cx.with_key(Key::Char('f'))),
+        Key::Char('f'),
+    ),
+    (
+        NormalCmd::FindPrevChar,
+        |e, cx| e.cmd_find_char(cx.with_key(Key::Char('F'))),
+        Key::Char('F'),
+    ),
+    (
+        NormalCmd::FindTillChar,
+        |e, cx| e.cmd_find_char(cx.with_key(Key::Char('t'))),
+        Key::Char('t'),
+    ),
+    (
+        NormalCmd::TillPrevChar,
+        |e, cx| e.cmd_find_char(cx.with_key(Key::Char('T'))),
+        Key::Char('T'),
+    ),
+    (
+        NormalCmd::SelectLineMode,
+        Editor::cmd_select_line_mode,
+        Key::Char('V'),
+    ),
+    (
+        NormalCmd::SelectMode,
+        Editor::cmd_select_mode,
+        Key::Char('v'),
+    ),
+    (
+        NormalCmd::NormalMode,
+        |e, cx| e.acting(false, |e| e.cmd_normal_mode(cx)),
+        Key::Esc,
+    ),
+    (
+        NormalCmd::VimNormalMode,
+        |e, cx| e.acting(true, |e| e.cmd_normal_mode(cx)),
+        Key::Esc,
+    ),
+    (
+        NormalCmd::RepeatFindChar,
+        |e, cx| e.cmd_repeat_find(cx.with_key(Key::Char(';'))),
+        Key::Char(';'),
+    ),
+    (
+        NormalCmd::RepeatFindCharReverse,
+        |e, cx| e.cmd_repeat_find(cx.with_key(Key::Char(','))),
+        Key::Char(','),
+    ),
+    (
+        NormalCmd::CollapseSelection,
+        Editor::cmd_collapse_selection,
+        Key::Char(';'),
+    ),
+    (
+        NormalCmd::CopySelectionOnNextLine,
+        Editor::cmd_copy_selection_on_next_line,
+        Key::Char('C'),
+    ),
+    (
+        NormalCmd::CopySelectionOnPrevLine,
+        Editor::cmd_copy_selection_on_prev_line,
+        Key::Alt('C'),
+    ),
+    (
+        NormalCmd::KeepPrimarySelection,
+        Editor::cmd_keep_primary_selection,
+        Key::Char(','),
+    ),
+    (
+        NormalCmd::RemovePrimarySelection,
+        Editor::cmd_remove_primary_selection,
+        Key::Alt(','),
+    ),
+    (
+        NormalCmd::MergeSelections,
+        Editor::cmd_merge_selections,
+        Key::Alt('-'),
+    ),
+    (
+        NormalCmd::MergeConsecutiveSelections,
+        Editor::cmd_merge_consecutive_selections,
+        Key::Alt('_'),
+    ),
+    (
+        NormalCmd::EnsureSelectionsForward,
+        Editor::cmd_ensure_selections_forward,
+        Key::Alt(':'),
+    ),
+    (
+        NormalCmd::ShrinkToLineBounds,
+        Editor::cmd_shrink_to_line_bounds,
+        Key::Alt('x'),
+    ),
+    (
+        NormalCmd::SplitSelectionOnNewline,
+        Editor::cmd_split_selection_on_newline,
+        Key::Alt('s'),
+    ),
+    (
+        NormalCmd::RotateSelectionsForward,
+        Editor::cmd_rotate_selections_forward,
+        Key::Char(')'),
+    ),
+    (
+        NormalCmd::RotateSelectionsBackward,
+        Editor::cmd_rotate_selections_backward,
+        Key::Char('('),
+    ),
+    (
+        NormalCmd::TrimSelections,
+        Editor::cmd_trim_selections,
+        Key::Char('_'),
+    ),
+    (
+        NormalCmd::AlignSelections,
+        Editor::cmd_align_selections,
+        Key::Char('&'),
+    ),
+    (
+        NormalCmd::RotateSelectionContentsForward,
+        Editor::cmd_rotate_selection_contents_forward,
+        Key::Alt(')'),
+    ),
+    (
+        NormalCmd::RotateSelectionContentsBackward,
+        Editor::cmd_rotate_selection_contents_backward,
+        Key::Alt('('),
+    ),
+    (
+        NormalCmd::SelectRegex,
+        Editor::cmd_select_regex,
+        Key::Char('s'),
+    ),
+    (
+        NormalCmd::SplitSelection,
+        Editor::cmd_split_selection,
+        Key::Char('S'),
+    ),
+    (
+        NormalCmd::KeepSelections,
+        Editor::cmd_keep_selections,
+        Key::Alt('k'),
+    ),
+    (
+        NormalCmd::RemoveSelections,
+        Editor::cmd_remove_selections,
+        Key::Alt('K'),
+    ),
+    (
+        NormalCmd::ExtendLineBelow,
+        Editor::cmd_extend_line_below,
+        Key::Char('x'),
+    ),
+    (
+        NormalCmd::OperatorDelete,
+        |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('d'))),
+        Key::Char('d'),
+    ),
+    (
+        NormalCmd::OperatorChange,
+        |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('c'))),
+        Key::Char('c'),
+    ),
     // vim's `y` waits for a motion, except under the character info, where
     // the hint on the float says `y` copies it.
-    (NormalCmd::OperatorYank, |e, cx| match e.character_info_to_copy(cx.operator_count) {
-        Some(text) => e.clipboard_request = Some(text),
-        None => e.cmd_vim_operator(cx.with_key(Key::Char('y'))),
-    }, Key::Char('y')),
-    (NormalCmd::OperatorIndent, |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('>'))), Key::Char('>')),
+    (
+        NormalCmd::OperatorYank,
+        |e, cx| match e.character_info_to_copy(cx.operator_count) {
+            Some(text) => e.clipboard_request = Some(text),
+            None => e.cmd_vim_operator(cx.with_key(Key::Char('y'))),
+        },
+        Key::Char('y'),
+    ),
+    (
+        NormalCmd::OperatorIndent,
+        |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('>'))),
+        Key::Char('>'),
+    ),
     // vim's `=`, waiting for a motion; in Visual mode the selected lines.
-    (NormalCmd::OperatorReindent, |e, cx| {
-        if e.extend {
-            let (first, last) = e.selected_lines();
-            let want = e.column_wanted();
-            e.extend = false;
-            e.vim_lines = false;
-            e.snapshot();
-            e.reindent_lines(first, last);
-            e.land_at_column(first, want);
-            return;
-        }
-        e.cmd_vim_operator(cx.with_key(Key::Char('=')));
-    }, Key::Char('=')),
-    (NormalCmd::OperatorUnindent, |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('<'))), Key::Char('<')),
-    (NormalCmd::DeleteSelection, |e, cx| {
-        e.visual_capital_takes_lines(cx.key);
-        e.cmd_delete_or_change(cx.with_key(Key::Char('d')))
-    }, Key::Char('d')),
-    (NormalCmd::ChangeSelection, |e, cx| {
-        e.visual_capital_takes_lines(cx.key);
-        e.cmd_delete_or_change(cx.with_key(Key::Char('c')))
-    }, Key::Char('c')),
-    (NormalCmd::DeleteSelectionNoyank, |e, cx| e.cmd_delete_or_change(cx.with_key(Key::Alt('d'))), Key::Alt('d')),
-    (NormalCmd::ChangeSelectionNoyank, |e, cx| e.cmd_delete_or_change(cx.with_key(Key::Alt('c'))), Key::Alt('c')),
+    (
+        NormalCmd::OperatorReindent,
+        |e, cx| {
+            if e.extend {
+                let (first, last) = e.selected_lines();
+                let want = e.column_wanted();
+                e.extend = false;
+                e.vim_lines = false;
+                e.snapshot();
+                e.reindent_lines(first, last);
+                e.land_at_column(first, want);
+                return;
+            }
+            e.cmd_vim_operator(cx.with_key(Key::Char('=')));
+        },
+        Key::Char('='),
+    ),
+    (
+        NormalCmd::OperatorUnindent,
+        |e, cx| e.cmd_vim_operator(cx.with_key(Key::Char('<'))),
+        Key::Char('<'),
+    ),
+    (
+        NormalCmd::DeleteSelection,
+        |e, cx| {
+            e.visual_capital_takes_lines(cx.key);
+            e.cmd_delete_or_change(cx.with_key(Key::Char('d')))
+        },
+        Key::Char('d'),
+    ),
+    (
+        NormalCmd::ChangeSelection,
+        |e, cx| {
+            e.visual_capital_takes_lines(cx.key);
+            e.cmd_delete_or_change(cx.with_key(Key::Char('c')))
+        },
+        Key::Char('c'),
+    ),
+    (
+        NormalCmd::DeleteSelectionNoyank,
+        |e, cx| e.cmd_delete_or_change(cx.with_key(Key::Alt('d'))),
+        Key::Alt('d'),
+    ),
+    (
+        NormalCmd::ChangeSelectionNoyank,
+        |e, cx| e.cmd_delete_or_change(cx.with_key(Key::Alt('c'))),
+        Key::Alt('c'),
+    ),
     // `D` and `A-D` (the flavour's `d_to_line_end`): the rest of the line,
     // into the register or not as `d` and `A-d` are.
-    (NormalCmd::DeleteToLineEnd, |e, cx| e.delete_to_line_end_as(cx.with_key(Key::Char('d'))), Key::Char('D')),
-    (NormalCmd::DeleteToLineEndNoyank, |e, cx| e.delete_to_line_end_as(cx.with_key(Key::Alt('d'))), Key::Alt('D')),
+    (
+        NormalCmd::DeleteToLineEnd,
+        |e, cx| e.delete_to_line_end_as(cx.with_key(Key::Char('d'))),
+        Key::Char('D'),
+    ),
+    (
+        NormalCmd::DeleteToLineEndNoyank,
+        |e, cx| e.delete_to_line_end_as(cx.with_key(Key::Alt('d'))),
+        Key::Alt('D'),
+    ),
     // vim's `x`: what the cursor stands on, `count` characters of it, and
     // never the line break (`Rules::delete_stays_in_line`).
-    (NormalCmd::VimDeleteCharForward, |e, cx| {
-        e.sel.set_anchor(e.sel.head());
-        e.cmd_delete_or_change(cx.with_key(Key::Char('d')));
-    }, Key::Char('x')),
-    (NormalCmd::ExtendLineAbove, |e, cx| e.repeat(cx.count, |e| e.select_line_above()), Key::Char('X')),
+    (
+        NormalCmd::VimDeleteCharForward,
+        |e, cx| {
+            e.sel.set_anchor(e.sel.head());
+            e.cmd_delete_or_change(cx.with_key(Key::Char('d')));
+        },
+        Key::Char('x'),
+    ),
+    (
+        NormalCmd::ExtendLineAbove,
+        |e, cx| e.repeat(cx.count, |e| e.select_line_above()),
+        Key::Char('X'),
+    ),
     // A bare cursor on a heading's line moves the heading's section, as
     // org-mode's `M-down`/`M-up`; a selection moves its lines.
-    (NormalCmd::MoveSelectedLinesDown, |e, cx| e.move_lines_or_section(cx.count, true), Key::Alt('j')),
-    (NormalCmd::MoveSelectedLinesUp, |e, cx| e.move_lines_or_section(cx.count, false), Key::Alt('k')),
+    (
+        NormalCmd::MoveSelectedLinesDown,
+        |e, cx| e.move_lines_or_section(cx.count, true),
+        Key::Alt('j'),
+    ),
+    (
+        NormalCmd::MoveSelectedLinesUp,
+        |e, cx| e.move_lines_or_section(cx.count, false),
+        Key::Alt('k'),
+    ),
     // `G`: a count's line, as helix's; none, the last line's start, as `ge`.
-    (NormalCmd::GotoLineOrLastLine, |e, cx| match cx.operator_count.is_some() {
-        true => e.acting(false, |e| e.cmd_goto_line(cx)),
-        false => e.run_normal_cmd(cx, NormalCmd::GotoLastLine),
-    }, Key::Char('G')),
+    (
+        NormalCmd::GotoLineOrLastLine,
+        |e, cx| match cx.operator_count.is_some() {
+            true => e.acting(false, |e| e.cmd_goto_line(cx)),
+            false => e.run_normal_cmd(cx, NormalCmd::GotoLastLine),
+        },
+        Key::Char('G'),
+    ),
     // `Esc` (the flavour's `esc_collapses`): helix's, and with no select
     // mode to leave, down to the primary cursor as well.
-    (NormalCmd::NormalModeAndCollapse, |e, cx| {
-        let idle = e.mode == Mode::Normal && !e.extend;
-        e.acting(false, |e| e.cmd_normal_mode(cx));
-        if idle {
-            e.cmd_keep_primary_selection(cx);
-            e.sel.set_anchor(e.sel.head());
-        }
-    }, Key::Esc),
-    (NormalCmd::Quit, |e, _| e.run_bound_command("quit"), Key::Char('q')),
+    (
+        NormalCmd::NormalModeAndCollapse,
+        |e, cx| {
+            let idle = e.mode == Mode::Normal && !e.extend;
+            e.acting(false, |e| e.cmd_normal_mode(cx));
+            if idle {
+                e.cmd_keep_primary_selection(cx);
+                e.sel.set_anchor(e.sel.head());
+            }
+        },
+        Key::Esc,
+    ),
+    (
+        NormalCmd::Quit,
+        |e, _| e.run_bound_command("quit"),
+        Key::Char('q'),
+    ),
     (NormalCmd::Yank, Editor::cmd_yank, Key::Char('y')),
-    (NormalCmd::PasteAfter, |e, cx| e.acting(false, |e| e.cmd_paste(cx.with_key(Key::Char('p')))), Key::Char('p')),
-    (NormalCmd::VimPasteAfter, |e, cx| e.acting(true, |e| e.cmd_paste(cx.with_key(Key::Char('p')))), Key::Char('p')),
-    (NormalCmd::PasteBefore, |e, cx| e.acting(false, |e| e.cmd_paste(cx.with_key(Key::Char('P')))), Key::Char('P')),
-    (NormalCmd::VimPasteBefore, |e, cx| e.acting(true, |e| e.cmd_paste(cx.with_key(Key::Char('P')))), Key::Char('P')),
-    (NormalCmd::VimPasteAfterIndented, |e, cx| e.acting(true, |e| e.paste_indented(cx.with_key(Key::Char('p')))), Key::Char('p')),
-    (NormalCmd::VimPasteBeforeIndented, |e, cx| e.acting(true, |e| e.paste_indented(cx.with_key(Key::Char('P')))), Key::Char('P')),
-    (NormalCmd::VimPasteAfterGoPast, |e, cx| e.acting(true, |e| e.paste_going_past(cx.with_key(Key::Char('p')))), Key::Char('p')),
-    (NormalCmd::VimPasteBeforeGoPast, |e, cx| e.acting(true, |e| e.paste_going_past(cx.with_key(Key::Char('P')))), Key::Char('P')),
-    (NormalCmd::SelectInnerObject, |e, cx| e.cmd_select_object(cx.with_key(Key::Char('i'))), Key::Char('i')),
-    (NormalCmd::SelectAroundObject, |e, cx| e.cmd_select_object(cx.with_key(Key::Char('a'))), Key::Char('a')),
-    (NormalCmd::InsertMode, |e, cx| e.acting(false, |e| e.cmd_insert_mode(cx)), Key::Char('i')),
-    (NormalCmd::VimInsertMode, |e, cx| e.acting(true, |e| e.cmd_insert_mode(cx)), Key::Char('i')),
-    (NormalCmd::AppendMode, |e, cx| e.acting(false, |e| e.cmd_append_mode(cx)), Key::Char('a')),
-    (NormalCmd::VimAppendMode, |e, cx| e.acting(true, |e| e.cmd_append_mode(cx)), Key::Char('a')),
-    (NormalCmd::InsertAtLineStart, |e, cx| e.acting(false, |e| e.cmd_insert_at_line_start(cx)), Key::Char('I')),
-    (NormalCmd::VimInsertAtLineStart, |e, cx| e.acting(true, |e| e.cmd_insert_at_line_start(cx)), Key::Char('I')),
-    (NormalCmd::InsertAtLineEnd, |e, cx| e.acting(false, |e| e.cmd_insert_at_line_end(cx)), Key::Char('A')),
-    (NormalCmd::VimInsertAtLineEnd, |e, cx| e.acting(true, |e| e.cmd_insert_at_line_end(cx)), Key::Char('A')),
-    (NormalCmd::OpenBelow, |e, cx| e.acting(false, |e| e.cmd_open_below(cx)), Key::Char('o')),
-    (NormalCmd::VimOpenBelow, |e, cx| e.acting(true, |e| e.cmd_open_below(cx)), Key::Char('o')),
-    (NormalCmd::OpenAbove, |e, cx| e.acting(false, |e| e.cmd_open_above(cx)), Key::Char('O')),
-    (NormalCmd::VimOpenAbove, |e, cx| e.acting(true, |e| e.cmd_open_above(cx)), Key::Char('O')),
+    (
+        NormalCmd::PasteAfter,
+        |e, cx| e.acting(false, |e| e.cmd_paste(cx.with_key(Key::Char('p')))),
+        Key::Char('p'),
+    ),
+    (
+        NormalCmd::VimPasteAfter,
+        |e, cx| e.acting(true, |e| e.cmd_paste(cx.with_key(Key::Char('p')))),
+        Key::Char('p'),
+    ),
+    (
+        NormalCmd::PasteBefore,
+        |e, cx| e.acting(false, |e| e.cmd_paste(cx.with_key(Key::Char('P')))),
+        Key::Char('P'),
+    ),
+    (
+        NormalCmd::VimPasteBefore,
+        |e, cx| e.acting(true, |e| e.cmd_paste(cx.with_key(Key::Char('P')))),
+        Key::Char('P'),
+    ),
+    (
+        NormalCmd::VimPasteAfterIndented,
+        |e, cx| e.acting(true, |e| e.paste_indented(cx.with_key(Key::Char('p')))),
+        Key::Char('p'),
+    ),
+    (
+        NormalCmd::VimPasteBeforeIndented,
+        |e, cx| e.acting(true, |e| e.paste_indented(cx.with_key(Key::Char('P')))),
+        Key::Char('P'),
+    ),
+    (
+        NormalCmd::VimPasteAfterGoPast,
+        |e, cx| e.acting(true, |e| e.paste_going_past(cx.with_key(Key::Char('p')))),
+        Key::Char('p'),
+    ),
+    (
+        NormalCmd::VimPasteBeforeGoPast,
+        |e, cx| e.acting(true, |e| e.paste_going_past(cx.with_key(Key::Char('P')))),
+        Key::Char('P'),
+    ),
+    (
+        NormalCmd::SelectInnerObject,
+        |e, cx| e.cmd_select_object(cx.with_key(Key::Char('i'))),
+        Key::Char('i'),
+    ),
+    (
+        NormalCmd::SelectAroundObject,
+        |e, cx| e.cmd_select_object(cx.with_key(Key::Char('a'))),
+        Key::Char('a'),
+    ),
+    (
+        NormalCmd::InsertMode,
+        |e, cx| e.acting(false, |e| e.cmd_insert_mode(cx)),
+        Key::Char('i'),
+    ),
+    (
+        NormalCmd::VimInsertMode,
+        |e, cx| e.acting(true, |e| e.cmd_insert_mode(cx)),
+        Key::Char('i'),
+    ),
+    (
+        NormalCmd::AppendMode,
+        |e, cx| e.acting(false, |e| e.cmd_append_mode(cx)),
+        Key::Char('a'),
+    ),
+    (
+        NormalCmd::VimAppendMode,
+        |e, cx| e.acting(true, |e| e.cmd_append_mode(cx)),
+        Key::Char('a'),
+    ),
+    (
+        NormalCmd::InsertAtLineStart,
+        |e, cx| e.acting(false, |e| e.cmd_insert_at_line_start(cx)),
+        Key::Char('I'),
+    ),
+    (
+        NormalCmd::VimInsertAtLineStart,
+        |e, cx| e.acting(true, |e| e.cmd_insert_at_line_start(cx)),
+        Key::Char('I'),
+    ),
+    (
+        NormalCmd::InsertAtLineEnd,
+        |e, cx| e.acting(false, |e| e.cmd_insert_at_line_end(cx)),
+        Key::Char('A'),
+    ),
+    (
+        NormalCmd::VimInsertAtLineEnd,
+        |e, cx| e.acting(true, |e| e.cmd_insert_at_line_end(cx)),
+        Key::Char('A'),
+    ),
+    (
+        NormalCmd::OpenBelow,
+        |e, cx| e.acting(false, |e| e.cmd_open_below(cx)),
+        Key::Char('o'),
+    ),
+    (
+        NormalCmd::VimOpenBelow,
+        |e, cx| e.acting(true, |e| e.cmd_open_below(cx)),
+        Key::Char('o'),
+    ),
+    (
+        NormalCmd::OpenAbove,
+        |e, cx| e.acting(false, |e| e.cmd_open_above(cx)),
+        Key::Char('O'),
+    ),
+    (
+        NormalCmd::VimOpenAbove,
+        |e, cx| e.acting(true, |e| e.cmd_open_above(cx)),
+        Key::Char('O'),
+    ),
     (NormalCmd::Undo, Editor::cmd_undo, Key::Char('u')),
     (NormalCmd::UndoLine, Editor::cmd_undo_line, Key::Char('U')),
     (NormalCmd::Redo, Editor::cmd_redo, Key::Char('U')),
     (NormalCmd::Earlier, Editor::cmd_earlier, Key::Alt('u')),
     (NormalCmd::Later, Editor::cmd_later, Key::Alt('U')),
-    (NormalCmd::GotoColumn, Editor::cmd_goto_column, Key::Char('|')),
+    (
+        NormalCmd::GotoColumn,
+        Editor::cmd_goto_column,
+        Key::Char('|'),
+    ),
     (NormalCmd::ShellPipe, Editor::cmd_shell_pipe, Key::Char('|')),
-    (NormalCmd::ShellInsertOutput, Editor::cmd_shell_insert_output, Key::Char('!')),
-    (NormalCmd::ShellAppendOutput, Editor::cmd_shell_append_output, Key::Alt('!')),
-    (NormalCmd::ShellPipeTo, Editor::cmd_shell_pipe_to, Key::Alt('|')),
-    (NormalCmd::ShellKeepPipe, |e, _| e.open_the_command_line("keep-pipe "), Key::Char('$')),
-    (NormalCmd::ShellCommandLine, |e, _| e.open_the_command_line("!"), Key::Char('!')),
+    (
+        NormalCmd::ShellInsertOutput,
+        Editor::cmd_shell_insert_output,
+        Key::Char('!'),
+    ),
+    (
+        NormalCmd::ShellAppendOutput,
+        Editor::cmd_shell_append_output,
+        Key::Alt('!'),
+    ),
+    (
+        NormalCmd::ShellPipeTo,
+        Editor::cmd_shell_pipe_to,
+        Key::Alt('|'),
+    ),
+    (
+        NormalCmd::ShellKeepPipe,
+        |e, _| e.open_the_command_line("keep-pipe "),
+        Key::Char('$'),
+    ),
+    (
+        NormalCmd::ShellCommandLine,
+        |e, _| e.open_the_command_line("!"),
+        Key::Char('!'),
+    ),
     (NormalCmd::Search, Editor::cmd_search, Key::Char('/')),
     (NormalCmd::Rsearch, Editor::cmd_rsearch, Key::Char('?')),
-    (NormalCmd::SearchNext, |e, cx| e.acting(false, |e| e.cmd_search_next(cx)), Key::Char('n')),
-    (NormalCmd::VimSearchNext, |e, cx| e.acting(true, |e| e.cmd_search_next(cx)), Key::Char('n')),
-    (NormalCmd::SearchPrev, |e, cx| e.acting(false, |e| e.cmd_search_prev(cx)), Key::Char('N')),
-    (NormalCmd::VimSearchPrev, |e, cx| e.acting(true, |e| e.cmd_search_prev(cx)), Key::Char('N')),
-    (NormalCmd::CommandMode, Editor::cmd_command_mode, Key::Char(':')),
+    (
+        NormalCmd::SearchNext,
+        |e, cx| e.acting(false, |e| e.cmd_search_next(cx)),
+        Key::Char('n'),
+    ),
+    (
+        NormalCmd::VimSearchNext,
+        |e, cx| e.acting(true, |e| e.cmd_search_next(cx)),
+        Key::Char('n'),
+    ),
+    (
+        NormalCmd::SearchPrev,
+        |e, cx| e.acting(false, |e| e.cmd_search_prev(cx)),
+        Key::Char('N'),
+    ),
+    (
+        NormalCmd::VimSearchPrev,
+        |e, cx| e.acting(true, |e| e.cmd_search_prev(cx)),
+        Key::Char('N'),
+    ),
+    (
+        NormalCmd::CommandMode,
+        Editor::cmd_command_mode,
+        Key::Char(':'),
+    ),
     // vim's `:` from Visual mode works on the Visual area, and leaving the
     // line puts the cursor at its start (`:h v_:`).
-    (NormalCmd::VimCommandMode, |e, cx| {
-        let from_visual = e.extend;
-        e.cmd_command_mode(cx);
-        e.line_from_visual = from_visual;
-    }, Key::Char(':')),
-    (NormalCmd::Suspend, |e, _| e.suspend_request = true, Key::Ctrl('z')),
-    (NormalCmd::FormatSelections, |e, _| e.ask_format(), Key::Char('=')),
-    (NormalCmd::ExpandSelection, |e, _| e.tree_select(super::tree_select::TreeStep::Expand), Key::Alt('o')),
-    (NormalCmd::ShrinkSelection, |e, _| e.tree_select(super::tree_select::TreeStep::Shrink), Key::Alt('i')),
-    (NormalCmd::SelectNextSibling, |e, _| e.tree_select(super::tree_select::TreeStep::NextSibling), Key::Alt('n')),
-    (NormalCmd::SelectPrevSibling, |e, _| e.tree_select(super::tree_select::TreeStep::PrevSibling), Key::Alt('p')),
-    (NormalCmd::SelectAllSiblings, |e, _| e.tree_select(super::tree_select::TreeStep::AllSiblings), Key::Alt('a')),
-    (NormalCmd::SelectAllChildren, |e, _| e.tree_select(super::tree_select::TreeStep::AllChildren), Key::Alt('I')),
-    (NormalCmd::MoveParentNodeEnd, |e, _| e.tree_node_bound(true), Key::Alt('e')),
-    (NormalCmd::MoveParentNodeStart, |e, _| e.tree_node_bound(false), Key::Alt('b')),
+    (
+        NormalCmd::VimCommandMode,
+        |e, cx| {
+            let from_visual = e.extend;
+            e.cmd_command_mode(cx);
+            e.line_from_visual = from_visual;
+        },
+        Key::Char(':'),
+    ),
+    (
+        NormalCmd::Suspend,
+        |e, _| e.suspend_request = true,
+        Key::Ctrl('z'),
+    ),
+    (
+        NormalCmd::FormatSelections,
+        |e, _| e.ask_format(),
+        Key::Char('='),
+    ),
+    (
+        NormalCmd::ExpandSelection,
+        |e, _| e.tree_select(super::tree_select::TreeStep::Expand),
+        Key::Alt('o'),
+    ),
+    (
+        NormalCmd::ShrinkSelection,
+        |e, _| e.tree_select(super::tree_select::TreeStep::Shrink),
+        Key::Alt('i'),
+    ),
+    (
+        NormalCmd::SelectNextSibling,
+        |e, _| e.tree_select(super::tree_select::TreeStep::NextSibling),
+        Key::Alt('n'),
+    ),
+    (
+        NormalCmd::SelectPrevSibling,
+        |e, _| e.tree_select(super::tree_select::TreeStep::PrevSibling),
+        Key::Alt('p'),
+    ),
+    (
+        NormalCmd::SelectAllSiblings,
+        |e, _| e.tree_select(super::tree_select::TreeStep::AllSiblings),
+        Key::Alt('a'),
+    ),
+    (
+        NormalCmd::SelectAllChildren,
+        |e, _| e.tree_select(super::tree_select::TreeStep::AllChildren),
+        Key::Alt('I'),
+    ),
+    (
+        NormalCmd::MoveParentNodeEnd,
+        |e, _| e.tree_node_bound(true),
+        Key::Alt('e'),
+    ),
+    (
+        NormalCmd::MoveParentNodeStart,
+        |e, _| e.tree_node_bound(false),
+        Key::Alt('b'),
+    ),
     (NormalCmd::MatchMode, Editor::cmd_match_mode, Key::Char('m')),
     (NormalCmd::Replace, Editor::cmd_replace, Key::Char('r')),
-    (NormalCmd::SelectRegister, Editor::cmd_select_register, Key::Char('"')),
-    (NormalCmd::RecordMacro, Editor::cmd_record_macro, Key::Char('Q')),
-    (NormalCmd::ReplayMacro, Editor::cmd_replay_macro, Key::Char('q')),
+    (
+        NormalCmd::SelectRegister,
+        Editor::cmd_select_register,
+        Key::Char('"'),
+    ),
+    (
+        NormalCmd::RecordMacro,
+        Editor::cmd_record_macro,
+        Key::Char('Q'),
+    ),
+    (
+        NormalCmd::ReplayMacro,
+        Editor::cmd_replay_macro,
+        Key::Char('q'),
+    ),
     // vim's `q{a-z}` and `@{a-z}`: the letter names the register the macro
     // is recorded into or played from. `q` while recording
     // stops, as in vim.
-    (NormalCmd::VimRecordMacro, |e, cx| match e.recording.is_some() {
-        true => e.stop_recording(),
-        false => e.pending = Pending::MacroRegister { record: true, count: cx.count },
-    }, Key::Char('q')),
+    (
+        NormalCmd::VimRecordMacro,
+        |e, cx| match e.recording.is_some() {
+            true => e.stop_recording(),
+            false => {
+                e.pending = Pending::MacroRegister {
+                    record: true,
+                    count: cx.count,
+                }
+            }
+        },
+        Key::Char('q'),
+    ),
     // vim's `Q`: the register last recorded into, played (Neovim's).
-    (NormalCmd::VimReplayLastMacro, |e, cx| match e.last_recorded {
-        Some(name) => e.play_register(name, cx.count),
-        None => {
-            e.status = say!("macro.nothing-recorded");
-            e.fail_the_motion();
-        }
-    }, Key::Char('Q')),
-    (NormalCmd::VimReplayMacro, |e, cx| e.pending = Pending::MacroRegister { record: false, count: cx.count }, Key::Char('@')),
+    (
+        NormalCmd::VimReplayLastMacro,
+        |e, cx| match e.last_recorded {
+            Some(name) => e.play_register(name, cx.count),
+            None => {
+                e.status = say!("macro.nothing-recorded");
+                e.fail_the_motion();
+            }
+        },
+        Key::Char('Q'),
+    ),
+    (
+        NormalCmd::VimReplayMacro,
+        |e, cx| {
+            e.pending = Pending::MacroRegister {
+                record: false,
+                count: cx.count,
+            }
+        },
+        Key::Char('@'),
+    ),
     // vim's `_`: the first non-blank character, count \u{2212} 1 lines down.
-    (NormalCmd::VimGotoFirstNonwhitespace, |e, cx| {
-        let rope = e.current_buffer().rope();
-        let last = rope.len_lines().saturating_sub(1);
-        let line = (rope.char_to_line(e.sel.head().min(rope.len_chars())) + cx.count.max(1) - 1).min(last);
-        e.goto_line(line + 1);
-        e.goto_motion(motion::Motion::LineFirstNonBlank);
-    }, Key::Char('_')),
+    (
+        NormalCmd::VimGotoFirstNonwhitespace,
+        |e, cx| {
+            let rope = e.current_buffer().rope();
+            let last = rope.len_lines().saturating_sub(1);
+            let line = (rope.char_to_line(e.sel.head().min(rope.len_chars())) + cx.count.max(1)
+                - 1)
+            .min(last);
+            e.goto_line(line + 1);
+            e.goto_motion(motion::Motion::LineFirstNonBlank);
+        },
+        Key::Char('_'),
+    ),
     // nvim's `&` (`:&&`): the last `:s` with its flags, on this line or on
     // `count` lines from it.
-    (NormalCmd::VimSubstituteAgain, |e, cx| {
-        let line = e.cursor_line() + 1;
-        let rows = crate::command::Rows::Span(crate::command::Bound::Line(line), crate::command::Bound::Line(line + cx.count.max(1) - 1));
-        e.substitute_again(true, "", rows, false);
-    }, Key::Char('&')),
-    (NormalCmd::WindowMode, Editor::cmd_window_mode, Key::Ctrl('w')),
+    (
+        NormalCmd::VimSubstituteAgain,
+        |e, cx| {
+            let line = e.cursor_line() + 1;
+            let rows = crate::command::Rows::Span(
+                crate::command::Bound::Line(line),
+                crate::command::Bound::Line(line + cx.count.max(1) - 1),
+            );
+            e.substitute_again(true, "", rows, false);
+        },
+        Key::Char('&'),
+    ),
+    (
+        NormalCmd::WindowMode,
+        Editor::cmd_window_mode,
+        Key::Ctrl('w'),
+    ),
     (NormalCmd::PageDown, Editor::cmd_page_down, Key::Ctrl('f')),
     (NormalCmd::PageUp, Editor::cmd_page_up, Key::Ctrl('b')),
-    (NormalCmd::JoinSelectionsSpace, Editor::cmd_join_selections_space, Key::Alt('J')),
-    (NormalCmd::SaveSelection, Editor::cmd_save_selection, Key::Ctrl('s')),
-    (NormalCmd::JumpBackward, Editor::cmd_jump_backward, Key::Ctrl('o')),
-    (NormalCmd::JumpForward, Editor::cmd_jump_forward, Key::Ctrl('i')),
-    (NormalCmd::PageCursorHalfDown, Editor::cmd_half_page_down, Key::Ctrl('d')),
-    (NormalCmd::PageCursorHalfUp, Editor::cmd_half_page_up, Key::Ctrl('u')),
-    (NormalCmd::TwoThirdsPageDown, Editor::cmd_two_thirds_page_down, Key::Ctrl('n')),
-    (NormalCmd::TwoThirdsPageUp, Editor::cmd_two_thirds_page_up, Key::Ctrl('p')),
-    (NormalCmd::JoinSelections, |e, cx| e.acting(false, |e| e.cmd_join_selections(cx.with_key(Key::Char('J')))), Key::Char('J')),
-    (NormalCmd::VimJoinSelections, |e, cx| e.acting(true, |e| e.cmd_join_selections(cx.with_key(Key::Char('J')))), Key::Char('J')),
-    (NormalCmd::FlipSelections, Editor::cmd_flip_selections, Key::Alt(';')),
+    (
+        NormalCmd::JoinSelectionsSpace,
+        Editor::cmd_join_selections_space,
+        Key::Alt('J'),
+    ),
+    (
+        NormalCmd::SaveSelection,
+        Editor::cmd_save_selection,
+        Key::Ctrl('s'),
+    ),
+    (
+        NormalCmd::JumpBackward,
+        Editor::cmd_jump_backward,
+        Key::Ctrl('o'),
+    ),
+    (
+        NormalCmd::JumpForward,
+        Editor::cmd_jump_forward,
+        Key::Ctrl('i'),
+    ),
+    (
+        NormalCmd::PageCursorHalfDown,
+        Editor::cmd_half_page_down,
+        Key::Ctrl('d'),
+    ),
+    (
+        NormalCmd::PageCursorHalfUp,
+        Editor::cmd_half_page_up,
+        Key::Ctrl('u'),
+    ),
+    (
+        NormalCmd::TwoThirdsPageDown,
+        Editor::cmd_two_thirds_page_down,
+        Key::Ctrl('n'),
+    ),
+    (
+        NormalCmd::TwoThirdsPageUp,
+        Editor::cmd_two_thirds_page_up,
+        Key::Ctrl('p'),
+    ),
+    (
+        NormalCmd::JoinSelections,
+        |e, cx| {
+            e.acting(false, |e| {
+                e.cmd_join_selections(cx.with_key(Key::Char('J')))
+            })
+        },
+        Key::Char('J'),
+    ),
+    (
+        NormalCmd::VimJoinSelections,
+        |e, cx| e.acting(true, |e| e.cmd_join_selections(cx.with_key(Key::Char('J')))),
+        Key::Char('J'),
+    ),
+    (
+        NormalCmd::FlipSelections,
+        Editor::cmd_flip_selections,
+        Key::Alt(';'),
+    ),
     (NormalCmd::SelectAll, Editor::cmd_select_all, Key::Char('%')),
     (NormalCmd::VimRedo, Editor::cmd_vim_redo, Key::Ctrl('r')),
-    (NormalCmd::DeleteCharBackward, Editor::cmd_delete_char_backward, Key::Char('X')),
-    (NormalCmd::ExtendToLineBounds, Editor::cmd_extend_to_line_bounds, Key::Char('X')),
+    (
+        NormalCmd::DeleteCharBackward,
+        Editor::cmd_delete_char_backward,
+        Key::Char('X'),
+    ),
+    (
+        NormalCmd::ExtendToLineBounds,
+        Editor::cmd_extend_to_line_bounds,
+        Key::Char('X'),
+    ),
     (NormalCmd::CaseMode, Editor::cmd_case_mode, Key::Char('`')),
-    (NormalCmd::SwitchCase, |e, cx| e.acting(false, |e| e.cmd_switch_case(cx)), Key::Char('~')),
-    (NormalCmd::VimSwitchCase, |e, cx| e.acting(true, |e| e.cmd_switch_case(cx)), Key::Char('~')),
-    (NormalCmd::SearchSelectionDetectWordBoundaries, Editor::cmd_search_selection_detect_word_boundaries, Key::Char('*')),
-    (NormalCmd::SearchSelectionExact, Editor::cmd_search_selection_exact, Key::Alt('*')),
-    (NormalCmd::SearchWordBackward, Editor::cmd_search_word_backward, Key::Char('#')),
-    (NormalCmd::ReplaceMode, Editor::cmd_replace_mode, Key::Char('R')),
-    (NormalCmd::ReplaceWithYanked, Editor::cmd_replace_with_yanked, Key::Char('R')),
-    (NormalCmd::GotoLine, |e, cx| e.acting(false, |e| e.cmd_goto_line(cx)), Key::Char('G')),
-    (NormalCmd::VimGotoLine, |e, cx| e.acting(true, |e| e.cmd_goto_line(cx)), Key::Char('G')),
-    (NormalCmd::Indent, |e, cx| e.acting(false, |e| e.cmd_indent_or_unindent(cx.with_key(Key::Char('>')))), Key::Char('>')),
-    (NormalCmd::VimIndent, |e, cx| e.acting(true, |e| e.cmd_indent_or_unindent(cx.with_key(Key::Char('>')))), Key::Char('>')),
-    (NormalCmd::Unindent, |e, cx| e.acting(false, |e| e.cmd_indent_or_unindent(cx.with_key(Key::Char('<')))), Key::Char('<')),
-    (NormalCmd::VimUnindent, |e, cx| e.acting(true, |e| e.cmd_indent_or_unindent(cx.with_key(Key::Char('<')))), Key::Char('<')),
-    (NormalCmd::Increment, |e, cx| e.acting(false, |e| e.cmd_increment(cx)), Key::Ctrl('a')),
-    (NormalCmd::VimIncrement, |e, cx| e.acting(true, |e| e.cmd_increment(cx)), Key::Ctrl('a')),
-    (NormalCmd::Decrement, |e, cx| e.acting(false, |e| e.cmd_decrement(cx)), Key::Ctrl('x')),
-    (NormalCmd::VimDecrement, |e, cx| e.acting(true, |e| e.cmd_decrement(cx)), Key::Ctrl('x')),
-    (NormalCmd::VimRepeatLastChange, |e, cx| e.acting(true, |e| e.cmd_vim_repeat_last_change(cx)), Key::Char('.')),
+    (
+        NormalCmd::SwitchCase,
+        |e, cx| e.acting(false, |e| e.cmd_switch_case(cx)),
+        Key::Char('~'),
+    ),
+    (
+        NormalCmd::VimSwitchCase,
+        |e, cx| e.acting(true, |e| e.cmd_switch_case(cx)),
+        Key::Char('~'),
+    ),
+    (
+        NormalCmd::SearchSelectionDetectWordBoundaries,
+        Editor::cmd_search_selection_detect_word_boundaries,
+        Key::Char('*'),
+    ),
+    (
+        NormalCmd::SearchSelectionExact,
+        Editor::cmd_search_selection_exact,
+        Key::Alt('*'),
+    ),
+    (
+        NormalCmd::SearchWordBackward,
+        Editor::cmd_search_word_backward,
+        Key::Char('#'),
+    ),
+    (
+        NormalCmd::ReplaceMode,
+        Editor::cmd_replace_mode,
+        Key::Char('R'),
+    ),
+    (
+        NormalCmd::ReplaceWithYanked,
+        Editor::cmd_replace_with_yanked,
+        Key::Char('R'),
+    ),
+    (
+        NormalCmd::GotoLine,
+        |e, cx| e.acting(false, |e| e.cmd_goto_line(cx)),
+        Key::Char('G'),
+    ),
+    (
+        NormalCmd::VimGotoLine,
+        |e, cx| e.acting(true, |e| e.cmd_goto_line(cx)),
+        Key::Char('G'),
+    ),
+    (
+        NormalCmd::Indent,
+        |e, cx| {
+            e.acting(false, |e| {
+                e.cmd_indent_or_unindent(cx.with_key(Key::Char('>')))
+            })
+        },
+        Key::Char('>'),
+    ),
+    (
+        NormalCmd::VimIndent,
+        |e, cx| {
+            e.acting(true, |e| {
+                e.cmd_indent_or_unindent(cx.with_key(Key::Char('>')))
+            })
+        },
+        Key::Char('>'),
+    ),
+    (
+        NormalCmd::Unindent,
+        |e, cx| {
+            e.acting(false, |e| {
+                e.cmd_indent_or_unindent(cx.with_key(Key::Char('<')))
+            })
+        },
+        Key::Char('<'),
+    ),
+    (
+        NormalCmd::VimUnindent,
+        |e, cx| {
+            e.acting(true, |e| {
+                e.cmd_indent_or_unindent(cx.with_key(Key::Char('<')))
+            })
+        },
+        Key::Char('<'),
+    ),
+    (
+        NormalCmd::Increment,
+        |e, cx| e.acting(false, |e| e.cmd_increment(cx)),
+        Key::Ctrl('a'),
+    ),
+    (
+        NormalCmd::VimIncrement,
+        |e, cx| e.acting(true, |e| e.cmd_increment(cx)),
+        Key::Ctrl('a'),
+    ),
+    (
+        NormalCmd::Decrement,
+        |e, cx| e.acting(false, |e| e.cmd_decrement(cx)),
+        Key::Ctrl('x'),
+    ),
+    (
+        NormalCmd::VimDecrement,
+        |e, cx| e.acting(true, |e| e.cmd_decrement(cx)),
+        Key::Ctrl('x'),
+    ),
+    (
+        NormalCmd::VimRepeatLastChange,
+        |e, cx| e.acting(true, |e| e.cmd_vim_repeat_last_change(cx)),
+        Key::Char('.'),
+    ),
     // vim's Visual mode's own (`:h v_o`, `:h v_u`, `:h v_y`), and its
     // blockwise one (`C-v`).
-    (NormalCmd::VimFlipSelections, |e, _| e.vim_visual_key('o'), Key::Char('o')),
-    (NormalCmd::VimSwitchToLowercase, |e, _| e.vim_visual_key('u'), Key::Char('u')),
-    (NormalCmd::VimSwitchToUppercase, |e, _| e.vim_visual_key('U'), Key::Char('U')),
-    (NormalCmd::VimYank, |e, cx| {
-        e.visual_capital_takes_lines(cx.key);
-        e.vim_visual_key('y')
-    }, Key::Char('y')),
-    (NormalCmd::VimVisualBlockMode, |e, _| e.toggle_block(), Key::Ctrl('v')),
-    (NormalCmd::RepeatLastChange, |e, cx| e.acting(false, |e| e.cmd_repeat_last_change(cx)), Key::Char('.')),
-    (NormalCmd::RepeatLastMotion, Editor::cmd_repeat_last_motion, Key::Alt('.')),
+    (
+        NormalCmd::VimFlipSelections,
+        |e, _| e.vim_visual_key('o'),
+        Key::Char('o'),
+    ),
+    (
+        NormalCmd::VimSwitchToLowercase,
+        |e, _| e.vim_visual_key('u'),
+        Key::Char('u'),
+    ),
+    (
+        NormalCmd::VimSwitchToUppercase,
+        |e, _| e.vim_visual_key('U'),
+        Key::Char('U'),
+    ),
+    (
+        NormalCmd::VimYank,
+        |e, cx| {
+            e.visual_capital_takes_lines(cx.key);
+            e.vim_visual_key('y')
+        },
+        Key::Char('y'),
+    ),
+    (
+        NormalCmd::VimVisualBlockMode,
+        |e, _| e.toggle_block(),
+        Key::Ctrl('v'),
+    ),
+    (
+        NormalCmd::RepeatLastChange,
+        |e, cx| e.acting(false, |e| e.cmd_repeat_last_change(cx)),
+        Key::Char('.'),
+    ),
+    (
+        NormalCmd::RepeatLastMotion,
+        Editor::cmd_repeat_last_motion,
+        Key::Alt('.'),
+    ),
     // helix's: bound to a key, it unbinds it, and the key leaves its menu.
     (NormalCmd::NoOp, |_, _| {}, Key::Esc),
 ];
@@ -479,7 +1230,10 @@ pub(super) const HELIX_NORMAL: &[(Key, NormalCmd)] = &[
     (Key::Char('`'), NormalCmd::SwitchToLowercase),
     (Key::Alt('`'), NormalCmd::SwitchToUppercase),
     (Key::Char('~'), NormalCmd::SwitchCase),
-    (Key::Char('*'), NormalCmd::SearchSelectionDetectWordBoundaries),
+    (
+        Key::Char('*'),
+        NormalCmd::SearchSelectionDetectWordBoundaries,
+    ),
     (Key::Alt('*'), NormalCmd::SearchSelectionExact),
     (Key::Char('R'), NormalCmd::ReplaceWithYanked),
     (Key::Char('G'), NormalCmd::GotoLine),
@@ -497,30 +1251,140 @@ pub(super) const HELIX_NORMAL: &[(Key, NormalCmd)] = &[
 /// condition holds, before either keymap's. A key whose item belongs to one
 /// keymap only is said by the item, not by the row.
 pub(super) const FLAVOR_NORMAL: &[(Key, NormalCmd, FlavorItem, super::groups::Only)] = &[
-    (Key::Char('`'), NormalCmd::CaseMode, FlavorItem::CaseMenu, Only::Helix),
+    (
+        Key::Char('`'),
+        NormalCmd::CaseMode,
+        FlavorItem::CaseMenu,
+        Only::Helix,
+    ),
     // `d` and `c` delete without filling the register, `A-d` and `A-c` cut.
-    (Key::Char('d'), NormalCmd::DeleteSelectionNoyank, FlavorItem::DeleteKeepsRegister, Only::Always),
-    (Key::Char('c'), NormalCmd::ChangeSelectionNoyank, FlavorItem::DeleteKeepsRegister, Only::Always),
-    (Key::Alt('d'), NormalCmd::DeleteSelection, FlavorItem::DeleteKeepsRegister, Only::Always),
-    (Key::Alt('c'), NormalCmd::ChangeSelection, FlavorItem::DeleteKeepsRegister, Only::Always),
-    (Key::Char('L'), NormalCmd::GotoNextSentence, FlavorItem::SentencesOnHL, Only::Always),
-    (Key::Char('H'), NormalCmd::GotoPrevSentence, FlavorItem::SentencesOnHL, Only::Always),
-    (Key::Char('M'), NormalCmd::AddMark, FlavorItem::MarksOnMQuote, Only::Always),
-    (Key::Char('\''), NormalCmd::GotoMark, FlavorItem::MarksOnMQuote, Only::Always),
-    (Key::Char('X'), NormalCmd::ExtendLineAbove, FlavorItem::XSelectsUpward, Only::Always),
-    (Key::Char('G'), NormalCmd::GotoLineOrLastLine, FlavorItem::BareGLastLine, Only::Always),
-    (Key::Alt('j'), NormalCmd::MoveSelectedLinesDown, FlavorItem::MoveLines, Only::Always),
-    (Key::Alt('k'), NormalCmd::MoveSelectedLinesUp, FlavorItem::MoveLines, Only::Always),
-    (Key::Char('0'), NormalCmd::GotoLineStart, FlavorItem::LineStartKeys, Only::Always),
-    (Key::Char('^'), NormalCmd::GotoFirstNonwhitespace, FlavorItem::LineStartKeys, Only::Always),
-    (Key::Char('!'), NormalCmd::ShellCommandLine, FlavorItem::ShellOnBang, Only::Always),
+    (
+        Key::Char('d'),
+        NormalCmd::DeleteSelectionNoyank,
+        FlavorItem::DeleteKeepsRegister,
+        Only::Always,
+    ),
+    (
+        Key::Char('c'),
+        NormalCmd::ChangeSelectionNoyank,
+        FlavorItem::DeleteKeepsRegister,
+        Only::Always,
+    ),
+    (
+        Key::Alt('d'),
+        NormalCmd::DeleteSelection,
+        FlavorItem::DeleteKeepsRegister,
+        Only::Always,
+    ),
+    (
+        Key::Alt('c'),
+        NormalCmd::ChangeSelection,
+        FlavorItem::DeleteKeepsRegister,
+        Only::Always,
+    ),
+    (
+        Key::Char('L'),
+        NormalCmd::GotoNextSentence,
+        FlavorItem::SentencesOnHL,
+        Only::Always,
+    ),
+    (
+        Key::Char('H'),
+        NormalCmd::GotoPrevSentence,
+        FlavorItem::SentencesOnHL,
+        Only::Always,
+    ),
+    (
+        Key::Char('M'),
+        NormalCmd::AddMark,
+        FlavorItem::MarksOnMQuote,
+        Only::Always,
+    ),
+    (
+        Key::Char('\''),
+        NormalCmd::GotoMark,
+        FlavorItem::MarksOnMQuote,
+        Only::Always,
+    ),
+    (
+        Key::Char('X'),
+        NormalCmd::ExtendLineAbove,
+        FlavorItem::XSelectsUpward,
+        Only::Always,
+    ),
+    (
+        Key::Char('G'),
+        NormalCmd::GotoLineOrLastLine,
+        FlavorItem::BareGLastLine,
+        Only::Always,
+    ),
+    (
+        Key::Alt('j'),
+        NormalCmd::MoveSelectedLinesDown,
+        FlavorItem::MoveLines,
+        Only::Always,
+    ),
+    (
+        Key::Alt('k'),
+        NormalCmd::MoveSelectedLinesUp,
+        FlavorItem::MoveLines,
+        Only::Always,
+    ),
+    (
+        Key::Char('0'),
+        NormalCmd::GotoLineStart,
+        FlavorItem::LineStartKeys,
+        Only::Always,
+    ),
+    (
+        Key::Char('^'),
+        NormalCmd::GotoFirstNonwhitespace,
+        FlavorItem::LineStartKeys,
+        Only::Always,
+    ),
+    (
+        Key::Char('!'),
+        NormalCmd::ShellCommandLine,
+        FlavorItem::ShellOnBang,
+        Only::Always,
+    ),
     // With `delete_keeps_register` too, `D` follows `d` and `A-D` `A-d`.
-    (Key::Char('D'), NormalCmd::DeleteToLineEndNoyank, FlavorItem::DToLineEnd, Only::Also(FlavorItem::DeleteKeepsRegister)),
-    (Key::Alt('D'), NormalCmd::DeleteToLineEnd, FlavorItem::DToLineEnd, Only::Also(FlavorItem::DeleteKeepsRegister)),
-    (Key::Char('D'), NormalCmd::DeleteToLineEnd, FlavorItem::DToLineEnd, Only::Always),
-    (Key::Alt('D'), NormalCmd::DeleteToLineEndNoyank, FlavorItem::DToLineEnd, Only::Always),
-    (Key::Esc, NormalCmd::NormalModeAndCollapse, FlavorItem::EscCollapses, Only::Always),
-    (Key::Char(' '), NormalCmd::SpaceMode, FlavorItem::VimSpaceMenu, Only::Vim),
+    (
+        Key::Char('D'),
+        NormalCmd::DeleteToLineEndNoyank,
+        FlavorItem::DToLineEnd,
+        Only::Also(FlavorItem::DeleteKeepsRegister),
+    ),
+    (
+        Key::Alt('D'),
+        NormalCmd::DeleteToLineEnd,
+        FlavorItem::DToLineEnd,
+        Only::Also(FlavorItem::DeleteKeepsRegister),
+    ),
+    (
+        Key::Char('D'),
+        NormalCmd::DeleteToLineEnd,
+        FlavorItem::DToLineEnd,
+        Only::Always,
+    ),
+    (
+        Key::Alt('D'),
+        NormalCmd::DeleteToLineEndNoyank,
+        FlavorItem::DToLineEnd,
+        Only::Always,
+    ),
+    (
+        Key::Esc,
+        NormalCmd::NormalModeAndCollapse,
+        FlavorItem::EscCollapses,
+        Only::Always,
+    ),
+    (
+        Key::Char(' '),
+        NormalCmd::SpaceMode,
+        FlavorItem::VimSpaceMenu,
+        Only::Vim,
+    ),
 ];
 
 /// **helix's keys that vim leaves free**: under vim they reach
@@ -603,14 +1467,46 @@ pub(super) const VIM_NORMAL: &[(Key, NormalCmd, Option<When>)] = &[
     (Key::Char('j'), NormalCmd::MoveLineDown, None),
     (Key::Down, NormalCmd::MoveLineDown, None),
     (Key::Enter, NormalCmd::GotoNextLineNonwhitespace, None),
-    (Key::Char('w'), NormalCmd::JumpNextWordStart, Some(when::vim_word_motion)),
-    (Key::Char('W'), NormalCmd::JumpNextLongWordStart, Some(when::vim_word_motion)),
-    (Key::Char('b'), NormalCmd::JumpPrevWordStart, Some(when::vim_word_motion)),
-    (Key::Char('B'), NormalCmd::JumpPrevLongWordStart, Some(when::vim_word_motion)),
-    (Key::Char('e'), NormalCmd::JumpNextWordEnd, Some(when::vim_word_motion)),
-    (Key::Char('E'), NormalCmd::JumpNextLongWordEnd, Some(when::vim_word_motion)),
-    (Key::Char('{'), NormalCmd::JumpPrevParagraph, Some(when::vim_word_motion)),
-    (Key::Char('}'), NormalCmd::JumpNextParagraph, Some(when::vim_word_motion)),
+    (
+        Key::Char('w'),
+        NormalCmd::JumpNextWordStart,
+        Some(when::vim_word_motion),
+    ),
+    (
+        Key::Char('W'),
+        NormalCmd::JumpNextLongWordStart,
+        Some(when::vim_word_motion),
+    ),
+    (
+        Key::Char('b'),
+        NormalCmd::JumpPrevWordStart,
+        Some(when::vim_word_motion),
+    ),
+    (
+        Key::Char('B'),
+        NormalCmd::JumpPrevLongWordStart,
+        Some(when::vim_word_motion),
+    ),
+    (
+        Key::Char('e'),
+        NormalCmd::JumpNextWordEnd,
+        Some(when::vim_word_motion),
+    ),
+    (
+        Key::Char('E'),
+        NormalCmd::JumpNextLongWordEnd,
+        Some(when::vim_word_motion),
+    ),
+    (
+        Key::Char('{'),
+        NormalCmd::JumpPrevParagraph,
+        Some(when::vim_word_motion),
+    ),
+    (
+        Key::Char('}'),
+        NormalCmd::JumpNextParagraph,
+        Some(when::vim_word_motion),
+    ),
     (Key::Char('H'), NormalCmd::GotoWindowTop, None),
     (Key::Char('M'), NormalCmd::GotoWindowCenter, None),
     (Key::Char('L'), NormalCmd::GotoWindowBottom, None),
@@ -618,35 +1514,123 @@ pub(super) const VIM_NORMAL: &[(Key, NormalCmd, Option<When>)] = &[
     (Key::Char(')'), NormalCmd::JumpNextSentence, None),
     (Key::Char('m'), NormalCmd::AddMark, Some(when::typed)),
     (Key::Char('V'), NormalCmd::SelectLineMode, None),
-    (Key::Char(';'), NormalCmd::RepeatFindChar, Some(when::a_find_to_repeat)),
-    (Key::Char(','), NormalCmd::RepeatFindCharReverse, Some(when::a_find_to_repeat)),
-    (Key::Char('d'), NormalCmd::OperatorDelete, Some(when::not_extending)),
-    (Key::Char('c'), NormalCmd::OperatorChange, Some(when::not_extending)),
-    (Key::Char('y'), NormalCmd::OperatorYank, Some(when::not_extending)),
-    (Key::Char('>'), NormalCmd::OperatorIndent, Some(when::not_extending)),
-    (Key::Char('<'), NormalCmd::OperatorUnindent, Some(when::not_extending)),
+    (
+        Key::Char(';'),
+        NormalCmd::RepeatFindChar,
+        Some(when::a_find_to_repeat),
+    ),
+    (
+        Key::Char(','),
+        NormalCmd::RepeatFindCharReverse,
+        Some(when::a_find_to_repeat),
+    ),
+    (
+        Key::Char('d'),
+        NormalCmd::OperatorDelete,
+        Some(when::not_extending),
+    ),
+    (
+        Key::Char('c'),
+        NormalCmd::OperatorChange,
+        Some(when::not_extending),
+    ),
+    (
+        Key::Char('y'),
+        NormalCmd::OperatorYank,
+        Some(when::not_extending),
+    ),
+    (
+        Key::Char('>'),
+        NormalCmd::OperatorIndent,
+        Some(when::not_extending),
+    ),
+    (
+        Key::Char('<'),
+        NormalCmd::OperatorUnindent,
+        Some(when::not_extending),
+    ),
     (Key::Char('>'), NormalCmd::VimIndent, None),
     (Key::Char('<'), NormalCmd::VimUnindent, None),
-    (Key::Char('i'), NormalCmd::SelectInnerObject, Some(when::extending)),
-    (Key::Char('a'), NormalCmd::SelectAroundObject, Some(when::extending)),
+    (
+        Key::Char('i'),
+        NormalCmd::SelectInnerObject,
+        Some(when::extending),
+    ),
+    (
+        Key::Char('a'),
+        NormalCmd::SelectAroundObject,
+        Some(when::extending),
+    ),
     // **vim's own versions of helix's commands**: the same keys, the `vim_` twin of each command, so
     // `insert_mode` means helix's `i` under either keymap.
     // vim's Visual mode: these act on the whole selection and leave it.
-    (Key::Char('o'), NormalCmd::VimFlipSelections, Some(when::typed_extending)),
-    (Key::Char('u'), NormalCmd::VimSwitchToLowercase, Some(when::typed_extending)),
-    (Key::Char('U'), NormalCmd::VimSwitchToUppercase, Some(when::typed_extending)),
-    (Key::Char('y'), NormalCmd::VimYank, Some(when::typed_extending)),
-    (Key::Char('x'), NormalCmd::DeleteSelection, Some(when::typed_extending)),
-    (Key::Char('s'), NormalCmd::ChangeSelection, Some(when::typed_extending)),
+    (
+        Key::Char('o'),
+        NormalCmd::VimFlipSelections,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('u'),
+        NormalCmd::VimSwitchToLowercase,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('U'),
+        NormalCmd::VimSwitchToUppercase,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('y'),
+        NormalCmd::VimYank,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('x'),
+        NormalCmd::DeleteSelection,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('s'),
+        NormalCmd::ChangeSelection,
+        Some(when::typed_extending),
+    ),
     // The capitals take the selection's whole lines (vim's `v_visop`).
-    (Key::Char('Y'), NormalCmd::VimYank, Some(when::typed_extending)),
-    (Key::Char('X'), NormalCmd::DeleteSelection, Some(when::typed_extending)),
-    (Key::Char('D'), NormalCmd::DeleteSelection, Some(when::typed_extending)),
-    (Key::Char('C'), NormalCmd::ChangeSelection, Some(when::typed_extending)),
-    (Key::Char('R'), NormalCmd::ChangeSelection, Some(when::typed_extending)),
+    (
+        Key::Char('Y'),
+        NormalCmd::VimYank,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('X'),
+        NormalCmd::DeleteSelection,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('D'),
+        NormalCmd::DeleteSelection,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('C'),
+        NormalCmd::ChangeSelection,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Char('R'),
+        NormalCmd::ChangeSelection,
+        Some(when::typed_extending),
+    ),
     // vim-surround's `xmap S`: the selection wrapped in the pair typed next.
-    (Key::Char('S'), NormalCmd::SurroundAdd, Some(when::typed_extending)),
-    (Key::Ctrl('v'), NormalCmd::VimVisualBlockMode, Some(when::typed)),
+    (
+        Key::Char('S'),
+        NormalCmd::SurroundAdd,
+        Some(when::typed_extending),
+    ),
+    (
+        Key::Ctrl('v'),
+        NormalCmd::VimVisualBlockMode,
+        Some(when::typed),
+    ),
     (Key::Char('i'), NormalCmd::VimInsertMode, None),
     (Key::Char('a'), NormalCmd::VimAppendMode, None),
     (Key::Char('I'), NormalCmd::VimInsertAtLineStart, None),
@@ -674,7 +1658,11 @@ pub(super) const VIM_NORMAL: &[(Key, NormalCmd, Option<When>)] = &[
     // holds it as a yumete key).
     (Key::Char('\''), NormalCmd::GotoMark, None),
     (Key::Char('#'), NormalCmd::SearchWordBackward, None),
-    (Key::Char('R'), NormalCmd::ReplaceMode, Some(when::not_extending)),
+    (
+        Key::Char('R'),
+        NormalCmd::ReplaceMode,
+        Some(when::not_extending),
+    ),
     (Key::Char('.'), NormalCmd::VimRepeatLastChange, None),
 ];
 
@@ -711,7 +1699,6 @@ mod when {
     pub(super) fn typed_extending(e: &Editor, _: &Cx) -> bool {
         e.extend && !e.expanding_alias
     }
-
 }
 
 /// **Select mode: the keys that extend instead of move** (helix's
@@ -754,34 +1741,138 @@ pub(super) const SELECT_NORMAL: &[(Key, NormalCmd)] = &[
 /// beside it, run extending the selection. The key is the one its twin
 /// answers to.
 pub(super) const EXTEND_COMMANDS: &[NormalCommand] = &[
-    (NormalCmd::ExtendCharLeft, |e, cx| e.extending(cx, NormalCmd::MoveCharLeft), Key::Char('h')),
-    (NormalCmd::ExtendCharRight, |e, cx| e.extending(cx, NormalCmd::MoveCharRight), Key::Char('l')),
-    (NormalCmd::ExtendVisualLineUp, |e, cx| e.extending(cx, NormalCmd::MoveVisualLineUp), Key::Char('k')),
-    (NormalCmd::ExtendVisualLineDown, |e, cx| e.extending(cx, NormalCmd::MoveVisualLineDown), Key::Char('j')),
-    (NormalCmd::ExtendLineUp, |e, cx| e.extending(cx, NormalCmd::MoveLineUp), Key::Char('k')),
-    (NormalCmd::ExtendLineDown, |e, cx| e.extending(cx, NormalCmd::MoveLineDown), Key::Char('j')),
-    (NormalCmd::ExtendNextWordStart, |e, cx| e.extending(cx, NormalCmd::MoveNextWordStart), Key::Char('w')),
-    (NormalCmd::ExtendPrevWordStart, |e, cx| e.extending(cx, NormalCmd::MovePrevWordStart), Key::Char('b')),
-    (NormalCmd::ExtendNextWordEnd, |e, cx| e.extending(cx, NormalCmd::MoveNextWordEnd), Key::Char('e')),
-    (NormalCmd::ExtendNextLongWordStart, |e, cx| e.extending(cx, NormalCmd::MoveNextLongWordStart), Key::Char('W')),
-    (NormalCmd::ExtendPrevLongWordStart, |e, cx| e.extending(cx, NormalCmd::MovePrevLongWordStart), Key::Char('B')),
-    (NormalCmd::ExtendNextLongWordEnd, |e, cx| e.extending(cx, NormalCmd::MoveNextLongWordEnd), Key::Char('E')),
+    (
+        NormalCmd::ExtendCharLeft,
+        |e, cx| e.extending(cx, NormalCmd::MoveCharLeft),
+        Key::Char('h'),
+    ),
+    (
+        NormalCmd::ExtendCharRight,
+        |e, cx| e.extending(cx, NormalCmd::MoveCharRight),
+        Key::Char('l'),
+    ),
+    (
+        NormalCmd::ExtendVisualLineUp,
+        |e, cx| e.extending(cx, NormalCmd::MoveVisualLineUp),
+        Key::Char('k'),
+    ),
+    (
+        NormalCmd::ExtendVisualLineDown,
+        |e, cx| e.extending(cx, NormalCmd::MoveVisualLineDown),
+        Key::Char('j'),
+    ),
+    (
+        NormalCmd::ExtendLineUp,
+        |e, cx| e.extending(cx, NormalCmd::MoveLineUp),
+        Key::Char('k'),
+    ),
+    (
+        NormalCmd::ExtendLineDown,
+        |e, cx| e.extending(cx, NormalCmd::MoveLineDown),
+        Key::Char('j'),
+    ),
+    (
+        NormalCmd::ExtendNextWordStart,
+        |e, cx| e.extending(cx, NormalCmd::MoveNextWordStart),
+        Key::Char('w'),
+    ),
+    (
+        NormalCmd::ExtendPrevWordStart,
+        |e, cx| e.extending(cx, NormalCmd::MovePrevWordStart),
+        Key::Char('b'),
+    ),
+    (
+        NormalCmd::ExtendNextWordEnd,
+        |e, cx| e.extending(cx, NormalCmd::MoveNextWordEnd),
+        Key::Char('e'),
+    ),
+    (
+        NormalCmd::ExtendNextLongWordStart,
+        |e, cx| e.extending(cx, NormalCmd::MoveNextLongWordStart),
+        Key::Char('W'),
+    ),
+    (
+        NormalCmd::ExtendPrevLongWordStart,
+        |e, cx| e.extending(cx, NormalCmd::MovePrevLongWordStart),
+        Key::Char('B'),
+    ),
+    (
+        NormalCmd::ExtendNextLongWordEnd,
+        |e, cx| e.extending(cx, NormalCmd::MoveNextLongWordEnd),
+        Key::Char('E'),
+    ),
     // helix's: with a selection being extended, the next match is added as
     // a selection of its own.
-    (NormalCmd::ExtendSearchNext, |e, cx| e.extending(cx, NormalCmd::SearchNext), Key::Char('n')),
-    (NormalCmd::ExtendSearchPrev, |e, cx| e.extending(cx, NormalCmd::SearchPrev), Key::Char('N')),
-    (NormalCmd::ExtendTillChar, |e, cx| e.extending(cx, NormalCmd::FindTillChar), Key::Char('t')),
-    (NormalCmd::ExtendNextChar, |e, cx| e.extending(cx, NormalCmd::FindNextChar), Key::Char('f')),
-    (NormalCmd::ExtendTillPrevChar, |e, cx| e.extending(cx, NormalCmd::TillPrevChar), Key::Char('T')),
-    (NormalCmd::ExtendPrevChar, |e, cx| e.extending(cx, NormalCmd::FindPrevChar), Key::Char('F')),
-    (NormalCmd::ExtendToLineStart, |e, cx| e.extending(cx, NormalCmd::GotoLineStart), Key::Home),
-    (NormalCmd::ExtendToLineEnd, |e, cx| e.extending(cx, NormalCmd::GotoLineEnd), Key::End),
-    (NormalCmd::ExtendParentNodeEnd, |e, cx| e.extending(cx, NormalCmd::MoveParentNodeEnd), Key::Alt('e')),
-    (NormalCmd::ExtendParentNodeStart, |e, cx| e.extending(cx, NormalCmd::MoveParentNodeStart), Key::Alt('b')),
-    (NormalCmd::ExtendToFileStart, |e, cx| e.extending(cx, NormalCmd::GotoFileStart), Key::Char('g')),
-    (NormalCmd::ExtendToFileEnd, |e, cx| e.extending(cx, NormalCmd::GotoFileEnd), Key::Char('e')),
-    (NormalCmd::ExtendToLastLine, |e, cx| e.extending(cx, NormalCmd::GotoLastLine), Key::Char('e')),
-    (NormalCmd::ExtendToWord, |e, cx| e.extending(cx, NormalCmd::GotoWord), Key::Char('w')),
+    (
+        NormalCmd::ExtendSearchNext,
+        |e, cx| e.extending(cx, NormalCmd::SearchNext),
+        Key::Char('n'),
+    ),
+    (
+        NormalCmd::ExtendSearchPrev,
+        |e, cx| e.extending(cx, NormalCmd::SearchPrev),
+        Key::Char('N'),
+    ),
+    (
+        NormalCmd::ExtendTillChar,
+        |e, cx| e.extending(cx, NormalCmd::FindTillChar),
+        Key::Char('t'),
+    ),
+    (
+        NormalCmd::ExtendNextChar,
+        |e, cx| e.extending(cx, NormalCmd::FindNextChar),
+        Key::Char('f'),
+    ),
+    (
+        NormalCmd::ExtendTillPrevChar,
+        |e, cx| e.extending(cx, NormalCmd::TillPrevChar),
+        Key::Char('T'),
+    ),
+    (
+        NormalCmd::ExtendPrevChar,
+        |e, cx| e.extending(cx, NormalCmd::FindPrevChar),
+        Key::Char('F'),
+    ),
+    (
+        NormalCmd::ExtendToLineStart,
+        |e, cx| e.extending(cx, NormalCmd::GotoLineStart),
+        Key::Home,
+    ),
+    (
+        NormalCmd::ExtendToLineEnd,
+        |e, cx| e.extending(cx, NormalCmd::GotoLineEnd),
+        Key::End,
+    ),
+    (
+        NormalCmd::ExtendParentNodeEnd,
+        |e, cx| e.extending(cx, NormalCmd::MoveParentNodeEnd),
+        Key::Alt('e'),
+    ),
+    (
+        NormalCmd::ExtendParentNodeStart,
+        |e, cx| e.extending(cx, NormalCmd::MoveParentNodeStart),
+        Key::Alt('b'),
+    ),
+    (
+        NormalCmd::ExtendToFileStart,
+        |e, cx| e.extending(cx, NormalCmd::GotoFileStart),
+        Key::Char('g'),
+    ),
+    (
+        NormalCmd::ExtendToFileEnd,
+        |e, cx| e.extending(cx, NormalCmd::GotoFileEnd),
+        Key::Char('e'),
+    ),
+    (
+        NormalCmd::ExtendToLastLine,
+        |e, cx| e.extending(cx, NormalCmd::GotoLastLine),
+        Key::Char('e'),
+    ),
+    (
+        NormalCmd::ExtendToWord,
+        |e, cx| e.extending(cx, NormalCmd::GotoWord),
+        Key::Char('w'),
+    ),
 ];
 
 /// The method behind a command's name.
@@ -814,7 +1905,9 @@ pub(super) fn place_of(name: &str, at: &super::groups::Context) -> Option<(Pendi
     }
     // A key the flavour gives to something else is not this command's.
     let flavor_took = |key: &Key| {
-        FLAVOR_NORMAL.iter().any(|(k, _, item, only)| k == key && at.has(Some(*item)) && at.holds(*only))
+        FLAVOR_NORMAL
+            .iter()
+            .any(|(k, _, item, only)| k == key && at.has(Some(*item)) && at.holds(*only))
     };
     if at.vim {
         if let Some((key, _, _)) = VIM_NORMAL.iter().find(|(_, n, _)| *n == name) {
@@ -824,19 +1917,33 @@ pub(super) fn place_of(name: &str, at: &super::groups::Context) -> Option<(Pendi
     // A helix key the vim preset gives to something else is not this
     // command's under vim (`j` is `move_line_down` there).
     let taken = |key: &Key| {
-        flavor_took(key) || (at.vim && VIM_NORMAL.iter().any(|(k, _, when)| k == key && when.is_none()))
+        flavor_took(key)
+            || (at.vim
+                && VIM_NORMAL
+                    .iter()
+                    .any(|(k, _, when)| k == key && when.is_none()))
     };
-    if let Some((key, _)) = HELIX_NORMAL.iter().find(|(key, n)| *n == name && !taken(key)) {
+    if let Some((key, _)) = HELIX_NORMAL
+        .iter()
+        .find(|(key, n)| *n == name && !taken(key))
+    {
         return Some((Pending::None, *key));
     }
-    if let Some((key, _)) = SELECT_NORMAL.iter().find(|(key, n)| *n == name && !taken(key)) {
+    if let Some((key, _)) = SELECT_NORMAL
+        .iter()
+        .find(|(key, n)| *n == name && !taken(key))
+    {
         return Some((Pending::None, *key));
     }
     // A group's select-mode rows hold only while extending; their command
     // is there to be found either way.
-    let selecting = super::groups::Context { extend: true, ..*at };
+    let selecting = super::groups::Context {
+        extend: true,
+        ..*at
+    };
     static VIM_RUNS: std::sync::OnceLock<super::keymap::KeyTree> = std::sync::OnceLock::new();
-    let vim_runs = VIM_RUNS.get_or_init(|| super::keymap::KeyTree::of_preset(yumete_cjk::KeyPreset::Vim));
+    let vim_runs =
+        VIM_RUNS.get_or_init(|| super::keymap::KeyTree::of_preset(yumete_cjk::KeyPreset::Vim));
     [*at, selecting].iter().find_map(|at| {
         super::groups::GROUPS.iter().find_map(|group| {
             group
@@ -863,7 +1970,9 @@ pub(super) fn place_of(name: &str, at: &super::groups::Context) -> Option<(Pendi
 /// tree; helix's at the factory flavour for a group the keymap has no key
 /// for, as a command's place is still told by its group.
 fn home_of(group: &super::groups::Group, at: &super::groups::Context) -> Option<Vec<String>> {
-    let place = super::groups::GROUPS.iter().position(|g| std::ptr::eq(*g, group))?;
+    let place = super::groups::GROUPS
+        .iter()
+        .position(|g| std::ptr::eq(*g, group))?;
     super::keymap::home_paths(at)[place].clone().or_else(|| {
         let helix = super::groups::Context::for_docs();
         super::keymap::home_paths(&helix)[place].clone()
@@ -875,13 +1984,21 @@ fn home_of(group: &super::groups::Group, at: &super::groups::Context) -> Option<
 /// it has one whose condition `holds`, helix's otherwise. The key tree asks
 /// it which keys open a group (`keymap.rs`), with every condition holding,
 /// as for a key typed.
-pub(super) fn top_command(key: Key, at: &super::groups::Context, holds: &dyn Fn(When) -> bool) -> Option<NormalCmd> {
-    let flavored = FLAVOR_NORMAL.iter().find(|(k, _, item, only)| *k == key && at.has(Some(*item)) && at.holds(*only));
+pub(super) fn top_command(
+    key: Key,
+    at: &super::groups::Context,
+    holds: &dyn Fn(When) -> bool,
+) -> Option<NormalCmd> {
+    let flavored = FLAVOR_NORMAL
+        .iter()
+        .find(|(k, _, item, only)| *k == key && at.has(Some(*item)) && at.holds(*only));
     if let Some((_, name, _, _)) = flavored {
         return Some(*name);
     }
     if at.vim {
-        let vim = VIM_NORMAL.iter().find(|(k, _, when)| *k == key && when.is_none_or(holds));
+        let vim = VIM_NORMAL
+            .iter()
+            .find(|(k, _, when)| *k == key && when.is_none_or(holds));
         if let Some((_, name, _)) = vim {
             return Some(*name);
         }
@@ -891,17 +2008,28 @@ pub(super) fn top_command(key: Key, at: &super::groups::Context, holds: &dyn Fn(
             return Some(*name);
         }
     }
-    if at.vim && !at.alias && HELIX_KEYS_UNDER_VIM.contains(&key) && !at.has(Some(FlavorItem::HelixKeysUnderVim)) {
+    if at.vim
+        && !at.alias
+        && HELIX_KEYS_UNDER_VIM.contains(&key)
+        && !at.has(Some(FlavorItem::HelixKeysUnderVim))
+    {
         return None;
     }
-    HELIX_NORMAL.iter().find(|(k, _)| *k == key).map(|(_, name)| *name)
+    HELIX_NORMAL
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, name)| *name)
 }
 
 /// **The keys that reach a command**, in a binding's spelling (`gh`,
 /// `" f"`): the group's keys and the command's own.
 pub(super) fn keys_of(place: (Pending, Key), at: &super::groups::Context) -> String {
     let (pending, key) = place;
-    let path = pending.group().and_then(|group| home_of(group, at)).map(|path| path.concat()).unwrap_or_default();
+    let path = pending
+        .group()
+        .and_then(|group| home_of(group, at))
+        .map(|path| path.concat())
+        .unwrap_or_default();
     format!("{path}{}", super::keys::key_internal(key))
 }
 
@@ -919,7 +2047,9 @@ impl Editor {
     /// the command answers to by default (commands sharing one body tell
     /// their names apart by it). `false` when no command has the name.
     pub(super) fn run_normal(&mut self, name: &str) -> bool {
-        let Some(&(cmd, run, key)) = normal_command(name) else { return false };
+        let Some(&(cmd, run, key)) = normal_command(name) else {
+            return false;
+        };
         let operator_count = self.count;
         let count = self.take_count();
         // In a table's grid a name means its action done to a cell.
@@ -928,7 +2058,15 @@ impl Editor {
         }
         self.before_a_motion(cmd);
         let before = (self.current, self.sel.head());
-        run(self, Cx { key, count, operator_count, continuing_zong: false });
+        run(
+            self,
+            Cx {
+                key,
+                count,
+                operator_count,
+                continuing_zong: false,
+            },
+        );
         self.fail_if_it_stood_still(cmd, before);
         self.note_the_group_count(operator_count);
         true
@@ -947,7 +2085,8 @@ impl Editor {
     /// command — never helix's key under vim's keymap, nor the default where
     /// the reader has moved it.
     pub fn keys_now(&self, name: &str) -> Option<String> {
-        self.run_now(name).map(|run| yumete_cjk::actions::spell(&run))
+        self.run_now(name)
+            .map(|run| yumete_cjk::actions::spell(&run))
     }
 
     /// [`Self::keys_now`] in the internal spelling.
@@ -968,13 +2107,21 @@ impl Editor {
         // vim's `;` repeats an `f` only after one.)
         let reaches = |run: &str| match super::keys::pressed_key(run) {
             Some(key) => {
-                let cx = Cx { key, count: 1, operator_count: None, continuing_zong: false };
+                let cx = Cx {
+                    key,
+                    count: 1,
+                    operator_count: None,
+                    continuing_zong: false,
+                };
                 self.normal_command_for(&cx).is_some()
             }
             None => true,
         };
         let taken = |run: &str| aliases.contains_key(run) || self.normal_tree.opens(run);
-        if let Some(run) = self.normal_keys_for(name).filter(|run| !taken(run) && reaches(run)) {
+        if let Some(run) = self
+            .normal_keys_for(name)
+            .filter(|run| !taken(run) && reaches(run))
+        {
             return Some(shown(run));
         }
         let mut mine: Vec<String> = aliases
@@ -994,7 +2141,9 @@ impl Editor {
     pub(super) fn normal_hint(&self, slots: &[&[NormalCmd]]) -> Option<String> {
         let mut shown: Vec<String> = Vec::new();
         for slot in slots {
-            let Some(run) = slot.iter().find_map(|cmd| self.run_now(cmd.name())) else { continue };
+            let Some(run) = slot.iter().find_map(|cmd| self.run_now(cmd.name())) else {
+                continue;
+            };
             let one = super::places::hint_run(&run);
             if !shown.contains(&one) {
                 shown.push(one);
@@ -1038,7 +2187,11 @@ impl Editor {
         );
         // Keys a binding plays are asked too: its run is vim's mapping.
         let asked = !self.expanding_alias || self.binding_depth > 0;
-        if must_move && asked && self.pending == Pending::None && before == (self.current, self.sel.head()) {
+        if must_move
+            && asked
+            && self.pending == Pending::None
+            && before == (self.current, self.sel.head())
+        {
             self.fail_the_motion();
         }
     }
@@ -1070,7 +2223,9 @@ impl Editor {
     /// `extend_*` command is. A command that waits for a character or a
     /// label (`f`, `g w`) extends when it arrives.
     pub(super) fn extending(&mut self, cx: Cx, cmd: NormalCmd) {
-        let Some(&(_, run, _)) = normal_cmd(cmd) else { return };
+        let Some(&(_, run, _)) = normal_cmd(cmd) else {
+            return;
+        };
         let was = self.extend;
         self.extend = true;
         if !self.takes_by_name(cmd, cx.count) {
@@ -1116,7 +2271,9 @@ impl Editor {
     /// Run the motion a wait was for, extending or not as the command that
     /// began the wait asked ([`Self::extending`]).
     pub(super) fn as_asked(&mut self, motion: impl FnOnce(&mut Self)) {
-        let Some(asked) = self.motion_extend.take() else { return motion(self) };
+        let Some(asked) = self.motion_extend.take() else {
+            return motion(self);
+        };
         let was = self.extend;
         self.extend = asked;
         motion(self);
@@ -1143,7 +2300,9 @@ impl Editor {
             Key::Backspace => 'b',
             _ => 'h',
         };
-        self.repeat(cx.count, |e| e.step_sideways(motion::prev_grapheme, Some(wrap)))
+        self.repeat(cx.count, |e| {
+            e.step_sideways(motion::prev_grapheme, Some(wrap))
+        })
     }
 
     pub(super) fn cmd_move_char_right(&mut self, cx: Cx) {
@@ -1154,7 +2313,9 @@ impl Editor {
             Key::Right => '>',
             _ => 'l',
         };
-        self.repeat(cx.count, |e| e.step_sideways(motion::next_grapheme, Some(wrap)))
+        self.repeat(cx.count, |e| {
+            e.step_sideways(motion::next_grapheme, Some(wrap))
+        })
     }
 
     // **`j`/`k` 是 vim 和 helix 真的答不一樣的一處**。
@@ -1197,7 +2358,8 @@ impl Editor {
         // vim's `2$` is the end of the next line (`:h $`).
         if self.as_vim() && cx.count > 1 {
             let rope = self.current_buffer().rope();
-            let line = (rope.char_to_line(self.sel.head()) + cx.count - 1).min(motion::last_line(rope));
+            let line =
+                (rope.char_to_line(self.sel.head()) + cx.count - 1).min(motion::last_line(rope));
             let at = rope.line_to_char(line);
             self.move_head(at);
         }
@@ -1215,7 +2377,10 @@ impl Editor {
                 let line = rope.char_to_line(head);
                 let text = rope.line(line);
                 let len = text.len_chars();
-                let ending = match (len.checked_sub(2).map(|i| text.char(i)), len.checked_sub(1).map(|i| text.char(i))) {
+                let ending = match (
+                    len.checked_sub(2).map(|i| text.char(i)),
+                    len.checked_sub(1).map(|i| text.char(i)),
+                ) {
                     (Some('\r'), Some('\n')) => 2,
                     (_, Some('\n' | '\r')) => 1,
                     _ => 0,
@@ -1235,10 +2400,17 @@ impl Editor {
     // holds characters.
     #[allow(unused_variables)]
     pub(super) fn cmd_goto_next_line_nonwhitespace(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // **On the last line it fails and stays** (`:h <CR>`, measured in
         // nvim); a count past the end stops on the last line, as `5+` does.
-        let down = motion::Motion::Line { down: key != Key::Char('-') };
+        let down = motion::Motion::Line {
+            down: key != Key::Char('-'),
+        };
         if self.run_motion(down) == motion::Span::Missed {
             return;
         }
@@ -1264,18 +2436,23 @@ impl Editor {
     // 看得見視口的動作，記在 §5.95。
     #[allow(unused_variables)]
     pub(super) fn cmd_jump_by_word(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         let Key::Char(c) = key else { return };
         let grain = self.word_grain();
-        let step = crate::vim::step_for(&c.to_string(), grain, None)
-            .expect("the guard just asked");
+        let step = crate::vim::step_for(&c.to_string(), grain, None).expect("the guard just asked");
         // **`w` from the file's last character fails** (nvim's `fwd_word`),
         // ending the macro or binding playing it; one that gets there on
         // the way does not.
         let rope = self.current_buffer().rope();
         let from = self.sel.head().min(rope.len_chars());
         let stop = motion::line_end(rope, rope.line_to_char(motion::last_line(rope)));
-        let stuck = matches!(c, 'w' | 'W') && (from >= stop || motion::next_grapheme(rope, from) >= stop);
+        let stuck =
+            matches!(c, 'w' | 'W') && (from >= stop || motion::next_grapheme(rope, from) >= stop);
         self.repeat(count, |e| {
             let span = e.read_motion(step.motion, motion::Reading::Caret);
             // **An empty line is a word to vim** (`:h word`, measured):
@@ -1307,7 +2484,12 @@ impl Editor {
     // Word motions (Helix `w`/`b`/`e`, and WORD `W`/`B`/`E`).
     #[allow(unused_variables)]
     pub(super) fn cmd_move_next_word_start(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat(count, |e| e.select_word_forward(false));
     }
 
@@ -1322,11 +2504,16 @@ impl Editor {
     // directions.
     #[allow(unused_variables)]
     pub(super) fn cmd_move_next_word_end(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::WordEnd(motion::Grain::Coarse));
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::WordEnd(motion::Grain::Coarse));
+            e.take_span(span);
+        });
     }
 
     // **`b` is `e`'s partner, not `w`'s** (#304). helix's tutor teaches
@@ -1343,11 +2530,16 @@ impl Editor {
     // its own doc, and deleting a clause there would be brutal.
     #[allow(unused_variables)]
     pub(super) fn cmd_move_prev_word_start(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::WordBack(motion::Grain::Coarse));
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::WordBack(motion::Grain::Coarse));
+            e.take_span(span);
+        });
     }
 
     // A paragraph is a logical line here, and with soft wrap on `j`
@@ -1355,20 +2547,30 @@ impl Editor {
     // what a writer calls a paragraph, and nothing else does.
     #[allow(unused_variables)]
     pub(super) fn cmd_move_next_paragraph(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::Paragraph { forward: true });
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::Paragraph { forward: true });
+            e.take_span(span);
+        });
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_move_prev_paragraph(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::Paragraph { forward: false });
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::Paragraph { forward: false });
+            e.take_span(span);
+        });
     }
 
     // 。！？ and the closing mark that follows one. The unit a person
@@ -1402,7 +2604,12 @@ impl Editor {
     // 來的 `H` 又會被上面那一支接住，`)` 跳到屏幕底下去。自己一支最清楚。
     #[allow(unused_variables)]
     pub(super) fn cmd_jump_by_sentence(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         let Key::Char(one) = key else { return };
         self.repeat(count, |e| {
             // Warning: **`Reading::Caret`, not the selection reading.**
@@ -1418,7 +2625,9 @@ impl Editor {
             // question being put the way vim puts it, not a new behaviour. The
             // sentence *object* and helix's `H`/`L` are untouched.
             let span = e.read_motion(
-                motion::Motion::Sentence { forward: one == ')' },
+                motion::Motion::Sentence {
+                    forward: one == ')',
+                },
                 motion::Reading::Caret,
             );
             e.take_span(span);
@@ -1428,31 +2637,51 @@ impl Editor {
     // Warning: **上面那一支要排在這兩個前面**。`match` 從上往下挑，句子那兩個在前面就把它整個遮住了。
     #[allow(unused_variables)]
     pub(super) fn cmd_goto_next_sentence(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::Sentence { forward: true });
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::Sentence { forward: true });
+            e.take_span(span);
+        });
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_goto_prev_sentence(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::Sentence { forward: false });
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::Sentence { forward: false });
+            e.take_span(span);
+        });
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_add_mark(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Mark;
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_goto_mark(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Recall;
     }
 
@@ -1461,7 +2690,12 @@ impl Editor {
     // Warning: `zc` 也是居中，同 helix（它的 `zc` 是 align_view_center）。
     #[allow(unused_variables)]
     pub(super) fn cmd_view_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Aim;
         // `20zt`, `3zj`, `3zF`: the count is the key's after `z`.
         self.operator_count = operator_count;
@@ -1470,7 +2704,12 @@ impl Editor {
     // **`Z` 是同一層，按完不收**（helix 的 sticky view mode）：`Zjjjj` 一路滾。
     #[allow(unused_variables)]
     pub(super) fn cmd_sticky_view_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::AimStuck;
         // helix drops a count typed before `Z` (`3Zjj` scrolls two).
         self.operator_count = None;
@@ -1480,38 +2719,65 @@ impl Editor {
     // 那幾個等第二鍵的前綴）。
     #[allow(unused_variables)]
     pub(super) fn cmd_bracket_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-        self.pending = Pending::Hop { forward: key == Key::Char(']') };
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.pending = Pending::Hop {
+            forward: key == Key::Char(']'),
+        };
         self.operator_count = operator_count;
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_move_next_long_word_start(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat(count, |e| e.select_word_forward(true));
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_move_next_long_word_end(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::WordEnd(motion::Grain::Big));
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::WordEnd(motion::Grain::Big));
+            e.take_span(span);
+        });
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_move_prev_long_word_start(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-    self.repeat(count, |e| {
-                let span = e.run_motion(motion::Motion::WordBack(motion::Grain::Big));
-                e.take_span(span);
-            });
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        self.repeat(count, |e| {
+            let span = e.run_motion(motion::Motion::WordBack(motion::Grain::Big));
+            e.take_span(span);
+        });
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_goto_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Goto;
         self.operator_count = operator_count;
         // **開一個序列不算走了一步**：這一支開頭就把
@@ -1523,7 +2789,12 @@ impl Editor {
     // Helix's Space menu: the things that are not motions.
     #[allow(unused_variables)]
     pub(super) fn cmd_space_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Space;
     }
 
@@ -1537,7 +2808,12 @@ impl Editor {
     // keystroke longer. The table group is `空格 t`.
     #[allow(unused_variables)]
     pub(super) fn cmd_find_char(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Find(match key {
             Key::Char('f') => FindKind::Forward,
             Key::Char('F') => FindKind::Backward,
@@ -1554,7 +2830,12 @@ impl Editor {
     // lines only if told `3V`; a vim hand types `Vjj`.
     #[allow(unused_variables)]
     pub(super) fn cmd_select_line_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // **vim's cursor stays where it is under `V`**, and motions move it
         // as they do anywhere: the selection is the lines from where `V` was
         // pressed to the cursor's, whole however far along them the two
@@ -1588,7 +2869,8 @@ impl Editor {
         match self.sel.anchor() == self.sel.head() {
             true => {
                 let rope = self.current_buffer().rope();
-                let start = rope.line_to_char(rope.char_to_line(self.sel.head().min(rope.len_chars())));
+                let start =
+                    rope.line_to_char(rope.char_to_line(self.sel.head().min(rope.len_chars())));
                 let last = motion::line_last(rope, start);
                 self.sel.set_anchor(start);
                 self.sel.set_head(last);
@@ -1609,7 +2891,13 @@ impl Editor {
     /// keeping the column it stands in.
     pub(super) fn visual_capital_takes_lines(&mut self, key: Key) {
         let capital = matches!(key, Key::Char('X' | 'D' | 'Y' | 'C' | 'R'));
-        if !capital || !self.as_vim() || !self.extend || self.block.is_some() || self.expanding_alias || self.vim_lines {
+        if !capital
+            || !self.as_vim()
+            || !self.extend
+            || self.block.is_some()
+            || self.expanding_alias
+            || self.vim_lines
+        {
             return;
         }
         let want = self.column_wanted();
@@ -1625,7 +2913,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_select_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // **vim's `v` under `V` makes the lines characters**, from where
         // `V` was pressed to the cursor (`:h v_v`), and stays in Visual.
         if self.as_vim() && self.extend && self.vim_lines {
@@ -1668,7 +2961,12 @@ impl Editor {
     // every reader presses at a transient thing.
     #[allow(unused_variables)]
     pub(super) fn cmd_normal_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // In Insert mode it is `Esc` there (a binding's `jk`, as helix's).
         if self.mode == Mode::Insert {
             return self.leave_insert();
@@ -1746,7 +3044,12 @@ impl Editor {
     // character.
     #[allow(unused_variables)]
     pub(super) fn cmd_repeat_find(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         let Key::Char(c) = key else { return };
         if let Some((kind, ch)) = self.last_find {
             let kind = match c {
@@ -1763,7 +3066,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_collapse_selection(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.sel.set_anchor(self.sel.head());
         if self.extend {
             self.status = say!("selection.collapsed-in-extend");
@@ -1775,19 +3083,34 @@ impl Editor {
     // 剛纔那個 f」，所以那一端按不到這裏——多選區是原生鍵位的東西。
     #[allow(unused_variables)]
     pub(super) fn cmd_copy_selection_on_next_line(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.copy_selection_on_row(true, count);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_copy_selection_on_prev_line(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.copy_selection_on_row(false, count);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_keep_primary_selection(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.keep_primary_selection();
     }
 
@@ -1795,32 +3118,57 @@ impl Editor {
     // 着的鍵）。
     #[allow(unused_variables)]
     pub(super) fn cmd_remove_primary_selection(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.remove_primary_selection();
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_merge_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.merge_selections(false);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_merge_consecutive_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.merge_selections(true);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_ensure_selections_forward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.face_them_forward();
     }
 
     // **`X` 的反面**（helix 的 `shrink_to_line_bounds`）：往回收的那一個。
     #[allow(unused_variables)]
     pub(super) fn cmd_shrink_to_line_bounds(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.shrink_to_line_bounds();
     }
 
@@ -1828,7 +3176,12 @@ impl Editor {
     // Warning: 它是這一族裏唯一不用打正則的，所以不開提示行。
     #[allow(unused_variables)]
     pub(super) fn cmd_split_selection_on_newline(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.split_on_newline();
     }
 
@@ -1840,19 +3193,34 @@ impl Editor {
     // （`helix-term/src/commands.rs`），`3)` 走三格。
     #[allow(unused_variables)]
     pub(super) fn cmd_rotate_selections_forward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat(count, |e| e.rotate_primary(true));
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_rotate_selections_backward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat(count, |e| e.rotate_primary(false));
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_trim_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.trim_selections();
     }
 
@@ -1860,7 +3228,12 @@ impl Editor {
     // Warning: 算的是顯示寬度，一個漢字兩格。
     #[allow(unused_variables)]
     pub(super) fn cmd_align_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.align_selections();
     }
 
@@ -1868,37 +3241,67 @@ impl Editor {
     // `rotate_selection_contents_*`）。上面那一對換的是「哪一段是主的」。
     #[allow(unused_variables)]
     pub(super) fn cmd_rotate_selection_contents_forward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.rotate_contents(true);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_rotate_selection_contents_backward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.rotate_contents(false);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_select_regex(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_sift(multi::Sift::Select);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_split_selection(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_sift(multi::Sift::Split);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_keep_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_sift(multi::Sift::Keep);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_remove_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_sift(multi::Sift::Drop);
     }
 
@@ -1913,7 +3316,12 @@ impl Editor {
     // 大寫的別名。
     #[allow(unused_variables)]
     pub(super) fn cmd_extend_line_below(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat(count, |e| e.select_line());
     }
 
@@ -1924,7 +3332,12 @@ impl Editor {
     // learnt this editor's own way round.
     #[allow(unused_variables)]
     pub(super) fn cmd_vim_operator(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         let Key::Char(op) = key else { return };
         self.pending = Pending::VimOperator { op, first: None };
         self.count = operator_count;
@@ -1943,7 +3356,12 @@ impl Editor {
     // helix 没改，這一頭也不替他們改。
     #[allow(unused_variables)]
     pub(super) fn cmd_delete_or_change(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // A selection reaching into a closed fold takes the fold whole, as
         // vim's operators do: `x` on a fold deletes it.
         if self.select_over_closed_folds() {
@@ -1957,14 +3375,20 @@ impl Editor {
 
     #[allow(unused_variables)]
     fn cmd_delete_or_change_now(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if !matches!(key, Key::Alt('d') | Key::Alt('c')) && self.refuse_unwritable_register() {
             return;
         }
         if self.vim_lines && matches!(key, Key::Char('c') | Key::Alt('c')) {
             let rope = self.current_buffer().rope();
             let (from, to) = self.span();
-            let several = rope.char_to_line(to.min(rope.len_chars())) > rope.char_to_line(from.min(rope.len_chars()));
+            let several = rope.char_to_line(to.min(rope.len_chars()))
+                > rope.char_to_line(from.min(rope.len_chars()));
             if let Some(lands) = self.undo_lands_at.filter(|_| several) {
                 self.undo_lands_bytes = Some(self.line_and_byte(lands));
                 self.undo_lands_at = Some(self.second_line_of_a_change(lands));
@@ -2023,28 +3447,28 @@ impl Editor {
         // 攔下來的）。vim 的可視模式裏 `x` 刪的是**整段選區**，跨幾行就跨幾行；
         // 那一支把 `x` 當成 `d` 轉進來（`vim_visual_key`），`extend` 還掛着，
         // 問它就分得開。不夾的只是這一種：Normal 的 `x` 從來没有真選區。
-        let (anchor, head) = match self.keymap_rules().delete_stays_in_line
-            && !whole_lines
-            && !self.extend
-        {
-            false => (anchor, head),
-            true => {
-                let rope = self.current_buffer().rope();
-                let line = rope.char_to_line(anchor.min(rope.len_chars()));
-                let breaks_at =
-                    rope.line_to_char(line) + motion::line_char_len(rope, line);
-                // 這一行的字已經用完了（空行，或者光標停在換行符上）。
-                if anchor >= breaks_at {
-                    return;
+        let (anchor, head) =
+            match self.keymap_rules().delete_stays_in_line && !whole_lines && !self.extend {
+                false => (anchor, head),
+                true => {
+                    let rope = self.current_buffer().rope();
+                    let line = rope.char_to_line(anchor.min(rope.len_chars()));
+                    let breaks_at = rope.line_to_char(line) + motion::line_char_len(rope, line);
+                    // 這一行的字已經用完了（空行，或者光標停在換行符上）。
+                    if anchor >= breaks_at {
+                        return;
+                    }
+                    (anchor, head.min(breaks_at - 1))
                 }
-                (anchor, head.min(breaks_at - 1))
-            }
-        };
+            };
         // **vim's Visual `V` then `c` is `cc` on those lines**: the last
         // line's break stays, so the next line is not joined on.
         if whole_lines && self.as_vim() && matches!(op, motion::Operator::Change { .. }) {
             let rope = self.current_buffer().rope();
-            let (first, last) = (rope.char_to_line(anchor.min(rope.len_chars())), rope.char_to_line(head.min(rope.len_chars())));
+            let (first, last) = (
+                rope.char_to_line(anchor.min(rope.len_chars())),
+                rope.char_to_line(head.min(rope.len_chars())),
+            );
             self.yank_whole_lines = true;
             self.change_whole_lines(first, last, cut);
             self.yank_whole_lines = false;
@@ -2058,7 +3482,9 @@ impl Editor {
         // when every one of them is whole lines.
         let reopen = !self.as_vim()
             && matches!(op, motion::Operator::Change { .. })
-            && self.every_selection_whole_lines.unwrap_or_else(|| self.spans_whole_lines(anchor, head));
+            && self
+                .every_selection_whole_lines
+                .unwrap_or_else(|| self.spans_whole_lines(anchor, head));
         let indent = match reopen {
             true => {
                 let rope = self.current_buffer().rope();
@@ -2097,8 +3523,16 @@ impl Editor {
     // Yank / paste (Helix `y` / `p` / `P`).
     #[allow(unused_variables)]
     pub(super) fn cmd_yank(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-        if operator_count.is_none() && self.info_afloat() == Some(crate::sidebar::Info::Change) && self.change_here().is_some() {
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        if operator_count.is_none()
+            && self.info_afloat() == Some(crate::sidebar::Info::Change)
+            && self.change_here().is_some()
+        {
             let text = self.change_here().map(|run| run.was.join("\n"));
             self.clipboard_request = text;
         } else if let Some(text) = self.character_info_to_copy(operator_count) {
@@ -2120,10 +3554,18 @@ impl Editor {
     // together (helix) or with the cursor where vim puts it.
     #[allow(unused_variables)]
     pub(super) fn cmd_paste(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // vim's Visual `p` writes the register over the selection, a block
         // among them, and a block taken is a block pasted (`:h v_b_p`).
-        if self.as_vim() && !self.expanding_alias && !matches!(self.pending_register, Some('+' | '*')) {
+        if self.as_vim()
+            && !self.expanding_alias
+            && !matches!(self.pending_register, Some('+' | '*'))
+        {
             if let (Some(_), Key::Char(c @ ('p' | 'P'))) = (self.block, key) {
                 return self.put_over_block(c, count.clamp(1, Self::WRITING_MAX));
             }
@@ -2135,7 +3577,11 @@ impl Editor {
                 return self.vim_visual_key(c);
             }
         }
-        if let Some((pieces, width)) = self.as_vim().then(|| self.held_block(self.pending_register)).flatten() {
+        if let Some((pieces, width)) = self
+            .as_vim()
+            .then(|| self.held_block(self.pending_register))
+            .flatten()
+        {
             self.pending_register = None;
             self.paste_copies = count.clamp(1, Self::WRITING_MAX);
             return self.paste_pieces(key == Key::Char('p'), &pieces, width);
@@ -2177,7 +3623,12 @@ impl Editor {
     // 的 `i` 在可視模式裏就是物件前綴。要進插入先按 `v` 或 `Esc` 出來。
     #[allow(unused_variables)]
     pub(super) fn cmd_select_object(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         let Key::Char(key) = key else { return };
         self.pending = Pending::MatchPair { around: key == 'a' };
         // The count is the object's: `v2ap` is two paragraphs, `v2i(` the
@@ -2187,7 +3638,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_insert_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.snapshot();
         let (pos, end) = self.selection();
         let ranged = self.has_selection();
@@ -2210,7 +3666,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_append_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.snapshot();
         // **錨點留在選區的開頭**（照 helix）：`a` 是「在選區
         // 後面插入」，所以打進去的字和原來那一段一起成為新的選區。
@@ -2251,7 +3712,12 @@ impl Editor {
     // 一行記錄。所以它們問 `cell_edge`。
     #[allow(unused_variables)]
     pub(super) fn cmd_insert_at_line_start(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.snapshot();
         // **After the indent**, as helix's `insert_at_line_start` and
         // vim's `I` both put it (`  ab` + `IX` gives `  Xab`). A line of blanks only: helix goes to its
@@ -2275,7 +3741,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_insert_at_line_end(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.snapshot();
         // 格尾那一頭追加，所以要的是內容的開區間末端，不是末一個字。
         let pos = match self.cell_the_caret_is_in() {
@@ -2289,7 +3760,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_open_below(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.snapshot();
         self.open_line_below();
         self.type_it_again(count, Some(true));
@@ -2297,7 +3773,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_open_above(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.snapshot();
         self.open_line_above();
         self.type_it_again(count, Some(false));
@@ -2320,8 +3801,16 @@ impl Editor {
     // Undo/redo (Helix: `u` / `U`).
     #[allow(unused_variables)]
     pub(super) fn cmd_undo(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
-        if operator_count.is_none() && self.info_afloat() == Some(crate::sidebar::Info::Change) && self.change_here().is_some() {
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
+        if operator_count.is_none()
+            && self.info_afloat() == Some(crate::sidebar::Info::Change)
+            && self.change_here().is_some()
+        {
             self.restore_the_change_here();
             // 問題答完了，帶子收起來——它畫的那幾行此刻已經是另一份文本。
             self.info_asked = None;
@@ -2334,13 +3823,23 @@ impl Editor {
     // 是 `C-r`（鍵位表上一直有），所以這個鍵讓得出來。
     #[allow(unused_variables)]
     pub(super) fn cmd_undo_line(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat_writing(1, |e| e.undo_this_line());
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_redo(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat_writing(count, |e| e.redo());
     }
 
@@ -2352,13 +3851,23 @@ impl Editor {
     // 事。鍵按下去有它該有的方向，只是回不到另一支上。
     #[allow(unused_variables)]
     pub(super) fn cmd_earlier(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat_writing(count, |e| e.undo());
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_later(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat_writing(count, |e| e.redo());
     }
 
@@ -2383,7 +3892,12 @@ impl Editor {
     // vim 鍵位下。
     #[allow(unused_variables)]
     pub(super) fn cmd_goto_column(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         let goal = count.saturating_sub(1);
         let rope = self.current_buffer().rope();
         let line = rope.char_to_line(self.sel.head());
@@ -2395,38 +3909,68 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_shell_pipe(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_the_command_line("pipe ");
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_shell_insert_output(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_the_command_line("pipe-before ");
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_shell_append_output(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_the_command_line("pipe-after ");
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_shell_pipe_to(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_the_command_line("pipe-to ");
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_search(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_search_line(true);
         self.search_count = operator_count.filter(|_| self.as_vim());
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_rsearch(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_search_line(false);
         self.search_count = operator_count.filter(|_| self.as_vim());
     }
@@ -2448,7 +3992,12 @@ impl Editor {
     // meant. A plain `/` clears them and takes the key back.
     #[allow(unused_variables)]
     pub(super) fn cmd_search_next(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if self.walking_hits() {
             // vim's `n` is a jump after `*` as after `/`.
             if self.as_vim() {
@@ -2467,7 +4016,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_search_prev(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if self.walking_hits() {
             // vim's `n` is a jump after `*` as after `/`.
             if self.as_vim() {
@@ -2486,7 +4040,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_command_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.open_the_command_line("");
     }
 
@@ -2495,7 +4054,12 @@ impl Editor {
     // second pair out, as in helix.
     #[allow(unused_variables)]
     pub(super) fn cmd_match_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Match;
         self.operator_count = operator_count;
     }
@@ -2503,7 +4067,12 @@ impl Editor {
     // Overwrite every character of the selection with the next key.
     #[allow(unused_variables)]
     pub(super) fn cmd_replace(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Replace;
         // vim's `3rX` writes over three characters (`:h r`).
         self.operator_count = operator_count;
@@ -2512,7 +4081,12 @@ impl Editor {
     // Name the register the next yank, delete or paste will use.
     #[allow(unused_variables)]
     pub(super) fn cmd_select_register(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Register;
         // **vim's count may come before the name as well as after it**:
         // `3"ap` is `"a3p` (`:h quote`), so the count waits for the command,
@@ -2529,13 +4103,23 @@ impl Editor {
     // what you meant to play back (#404).
     #[allow(unused_variables)]
     pub(super) fn cmd_record_macro(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.toggle_recording();
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_replay_macro(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.replay_macro(count);
     }
 
@@ -2548,7 +4132,12 @@ impl Editor {
     // 走下一區因此是 `C-w w`——vi 本來就是這麽拼的。
     #[allow(unused_variables)]
     pub(super) fn cmd_window_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Region;
         // vim's `2 C-w w` and `3 C-w x` name a window.
         self.operator_count = operator_count;
@@ -2559,7 +4148,12 @@ impl Editor {
     // Warning: **浮窗開着的時候它們歸浮窗**（見 `on_key` 開頭，同 helix）。
     #[allow(unused_variables)]
     pub(super) fn cmd_page_down(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if self.layout() == Layout::Vertical || !self.scroll_a_page(true, count) {
             self.move_page(count, false, 1.0);
         }
@@ -2567,7 +4161,12 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_page_up(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if self.layout() == Layout::Vertical || !self.scroll_a_page(false, count) {
             self.move_page(count, true, 1.0);
         }
@@ -2587,7 +4186,12 @@ impl Editor {
     // the first pair only.
     #[allow(unused_variables)]
     pub(super) fn cmd_join_selections_space(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         let n = self.join_count(operator_count);
         self.select_the_seam = true;
         self.repeat_writing(n, |e| e.join_lines());
@@ -2596,14 +4200,24 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_save_selection(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.remember_jump();
         self.status = say!("jump.selection-saved");
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_jump_backward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.fold_stays_closed = true;
         self.walk_jumps(true, count);
     }
@@ -2614,20 +4228,35 @@ impl Editor {
     // 終端一換，手上那個 `C-i` 就靜默掉地。
     #[allow(unused_variables)]
     pub(super) fn cmd_jump_forward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.fold_stays_closed = true;
         self.walk_jumps(false, count);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_half_page_down(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.half_page(false, operator_count);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_half_page_up(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.half_page(true, operator_count);
     }
 
@@ -2663,13 +4292,23 @@ impl Editor {
     // them for whoever reads by this step.
     #[allow(unused_variables)]
     pub(super) fn cmd_two_thirds_page_down(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.move_page(count, false, 2.0 / 3.0);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_two_thirds_page_up(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.move_page(count, true, 2.0 / 3.0);
     }
 
@@ -2683,7 +4322,12 @@ impl Editor {
     // vim 鍵位各跟各的：那邊 `J` 也是合併行（一樣），`K` 是查詞（`空格 k`）。
     #[allow(unused_variables)]
     pub(super) fn cmd_join_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if self.as_vim() && self.extend && !self.expanding_alias {
             return self.vim_visual_lines(key, 'J', 1);
         }
@@ -2707,7 +4351,10 @@ impl Editor {
                 let now = self.current_buffer().rope().len_chars();
                 let moved = |p: usize| match p <= seam {
                     true => p,
-                    false => (p + now).saturating_sub(len).max(seam).min(now.saturating_sub(1)),
+                    false => (p + now)
+                        .saturating_sub(len)
+                        .max(seam)
+                        .min(now.saturating_sub(1)),
                 };
                 self.sel.set_anchor(moved(kept.anchor));
                 self.sel.set_head(moved(kept.head));
@@ -2726,14 +4373,24 @@ impl Editor {
     // Swap which end of the selection the cursor is on.
     #[allow(unused_variables)]
     pub(super) fn cmd_flip_selections(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.flip_selection();
     }
 
     // Whole file, and extending the selection to whole lines.
     #[allow(unused_variables)]
     pub(super) fn cmd_select_all(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.select_all();
     }
 
@@ -2746,13 +4403,23 @@ impl Editor {
     // preset `C-r` simply redoes rather than pointing a vim hand at it.
     #[allow(unused_variables)]
     pub(super) fn cmd_vim_redo(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat(count, |e| e.redo());
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_delete_char_backward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // Insert mode's Backspace (pairs, overwrite, the server's list).
         if self.mode == Mode::Insert {
             return self.insert_backspace();
@@ -2763,13 +4430,23 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_extend_to_line_bounds(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.extend_to_line_bounds();
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_case_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.pending = Pending::Case;
     }
 
@@ -2786,7 +4463,12 @@ impl Editor {
     // last of those on its own.
     #[allow(unused_variables)]
     pub(super) fn cmd_switch_case(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // vim's Visual `~`: the whole selection, then Normal mode.
         if self.as_vim() && self.extend && !self.expanding_alias {
             return self.vim_visual_key('~');
@@ -2814,7 +4496,10 @@ impl Editor {
         // helix 的 `~` 不走（它作用在整個選區上），兩邊各跟各的。
         if self.as_vim() && !self.extend {
             let rope = self.current_buffer().rope();
-            let at = self.selection().1.min(motion::line_end(rope, self.sel.head()));
+            let at = self
+                .selection()
+                .1
+                .min(motion::line_end(rope, self.sel.head()));
             self.sel.set_head(at);
             self.sel.set_anchor(at);
             self.clamp_cursor();
@@ -2836,13 +4521,23 @@ impl Editor {
     // 只動 helix 那一端。
     #[allow(unused_variables)]
     pub(super) fn cmd_search_selection_detect_word_boundaries(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.remember_the_search(true);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_search_selection_exact(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.remember_the_search(false);
     }
 
@@ -2855,7 +4550,12 @@ impl Editor {
     // 置裏繫得上。
     #[allow(unused_variables)]
     pub(super) fn cmd_search_word_backward(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.definition_preview = false;
         self.search_the_page(true, count);
     }
@@ -2868,7 +4568,12 @@ impl Editor {
     // 這個模式，那一端 `R` 照舊是「用寄存器換掉選區」。
     #[allow(unused_variables)]
     pub(super) fn cmd_replace_mode(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.snapshot();
         self.enter_insert();
         self.overwriting = true;
@@ -2879,7 +4584,12 @@ impl Editor {
     // `2R`: two copies, as helix does it.
     #[allow(unused_variables)]
     pub(super) fn cmd_replace_with_yanked(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.paste_copies = count.clamp(1, Self::WRITING_MAX);
         self.replace_with_register();
     }
@@ -2898,7 +4608,11 @@ impl Editor {
     // the reference is a design decision, not something a comment can
     // grant itself.
     pub(super) fn cmd_goto_line(&mut self, cx: Cx) {
-        let Cx { count, operator_count, .. } = cx;
+        let Cx {
+            count,
+            operator_count,
+            ..
+        } = cx;
         self.fold_stays_closed = true;
         // vim's `G` keeps the column (`line_jump_keeps`).
         let keep = self.line_jump_keeps();
@@ -2947,7 +4661,12 @@ impl Editor {
     // Indent / unindent the selected lines.
     #[allow(unused_variables)]
     pub(super) fn cmd_indent_or_unindent(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if let Key::Char(c @ ('>' | '<')) = key {
             if self.as_vim() && self.extend && !self.expanding_alias {
                 // `V3>` shifts the lines three times (`:h v_>`).
@@ -2969,13 +4688,23 @@ impl Editor {
     // on a time steps three minutes.
     #[allow(unused_variables)]
     pub(super) fn cmd_increment(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.bump_number(count as i64);
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_decrement(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.bump_number(-(count as i64));
     }
 
@@ -2986,7 +4715,12 @@ impl Editor {
     // wrote `X` over the same character three times.
     #[allow(unused_variables)]
     pub(super) fn cmd_vim_repeat_last_change(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         // vim's `.`: a count replaces the one the change was made with.
         if operator_count.is_none() {
             return self.repeat_writing(count, |e| e.repeat_edit());
@@ -2997,13 +4731,23 @@ impl Editor {
 
     #[allow(unused_variables)]
     pub(super) fn cmd_repeat_last_change(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         self.repeat_writing(count, |e| e.repeat_edit());
     }
 
     #[allow(unused_variables)]
     pub(super) fn cmd_repeat_last_motion(&mut self, cx: Cx) {
-        let Cx { key, count, operator_count, continuing_zong } = cx;
+        let Cx {
+            key,
+            count,
+            operator_count,
+            continuing_zong,
+        } = cx;
         if let Some((kind, c)) = self.last_find {
             self.find_nth_char(kind, c, count, true);
         }
@@ -3016,15 +4760,39 @@ mod tests {
 
     /// The commands the vim preset binds in place of helix's on the same key.
     const VIM_ONLY: &[&str] = &[
-        "move_line_up", "move_line_down", "goto_next_line_nonwhitespace",
-        "jump_next_word_start", "jump_next_long_word_start", "jump_prev_word_start",
-        "jump_prev_long_word_start", "jump_next_word_end", "jump_next_long_word_end",
-        "jump_next_paragraph", "jump_prev_paragraph", "goto_window_top", "goto_window_center",
-        "goto_window_bottom", "jump_prev_sentence", "jump_next_sentence", "select_line_mode",
-        "repeat_find_char", "repeat_find_char_reverse", "operator_delete", "operator_change",
-        "operator_yank", "operator_indent", "operator_unindent",
-        "select_inner_object", "select_around_object", "undo_line", "goto_column", "vim_redo",
-        "delete_char_backward", "search_word_backward", "replace_mode", "vim_repeat_last_change",
+        "move_line_up",
+        "move_line_down",
+        "goto_next_line_nonwhitespace",
+        "jump_next_word_start",
+        "jump_next_long_word_start",
+        "jump_prev_word_start",
+        "jump_prev_long_word_start",
+        "jump_next_word_end",
+        "jump_next_long_word_end",
+        "jump_next_paragraph",
+        "jump_prev_paragraph",
+        "goto_window_top",
+        "goto_window_center",
+        "goto_window_bottom",
+        "jump_prev_sentence",
+        "jump_next_sentence",
+        "select_line_mode",
+        "repeat_find_char",
+        "repeat_find_char_reverse",
+        "operator_delete",
+        "operator_change",
+        "operator_yank",
+        "operator_indent",
+        "operator_unindent",
+        "select_inner_object",
+        "select_around_object",
+        "undo_line",
+        "goto_column",
+        "vim_redo",
+        "delete_char_backward",
+        "search_word_backward",
+        "replace_mode",
+        "vim_repeat_last_change",
     ];
 
     #[test]
@@ -3032,10 +4800,18 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for (name, _, _) in NORMAL_COMMANDS {
             assert!(seen.insert(*name), "{name} twice");
-            assert!(name.name().chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'), "{name}");
+            assert!(
+                name.name()
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
+                "{name}"
+            );
         }
         for name in VIM_ONLY {
-            assert!(seen.iter().any(|one| one.name() == *name), "{name} is not a command");
+            assert!(
+                seen.iter().any(|one| one.name() == *name),
+                "{name} is not a command"
+            );
         }
     }
 
@@ -3051,14 +4827,23 @@ mod tests {
             .map(|a| a.name)
             .collect();
         for name in &normal {
-            assert!(normal_command(name).is_some(), "the action {name} has no command");
+            assert!(
+                normal_command(name).is_some(),
+                "the action {name} has no command"
+            );
         }
         // Every key in either table names a command.
         for (key, name) in HELIX_NORMAL {
-            assert!(normal_command(name).is_some(), "{key:?} names {name}, which is no command");
+            assert!(
+                normal_command(name).is_some(),
+                "{key:?} names {name}, which is no command"
+            );
         }
         for (key, name, _) in VIM_NORMAL {
-            assert!(normal_command(name).is_some(), "{key:?} names {name}, which is no command");
+            assert!(
+                normal_command(name).is_some(),
+                "{key:?} names {name}, which is no command"
+            );
         }
     }
 
@@ -3068,18 +4853,30 @@ mod tests {
     #[test]
     fn every_name_a_table_holds_is_a_command() {
         for (key, name) in SELECT_NORMAL {
-            assert!(normal_command(name).is_some(), "select mode's {key:?} names {name}, which is no command");
+            assert!(
+                normal_command(name).is_some(),
+                "select mode's {key:?} names {name}, which is no command"
+            );
         }
         for (key, name, _) in super::super::insert::INSERT_KEYS {
-            assert!(normal_command(name).is_some(), "Insert's {key:?} names {name}, which is no command");
+            assert!(
+                normal_command(name).is_some(),
+                "Insert's {key:?} names {name}, which is no command"
+            );
         }
         for (name, _) in super::super::keys::MOTION_STEPS {
-            assert!(normal_command(name).is_some(), "MOTION_STEPS names {name}, which is no command");
+            assert!(
+                normal_command(name).is_some(),
+                "MOTION_STEPS names {name}, which is no command"
+            );
         }
         // The commands an `extend_*` runs are `NormalCmd` variants: the
         // compiler checks those names, and `normal_cmd` finds each.
         for cmd in yumete_cjk::actions::NormalCmd::ALL {
-            assert!(normal_cmd(*cmd).is_some(), "{cmd} is declared and has no method");
+            assert!(
+                normal_cmd(*cmd).is_some(),
+                "{cmd} is declared and has no method"
+            );
         }
     }
 
@@ -3088,9 +4885,17 @@ mod tests {
     /// `the_bindable_names_and_the_commands_agree`).
     #[test]
     fn every_command_is_a_bindable_name() {
-        let tables = [NORMAL_COMMANDS, super::super::group_commands::GROUP_COMMANDS, EXTEND_COMMANDS, super::super::insert::INSERT_COMMANDS];
+        let tables = [
+            NORMAL_COMMANDS,
+            super::super::group_commands::GROUP_COMMANDS,
+            EXTEND_COMMANDS,
+            super::super::insert::INSERT_COMMANDS,
+        ];
         for (name, _, _) in tables.iter().flat_map(|t| t.iter()) {
-            assert!(yumete_cjk::actions::action(name.name()).is_some(), "the command {name} cannot be bound");
+            assert!(
+                yumete_cjk::actions::action(name.name()).is_some(),
+                "the command {name} cannot be bound"
+            );
         }
     }
 }

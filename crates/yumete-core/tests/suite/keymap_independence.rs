@@ -59,18 +59,28 @@ fn only_the_key_tables_ask_which_keymap_is_in_use() {
 /// Every `.vim_keymap()` outside tests under `dir`: its file (relative to
 /// `root`), the function or table it is in, and its line.
 fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String, usize)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
             walk(root, &path, out);
             continue;
         }
-        if path.extension().is_none_or(|e| e != "rs") || path.file_name().is_some_and(|n| n == "tests.rs") {
+        if path.extension().is_none_or(|e| e != "rs")
+            || path.file_name().is_some_and(|n| n == "tests.rs")
+        {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
-        let file = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let file = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
         let mut current = String::from("?");
         for (n, line) in text.lines().enumerate() {
             if line.starts_with("#[cfg(test)]") || line.trim() == "mod tests {" {
@@ -88,9 +98,14 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String, usize)>) {
 
 /// The name a line declares, when it starts a function or a constant.
 fn item_name(line: &str) -> Option<String> {
-    let words: Vec<&str> = line.split_whitespace().skip_while(|w| w.starts_with("pub")).collect();
+    let words: Vec<&str> = line
+        .split_whitespace()
+        .skip_while(|w| w.starts_with("pub"))
+        .collect();
     let name = match words.as_slice() {
-        ["fn", name, ..] | ["const", "fn", name, ..] => name.split(['(', '<']).next().unwrap_or(name),
+        ["fn", name, ..] | ["const", "fn", name, ..] => {
+            name.split(['(', '<']).next().unwrap_or(name)
+        }
         ["const", name, ..] => name.trim_end_matches(':'),
         _ => return None,
     };

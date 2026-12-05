@@ -13,14 +13,14 @@
 
 use std::io::{self, Write};
 
+use ratatui::backend::{Backend, ClearType, CrosstermBackend, WindowSize};
+use ratatui::buffer::Cell;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::queue;
 use ratatui::crossterm::style::{
     Attribute, Color as CColor, Colors, Print, SetAttribute, SetColors, SetUnderlineColor,
 };
 use ratatui::crossterm::terminal::{BeginSynchronizedUpdate, Clear, EndSynchronizedUpdate};
-use ratatui::backend::{Backend, ClearType, CrosstermBackend, WindowSize};
-use ratatui::buffer::Cell;
 use ratatui::layout::{Position, Size};
 use ratatui::style::Modifier;
 
@@ -75,7 +75,11 @@ pub struct Dotted<W: Write> {
 
 impl<W: Write> Dotted<W> {
     pub fn new(writer: W) -> Dotted<W> {
-        Dotted { inner: CrosstermBackend::new(writer), owed_clear: false, synchronized: false }
+        Dotted {
+            inner: CrosstermBackend::new(writer),
+            owed_clear: false,
+            synchronized: false,
+        }
     }
 
     /// One dotted cell, from a clean state and back to one — the crossterm
@@ -207,7 +211,10 @@ impl<W: Write> Backend for Dotted<W> {
     }
     fn flush(&mut self) -> io::Result<()> {
         if std::mem::take(&mut self.owed_clear) {
-            queue!(self.inner.writer_mut(), Clear(ratatui::crossterm::terminal::ClearType::All))?;
+            queue!(
+                self.inner.writer_mut(),
+                Clear(ratatui::crossterm::terminal::ClearType::All)
+            )?;
         }
         if std::mem::take(&mut self.synchronized) {
             queue!(self.inner.writer_mut(), EndSynchronizedUpdate)?;

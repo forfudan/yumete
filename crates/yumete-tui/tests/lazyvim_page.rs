@@ -36,14 +36,33 @@ fn the_page_config() -> String {
 #[test]
 fn the_lazyvim_config_loads_clean_and_its_keys_work() {
     let text = the_page_config();
-    let faults: Vec<String> = yumete_config::faults::faults_in(&text).into_iter().map(|f| f.said).collect();
-    assert!(faults.is_empty(), "the page's config has faults:\n{}", faults.join("\n"));
+    let faults: Vec<String> = yumete_config::faults::faults_in(&text)
+        .into_iter()
+        .map(|f| f.said)
+        .collect();
+    assert!(
+        faults.is_empty(),
+        "the page's config has faults:\n{}",
+        faults.join("\n")
+    );
     let (config, said) = Config::from_toml_saying(&text);
-    assert!(said.is_empty(), "the page's config is not clean:\n{}", said.join("\n"));
-    assert!(text.contains("[keys.normal.space.f]"), "the menu groups are there");
+    assert!(
+        said.is_empty(),
+        "the page's config is not clean:\n{}",
+        said.join("\n")
+    );
+    assert!(
+        text.contains("[keys.normal.space.f]"),
+        "the menu groups are there"
+    );
 
     let mut editor = Editor::new();
-    yumete_tui::settings::apply(&config, &mut editor, None, Some(yumete_core::messages::Language::English));
+    yumete_tui::settings::apply(
+        &config,
+        &mut editor,
+        None,
+        Some(yumete_core::messages::Language::English),
+    );
     let press = |editor: &mut Editor, keys: &str| {
         for c in keys.chars() {
             editor.on_key(Key::Char(c));

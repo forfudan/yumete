@@ -58,8 +58,16 @@ fn opening_and_saving_changes_not_one_byte() {
 #[test]
 fn a_save_ends_the_file_the_way_its_own_lines_end() {
     for (name, bytes, want) in [
-        ("lf.md", &b"line one\nline two"[..], &b"line one\nline two\n"[..]),
-        ("crlf.md", &b"line one\r\nline two"[..], &b"line one\r\nline two\r\n"[..]),
+        (
+            "lf.md",
+            &b"line one\nline two"[..],
+            &b"line one\nline two\n"[..],
+        ),
+        (
+            "crlf.md",
+            &b"line one\r\nline two"[..],
+            &b"line one\r\nline two\r\n"[..],
+        ),
         // 已經有了就不再補一個。
         ("done.md", &b"line one\n"[..], &b"line one\n"[..]),
         // 空的不補。
@@ -94,7 +102,10 @@ fn the_line_ending_a_save_adds_is_not_somebody_elses_edit() {
         );
         // 再存一次也一樣——盤上那一份這一刻起就穩定了。
         ed.execute("write").unwrap();
-        assert!(!ed.current_buffer().changed_underneath(), "{name}：第二次也是");
+        assert!(
+            !ed.current_buffer().changed_underneath(),
+            "{name}：第二次也是"
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
@@ -217,7 +228,10 @@ fn a_block_comment_writes_its_marks_in_this_files_kind_of_line() {
     }
     ed.execute("write").unwrap();
     let out = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(out, "/* let a = 1;\r\nlet b = 2; */\r\n", "code: helix's inline form");
+    assert_eq!(
+        out, "/* let a = 1;\r\nlet b = 2; */\r\n",
+        "code: helix's inline form"
+    );
 
     let (mut ed, path) = open("crlf-comment.md", b"\xe7\x94\xb2\r\n\xe4\xb9\x99\r\n");
     // `x` takes the line, twice to take both.
@@ -287,5 +301,9 @@ fn converting_a_table_stops_at_a_blank_line_rather_than_swallowing_it() {
     let out = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
     assert!(out.contains("\n\n三,四"), "空行和它後面的原樣不動：{out:?}");
     assert!(out.starts_with("| 甲 | 乙 |"), "前面那一段轉了：{out:?}");
-    assert_eq!(out.lines().filter(|l| l.trim().is_empty()).count(), 1, "{out:?}");
+    assert_eq!(
+        out.lines().filter(|l| l.trim().is_empty()).count(),
+        1,
+        "{out:?}"
+    );
 }

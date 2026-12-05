@@ -206,8 +206,16 @@ impl Dialect {
             }
             match bar {
                 // `{|` is not a base, and a reading cannot be empty.
-                Some(bar) if bar > start + 1 && k < chars.len() && chars[k] == '}' && k > bar + 1 => {
-                    return Some(Ruby { dialect: self, start, end: k + 1, base: (start + 1, bar), reading: (bar + 1, k) });
+                Some(bar)
+                    if bar > start + 1 && k < chars.len() && chars[k] == '}' && k > bar + 1 =>
+                {
+                    return Some(Ruby {
+                        dialect: self,
+                        start,
+                        end: k + 1,
+                        base: (start + 1, bar),
+                        reading: (bar + 1, k),
+                    });
                 }
                 _ => i = start + 1,
             }
@@ -243,7 +251,9 @@ impl Dialect {
             let mut base = open.1;
             let mut began = open.0;
             while i < close.0 {
-                let Some(rt) = tag_before(chars, "rt", i, close.0) else { break };
+                let Some(rt) = tag_before(chars, "rt", i, close.0) else {
+                    break;
+                };
                 let Some(shut) = tag(chars, "/rt", rt.1) else {
                     return Vec::new();
                 };
@@ -340,7 +350,6 @@ impl Dialect {
         }
         None
     }
-
 }
 
 /// Whether the character at `at` is escaped: an odd run of backslashes before
@@ -422,10 +431,11 @@ fn tag_before(chars: &[char], name: &str, from: usize, until: usize) -> Option<(
             continue;
         }
         let after = i + 1;
-        let same = want
-            .iter()
-            .enumerate()
-            .all(|(k, w)| chars.get(after + k).is_some_and(|c| c.to_ascii_lowercase() == *w));
+        let same = want.iter().enumerate().all(|(k, w)| {
+            chars
+                .get(after + k)
+                .is_some_and(|c| c.to_ascii_lowercase() == *w)
+        });
         let ends = chars.get(after + want.len());
         if same && matches!(ends, Some('>' | ' ' | '\t' | '/')) {
             let close = (after + want.len()..chars.len()).find(|&k| chars[k] == '>')?;
@@ -519,7 +529,8 @@ impl Ruby {
 
     /// **The base as it reads**, its dialect's escaping taken off.
     pub fn base_of(&self, chars: &[char]) -> String {
-        self.dialect.unescape(&self.base_text(chars).iter().collect::<String>())
+        self.dialect
+            .unescape(&self.base_text(chars).iter().collect::<String>())
     }
 
     /// **The reading as it reads**, its dialect's escaping taken off. A
@@ -530,7 +541,9 @@ impl Ruby {
     /// Denden Markdown reads it.
     pub fn reading_of(&self, chars: &[char]) -> String {
         if self.dialect != Dialect::Markdown {
-            return self.dialect.unescape(&self.reading_text(chars).iter().collect::<String>());
+            return self
+                .dialect
+                .unescape(&self.reading_text(chars).iter().collect::<String>());
         }
         let raw = self.reading_text(chars);
         let mut parts: Vec<String> = vec![String::new()];
@@ -571,7 +584,10 @@ pub fn groups(chars: &[char], dialects: Dialects) -> Vec<Ruby> {
     let mut at = 0usize;
     let mut ahead: Vec<(Dialect, Vec<Ruby>)> = Vec::new();
     if !chars.is_empty() {
-        ahead = dialects.iter().map(|d| (d, d.element(chars, 0, &quiet))).collect();
+        ahead = dialects
+            .iter()
+            .map(|d| (d, d.element(chars, 0, &quiet)))
+            .collect();
     }
     loop {
         // A dialect with nothing ahead has nothing further on either.
@@ -609,7 +625,11 @@ pub fn groups(chars: &[char], dialects: Dialects) -> Vec<Ruby> {
 pub fn unread(text: &str, into: Dialect) -> usize {
     // The brace form leaves nothing half-read to count: a brace that opens
     // no group is a brace.
-    [Dialect::Html, Dialect::Typst].into_iter().filter(|&other| other != into).map(|other| unread_of(text, other)).sum()
+    [Dialect::Html, Dialect::Typst]
+        .into_iter()
+        .filter(|&other| other != into)
+        .map(|other| unread_of(text, other))
+        .sum()
 }
 
 /// How many openings of `other` in `text` no group of it covers.
@@ -775,8 +795,11 @@ mod tests {
             let mut found = Vec::new();
             let mut at = 0usize;
             while at < chars.len() {
-                let Some(next) =
-                    dialects.iter().map(|d| d.element(chars, at, &quiet)).filter(|e| !e.is_empty()).min_by_key(|e| e[0].start)
+                let Some(next) = dialects
+                    .iter()
+                    .map(|d| d.element(chars, at, &quiet))
+                    .filter(|e| !e.is_empty())
+                    .min_by_key(|e| e[0].start)
                 else {
                     break;
                 };
@@ -786,8 +809,28 @@ mod tests {
             found
         }
         const PIECES: [&str; 22] = [
-            "<ruby>", "</ruby>", "<rt>", "</rt>", "<rp>(", "</rp>", ")", "<RUBY lang=\"ja\">", "<rtc>", "漢", "a", "{", "}", "|", "\\",
-            "`", "$", "#ruby(\"", "\", \"", "\")", "\n", " ",
+            "<ruby>",
+            "</ruby>",
+            "<rt>",
+            "</rt>",
+            "<rp>(",
+            "</rp>",
+            ")",
+            "<RUBY lang=\"ja\">",
+            "<rtc>",
+            "漢",
+            "a",
+            "{",
+            "}",
+            "|",
+            "\\",
+            "`",
+            "$",
+            "#ruby(\"",
+            "\", \"",
+            "\")",
+            "\n",
+            " ",
         ];
         let mut seed = 0x2545_f491_4f6c_dd1du64;
         for _ in 0..3000 {
@@ -808,13 +851,20 @@ mod tests {
         let chars: Vec<char> = line.repeat(20000).chars().collect();
         let began = std::time::Instant::now();
         assert_eq!(groups(&chars, EVERY).len(), 20000);
-        assert!(began.elapsed() < std::time::Duration::from_secs(3), "{:?}", began.elapsed());
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(3),
+            "{:?}",
+            began.elapsed()
+        );
     }
 
     /// The brace groups of `text`: base and reading as they read.
     fn braces(text: &str) -> Vec<(String, String)> {
         let chars: Vec<char> = text.chars().collect();
-        groups(&chars, BRACES).iter().map(|g| (g.base_of(&chars), g.reading_of(&chars))).collect()
+        groups(&chars, BRACES)
+            .iter()
+            .map(|g| (g.base_of(&chars), g.reading_of(&chars)))
+            .collect()
     }
 
     /// **The brace form**, as Denden Markdown reads it: one
@@ -823,15 +873,26 @@ mod tests {
     #[test]
     fn reads_the_brace_form() {
         let pair = |b: &str, r: &str| (b.to_string(), r.to_string());
-        assert_eq!(braces("山上{气象站|qìxiàngzhàn}的灯"), [pair("气象站", "qìxiàngzhàn")]);
+        assert_eq!(
+            braces("山上{气象站|qìxiàngzhàn}的灯"),
+            [pair("气象站", "qìxiàngzhàn")]
+        );
         assert_eq!(braces("{气象|qì|xiàng}站"), [pair("气象", "qì|xiàng")]);
-        assert_eq!(braces("{气象站|qì|xiàngzhàn}"), [pair("气象站", "qìxiàngzhàn")]);
+        assert_eq!(
+            braces("{气象站|qì|xiàngzhàn}"),
+            [pair("气象站", "qìxiàngzhàn")]
+        );
         // Two in a row, and the second after plain text.
-        assert_eq!(braces("{雨|yǔ}与{雪|xuě}"), [pair("雨", "yǔ"), pair("雪", "xuě")]);
+        assert_eq!(
+            braces("{雨|yǔ}与{雪|xuě}"),
+            [pair("雨", "yǔ"), pair("雪", "xuě")]
+        );
         // `{|` opens nothing, an empty reading is none, and a brace that never
         // closes is a brace.
         assert!(braces("foo{|bar| bar.buz}").is_empty());
-        assert!(braces("{雨|}").is_empty() && braces("{雨|yǔ").is_empty() && braces("{雨}").is_empty());
+        assert!(
+            braces("{雨|}").is_empty() && braces("{雨|yǔ").is_empty() && braces("{雨}").is_empty()
+        );
         // Escaped, a brace or a bar is text, in the base or out of it.
         assert!(braces(r"\{雨|yǔ}").is_empty() && braces(r"{雨\|yǔ}").is_empty());
         assert_eq!(braces(r"{a\|b|c}"), [pair("a|b", "c")]);
@@ -848,16 +909,28 @@ mod tests {
     #[test]
     fn writes_and_rewrites_the_brace_form() {
         let base: Vec<char> = "气象".chars().collect();
-        assert_eq!(markup(&base, "qìxiàng", Dialect::Markdown), "{气象|qìxiàng}");
-        assert_eq!(markup(&base, "qì|xiàng", Dialect::Markdown), "{气象|qì|xiàng}");
+        assert_eq!(
+            markup(&base, "qìxiàng", Dialect::Markdown),
+            "{气象|qìxiàng}"
+        );
+        assert_eq!(
+            markup(&base, "qì|xiàng", Dialect::Markdown),
+            "{气象|qì|xiàng}"
+        );
         assert_eq!(Dialect::Markdown.write("a|b", "c}"), r"{a\|b|c\}}");
         let html = "看<ruby>气<rt>qì</rt></ruby><ruby>象<rt>xiàng</rt></ruby>";
-        assert_eq!(reformat(html, Dialect::Markdown, EVERY).as_deref(), Some("看{气|qì}{象|xiàng}"));
+        assert_eq!(
+            reformat(html, Dialect::Markdown, EVERY).as_deref(),
+            Some("看{气|qì}{象|xiàng}")
+        );
         assert_eq!(
             reformat("看{气象|qì|xiàng}", Dialect::Html, EVERY).as_deref(),
             Some("看<ruby>气<rt>qì</rt></ruby><ruby>象<rt>xiàng</rt></ruby>")
         );
-        assert_eq!(reformat("看{气象|qìxiàng}", Dialect::Typst, EVERY).as_deref(), Some("看#ruby(\"气象\", \"qìxiàng\")"));
+        assert_eq!(
+            reformat("看{气象|qìxiàng}", Dialect::Typst, EVERY).as_deref(),
+            Some("看#ruby(\"气象\", \"qìxiàng\")")
+        );
         // Where the brace form is not read, a brace is left alone.
         assert_eq!(reformat("看{气象|qìxiàng}", Dialect::Typst, HTML), None);
         assert_eq!(Dialect::parse_name("markdown"), Some(Dialect::Markdown));
@@ -998,7 +1071,10 @@ mod tests {
     fn reformat_rewrites_between_dialects() {
         let html = "讀<ruby>漢<rt>hàn</rt></ruby>";
         let typst = "讀#ruby(\"漢\", \"hàn\")";
-        assert_eq!(reformat(html, Dialect::Typst, EVERY).as_deref(), Some(typst));
+        assert_eq!(
+            reformat(html, Dialect::Typst, EVERY).as_deref(),
+            Some(typst)
+        );
         assert_eq!(reformat(typst, Dialect::Html, EVERY).as_deref(), Some(html));
         // Nothing to change reports nothing to change.
         assert_eq!(reformat(html, Dialect::Html, EVERY), None);
@@ -1043,7 +1119,10 @@ mod tests {
         // Between dialects, off with one and on with the other.
         let html = r#"<ruby>桜<rt>say "hi"</rt></ruby>"#;
         let typst = r#"#ruby("桜", "say \"hi\"")"#;
-        assert_eq!(reformat(html, Dialect::Typst, EVERY).as_deref(), Some(typst));
+        assert_eq!(
+            reformat(html, Dialect::Typst, EVERY).as_deref(),
+            Some(typst)
+        );
         assert_eq!(reformat(typst, Dialect::Html, EVERY).as_deref(), Some(html));
 
         // An unterminated string is not a group, and does not eat the line

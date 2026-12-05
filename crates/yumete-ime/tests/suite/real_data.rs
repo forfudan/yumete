@@ -107,7 +107,9 @@ fn the_yume_model_segments_both_scripts() {
         // Joined *into a word* — the model may take 「那時候」 whole, which is
         // still a word motion stepping over 時候 rather than through it.
         assert!(
-            found.iter().any(|w| w.chars().count() > 1 && w.contains(want)),
+            found
+                .iter()
+                .any(|w| w.chars().count() > 1 && w.contains(want)),
             "{found:?} never joins {want}"
         );
     };

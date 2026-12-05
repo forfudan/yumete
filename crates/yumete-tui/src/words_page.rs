@@ -99,11 +99,16 @@ fn list_name(list: WordList) -> String {
 
 /// The columns of a list, by name: each list its own.
 fn headings(list: WordList) -> Vec<String> {
-    let (word, code, source) =
-        (say!("yume.words.column.word"), say!("yume.words.column.code"), say!("yume.words.column.source"));
+    let (word, code, source) = (
+        say!("yume.words.column.word"),
+        say!("yume.words.column.code"),
+        say!("yume.words.column.source"),
+    );
     match list {
         WordList::Words => vec![word, code, source],
-        WordList::Freq | WordList::PinyinFreq => vec![code, word, say!("yume.words.column.count"), source],
+        WordList::Freq | WordList::PinyinFreq => {
+            vec![code, word, say!("yume.words.column.count"), source]
+        }
         WordList::Pins => vec![code, word, say!("yume.words.column.place"), source],
     }
 }
@@ -119,7 +124,11 @@ fn source(held: Held) -> String {
 /// A row's cells, in its list's columns. The number is yumete's where it has
 /// one: that is the row's own.
 fn cells(list: WordList, row: &WordRow) -> Vec<String> {
-    let number = row.own.or(row.app).map(|n| n.to_string()).unwrap_or_default();
+    let number = row
+        .own
+        .or(row.app)
+        .map(|n| n.to_string())
+        .unwrap_or_default();
     match list {
         WordList::Words => vec![row.word.clone(), row.code.clone(), source(row.held)],
         _ => vec![row.code.clone(), row.word.clone(), number, source(row.held)],
@@ -150,7 +159,9 @@ impl Page {
 
     fn list(&self, ime: &ImeSession) -> Option<WordList> {
         let lists = self.session(ime).word_lists();
-        lists.get(self.list.min(lists.len().saturating_sub(1))).copied()
+        lists
+            .get(self.list.min(lists.len().saturating_sub(1)))
+            .copied()
     }
 
     /// The rows of `list` this page shows: yumete's, the app's after `Tab`
@@ -162,7 +173,10 @@ impl Page {
             .filter(|r| {
                 r.held != Held::App
                     || self.all
-                    || self.kept.iter().any(|(l, c, w)| *l == list && *c == r.code && *w == r.word)
+                    || self
+                        .kept
+                        .iter()
+                        .any(|(l, c, w)| *l == list && *c == r.code && *w == r.word)
             })
             .filter(|r| !searched || self.search.is_empty() || matches(r, &self.search))
             .collect()
@@ -208,7 +222,9 @@ impl Seat {
     /// **Does this key belong to the page?** Every key does but `:`, which
     /// opens the command line over it (`:q` closes it).
     pub fn took(&mut self, editor: &mut Editor, ime: &mut ImeSession, key: Option<Key>) -> bool {
-        let Some(page) = self.page.as_mut() else { return false };
+        let Some(page) = self.page.as_mut() else {
+            return false;
+        };
         if editor.mode().is_prompt() {
             return false;
         }
@@ -262,14 +278,18 @@ impl Seat {
     }
 
     fn clamp(&mut self, ime: &ImeSession) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let (_, rows) = page.shown(ime);
         page.row = page.row.min(rows.len().saturating_sub(1));
     }
 
     /// **`d`: yumete's copy of the row**, out of its file and the engine.
     fn delete(&mut self, editor: &mut Editor, ime: &mut ImeSession) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let (Some(list), rows) = page.shown(ime) else {
             editor.set_status(say!("yume.words.no-row"));
             return;
@@ -296,15 +316,23 @@ impl Seat {
             page.kept.push((list, row.code.clone(), row.word.clone()));
         }
         editor.set_status(match list {
-            WordList::Words => say!("yume.words.deleted-word", &row.word, row.code.split_whitespace().count().max(1)),
-            WordList::Freq | WordList::PinyinFreq => say!("yume.words.deleted-freq", &row.code, &row.word),
+            WordList::Words => say!(
+                "yume.words.deleted-word",
+                &row.word,
+                row.code.split_whitespace().count().max(1)
+            ),
+            WordList::Freq | WordList::PinyinFreq => {
+                say!("yume.words.deleted-freq", &row.code, &row.word)
+            }
             WordList::Pins => say!("yume.words.deleted-pin", &row.code, &row.word),
         });
     }
 
     /// **`u`: what `d` took last, back where it stood.**
     fn restore(&mut self, editor: &mut Editor, ime: &mut ImeSession) {
-        let Some(page) = self.page.as_mut() else { return };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
         let Some(gone) = page.deleted.pop() else {
             editor.set_status(say!("yume.words.nothing-to-restore"));
             return;
@@ -329,7 +357,9 @@ impl Seat {
 
     /// `y` the row, `Y` the list as shown, as TSV.
     fn copy(&self, editor: &mut Editor, ime: &ImeSession, whole: bool) {
-        let Some(page) = self.page.as_ref() else { return };
+        let Some(page) = self.page.as_ref() else {
+            return;
+        };
         let (Some(list), rows) = page.shown(ime) else {
             editor.set_status(say!("yume.words.no-row"));
             return;
@@ -402,24 +432,52 @@ impl Seat {
 fn detail(list: WordList, row: &WordRow) -> [String; 3] {
     let n = |v: Option<i64>| v.unwrap_or(0);
     let (what, after) = match (list, row.held) {
-        (WordList::Words, Held::Own) => {
-            (say!("yume.words.detail.word-own", &row.word, &row.code), say!("yume.words.after.word-own", &row.code, &row.word))
-        }
+        (WordList::Words, Held::Own) => (
+            say!("yume.words.detail.word-own", &row.word, &row.code),
+            say!("yume.words.after.word-own", &row.code, &row.word),
+        ),
         (WordList::Words, Held::Both) => (
-            say!("yume.words.detail.word-both", &row.word, &row.code, &row.app_code),
+            say!(
+                "yume.words.detail.word-both",
+                &row.word,
+                &row.code,
+                &row.app_code
+            ),
             say!("yume.words.after.word-both"),
         ),
-        (WordList::Words, Held::App) => (say!("yume.words.detail.word-app", &row.word, &row.code), say!("yume.words.after.app")),
-        (WordList::Freq | WordList::PinyinFreq, Held::Own) => {
-            (say!("yume.words.detail.freq-own", &row.code, &row.word, n(row.own)), say!("yume.words.after.freq-own"))
-        }
+        (WordList::Words, Held::App) => (
+            say!("yume.words.detail.word-app", &row.word, &row.code),
+            say!("yume.words.after.app"),
+        ),
+        (WordList::Freq | WordList::PinyinFreq, Held::Own) => (
+            say!(
+                "yume.words.detail.freq-own",
+                &row.code,
+                &row.word,
+                n(row.own)
+            ),
+            say!("yume.words.after.freq-own"),
+        ),
         (WordList::Freq | WordList::PinyinFreq, Held::Both) => (
-            say!("yume.words.detail.freq-both", &row.code, &row.word, n(row.own), n(row.app), n(row.own) + n(row.app)),
+            say!(
+                "yume.words.detail.freq-both",
+                &row.code,
+                &row.word,
+                n(row.own),
+                n(row.app),
+                n(row.own) + n(row.app)
+            ),
             say!("yume.words.after.freq-both", n(row.app)),
         ),
-        (WordList::Freq | WordList::PinyinFreq, Held::App) => {
-            (say!("yume.words.detail.freq-app", &row.code, &row.word, n(row.app)), say!("yume.words.after.app"))
-        }
+        (WordList::Freq | WordList::PinyinFreq, Held::App) => (
+            say!(
+                "yume.words.detail.freq-app",
+                &row.code,
+                &row.word,
+                n(row.app)
+            ),
+            say!("yume.words.after.app"),
+        ),
         (WordList::Pins, held) => {
             let place = match held {
                 Held::App => n(row.app),
@@ -444,7 +502,11 @@ fn detail(list: WordList, row: &WordRow) -> [String; 3] {
         _ => row.file.as_deref(),
     };
     let place = match (file, row.line.filter(|_| row.held != Held::App)) {
-        (Some(path), Some(line)) => say!("yume.words.file-line", crate::settings_page::shorten(path), line),
+        (Some(path), Some(line)) => say!(
+            "yume.words.file-line",
+            crate::settings_page::shorten(path),
+            line
+        ),
         (Some(path), None) => crate::settings_page::shorten(path),
         (None, _) => String::new(),
     };
@@ -459,7 +521,11 @@ fn widths(heads: &[String], rows: &[Vec<String>], room: u16) -> Vec<u16> {
         .iter()
         .enumerate()
         .map(|(i, head)| {
-            let widest = rows.iter().map(|r| yumete_cjk::str_width(&r[i])).chain([yumete_cjk::str_width(head)]).max();
+            let widest = rows
+                .iter()
+                .map(|r| yumete_cjk::str_width(&r[i]))
+                .chain([yumete_cjk::str_width(head)])
+                .max();
             (widest.unwrap_or(0) as u16 + 2).max(MIN_COLUMN).min(cap)
         })
         .collect();
@@ -480,7 +546,13 @@ fn fill(buf: &mut ratatui::buffer::Buffer, from: u16, to: u16, y: u16, style: St
 
 /// **The page, drawn over the whole of `area`.** No caret: nothing is typed
 /// into a cell here, and the `/` line is on the status line.
-pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, area: Rect) -> Option<Position> {
+pub fn draw(
+    frame: &mut Frame,
+    seat: &Seat,
+    ime: &ImeSession,
+    config: &Config,
+    area: Rect,
+) -> Option<Position> {
     let page = seat.page.as_ref()?;
     if area.width == 0 || area.height == 0 {
         return None;
@@ -512,12 +584,23 @@ pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, a
     if area.height >= 3 {
         let bar = crate::status_bar_style(config);
         fill(buf, area.x, right, bottom, bar);
-        let mut x = put_text(buf, area.x + 1, bottom, right, "TBL.NOR", bar.fg(ink.gold()).add_modifier(Modifier::BOLD)) + 2;
+        let mut x = put_text(
+            buf,
+            area.x + 1,
+            bottom,
+            right,
+            "TBL.NOR",
+            bar.fg(ink.gold()).add_modifier(Modifier::BOLD),
+        ) + 2;
         let show = match page.all {
             true => say!("yume.words.show-all"),
             false => say!("yume.words.show-own"),
         };
-        let mut said = format!("{}   {}   {show}", say!("yume.words.title"), page.session(ime).scheme_name());
+        let mut said = format!(
+            "{}   {}   {show}",
+            say!("yume.words.title"),
+            page.session(ime).scheme_name()
+        );
         if page.searching || !page.search.is_empty() {
             said.push_str(&format!("   {}", say!("yume.words.search", &page.search)));
         }
@@ -530,7 +613,14 @@ pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, a
         x = put_text(buf, x, bottom, ends, &said, bar);
         let _ = x;
         if !position.is_empty() {
-            put_text(buf, right.saturating_sub(wide + 1), bottom, right, &position, bar);
+            put_text(
+                buf,
+                right.saturating_sub(wide + 1),
+                bottom,
+                right,
+                &position,
+                bar,
+            );
         }
     }
 
@@ -539,7 +629,8 @@ pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, a
         true => say!("yume.words.keys-search"),
         false => say!("yume.words.keys"),
     };
-    let keys_rows = crate::settings_page::fold_pairs(&keys, right.saturating_sub(area.x + 2) as usize);
+    let keys_rows =
+        crate::settings_page::fold_pairs(&keys, right.saturating_sub(area.x + 2) as usize);
     let room = bottom.saturating_sub(area.y + 3);
     let keys_high = (keys_rows.len() as u16).min(room / 2);
     let keys_at = bottom.saturating_sub(keys_high);
@@ -550,7 +641,9 @@ pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, a
 
     // ---- The columns' names, a rule, the lists' column ------------------------
     let heads = list.map(headings).unwrap_or_default();
-    let shown_cells: Vec<Vec<String>> = list.map(|l| rows.iter().map(|r| cells(l, r)).collect()).unwrap_or_default();
+    let shown_cells: Vec<Vec<String>> = list
+        .map(|l| rows.iter().map(|r| cells(l, r)).collect())
+        .unwrap_or_default();
     let col_widths = widths(&heads, &shown_cells, right.saturating_sub(from));
     let mut xs = Vec::new();
     let mut x = from;
@@ -614,7 +707,14 @@ pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, a
         put_fit(buf, from, top, right, &say!("yume.words.unread"), quiet);
         return None;
     };
-    put_fit(buf, from.saturating_sub(1), top, right, &list_name(list), ground.fg(ink.text()).add_modifier(Modifier::BOLD));
+    put_fit(
+        buf,
+        from.saturating_sub(1),
+        top,
+        right,
+        &list_name(list),
+        ground.fg(ink.text()).add_modifier(Modifier::BOLD),
+    );
     let first_row = top + 1;
     if rows.is_empty() {
         let empty = match (page.search.is_empty(), page.all) {
@@ -653,7 +753,14 @@ pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, a
         for (c, cell) in row_cells.iter().enumerate() {
             let ends = xs.get(c + 1).map_or(right, |next| next.saturating_sub(1));
             if c > 0 {
-                put_text(buf, xs[c].saturating_sub(1), y, right, "┆", band.fg(ink.rule()));
+                put_text(
+                    buf,
+                    xs[c].saturating_sub(1),
+                    y,
+                    right,
+                    "┆",
+                    band.fg(ink.rule()),
+                );
             }
             let style = match (c == last, row.held) {
                 (true, Held::App) => band.fg(ink.quiet()),
@@ -672,11 +779,28 @@ pub fn draw(frame: &mut Frame, seat: &Seat, ime: &ImeSession, config: &Config, a
             put_text(buf, split, rule_at, right, "├", quiet);
         }
         if below > 0 {
-            put_text(buf, from, rule_at, right, &format!(" {} ", say!("yume.words.more", below)), quiet);
+            put_text(
+                buf,
+                from,
+                rule_at,
+                right,
+                &format!(" {} ", say!("yume.words.more", below)),
+                quiet,
+            );
         }
         let lines = detail(list, &rows[at]);
-        let labels = ["", &say!("yume.words.label.after"), &say!("yume.words.label.in")].map(str::to_string);
-        let label_wide = labels.iter().map(|l| yumete_cjk::str_width(l)).max().unwrap_or(0) as u16 + 2;
+        let labels = [
+            "",
+            &say!("yume.words.label.after"),
+            &say!("yume.words.label.in"),
+        ]
+        .map(str::to_string);
+        let label_wide = labels
+            .iter()
+            .map(|l| yumete_cjk::str_width(l))
+            .max()
+            .unwrap_or(0) as u16
+            + 2;
         for (i, (label, line)) in labels.iter().zip(lines.iter()).enumerate() {
             let y = rule_at + 1 + i as u16;
             if y >= foot {
@@ -710,7 +834,8 @@ mod tests {
     const TABLE: &str = "jk 你 你好\ndf 他 她\n";
 
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-words-page-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-words-page-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -728,13 +853,20 @@ mod tests {
         let app = scratch(&format!("{name}-app"));
         let own = scratch(&format!("{name}-own"));
         put(&app, "data/lingming_user_dict.txt", "你们\tjk\n他俩\tdf\n");
-        put(&app, "schemes/lingming/freq.txt", "#tick\t10\ndf\t她\t5\t2.0e0\t10\n");
+        put(
+            &app,
+            "schemes/lingming/freq.txt",
+            "#tick\t10\ndf\t她\t5\t2.0e0\t10\n",
+        );
         put(&app, "schemes/lingming/pins.txt", "jk\t你\t2\n");
         put(&own, "lingming/user_dict.txt", "他们\tdf\n你们\tjk\n");
         put(&own, "lingming/freq.txt", "#tick\t4\ndf\t她\t2\t1.0e0\t4\n");
         put(&own, "lingming/pins.txt", "df\t她\t1\n");
         let mut ime = ImeSession::from_table_text(Scheme::LINGMING, TABLE);
-        ime.set_user_word_roots(UserWordRoots { app: Some(app.clone()), own: Some(own.clone()) });
+        ime.set_user_word_roots(UserWordRoots {
+            app: Some(app.clone()),
+            own: Some(own.clone()),
+        });
         (ime, app, own)
     }
 
@@ -761,7 +893,11 @@ mod tests {
         crate::theme::settle(&Config::default(), None);
         let backend = ratatui::backend::TestBackend::new(100, 24);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
-        terminal.draw(|f| { draw(f, seat, ime, &Config::default(), f.area()); }).unwrap();
+        terminal
+            .draw(|f| {
+                draw(f, seat, ime, &Config::default(), f.area());
+            })
+            .unwrap();
         crate::buffer_to_text(terminal.backend().buffer())
     }
 
@@ -784,11 +920,17 @@ mod tests {
         ] {
             assert!(frame.contains(&want), "{want}:\n{frame}");
         }
-        assert!(!frame.contains("他俩"), "the app's alone wait for Tab:\n{frame}");
+        assert!(
+            !frame.contains("他俩"),
+            "the app's alone wait for Tab:\n{frame}"
+        );
         press(&mut seat, &mut editor, &mut ime, "l");
         let frame = shot(&seat, &ime);
         assert!(frame.contains(&say!("yume.words.column.count")), "{frame}");
-        assert!(frame.contains(&say!("yume.words.detail.freq-both", "df", "她", 2, 5, 7)), "summed:\n{frame}");
+        assert!(
+            frame.contains(&say!("yume.words.detail.freq-both", "df", "她", 2, 5, 7)),
+            "summed:\n{frame}"
+        );
         press(&mut seat, &mut editor, &mut ime, "l");
         assert!(shot(&seat, &ime).contains(&say!("yume.words.column.place")));
         press(&mut seat, &mut editor, &mut ime, "l");
@@ -803,10 +945,16 @@ mod tests {
         let mut seat = opened(&mut editor, &mut ime);
         press(&mut seat, &mut editor, &mut ime, "\t");
         let frame = shot(&seat, &ime);
-        assert!(frame.contains("他俩") && frame.contains(&say!("yume.words.show-all")), "{frame}");
+        assert!(
+            frame.contains("他俩") && frame.contains(&say!("yume.words.show-all")),
+            "{frame}"
+        );
         press(&mut seat, &mut editor, &mut ime, "Gd");
         assert_eq!(editor.status(), say!("yume.words.refused-app"));
-        assert_eq!(std::fs::read_to_string(app.join("data/lingming_user_dict.txt")).unwrap(), before);
+        assert_eq!(
+            std::fs::read_to_string(app.join("data/lingming_user_dict.txt")).unwrap(),
+            before
+        );
     }
 
     #[test]
@@ -816,23 +964,45 @@ mod tests {
         let mut seat = opened(&mut editor, &mut ime);
         // 词库: 他们 is yumete's alone, 你们 both layers'.
         press(&mut seat, &mut editor, &mut ime, "d");
-        assert_eq!(std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(), "你们\tjk\n");
+        assert_eq!(
+            std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(),
+            "你们\tjk\n"
+        );
         press(&mut seat, &mut editor, &mut ime, "d");
-        assert_eq!(std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(), "");
+        assert_eq!(
+            std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(),
+            ""
+        );
         let frame = shot(&seat, &ime);
-        assert!(frame.contains("你们") && frame.contains(&say!("yume.words.source.app")), "the row stays, as the app's:\n{frame}");
+        assert!(
+            frame.contains("你们") && frame.contains(&say!("yume.words.source.app")),
+            "the row stays, as the app's:\n{frame}"
+        );
         press(&mut seat, &mut editor, &mut ime, "uu");
-        assert_eq!(std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(), "他们\tdf\n你们\tjk\n");
+        assert_eq!(
+            std::fs::read_to_string(own.join("lingming/user_dict.txt")).unwrap(),
+            "他们\tdf\n你们\tjk\n"
+        );
         // 调频.
         press(&mut seat, &mut editor, &mut ime, "ld");
-        assert!(!std::fs::read_to_string(own.join("lingming/freq.txt")).unwrap().contains("她"));
+        assert!(!std::fs::read_to_string(own.join("lingming/freq.txt"))
+            .unwrap()
+            .contains("她"));
         press(&mut seat, &mut editor, &mut ime, "u");
-        assert!(std::fs::read_to_string(own.join("lingming/freq.txt")).unwrap().contains("df\t她\t2\t"));
+        assert!(std::fs::read_to_string(own.join("lingming/freq.txt"))
+            .unwrap()
+            .contains("df\t她\t2\t"));
         // 固顶.
         press(&mut seat, &mut editor, &mut ime, "ld");
-        assert_eq!(std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(), "");
+        assert_eq!(
+            std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(),
+            ""
+        );
         press(&mut seat, &mut editor, &mut ime, "u");
-        assert_eq!(std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(), "df\t她\t1\n");
+        assert_eq!(
+            std::fs::read_to_string(own.join("lingming/pins.txt")).unwrap(),
+            "df\t她\t1\n"
+        );
         press(&mut seat, &mut editor, &mut ime, "u");
         assert_eq!(editor.status(), say!("yume.words.nothing-to-restore"));
     }
@@ -844,7 +1014,11 @@ mod tests {
         let mut seat = opened(&mut editor, &mut ime);
         press(&mut seat, &mut editor, &mut ime, "y");
         assert_eq!(editor.status(), say!("yume.words.copied"));
-        assert_eq!(tsv(WordList::Words, &[]).lines().count(), 1, "the names alone");
+        assert_eq!(
+            tsv(WordList::Words, &[]).lines().count(),
+            1,
+            "the names alone"
+        );
         press(&mut seat, &mut editor, &mut ime, "Y");
         assert_eq!(editor.status(), say!("yume.words.copied-page", 2));
         let row = &ime.word_rows(WordList::Words)[0];
@@ -870,21 +1044,50 @@ mod tests {
         let (mut ime, ..) = session("search");
         let mut editor = Editor::new();
         let mut seat = opened(&mut editor, &mut ime);
-        typed(&mut seat, &mut editor, &mut ime, &[Key::Char('/'), Key::Char('j')]);
+        typed(
+            &mut seat,
+            &mut editor,
+            &mut ime,
+            &[Key::Char('/'), Key::Char('j')],
+        );
         assert_eq!(editor.mode(), Mode::Value);
-        assert!(crate::composes_here(&editor), "the input method composes there");
-        assert_eq!(seat.page.as_ref().map(|p| p.search.as_str()), Some("j"), "narrowed as it is typed");
-        typed(&mut seat, &mut editor, &mut ime, &[Key::Char('k'), Key::Enter]);
+        assert!(
+            crate::composes_here(&editor),
+            "the input method composes there"
+        );
+        assert_eq!(
+            seat.page.as_ref().map(|p| p.search.as_str()),
+            Some("j"),
+            "narrowed as it is typed"
+        );
+        typed(
+            &mut seat,
+            &mut editor,
+            &mut ime,
+            &[Key::Char('k'), Key::Enter],
+        );
         assert_eq!(editor.mode(), Mode::Normal);
         let frame = shot(&seat, &ime);
         assert!(frame.contains("你们") && !frame.contains("他们"), "{frame}");
-        typed(&mut seat, &mut editor, &mut ime, &[Key::Char('/'), Key::Char('d'), Key::Esc]);
-        assert_eq!(seat.page.as_ref().map(|p| p.search.as_str()), Some(""), "Esc on the line clears it");
+        typed(
+            &mut seat,
+            &mut editor,
+            &mut ime,
+            &[Key::Char('/'), Key::Char('d'), Key::Esc],
+        );
+        assert_eq!(
+            seat.page.as_ref().map(|p| p.search.as_str()),
+            Some(""),
+            "Esc on the line clears it"
+        );
         assert!(shot(&seat, &ime).contains("他们"));
         press(&mut seat, &mut editor, &mut ime, "q");
         assert!(!seat.open());
         let mut seat = opened(&mut editor, &mut ime);
-        assert!(!seat.took(&mut editor, &mut ime, Some(Key::Char(':'))), "`:` opens the line");
+        assert!(
+            !seat.took(&mut editor, &mut ime, Some(Key::Char(':'))),
+            "`:` opens the line"
+        );
         assert!(editor.execute(":q").is_ok());
         seat.settle(&mut editor, &mut ime);
         assert!(!seat.open(), ":q closes the page, not the editor");
@@ -901,7 +1104,14 @@ mod tests {
         let mut settings = crate::settings_page::Seat::default();
         let mut genda = crate::genda_page::Seat::default();
         let mut borrowed = crate::Borrow::default();
-        assert!(crate::route_a_shift_tap(&mut ime, &mut editor, &mut settings, &mut genda, &mut borrowed, yumete_ime::FuncKey::ShiftL));
+        assert!(crate::route_a_shift_tap(
+            &mut ime,
+            &mut editor,
+            &mut settings,
+            &mut genda,
+            &mut borrowed,
+            yumete_ime::FuncKey::ShiftL
+        ));
         assert_ne!(ime.is_chinese(), chinese);
         assert_eq!(editor.mode(), Mode::Value, "the line stays open");
     }
@@ -935,7 +1145,10 @@ mod tests {
         let mut editor = Editor::new();
         let seat = opened(&mut editor, &mut ime);
         let frame = shot(&seat, &ime);
-        assert!(frame.contains("宇浩拼音") && !frame.contains("靈明"), "{frame}");
+        assert!(
+            frame.contains("宇浩拼音") && !frame.contains("靈明"),
+            "{frame}"
+        );
     }
 
     /// **The `/` line keeps the language the writer was in**, as the
@@ -950,7 +1163,12 @@ mod tests {
         assert_eq!(editor.mode(), Mode::Value);
         assert!(!editor.prompt_opens_in_english());
         let mut borrow = crate::Borrow::default();
-        let door = borrow.crossing_into(Some(Mode::Normal), Mode::Value, editor.prompt_opens_in_english(), true);
+        let door = borrow.crossing_into(
+            Some(Mode::Normal),
+            Mode::Value,
+            editor.prompt_opens_in_english(),
+            true,
+        );
         assert!(!door.toggle, "中 stays 中");
         typed(&mut seat, &mut editor, &mut ime, &[Key::Esc]);
         editor.open_value_line("value: ", "");

@@ -213,7 +213,8 @@ impl LazyReader {
     }
 
     fn reader(&self) -> &YumeReader {
-        self.loaded.get_or_init(|| ImeSession::readings_only(self.scheme).reader())
+        self.loaded
+            .get_or_init(|| ImeSession::readings_only(self.scheme).reader())
     }
 }
 

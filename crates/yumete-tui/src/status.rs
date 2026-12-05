@@ -52,7 +52,9 @@ pub(crate) fn draw_status(
         let used = yumete_cjk::str_width(&keys) + 2;
         let tail = readout
             .into_iter()
-            .find(|t| yumete_cjk::str_width(t) + 2 < (status_area.width as usize).saturating_sub(used))
+            .find(|t| {
+                yumete_cjk::str_width(t) + 2 < (status_area.width as usize).saturating_sub(used)
+            })
             .unwrap_or_default();
         (keys, String::new(), tail, StatusSpans::default())
     } else if let (false, Some(_)) = (command_row, editor.prompt()) {
@@ -68,7 +70,10 @@ pub(crate) fn draw_status(
         let drawn = editor.prompt_ghost();
         let tag = value_line_tag(editor, ime, status_area.width);
         let line = match editor.mode() == Mode::Value {
-            true => cut_to_width(&line, (status_area.width as usize).saturating_sub(tag_room(&tag))),
+            true => cut_to_width(
+                &line,
+                (status_area.width as usize).saturating_sub(tag_room(&tag)),
+            ),
             false => line,
         };
         let used = yumete_cjk::str_width(&line)
@@ -122,8 +127,17 @@ pub(crate) fn draw_status(
     if crate::hover::wanted() {
         let y = status_area.y;
         let modes = yumete_cjk::str_width(word) as u16 + u16::from(!mode.is_empty());
-        crate::hover::offer(Rect::new(status_area.x + 1 + modes, y, 1, 1), true, |_| crate::hover::servers());
-        let at = |(from, to): (usize, usize)| Rect::new(status_area.x + 2 + from as u16, y, to.saturating_sub(from) as u16, 1);
+        crate::hover::offer(Rect::new(status_area.x + 1 + modes, y, 1, 1), true, |_| {
+            crate::hover::servers()
+        });
+        let at = |(from, to): (usize, usize)| {
+            Rect::new(
+                status_area.x + 2 + from as u16,
+                y,
+                to.saturating_sub(from) as u16,
+                1,
+            )
+        };
         if let Some(span) = spans.ime {
             crate::hover::offer(at(span), true, |_| {
                 let (series, author) = ime.scheme_credits();
@@ -131,10 +145,14 @@ pub(crate) fn draw_status(
             });
         }
         if let Some(span) = spans.name {
-            crate::hover::offer(at(span), true, |_| Some(crate::hover::file_words(&editor.file_facts())));
+            crate::hover::offer(at(span), true, |_| {
+                Some(crate::hover::file_words(&editor.file_facts()))
+            });
         }
         if let Some(span) = spans.message {
-            crate::hover::offer(at(span), true, |_| crate::hover::cut_words(&drawable(editor.status()), &drawable(&spans.said)));
+            crate::hover::offer(at(span), true, |_| {
+                crate::hover::cut_words(&drawable(editor.status()), &drawable(&spans.said))
+            });
         }
     }
     frame.render_widget(
@@ -160,7 +178,11 @@ pub(crate) fn draw_status(
                 bar,
             ),
             server_cell(
-                ServerCell::of(editor.server_busy_since(), editor.problem_counts(), editor.server_is_missing()),
+                ServerCell::of(
+                    editor.server_busy_since(),
+                    editor.problem_counts(),
+                    editor.server_is_missing(),
+                ),
                 ink,
                 bar,
             ),
@@ -172,7 +194,10 @@ pub(crate) fn draw_status(
                 .into_owned(),
                 bar,
             ),
-            Span::styled(drawable(&format!("{}{tail}", " ".repeat(gap))).into_owned(), bar),
+            Span::styled(
+                drawable(&format!("{}{tail}", " ".repeat(gap))).into_owned(),
+                bar,
+            ),
         ])))
         .style(bar),
         status_area,
@@ -193,7 +218,11 @@ pub(crate) fn standing_in_words(standing: &crate::server::Standing) -> Option<St
                 false => say!("file.server-starting", name),
             })
             .collect::<Vec<_>>()
-            .join(if yumete_cjk::speaks_english() { ", " } else { "、" }),
+            .join(if yumete_cjk::speaks_english() {
+                ", "
+            } else {
+                "、"
+            }),
         Standing::NotFound(names) => say!("file.server-not-found", names),
         Standing::Lost(lost) => lost.in_words(),
     })
@@ -220,7 +249,11 @@ impl ServerCell {
     ///
     /// Problems outrank the `?`: a file whose server is gone may still carry
     /// what another checker said (yumete's own config check needs no server).
-    pub(crate) fn of(busy: Option<std::time::Instant>, counts: [usize; 3], missing: bool) -> ServerCell {
+    pub(crate) fn of(
+        busy: Option<std::time::Instant>,
+        counts: [usize; 3],
+        missing: bool,
+    ) -> ServerCell {
         use yumete_core::problem::Severity;
         let [errors, warnings, info] = counts;
         match busy {
@@ -247,7 +280,11 @@ impl ServerCell {
 /// `bw` theme the colours collapse and the shapes are all that is left.
 /// The `?` is the quietest ink on the bar: a missing server is worth
 /// knowing, not worth looking at.
-pub(crate) fn server_cell(cell: ServerCell, ink: crate::theme::Palette, bar: Style) -> Span<'static> {
+pub(crate) fn server_cell(
+    cell: ServerCell,
+    ink: crate::theme::Palette,
+    bar: Style,
+) -> Span<'static> {
     match cell {
         ServerCell::Busy(since) => Span::styled(spinner::frame(Some(since)), bar.fg(ink.gold())),
         ServerCell::Problem(severity) => problem_cell(severity, ink, bar),
@@ -288,7 +325,10 @@ impl Kept {
         macro_rules! back {
             ($($f:ident),*) => {$(if before.$f != after.$f { k.$f = before.$f; })*};
         }
-        back!(search, preview, count, gap, ime, scheme, right, zi, locks, which, name, recording, selections, dirty, position);
+        back!(
+            search, preview, count, gap, ime, scheme, right, zi, locks, which, name, recording,
+            selections, dirty, position
+        );
         k
     }
 }
@@ -335,7 +375,11 @@ fn ordinary_status(
     // A recovered draft is worth a standing tag, not just the one-off notice
     // at open: the status line is cleared by the next keystroke, and the
     // writer must still be able to see that `:recover` has something to do.
-    let draft = if buffer.recovered_draft().is_some() { " [draft]" } else { "" };
+    let draft = if buffer.recovered_draft().is_some() {
+        " [draft]"
+    } else {
+        ""
+    };
     // Locked, and said so standing (Feature #213). A writer who cannot type
     // needs to know that from the screen and not from the status line's
     // memory of a refusal three keystrokes ago.
@@ -383,7 +427,10 @@ fn ordinary_status(
     let (recording, preview) = match command_row {
         true => (String::new(), String::new()),
         false => (
-            editor.recording_register().map(|r| format!(" @{r}")).unwrap_or_default(),
+            editor
+                .recording_register()
+                .map(|r| format!(" @{r}"))
+                .unwrap_or_default(),
             match editor.preview_at().is_some() {
                 true => " [preview]".to_string(),
                 false => String::new(),
@@ -408,7 +455,11 @@ fn ordinary_status(
         .map(|(n, of)| format!("[{n}/{of}]"))
         // A moved line says where it went or came from instead.
         .or_else(|| editor.diff_moved())
-        .or_else(|| editor.diff_counter().map(|(n, of)| say!("diff.counter", n, of)))
+        .or_else(|| {
+            editor
+                .diff_counter()
+                .map(|(n, of)| say!("diff.counter", n, of))
+        })
         .unwrap_or_default();
     // Warning: **Not `-- NORMAL --`.** Twelve cells for one word, on
     // the one line where everything else gives way when the window narrows.
@@ -431,8 +482,12 @@ fn ordinary_status(
     let message = match taken || editor.status().is_empty() {
         true => String::new(),
         false => {
-            let floor = yumete_cjk::str_width(&mode_field) + yumete_cjk::str_width(&ime_bare) + 3 + 2;
-            fit_said(editor.status(), (status_area.width as usize).saturating_sub(floor))
+            let floor =
+                yumete_cjk::str_width(&mode_field) + yumete_cjk::str_width(&ime_bare) + 3 + 2;
+            fit_said(
+                editor.status(),
+                (status_area.width as usize).saturating_sub(floor),
+            )
         }
     };
     // **What has been typed so far** stands at the command row's right end,
@@ -504,7 +559,11 @@ fn ordinary_status(
         // and the position says where you are, which is what this line is for.
         let readout: Vec<&str> = [
             position,
-            if k.selections { selections.as_str() } else { "" },
+            if k.selections {
+                selections.as_str()
+            } else {
+                ""
+            },
             if k.count { count.as_str() } else { "" },
             if k.search { search.as_str() } else { "" },
         ]
@@ -517,14 +576,20 @@ fn ordinary_status(
             false => " ".repeat(k.gap),
         };
         // 末尾那一段空隙是給位置讀數留的，位置讓完之後它什麼都不隔。
-        let line = format!("{left}{lead}{message}{gap}{readout}").trim_end().to_string();
+        let line = format!("{left}{lead}{message}{gap}{readout}")
+            .trim_end()
+            .to_string();
         let drawn = yumete_cjk::str_width(&line);
         let spans = StatusSpans {
             ime: (ime_to > ime_from).then_some((ime_from, ime_to.min(drawn))),
             scheme_shown: k.scheme && ime_tag != ime_bare,
             name: (name_to > name_from).then_some((name_from, name_to.min(drawn))),
-            message: (!message.is_empty())
-                .then(|| (message_from, (message_from + yumete_cjk::str_width(&message)).min(drawn))),
+            message: (!message.is_empty()).then(|| {
+                (
+                    message_from,
+                    (message_from + yumete_cjk::str_width(&message)).min(drawn),
+                )
+            }),
             said: message.clone(),
         };
         (line, spans)
@@ -622,7 +687,12 @@ fn ordinary_status(
     // each state the loop left behind differs from the next by one field,
     // so putting that one field back on the line as it stands is a single
     // try, kept when it fits.
-    let afters: Vec<Kept> = taken.iter().skip(1).cloned().chain(std::iter::once(k.clone())).collect();
+    let afters: Vec<Kept> = taken
+        .iter()
+        .skip(1)
+        .cloned()
+        .chain(std::iter::once(k.clone()))
+        .collect();
     for (before, after) in taken.iter().zip(&afters).rev().skip(1) {
         let tried = k.given_back(before, after);
         let built = build(&tried);
@@ -673,7 +743,9 @@ pub(crate) fn fit_said(text: &str, room: usize) -> String {
             .map(|(at, path)| (at, path, path_floor(path)))
             .filter(|&(_, path, floor)| yumete_cjk::str_width(path) > floor)
             .max_by_key(|&(_, path, floor)| yumete_cjk::str_width(path) - floor);
-        let Some((at, path, floor)) = widest else { break };
+        let Some((at, path, floor)) = widest else {
+            break;
+        };
         let wide = yumete_cjk::str_width(path);
         let short = shorten_path(path, wide.saturating_sub(over).max(floor));
         said = format!("{}{short}{}", &said[..at], &said[at + path.len()..]);
@@ -704,11 +776,16 @@ fn paths_in(said: &str) -> Vec<(usize, &str)> {
         let start = at;
         at += word.len() + 1;
         let open: &[char] = &['\'', '"', '`', '(', '「', '『', '‘', '“'];
-        let close: &[char] = &['\'', '"', '`', ')', '」', '』', '’', '”', ',', '.', ':', ';', '，', '。', '：', '；'];
+        let close: &[char] = &[
+            '\'', '"', '`', ')', '」', '』', '’', '”', ',', '.', ':', ';', '，', '。', '：', '；',
+        ];
         let bare = word.trim_start_matches(open);
         let lead = word.len() - bare.len();
         let bare = bare.trim_end_matches(close);
-        let rooted = bare.starts_with('/') || bare.starts_with("~/") || bare.starts_with("./") || bare.starts_with("../");
+        let rooted = bare.starts_with('/')
+            || bare.starts_with("~/")
+            || bare.starts_with("./")
+            || bare.starts_with("../");
         if bare.contains('/') && (rooted || bare.matches('/').count() >= 2) {
             found.push((start + lead, bare));
         }
@@ -718,7 +795,11 @@ fn paths_in(said: &str) -> Vec<(usize, &str)> {
 
 /// How far [`shorten_path`] may take a path: `…/` and its last name.
 fn path_floor(path: &str) -> usize {
-    let last = path.trim_end_matches('/').rsplit('/').next().unwrap_or(path);
+    let last = path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(path);
     yumete_cjk::str_width(last) + 2
 }
 
@@ -778,7 +859,11 @@ pub(crate) fn shorten_name(name: &str, room: usize) -> String {
     }
     let mut kept: Vec<&str> = Vec::new();
     let mut wide = fixed;
-    for g in yumete_cjk::graphemes(stem).collect::<Vec<_>>().into_iter().rev() {
+    for g in yumete_cjk::graphemes(stem)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
         let w = yumete_cjk::grapheme_width(g);
         if wide + w > room {
             break;
@@ -807,7 +892,13 @@ fn name_can_shrink(name: &str, now: Option<usize>) -> bool {
 /// ground under its line is the one with the keys. As the window narrows
 /// the blank place goes first, then the lock, then the name is cut from the
 /// left; `[+]` stays.
-pub(crate) fn draw_other_status(frame: &mut Frame, editor: &Editor, config: &Config, id: yumete_core::window::WindowId, area: Rect) {
+pub(crate) fn draw_other_status(
+    frame: &mut Frame,
+    editor: &Editor,
+    config: &Config,
+    id: yumete_core::window::WindowId,
+    area: Rect,
+) {
     // The live window's own buffer when the keys are in a sidebar; any
     // other window's through its pane.
     let _viewing = editor.pane_of(id).map(|pane| editor.view_pane(pane));
@@ -832,7 +923,12 @@ pub(crate) fn draw_other_status(frame: &mut Frame, editor: &Editor, config: &Con
         true => (3usize, 1usize),
         false => (7usize, 1usize),
     };
-    let after = |lead: usize, name: &str, lock: &str| lead + yumete_cjk::str_width(name) + yumete_cjk::str_width(dirty) + yumete_cjk::str_width(lock) + fixed;
+    let after = |lead: usize, name: &str, lock: &str| {
+        lead + yumete_cjk::str_width(name)
+            + yumete_cjk::str_width(dirty)
+            + yumete_cjk::str_width(lock)
+            + fixed
+    };
     let mut lead_now = lead;
     // The rule carries the name and `[+]` only: it is a boundary, and the
     // lock is the full line's to say.
@@ -862,7 +958,14 @@ pub(crate) fn draw_other_status(frame: &mut Frame, editor: &Editor, config: &Con
                 }
             }
             let text = format!("{shown}{dirty}{lock}");
-            put_text(buf, area.x + lead_now as u16, area.y, area.x + area.width, &drawable(&text), quiet);
+            put_text(
+                buf,
+                area.x + lead_now as u16,
+                area.y,
+                area.x + area.width,
+                &drawable(&text),
+                quiet,
+            );
         }
         true => {
             let line = ink.page().fg(ink.rule());
@@ -874,7 +977,14 @@ pub(crate) fn draw_other_status(frame: &mut Frame, editor: &Editor, config: &Con
             let end = area.x + area.width;
             let mut x = area.x + lead_now.saturating_sub(1) as u16;
             let text = format!(" {shown}");
-            put_text(buf, x, area.y, end, &drawable(&text), ink.page().fg(ink.quiet()));
+            put_text(
+                buf,
+                x,
+                area.y,
+                end,
+                &drawable(&text),
+                ink.page().fg(ink.quiet()),
+            );
             x += yumete_cjk::str_width(&text) as u16;
             // `[+]` in gold, as on the tab line: unsaved work is the one
             // thing about another window worth catching the eye.
@@ -937,7 +1047,10 @@ fn position_in(editor: &Editor, full: bool) -> String {
         // as one readout rather than two — and the column *number* is what the
         // `t1/` and `t2-10?` keys are addressed by, so it has to be on the
         // page somewhere.
-        let column = editor.cell_position().map(|(_, cell)| cell + 1).unwrap_or(1);
+        let column = editor
+            .cell_position()
+            .map(|(_, cell)| cell + 1)
+            .unwrap_or(1);
         // **A table with no rows has no row number**: 「行 —, 列 1 [名]」, not
         // 「行 2」 on a `.csv` one `␣t d` past its last row — a row the grid
         // draws nothing on. The column half stays: it is what `t1/` and
@@ -974,7 +1087,11 @@ fn position_in(editor: &Editor, full: bool) -> String {
                 at.slot_in_line + 1,
                 editor.cursor_column() + 1
             ),
-            false => say!("ui.position-vertical-short", at.line + 1, at.slot_in_line + 1),
+            false => say!(
+                "ui.position-vertical-short",
+                at.line + 1,
+                at.slot_in_line + 1
+            ),
         };
     }
     // **A cursor a closed fold hides is said where it is**, as vim says it
@@ -1037,7 +1154,10 @@ pub(crate) fn char_info(editor: &Editor, config: &Config) -> Vec<String> {
     // **The Unicode alarm names what the tint stands for** (#252): the tinted
     // cell is an ordinary character, and the reason it is tinted is hidden
     // before it.
-    if let Some(c) = editor.alarm_at_cursor().filter(|_| config.editor.unicode_alarm) {
+    if let Some(c) = editor
+        .alarm_at_cursor()
+        .filter(|_| config.editor.unicode_alarm)
+    {
         let point = yumete_cjk::blocks::codepoint(c);
         let name = yumete_core::alarm::name(c).unwrap_or_default();
         return vec![format!("{point} · {name}"), point];
@@ -1054,5 +1174,9 @@ pub(crate) fn char_info(editor: &Editor, config: &Config) -> Vec<String> {
     //
     // A character with no printable form — a TAB — is said by its code point
     // like any other, never handed to the terminal (#375).
-    vec![g.chars().map(yumete_cjk::blocks::codepoint).collect::<Vec<_>>().join(" ")]
+    vec![g
+        .chars()
+        .map(yumete_cjk::blocks::codepoint)
+        .collect::<Vec<_>>()
+        .join(" ")]
 }

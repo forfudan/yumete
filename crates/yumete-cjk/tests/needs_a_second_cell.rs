@@ -18,8 +18,14 @@ fn the_padding_follows_the_width_this_editor_counted() {
     // renderer, and there is nothing to make room for.
     assert_eq!(char_width(dash), 1);
     assert!(!needs_a_second_cell(dash));
-    assert!(needs_a_second_cell(zigen), "the private-use half, either way");
-    assert!(!needs_a_second_cell('漢'), "Wide: the renderer already reserves two");
+    assert!(
+        needs_a_second_cell(zigen),
+        "the private-use half, either way"
+    );
+    assert!(
+        !needs_a_second_cell('漢'),
+        "Wide: the renderer already reserves two"
+    );
     assert!(!needs_a_second_cell('a'));
 
     set_ambiguous_wide(true);

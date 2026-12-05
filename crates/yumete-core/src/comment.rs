@@ -34,19 +34,34 @@ pub struct Marks {
 /// format having one answer. Typst is the one place the two differ.
 pub fn marks(syntax: Syntax) -> Marks {
     match syntax {
-        Syntax::Markdown => Marks { line: None, block: Some(("<!--", "-->")) },
-        Syntax::Typst => Marks { line: Some("//"), block: Some(("/*", "*/")) },
+        Syntax::Markdown => Marks {
+            line: None,
+            block: Some(("<!--", "-->")),
+        },
+        Syntax::Typst => Marks {
+            line: Some("//"),
+            block: Some(("/*", "*/")),
+        },
         // A listing is not a file anybody comments — and a `:diff-report` listing is
         // a report, not writing.
-        Syntax::Text | Syntax::Diff => Marks { line: None, block: None },
+        Syntax::Text | Syntax::Diff => Marks {
+            line: None,
+            block: None,
+        },
         Syntax::Code(language) => {
             use crate::code::Language;
             match language {
                 // R 的註釋和 Python 同形（`#'` 是 roxygen 的文檔註釋，不是另一種）。
                 // Mojo 也是 `#`，而且**只有**行註釋——它没有塊註釋（三引號那一種
                 // 是文檔字符串，是值不是註釋，`gc` 拿它當註釋會把代碼改壞）。
-                Language::Python | Language::Toml | Language::Yaml | Language::R
-                | Language::Mojo => Marks { line: Some("#"), block: None },
+                Language::Python
+                | Language::Toml
+                | Language::Yaml
+                | Language::R
+                | Language::Mojo => Marks {
+                    line: Some("#"),
+                    block: None,
+                },
                 // C 那一族的兩種註釋：`//` 與 `/* */`。
                 Language::JavaScript
                 | Language::TypeScript
@@ -56,22 +71,52 @@ pub fn marks(syntax: Syntax) -> Marks {
                 | Language::C
                 | Language::Cpp
                 | Language::Java
-                | Language::Typst => Marks { line: Some("//"), block: Some(("/*", "*/")) },
-                Language::Bash => Marks { line: Some("#"), block: None },
-                Language::Lua => Marks { line: Some("--"), block: Some(("--[[", "]]")) },
-                Language::Css => Marks { line: None, block: Some(("/*", "*/")) },
+                | Language::Typst => Marks {
+                    line: Some("//"),
+                    block: Some(("/*", "*/")),
+                },
+                Language::Bash => Marks {
+                    line: Some("#"),
+                    block: None,
+                },
+                Language::Lua => Marks {
+                    line: Some("--"),
+                    block: Some(("--[[", "]]")),
+                },
+                Language::Css => Marks {
+                    line: None,
+                    block: Some(("/*", "*/")),
+                },
                 // **匯編分兩門，分家分的就是這一格**（見 `code::Language::Gas`）。
                 // GAS 裏 `;` 是語句分隔符，NASM 裏 `#` 是錯——寫錯一邊真的編不過。
                 // 塊註釋只有 GAS 有（NASM 用 `%comment`，那是宏不是註釋）。
-                Language::Gas => Marks { line: Some("#"), block: Some(("/*", "*/")) },
-                Language::Nasm => Marks { line: Some(";"), block: None },
+                Language::Gas => Marks {
+                    line: Some("#"),
+                    block: Some(("/*", "*/")),
+                },
+                Language::Nasm => Marks {
+                    line: Some(";"),
+                    block: None,
+                },
                 // Ada 只有行註釋 `--`；Pascal 的行註釋 `//` 是後來的，塊註釋
                 // 兩套（`{ }` 與 `(* *)`），這裏取 `{ }`——Delphi 與 FPC 都寫那一套。
-                Language::Ada => Marks { line: Some("--"), block: None },
-                Language::Pascal => Marks { line: Some("//"), block: Some(("{", "}")) },
-                Language::Html => Marks { line: None, block: Some(("<!--", "-->")) },
+                Language::Ada => Marks {
+                    line: Some("--"),
+                    block: None,
+                },
+                Language::Pascal => Marks {
+                    line: Some("//"),
+                    block: Some(("{", "}")),
+                },
+                Language::Html => Marks {
+                    line: None,
+                    block: Some(("<!--", "-->")),
+                },
                 // JSON has no comment at all.
-                Language::Json => Marks { line: None, block: None },
+                Language::Json => Marks {
+                    line: None,
+                    block: None,
+                },
             }
         }
     }
@@ -132,7 +177,11 @@ pub fn toggle_line(lines: &[&str], mark: &str) -> Vec<String> {
                     let (head, rest) = line.split_at(line.len() - line.trim_start().len());
                     // The longest mark the line wears comes off (helix's rule):
                     // `/// doc` is a doc comment, not `//` before `/ doc`.
-                    let worn = longer_marks(mark).iter().copied().find(|m| rest.starts_with(m)).unwrap_or(mark);
+                    let worn = longer_marks(mark)
+                        .iter()
+                        .copied()
+                        .find(|m| rest.starts_with(m))
+                        .unwrap_or(mark);
                     let rest = rest.strip_prefix(worn).unwrap_or(rest);
                     // The space this function put in is taken back out; one
                     // the writer typed is theirs and stays.
@@ -214,7 +263,10 @@ pub fn toggle_spans(texts: &[String], open: &str, close: &str) -> Vec<String> {
 pub fn stand_off(text: &str, open: &str, close: &str, ending: &str) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let width = shared_indent(&lines);
-    let indent = lines.iter().find(|l| !l.trim().is_empty()).map_or("", |l| &l[..width]);
+    let indent = lines
+        .iter()
+        .find(|l| !l.trim().is_empty())
+        .map_or("", |l| &l[..width]);
     match text.ends_with('\n') {
         true => format!("{indent}{open}{ending}{text}{indent}{close}{ending}"),
         false => format!("{indent}{open}{ending}{text}{ending}{indent}{close}"),
@@ -245,7 +297,10 @@ pub fn unwrap_stand_off(text: &str, open: &str, close: &str) -> Option<String> {
 /// Whether wrapping these would put a comment inside another, in a format
 /// whose comments do not nest (`<!-- -->`): the first `-->` would end both.
 pub fn would_nest(texts: &[String], open: &str, close: &str) -> bool {
-    open == "<!--" && texts.iter().any(|t| wrapped(t, open, close).is_none() && (t.contains(open) || t.contains(close)))
+    open == "<!--"
+        && texts
+            .iter()
+            .any(|t| wrapped(t, open, close).is_none() && (t.contains(open) || t.contains(close)))
 }
 
 #[cfg(test)]
@@ -264,9 +319,19 @@ mod tests {
 
     #[test]
     fn each_format_says_what_it_has_and_what_it_has_not() {
-        assert_eq!(marks(Syntax::Markdown).line, None, "no line comment in Markdown");
+        assert_eq!(
+            marks(Syntax::Markdown).line,
+            None,
+            "no line comment in Markdown"
+        );
         assert_eq!(marks(Syntax::Typst).line, Some("//"));
-        assert_eq!(marks(Syntax::Text), Marks { line: None, block: None });
+        assert_eq!(
+            marks(Syntax::Text),
+            Marks {
+                line: None,
+                block: None
+            }
+        );
     }
 
     #[test]
@@ -276,7 +341,11 @@ mod tests {
         // Every mark in the same column — the shallowest line sets it, and the
         // deeper line keeps its own indent *after* the mark, so taking it off
         // again puts every line back exactly where it was.
-        assert_eq!(on, vec!["    // 甲乙", "", "    //     丙丁"], "one column for all");
+        assert_eq!(
+            on,
+            vec!["    // 甲乙", "", "    //     丙丁"],
+            "one column for all"
+        );
         let back: Vec<&str> = on.iter().map(String::as_str).collect();
         assert_eq!(toggle_line(&back, "//"), lines, "and it undoes exactly");
     }
@@ -290,22 +359,36 @@ mod tests {
 
     #[test]
     fn a_blank_line_is_left_alone_in_both_directions() {
-        assert_eq!(toggle_line(&["", "  "], "//"), vec!["", "  "], "nothing to comment");
+        assert_eq!(
+            toggle_line(&["", "  "], "//"),
+            vec!["", "  "],
+            "nothing to comment"
+        );
         // …and it does not stop a run that is otherwise wholly commented from
         // coming back.
-        assert_eq!(toggle_line(&["// 甲", "", "// 乙"], "//"), vec!["甲", "", "乙"]);
+        assert_eq!(
+            toggle_line(&["// 甲", "", "// 乙"], "//"),
+            vec!["甲", "", "乙"]
+        );
     }
 
     /// helix's block comment wraps exactly the span, inside its spaces, and
     /// comes off the same way.
     #[test]
     fn a_block_comment_wraps_the_span_and_comes_off_again() {
-        let texts = vec!["山下起了大雪".to_string(), "  甲  ".to_string(), String::new()];
+        let texts = vec![
+            "山下起了大雪".to_string(),
+            "  甲  ".to_string(),
+            String::new(),
+        ];
         let on = toggle_spans(&texts, "<!--", "-->");
         assert_eq!(on, ["<!-- 山下起了大雪 -->", "  <!-- 甲 -->  ", ""]);
         assert_eq!(toggle_spans(&on, "<!--", "-->"), texts);
         // Written by hand with no spaces, it still comes off.
-        assert_eq!(toggle_spans(&["<!--甲-->".to_string()], "<!--", "-->"), ["甲"]);
+        assert_eq!(
+            toggle_spans(&["<!--甲-->".to_string()], "<!--", "-->"),
+            ["甲"]
+        );
     }
 
     /// **Two comments side by side are two**, not one with garbage inside
@@ -323,14 +406,26 @@ mod tests {
         for ending in ["\n", "\r\n"] {
             let text = format!("  甲{ending}  乙{ending}");
             let on = stand_off(&text, "<!--", "-->", ending);
-            assert_eq!(on, format!("  <!--{ending}  甲{ending}  乙{ending}  -->{ending}"));
-            assert_eq!(unwrap_stand_off(&on, "<!--", "-->").as_deref(), Some(text.as_str()));
-            assert_eq!(toggle_spans(&[on], "<!--", "-->"), std::slice::from_ref(&text));
+            assert_eq!(
+                on,
+                format!("  <!--{ending}  甲{ending}  乙{ending}  -->{ending}")
+            );
+            assert_eq!(
+                unwrap_stand_off(&on, "<!--", "-->").as_deref(),
+                Some(text.as_str())
+            );
+            assert_eq!(
+                toggle_spans(&[on], "<!--", "-->"),
+                std::slice::from_ref(&text)
+            );
         }
         // At the end of the file, without a last ending.
         let on = stand_off("甲\n乙", "<!--", "-->", "\n");
         assert_eq!(on, "<!--\n甲\n乙\n-->");
-        assert_eq!(unwrap_stand_off(&on, "<!--", "-->").as_deref(), Some("甲\n乙"));
+        assert_eq!(
+            unwrap_stand_off(&on, "<!--", "-->").as_deref(),
+            Some("甲\n乙")
+        );
     }
 
     #[test]
@@ -340,7 +435,11 @@ mod tests {
 
     #[test]
     fn a_comment_inside_another_is_refused_where_they_do_not_nest() {
-        assert!(would_nest(&["甲 <!-- 注 --> 乙".to_string()], "<!--", "-->"));
+        assert!(would_nest(
+            &["甲 <!-- 注 --> 乙".to_string()],
+            "<!--",
+            "-->"
+        ));
         assert!(!would_nest(&["甲 /* 注 */ 乙".to_string()], "/*", "*/"));
     }
 }

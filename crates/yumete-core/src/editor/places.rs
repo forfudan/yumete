@@ -15,9 +15,9 @@
 //! `page_preview.rs`).
 
 use super::*;
-use yumete_cjk::actions::PlaceCmd;
 use crate::input::Key;
 use yumete_cjk::actions::Place;
+use yumete_cjk::actions::PlaceCmd;
 
 /// A prompt's default keys: `:`, `/`, `::`, a reading, a picker's query.
 ///
@@ -230,10 +230,16 @@ pub(super) fn place_keys(place: Place) -> &'static [(Key, PlaceCmd)] {
 /// **A place's default runs of keys**, internal spelling: its table's
 /// keys, and in a preview the two-key runs its `g` begins (`gg`, `gn`).
 fn default_runs(place: Place) -> Vec<(String, &'static str)> {
-    let mut runs: Vec<(String, &'static str)> =
-        place_keys(place).iter().map(|(key, cmd)| (super::keys::key_internal(*key), cmd.name())).collect();
+    let mut runs: Vec<(String, &'static str)> = place_keys(place)
+        .iter()
+        .map(|(key, cmd)| (super::keys::key_internal(*key), cmd.name()))
+        .collect();
     if place == Place::Preview {
-        runs.extend(PREVIEW_G_KEYS.iter().map(|(c, name)| (format!("g{c}"), *name)));
+        runs.extend(
+            PREVIEW_G_KEYS
+                .iter()
+                .map(|(c, name)| (format!("g{c}"), *name)),
+        );
     }
     runs
 }
@@ -253,13 +259,23 @@ impl Editor {
         let typed = super::keys::key_internal(key);
         let read = !self.expanding_alias && !typed.is_empty();
         let mine = |one: Place| self.place_bindings[one as usize].get(&typed).cloned();
-        let default = |one: Place| self.place_defaults(one).find(|(k, _)| *k == key).map(|(_, cmd)| vec![cmd.name().to_string()]);
+        let default = |one: Place| {
+            self.place_defaults(one)
+                .find(|(k, _)| *k == key)
+                .map(|(_, cmd)| vec![cmd.name().to_string()])
+        };
         if place == Place::PickerList {
-            return read.then(|| self.list_lines(key, &typed)).flatten().or_else(|| order.iter().find_map(|&one| default(one)));
+            return read
+                .then(|| self.list_lines(key, &typed))
+                .flatten()
+                .or_else(|| order.iter().find_map(|&one| default(one)));
         }
         order.iter().find_map(|&one| {
             let inherited = || self.inherited(one, &typed).map(|name| vec![name]);
-            read.then(|| mine(one)).flatten().or_else(|| read.then(inherited).flatten()).or_else(|| default(one))
+            read.then(|| mine(one))
+                .flatten()
+                .or_else(|| read.then(inherited).flatten())
+                .or_else(|| default(one))
         })
     }
 
@@ -273,15 +289,26 @@ impl Editor {
     /// close it.
     fn list_lines(&self, key: Key, typed: &str) -> Option<Vec<String>> {
         let mine = |one: Place| self.place_bindings[one as usize].get(typed).cloned();
-        let doors = matches!(key, Key::Enter | Key::Esc | Key::Ctrl('c') | Key::Char('q') | Key::Char('/'));
+        let doors = matches!(
+            key,
+            Key::Enter | Key::Esc | Key::Ctrl('c') | Key::Char('q') | Key::Char('/')
+        );
         mine(Place::PickerList)
             .or_else(|| mine(Place::Picker))
-            .or_else(|| (!doors).then(|| self.inherited(Place::PickerList, typed)).flatten().map(|name| vec![name]))
+            .or_else(|| {
+                (!doors)
+                    .then(|| self.inherited(Place::PickerList, typed))
+                    .flatten()
+                    .map(|name| vec![name])
+            })
     }
 
     /// **A place's default keys under the keymap in use**: the keymap's own
     /// first ([`HELIX_PICKER_KEYS`]), then the place's table.
-    pub(super) fn place_defaults(&self, place: Place) -> impl Iterator<Item = (Key, PlaceCmd)> + '_ {
+    pub(super) fn place_defaults(
+        &self,
+        place: Place,
+    ) -> impl Iterator<Item = (Key, PlaceCmd)> + '_ {
         let own: &[(Key, PlaceCmd)] = match (place, self.vim_keymap()) {
             (Place::Picker, false) => HELIX_PICKER_KEYS,
             _ => &[],
@@ -299,7 +326,10 @@ impl Editor {
     /// where it was written: unbinding a key in the text leaves the
     /// sidebar's alone.
     pub(super) fn inherited(&self, place: Place, typed: &str) -> Option<String> {
-        self.lines_that_follow(place).into_iter().find(|(key, _)| key == typed).map(|(_, name)| name)
+        self.lines_that_follow(place)
+            .into_iter()
+            .find(|(key, _)| key == typed)
+            .map(|(_, name)| name)
     }
 
     /// Every line of the reader's that follows them into `place`: its key,
@@ -310,8 +340,14 @@ impl Editor {
         let normal = self.normal_lines_in_force();
         let from: Vec<(String, &Vec<String>)> = match place {
             _ if !self.place_inherits => return Vec::new(),
-            Place::Sidebar | Place::Preview | Place::PickerList => normal.iter().map(|(k, v)| (k.clone(), v)).collect(),
-            Place::Prompt => self.insert_aliases.iter().map(|(k, v)| (k.clone(), v)).collect(),
+            Place::Sidebar | Place::Preview | Place::PickerList => {
+                normal.iter().map(|(k, v)| (k.clone(), v)).collect()
+            }
+            Place::Prompt => self
+                .insert_aliases
+                .iter()
+                .map(|(k, v)| (k.clone(), v))
+                .collect(),
             Place::Picker | Place::Field => return Vec::new(),
         };
         // helix's names for `j` and `k` are the visual ones; in a list a row
@@ -329,11 +365,20 @@ impl Editor {
             }
         }
         from.into_iter()
-            .filter(|(key, _)| key.chars().filter(|&c| c != yumete_cjk::actions::ALT).count() == 1)
+            .filter(|(key, _)| {
+                key.chars()
+                    .filter(|&c| c != yumete_cjk::actions::ALT)
+                    .count()
+                    == 1
+            })
             .filter_map(|(key, run)| match run.as_slice() {
                 [one] if one != "no_op" => {
                     let name = in_a_list(one);
-                    place.actions().iter().any(|a| a.name == name).then(|| (key, name.to_string()))
+                    place
+                        .actions()
+                        .iter()
+                        .any(|a| a.name == name)
+                        .then(|| (key, name.to_string()))
                 }
                 _ => None,
             })
@@ -348,7 +393,12 @@ impl Editor {
     /// **Run what a place's key names**, in order: a command line, keys
     /// played back into the same place, or one of the place's commands,
     /// which `run` carries out.
-    pub(super) fn run_in_place(&mut self, place: Place, commands: &[String], mut run: impl FnMut(&mut Editor, PlaceCmd)) {
+    pub(super) fn run_in_place(
+        &mut self,
+        place: Place,
+        commands: &[String],
+        mut run: impl FnMut(&mut Editor, PlaceCmd),
+    ) {
         for one in commands {
             match place.bound(one) {
                 // A key of a picker's list hands its command line the file
@@ -362,7 +412,9 @@ impl Editor {
                     self.run_bound_command(line);
                     self.picked_for_commands = None;
                 }
-                Some(yumete_cjk::actions::Bound::Keys(keys)) => self.play_in_place(&yumete_cjk::actions::written(keys)),
+                Some(yumete_cjk::actions::Bound::Keys(keys)) => {
+                    self.play_in_place(&yumete_cjk::actions::written(keys))
+                }
                 // `no_op` is a name every place has and no command.
                 Some(yumete_cjk::actions::Bound::Named(action)) => {
                     if let Some(cmd) = PlaceCmd::from_name(action.name) {
@@ -415,7 +467,11 @@ impl Editor {
 
     /// Install a place's lines (`[keys.prompt]`, `[keys.picker]`,
     /// `[keys.sidebar]`, `[keys.field]`, `[keys.preview]`).
-    pub fn set_place_bindings<C: crate::editor::BindingCommands>(&mut self, place: Place, lines: HashMap<String, C>) {
+    pub fn set_place_bindings<C: crate::editor::BindingCommands>(
+        &mut self,
+        place: Place,
+        lines: HashMap<String, C>,
+    ) {
         self.place_bindings[place as usize] = lines
             .into_iter()
             .map(|(k, v)| (yumete_cjk::actions::written(&k), v.into_commands()))
@@ -431,15 +487,23 @@ impl Editor {
         // A run a preview's `g` begins holds while `g` still waits.
         let taken = |key: &String| match key.chars().count() {
             1 => taken(key),
-            _ => key.chars().next().is_some_and(|first| taken(&first.to_string())),
+            _ => key
+                .chars()
+                .next()
+                .is_some_and(|first| taken(&first.to_string())),
         };
         let shadowed = |key: &String| {
-            self.place_defaults(place).any(|(k, cmd)| super::keys::key_internal(k) == *key && cmd.name() != name)
+            self.place_defaults(place)
+                .any(|(k, cmd)| super::keys::key_internal(k) == *key && cmd.name() != name)
         };
         let mut keys: Vec<String> = self
             .place_defaults(place)
             .map(|(key, cmd)| (super::keys::key_internal(key), cmd.name()))
-            .chain(default_runs(place).into_iter().filter(|(run, _)| run.chars().count() > 1))
+            .chain(
+                default_runs(place)
+                    .into_iter()
+                    .filter(|(run, _)| run.chars().count() > 1),
+            )
             .filter(|(key, one)| *one == name && !shadowed(key))
             .map(|(key, _)| key)
             .filter(|key| !taken(key))
@@ -466,8 +530,15 @@ impl Editor {
     /// reader's own keys for those commands. `None` when no key is left,
     /// and the row is not drawn: a key that is not bound is not named.
     pub(super) fn place_hint(&self, place: Place, spec: &[(Key, PlaceCmd)]) -> Option<String> {
-        let runs = |key: Key, cmd: PlaceCmd| self.commands_in(place, key).is_some_and(|c| c.len() == 1 && c[0] == cmd.name());
-        let mut shown: Vec<String> = spec.iter().filter(|(k, n)| runs(*k, *n)).map(|(k, _)| hint_key(*k)).collect();
+        let runs = |key: Key, cmd: PlaceCmd| {
+            self.commands_in(place, key)
+                .is_some_and(|c| c.len() == 1 && c[0] == cmd.name())
+        };
+        let mut shown: Vec<String> = spec
+            .iter()
+            .filter(|(k, n)| runs(*k, *n))
+            .map(|(k, _)| hint_key(*k))
+            .collect();
         let mut names: Vec<PlaceCmd> = spec.iter().map(|(_, n)| *n).collect();
         names.dedup();
         // A picker's and a field's keys are their own and the prompt's. The
@@ -476,12 +547,17 @@ impl Editor {
         // another command (a sidebar's `j` bound to go up is on the hint).
         let chain = place.chain();
         let default = |key: &Key, name: PlaceCmd| {
-            chain.iter().any(|&p| self.place_defaults(p).any(|(d, n)| d == *key && n == name))
+            chain
+                .iter()
+                .any(|&p| self.place_defaults(p).any(|(d, n)| d == *key && n == name))
         };
         for &from in chain {
             for &name in &names {
                 for typed in self.keys_in_place(from, name.name()) {
-                    let Some(key) = super::keys::pressed_key(&typed).filter(|k| !default(k, name)) else { continue };
+                    let Some(key) = super::keys::pressed_key(&typed).filter(|k| !default(k, name))
+                    else {
+                        continue;
+                    };
                     let one = hint_key(key);
                     if runs(key, name) && !shown.contains(&one) {
                         shown.push(one);
@@ -495,7 +571,10 @@ impl Editor {
     /// The keys that run `name` in `place` now, as a hint writes them:
     /// its default keys still bound to it, then the reader's own.
     pub fn place_keys_written(&self, place: Place, name: PlaceCmd) -> Option<String> {
-        let spec: Vec<(Key, PlaceCmd)> = self.place_defaults(place).filter(|(_, one)| *one == name).collect();
+        let spec: Vec<(Key, PlaceCmd)> = self
+            .place_defaults(place)
+            .filter(|(_, one)| *one == name)
+            .collect();
         if !spec.is_empty() {
             return self.place_hint(place, &spec);
         }
@@ -592,7 +671,11 @@ mod tests {
     fn every_default_key_runs_a_command_of_its_place() {
         for place in Place::ALL {
             for (key, name) in place_keys(place) {
-                assert!(place.action(name.name()).is_some(), "{key:?} runs `{name:?}`, which {} does not have", place.name());
+                assert!(
+                    place.action(name.name()).is_some(),
+                    "{key:?} runs `{name:?}`, which {} does not have",
+                    place.name()
+                );
             }
         }
     }
@@ -606,11 +689,20 @@ mod tests {
         let unbound = [PlaceCmd::FirstEntry, PlaceCmd::LastEntry];
         for place in Place::ALL {
             for action in place.actions() {
-                let keyed = default_runs(place).iter().any(|(_, name)| *name == action.name)
-                    || place.chain()[1..].iter().any(|&p| place_keys(p).iter().any(|(_, n)| n.name() == action.name));
+                let keyed = default_runs(place)
+                    .iter()
+                    .any(|(_, name)| *name == action.name)
+                    || place.chain()[1..]
+                        .iter()
+                        .any(|&p| place_keys(p).iter().any(|(_, n)| n.name() == action.name));
                 let left_unbound = unbound.iter().any(|cmd| cmd.name() == action.name)
                     || (place == Place::Preview && PlaceCmd::from_name(action.name).is_none());
-                assert!(keyed || left_unbound, "`{}` has no key in {}", action.name, place.name());
+                assert!(
+                    keyed || left_unbound,
+                    "`{}` has no key in {}",
+                    action.name,
+                    place.name()
+                );
             }
         }
     }

@@ -91,7 +91,9 @@ impl Editor {
 
     /// One of the list's commands; the picker's own are the picker's.
     fn picker_list_command(&mut self, name: PlaceCmd) {
-        let Some(picker) = self.picker.as_mut() else { return };
+        let Some(picker) = self.picker.as_mut() else {
+            return;
+        };
         match name {
             PlaceCmd::MoveLineDown => picker.step(true),
             PlaceCmd::MoveLineUp => picker.step(false),
@@ -152,7 +154,9 @@ impl Editor {
     /// (`c`). What was in force is kept, for the line's `Esc` to put back:
     /// the query, and the entry highlighted with the row it stood on.
     fn open_the_filter_line(&mut self, empty: bool) {
-        let Some(picker) = self.picker.as_mut() else { return };
+        let Some(picker) = self.picker.as_mut() else {
+            return;
+        };
         let on = picker.chosen().map(|item| (item, picker.selected()));
         self.picker_box_was = (picker.query().to_string(), on);
         match empty {
@@ -167,7 +171,11 @@ impl Editor {
     /// being typed. The front end shows it as a mark on the count row.
     pub fn picker_filter(&self) -> Option<&str> {
         match self.picker_lists() {
-            true => self.picker.as_ref().map(crate::picker::Picker::query).filter(|q| !q.is_empty()),
+            true => self
+                .picker
+                .as_ref()
+                .map(crate::picker::Picker::query)
+                .filter(|q| !q.is_empty()),
             false => None,
         }
     }
@@ -176,13 +184,21 @@ impl Editor {
     /// on the folder just left, so `h` then `l` comes back to where it was.
     /// Other pickers, and the root of the disk, have no folder to leave.
     fn picker_goes_up(&mut self) {
-        let Some(picker) = self.picker.as_ref().filter(|p| p.browsing) else { return };
-        let Some(here) = picker.root.clone() else { return };
-        let Some(above) = here.parent().map(Path::to_path_buf) else { return };
+        let Some(picker) = self.picker.as_ref().filter(|p| p.browsing) else {
+            return;
+        };
+        let Some(here) = picker.root.clone() else {
+            return;
+        };
+        let Some(above) = here.parent().map(Path::to_path_buf) else {
+            return;
+        };
         let sieve = picker.sieve.clone().unwrap_or_else(Self::explorer_sieve);
         self.close_picker();
         self.browse(&above, sieve);
-        let left = here.file_name().map(|name| format!("{}/", name.to_string_lossy()));
+        let left = here
+            .file_name()
+            .map(|name| format!("{}/", name.to_string_lossy()));
         if let (Some(left), Some(picker)) = (left, self.picker.as_mut()) {
             picker.select(|item| matches!(item, Item::Dir(name) if *name == left));
         }
@@ -201,7 +217,12 @@ impl Editor {
 
     /// Whether `h` has a folder to go up to.
     pub fn picker_can_go_up(&self) -> bool {
-        self.picker.as_ref().filter(|p| p.browsing).and_then(|p| p.root.as_deref()).and_then(Path::parent).is_some()
+        self.picker
+            .as_ref()
+            .filter(|p| p.browsing)
+            .and_then(|p| p.root.as_deref())
+            .and_then(Path::parent)
+            .is_some()
     }
 
     /// **The file under the highlight**, whole: a file or a changed file
@@ -214,7 +235,11 @@ impl Editor {
                 Some(root) => root.join(&path),
                 None => PathBuf::from(&path),
             }),
-            Item::Buffer(i, _) => self.buffers.get(i).and_then(|b| b.path()).map(Path::to_path_buf),
+            Item::Buffer(i, _) => self
+                .buffers
+                .get(i)
+                .and_then(|b| b.path())
+                .map(Path::to_path_buf),
             _ => None,
         }
     }
@@ -256,7 +281,9 @@ impl Editor {
         if self.picker.is_some() {
             self.close_picker();
         }
-        let here = self.file_of_the_history().is_some_and(|open| same_file(&open, &file));
+        let here = self
+            .file_of_the_history()
+            .is_some_and(|open| same_file(&open, &file));
         if !here {
             if let Err(err) = self.open_file(&file) {
                 self.status = say!("buffer.cannot-open", file.display(), err);
@@ -269,7 +296,8 @@ impl Editor {
 
 /// Whether two spellings name one file.
 pub(super) fn same_file(a: &Path, b: &Path) -> bool {
-    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+    a == b
+        || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 #[cfg(test)]
@@ -281,7 +309,10 @@ mod tests {
 
     /// A scratch folder, emptied.
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-picker-browse-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "yumete-picker-browse-{name}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::canonicalize(&dir).unwrap()
@@ -317,15 +348,22 @@ mod tests {
     }
 
     fn label(ed: &Editor) -> String {
-        ed.picker().and_then(|p| p.chosen()).map(|i| i.label().to_string()).unwrap_or_default()
+        ed.picker()
+            .and_then(|p| p.chosen())
+            .map(|i| i.label().to_string())
+            .unwrap_or_default()
     }
 
     fn labels(ed: &Editor) -> Vec<String> {
-        ed.picker().map(|p| p.matches().iter().map(|i| i.label().to_string()).collect()).unwrap_or_default()
+        ed.picker()
+            .map(|p| p.matches().iter().map(|i| i.label().to_string()).collect())
+            .unwrap_or_default()
     }
 
     fn query(ed: &Editor) -> String {
-        ed.picker().map(|p| p.query().to_string()).unwrap_or_default()
+        ed.picker()
+            .map(|p| p.query().to_string())
+            .unwrap_or_default()
     }
 
     /// Walk the list with `j` until the highlight is on `name`.
@@ -341,7 +379,10 @@ mod tests {
     }
 
     fn lines(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     fn hint(ed: &Editor) -> String {
@@ -378,7 +419,11 @@ mod tests {
         for c in ['w', 'z', '1', ' ', ':'] {
             ed.on_key(Key::Char(c));
         }
-        assert_eq!((at(&ed), query(&ed).as_str(), labels(&ed)), (2, "", all), "nothing typed, nothing moved");
+        assert_eq!(
+            (at(&ed), query(&ed).as_str(), labels(&ed)),
+            (2, "", all),
+            "nothing typed, nothing moved"
+        );
         assert_eq!(ed.mode(), Mode::Picker);
     }
 
@@ -396,7 +441,10 @@ mod tests {
         press(&mut ed, "/gam");
         ed.on_key(Key::Enter);
         assert!(ed.picker_lists());
-        assert_eq!((query(&ed).as_str(), labels(&ed)), ("gam", vec!["gamma.txt".to_string()]));
+        assert_eq!(
+            (query(&ed).as_str(), labels(&ed)),
+            ("gam", vec!["gamma.txt".to_string()])
+        );
         ed.on_key(Key::Esc);
         assert_eq!(ed.mode(), Mode::Normal, "one press, filter or no filter");
     }
@@ -406,20 +454,39 @@ mod tests {
         let (_dir, mut ed) = on_a_folder("box");
         files(&mut ed);
         let all = labels(&ed);
-        assert!(!ed.picker_box_shown(), "no row at the top, whatever the state");
-        assert_eq!(ed.picker_filter(), None, "and no filter while the list is whole");
+        assert!(
+            !ed.picker_box_shown(),
+            "no row at the top, whatever the state"
+        );
+        assert_eq!(
+            ed.picker_filter(),
+            None,
+            "and no filter while the list is whole"
+        );
         ed.on_key(Key::Char('/'));
         assert!(!ed.picker_lists() && ed.picker_box_is_a_search() && !ed.picker_box_shown());
         press(&mut ed, "bet");
-        assert_eq!(labels(&ed), ["beta.txt"], "typing narrows as it does with the setting off");
-        assert_eq!(ed.picker_filter(), None, "a filter being typed is not yet one in force");
+        assert_eq!(
+            labels(&ed),
+            ["beta.txt"],
+            "typing narrows as it does with the setting off"
+        );
+        assert_eq!(
+            ed.picker_filter(),
+            None,
+            "a filter being typed is not yet one in force"
+        );
         // The box's own editing keys are the prompt's.
         ed.on_key(Key::Backspace);
         assert_eq!(query(&ed), "be");
         ed.on_key(Key::Enter);
         assert!(ed.picker_lists(), "Enter hands the keys back to the list");
         assert_eq!(ed.mode(), Mode::Picker, "and opens nothing");
-        assert_eq!(ed.picker_filter(), Some("be"), "what narrowed the list is kept, and said");
+        assert_eq!(
+            ed.picker_filter(),
+            Some("be"),
+            "what narrowed the list is kept, and said"
+        );
         // The letters are the list's again.
         ed.on_key(Key::Char('j'));
         assert_eq!(query(&ed), "be");
@@ -429,9 +496,17 @@ mod tests {
         ed.on_key(Key::Char('t'));
         assert_eq!(query(&ed), "bet", "typed at the end of the filter kept");
         ed.on_key(Key::Esc);
-        assert_eq!(ed.mode(), Mode::Picker, "Esc in the box does not close the picker");
+        assert_eq!(
+            ed.mode(),
+            Mode::Picker,
+            "Esc in the box does not close the picker"
+        );
         assert!(ed.picker_lists());
-        assert_eq!(ed.picker_filter(), Some("be"), "the filter before `/` is back");
+        assert_eq!(
+            ed.picker_filter(),
+            Some("be"),
+            "the filter before `/` is back"
+        );
         // `c` opens the box empty, for a new filter; Esc there too puts
         // back what was in force.
         ed.on_key(Key::Char('c'));
@@ -445,14 +520,21 @@ mod tests {
         // on it.
         ed.on_key(Key::Char('x'));
         assert!(ed.picker_lists());
-        assert_eq!((query(&ed).as_str(), labels(&ed)), ("", all.clone()), "the list is whole again");
+        assert_eq!(
+            (query(&ed).as_str(), labels(&ed)),
+            ("", all.clone()),
+            "the list is whole again"
+        );
         assert_eq!(ed.picker_filter(), None);
         // With nothing to clear, `x` does nothing, not even move the
         // highlight; a box opened on a whole list and left with Esc leaves
         // it whole.
         ed.on_key(Key::Char('j'));
         ed.on_key(Key::Char('x'));
-        assert_eq!((labels(&ed), ed.picker().map(|p| p.selected())), (all.clone(), Some(1)));
+        assert_eq!(
+            (labels(&ed), ed.picker().map(|p| p.selected())),
+            (all.clone(), Some(1))
+        );
         ed.on_key(Key::Char('/'));
         press(&mut ed, "al");
         ed.on_key(Key::Esc);
@@ -466,10 +548,17 @@ mod tests {
         stand_on(&mut ed, "gamma.txt");
         ed.on_key(Key::Char('l'));
         assert_eq!(ed.mode(), Mode::Picker, "l does not open a file");
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("alpha.txt").as_path()));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("alpha.txt").as_path())
+        );
         ed.on_key(Key::Enter);
         assert_eq!(ed.mode(), Mode::Normal);
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("gamma.txt").as_path()), "Enter does");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("gamma.txt").as_path()),
+            "Enter does"
+        );
     }
 
     #[test]
@@ -481,7 +570,11 @@ mod tests {
         assert_eq!(root(&ed), dir);
         stand_on(&mut ed, "alpha.txt");
         ed.on_key(Key::Char('l'));
-        assert_eq!((root(&ed), label(&ed)), (dir.clone(), "alpha.txt".to_string()), "l on a file does nothing");
+        assert_eq!(
+            (root(&ed), label(&ed)),
+            (dir.clone(), "alpha.txt".to_string()),
+            "l on a file does nothing"
+        );
         stand_on(&mut ed, "notes/");
         ed.on_key(Key::Char('l'));
         assert_eq!(root(&ed), dir.join("notes"), "l enters the folder");
@@ -493,7 +586,11 @@ mod tests {
         assert_eq!(root(&ed), dir.join("notes"), "l on ../ does nothing");
         ed.on_key(Key::Char('h'));
         assert_eq!(root(&ed), dir, "h goes to the folder above");
-        assert_eq!(label(&ed), "notes/", "with the highlight on the folder just left");
+        assert_eq!(
+            label(&ed),
+            "notes/",
+            "with the highlight on the folder just left"
+        );
         assert!(ed.picker_lists());
         // So `h` and `l` go back and forth.
         ed.on_key(Key::Char('l'));
@@ -527,11 +624,23 @@ mod tests {
             stand_on(&mut ed, "beta.txt");
             assert!(ed.picker_stands_on_a_file());
             ed.on_key(Key::Char(key));
-            assert_eq!(ed.mode(), Mode::Picker, "{key}: the history list took the picker's place");
-            assert_eq!(ed.current_buffer().path(), Some(dir.join("beta.txt").as_path()), "the file is opened first");
+            assert_eq!(
+                ed.mode(),
+                Mode::Picker,
+                "{key}: the history list took the picker's place"
+            );
+            assert_eq!(
+                ed.current_buffer().path(),
+                Some(dir.join("beta.txt").as_path()),
+                "the file is opened first"
+            );
             assert_eq!(ed.history_mode(), mode);
             let rows = labels(&ed);
-            assert!(rows.iter().any(|r| r.contains("Beta again")) && rows.iter().any(|r| r.contains("First")), "{rows:?}");
+            assert!(
+                rows.iter().any(|r| r.contains("Beta again"))
+                    && rows.iter().any(|r| r.contains("First")),
+                "{rows:?}"
+            );
             assert!(ed.picker_lists(), "and it too opens on its list");
             ed.on_key(Key::Esc);
         }
@@ -541,7 +650,10 @@ mod tests {
         stand_on(&mut ed, "notes/");
         assert!(!ed.picker_stands_on_a_file());
         ed.on_key(Key::Char('v'));
-        assert!(ed.picker().is_some_and(|p| p.browsing), "v does nothing on a folder");
+        assert!(
+            ed.picker().is_some_and(|p| p.browsing),
+            "v does nothing on a folder"
+        );
     }
 
     #[test]
@@ -551,13 +663,20 @@ mod tests {
         git_at(&dir, 1_700_000_000, &["add", "-A"]);
         git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         ed.execute(":history-diff gamma.txt").unwrap();
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("gamma.txt").as_path()), "a path from the working folder");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("gamma.txt").as_path()),
+            "a path from the working folder"
+        );
         assert_eq!(ed.history_mode(), HistoryMode::Diff);
         assert!(labels(&ed).iter().any(|r| r.contains("First")));
         ed.on_key(Key::Esc);
         // With none it is the history of the file the keys are in.
         ed.execute(":history").unwrap();
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("gamma.txt").as_path()));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("gamma.txt").as_path())
+        );
         assert_eq!(ed.history_mode(), HistoryMode::Open);
         ed.on_key(Key::Esc);
         // A file that cannot be opened says so and lists nothing.
@@ -573,7 +692,13 @@ mod tests {
         git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
         ed.set_place_bindings(
             Place::PickerList,
-            lines(&[("n", "move_line_down"), ("j", "no_op"), ("x", "@jj"), ("H", ":history"), ("C-o", "open_entry_keep_picker")]),
+            lines(&[
+                ("n", "move_line_down"),
+                ("j", "no_op"),
+                ("x", "@jj"),
+                ("H", ":history"),
+                ("C-o", "open_entry_keep_picker"),
+            ]),
         );
         files(&mut ed);
         let at = |ed: &Editor| ed.picker().map(|p| p.selected()).unwrap();
@@ -588,7 +713,10 @@ mod tests {
         // A command line is handed the file under the highlight.
         stand_on_with(&mut ed, "gamma.txt", 'n');
         ed.on_key(Key::Char('H'));
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("gamma.txt").as_path()));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("gamma.txt").as_path())
+        );
         assert_eq!(ed.history_mode(), HistoryMode::Open);
         assert!(labels(&ed).iter().any(|r| r.contains("First")));
         ed.on_key(Key::Esc);
@@ -596,7 +724,10 @@ mod tests {
         files(&mut ed);
         stand_on_with(&mut ed, "beta.txt", 'n');
         ed.on_key(Key::Ctrl('o'));
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("beta.txt").as_path()));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("beta.txt").as_path())
+        );
         assert!(ed.picker_lists(), "opened, and the picker kept on its list");
         // The hint row names the reader's key for moving.
         assert!(hint(&ed).contains("\"k n\""), "{}", hint(&ed));
@@ -624,20 +755,34 @@ mod tests {
         git_at(&dir, 1_700_000_000, &["init", "-q", "-b", "main", "."]);
         git_at(&dir, 1_700_000_000, &["add", "-A"]);
         git_at(&dir, 1_700_000_000, &["commit", "-qm", "First"]);
-        ed.set_place_bindings(Place::Picker, lines(&[("C-y", ":history-changes"), ("C-h", ":history")]));
+        ed.set_place_bindings(
+            Place::Picker,
+            lines(&[("C-y", ":history-changes"), ("C-h", ":history")]),
+        );
         files(&mut ed);
         press(&mut ed, "gam");
         let buffers = ed.buffer_count();
         ed.on_key(Key::Ctrl('y'));
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("alpha.txt").as_path()), "the file the keys are in");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("alpha.txt").as_path()),
+            "the file the keys are in"
+        );
         assert_eq!(ed.buffer_count(), buffers, "nothing opened");
         assert_eq!(ed.history_mode(), HistoryMode::Changes);
-        assert!(ed.picker().is_some_and(|p| p.title.contains("alpha.txt")), "{:?}", ed.picker().map(|p| p.title.clone()));
+        assert!(
+            ed.picker().is_some_and(|p| p.title.contains("alpha.txt")),
+            "{:?}",
+            ed.picker().map(|p| p.title.clone())
+        );
         // `:history` from inside a history list builds it again in place.
         ed.on_key(Key::Ctrl('h'));
         assert_eq!(ed.history_mode(), HistoryMode::Open);
         assert!(ed.picker().is_some_and(|p| p.title.contains("alpha.txt")));
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("alpha.txt").as_path()));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("alpha.txt").as_path())
+        );
     }
 
     #[test]
@@ -646,7 +791,11 @@ mod tests {
         files(&mut ed);
         let all = labels(&ed);
         ed.insert_committed("中文");
-        assert_eq!((query(&ed).as_str(), labels(&ed)), ("", all), "a commit is typed nowhere on the list");
+        assert_eq!(
+            (query(&ed).as_str(), labels(&ed)),
+            ("", all),
+            "a commit is typed nowhere on the list"
+        );
         ed.on_key(Key::Char('/'));
         ed.insert_committed("al");
         assert_eq!(query(&ed), "al", "in the box they are");
@@ -658,7 +807,11 @@ mod tests {
         ed.set_picker_browse(false);
         files(&mut ed);
         assert!(!ed.picker_lists() && ed.picker_box_shown() && !ed.picker_box_is_a_search());
-        assert_eq!(ed.picker_filter(), None, "no mark: the query is the box itself");
+        assert_eq!(
+            ed.picker_filter(),
+            None,
+            "no mark: the query is the box itself"
+        );
         press(&mut ed, "jk/q");
         assert_eq!(ed.picker_filter(), None);
         assert_eq!(query(&ed), "jk/q", "every letter is the query's");
@@ -682,7 +835,10 @@ mod tests {
         assert_eq!(ed.prompt(), Some((":", "jq")));
         ed.on_key(Key::Esc);
         press(&mut ed, "/jk");
-        assert_eq!(ed.prompt().map(|(_, typed)| typed.to_string()).as_deref(), Some("jk"));
+        assert_eq!(
+            ed.prompt().map(|(_, typed)| typed.to_string()).as_deref(),
+            Some("jk")
+        );
         ed.on_key(Key::Esc);
         assert_eq!(ed.mode(), Mode::Normal);
     }
@@ -697,17 +853,27 @@ mod tests {
         // `Space '`: the picker closed last, with what narrowed it.
         press(&mut ed, " '");
         assert!(ed.picker_lists());
-        assert_eq!((query(&ed).as_str(), label(&ed).as_str()), ("gam", "gamma.txt"));
+        assert_eq!(
+            (query(&ed).as_str(), label(&ed).as_str()),
+            ("gam", "gamma.txt")
+        );
         // `A-Enter` opens the entry and keeps the picker, keys on the list.
         ed.on_key(Key::Alt('\n'));
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("gamma.txt").as_path()));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("gamma.txt").as_path())
+        );
         assert!(ed.picker_lists());
         ed.on_key(Key::Esc);
         // Closed from inside the box, it comes back on its list.
         files(&mut ed);
         press(&mut ed, "/be");
         ed.on_key(Key::Ctrl('c'));
-        assert_eq!(ed.mode(), Mode::Picker, "C-c in the box cancels the search, as Esc does");
+        assert_eq!(
+            ed.mode(),
+            Mode::Picker,
+            "C-c in the box cancels the search, as Esc does"
+        );
         ed.on_key(Key::Esc);
         // The setting now off, the same picker comes back to be typed into.
         ed.set_picker_browse(false);
@@ -742,14 +908,26 @@ mod tests {
             assert!(said.contains(cell), "`{cell}` in {said}");
         }
         assert!(!said.contains("h l"), "no folders here: {said}");
-        assert!(!said.contains("Tab"), "the list's own keys, not the box's: {said}");
-        assert!(!said.contains("\"x\"") && !said.contains("\"c\""), "no filter, nothing to clear or redo: {said}");
+        assert!(
+            !said.contains("Tab"),
+            "the list's own keys, not the box's: {said}"
+        );
+        assert!(
+            !said.contains("\"x\"") && !said.contains("\"c\""),
+            "no filter, nothing to clear or redo: {said}"
+        );
         // With a filter in force, `x` clears it and `c` starts a new one.
         press(&mut ed, "/ta");
         ed.on_key(Key::Enter);
         let said = hint(&ed);
-        assert!(said.contains(&say!("hint.picker.clear-filter")) && said.contains("\"x\""), "{said}");
-        assert!(said.contains(&say!("hint.picker.new-filter")) && said.contains("\"c\""), "{said}");
+        assert!(
+            said.contains(&say!("hint.picker.clear-filter")) && said.contains("\"x\""),
+            "{said}"
+        );
+        assert!(
+            said.contains(&say!("hint.picker.new-filter")) && said.contains("\"c\""),
+            "{said}"
+        );
         ed.on_key(Key::Char('x'));
         stand_on(&mut ed, "beta.txt");
         // In the box, Enter and Esc by what they do there.
@@ -770,18 +948,32 @@ mod tests {
         for row in ["alpha.txt", "../"] {
             stand_on(&mut ed, row);
             let said = hint(&ed);
-            assert!(said.contains("\"h\"") && !said.contains("h l"), "{row}: {said}");
-            assert!(said.contains(&say!("hint.picker.folder-up")) && !said.contains(&say!("hint.picker.folders")), "{said}");
+            assert!(
+                said.contains("\"h\"") && !said.contains("h l"),
+                "{row}: {said}"
+            );
+            assert!(
+                said.contains(&say!("hint.picker.folder-up"))
+                    && !said.contains(&say!("hint.picker.folders")),
+                "{said}"
+            );
         }
         // The ways out come right after `Enter`, ahead of every cell a narrow
         // row would cut.
         let said = hint(&ed);
-        let (enter, out, walk) = (said.find("Enter").unwrap(), said.find("Esc q").unwrap(), said.find("j k").unwrap());
+        let (enter, out, walk) = (
+            said.find("Enter").unwrap(),
+            said.find("Esc q").unwrap(),
+            said.find("j k").unwrap(),
+        );
         assert!(enter < out && out < walk, "{said}");
         ed.on_key(Key::Char('/'));
         let said = hint(&ed);
         let cancel = said.find(&say!("hint.picker.cancel-search")).unwrap();
-        assert!(cancel < said.find(&say!("hint.sidebar.move")).unwrap_or(usize::MAX), "{said}");
+        assert!(
+            cancel < said.find(&say!("hint.sidebar.move")).unwrap_or(usize::MAX),
+            "{said}"
+        );
     }
 
     #[test]
@@ -796,7 +988,11 @@ mod tests {
         ed.on_key(Key::Char('n'));
         ed.on_key(Key::Char('n'));
         ed.on_key(Key::Char('e'));
-        assert_eq!(at(&ed), 1, "a Colemak reader's n and e walk the list as they walk the text");
+        assert_eq!(
+            at(&ed),
+            1,
+            "a Colemak reader's n and e walk the list as they walk the text"
+        );
         ed.on_key(Key::Esc);
         ed.set_place_inheritance(false);
         files(&mut ed);
@@ -812,7 +1008,14 @@ mod tests {
         files(&mut ed);
         stand_on(&mut ed, "long.txt");
         ed.note_preview_rows(20);
-        let first = |ed: &Editor| ed.picker_preview(20).expect("a preview").1.first().cloned().unwrap_or_default();
+        let first = |ed: &Editor| {
+            ed.picker_preview(20)
+                .expect("a preview")
+                .1
+                .first()
+                .cloned()
+                .unwrap_or_default()
+        };
         assert_eq!(first(&ed), "row 00000");
         ed.on_key(Key::Char('J'));
         assert_eq!(first(&ed), "row 00019");
@@ -829,7 +1032,11 @@ mod tests {
     fn the_history_of_a_file_with_none_opens_nothing() {
         let (dir, mut ed) = on_a_folder("none");
         let still = |ed: &Editor, buffers: usize| {
-            assert_eq!(ed.current_buffer().path(), Some(dir.join("alpha.txt").as_path()), "no switch");
+            assert_eq!(
+                ed.current_buffer().path(),
+                Some(dir.join("alpha.txt").as_path()),
+                "no switch"
+            );
             assert_eq!(ed.buffer_count(), buffers, "no buffer made");
         };
         let buffers = ed.buffer_count();
@@ -837,7 +1044,10 @@ mod tests {
         ed.execute(":history-diff nosuch.txt").unwrap();
         still(&ed, buffers);
         assert!(ed.picker().is_none());
-        assert_eq!(ed.status(), say!("history.no-such-file", dir.join("nosuch.txt").display()));
+        assert_eq!(
+            ed.status(),
+            say!("history.no-such-file", dir.join("nosuch.txt").display())
+        );
         // A file outside any repository, never saved from here: the picker
         // the key was pressed in stays open.
         files(&mut ed);
@@ -864,8 +1074,15 @@ mod tests {
         files(&mut ed);
         stand_on(&mut ed, "beta.txt");
         ed.on_key(Key::Char('v'));
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("beta.txt").as_path()));
-        assert!(labels(&ed).iter().any(|r| r.contains("First")), "{:?}", labels(&ed));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("beta.txt").as_path())
+        );
+        assert!(
+            labels(&ed).iter().any(|r| r.contains("First")),
+            "{:?}",
+            labels(&ed)
+        );
     }
 
     /// A file git still lists but that is gone from the disk has nothing to
@@ -880,12 +1097,22 @@ mod tests {
         let buffers = ed.buffer_count();
         press(&mut ed, " g");
         ed.wait_for_the_picker();
-        assert!(labels(&ed).iter().any(|l| l == "gamma.txt"), "{:?}", labels(&ed));
+        assert!(
+            labels(&ed).iter().any(|l| l == "gamma.txt"),
+            "{:?}",
+            labels(&ed)
+        );
         stand_on(&mut ed, "gamma.txt");
         ed.on_key(Key::Char('v'));
         assert_eq!(ed.buffer_count(), buffers, "no empty buffer");
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("alpha.txt").as_path()));
-        assert_eq!(ed.status(), say!("history.no-such-file", dir.join("gamma.txt").display()));
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("alpha.txt").as_path())
+        );
+        assert_eq!(
+            ed.status(),
+            say!("history.no-such-file", dir.join("gamma.txt").display())
+        );
         assert_eq!(label(&ed), "gamma.txt", "the picker stays");
     }
 
@@ -894,28 +1121,50 @@ mod tests {
     #[test]
     fn the_readers_lines_win_and_none_takes_the_ways_out() {
         let (dir, mut ed) = on_a_folder("doors");
-        ed.set_place_bindings(Place::Picker, lines(&[("<enter>", "open_entry_keep_picker")]));
+        ed.set_place_bindings(
+            Place::Picker,
+            lines(&[("<enter>", "open_entry_keep_picker")]),
+        );
         files(&mut ed);
         stand_on(&mut ed, "beta.txt");
         ed.on_key(Key::Enter);
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("beta.txt").as_path()));
-        assert!(ed.picker_lists(), "[keys.picker]'s Enter, ahead of the list's default");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("beta.txt").as_path())
+        );
+        assert!(
+            ed.picker_lists(),
+            "[keys.picker]'s Enter, ahead of the list's default"
+        );
         ed.on_key(Key::Esc);
         ed.set_place_bindings(Place::Picker, lines(&[]));
         let mut normal = HashMap::new();
-        for (key, name) in [("<enter>", "move_line_down"), ("q", "move_line_down"), ("/", "move_line_down"), ("n", "move_line_down")] {
+        for (key, name) in [
+            ("<enter>", "move_line_down"),
+            ("q", "move_line_down"),
+            ("/", "move_line_down"),
+            ("n", "move_line_down"),
+        ] {
             normal.insert(key.to_string(), name.to_string());
         }
         ed.set_key_aliases(normal);
         files(&mut ed);
         ed.on_key(Key::Char('n'));
-        assert_eq!(ed.picker().map(|p| p.selected()), Some(1), "a followed line walks");
+        assert_eq!(
+            ed.picker().map(|p| p.selected()),
+            Some(1),
+            "a followed line walks"
+        );
         ed.on_key(Key::Char('/'));
         assert!(ed.picker_box_is_a_search(), "but `/` still opens the box");
         ed.on_key(Key::Esc);
         stand_on(&mut ed, "gamma.txt");
         ed.on_key(Key::Enter);
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("gamma.txt").as_path()), "and Enter still opens");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("gamma.txt").as_path()),
+            "and Enter still opens"
+        );
         files(&mut ed);
         ed.on_key(Key::Char('q'));
         assert_eq!(ed.mode(), Mode::Normal, "and q still closes");

@@ -11,7 +11,9 @@ use yumete_core::say;
 /// A CJK character outside the value the reader typed: a placeholder or a
 /// list left untranslated in an English sentence.
 fn stray_cjk(said: &str, typed: &str) -> bool {
-    said.replace(typed, "").chars().any(|c| ('\u{3000}'..='\u{9fff}').contains(&c) || ('\u{ff00}'..='\u{ffef}').contains(&c))
+    said.replace(typed, "")
+        .chars()
+        .any(|c| ('\u{3000}'..='\u{9fff}').contains(&c) || ('\u{ff00}'..='\u{ffef}').contains(&c))
 }
 
 /// One test, not two: they would race on the language.
@@ -26,18 +28,25 @@ fn refusals_name_what_is_taken() {
 /// instead, in the reader's language, and never the bare 「invalid value」.
 fn every_refusal_says_what_is_taken() {
     messages::set_language(Language::English);
-    let bare_invalid = |command: &str, value: &str| say!("cmd.not-one-of-its-values", command, value);
+    let bare_invalid =
+        |command: &str, value: &str| say!("cmd.not-one-of-its-values", command, value);
     let mut bad = Vec::new();
-    for entry in COMMANDS.iter().filter(|e| !e.params.is_empty() && e.build.is_some()) {
+    for entry in COMMANDS
+        .iter()
+        .filter(|e| !e.params.is_empty() && e.build.is_some())
+    {
         for typed in ["zq§", "999999", "0", "-x", ""] {
             let line = format!(":{} {typed}", entry.name);
             let Err(err) = parse(&line) else { continue };
             let said = err.to_string();
             let refused = match &err {
-                CommandError::InvalidArgument { command, value } | CommandError::Wants { command, value, .. } => {
+                CommandError::InvalidArgument { command, value }
+                | CommandError::Wants { command, value, .. } => {
                     said == bare_invalid(command, value)
                 }
-                CommandError::MissingArgument(command) => said == say!("cmd.needs-an-argument", command),
+                CommandError::MissingArgument(command) => {
+                    said == say!("cmd.needs-an-argument", command)
+                }
                 _ => continue,
             };
             if refused || stray_cjk(&said, typed) {
@@ -46,7 +55,11 @@ fn every_refusal_says_what_is_taken() {
         }
     }
     messages::set_language(Language::Traditional);
-    assert!(bad.is_empty(), "a refusal that does not say what is taken, or says it half in Chinese:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "a refusal that does not say what is taken, or says it half in Chinese:\n{}",
+        bad.join("\n")
+    );
 }
 
 /// The refusals the plan named, word for word, in both languages.
@@ -70,7 +83,10 @@ fn the_named_refusals_read_as_they_should() {
         (":write-as", "write-as wants <path> after it"),
         (":goto", "goto wants <line number> after it"),
     ];
-    let got_en: Vec<(String, String)> = en.iter().map(|(line, _)| (line.to_string(), says(line))).collect();
+    let got_en: Vec<(String, String)> = en
+        .iter()
+        .map(|(line, _)| (line.to_string(), says(line)))
+        .collect();
     messages::set_language(Language::Simplified);
     let zhs = [
         (":indent-width 40", "indent-width 不接受「40」，可填 1 到 16 的整数"),
@@ -78,7 +94,10 @@ fn the_named_refusals_read_as_they_should() {
         (":export pdf", "export 不接受「pdf」，可填 html、typst、epub、docx、csv、tsv；PDF 请用 :export-as-preview pdf"),
         (":pipe", "pipe 后面要写 <命令>"),
     ];
-    let got_zhs: Vec<(String, String)> = zhs.iter().map(|(line, _)| (line.to_string(), says(line))).collect();
+    let got_zhs: Vec<(String, String)> = zhs
+        .iter()
+        .map(|(line, _)| (line.to_string(), says(line)))
+        .collect();
     messages::set_language(Language::Traditional);
     for ((line, want), (_, got)) in en.iter().zip(&got_en).chain(zhs.iter().zip(&got_zhs)) {
         assert_eq!(got, want, "{line}");

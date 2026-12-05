@@ -412,5 +412,4 @@ mod tests {
     fn one_line_leaves_code_and_english_alone() {
         assert!(check_line("`a, b` and 3.14 in README.md").is_empty());
     }
-
 }

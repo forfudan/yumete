@@ -51,7 +51,9 @@ fn everything_the_editor_says_follows_the_language_in_force() {
     assert_eq!(editor.status(), "interface language: en");
 
     // 簡體，以及短名 `:lang`。
-    editor.execute(":lang zhs").expect("lang 是 language 的短名");
+    editor
+        .execute(":lang zhs")
+        .expect("lang 是 language 的短名");
     assert_eq!(messages::language(), Language::Simplified);
     assert_eq!(editor.status(), "界面语言：zhs");
 

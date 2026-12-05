@@ -210,9 +210,30 @@ mod tests {
         // Every key the lesson names has to be a key that exists: a tutorial
         // that teaches a keystroke the editor does not have is worse than none.
         for key in [
-            "`i`", "`Esc`", "`u`", "`w`", "`b`", "`e`", "`x`", "`c`", "`d`", "`y`", "`p`",
-            "`gg`", "`ge`", "`30G`", "`g/`", "`n`", "`:w`", "`:q`", "`:vertical`",
-            "`:table-render window`", "`gd`", "`空格 t /`", "`:help`", "`空格 f`",
+            "`i`",
+            "`Esc`",
+            "`u`",
+            "`w`",
+            "`b`",
+            "`e`",
+            "`x`",
+            "`c`",
+            "`d`",
+            "`y`",
+            "`p`",
+            "`gg`",
+            "`ge`",
+            "`30G`",
+            "`g/`",
+            "`n`",
+            "`:w`",
+            "`:q`",
+            "`:vertical`",
+            "`:table-render window`",
+            "`gd`",
+            "`空格 t /`",
+            "`:help`",
+            "`空格 f`",
         ] {
             assert!(LESSON.contains(key), "the lesson never mentions {key}");
         }
@@ -225,11 +246,35 @@ mod tests {
     #[test]
     fn the_english_lesson_teaches_the_keys_too() {
         for key in [
-            "`i`", "`Esc`", "`u`", "`w`", "`b`", "`e`", "`x`", "`c`", "`d`", "`y`", "`p`",
-            "`gg`", "`ge`", "`30G`", "`g/`", "`n`", "`:w`", "`:q`", "`:vertical`",
-            "`:table-render window`", "`.`", "`空格 t /`", "`:help`", "`空格 f`",
+            "`i`",
+            "`Esc`",
+            "`u`",
+            "`w`",
+            "`b`",
+            "`e`",
+            "`x`",
+            "`c`",
+            "`d`",
+            "`y`",
+            "`p`",
+            "`gg`",
+            "`ge`",
+            "`30G`",
+            "`g/`",
+            "`n`",
+            "`:w`",
+            "`:q`",
+            "`:vertical`",
+            "`:table-render window`",
+            "`.`",
+            "`空格 t /`",
+            "`:help`",
+            "`空格 f`",
         ] {
-            assert!(LESSON_EN.contains(key), "the English lesson never mentions {key}");
+            assert!(
+                LESSON_EN.contains(key),
+                "the English lesson never mentions {key}"
+            );
         }
         assert!(LESSON_EN.matches("⇒").count() >= 8, "not enough to do");
     }

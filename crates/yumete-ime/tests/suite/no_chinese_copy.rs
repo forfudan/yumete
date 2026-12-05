@@ -53,7 +53,9 @@ fn literals(code: &str) -> Vec<(String, bool)> {
                 let after: String = chars[i + 1..].iter().take(8).collect();
                 let after = after.trim_start();
                 let before: String = chars[..start].iter().rev().take(4).collect();
-                let pattern = after.starts_with('|') || after.starts_with("=>") || before.trim_start().starts_with('|');
+                let pattern = after.starts_with('|')
+                    || after.starts_with("=>")
+                    || before.trim_start().starts_with('|');
                 out.push((text, pattern));
             }
             _ => {}
@@ -69,7 +71,11 @@ fn no_chinese_string_literal_outside_tests() {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(&src).expect("src/") {
         let path = entry.expect("an entry").path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
         if !name.ends_with(".rs") || name.ends_with("tests.rs") {
             continue;
         }

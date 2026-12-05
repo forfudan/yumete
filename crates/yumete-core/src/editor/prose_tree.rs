@@ -56,7 +56,10 @@ fn half_open(span: motion::Span) -> Option<(usize, usize)> {
 /// The marks a clause takes with it: those that join clauses, not those
 /// that end a sentence or open and close a quotation.
 fn joins_clauses(c: char) -> bool {
-    matches!(c, '，' | '、' | '；' | '：' | ',' | ';' | ':' | '﹐' | '﹑' | '﹔' | '﹕')
+    matches!(
+        c,
+        '，' | '、' | '；' | '：' | ',' | ';' | ':' | '﹐' | '﹑' | '﹔' | '﹕'
+    )
 }
 
 /// The quotation marks, opening and closing.
@@ -77,11 +80,17 @@ fn list_marker(line: &str) -> Option<usize> {
 impl Editor {
     /// Whether the buffer is prose: the ladder's ground.
     pub(super) fn prose_here(&self) -> bool {
-        !matches!(self.current_buffer().syntax(), crate::syntax::Syntax::Code(_))
+        !matches!(
+            self.current_buffer().syntax(),
+            crate::syntax::Syntax::Code(_)
+        )
     }
 
     pub(super) fn lists_here(&self) -> bool {
-        matches!(self.current_buffer().syntax(), crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst)
+        matches!(
+            self.current_buffer().syntax(),
+            crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst
+        )
     }
 
     /// The sections, as (heading line, depth, first char, end char).
@@ -92,7 +101,10 @@ impl Editor {
             .iter()
             .enumerate()
             .map(|(i, &(line, depth, _))| {
-                let end_line = heads[i + 1..].iter().find(|&&(_, d, _)| d <= depth).map(|&(l, _, _)| l);
+                let end_line = heads[i + 1..]
+                    .iter()
+                    .find(|&&(_, d, _)| d <= depth)
+                    .map(|&(l, _, _)| l);
                 let end = end_line.map_or(rope.len_chars(), |l| rope.line_to_char(l));
                 (line, depth, rope.line_to_char(line), end)
             })
@@ -106,14 +118,21 @@ impl Editor {
             return None;
         }
         let rope = self.current_buffer().rope();
-        let (first, last) = (rope.char_to_line(from), rope.char_to_line(to.saturating_sub(1).max(from)));
+        let (first, last) = (
+            rope.char_to_line(from),
+            rope.char_to_line(to.saturating_sub(1).max(from)),
+        );
         let here = rope.char_to_line(at);
         let marker = |l: usize| list_marker(&rope.line(l).to_string());
         let start = (first..=here).rev().find(|&l| marker(l).is_some())?;
         let indent = marker(start)?;
         let end = (start + 1..=last).find(|&l| marker(l).is_some_and(|i| i <= indent));
         let to = end.map_or(to, |l| rope.line_to_char(l));
-        Some(Node { kind: Kind::Item, from: rope.line_to_char(start), to })
+        Some(Node {
+            kind: Kind::Item,
+            from: rope.line_to_char(start),
+            to,
+        })
     }
 
     /// **The ladder at `at`**, smallest first, each rung holding the last.
@@ -127,27 +146,50 @@ impl Editor {
             }
         };
         if let Some((from, to)) = self.ladder_clause(at) {
-            push(Node { kind: Kind::Clause, from, to });
+            push(Node {
+                kind: Kind::Clause,
+                from,
+                to,
+            });
         }
         for quote in self.quotes_around(at) {
             push(quote);
         }
         if let Some((from, to)) = half_open(self.sentence_span_at(at, false)) {
             let (from, to) = self.without_stray_quotes(from, to);
-            push(Node { kind: Kind::Sentence, from, to });
+            push(Node {
+                kind: Kind::Sentence,
+                from,
+                to,
+            });
         }
         let (from, to) = self.paragraph_at(at);
         if let Some(item) = self.list_item_at(at, from, to) {
             push(item);
         }
-        push(Node { kind: Kind::Block, from, to });
-        let mut sections: Vec<(usize, usize, usize, usize)> =
-            self.prose_sections().into_iter().filter(|&(_, _, from, to)| from <= at && at < to).collect();
+        push(Node {
+            kind: Kind::Block,
+            from,
+            to,
+        });
+        let mut sections: Vec<(usize, usize, usize, usize)> = self
+            .prose_sections()
+            .into_iter()
+            .filter(|&(_, _, from, to)| from <= at && at < to)
+            .collect();
         sections.sort_by_key(|&(_, depth, ..)| std::cmp::Reverse(depth));
         for (_, _, from, to) in sections {
-            push(Node { kind: Kind::Section, from, to });
+            push(Node {
+                kind: Kind::Section,
+                from,
+                to,
+            });
         }
-        push(Node { kind: Kind::File, from: 0, to: rope.len_chars() });
+        push(Node {
+            kind: Kind::File,
+            from: 0,
+            to: rope.len_chars(),
+        });
         // Smallest first, each rung holding the last: a quotation may be
         // smaller than its sentence or hold several, and a sentence that
         // runs across a quotation's end holds neither way and is left out.
@@ -207,7 +249,11 @@ impl Editor {
                     c if c == open => depth += 1,
                     c if c == close && depth > 0 => depth -= 1,
                     c if c == close => {
-                        out.push(Node { kind: Kind::Quote, from: first, to: i + 1 });
+                        out.push(Node {
+                            kind: Kind::Quote,
+                            from: first,
+                            to: i + 1,
+                        });
                         opened.pop();
                     }
                     _ => {}
@@ -281,7 +327,11 @@ impl Editor {
                     c if c == close => {
                         if let Some(first) = opened.pop() {
                             if opened.is_empty() {
-                                out.push(Node { kind: Kind::Quote, from: first, to: i + 1 });
+                                out.push(Node {
+                                    kind: Kind::Quote,
+                                    from: first,
+                                    to: i + 1,
+                                });
                             }
                         }
                     }
@@ -298,7 +348,9 @@ impl Editor {
 
     /// The smallest unit holding `from..to`.
     fn prose_node(&self, from: usize, to: usize) -> Option<Node> {
-        self.prose_ladder(from).into_iter().find(|n| n.holds(from, to))
+        self.prose_ladder(from)
+            .into_iter()
+            .find(|n| n.holds(from, to))
     }
 
     /// The smallest unit holding `node` and larger than it.
@@ -320,11 +372,16 @@ impl Editor {
             }
             let span = match kind {
                 Kind::Clause => self.ladder_clause(at),
-                _ => half_open(self.sentence_span_at(at, false)).map(|(a, b)| self.without_stray_quotes(a, b)),
+                _ => half_open(self.sentence_span_at(at, false))
+                    .map(|(a, b)| self.without_stray_quotes(a, b)),
             };
             match span {
                 Some((a, b)) if b > at => {
-                    out.push(Node { kind, from: a.max(from), to: b.min(to) });
+                    out.push(Node {
+                        kind,
+                        from: a.max(from),
+                        to: b.min(to),
+                    });
                     at = b;
                 }
                 _ => at += 1,
@@ -340,7 +397,10 @@ impl Editor {
         if quotes.is_empty() {
             return runs;
         }
-        let mut out: Vec<Node> = runs.into_iter().filter(|r| !quotes.iter().any(|q| r.from < q.to && q.from < r.to)).collect();
+        let mut out: Vec<Node> = runs
+            .into_iter()
+            .filter(|r| !quotes.iter().any(|q| r.from < q.to && q.from < r.to))
+            .collect();
         out.extend(quotes);
         out.sort_by_key(|n| n.from);
         out
@@ -362,7 +422,11 @@ impl Editor {
                     false => self.with_quotes(self.runs_in(from, to, Kind::Clause), from, to),
                 }
             }
-            Kind::Sentence => self.with_quotes(self.runs_in(node.from, node.to, Kind::Clause), node.from, node.to),
+            Kind::Sentence => self.with_quotes(
+                self.runs_in(node.from, node.to, Kind::Clause),
+                node.from,
+                node.to,
+            ),
             Kind::Item => self.runs_in(node.from, node.to, Kind::Sentence),
             Kind::Block => {
                 let mut items = Vec::new();
@@ -377,7 +441,11 @@ impl Editor {
                         break;
                     }
                 }
-                match items.len() > 1 || items.first().is_some_and(|i| (i.from, i.to) == (node.from, node.to)) {
+                match items.len() > 1
+                    || items
+                        .first()
+                        .is_some_and(|i| (i.from, i.to) == (node.from, node.to))
+                {
                     true => items,
                     false => self.runs_in(node.from, node.to, Kind::Sentence),
                 }
@@ -389,13 +457,21 @@ impl Editor {
                 // A section's own heading is its first child, a line alone.
                 if node.kind == Kind::Section {
                     let to = rope.line_to_char((line + 1).min(rope.len_lines()));
-                    out.push(Node { kind: Kind::Block, from: node.from, to: to.min(node.to) });
+                    out.push(Node {
+                        kind: Kind::Block,
+                        from: node.from,
+                        to: to.min(node.to),
+                    });
                     line += 1;
                 }
                 while line < rope.len_lines() && rope.line_to_char(line) < node.to {
                     let at = rope.line_to_char(line);
                     if let Some(&(_, _, from, to)) = sections.iter().find(|s| s.0 == line) {
-                        out.push(Node { kind: Kind::Section, from, to: to.min(node.to) });
+                        out.push(Node {
+                            kind: Kind::Section,
+                            from,
+                            to: to.min(node.to),
+                        });
                         line = rope.char_to_line(to.min(rope.len_chars())).max(line + 1);
                         if to >= rope.len_chars() {
                             break;
@@ -409,8 +485,17 @@ impl Editor {
                     let (from, to) = self.paragraph_at(at);
                     // A paragraph runs into the next heading only when no blank
                     // line comes between: stop it there.
-                    let stop = sections.iter().map(|s| s.2).filter(|&s| s > from && s < to).min().unwrap_or(to);
-                    out.push(Node { kind: Kind::Block, from, to: stop.min(node.to) });
+                    let stop = sections
+                        .iter()
+                        .map(|s| s.2)
+                        .filter(|&s| s > from && s < to)
+                        .min()
+                        .unwrap_or(to);
+                    out.push(Node {
+                        kind: Kind::Block,
+                        from,
+                        to: stop.min(node.to),
+                    });
                     let next = rope.char_to_line(stop.min(rope.len_chars()));
                     line = next.max(line + 1);
                     if stop >= rope.len_chars() {
@@ -423,8 +508,16 @@ impl Editor {
     }
 
     /// One tree key on one selection in prose: the new spans, half-open.
-    fn prose_step(&self, step: TreeStep, from: usize, to: usize, caret: bool) -> Vec<(usize, usize)> {
-        let Some(node) = self.prose_node(from, to) else { return Vec::new() };
+    fn prose_step(
+        &self,
+        step: TreeStep,
+        from: usize,
+        to: usize,
+        caret: bool,
+    ) -> Vec<(usize, usize)> {
+        let Some(node) = self.prose_node(from, to) else {
+            return Vec::new();
+        };
         let span = |n: Node| (n.from, n.to);
         match step {
             TreeStep::Expand => self
@@ -435,25 +528,37 @@ impl Editor {
                 // with its comma.
                 .filter(|n| {
                     let rope = self.current_buffer().rope();
-                    n.kind != Kind::Clause || n.from != from || !(to..n.to).all(|i| joins_clauses(rope.char(i)))
+                    n.kind != Kind::Clause
+                        || n.from != from
+                        || !(to..n.to).all(|i| joins_clauses(rope.char(i)))
                 })
                 .find(|n| n.holds(from, to) && (n.from, n.to) != (from, to))
                 .map(span)
                 .into_iter()
                 .collect(),
-            TreeStep::Shrink => self.prose_children(node).first().copied().map(span).into_iter().collect(),
+            TreeStep::Shrink => self
+                .prose_children(node)
+                .first()
+                .copied()
+                .map(span)
+                .into_iter()
+                .collect(),
             TreeStep::AllChildren => self.prose_children(node).into_iter().map(span).collect(),
             TreeStep::NextSibling | TreeStep::PrevSibling => {
                 let mut node = node;
                 while let Some(parent) = self.prose_parent(node) {
                     let siblings = self.prose_children(parent);
-                    let at = siblings.iter().position(|s| (s.from, s.to) == (node.from, node.to));
+                    let at = siblings
+                        .iter()
+                        .position(|s| (s.from, s.to) == (node.from, node.to));
                     let next = match (step, at) {
                         (TreeStep::NextSibling, Some(i)) => siblings.get(i + 1),
                         (_, Some(i)) => i.checked_sub(1).and_then(|i| siblings.get(i)),
                         // Not one of its parent's children exactly (a clause of a
                         // list item): the nearest one past it.
-                        (TreeStep::NextSibling, None) => siblings.iter().find(|s| s.from >= node.to),
+                        (TreeStep::NextSibling, None) => {
+                            siblings.iter().find(|s| s.from >= node.to)
+                        }
                         (_, None) => siblings.iter().rev().find(|s| s.to <= node.from),
                     };
                     if let Some(next) = next {

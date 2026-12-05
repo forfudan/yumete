@@ -31,7 +31,9 @@ const FORMS: &[&str] = &[
 ];
 
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 /// What a form read out of the text. `None` is a field the form does not have.
 #[derive(Default)]
@@ -135,7 +137,9 @@ fn read(text: &str, form: &str) -> Option<Read> {
         if !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
             return None;
         }
-        if r.weekday.is_some_and(|w| w != weekday(days_from_civil(y, m, d))) {
+        if r.weekday
+            .is_some_and(|w| w != weekday(days_from_civil(y, m, d)))
+        {
             return None;
         }
     }
@@ -144,7 +148,10 @@ fn read(text: &str, form: &str) -> Option<Read> {
 
 /// Days for a date alone, minutes for anything with a time.
 fn step(r: &Read, by: i64) -> Option<Read> {
-    let mut out = Read { second: r.second, ..Read::default() };
+    let mut out = Read {
+        second: r.second,
+        ..Read::default()
+    };
     let minutes = |r: &Read| r.hour.unwrap_or(0) * 60 + r.minute.unwrap_or(0);
     match (r.year, r.minute) {
         (Some(y), None) => {
@@ -160,13 +167,16 @@ fn step(r: &Read, by: i64) -> Option<Read> {
         (None, None) => return None,
     }
     // Four digits, as it was read.
-    out.year.is_none_or(|y| (0..=9999).contains(&y)).then_some(out)
+    out.year
+        .is_none_or(|y| (0..=9999).contains(&y))
+        .then_some(out)
 }
 
 impl Read {
     fn set_date(&mut self, day: i64) {
         let (y, m, d) = civil_from_days(day);
-        (self.year, self.month, self.day, self.weekday) = (Some(y), Some(m), Some(d), Some(weekday(day)));
+        (self.year, self.month, self.day, self.weekday) =
+            (Some(y), Some(m), Some(d), Some(weekday(day)));
     }
 
     fn set_time(&mut self, minute_of_day: i64) {

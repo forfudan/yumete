@@ -75,7 +75,9 @@ impl Editor {
     /// lay the live window's ruler and padding over a file it never saw.
     pub fn table(&self) -> Option<&TableView> {
         match self.viewing.get() {
-            Some(v) if v.window != self.live => self.panes.get(&v.window).and_then(|p| p.table.view()),
+            Some(v) if v.window != self.live => {
+                self.panes.get(&v.window).and_then(|p| p.table.view())
+            }
             // A pane outside the windows is drawn as a page unless it is on
             // the live window's own file.
             Some(v) if v.buffer != self.current => None,
@@ -85,7 +87,10 @@ impl Editor {
 
     /// The live window's grid as a window keeps it without the keys.
     pub(super) fn kept_table(&self) -> super::PaneTable {
-        super::PaneTable::Kept { view: self.table.clone(), turned: self.turned_for_table.is_some() }
+        super::PaneTable::Kept {
+            view: self.table.clone(),
+            turned: self.turned_for_table.is_some(),
+        }
     }
 
     /// Take up `view` as the live window's grid — what a window kept when
@@ -272,9 +277,7 @@ impl Editor {
         // …unless a schema already claims the file. A schema is a person
         // saying what this data is, and a row of it that happens to open with
         // a pipe does not get to overrule them.
-        if self.md_row_at_cursor()
-            && self.table().map(|v| v.bounds) != Some(Bounds::WholeFile)
-        {
+        if self.md_row_at_cursor() && self.table().map(|v| v.bounds) != Some(Bounds::WholeFile) {
             // A line that opens with `|` inside a fenced block is *an example
             // of* a table — the manual has several — and reformatting one
             // rewrites somebody's quoted text.
@@ -521,8 +524,7 @@ impl Editor {
             // being told no.
             let counts: Vec<usize> = (region.first..=region.last)
                 .map(|line| {
-                    crate::table::cells(&self.line_text(line).unwrap_or_default(), delimiter)
-                        .len()
+                    crate::table::cells(&self.line_text(line).unwrap_or_default(), delimiter).len()
                 })
                 .collect();
             if !Self::rows_agree(&counts) {
@@ -586,10 +588,7 @@ impl Editor {
                 order.push(c);
             }
         };
-        if let Some(c) = self
-            .char_at_cursor()
-            .filter(|&c| crate::table::may_cut(c))
-        {
+        if let Some(c) = self.char_at_cursor().filter(|&c| crate::table::may_cut(c)) {
             add(c);
         }
         let (from, to) = self.selection();
@@ -941,7 +940,10 @@ impl Editor {
             }
             self.seat_in_a_cell();
         }
-        if self.table().is_none() && self.table_view_opens_itself() && self.syntax() == crate::syntax::Syntax::Markdown {
+        if self.table().is_none()
+            && self.table_view_opens_itself()
+            && self.syntax() == crate::syntax::Syntax::Markdown
+        {
             if let Some(first) = self.first_md_table_line() {
                 let header = self.line_text(first).unwrap_or_default();
                 self.table = Some(TableView {
@@ -953,7 +955,7 @@ impl Editor {
                     pane: false,
                     bounds: Bounds::Md,
                     reach: Reach::File,
-                record_starts: None,
+                    record_starts: None,
                 });
             }
         }
@@ -1073,10 +1075,14 @@ impl Editor {
     /// line of it holds a space, so its block is the file.
     pub(super) fn set_table_delimiter(&mut self, delimiter: char) {
         let path = self.current_buffer().path().map(Path::to_path_buf);
-        let whole = path.as_deref().is_some_and(|p| self.whole_file_may_be_a_grid(p));
+        let whole = path
+            .as_deref()
+            .is_some_and(|p| self.whole_file_may_be_a_grid(p));
         let agrees = || {
             let head = self.current_buffer().rope().line(0).to_string();
-            let columns = crate::table::Schema::from_header(&head, delimiter).columns.len();
+            let columns = crate::table::Schema::from_header(&head, delimiter)
+                .columns
+                .len();
             path.as_deref().is_some_and(Self::names_itself_a_grid)
                 || (columns >= 2 && self.looks_delimited(delimiter, columns))
         };
@@ -1159,7 +1165,11 @@ impl Editor {
         };
         let width = view.schema.columns.len();
         if column == 0 || column > width {
-            self.status = say!("table.no-such-column", &column.to_string(), &width.to_string());
+            self.status = say!(
+                "table.no-such-column",
+                &column.to_string(),
+                &width.to_string()
+            );
             return;
         }
         if let Some(view) = self.table.as_mut() {
@@ -1382,7 +1392,8 @@ impl Editor {
     /// Whether `line` is a table's `| --- |` rule row — the one that becomes
     /// the wall when the grid is turned.
     pub fn line_is_table_rule(&self, line: usize) -> bool {
-        self.line_text(line).is_some_and(|l| crate::mdtable::rule_of(&l).is_some())
+        self.line_text(line)
+            .is_some_and(|l| crate::mdtable::rule_of(&l).is_some())
     }
 
     /// Whether the cursor's own line is a row of a `|` table.
@@ -1842,9 +1853,8 @@ impl Editor {
                 let last = self.grid_last_line();
                 (line <= last).then_some((0, last))
             }
-            Bounds::Md if view.reach == Reach::File => {
-                self.with_md_tables(|rows| rows.iter().copied().find(|&(a, b)| line >= a && line <= b))
-            }
+            Bounds::Md if view.reach == Reach::File => self
+                .with_md_tables(|rows| rows.iter().copied().find(|&(a, b)| line >= a && line <= b)),
             Bounds::Md | Bounds::Block => {
                 let region = self.prose_region()?;
                 region.holds(line).then_some((region.first, region.last))
@@ -2098,9 +2108,7 @@ impl Editor {
             last += 1;
         }
         let columns = (first..=last)
-            .map(|line| {
-                crate::table::cells(&self.line_text(line).unwrap_or_default(), d).len()
-            })
+            .map(|line| crate::table::cells(&self.line_text(line).unwrap_or_default(), d).len())
             .max()
             .unwrap_or(0);
         Some(crate::mdtable::Region {
@@ -2284,10 +2292,7 @@ impl Editor {
         // schema 說的還是逗號。`:export` 也是分情形的（`Bounds::WholeFile` 自己一支）。
         //
         // Warning: **選區優先。** 真圈了幾行的人說的是那幾行，整檔那一條讓給他。
-        let blank = |i: usize| {
-            self.line_text(i)
-                .is_none_or(|l| l.trim().is_empty())
-        };
+        let blank = |i: usize| self.line_text(i).is_none_or(|l| l.trim().is_empty());
         // **空行是一段的盡頭，三種範圍都算**。
         //
         // 「文中一段」那一種靠底下那兩個 `while`；整檔與選區那兩種若把範圍裏的
@@ -2295,7 +2300,10 @@ impl Editor {
         // 一聲不吭地没了。`|` 表格本來就裝不下空行，所以「停在它前面」是唯一不
         // 丟字的做法。一個 csv 文件就是「一個表格」；出現空行，是文件有問題。
         let upto = |from: usize, last: usize| -> usize {
-            (from..=last).take_while(|&i| !blank(i)).last().unwrap_or(from)
+            (from..=last)
+                .take_while(|&i| !blank(i))
+                .last()
+                .unwrap_or(from)
         };
         let whole_file = self
             .table
@@ -2353,7 +2361,11 @@ impl Editor {
     /// 源没說就自己嗅：光標站在 `|` 表格裏就是 `|` 表格，否則看那一塊用的是什麼
     /// 分隔符。嗅源這一條照 org-mode 和 markdown-mode——兩家都是看有没有 TAB、
     /// 有没有逗號，要強制纔多給一個參數。
-    pub(super) fn convert_table(&mut self, to: crate::table::Shape, from: Option<crate::table::Shape>) {
+    pub(super) fn convert_table(
+        &mut self,
+        to: crate::table::Shape,
+        from: Option<crate::table::Shape>,
+    ) {
         use crate::table::Shape;
         // **先說在圍欄裏**，再說看不出分隔符：後面那一句在這裏是假話，它會讓人
         // 以為寫明分隔符就轉得動。
@@ -2468,7 +2480,10 @@ impl Editor {
         }
         // Already a table: `:table-pipe` on one would split every cell again on
         // whatever the sniffer guessed and hand back a wider, wrong table.
-        if crate::mdtable::row_lines(&lines.join("\n")).iter().all(|&row| row) {
+        if crate::mdtable::row_lines(&lines.join("\n"))
+            .iter()
+            .all(|&row| row)
+        {
             self.status = say!("table.already-a-pipe-table");
             return;
         }
@@ -2502,7 +2517,12 @@ impl Editor {
         // 製表符畫出來什麼都没有，印進去的話這一句成了「照「」分的」——引號裏空着，讀
         // 着像壞了。空格同病。`named_delimiter` 那一支就是幹這個的，另一個方向
         // （`table.now-delimited`）也用它。
-        self.status = say!("table.now-a-pipe-table", rows, columns, named_delimiter(delimiter));
+        self.status = say!(
+            "table.now-a-pipe-table",
+            rows,
+            columns,
+            named_delimiter(delimiter)
+        );
     }
 
     /// `:table-csv` — the `|` table under the cursor becomes delimited lines.
@@ -2529,10 +2549,11 @@ impl Editor {
         self.snapshot();
         self.leave_table_quietly();
         self.replace_lines(region.first, region.last, &out);
-        let at = self
-            .current_buffer()
-            .rope()
-            .line_to_char(region.first.min(self.current_buffer().rope().len_lines() - 1));
+        let at = self.current_buffer().rope().line_to_char(
+            region
+                .first
+                .min(self.current_buffer().rope().len_lines() - 1),
+        );
         self.set_cursor(at);
         self.clamp_cursor();
         self.forget_the_document();
@@ -2911,7 +2932,10 @@ impl Editor {
         // The reader counts columns from one; the table counts from zero.
         let keys: Vec<(usize, bool)> = match keys.is_empty() {
             true => vec![(cell, descending)],
-            false => keys.iter().map(|&(c, d)| (c.saturating_sub(1), d)).collect(),
+            false => keys
+                .iter()
+                .map(|&(c, d)| (c.saturating_sub(1), d))
+                .collect(),
         };
         parts.sort_by_keys(&keys);
         let cell = keys.first().map(|&(c, _)| c).unwrap_or(cell);
@@ -2991,7 +3015,12 @@ impl Editor {
         // with its direction in the verb, `t1,5,9s` is three of them at
         // once, and `t1a2d5,9s` is both spellings in one command.
         let mut named = self.sort_keys.clone();
-        named.extend(self.sequence_columns().into_iter().flatten().map(|c| (c, down)));
+        named.extend(
+            self.sequence_columns()
+                .into_iter()
+                .flatten()
+                .map(|c| (c, down)),
+        );
         if named.is_empty() {
             self.status = say!("table.sort-wants-a-column");
             return;
@@ -3040,7 +3069,11 @@ impl Editor {
         // the reader counts from one and `saturating_sub` floors at zero.
         let width = self.table_columns();
         if let Some(&(column, _)) = keys.iter().find(|&&(c, _)| c == 0 || c > width) {
-            self.status = say!("table.no-such-column", &column.to_string(), &width.to_string());
+            self.status = say!(
+                "table.no-such-column",
+                &column.to_string(),
+                &width.to_string()
+            );
             return;
         }
         // A `|` table laid out **in the text** already has a sort that keeps
@@ -3060,7 +3093,10 @@ impl Editor {
         let keys: Vec<(usize, bool)> = match keys.is_empty() {
             true => vec![(here, false)],
             // The reader counts columns from one; the file counts from zero.
-            false => keys.iter().map(|&(c, d)| (c.saturating_sub(1), d)).collect(),
+            false => keys
+                .iter()
+                .map(|&(c, d)| (c.saturating_sub(1), d))
+                .collect(),
         };
         let delimiter = view.schema.delimiter;
         let header = usize::from(view.schema.header);
@@ -3146,17 +3182,19 @@ impl Editor {
             .into_iter()
             .map(|row| {
                 let whole = row.join("\n");
-                (keys.iter().map(|&(c, _)| rank(cell(&whole, c))).collect(), row)
+                (
+                    keys.iter().map(|&(c, _)| rank(cell(&whole, c))).collect(),
+                    row,
+                )
             })
             .collect();
         keyed.sort_by(|a, b| {
             for (nth, &(_, descending)) in keys.iter().enumerate() {
                 let (ka, kb) = (&a.0[nth], &b.0[nth]);
-                let order = ka
-                    .0
-                    .cmp(&kb.0)
-                    .then(ka.1.total_cmp(&kb.1))
-                    .then_with(|| ka.2.cmp(&kb.2));
+                let order =
+                    ka.0.cmp(&kb.0)
+                        .then(ka.1.total_cmp(&kb.1))
+                        .then_with(|| ka.2.cmp(&kb.2));
                 let order = match descending {
                     true => order.reverse(),
                     false => order,
@@ -3233,14 +3271,18 @@ impl Editor {
             return;
         }
         let columns = parts.columns();
-        parts.aligns.resize(columns, crate::mdtable::Align::default());
+        parts
+            .aligns
+            .resize(columns, crate::mdtable::Align::default());
         if cell >= columns {
             return;
         }
         parts.aligns[cell] = align;
         if self.md_write(&region, &parts, row, cell) {
             self.status = match align {
-                crate::mdtable::Align::Left | crate::mdtable::Align::Plain => say!("table.column-left"),
+                crate::mdtable::Align::Left | crate::mdtable::Align::Plain => {
+                    say!("table.column-left")
+                }
                 crate::mdtable::Align::Center => say!("table.column-centred"),
                 crate::mdtable::Align::Right => say!("table.column-right"),
             };
@@ -3286,7 +3328,9 @@ impl Editor {
         if cells.is_empty() {
             return true;
         }
-        cells.iter().any(|&(a, b)| (start + a..=start + b).contains(&at))
+        cells
+            .iter()
+            .any(|&(a, b)| (start + a..=start + b).contains(&at))
     }
 
     /// **Put the caret back inside a cell** after an edit moved it somewhere a
@@ -3307,7 +3351,10 @@ impl Editor {
             return;
         }
         let at = self.sel.head();
-        if let Some((from, to)) = self.cell_here().filter(|(from, to)| (*from..=*to).contains(&at)) {
+        if let Some((from, to)) = self
+            .cell_here()
+            .filter(|(from, to)| (*from..=*to).contains(&at))
+        {
             // The head is seated; the anchor has to be too, or just after
             // opening a CSV it is still at the top of the file and the first
             // `g/` searches the whole header line.
@@ -3481,7 +3528,8 @@ impl Editor {
         // character to the column headings. On the two surfaces drawn in the
         // document the header is on the page where it was written, and editing
         // a heading there is what a writer means.
-        if self.grid_has_the_pane() && self.table_row_span().is_some_and(|(first, _)| want < first) {
+        if self.grid_has_the_pane() && self.table_row_span().is_some_and(|(first, _)| want < first)
+        {
             return None;
         }
         region.holds(want).then_some(want)
@@ -3546,8 +3594,13 @@ impl Editor {
         // Another window on this file reads its records off the same lines.
         let id = self.buffers[self.current].id();
         for pane in self.panes.values_mut().filter(|p| p.buffer == id) {
-            if let super::PaneTable::Kept { view: Some(view), .. } = &mut pane.table {
-                if view.separator == Separator::Delimiter(delimiter) && usize::from(view.schema.header) == first {
+            if let super::PaneTable::Kept {
+                view: Some(view), ..
+            } = &mut pane.table
+            {
+                if view.separator == Separator::Delimiter(delimiter)
+                    && usize::from(view.schema.header) == first
+                {
                     view.record_starts.clone_from(&starts);
                 }
             }
@@ -3575,7 +3628,10 @@ impl Editor {
         };
         // The last boundary at or before `line`. Nothing before the first
         // boundary is a record at all — the header, say — so it names itself.
-        match starts.partition_point(|&start| start <= line).checked_sub(1) {
+        match starts
+            .partition_point(|&start| start <= line)
+            .checked_sub(1)
+        {
             Some(nth) => starts[nth],
             None => line,
         }
@@ -3596,9 +3652,12 @@ impl Editor {
             // Between two boundaries: the distance between them.
             (Some(start), Some(&next)) if start == line => next - start,
             // The last record runs to the end of the file.
-            (Some(start), None) if start == line => {
-                self.current_buffer().rope().len_lines().saturating_sub(start).max(1)
-            }
+            (Some(start), None) if start == line => self
+                .current_buffer()
+                .rope()
+                .len_lines()
+                .saturating_sub(start)
+                .max(1),
             _ => 1,
         }
     }
@@ -3622,7 +3681,6 @@ impl Editor {
                 .collect(),
         )
     }
-
 
     /// **Which line row `nth` of the grid begins on**, 1-based as a reader
     /// counts rows — or `None` when the number is not a grid row number.
@@ -3661,7 +3719,8 @@ impl Editor {
     /// into *this* string, and slicing the single line instead cuts a
     /// multi-line record's later cells off the end.
     pub fn row_source(&self, line: usize) -> String {
-        self.record_text(self.record_first(line)).unwrap_or_default()
+        self.record_text(self.record_first(line))
+            .unwrap_or_default()
     }
 
     /// Where the text [`Self::row_cells`] measures in begins in the buffer.
@@ -3691,7 +3750,9 @@ impl Editor {
     }
 
     fn record_base(&self, line: usize) -> usize {
-        self.current_buffer().rope().line_to_char(self.record_first(line))
+        self.current_buffer()
+            .rope()
+            .line_to_char(self.record_first(line))
     }
 
     /// **What a reader sees in one cell** — the value, not the bytes.
@@ -4122,7 +4183,10 @@ impl Editor {
         // Every other kind of cell is safe either way: with no `"` in the value
         // the span between the quotes **is** the value.
         let value = crate::table::unquote(&source);
-        let within = self.caret().saturating_sub(first).min(value.chars().count());
+        let within = self
+            .caret()
+            .saturating_sub(first)
+            .min(value.chars().count());
         let delimiter = match self.table().map(|view| view.separator) {
             Some(Separator::Delimiter(d)) => d,
             _ => return,
@@ -4177,7 +4241,13 @@ impl Editor {
     /// Takes the value span so that every caller is already past the quotes:
     /// a row of a cell is a row of its *content*. `column` is the cell's, to
     /// know how wide it was drawn.
-    pub(super) fn cell_rows(&self, from: usize, to: usize, column: usize, visual: bool) -> Vec<(usize, usize)> {
+    pub(super) fn cell_rows(
+        &self,
+        from: usize,
+        to: usize,
+        column: usize,
+        visual: bool,
+    ) -> Vec<(usize, usize)> {
         let rope = self.current_buffer().rope();
         if visual && self.cell_width_now() == CellWidth::Wrap {
             let line = rope.char_to_line(from.min(rope.len_chars()));
@@ -4208,8 +4278,10 @@ impl Editor {
     /// position of the value is on some row.
     fn wrapped_cell_rows(&self, from: usize, to: usize, width: usize) -> Vec<(usize, usize)> {
         let rope = self.current_buffer().rope();
-        let quoted = matches!(self.table().map(|view| view.separator), Some(Separator::Delimiter(_)))
-            && from > 0
+        let quoted = matches!(
+            self.table().map(|view| view.separator),
+            Some(Separator::Delimiter(_))
+        ) && from > 0
             && rope.char(from - 1) == '"';
         let mut shown = String::new();
         let mut place = Vec::new();
@@ -4239,8 +4311,12 @@ impl Editor {
         // Each row reaches where the next one starts, or the line break that
         // ends its line: what lies between is the blank tail nobody drew.
         for k in 0..rows.len() {
-            let line_end = (rows[k].1..to).find(|&i| rope.char(i) == '\n').unwrap_or(to);
-            let end = rows.get(k + 1).map_or(line_end, |&(next, _)| next.min(line_end));
+            let line_end = (rows[k].1..to)
+                .find(|&i| rope.char(i) == '\n')
+                .unwrap_or(to);
+            let end = rows
+                .get(k + 1)
+                .map_or(line_end, |&(next, _)| next.min(line_end));
             rows[k].1 = rows[k].1.max(end);
         }
         if rows.is_empty() {
@@ -4257,10 +4333,7 @@ impl Editor {
     /// on the cell's second drawn row count as its first, so it would step to
     /// the second again and the caret would stop there. The
     /// cell's own far end has no row after it, and belongs to the last.
-    pub(super) fn row_of_the_cell(
-        rows: &[(usize, usize)],
-        at: usize,
-    ) -> Option<(usize, usize)> {
+    pub(super) fn row_of_the_cell(rows: &[(usize, usize)], at: usize) -> Option<(usize, usize)> {
         let nth = match rows.iter().position(|&(a, b)| at >= a && at < b) {
             Some(nth) => nth,
             None => rows.iter().rposition(|&(a, b)| at >= a && at <= b)?,
@@ -4296,7 +4369,10 @@ impl Editor {
             return;
         }
         let n = values.len();
-        let lines: Vec<String> = values.iter().map(|v| crate::table::quote_for(v, '\t')).collect();
+        let lines: Vec<String> = values
+            .iter()
+            .map(|v| crate::table::quote_for(v, '\t'))
+            .collect();
         self.store(format!("{}\n", lines.join("\n")));
         // **The table the cursor is in names it** (#283) — see
         // [`Self::schema_here`], not the view's schema, which in a Markdown
@@ -4551,12 +4627,17 @@ impl Editor {
         // one, or by its number.
         let at = if after { cell + 1 } else { cell };
         if let Some(view) = self.table.as_mut() {
-            let mut column = view.schema.columns.get(cell).cloned().unwrap_or_else(|| crate::table::Column {
-                name: String::new(),
-                label: None,
-                kind: Default::default(),
-                hidden: false,
-            });
+            let mut column =
+                view.schema
+                    .columns
+                    .get(cell)
+                    .cloned()
+                    .unwrap_or_else(|| crate::table::Column {
+                        name: String::new(),
+                        label: None,
+                        kind: Default::default(),
+                        hidden: false,
+                    });
             column.name = match header {
                 true => values.first().cloned().unwrap_or_default(),
                 false => (at + 1).to_string(),
@@ -4627,7 +4708,12 @@ impl Editor {
             .enumerate()
             .find_map(|(r, row)| row.iter().position(|t| t.contains(d)).map(|c| (r, c)))
         {
-            self.status = say!("table.cell-holds-the-delimiter", line + r + 1, cell + c + 1, d);
+            self.status = say!(
+                "table.cell-holds-the-delimiter",
+                line + r + 1,
+                cell + c + 1,
+                d
+            );
             return;
         }
         self.snapshot();
@@ -4645,10 +4731,14 @@ impl Editor {
                 let row = self.blank_row();
                 let done = if at < lines {
                     let head = self.current_buffer().rope().line_to_char(at);
-                    self.without_cell_guard(|e| e.current_buffer_mut().insert(head, &format!("{row}\n")))
+                    self.without_cell_guard(|e| {
+                        e.current_buffer_mut().insert(head, &format!("{row}\n"))
+                    })
                 } else {
                     let end = self.current_buffer().rope().len_chars();
-                    self.without_cell_guard(|e| e.current_buffer_mut().insert(end, &format!("\n{row}")))
+                    self.without_cell_guard(|e| {
+                        e.current_buffer_mut().insert(end, &format!("\n{row}"))
+                    })
                 };
                 if !self.applied(done) {
                     return;
@@ -4690,11 +4780,19 @@ impl Editor {
         };
         let cells = self.row_cells(line);
         let last = cells.len().saturating_sub(1);
-        let mut want = if right { (at + 1).min(last) } else { at.saturating_sub(1) };
+        let mut want = if right {
+            (at + 1).min(last)
+        } else {
+            at.saturating_sub(1)
+        };
         // A hidden column is not drawn, so stopping in it would put the caret
         // where there is nothing on the screen.
         while !self.column_shows(want) {
-            let next = if right { want + 1 } else { want.checked_sub(1).unwrap_or(at) };
+            let next = if right {
+                want + 1
+            } else {
+                want.checked_sub(1).unwrap_or(at)
+            };
             if next > last || next == want {
                 want = at;
                 break;
@@ -4824,7 +4922,11 @@ impl Editor {
             return;
         };
         let cells = self.row_cells(line);
-        let want = if last { cells.len().saturating_sub(1) } else { 0 };
+        let want = if last {
+            cells.len().saturating_sub(1)
+        } else {
+            0
+        };
         if let Some(view) = self.table.as_mut() {
             view.goal = want;
         }
@@ -4961,9 +5063,7 @@ impl Editor {
             // vim's own: a bare `d` does not empty the cell, `dd` does.
             // `A-d` / `A-c` stay one stroke, and the helix preset is untouched.
             Key::Char(op @ ('d' | 'c' | 'y'))
-                if self.vim_keymap()
-                    && !self.extend
-                    && self.sel.anchor() == self.sel.head() =>
+                if self.vim_keymap() && !self.extend && self.sel.anchor() == self.sel.head() =>
             {
                 self.pending = crate::editor::Pending::VimOperator { op, first: None };
                 self.count = (count > 1).then_some(count);
@@ -5092,7 +5192,9 @@ impl Editor {
             self.move_cell_page(count, down, 2.0 / 3.0);
             return true;
         }
-        let Some(&(key, _)) = TABLE_KEYS.iter().find(|(_, one)| *one == cmd) else { return false };
+        let Some(&(key, _)) = TABLE_KEYS.iter().find(|(_, one)| *one == cmd) else {
+            return false;
+        };
         // A name is one twin or the other, whichever keymap is in use.
         let vim = cmd.name().starts_with("vim_") || cmd.name().starts_with("operator_");
         let mut took = false;
@@ -5386,9 +5488,7 @@ impl Editor {
         // header line, which `hold_the_pane` is the keeper of.
         let line = self.cursor_line();
         let to = match self.table_row_span() {
-            Some((first, last)) if !(first..=last).contains(&line) => {
-                Some(line.clamp(first, last))
-            }
+            Some((first, last)) if !(first..=last).contains(&line) => Some(line.clamp(first, last)),
             _ => None,
         };
         if let Some(to) = to {
@@ -5454,18 +5554,29 @@ impl Editor {
             self.status = say!("table.no-file-name-no-schema");
             return;
         };
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let dir = path.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
-        let folder = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let dir = path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let folder = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let file = dir.join(crate::table::DATAPACKAGE);
         let existing = std::fs::read_to_string(&file).ok();
-        let text = match crate::table::datapackage_with(existing.as_deref(), &folder, &name, &view.schema) {
-            Ok(text) => text,
-            Err(why) => {
-                self.status = say!("table.schema-write-failed", file.display(), why);
-                return;
-            }
-        };
+        let text =
+            match crate::table::datapackage_with(existing.as_deref(), &folder, &name, &view.schema)
+            {
+                Ok(text) => text,
+                Err(why) => {
+                    self.status = say!("table.schema-write-failed", file.display(), why);
+                    return;
+                }
+            };
         if let Err(why) = std::fs::write(&file, text) {
             self.status = say!("table.schema-write-failed", file.display(), why);
             return;
@@ -5635,7 +5746,8 @@ impl Editor {
         let (body_b, tail_b) = split(&text_b);
         let swapped = format!("{body_b}{tail_a}{body_a}{tail_b}");
         self.snapshot();
-        let done = self.without_cell_guard(|e| e.current_buffer_mut().replace(start..end, &swapped));
+        let done =
+            self.without_cell_guard(|e| e.current_buffer_mut().replace(start..end, &swapped));
         if !self.applied(done) {
             return;
         }
@@ -5935,7 +6047,10 @@ impl Editor {
                 // are, opened in the other half rather than described on the
                 // status line.
                 Key::Esc => {}
-                _ => self.status = Self::table_keys_say(Some(Bounds::WholeFile), self.the_pane_is_on()),
+                _ => {
+                    self.status =
+                        Self::table_keys_say(Some(Bounds::WholeFile), self.the_pane_is_on())
+                }
             }
             return;
         }
@@ -6152,7 +6267,6 @@ impl Editor {
         self.enter_insert();
     }
 
-
     // ---- The cell, and what it refuses (Features #118 / #142) -------------
 
     /// Take a copy of the cell the cursor is in.
@@ -6217,7 +6331,10 @@ impl Editor {
         // two quotes in it.
         let value = {
             let (source, cells) = (self.row_source(line), self.row_cells(line));
-            cells.get(cell).map(|&span| self.cell_shown(&source, span)).unwrap_or_default()
+            cells
+                .get(cell)
+                .map(|&span| self.cell_shown(&source, span))
+                .unwrap_or_default()
         };
         let text = value.clone();
         let n = text.chars().count();
@@ -6255,7 +6372,10 @@ impl Editor {
         if self.record_first(rope.char_to_line(last)) != line {
             return None;
         }
-        let (a, b) = (self.cell_holding(line, from)?, self.cell_holding(line, last)?);
+        let (a, b) = (
+            self.cell_holding(line, from)?,
+            self.cell_holding(line, last)?,
+        );
         (b > a).then_some((line, a, b))
     }
 
@@ -6561,8 +6681,11 @@ impl Editor {
             Separator::Delimiter(d) => crate::table::cells(body, d)
                 .into_iter()
                 .map(|(from, to)| {
-                    let text: String =
-                        body.chars().skip(from).take(to.saturating_sub(from)).collect();
+                    let text: String = body
+                        .chars()
+                        .skip(from)
+                        .take(to.saturating_sub(from))
+                        .collect();
                     crate::table::unquote(&text)
                 })
                 .collect(),
@@ -6754,7 +6877,10 @@ impl Editor {
             }
             let here = line_start;
             line_start += slice.len_chars();
-            if region.as_ref().is_some_and(|r| !r.holds(line) || r.is_rule(line)) {
+            if region
+                .as_ref()
+                .is_some_and(|r| !r.holds(line) || r.is_rule(line))
+            {
                 continue;
             }
             // Borrowed while the rope keeps the row in one piece, which is the
@@ -6820,10 +6946,7 @@ impl Editor {
         // the editor disagreeing with what it just did.
         match (declared.is_none(), asked.as_deref()) {
             (true, None) => {
-                self.status = say!(
-                    "search.no-jump-scope",
-                    found
-                );
+                self.status = say!("search.no-jump-scope", found);
             }
             (_, Some([n])) => self.status = say!("search.hit-in-column", *n, found),
             // A run and a handful of columns are different things and are said
@@ -6834,7 +6957,11 @@ impl Editor {
             }
             (_, Some(named)) => {
                 let listed: Vec<String> = named.iter().map(usize::to_string).collect();
-                self.status = say!("search.hit-in-columns", listed.join(&say!("label.comma")), found);
+                self.status = say!(
+                    "search.hit-in-columns",
+                    listed.join(&say!("label.comma")),
+                    found
+                );
             }
             (false, None) => {}
         }
@@ -6888,10 +7015,23 @@ impl Editor {
             false => self.sel.anchor().min(self.sel.head()),
         };
         let shown_elsewhere = self.definition_preview && self.live_pane() == 0;
-        let moved = self.as_vim() && !shown_elsewhere && hits.spans.get(hits.at).is_none_or(|&(from, _)| from != here);
+        let moved = self.as_vim()
+            && !shown_elsewhere
+            && hits
+                .spans
+                .get(hits.at)
+                .is_none_or(|&(from, _)| from != here);
         let at = match (moved, forward != hits.backward) {
-            (true, true) => hits.spans.iter().position(|&(from, _)| from > here).unwrap_or(0),
-            (true, false) => hits.spans.iter().rposition(|&(from, _)| from < here).unwrap_or(n - 1),
+            (true, true) => hits
+                .spans
+                .iter()
+                .position(|&(from, _)| from > here)
+                .unwrap_or(0),
+            (true, false) => hits
+                .spans
+                .iter()
+                .rposition(|&(from, _)| from < here)
+                .unwrap_or(n - 1),
             (false, true) => (hits.at + 1) % n,
             (false, false) => (hits.at + n - 1) % n,
         };
@@ -6944,7 +7084,11 @@ impl Editor {
         // The match itself becomes the selection, exactly as `/` leaves it —
         // on its last grapheme, not one past it; under vim the cursor stands
         // on the match's first character, as vim's `/` and `*` leave it.
-        let head = if self.keymap_rules().search_moves_caret { from } else { head };
+        let head = if self.keymap_rules().search_moves_caret {
+            from
+        } else {
+            head
+        };
         // **vim's Visual `n` grows the selection to the match**, as after
         // `/`: `*`, then `v` and `n`, then `d` takes both words.
         if self.as_vim() && self.extend {
@@ -7179,10 +7323,14 @@ impl Editor {
         let line = rope.char_to_line(range.start.min(rope.len_chars()));
         let start = rope.line_to_char(line);
         let row: String = crate::zong::line_chars(rope, line).into_iter().collect();
-        let (from, to) = (range.start - start, (range.end - start).min(row.chars().count()));
+        let (from, to) = (
+            range.start - start,
+            (range.end - start).min(row.chars().count()),
+        );
         let cut = |at: usize| row.char_indices().nth(at).map_or(row.len(), |(i, _)| i);
         let after = format!("{}{text}{}", &row[..cut(from)], &row[cut(to)..]);
-        crate::mdtable::pipes_from(&row, false).len() != crate::mdtable::pipes_from(&after, false).len()
+        crate::mdtable::pipes_from(&row, false).len()
+            != crate::mdtable::pipes_from(&after, false).len()
     }
 
     /// Whether an odd run of backslashes sits immediately before `at`, so the
@@ -7234,8 +7382,8 @@ impl Editor {
                 let head = rope.char_to_line(range.start.min(last));
                 // The end is exclusive: a cut that stops at the head of a row
                 // has not touched that row.
-                let tail = rope
-                    .char_to_line(range.end.saturating_sub(1).max(range.start).min(last));
+                let tail =
+                    rope.char_to_line(range.end.saturating_sub(1).max(range.start).min(last));
                 self.prose_region_at(head).is_some() || self.prose_region_at(tail).is_some()
             }
         }
@@ -7256,7 +7404,10 @@ impl Editor {
         }
         let head = rope.char_to_line(range.start.min(last));
         let tail = rope.char_to_line(range.end.saturating_sub(1).min(last));
-        let Some(region) = self.prose_region_at(head).or_else(|| self.prose_region_at(tail)) else {
+        let Some(region) = self
+            .prose_region_at(head)
+            .or_else(|| self.prose_region_at(tail))
+        else {
             // A `.csv` is a table with no region of its own: it is the file.
             return matches!(self.table().map(|v| v.bounds), Some(Bounds::WholeFile))
                 && range.start == 0
@@ -7369,9 +7520,9 @@ impl Editor {
         };
         let wide = self.table_column_count_at(first);
         match view.separator {
-            Separator::Pipe => text.lines().all(|row| {
-                crate::mdtable::is_row(row) && crate::mdtable::split(row).len() == wide
-            }),
+            Separator::Pipe => text
+                .lines()
+                .all(|row| crate::mdtable::is_row(row) && crate::mdtable::split(row).len() == wide),
             // Warning: **Counted the way the file is read**, with `table::cells`,
             // which honours quotes — counting raw delimiters, a row holding
             // `"one, two"` would be judged one cell too wide and its own table
@@ -7392,8 +7543,10 @@ impl Editor {
             // Wider than the table is still refused: that is not a record
             // this grid gave up, and taking it in would push every column
             // right of the last one off the schema.
-            Separator::Delimiter(d) => records_in(text, d)
-                .is_some_and(|rows| rows.iter().all(|row| crate::table::cells(row, d).len() <= wide)),
+            Separator::Delimiter(d) => records_in(text, d).is_some_and(|rows| {
+                rows.iter()
+                    .all(|row| crate::table::cells(row, d).len() <= wide)
+            }),
         }
     }
 
@@ -7490,7 +7643,6 @@ impl Editor {
         out
     }
 
-
     // ---- Finding a row by its key (Feature #127) --------------------------
 
     /// Go to the row this table names by `key` (`:table-jump 木`).
@@ -7545,10 +7697,7 @@ impl Editor {
     /// Every key is one character — a row of a 拆分表 is *about* a character —
     /// so the index is a map from that character to its line, and reading it
     /// needs no allocation at all.
-    fn with_key_index<T>(
-        &self,
-        f: impl FnOnce(&HashMap<char, usize>) -> T,
-    ) -> Option<T> {
+    fn with_key_index<T>(&self, f: impl FnOnce(&HashMap<char, usize>) -> T) -> Option<T> {
         let view = self.table()?;
         let key = view.schema.key.as_deref()?;
         let at = view.schema.index_of(key)?;

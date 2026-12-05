@@ -31,8 +31,14 @@ fn space_menu_on_a_page(language: Language) -> String {
 /// The rows of the menu's box, top border to bottom border.
 fn menu_rows(page: &str) -> Vec<String> {
     let rows: Vec<&str> = page.lines().collect();
-    let edge = |corner: char| rows.iter().position(|r| r.contains(corner) && r.matches('─').count() > 10);
-    let (top, bottom) = match (edge('╭').or_else(|| edge('┌')), edge('╰').or_else(|| edge('└'))) {
+    let edge = |corner: char| {
+        rows.iter()
+            .position(|r| r.contains(corner) && r.matches('─').count() > 10)
+    };
+    let (top, bottom) = match (
+        edge('╭').or_else(|| edge('┌')),
+        edge('╰').or_else(|| edge('└')),
+    ) {
         (Some(top), Some(bottom)) => (top, bottom),
         _ => panic!("no menu on the page:\n{page}"),
     };
@@ -47,8 +53,15 @@ fn the_space_menu_is_not_cut_at_80_by_24() {
         let page = space_menu_on_a_page(language);
         let menu = menu_rows(&page);
         let cut: Vec<&String> = menu.iter().filter(|r| r.contains('…')).collect();
-        assert!(cut.is_empty(), "{language:?}: meanings cut:\n{}", menu.join("\n"));
+        assert!(
+            cut.is_empty(),
+            "{language:?}: meanings cut:\n{}",
+            menu.join("\n")
+        );
         // The caret's line is the first, and the menu stays clear of it.
-        assert!(!page.lines().next().unwrap_or("").contains('│'), "the menu covers the caret:\n{page}");
+        assert!(
+            !page.lines().next().unwrap_or("").contains('│'),
+            "the menu covers the caret:\n{page}"
+        );
     }
 }

@@ -51,9 +51,16 @@ fn placeholders_are_messages_in_the_readers_language() {
 /// each language's own script.
 fn other_spellings_are_taken_in_every_language() {
     let mut refused = Vec::new();
-    for language in [Language::English, Language::Simplified, Language::Traditional] {
+    for language in [
+        Language::English,
+        Language::Simplified,
+        Language::Traditional,
+    ] {
         messages::set_language(language);
-        for (command, tag) in [("word-mark", "cmd.arg.word-mark-other"), ("vertical-keys", "cmd.arg.vertical-keys-other")] {
+        for (command, tag) in [
+            ("word-mark", "cmd.arg.word-mark-other"),
+            ("vertical-keys", "cmd.arg.vertical-keys-other"),
+        ] {
             for word in placeholder(tag).split('｜') {
                 if parse(&format!(":{command} {word}")).is_err() {
                     refused.push(format!("  {language:?}: :{command} {word}"));
@@ -62,7 +69,11 @@ fn other_spellings_are_taken_in_every_language() {
         }
     }
     messages::set_language(Language::Traditional);
-    assert!(refused.is_empty(), "a placeholder offers a spelling the command refuses:\n{}", refused.join("\n"));
+    assert!(
+        refused.is_empty(),
+        "a placeholder offers a spelling the command refuses:\n{}",
+        refused.join("\n")
+    );
 }
 
 fn every_placeholder_is_a_tag_with_its_translations() {
@@ -70,16 +81,27 @@ fn every_placeholder_is_a_tag_with_its_translations() {
     let mut bad = Vec::new();
     for (command, tag) in tags() {
         match table.get(tag) {
-            Some(entry) if tag.starts_with("cmd.arg.") && !entry.zhs.is_empty() && !entry.en.is_empty() => {
+            Some(entry)
+                if tag.starts_with("cmd.arg.") && !entry.zhs.is_empty() && !entry.en.is_empty() =>
+            {
                 if cjk(entry.en) {
-                    bad.push(format!("  :{command} {tag}: en {:?} is not English", entry.en));
+                    bad.push(format!(
+                        "  :{command} {tag}: en {:?} is not English",
+                        entry.en
+                    ));
                 }
             }
-            Some(_) => bad.push(format!("  :{command} {tag}: wants a cmd.arg.* tag with zhs and en")),
+            Some(_) => bad.push(format!(
+                "  :{command} {tag}: wants a cmd.arg.* tag with zhs and en"
+            )),
             None => bad.push(format!("  :{command} {tag:?}: not a message tag")),
         }
     }
-    assert!(bad.is_empty(), "a placeholder written as a literal or left untranslated:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "a placeholder written as a literal or left untranslated:\n{}",
+        bad.join("\n")
+    );
 }
 
 fn english_shows_english_placeholders() {
@@ -101,7 +123,11 @@ fn english_shows_english_placeholders() {
     messages::set_language(Language::Traditional);
     let menu_zht = complete("goto ").first().map(|c| placeholder(c.help));
 
-    assert!(half_chinese.is_empty(), "a parameter shown in Chinese to an English reader:\n{}", half_chinese.join("\n"));
+    assert!(
+        half_chinese.is_empty(),
+        "a parameter shown in Chinese to an English reader:\n{}",
+        half_chinese.join("\n")
+    );
     assert_eq!(menu.as_deref(), Some("<line number>"));
     assert_eq!(table.as_deref(), Some("<rows>x<columns>"));
     assert_eq!(refusal, "table-hide wants <column number> after it");

@@ -42,7 +42,10 @@ fn the_lookup_rows_are_named_in_the_reader_s_language() {
         let en = messages::say(tag, &[]);
         assert!(!has_han(&en) && en != *tag, "{tag}: {en}");
     }
-    let lookup_tags = messages::table().keys().filter(|k| k.starts_with("ime.lookup.")).count();
+    let lookup_tags = messages::table()
+        .keys()
+        .filter(|k| k.starts_with("ime.lookup."))
+        .count();
     assert_eq!(lookup_tags, NAMES.len(), "a lookup tag with no line above");
 
     // …and a real lookup comes out that way. The code point and its block
@@ -50,12 +53,22 @@ fn the_lookup_rows_are_named_in_the_reader_s_language() {
     let ime = ImeSession::empty(Scheme::LINGMING);
     let got = ime.glosses("行");
     for (tag, _) in &got.rows {
-        assert!(NAMES.iter().any(|(t, _, _)| t == tag), "{tag} is not in NAMES");
+        assert!(
+            NAMES.iter().any(|(t, _, _)| t == tag),
+            "{tag} is not in NAMES"
+        );
     }
-    let found = Found { rows: got.rows, divided: got.divided };
+    let found = Found {
+        rows: got.rows,
+        divided: got.divided,
+    };
     let names = |language| {
         messages::set_language(language);
-        found.said_rows().into_iter().map(|(name, _)| name).collect::<Vec<_>>()
+        found
+            .said_rows()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
     };
     let zhs = names(Language::Simplified);
     assert!(zhs.contains(&"统一码".to_string()), "{zhs:?}");

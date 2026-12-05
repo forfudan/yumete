@@ -122,8 +122,9 @@ pub enum Kept {
 /// every build, since it is written to disk. Not `DefaultHasher`, whose
 /// algorithm the standard library is free to change.
 pub fn digest(text: &str) -> u64 {
-    text.bytes()
-        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// The folder a file's versions live in, from its key (its path relative to
@@ -133,10 +134,12 @@ pub fn shelf_name(key: &str) -> String {
     let name = key.rsplit(['/', '\\']).next().unwrap_or(key);
     let safe: String = name
         .chars()
-        .map(|c| match c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
-            true => c,
-            false => '_',
-        })
+        .map(
+            |c| match c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                true => c,
+                false => '_',
+            },
+        )
         .take(40)
         .collect();
     format!("{safe}-{:016x}", digest(key))
@@ -151,7 +154,9 @@ pub struct Shelf {
 impl Shelf {
     /// The shelf for `key` in `store`, whether or not it exists yet.
     pub fn of(store: &Path, key: &str) -> Shelf {
-        Shelf { dir: store.join(shelf_name(key)) }
+        Shelf {
+            dir: store.join(shelf_name(key)),
+        }
     }
 
     /// The shelf's folder.
@@ -170,7 +175,11 @@ impl Shelf {
         let Ok(text) = std::fs::read_to_string(self.dir.join(INDEX)) else {
             return Vec::new();
         };
-        let mut all: Vec<Version> = text.lines().filter(|l| !l.starts_with('#')).filter_map(parse_line).collect();
+        let mut all: Vec<Version> = text
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(parse_line)
+            .collect();
         all.sort_by_key(|v| v.secs);
         all
     }
@@ -194,7 +203,13 @@ impl Shelf {
     ///
     /// `local` turns a second into its local day and hour, for the thinning
     /// ([`thin`]).
-    pub fn keep(&self, text: &str, path: &str, now: i64, local: &dyn Fn(i64) -> (i64, u32)) -> io::Result<Kept> {
+    pub fn keep(
+        &self,
+        text: &str,
+        path: &str,
+        now: i64,
+        local: &dyn Fn(i64) -> (i64, u32),
+    ) -> io::Result<Kept> {
         let mut all = self.versions();
         let sum = digest(text);
         if all.last().is_some_and(|v| v.digest == sum) {
@@ -239,7 +254,10 @@ impl Shelf {
         if let Some(last) = all.last_mut() {
             last.label = named;
         }
-        let taken = all.last().cloned().ok_or_else(|| io::Error::other("no version"))?;
+        let taken = all
+            .last()
+            .cloned()
+            .ok_or_else(|| io::Error::other("no version"))?;
         self.settle(all, Vec::new(), now, local)?;
         Ok(taken)
     }
@@ -289,7 +307,13 @@ impl Shelf {
     /// Thin `all`, write the index, and only then delete what left it:
     /// stopped half-way, the shelf holds a file too many, never an index line
     /// pointing at nothing. Files no line names are swept up with it.
-    fn settle(&self, all: Vec<Version>, mut gone: Vec<Version>, now: i64, local: &dyn Fn(i64) -> (i64, u32)) -> io::Result<()> {
+    fn settle(
+        &self,
+        all: Vec<Version>,
+        mut gone: Vec<Version>,
+        now: i64,
+        local: &dyn Fn(i64) -> (i64, u32),
+    ) -> io::Result<()> {
         let keep = thin(&all, now, local);
         let mut kept: Vec<Version> = Vec::with_capacity(all.len());
         for (version, stays) in all.into_iter().zip(keep) {
@@ -365,7 +389,11 @@ pub fn thin(versions: &[Version], now: i64, local: &dyn Fn(i64) -> (i64, u32)) -
 /// What lets a chapter renamed outside the editor keep its history: the
 /// buffer that opened it knows what it read, and that text is the newest
 /// version of the shelf the old name left behind.
-pub fn find_moved(store: &Path, base: Option<&Path>, is_it: &dyn Fn(&str) -> bool) -> Option<PathBuf> {
+pub fn find_moved(
+    store: &Path,
+    base: Option<&Path>,
+    is_it: &dyn Fn(&str) -> bool,
+) -> Option<PathBuf> {
     let entries = std::fs::read_dir(store).ok()?;
     for entry in entries.flatten() {
         let shelf = Shelf { dir: entry.path() };
@@ -453,7 +481,15 @@ pub fn read_text(path: &Path) -> io::Result<String> {
 
 /// A label or a path as one index cell: no tabs, no line breaks.
 fn flat(text: &str) -> String {
-    text.chars().map(|c| if c == '\t' || c == '\n' || c == '\r' { ' ' } else { c }).collect()
+    text.chars()
+        .map(|c| {
+            if c == '\t' || c == '\n' || c == '\r' {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 fn parse_line(line: &str) -> Option<Version> {
@@ -472,7 +508,10 @@ fn parse_line(line: &str) -> Option<Version> {
 /// Write beside, then rename over: a crash leaves the old file or the new
 /// one, never half of either.
 fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let beside = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     std::fs::write(&beside, bytes)?;
     std::fs::rename(&beside, path).inspect_err(|_| {
@@ -493,7 +532,8 @@ mod tests {
     }
 
     fn store(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yumete-versions-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yumete-versions-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -519,13 +559,21 @@ mod tests {
         let store = store("reads-back");
         let shelf = Shelf::of(&store, "卷一/第一章.md");
         let text = "第一段。\n第二段，多写一句。\n";
-        assert_eq!(shelf.keep(text, "卷一/第一章.md", NOON, &utc).unwrap(), Kept::Added);
+        assert_eq!(
+            shelf.keep(text, "卷一/第一章.md", NOON, &utc).unwrap(),
+            Kept::Added
+        );
         let all = shelf.versions();
         assert_eq!(all.len(), 1);
         assert_eq!(shelf.text_of(&all[0]).unwrap(), text);
         assert_eq!(all[0].chars, text.chars().count());
         assert_eq!(all[0].path, "卷一/第一章.md");
-        assert!(shelf.dir().file_name().unwrap().to_string_lossy().starts_with("第一章.md-"));
+        assert!(shelf
+            .dir()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("第一章.md-"));
         std::fs::remove_dir_all(&store).ok();
     }
 
@@ -534,7 +582,12 @@ mod tests {
         let store = store("same");
         let shelf = Shelf::of(&store, "a.md");
         shelf.keep("一句话。", "a.md", NOON, &utc).unwrap();
-        assert_eq!(shelf.keep("一句话。", "a.md", NOON + 2 * MERGE_WINDOW, &utc).unwrap(), Kept::Same);
+        assert_eq!(
+            shelf
+                .keep("一句话。", "a.md", NOON + 2 * MERGE_WINDOW, &utc)
+                .unwrap(),
+            Kept::Same
+        );
         assert_eq!(shelf.versions().len(), 1);
         std::fs::remove_dir_all(&store).ok();
     }
@@ -544,16 +597,28 @@ mod tests {
         let store = store("merge");
         let shelf = Shelf::of(&store, "a.md");
         shelf.keep("一", "a.md", NOON, &utc).unwrap();
-        assert_eq!(shelf.keep("一二", "a.md", NOON + MERGE_WINDOW - 1, &utc).unwrap(), Kept::Merged);
+        assert_eq!(
+            shelf
+                .keep("一二", "a.md", NOON + MERGE_WINDOW - 1, &utc)
+                .unwrap(),
+            Kept::Merged
+        );
         let all = shelf.versions();
         assert_eq!(all.len(), 1);
         assert_eq!(shelf.text_of(&all[0]).unwrap(), "一二");
         // The replaced file is gone from the disk too, not only from the index.
-        let files = std::fs::read_dir(shelf.dir()).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "zst")).count();
+        let files = std::fs::read_dir(shelf.dir())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "zst"))
+            .count();
         assert_eq!(files, 1);
         // Measured from the newest version, which the merge moved.
         let later = NOON + MERGE_WINDOW - 1 + MERGE_WINDOW;
-        assert_eq!(shelf.keep("一二三", "a.md", later, &utc).unwrap(), Kept::Added);
+        assert_eq!(
+            shelf.keep("一二三", "a.md", later, &utc).unwrap(),
+            Kept::Added
+        );
         assert_eq!(shelf.versions().len(), 2);
         std::fs::remove_dir_all(&store).ok();
     }
@@ -563,9 +628,16 @@ mod tests {
         let store = store("label");
         let shelf = Shelf::of(&store, "a.md");
         shelf.keep("交稿的版本", "a.md", NOON, &utc).unwrap();
-        let named = shelf.label("交稿的版本", "a.md", "sent\tout", NOON + 10, &utc).unwrap();
+        let named = shelf
+            .label("交稿的版本", "a.md", "sent\tout", NOON + 10, &utc)
+            .unwrap();
         assert_eq!(named.label, "sent out", "a tab cannot reach the index");
-        assert_eq!(shelf.keep("交稿以后又改了", "a.md", NOON + 20, &utc).unwrap(), Kept::Added);
+        assert_eq!(
+            shelf
+                .keep("交稿以后又改了", "a.md", NOON + 20, &utc)
+                .unwrap(),
+            Kept::Added
+        );
         let all = shelf.versions();
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].label, "sent out");
@@ -616,7 +688,10 @@ mod tests {
             at(NOON - 7 * DAY),
             at(NOON),
         ];
-        assert_eq!(thin(&all, NOON, &utc), vec![false, false, true, true, true, true, true]);
+        assert_eq!(
+            thin(&all, NOON, &utc),
+            vec![false, false, true, true, true, true, true]
+        );
     }
 
     #[test]
@@ -632,15 +707,26 @@ mod tests {
         let store = store("thin");
         let shelf = Shelf::of(&store, "a.md");
         // Three saves in one hour, eight days apart from the next one.
-        for (i, t) in [NOON - 3 * DAY, NOON - 3 * DAY + 900, NOON - 3 * DAY + 1800].iter().enumerate() {
+        for (i, t) in [NOON - 3 * DAY, NOON - 3 * DAY + 900, NOON - 3 * DAY + 1800]
+            .iter()
+            .enumerate()
+        {
             shelf.keep(&"字".repeat(i + 1), "a.md", *t, &utc).unwrap();
         }
         assert_eq!(shelf.versions().len(), 3, "all of that day, on that day");
         shelf.keep("新的一天", "a.md", NOON, &utc).unwrap();
         let all = shelf.versions();
         assert_eq!(all.len(), 2, "{all:?}");
-        assert_eq!(shelf.text_of(&all[0]).unwrap(), "字字字", "the newest of the hour");
-        let files = std::fs::read_dir(shelf.dir()).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "zst")).count();
+        assert_eq!(
+            shelf.text_of(&all[0]).unwrap(),
+            "字字字",
+            "the newest of the hour"
+        );
+        let files = std::fs::read_dir(shelf.dir())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "zst"))
+            .count();
         assert_eq!(files, 2);
         std::fs::remove_dir_all(&store).ok();
     }
@@ -654,7 +740,10 @@ mod tests {
         shelf.keep("这一章的文字。", "旧名.md", NOON, &utc).unwrap();
         // While the old name is still there, it is not a move.
         std::fs::write(book.join("旧名.md"), "这一章的文字。").unwrap();
-        assert_eq!(find_moved(&store, Some(&book), &|t| t == "这一章的文字。"), None);
+        assert_eq!(
+            find_moved(&store, Some(&book), &|t| t == "这一章的文字。"),
+            None
+        );
         std::fs::remove_file(book.join("旧名.md")).unwrap();
         let found = find_moved(&store, Some(&book), &|t| t == "这一章的文字。").expect("the shelf");
         assert_eq!(find_moved(&store, Some(&book), &|t| t == "别的文字"), None);

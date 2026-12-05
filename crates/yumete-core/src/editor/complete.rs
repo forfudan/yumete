@@ -89,7 +89,11 @@ pub struct Candidate {
 
 impl Candidate {
     fn new(label: String, close: &str, note: Option<String>) -> Self {
-        Candidate { text: format!("{label}{close}"), label, note }
+        Candidate {
+            text: format!("{label}{close}"),
+            label,
+            note,
+        }
     }
 }
 
@@ -187,7 +191,12 @@ impl Editor {
         };
         match choices.is_empty() {
             true => None,
-            false => Some(Offer { refers, at, typed, choices }),
+            false => Some(Offer {
+                refers,
+                at,
+                typed,
+                choices,
+            }),
         }
     }
 
@@ -216,7 +225,11 @@ impl Editor {
             }
             taken.extend(crate::markdown::footnote_numbers(&text));
             // `[^甲]: …` at the head of a line is where that note is written.
-            if let Some((tag, body)) = text.trim_start().strip_prefix("[^").and_then(|rest| rest.split_once("]:")) {
+            if let Some((tag, body)) = text
+                .trim_start()
+                .strip_prefix("[^")
+                .and_then(|rest| rest.split_once("]:"))
+            {
                 bodies.insert(tag.to_string(), body.trim().to_string());
             }
         }
@@ -225,11 +238,21 @@ impl Editor {
             .iter()
             .filter(|tag| tag.starts_with(typed))
             .take(MOST)
-            .map(|tag| Candidate::new(tag.clone(), &close, bodies.get(tag).map(|body| first_words(body))))
+            .map(|tag| {
+                Candidate::new(
+                    tag.clone(),
+                    &close,
+                    bodies.get(tag).map(|body| first_words(body)),
+                )
+            })
             .collect();
         let fresh = (1..).find(|n| !taken.contains(n)).unwrap_or(1).to_string();
         if fresh.starts_with(typed) {
-            out.push(Candidate::new(fresh, &close, Some(say!("complete.a-new-one"))));
+            out.push(Candidate::new(
+                fresh,
+                &close,
+                Some(say!("complete.a-new-one")),
+            ));
         }
         out
     }
@@ -237,7 +260,11 @@ impl Editor {
     /// This file's headings, as the anchor a Markdown reader would give them.
     fn anchor_choices(&self, typed: &str) -> Vec<Candidate> {
         let close = self.closes_with(')');
-        let headings: Vec<(usize, String)> = self.outline().into_iter().map(|(_, level, title)| (level, title)).collect();
+        let headings: Vec<(usize, String)> = self
+            .outline()
+            .into_iter()
+            .map(|(_, level, title)| (level, title))
+            .collect();
         let notes = heading_notes(&headings);
         headings
             .into_iter()
@@ -262,20 +289,27 @@ impl Editor {
     /// link; offering it twice would offer one place under two rows.
     fn section_choices(&self, page: &str, typed: &str) -> Vec<Candidate> {
         let close = self.closes_with_n(']', 2);
-        let headings: Vec<(usize, String)> = match page.is_empty() {
-            true => self.outline().into_iter().map(|(_, level, title)| (level, title)).collect(),
-            false => {
-                let resolved = self
-                    .links
-                    .as_ref()
-                    .zip(self.current_file_path())
-                    .and_then(|(index, from)| index.resolve(page, &from).map(Path::to_path_buf));
-                let Some(file) = self.wiki_page_tries(page, resolved).into_iter().find(|p| p.is_file()) else {
-                    return Vec::new();
-                };
-                self.headings_of_page(&file)
-            }
-        };
+        let headings: Vec<(usize, String)> =
+            match page.is_empty() {
+                true => self
+                    .outline()
+                    .into_iter()
+                    .map(|(_, level, title)| (level, title))
+                    .collect(),
+                false => {
+                    let resolved = self.links.as_ref().zip(self.current_file_path()).and_then(
+                        |(index, from)| index.resolve(page, &from).map(Path::to_path_buf),
+                    );
+                    let Some(file) = self
+                        .wiki_page_tries(page, resolved)
+                        .into_iter()
+                        .find(|p| p.is_file())
+                    else {
+                        return Vec::new();
+                    };
+                    self.headings_of_page(&file)
+                }
+            };
         let want = typed.to_lowercase();
         let mut seen: std::collections::HashSet<String> = Default::default();
         let notes = heading_notes(&headings);
@@ -298,7 +332,10 @@ impl Editor {
         let held = self.buffer_holding(file).map(|i| &self.buffers[i]);
         let stamp: crate::editor::PageStamp = match held {
             Some(buffer) => (None, Some((buffer.id(), buffer.revision()))),
-            None => (std::fs::metadata(file).and_then(|m| m.modified()).ok(), None),
+            None => (
+                std::fs::metadata(file).and_then(|m| m.modified()).ok(),
+                None,
+            ),
         };
         if let Some((path, at, titles)) = self.page_headings.borrow().as_ref() {
             if path == file && *at == stamp {
@@ -308,10 +345,16 @@ impl Editor {
         let (rope, syntax) = match held {
             Some(buffer) => (buffer.rope().clone(), buffer.syntax()),
             None => {
-                let Ok(text) = std::fs::read_to_string(file) else { return Vec::new() };
+                let Ok(text) = std::fs::read_to_string(file) else {
+                    return Vec::new();
+                };
                 let rope = ropey::Rope::from_str(&text);
-                let named = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let syntax = crate::syntax::from_extension(&named).unwrap_or_else(|| crate::syntax::sniff_rope(&rope));
+                let named = file
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let syntax = crate::syntax::from_extension(&named)
+                    .unwrap_or_else(|| crate::syntax::sniff_rope(&rope));
                 (rope, syntax)
             }
         };
@@ -347,8 +390,13 @@ impl Editor {
             return self.file_choices_nearby(typed);
         };
         let close = self.closes_with_n(']', 2);
-        let Some(mine) = self.current_file_path() else { return Vec::new() };
-        let here: Vec<std::path::Component> = mine.parent().map(|p| p.components().collect()).unwrap_or_default();
+        let Some(mine) = self.current_file_path() else {
+            return Vec::new();
+        };
+        let here: Vec<std::path::Component> = mine
+            .parent()
+            .map(|p| p.components().collect())
+            .unwrap_or_default();
         let real = std::fs::canonicalize(&mine).ok();
         let want = typed.to_lowercase();
         let mut found: Vec<(usize, String, Option<String>)> = Vec::new();
@@ -357,11 +405,18 @@ impl Editor {
                 continue;
             }
             let shown = index.spelling(i);
-            let name = path.file_stem().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let name = path
+                .file_stem()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
             if !(want.is_empty() || shown.to_lowercase().contains(&want) || name.contains(&want)) {
                 continue;
             }
-            let shared = path.components().zip(here.iter()).take_while(|(a, b)| a == *b).count();
+            let shared = path
+                .components()
+                .zip(here.iter())
+                .take_while(|(a, b)| a == *b)
+                .count();
             let under = path
                 .strip_prefix(&index.root)
                 .ok()
@@ -453,7 +508,13 @@ impl Editor {
             .take(MOST)
             // Until the project is read, the folder is this file's: a page
             // beside it is `./`.
-            .map(|(shown, under)| Candidate::new(shown, &close, Some(format!("{}/", under.as_deref().unwrap_or(".")))))
+            .map(|(shown, under)| {
+                Candidate::new(
+                    shown,
+                    &close,
+                    Some(format!("{}/", under.as_deref().unwrap_or("."))),
+                )
+            })
             .collect()
     }
 
@@ -478,7 +539,11 @@ impl Editor {
         }
         for (key, title) in self.bibliography_entries(&text, typst) {
             if key.to_lowercase().starts_with(&want) && !out.iter().any(|c| c.label == key) {
-                out.push(Candidate::new(key, &close, (!title.is_empty()).then(|| first_words(&title))));
+                out.push(Candidate::new(
+                    key,
+                    &close,
+                    (!title.is_empty()).then(|| first_words(&title)),
+                ));
             }
         }
         out.truncate(MOST);
@@ -498,8 +563,10 @@ impl Editor {
         else {
             return Vec::new();
         };
-        let mut files: Vec<PathBuf> =
-            crate::cite::named_bibliographies(text, typst).into_iter().map(|p| dir.join(p)).collect();
+        let mut files: Vec<PathBuf> = crate::cite::named_bibliographies(text, typst)
+            .into_iter()
+            .map(|p| dir.join(p))
+            .collect();
         if let Ok(listing) = std::fs::read_dir(&dir) {
             let mut beside: Vec<PathBuf> = listing
                 .flatten()
@@ -516,11 +583,17 @@ impl Editor {
         let mut cache = self.bib_cache.borrow_mut();
         let mut out: Vec<(String, String)> = Vec::new();
         for file in files {
-            let Ok(stamp) = std::fs::metadata(&file).and_then(|m| m.modified()) else { continue };
+            let Ok(stamp) = std::fs::metadata(&file).and_then(|m| m.modified()) else {
+                continue;
+            };
             let fresh = cache.get(&file).is_some_and(|(at, _)| *at == stamp);
             if !fresh {
-                let Ok(body) = std::fs::read_to_string(&file) else { continue };
-                let ext = file.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+                let Ok(body) = std::fs::read_to_string(&file) else {
+                    continue;
+                };
+                let ext = file
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_ascii_lowercase());
                 let entries = match ext.as_deref() {
                     Some("bib") => crate::cite::bibtex_entries(&body),
                     Some("yml" | "yaml") => crate::cite::hayagriva_entries(&body),
@@ -570,7 +643,8 @@ impl Editor {
     /// vanished there would be telling the reader the opposite.
     pub fn reference_open(&self) -> bool {
         self.mode == Mode::Insert
-            && (self.reference.is_some() || (!self.reference_dismissed() && self.reference_offer().is_some()))
+            && (self.reference.is_some()
+                || (!self.reference_dismissed() && self.reference_offer().is_some()))
     }
 
     /// Whether the panel was put away by hand here, and nothing has been
@@ -592,7 +666,8 @@ impl Editor {
     pub(super) fn cancel_reference(&mut self) {
         if let Some(walk) = self.reference.take() {
             let upto = self.sel.head().saturating_sub(walk.past).max(walk.at);
-            let done = self.without_cell_guard(|e| e.current_buffer_mut().replace(walk.at..upto, &walk.typed));
+            let done = self
+                .without_cell_guard(|e| e.current_buffer_mut().replace(walk.at..upto, &walk.typed));
             if self.applied(done) {
                 if let Some(wrote) = &walk.wrote {
                     self.rerecord(wrote, &walk.typed);
@@ -650,7 +725,12 @@ impl Editor {
         // after the reference, not into it.
         let end = walk.at + text.chars().count();
         let (bracket, want) = walk.refers.closer();
-        let written = text.chars().rev().take(want).take_while(|&c| c == bracket).count();
+        let written = text
+            .chars()
+            .rev()
+            .take(want)
+            .take_while(|&c| c == bracket)
+            .count();
         let rope = self.current_buffer().rope();
         let past = rope
             .chars_at(end.min(rope.len_chars()))
@@ -666,7 +746,11 @@ impl Editor {
         // have opened on top of an already-typed `[^4`, and then those
         // characters were never recorded and are somebody else's.
         self.rerecord(&taking, &text);
-        self.reference = Some(Walking { wrote: Some(text), past, ..walk });
+        self.reference = Some(Walking {
+            wrote: Some(text),
+            past,
+            ..walk
+        });
         true
     }
 }
@@ -692,7 +776,9 @@ fn trigger(before: &[char]) -> Option<(Refers, String)> {
     // `[[雨夜#` has gone on from the page to a heading in it.
     if refers == Refers::File {
         if let Some((page, part)) = typed.split_once('#') {
-            let page_broken = page.chars().any(|c| matches!(c, '[' | ']' | '(' | ')' | '^' | '|'));
+            let page_broken = page
+                .chars()
+                .any(|c| matches!(c, '[' | ']' | '(' | ')' | '^' | '|'));
             // A heading's words may hold a space, a bracket of its own or a
             // `#`; only what would end the link ends this.
             let part_broken = part.chars().any(|c| matches!(c, '[' | ']' | '|'));
@@ -729,13 +815,19 @@ fn typst_trigger(before: &[char]) -> Option<(Refers, String)> {
 
 /// Where the last `pattern` in `text` ends, if it is in there at all.
 fn ends_at(text: &[char], pattern: &[char]) -> Option<usize> {
-    (pattern.len()..=text.len()).rev().find(|&end| &text[end - pattern.len()..end] == pattern)
+    (pattern.len()..=text.len())
+        .rev()
+        .find(|&end| &text[end - pattern.len()..end] == pattern)
 }
 
 /// A heading as `gd` compares it: its letters and digits, case aside — see
 /// `goto_heading_named`.
 fn heading_key(title: &str) -> String {
-    title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+    title
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect()
 }
 
 /// Which block each line of a Markdown text is in — what decides that a `#`

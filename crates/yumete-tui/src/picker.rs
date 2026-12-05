@@ -25,7 +25,9 @@ pub(crate) fn stand_back(frame: &mut Frame, ink: crate::theme::Palette, area: Re
     //
     // Warning: **亮色主題下這條要重量一次。** 那裏「紙」是白的，靠過去就是把字洗白——
     // 到那時再看是換成中央那一檔，還是按主題分兩個去處。現在不預先分，因為沒量過。
-    let Color::Rgb(pr, pg, pb) = ink.paper() else { return };
+    let Color::Rgb(pr, pg, pb) = ink.paper() else {
+        return;
+    };
     let toward = |c: Color| match c {
         Color::Rgb(r, g, b) => {
             let mix = |from: u8, to: u8| {
@@ -74,7 +76,9 @@ pub(crate) fn picker_height(area: Rect) -> u16 {
 /// of three rows or fewer is the short case.
 pub(crate) fn picker_box(area: Rect) -> Option<(u16, u16)> {
     let rows = picker_height(area);
-    let wide = (area.width * 9 / 10).clamp(24, 200).min(area.width.saturating_sub(2));
+    let wide = (area.width * 9 / 10)
+        .clamp(24, 200)
+        .min(area.width.saturating_sub(2));
     (wide >= 8 && rows <= area.height).then_some((wide, rows))
 }
 
@@ -108,7 +112,9 @@ pub(crate) fn draw_filter_line(
     ink: crate::theme::Palette,
     ground: Style,
 ) -> Option<Position> {
-    let picker = editor.picker().filter(|_| editor.picker_box_is_a_search())?;
+    let picker = editor
+        .picker()
+        .filter(|_| editor.picker_box_is_a_search())?;
     let right = row.x + row.width;
     for x in row.x..right {
         if let Some(cell) = buf.cell_mut((x, row.y)) {
@@ -148,7 +154,14 @@ pub(crate) fn draw_filter_line(
         false => room,
     };
     let (shown, caret_in) = window_on(&said, caret, room, true);
-    put_text(buf, row.x, row.y, right, &label, ground.fg(ink.gold()).add_modifier(Modifier::BOLD));
+    put_text(
+        buf,
+        row.x,
+        row.y,
+        right,
+        &label,
+        ground.fg(ink.gold()).add_modifier(Modifier::BOLD),
+    );
     put_text(buf, at, row.y, right, &shown, ground.fg(ink.text()));
     if keys_cells > 0 {
         let x = right.saturating_sub((tag_cells + keys_cells - 2) as u16);
@@ -159,7 +172,10 @@ pub(crate) fn draw_filter_line(
         put_text(buf, x, row.y, right, &drawable(&tag), ground.fg(ink.text()));
     }
     let before: String = shown.chars().take(caret_in).collect();
-    Some(Position::new((at + yumete_cjk::str_width(&before) as u16).min(right.saturating_sub(1)), row.y))
+    Some(Position::new(
+        (at + yumete_cjk::str_width(&before) as u16).min(right.saturating_sub(1)),
+        row.y,
+    ))
 }
 
 /// 名單那一列有幾行：扣掉上下邊框、查詢框、橫線和腳注。
@@ -177,7 +193,9 @@ pub(crate) fn picker_depth(rows: u16, boxed: bool) -> usize {
     let boxed = usize::from(boxed);
     let ruled = usize::from(rows >= 6);
     let footed = usize::from(rows >= 5);
-    (rows as usize).saturating_sub(2 + boxed + ruled + footed).max(1)
+    (rows as usize)
+        .saturating_sub(2 + boxed + ruled + footed)
+        .max(1)
 }
 
 /// **The mark of a filter in force**: `筛选: this · 3/340 · x 清除`, cut
@@ -191,7 +209,11 @@ pub(crate) fn picker_depth(rows: u16, boxed: bool) -> usize {
 fn filter_mark(query: &str, count: &str, clear: Option<&str>, room: usize) -> (String, String) {
     let whole = |text: &str, hint: bool| match (hint, clear) {
         (true, Some(key)) => {
-            format!("{} · {count} · {}", say!("picker.filter-mark", text), say!("picker.filter-clear", key))
+            format!(
+                "{} · {count} · {}",
+                say!("picker.filter-mark", text),
+                say!("picker.filter-clear", key)
+            )
         }
         _ => format!("{} · {count}", say!("picker.filter-mark", text)),
     };
@@ -239,7 +261,13 @@ pub(crate) fn draw_picker(
     // 找的是**叫**冬天的那一條，不是每一條提到冬天的。
     let items: Vec<(String, Vec<usize>, String)> = matches
         .iter()
-        .map(|i| (i.label().to_string(), picker.hits(i.label()), i.blurb().to_string()))
+        .map(|i| {
+            (
+                i.label().to_string(),
+                picker.hits(i.label()),
+                i.blurb().to_string(),
+            )
+        })
         .collect();
     // **What changed, before the name**: `+` for unsaved
     // changes, then, in the changed-files picker only, git's letter, green
@@ -252,7 +280,12 @@ pub(crate) fn draw_picker(
     let roots: Vec<std::path::PathBuf> = picker
         .root
         .iter()
-        .flat_map(|r| [r.clone(), std::fs::canonicalize(r).unwrap_or_else(|_| r.clone())])
+        .flat_map(|r| {
+            [
+                r.clone(),
+                std::fs::canonicalize(r).unwrap_or_else(|_| r.clone()),
+            ]
+        })
         .collect();
     let unsaved: Vec<String> = editor
         .unsaved_paths()
@@ -281,7 +314,10 @@ pub(crate) fn draw_picker(
             _ => false,
         }
     };
-    let lettered = picker.items().iter().any(|i| matches!(i, yumete_core::picker::Item::Changed(..)));
+    let lettered = picker
+        .items()
+        .iter()
+        .any(|i| matches!(i, yumete_core::picker::Item::Changed(..)));
     let mark_wide: u16 = match (lettered, picker.items().iter().any(&dirty)) {
         (true, _) => 3,
         (false, true) => 2,
@@ -295,7 +331,14 @@ pub(crate) fn draw_picker(
         && !picker.verbatim
         && picker.items().iter().any(|i| {
             use yumete_core::picker::Item;
-            matches!(i, Item::File(_) | Item::Dir(_) | Item::Buffer(..) | Item::Changed(..) | Item::Project(_))
+            matches!(
+                i,
+                Item::File(_)
+                    | Item::Dir(_)
+                    | Item::Buffer(..)
+                    | Item::Changed(..)
+                    | Item::Project(_)
+            )
         });
     let icon_of = |item: &yumete_core::picker::Item| -> Option<String> {
         use yumete_core::picker::Item;
@@ -403,14 +446,18 @@ pub(crate) fn draw_picker(
     // page on one that is not. Every panel passes `panel_ground` (#387), and
     // `every_cell_of_the_frame_is_painted` sweeps with a picker open.
     let ground = Style::default().bg(crate::chrome::panel_ground(ink));
-    let inside = crate::chrome::draw(frame, left, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        border: ground.fg(ink.rule()),
-        ground,
-        title: Some((picker.title.clone(), ground.fg(ink.gold()))),
-    });
+    let inside = crate::chrome::draw(
+        frame,
+        left,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            border: ground.fg(ink.rule()),
+            ground,
+            title: Some((picker.title.clone(), ground.fg(ink.gold()))),
+        },
+    );
     // One column: these are paths, long and of every length, and columns of
     // ragged paths are harder to read down than a single list.
     // **矮下去的時候一樣樣讓。** 這個形狀要六行纔擺得
@@ -471,7 +518,9 @@ pub(crate) fn draw_picker(
     // 挑選器只有一層，**光標永遠在搜索框裏**，單子不是鍵能去的地方，於是那條反白
     // 說不出「鍵在這兒」，它只剩一個意思：選中的是這一條。沒有第二個地方可誤解，
     // 就沒有要靠「淡一檔」去避的誤解，所以用正常的選中色。
-    let on = Style::default().bg(ink.at(yumete_config::rung::SELECTION)).fg(ink.text());
+    let on = Style::default()
+        .bg(ink.at(yumete_config::rung::SELECTION))
+        .fg(ink.text());
     let limit = inside.x + inside.width;
     // Warning: **沒有 `+ 1`**：冒號和搜索框之間一格就夠。`search.label.query` 這則本身
     // 就帶一個尾空格（`"搜: "`/`"Search: "`），再加一格就是兩格。
@@ -485,8 +534,7 @@ pub(crate) fn draw_picker(
     // 標往左展：這一格正在打字，看得見的要是打的那幾個字。
     let said = format!("{}{preedit}", picker.query());
     let room = limit.saturating_sub(box_at) as usize;
-    let (shown, caret_in) =
-        window_on(&said, picker.caret() + preedit.chars().count(), room, true);
+    let (shown, caret_in) = window_on(&said, picker.caret() + preedit.chars().count(), room, true);
     {
         let buf = frame.buffer_mut();
         for slot in 0..deep {
@@ -495,7 +543,8 @@ pub(crate) fn draw_picker(
             // 那條虛線：整列一道 `┄`，和別的框綫同一支墨，所以讀起來是「這裏分了
             // 一下」而不是「這是另一塊區域」——a soft division。
             let Some(which) = item_of(row) else {
-                let wide = limit.saturating_sub(inside.x) as usize / yumete_cjk::str_width("┄").max(1);
+                let wide =
+                    limit.saturating_sub(inside.x) as usize / yumete_cjk::str_width("┄").max(1);
                 put_text(
                     buf,
                     inside.x,
@@ -564,9 +613,10 @@ pub(crate) fn draw_picker(
             // the row is read by its time and its message, and the hash is
             // there to be typed or copied, not read.
             let hash_at = match matches[which] {
-                yumete_core::picker::Item::Commit(..) => {
-                    clusters.iter().rposition(|&(_, g)| g == " ").map_or(clusters.len(), |i| i + 1)
-                }
+                yumete_core::picker::Item::Commit(..) => clusters
+                    .iter()
+                    .rposition(|&(_, g)| g == " ")
+                    .map_or(clusters.len(), |i| i + 1),
                 _ => clusters.len(),
             };
             let mut x = inside.x;
@@ -668,7 +718,14 @@ pub(crate) fn draw_picker(
         // 命令），底色會是第三重說法。搜索面板那三格的底色是為了「沒有名字的空框
         // 看不出能打字」，這裏沒有那個問題。
         if boxed {
-            put_text(buf, box_at, left.y + 1, limit, &shown, ground.fg(ink.text()));
+            put_text(
+                buf,
+                box_at,
+                left.y + 1,
+                limit,
+                &shown,
+                ground.fg(ink.text()),
+            );
         }
         // **一道橫線，左右連到邊框上。**
         //
@@ -706,24 +763,41 @@ pub(crate) fn draw_picker(
                     // **Said, not lit**: the rule above sets the row apart, so
                     // the words around the filter keep the count's quiet ink
                     // and only the filter's own text is in the text ink.
-                    let (mark, text) =
-                        filter_mark(query, &footer, clear.as_deref(), limit.saturating_sub(inside.x) as usize);
+                    let (mark, text) = filter_mark(
+                        query,
+                        &footer,
+                        clear.as_deref(),
+                        limit.saturating_sub(inside.x) as usize,
+                    );
                     let y = left.y + rows - 2;
                     put_text(buf, inside.x, y, limit, &mark, ground.fg(ink.quiet()));
                     if !text.is_empty() {
-                        let x = inside.x + yumete_cjk::str_width(&say!("picker.filter-mark", "")) as u16;
+                        let x = inside.x
+                            + yumete_cjk::str_width(&say!("picker.filter-mark", "")) as u16;
                         put_text(buf, x, y, limit, &text, ground.fg(ink.text()));
                     }
                 }
                 None => {
-                    put_text(buf, inside.x, left.y + rows - 2, limit, &footer, ground.fg(ink.quiet()));
+                    put_text(
+                        buf,
+                        inside.x,
+                        left.y + rows - 2,
+                        limit,
+                        &footer,
+                        ground.fg(ink.quiet()),
+                    );
                 }
             }
         }
     }
     // The preview, in the columns the names left: the head of the file, or of
     // the buffer if it is already open and has unsaved writing in it.
-    let over = Rect::new(box_.x + names, box_.y, box_.width.saturating_sub(names), rows);
+    let over = Rect::new(
+        box_.x + names,
+        box_.y,
+        box_.width.saturating_sub(names),
+        rows,
+    );
     if over.width >= 20 {
         seat.preview = Some(over);
         draw_preview(frame, editor, config, ink, over, seat);
@@ -741,7 +815,8 @@ pub(crate) fn draw_picker(
     let caret = match draw_filter_line(frame.buffer_mut(), editor, ime, prompt.0, ink, prompt.1) {
         Some(at) => at,
         None => Position::new(
-            box_at + yumete_cjk::str_width(&shown.chars().take(caret_in).collect::<String>()) as u16,
+            box_at
+                + yumete_cjk::str_width(&shown.chars().take(caret_in).collect::<String>()) as u16,
             left.y + 1,
         ),
     };
@@ -788,7 +863,11 @@ fn draw_preview(
     // its short hash and author, then the message whole, in the quiet ink,
     // and a blank row. Half the pane at most, so a long message cannot push
     // the text it describes off the pane.
-    let head: Vec<String> = editor.picker_preview_head().into_iter().take(shown / 2).collect();
+    let head: Vec<String> = editor
+        .picker_preview_head()
+        .into_iter()
+        .take(shown / 2)
+        .collect();
     let head_rows = match head.is_empty() {
         true => 0,
         false => head.len() as u16 + 1,
@@ -800,7 +879,10 @@ fn draw_preview(
     // ends.
     let text_rows = shown.saturating_sub(head_rows as usize);
     editor.note_preview_rows(text_rows);
-    let asked = match (editor.picker_preview_page().is_some(), editor.picker_preview_is_a_head()) {
+    let asked = match (
+        editor.picker_preview_page().is_some(),
+        editor.picker_preview_is_a_head(),
+    ) {
         (true, _) => text_rows,
         (false, true) => shown + PREVIEW_READS_ON,
         (false, false) => shown,
@@ -813,14 +895,18 @@ fn draw_preview(
     if page.as_ref().and_then(|p| p.whole).is_none() {
         seat.inks = None;
     }
-    let inside = crate::chrome::draw(frame, area, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        border: ground.fg(ink.rule()),
-        ground,
-        title: Some((name.clone(), ground.fg(ink.gold()))),
-    });
+    let inside = crate::chrome::draw(
+        frame,
+        area,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            border: ground.fg(ink.rule()),
+            ground,
+            title: Some((name.clone(), ground.fg(ink.gold()))),
+        },
+    );
     // **A version of the file is previewed as its word diff**, painted as a
     // `:diff` listing is: the rows in 朱 and 綠, the changed words louder,
     // the `[-` `{+` scaffolding left off the page.
@@ -828,7 +914,14 @@ fn draw_preview(
         let buf = frame.buffer_mut();
         let limit = inside.x + inside.width;
         for (i, line) in head.iter().enumerate() {
-            put_text(buf, inside.x, area.y + 1 + i as u16, limit, line, ground.fg(ink.quiet()));
+            put_text(
+                buf,
+                inside.x,
+                area.y + 1 + i as u16,
+                limit,
+                line,
+                ground.fg(ink.quiet()),
+            );
         }
     }
     // **A sentence said in a text's place** — this version holds no text,
@@ -837,7 +930,9 @@ fn draw_preview(
     if editor.picker_preview_is_a_notice() {
         let buf = frame.buffer_mut();
         let limit = inside.x + inside.width;
-        let rows = lines.iter().flat_map(|line| wrap_to(line, inside.width as usize));
+        let rows = lines
+            .iter()
+            .flat_map(|line| wrap_to(line, inside.width as usize));
         for (i, row) in rows.enumerate() {
             let y = area.y + 1 + head_rows + i as u16;
             if y + 1 >= area.y + area.height {
@@ -858,7 +953,11 @@ fn draw_preview(
             let spans = yumete_core::diff::spans(line);
             let mut x = inside.x;
             for (at, c) in line.chars().enumerate() {
-                let kind = spans.iter().rev().find(|s| (s.start..s.end).contains(&at)).map(|s| s.kind);
+                let kind = spans
+                    .iter()
+                    .rev()
+                    .find(|s| (s.start..s.end).contains(&at))
+                    .map(|s| s.kind);
                 let style = match kind {
                     Some(yumete_core::markdown::Kind::Marker) => continue,
                     Some(kind) => ground.patch(markup_style(kind, ink)),
@@ -875,7 +974,10 @@ fn draw_preview(
     // **A folder's entries carry the icon column the list beside them
     // does** (#1040), in the same quiet ink, so its folders and the types
     // of its files read at a glance before it is entered.
-    let folder = matches!(editor.picker().and_then(|p| p.chosen()), Some(yumete_core::picker::Item::Dir(_)));
+    let folder = matches!(
+        editor.picker().and_then(|p| p.chosen()),
+        Some(yumete_core::picker::Item::Dir(_))
+    );
     if folder && config.editor.icons != yumete_config::Icons::None {
         let buf = frame.buffer_mut();
         let limit = inside.x + inside.width;
@@ -919,15 +1021,22 @@ fn draw_preview(
     // drawn plain, as its page is.
     // A version of this file is headed by its time and coloured as the file.
     let name = editor.picker_preview_colours_as().unwrap_or(name);
-    let file = std::path::Path::new(&name).file_name().and_then(|n| n.to_str()).unwrap_or(&name);
+    let file = std::path::Path::new(&name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&name);
     let language = yumete_core::code::Language::from_extension(
-        std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or(""),
+        std::path::Path::new(&name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or(""),
     );
     let colours_of = |text: &[String]| {
         // What kind of writing it is, is asked of its head, paged or not.
         let sniffed = &text[..text.len().min(shown + PREVIEW_READS_ON)];
         let coloured = language.map(|language| yumete_core::code::highlight(language, text));
-        let marked = (language.is_none() && editor.syntax_named(file, sniffed) == yumete_core::syntax::Syntax::Markdown)
+        let marked = (language.is_none()
+            && editor.syntax_named(file, sniffed) == yumete_core::syntax::Syntax::Markdown)
             .then(|| markdown_runs(text, ink));
         (coloured, marked)
     };
@@ -938,7 +1047,10 @@ fn draw_preview(
     // string. An unpaged head is parsed as it is drawn, with the rows read
     // on past the pane.
     let fresh;
-    let (coloured, marked, first) = match page.as_ref().and_then(|p| p.whole.map(|whole| (whole, p.first))) {
+    let (coloured, marked, first) = match page
+        .as_ref()
+        .and_then(|p| p.whole.map(|whole| (whole, p.first)))
+    {
         Some((whole, first)) => {
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -946,8 +1058,14 @@ fn draw_preview(
             let stamp = hasher.finish();
             if seat.inks.as_ref().is_none_or(|kept| kept.stamp != stamp) {
                 seat.parses += 1;
-                let (coloured, marked) = editor.with_picker_preview_whole(colours_of).unwrap_or_default();
-                seat.inks = Some(PreviewInks { stamp, coloured, marked });
+                let (coloured, marked) = editor
+                    .with_picker_preview_whole(colours_of)
+                    .unwrap_or_default();
+                seat.inks = Some(PreviewInks {
+                    stamp,
+                    coloured,
+                    marked,
+                });
             }
             match seat.inks.as_ref() {
                 Some(kept) => (&kept.coloured, &kept.marked, first),

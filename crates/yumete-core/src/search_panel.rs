@@ -284,7 +284,10 @@ impl Field {
     /// Warning: **包含/排除是有條件的**，問 [`Search::takes_text`] 纔算數：範圍不走
     /// 磁碟的時候那兩格畫灰，打不了字。位置那一格永遠打不了。
     pub fn takes_text(self) -> bool {
-        matches!(self, Field::Query | Field::Replace | Field::Include | Field::Exclude)
+        matches!(
+            self,
+            Field::Query | Field::Replace | Field::Include | Field::Exclude
+        )
     }
 
     /// The next cell in that direction, wrapping — **the boxes and the list,
@@ -597,7 +600,11 @@ impl Search {
     ///
     /// 只多說一項，往後加字段不會漏；手寫一整個 `Default` 纔會。
     pub fn new() -> Search {
-        Search { glyphs: true, pinyin: true, ..Search::default() }
+        Search {
+            glyphs: true,
+            pinyin: true,
+            ..Search::default()
+        }
     }
 
     /// Whether anything has been asked for yet.
@@ -629,10 +636,7 @@ impl Search {
         let mut rows = Vec::new();
         let mut at: Option<(std::path::PathBuf, Option<u64>)> = None;
         for (i, hit) in self.hits.iter().enumerate() {
-            let one = (
-                hit.file.clone().unwrap_or_default(),
-                hit.buffer,
-            );
+            let one = (hit.file.clone().unwrap_or_default(), hit.buffer);
             if at.as_ref() != Some(&one) {
                 at = Some(one.clone());
                 let folded = self.folded.contains(&one);
@@ -659,7 +663,8 @@ impl Search {
     /// The row the highlight is on.
     pub fn row(&self) -> Option<Row> {
         let rows = self.rows();
-        rows.get(self.selected.min(rows.len().saturating_sub(1))).cloned()
+        rows.get(self.selected.min(rows.len().saturating_sub(1)))
+            .cloned()
     }
 
     /// The hit the highlight is on, if it is on one.
@@ -717,11 +722,9 @@ impl Search {
         // Folding takes rows away; the highlight goes to the header rather
         // than sliding onto whatever filled the gap.
         if changed && away {
-            if let Some(at) = self
-                .rows()
-                .iter()
-                .position(|r| matches!(r, Row::File { path: p, buffer: b, .. } if (p.clone(), *b) == one))
-            {
+            if let Some(at) = self.rows().iter().position(
+                |r| matches!(r, Row::File { path: p, buffer: b, .. } if (p.clone(), *b) == one),
+            ) {
                 self.selected = at;
             }
         }
@@ -878,7 +881,8 @@ impl Search {
     /// 四件事決定哪幾格停得住（換框在不在、走不走磁碟、名單空不空、是不是開關），
     /// 包在這裏一處，免得每個按鍵自己拼一遍參數——拼漏一個就是一條走法和別人不同。
     pub fn walk(&self, back: bool) -> Field {
-        self.field.step(back, self.replacing, self.on_disk(), !self.hits.is_empty())
+        self.field
+            .step(back, self.replacing, self.on_disk(), !self.hits.is_empty())
     }
 
     /// **開一扇空框，記着的那個詞寫成灰字** —— `空格 /` 什麼都没選中的時候。

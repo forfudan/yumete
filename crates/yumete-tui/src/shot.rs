@@ -88,7 +88,10 @@ fn photograph_command(
         return Err(say!("ui.shot-no-window"));
     }
     if !may_record && line.contains("screencapture") {
-        let app = window.map(|w| w.owner.as_str()).filter(|o| !o.is_empty()).unwrap_or("the terminal");
+        let app = window
+            .map(|w| w.owner.as_str())
+            .filter(|o| !o.is_empty())
+            .unwrap_or("the terminal");
         return Err(say!("ui.shot-needs-screen-recording", app));
     }
     let mut command = shell_command(line, in_dir);
@@ -100,7 +103,9 @@ fn photograph_command(
         Some(window) => command
             .env("YUMETE_WINDOW", window.id.to_string())
             .env("YUMETE_WINDOW_RECT", window.rect()),
-        None => command.env_remove("YUMETE_WINDOW").env_remove("YUMETE_WINDOW_RECT"),
+        None => command
+            .env_remove("YUMETE_WINDOW")
+            .env_remove("YUMETE_WINDOW_RECT"),
     };
     command
         .stdin(std::process::Stdio::null())
@@ -145,7 +150,13 @@ mod shot_tests {
     use crate::terminal_window::Window;
 
     fn ghostty() -> Window {
-        Window { id: 187, pid: 20, owner: "Ghostty".to_string(), layer: 0, bounds: (10, 40, 800, 600) }
+        Window {
+            id: 187,
+            pid: 20,
+            owner: "Ghostty".to_string(),
+            layer: 0,
+            bounds: (10, 40, 800, 600),
+        }
     }
 
     fn here() -> std::path::PathBuf {
@@ -161,14 +172,20 @@ mod shot_tests {
         assert_eq!(refused, Some(say!("ui.shot-no-window")));
         // A line of somebody's own that never asks which window still runs.
         assert!(photograph_command("true", None, &here(), None, true).is_ok());
-        assert_eq!(photograph_command("  ", None, &here(), None, true).err(), Some(say!("ui.no-screenshot-command")));
+        assert_eq!(
+            photograph_command("  ", None, &here(), None, true).err(),
+            Some(say!("ui.no-screenshot-command"))
+        );
     }
 
     #[test]
     fn a_missing_permission_is_named_with_the_terminal_and_nothing_runs() {
         let line = "screencapture -x -o -l\"$YUMETE_WINDOW\" \"${YUMETE_SHOT:--c}\"";
         let refused = photograph_command(line, None, &here(), Some(&ghostty()), false).err();
-        assert_eq!(refused, Some(say!("ui.shot-needs-screen-recording", "Ghostty")));
+        assert_eq!(
+            refused,
+            Some(say!("ui.shot-needs-screen-recording", "Ghostty"))
+        );
         assert!(photograph_command(line, None, &here(), Some(&ghostty()), true).is_ok());
     }
 
@@ -184,8 +201,15 @@ mod shot_tests {
             .expect("a command")
             .output()
             .expect("it runs");
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "187 10,40,800,600 /tmp/a.png\n");
-        assert_eq!(String::from_utf8_lossy(&out.stderr), "complaint\n", "and no controlling terminal");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "187 10,40,800,600 /tmp/a.png\n"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "complaint\n",
+            "and no controlling terminal"
+        );
         assert_eq!(out.status.code(), Some(3));
     }
 
@@ -194,7 +218,10 @@ mod shot_tests {
     fn a_failure_is_one_line_on_the_status_bar() {
         let mut config = Config::default();
         config.editor.screenshot = "echo first >&2; echo second >&2; exit 1".to_string();
-        assert_eq!(photograph_the_screen(&config, None, &here()), say!("ui.screenshot-failed", "first"));
+        assert_eq!(
+            photograph_the_screen(&config, None, &here()),
+            say!("ui.screenshot-failed", "first")
+        );
     }
 
     #[test]
@@ -214,7 +241,12 @@ mod shot_tests {
     #[test]
     fn the_screen_is_drawn_whole_after_a_program_ran() {
         assert!(shot_runs_a_program(&ShotJob::Screen));
-        assert!(shot_runs_a_program(&ShotJob::Png { target: "a.png".into() }));
-        assert!(!shot_runs_a_program(&ShotJob::Page { target: "a.html".into(), text: false }));
+        assert!(shot_runs_a_program(&ShotJob::Png {
+            target: "a.png".into()
+        }));
+        assert!(!shot_runs_a_program(&ShotJob::Page {
+            target: "a.html".into(),
+            text: false
+        }));
     }
 }

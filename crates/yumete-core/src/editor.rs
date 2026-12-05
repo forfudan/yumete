@@ -33,7 +33,6 @@ use crate::zong::{self, Grid, Layout, DEFAULT_ZONG_LENGTH};
 /// indent draws when the reader has not named a width.
 const DEFAULT_INDENT: usize = 2;
 
-
 /// The other work area: a buffer, a place in it, and what to look at there.
 ///
 /// **A split does not give the editor a second set of selections** (Feature #176):
@@ -92,7 +91,10 @@ pub(crate) enum PaneTable {
     Unasked,
     /// What the window showed when the keys left it — `None` for a page —
     /// and whether it had turned a 縱書 page across to show it.
-    Kept { view: Option<TableView>, turned: bool },
+    Kept {
+        view: Option<TableView>,
+        turned: bool,
+    },
 }
 
 impl PaneTable {
@@ -268,7 +270,11 @@ impl Found {
 /// The conflicts ride along because they come out of the same walk: the block
 /// scan already reads every line's opening, and the four markers are settled
 /// by exactly those characters (#249).
-type BlockCache = ((u64, u64), Vec<crate::markdown::Block>, Vec<crate::conflict::Conflict>);
+type BlockCache = (
+    (u64, u64),
+    Vec<crate::markdown::Block>,
+    Vec<crate::conflict::Conflict>,
+);
 
 /// What Ruby mode will write when the reading is submitted.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -400,7 +406,10 @@ enum Pending {
     Register,
     /// vim's `q` and `@`, waiting for the letter of the register the macro
     /// is recorded into or played from.
-    MacroRegister { record: bool, count: usize },
+    MacroRegister {
+        record: bool,
+        count: usize,
+    },
     /// **`C-g` 剛按下，撤銷已經斷了**——等着把跟在後面那個 `u` 吞掉。
     ///
     /// vim 的正統拼法是 `C-g u`（`:h i_CTRL-G_u`，字面意思「斷開 undo 序列」），
@@ -478,7 +487,9 @@ enum Pending {
     /// `]` or `[` — 「the next one of these」, and which way. Helix keeps the
     /// walks between things a document *has* on the brackets, and #249's
     /// `]c` is the first of them here.
-    Hop { forward: bool },
+    Hop {
+        forward: bool,
+    },
     /// **`z` 那一層在等哪一行**（`zz`/`zt`/`zb`）。
     Aim,
     /// `Z` — the same layer, and it stays open until `Esc` (helix's sticky view
@@ -614,7 +625,13 @@ impl Pending {
     /// reads the character as the key path does ([`Editor::insert_committed`]),
     /// where `.`, the macro and every cursor are already answered.
     fn owes_a_found_character(self) -> bool {
-        matches!(self, Pending::VimOperator { first: Some('f' | 'F' | 't' | 'T'), .. })
+        matches!(
+            self,
+            Pending::VimOperator {
+                first: Some('f' | 'F' | 't' | 'T'),
+                ..
+            }
+        )
     }
 }
 
@@ -698,7 +715,9 @@ const DISCOVER_MAX_BYTES: usize = 16 * 1024 * 1024;
 /// names, and hiding them would make the picker lie about what is there. It is
 /// an order, and the order is 「the things you write in, then everything
 /// else」.
-const PROSE: &[&str] = &["md", "markdown", "txt", "typ", "tex", "org", "rst", "csv", "tsv"];
+const PROSE: &[&str] = &[
+    "md", "markdown", "txt", "typ", "tex", "org", "rst", "csv", "tsv",
+];
 
 /// What the file this session opened most recently is worth in the picker's
 /// order, dropping by 20 for each one before it and never below 20.
@@ -1015,7 +1034,10 @@ pub enum How {
     /// Give a program the whole terminal in `dir` and take it back when it
     /// ends, with no key asked for (`:run-in-terminal`, lazygit, yazi); the
     /// files it names in `chooser`, when it writes one, are opened.
-    Program { dir: PathBuf, chooser: Option<PathBuf> },
+    Program {
+        dir: PathBuf,
+        chooser: Option<PathBuf>,
+    },
 }
 
 /// A file to hand to the typesetter, or a typesetter to stop.
@@ -1135,7 +1157,12 @@ pub struct ScrollbarMarks {
 
 impl Default for ScrollbarMarks {
     fn default() -> Self {
-        ScrollbarMarks { search: true, listing: true, changes: false, problems: false }
+        ScrollbarMarks {
+            search: true,
+            listing: true,
+            changes: false,
+            problems: false,
+        }
     }
 }
 
@@ -1145,7 +1172,12 @@ impl ScrollbarMarks {
     pub const WORDS: [&'static str; 4] = ["search", "listing", "changes", "problems"];
 
     /// None of them.
-    pub const NONE: ScrollbarMarks = ScrollbarMarks { search: false, listing: false, changes: false, problems: false };
+    pub const NONE: ScrollbarMarks = ScrollbarMarks {
+        search: false,
+        listing: false,
+        changes: false,
+        problems: false,
+    };
 
     /// The kinds a list of words names; a word that is none of them names
     /// nothing.
@@ -1182,7 +1214,10 @@ impl ScrollbarMarks {
 
     /// The words of the kinds that are on.
     pub fn words(self) -> Vec<&'static str> {
-        Self::WORDS.into_iter().filter(|w| self.get(w) == Some(true)).collect()
+        Self::WORDS
+            .into_iter()
+            .filter(|w| self.get(w) == Some(true))
+            .collect()
     }
 }
 
@@ -1536,7 +1571,10 @@ enum Joint {
 impl Sequence {
     /// A sequence just begun: one number, still being typed.
     fn started() -> Self {
-        Self { numbers: vec![0], joint: None }
+        Self {
+            numbers: vec![0],
+            joint: None,
+        }
     }
 
     /// The number being typed — always the last one.
@@ -1775,9 +1813,9 @@ impl TableView {
 /// [`bare_numbered_heading`] instead.
 fn chapter_heading(line: &str) -> Option<Heading> {
     const NAMED: &[&str] = &[
-        "序", "序章", "序言", "自序", "前言", "引子", "楔子", "小引", "凡例",
-        "尾聲", "尾声", "終章", "终章", "後記", "后记", "跋", "附錄", "附录",
-        "番外", "外傳", "外传", "目錄", "目录",
+        "序", "序章", "序言", "自序", "前言", "引子", "楔子", "小引", "凡例", "尾聲", "尾声",
+        "終章", "终章", "後記", "后记", "跋", "附錄", "附录", "番外", "外傳", "外传", "目錄",
+        "目录",
     ];
     let text = line.trim();
     let chars: Vec<char> = text.chars().collect();
@@ -1788,7 +1826,11 @@ fn chapter_heading(line: &str) -> Option<Heading> {
     }
     // 序、楔子、後記: no number, so the whole line has to be the name.
     if NAMED.contains(&text) {
-        return Some(Heading { depth: 2, key: text.to_string(), numbered: false });
+        return Some(Heading {
+            depth: 2,
+            key: text.to_string(),
+            numbered: false,
+        });
     }
     // A 卷 holds 章 the way a part holds chapters, so it sits above them.
     let depth = |unit: char| match unit {
@@ -1796,7 +1838,12 @@ fn chapter_heading(line: &str) -> Option<Heading> {
         '章' | '回' | '節' | '节' | '折' | '幕' | '話' | '话' => Some(2),
         _ => None,
     };
-    let run = |from: usize| chars[from..].iter().take_while(|c| DIGITS.contains(**c)).count();
+    let run = |from: usize| {
+        chars[from..]
+            .iter()
+            .take_while(|c| DIGITS.contains(**c))
+            .count()
+    };
     // **Both spellings.** 第三章 and 第一卷 put the number between 第 and the
     // unit; 卷002 and 卷二十 put the unit first and drop 第 — which is how
     // 資治通鑑 writes all 294 of its 卷, and the book this feature was written
@@ -1925,7 +1972,10 @@ fn bare_numbered_heading(line: &str) -> Option<u32> {
     if title.chars().count() < 2 {
         return None;
     }
-    if title.chars().any(|c| "。，、；：！？「」『』（）〈〉《》.,!?".contains(c)) {
+    if title
+        .chars()
+        .any(|c| "。，、；：！？「」『』（）〈〉《》.,!?".contains(c))
+    {
         return None;
     }
     chinese_number(&chars[..digits].iter().collect::<String>())
@@ -2113,7 +2163,9 @@ impl Sieve {
     ///
     /// 寫錯的 glob 當成「什麼都不篩」——那一趟自有它的報錯那條路。
     pub(crate) fn lets_through(&self, root: &Path, path: &Path) -> bool {
-        let Some(overrides) = self.overrides(root) else { return true };
+        let Some(overrides) = self.overrides(root) else {
+            return true;
+        };
         if overrides.is_empty() {
             return true;
         }
@@ -2251,7 +2303,8 @@ pub struct Progress {
 impl Progress {
     /// 走查每看一個檔叫一次。
     pub(crate) fn looking_at(&self, shown: &Path) {
-        self.looked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.looked
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut held) = self.at.lock() {
             held.clear();
             held.push_str(&shown.display().to_string());
@@ -2312,7 +2365,9 @@ pub(crate) fn walk_with(root: &Path, sieve: &Sieve, f: &mut impl FnMut(&Path)) -
 pub(crate) fn list_one_level(root: &Path, sieve: &Sieve) -> (Vec<String>, Vec<String>) {
     let mut dirs = Vec::new();
     let mut files = Vec::new();
-    let Some(overrides) = sieve.overrides(root) else { return (dirs, files) };
+    let Some(overrides) = sieve.overrides(root) else {
+        return (dirs, files);
+    };
     let walker = ignore::WalkBuilder::new(root)
         .overrides(overrides)
         .hidden(!sieve.hidden)
@@ -2329,7 +2384,10 @@ pub(crate) fn list_one_level(root: &Path, sieve: &Sieve) -> (Vec<String>, Vec<St
             move |entry| {
                 !floor
                     || !entry.file_type().is_some_and(|t| t.is_dir())
-                    || !matches!(&*entry.file_name().to_string_lossy(), "target" | "node_modules")
+                    || !matches!(
+                        &*entry.file_name().to_string_lossy(),
+                        "target" | "node_modules"
+                    )
             }
         })
         .build();
@@ -2380,7 +2438,9 @@ pub(crate) fn walk_prose(root: &Path, sieve: &Sieve, f: &mut impl FnMut(&Path)) 
 /// 頭 1 KB 裏有没有 NUL —— 讀不開的也當二進制，反正搜不了。
 pub(crate) fn looks_binary(path: &Path) -> bool {
     use std::io::Read;
-    let Ok(mut file) = std::fs::File::open(path) else { return true };
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return true;
+    };
     let mut head = [0u8; 1024];
     // Warning: **`read` 可以短讀，也可以回 `Interrupted`**。兩個都不是「這是二進制」：
     // 短讀會讓第 900 個字節上的 NUL 看不見（網絡文件系統上合法），而把 `Interrupted`
@@ -2411,7 +2471,9 @@ fn walk_inner(
     f: &mut impl FnMut(&Path),
 ) -> Walked {
     let mut walked = Walked::default();
-    let Some(overrides) = sieve.overrides(root) else { return walked };
+    let Some(overrides) = sieve.overrides(root) else {
+        return walked;
+    };
     let started = std::time::Instant::now();
     let walker = ignore::WalkBuilder::new(root)
         .overrides(overrides)
@@ -2441,7 +2503,10 @@ fn walk_inner(
             move |entry| {
                 !floor
                     || !entry.file_type().is_some_and(|t| t.is_dir())
-                    || !matches!(&*entry.file_name().to_string_lossy(), "target" | "node_modules")
+                    || !matches!(
+                        &*entry.file_name().to_string_lossy(),
+                        "target" | "node_modules"
+                    )
             }
         })
         .build();
@@ -2568,7 +2633,11 @@ fn read_some(path: &Path, room: usize) -> Option<String> {
         return None;
     }
     let mut got = Vec::new();
-    std::fs::File::open(path).ok()?.take(room as u64).read_to_end(&mut got).ok()?;
+    std::fs::File::open(path)
+        .ok()?
+        .take(room as u64)
+        .read_to_end(&mut got)
+        .ok()?;
     // 切在字符邊界上：最後那個字可能被 `take` 攔成了半個。
     match String::from_utf8(got) {
         Ok(text) => Some(text),
@@ -5780,11 +5849,19 @@ impl Editor {
     /// having moved since (see `page_inset`). The live window's page only:
     /// a window drawn beside it was not the one scrolled.
     pub fn holds_the_page(&self) -> bool {
-        self.viewing.get().is_none() && self.keymap_rules().vim_scrolling && self.scrolled_at.get() == Some((self.sel.head(), self.current_buffer().revision()))
+        self.viewing.get().is_none()
+            && self.keymap_rules().vim_scrolling
+            && self.scrolled_at.get() == Some((self.sel.head(), self.current_buffer().revision()))
     }
 
     /// `before`: whether a cursor off the page is above it.
-    pub fn page_inset(&self, distance: Option<usize>, before: bool, last: usize, scrolloff: usize) -> Option<usize> {
+    pub fn page_inset(
+        &self,
+        distance: Option<usize>,
+        before: bool,
+        last: usize,
+        scrolloff: usize,
+    ) -> Option<usize> {
         let answer = self.page_inset_now(distance, before, last, scrolloff);
         // A window drawn beside the live one answers for its own page and
         // leaves the live window's notes alone: what the scrolls read back
@@ -5805,7 +5882,13 @@ impl Editor {
         answer
     }
 
-    fn page_inset_now(&self, distance: Option<usize>, before: bool, last: usize, scrolloff: usize) -> Option<usize> {
+    fn page_inset_now(
+        &self,
+        distance: Option<usize>,
+        before: bool,
+        last: usize,
+        scrolloff: usize,
+    ) -> Option<usize> {
         // **`z` 那一層先說話**：讀者剛剛親口說了這一行要坐在哪。
         //
         // Warning: **`zt` 瞄的是第 `scrolloff` 行，不是第 0 行**，`zb` 同理往回留一截。
@@ -5819,9 +5902,13 @@ impl Editor {
             // land where its scrolling functions count them to, a line or
             // two off any rule near the file's ends (see `vim_view`).
             let asked = self.scrolloff_asked.get().filter(|&so| 2 * so > last);
-            if let (true, Some(so), Aim::Top | Aim::Middle | Aim::Bottom) = (self.keymap_rules().vim_scrolling, asked, aim) {
+            if let (true, Some(so), Aim::Top | Aim::Middle | Aim::Bottom) =
+                (self.keymap_rules().vim_scrolling, asked, aim)
+            {
                 let lines = crate::motion::last_line(self.current_buffer().rope()) + 1;
-                return Some(vim_view::z_row(aim, self.cursor_line(), lines, last + 1, so).min(last));
+                return Some(
+                    vim_view::z_row(aim, self.cursor_line(), lines, last + 1, so).min(last),
+                );
             }
             return Some(match aim {
                 Aim::Top => scrolloff,
@@ -5850,7 +5937,11 @@ impl Editor {
         // leaves the last line at the top, inside scrolloff, and a count
         // typed next must not pull the page back.
         let here = (self.sel.head(), self.current_buffer().revision());
-        if self.keymap_rules().vim_scrolling && distance.is_some() && !self.typewriter && self.scrolled_at.get() == Some(here) {
+        if self.keymap_rules().vim_scrolling
+            && distance.is_some()
+            && !self.typewriter
+            && self.scrolled_at.get() == Some(here)
+        {
             return None;
         }
         // Typewriter: the row being written stays in the middle and the paper
@@ -5875,7 +5966,9 @@ impl Editor {
         // ten-row page scrolloff 5 keeps four above and five below.
         let below = match vim {
             true => scrolloff,
-            false => self.scrolloff_asked.get().map_or(scrolloff, |asked| asked.min(last.div_ceil(2)).max(scrolloff)),
+            false => self.scrolloff_asked.get().map_or(scrolloff, |asked| {
+                asked.min(last.div_ceil(2)).max(scrolloff)
+            }),
         };
         match distance {
             // On the page with room to spare: leave it alone. A jump to a
@@ -5938,7 +6031,6 @@ impl Editor {
     pub fn set_wheel_step(&mut self, step: usize) {
         self.wheel_step = step.max(1);
     }
-
 
     /// Whether the row of column numbers is drawn.
     pub fn table_numbers(&self) -> bool {
@@ -6019,7 +6111,10 @@ const HISTORY: usize = 1000;
 /// An empty line is not history, and neither is the same line twice: pressing
 /// `Up` should walk through *different* things you have typed.
 fn remember_line(history: &mut Vec<String>, line: &str) -> bool {
-    if line.trim().is_empty() || line.contains('\n') || history.last().map(String::as_str) == Some(line) {
+    if line.trim().is_empty()
+        || line.contains('\n')
+        || history.last().map(String::as_str) == Some(line)
+    {
         return false;
     }
     history.push(line.to_string());
@@ -6136,7 +6231,9 @@ struct Confirming {
 /// `None` from [`our_output`] means stdout is a terminal or a pipe — nothing on
 /// disk can be it — so the walk pays one atomic read and moves on.
 fn is_our_own_output(path: &Path) -> bool {
-    let Some(ours) = our_output() else { return false };
+    let Some(ours) = our_output() else {
+        return false;
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -6280,7 +6377,10 @@ fn replace_in_line(
     }
     let mut out = String::with_capacity(line.len());
     let mut copied = 0;
-    for (&(b0, b1), with) in picks.iter().zip(look.expand_each(line, &picks, replacement)) {
+    for (&(b0, b1), with) in picks
+        .iter()
+        .zip(look.expand_each(line, &picks, replacement))
+    {
         out.push_str(&line[copied..b0]);
         out.push_str(&with);
         copied = b1;
@@ -6315,11 +6415,19 @@ fn picks_in_line(line: &str, look: &find::Look, global: bool, vim: bool) -> Vec<
     // the first is the one replaced.
     let mut picks: Vec<(usize, usize)> = Vec::with_capacity(chosen.len());
     for &(a, b) in chosen {
-        let (Some(&b0), Some(&b1)) = (cuts.get(a), cuts.get(b)) else { continue };
+        let (Some(&b0), Some(&b1)) = (cuts.get(a), cuts.get(b)) else {
+            continue;
+        };
         if vim && b0 == line.len() && b1 == b0 {
             if let Some(&(was0, was1)) = picks.last() {
-                let steps_on = was0 == was1 || look.find_from(line, was1).is_some_and(|(_, a, b)| a == was1 && b == was1);
-                let next = line[was1..].chars().next().map_or(was1, |c| was1 + c.len_utf8());
+                let steps_on = was0 == was1
+                    || look
+                        .find_from(line, was1)
+                        .is_some_and(|(_, a, b)| a == was1 && b == was1);
+                let next = line[was1..]
+                    .chars()
+                    .next()
+                    .map_or(was1, |c| was1 + c.len_utf8());
                 if steps_on && next >= line.len() {
                     continue;
                 }
@@ -6336,7 +6444,15 @@ fn picks_in_line(line: &str, look: &find::Look, global: bool, vim: bool) -> Vec<
 /// become: the same matches [`replace_in_line`] replaces, in char indices
 /// of the text. `ending` is the break a last line with none gets when its
 /// replacement ends in one, as `:s` without `c` gives it.
-fn hits_in_lines(text: &str, look: &find::Look, replacement: &str, global: bool, chosen: &Chosen, ending: &str, vim: bool) -> Vec<Hit> {
+fn hits_in_lines(
+    text: &str,
+    look: &find::Look,
+    replacement: &str,
+    global: bool,
+    chosen: &Chosen,
+    ending: &str,
+    vim: bool,
+) -> Vec<Hit> {
     let mut hits = Vec::new();
     // Char index of the start of the line being looked at.
     let mut at = 0usize;
@@ -6346,7 +6462,11 @@ fn hits_in_lines(text: &str, look: &find::Look, replacement: &str, global: bool,
             let (body, eol) = line_body(line);
             let picks = picks_in_line(body, look, global, vim);
             let mut chars = find::CharCount::new(body);
-            for (&(b0, b1), mut with) in picks.iter().zip(look.expand_each(body, &picks, replacement)) {
+            for (&(b0, b1), mut with) in
+                picks
+                    .iter()
+                    .zip(look.expand_each(body, &picks, replacement))
+            {
                 if eol.is_empty() && b1 == body.len() && with.ends_with('\n') {
                     with.push_str(ending);
                 }
@@ -6555,7 +6675,13 @@ impl<'a> Hay<'a> {
             .chain(read.match_indices('\n').map(|(at, _)| at + 1))
             .filter(|&at| at < read.len())
             .collect();
-        Hay { text, read, crlf, starts, added }
+        Hay {
+            text,
+            read,
+            crlf,
+            starts,
+            added,
+        }
     }
 
     /// The byte of `text` that byte `at` of `read` stands for.
@@ -6565,7 +6691,9 @@ impl<'a> Hay<'a> {
 
     /// The line byte `at` of `read` is on.
     fn line_of(&self, at: usize) -> usize {
-        self.starts.partition_point(|&start| start <= at).saturating_sub(1)
+        self.starts
+            .partition_point(|&start| start <= at)
+            .saturating_sub(1)
     }
 
     /// Where the last line's text ends in `read`, before its break: a match
@@ -6628,7 +6756,9 @@ fn picks_across_lines(hay: &Hay, look: &find::Look, global: bool, chosen: &Chose
         let next = hay.starts.get(line + 1).copied().unwrap_or(read.len());
         at = at.max(hay.starts[line]);
         loop {
-            let Some((tried, start, end)) = find(at) else { break 'lines };
+            let Some((tried, start, end)) = find(at) else {
+                break 'lines;
+            };
             if tried >= next {
                 break;
             }
@@ -6687,7 +6817,13 @@ struct Across {
 
 /// **`:s` over the whole text**, for a pattern that [`breaks_lines`]: the
 /// matches [`picks_across_lines`] takes, the text written out once.
-fn replace_across_lines(text: &str, look: &find::Look, replacement: &str, global: bool, chosen: &Chosen) -> Across {
+fn replace_across_lines(
+    text: &str,
+    look: &find::Look,
+    replacement: &str,
+    global: bool,
+    chosen: &Chosen,
+) -> Across {
     let hay = Hay::of(text);
     let lines = hay.starts.len();
     let picks = picks_across_lines(&hay, look, global, chosen);
@@ -6696,7 +6832,10 @@ fn replace_across_lines(text: &str, look: &find::Look, replacement: &str, global
     let (mut rows, mut joined) = (Vec::with_capacity(lines), Vec::new());
     let (mut copied, mut delta, mut last_row, mut last_join) = (0usize, 0isize, None, None);
     let row = |line: usize, delta: isize| line.checked_add_signed(delta).unwrap_or(0);
-    for (pick, with) in picks.iter().zip(look.expand_each(&hay.read, &spans, replacement)) {
+    for (pick, with) in picks
+        .iter()
+        .zip(look.expand_each(&hay.read, &spans, replacement))
+    {
         let ((b0, b1), (la, lb)) = (pick.bytes, pick.lines);
         out.push_str(&hay.text[copied..b0]);
         out.push_str(&with);
@@ -6731,13 +6870,26 @@ fn replace_across_lines(text: &str, look: &find::Look, replacement: &str, global
         }
     }
     let last_join = last_join.map(|at: usize| out[..at.min(out.len())].chars().count());
-    Across { text: out, count: picks.len(), rows, joined, last_row, last_join }
+    Across {
+        text: out,
+        count: picks.len(),
+        rows,
+        joined,
+        last_row,
+        last_join,
+    }
 }
 
 /// **The matches a multi-line `:s …c` asks about**, with what each would
 /// become: the same matches [`replace_across_lines`] replaces, in char
 /// indices of the text.
-fn hits_across_lines(text: &str, look: &find::Look, replacement: &str, global: bool, chosen: &Chosen) -> Vec<Hit> {
+fn hits_across_lines(
+    text: &str,
+    look: &find::Look,
+    replacement: &str,
+    global: bool,
+    chosen: &Chosen,
+) -> Vec<Hit> {
     let hay = Hay::of(text);
     let picks = picks_across_lines(&hay, look, global, chosen);
     let spans: Vec<(usize, usize)> = picks.iter().map(|p| p.read).collect();
@@ -6792,7 +6944,14 @@ fn search_forward(
     // 「the end」 and 「the top」 are the ends of `within`, which is the whole
     // buffer unless a table holds the pane (#354).
     scan(rope, look, start_line, within.end, from, end_is_last).or_else(|| {
-        scan(rope, look, within.start, start_line + 1, rope.line_to_char(within.start), end_is_last)
+        scan(
+            rope,
+            look,
+            within.start,
+            start_line + 1,
+            rope.line_to_char(within.start),
+            end_is_last,
+        )
     })
 }
 
@@ -6800,7 +6959,12 @@ fn search_forward(
 /// `(nth, total)`, `nth` counted from one, and the lines a match is on,
 /// ascending, each once — what the scrollbar marks. One pass over the
 /// lines, the same per-line spans `/` and `n` walk.
-fn count_matches(rope: &Rope, look: &find::Look, within: std::ops::Range<usize>, at: usize) -> (usize, usize, Vec<u32>) {
+fn count_matches(
+    rope: &Rope,
+    look: &find::Look,
+    within: std::ops::Range<usize>,
+    at: usize,
+) -> (usize, usize, Vec<u32>) {
     let mut before = 0usize;
     let mut total = 0usize;
     let mut lines = Vec::new();
@@ -6808,7 +6972,11 @@ fn count_matches(rope: &Rope, look: &find::Look, within: std::ops::Range<usize>,
         return (1, 1, lines);
     }
     let mut start = rope.line_to_char(within.start);
-    for (n, slice) in rope.lines_at(within.start).take(within.end - within.start).enumerate() {
+    for (n, slice) in rope
+        .lines_at(within.start)
+        .take(within.end - within.start)
+        .enumerate()
+    {
         let owned;
         let text: &str = match slice.as_str() {
             Some(text) => text,
@@ -6870,7 +7038,11 @@ fn scan(
             true => a - 1,
             false => a,
         };
-        if let Some(&(a, b)) = look.spans(text).iter().find(|&&(a, _)| stands_at(a) >= want) {
+        if let Some(&(a, b)) = look
+            .spans(text)
+            .iter()
+            .find(|&&(a, _)| stands_at(a) >= want)
+        {
             return Some((at + a, at + b));
         }
         at += slice.len_chars();
@@ -7061,8 +7233,23 @@ const FAMILIES: &[&[(char, char)]] = &[
         ('〔', '〕'),
         ('︹', '︺'),
     ],
-    &[('{', '}'), ('｛', '｝'), ('︷', '︸'), ('『', '』'), ('﹃', '﹄'), ('〖', '〗'), ('︗', '︘')],
-    &[('<', '>'), ('«', '»'), ('〈', '〉'), ('︿', '﹀'), ('《', '》'), ('︽', '︾')],
+    &[
+        ('{', '}'),
+        ('｛', '｝'),
+        ('︷', '︸'),
+        ('『', '』'),
+        ('﹃', '﹄'),
+        ('〖', '〗'),
+        ('︗', '︘'),
+    ],
+    &[
+        ('<', '>'),
+        ('«', '»'),
+        ('〈', '〉'),
+        ('︿', '﹀'),
+        ('《', '》'),
+        ('︽', '︾'),
+    ],
     &[('"', '"'), ('＂', '＂'), ('“', '”'), ('〝', '〞')],
     &[('\'', '\''), ('＇', '＇'), ('‘', '’')],
     &[('`', '`'), ('｀', '｀')],
@@ -7111,7 +7298,11 @@ pub(crate) fn marks_match(target: char, c: char) -> bool {
         '。' => '.',
         '\u{FF01}'..='\u{FF5E}' => {
             let ascii = char::from_u32(x as u32 - 0xFEE0).unwrap_or(x);
-            if ascii.is_ascii_punctuation() { ascii } else { x }
+            if ascii.is_ascii_punctuation() {
+                ascii
+            } else {
+                x
+            }
         }
         x => x,
     };
@@ -7280,8 +7471,13 @@ fn nth_quotes_out(rope: &Rope, pos: usize, quote: char, n: usize) -> Option<(usi
     if pos >= len || rope.char(pos) == quote || n == 0 {
         return None;
     }
-    let before = (0..pos).rev().filter(|&i| rope.char(i) == quote).nth(n - 1)?;
-    let after = (pos + 1..len).filter(|&i| rope.char(i) == quote).nth(n - 1)?;
+    let before = (0..pos)
+        .rev()
+        .filter(|&i| rope.char(i) == quote)
+        .nth(n - 1)?;
+    let after = (pos + 1..len)
+        .filter(|&i| rope.char(i) == quote)
+        .nth(n - 1)?;
     Some((before, after))
 }
 
@@ -7320,7 +7516,10 @@ fn quoted(rope: &Rope, pos: usize, quote: char) -> Option<(usize, usize)> {
             start = close + 1;
         }
     }
-    let open = (from..pos).rev().find(|&i| rope.char(i) == quote).or_else(|| next(pos))?;
+    let open = (from..pos)
+        .rev()
+        .find(|&i| rope.char(i) == quote)
+        .or_else(|| next(pos))?;
     let close = next(open + 1)?;
     Some((open, close))
 }
@@ -7442,16 +7641,16 @@ pub use diff_view::{DiffColumns, DiffInk, DiffKey};
 mod docs;
 mod edits;
 mod fences;
-mod folds;
-mod tree_select;
-mod prose_tree;
 mod files;
+mod folds;
+mod prose_tree;
+mod tree_select;
 pub use files::FileFacts;
 mod group_commands;
 mod groups;
-mod menu_values;
-mod insert;
 mod help;
+mod insert;
+mod menu_values;
 pub use docs::{DocKey, DocKeyMenu, DocKeymap};
 /// `=`'s question for the server (see `Editor::take_format_query`).
 pub type FormatQuery = (PathBuf, (usize, usize), (usize, usize), usize, bool);
@@ -7460,13 +7659,13 @@ pub(crate) mod find;
 mod hint;
 mod info;
 mod jumps;
-mod seek;
 mod keymap;
 mod keys;
 mod labels;
 mod links;
 mod matching;
 mod maths;
+mod seek;
 pub use maths::MathsInPlace;
 mod memo;
 mod modes;
@@ -7478,9 +7677,9 @@ pub use page::{DrawnWindow, Pointed};
 mod books;
 mod page_preview;
 pub use page_preview::{in_the_book, PageStep, PageTarget, PageWindow, PreviewFit, PreviewState};
+mod file_ops;
 mod pairing;
 mod picker_browse;
-mod file_ops;
 mod places;
 pub mod preview_paging;
 pub use pairing::AutoPairs;
@@ -7494,19 +7693,19 @@ mod search;
 mod sections;
 mod session;
 mod shell;
-mod surround;
 mod suggest;
+mod surround;
 mod symbols;
 pub use symbols::SymbolAsk;
 mod sidebar;
 mod tables;
 mod undo;
 pub use undo::UndoSteps;
-mod versions;
-mod verbs;
-mod vim_view;
 mod refactor;
 mod rename;
+mod verbs;
+mod versions;
+mod vim_view;
 mod wiki;
 mod windows_keys;
 pub use wiki::{WikiLine, WikiPart, WikiView};

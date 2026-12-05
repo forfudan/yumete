@@ -33,17 +33,28 @@ pub fn pages() -> Vec<(String, String)> {
     let pages: Vec<(String, String)> = found
         .into_iter()
         .map(|path| {
-            let name = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
+            let name = path
+                .strip_prefix(&root)
+                .unwrap_or(&path)
+                .display()
+                .to_string();
             let text = std::fs::read_to_string(&path).expect("a page");
             (name, text)
         })
         .collect();
-    assert!(pages.len() > 20, "only {} pages under {}", pages.len(), src.display());
+    assert!(
+        pages.len() > 20,
+        "only {} pages under {}",
+        pages.len(),
+        src.display()
+    );
     pages
 }
 
 fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name();
@@ -51,7 +62,10 @@ fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
         if path.is_dir() {
             // The translations are not written yet; the build's own files are
             // not pages.
-            if !matches!(name.as_ref(), "zht" | "zhs" | ".vitepress" | "public" | "node_modules") {
+            if !matches!(
+                name.as_ref(),
+                "zht" | "zhs" | ".vitepress" | "public" | "node_modules"
+            ) {
                 walk(&path, found);
             }
         } else if name.ends_with(".md") {

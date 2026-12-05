@@ -52,7 +52,10 @@ fn the_page_is_drawn_beside_the_text_and_uploaded_once() {
     graphics::set_support(Support::None);
     let plain = frame(&mut editor, &config);
     assert!(!plain.contains(PLACEHOLDER), "{plain}");
-    assert!(plain.contains(&yumete_core::say!("preview.no-pictures")[..6]), "{plain}");
+    assert!(
+        plain.contains(&yumete_core::say!("preview.no-pictures")[..6]),
+        "{plain}"
+    );
 
     // **The tab line and the status line**: the preview's tab
     // by its name; with the keys in it, the status line says that name and
@@ -63,8 +66,14 @@ fn the_page_is_drawn_beside_the_text_and_uploaded_once() {
     editor.on_key(yumete_core::input::Key::Char('w'));
     let inside = frame(&mut editor, &config);
     let status = inside.lines().rev().nth(1).unwrap();
-    assert!(status.trim_end().ends_with(&label), "only the name: {status:?}\n{inside}");
-    assert!(!status.contains(yumete_core::say!("ui.readonly-tag").trim()), "{status:?}");
+    assert!(
+        status.trim_end().ends_with(&label),
+        "only the name: {status:?}\n{inside}"
+    );
+    assert!(
+        !status.contains(yumete_core::say!("ui.readonly-tag").trim()),
+        "{status:?}"
+    );
     editor.on_key(yumete_core::input::Key::Ctrl('w'));
     editor.on_key(yumete_core::input::Key::Char('w'));
     assert_eq!(editor.live_window(), text);
@@ -76,29 +85,50 @@ fn the_page_is_drawn_beside_the_text_and_uploaded_once() {
     page_window::preload(
         preview,
         Page::from_png(a_png(840, 1188), 144, 1, Some(2)).unwrap(),
-        Some(Jump { page: 1, x: 72.0, y: 200.0 }),
+        Some(Jump {
+            page: 1,
+            x: 72.0,
+            y: 200.0,
+        }),
     );
     let shown = frame(&mut editor, &config);
     let rows: Vec<&str> = shown.lines().filter(|r| r.contains(PLACEHOLDER)).collect();
-    assert!(rows.len() > 10, "the page fills the window's height: {shown}");
+    assert!(
+        rows.len() > 10,
+        "the page fills the window's height: {shown}"
+    );
     let column = first_placeholder(rows[0]).unwrap();
-    assert!(column >= 40, "in the right half, beside the text: column {column}\n{shown}");
+    assert!(
+        column >= 40,
+        "in the right half, beside the text: column {column}\n{shown}"
+    );
     assert!(shown.contains("1/2"), "the page number under it: {shown}");
     let owed = String::from_utf8(graphics::take_pending()).unwrap();
     assert!(owed.contains("a=T,U=1,f=100"), "uploaded: {owed:?}");
-    let id: u32 = owed.split("i=").nth(1).and_then(|s| s.split(',').next()).and_then(|s| s.parse().ok()).unwrap();
+    let id: u32 = owed
+        .split("i=")
+        .nth(1)
+        .and_then(|s| s.split(',').next())
+        .and_then(|s| s.parse().ok())
+        .unwrap();
     assert!(id & (1 << 23) != 0, "a page's id, not a formula's: {id:#x}");
 
     // The same page again: nothing sent.
     assert_eq!(frame(&mut editor, &config), shown);
-    assert!(graphics::take_pending().is_empty(), "an unchanged page is not uploaded again");
+    assert!(
+        graphics::take_pending().is_empty(),
+        "an unchanged page is not uploaded again"
+    );
 
     // The whole page instead: smaller, and the picture placed again.
     editor.execute(":preview-fit page").unwrap();
     let whole = frame(&mut editor, &config);
     let whole_rows = whole.lines().filter(|r| r.contains(PLACEHOLDER)).count();
     assert!(whole_rows <= 22 && whole_rows > 5, "{whole}");
-    assert!(!graphics::take_pending().is_empty(), "another size is another upload");
+    assert!(
+        !graphics::take_pending().is_empty(),
+        "another size is another upload"
+    );
 
     // Closed: the window goes, and the pictures are freed.
     editor.execute(":preview off").unwrap();
@@ -119,14 +149,26 @@ fn the_page_is_drawn_beside_the_text_and_uploaded_once() {
     let one = editor.preview_in(window).unwrap();
     editor.open_file(other.join("note.typ")).unwrap();
     let window = editor
-        .open_page_window_of(other.join("note.typ"), yumete_core::buffer::PreviewKind::Typst, true)
+        .open_page_window_of(
+            other.join("note.typ"),
+            yumete_core::buffer::PreviewKind::Typst,
+            true,
+        )
         .expect("room");
     let two = editor.preview_in(window).unwrap();
     assert_ne!(one, two);
     assert_eq!(editor.page_windows().len(), 2, "both on the screen");
     let _ = graphics::take_pending();
-    page_window::preload(one, Page::from_png(a_png(840, 1188), 144, 1, Some(2)).unwrap(), None);
-    page_window::preload(two, Page::from_png(a_png(600, 848), 144, 1, Some(1)).unwrap(), None);
+    page_window::preload(
+        one,
+        Page::from_png(a_png(840, 1188), 144, 1, Some(2)).unwrap(),
+        None,
+    );
+    page_window::preload(
+        two,
+        Page::from_png(a_png(600, 848), 144, 1, Some(1)).unwrap(),
+        None,
+    );
     let both = frame(&mut editor, &config);
     let owed = String::from_utf8(graphics::take_pending()).unwrap();
     let mut ids: Vec<u32> = owed
@@ -141,8 +183,15 @@ fn the_page_is_drawn_beside_the_text_and_uploaded_once() {
     editor.close_preview(one);
     graphics::drop_pages_of(one);
     let owed = String::from_utf8(graphics::take_pending()).unwrap();
-    assert_eq!(owed.matches("a=d,d=I").count(), 1, "only the closed one's: {owed:?}");
-    assert!(frame(&mut editor, &config).contains(PLACEHOLDER), "the other still drawn");
+    assert_eq!(
+        owed.matches("a=d,d=I").count(),
+        1,
+        "only the closed one's: {owed:?}"
+    );
+    assert!(
+        frame(&mut editor, &config).contains(PLACEHOLDER),
+        "the other still drawn"
+    );
     page_window::clear();
     graphics::drop_pages();
     std::fs::remove_dir_all(&dir).ok();

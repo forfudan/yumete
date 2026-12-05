@@ -36,15 +36,26 @@ fn a_left_recovery_copy_is_not_on_the_frame() {
     std::fs::write(&swap, "one\ntwo\nunsaved\n").expect("a recovery copy");
     let unnamed = home.join("data").join("yumete").join("drafts");
     std::fs::create_dir_all(&unnamed).expect("a drafts directory");
-    std::fs::write(unnamed.join("scratch-999991-1.yumete-swp"), "lost\n").expect("an unnamed draft");
-    let full = std::fs::canonicalize(&path).expect("the file").to_string_lossy().trim_start_matches(r"\\?\").replace(['/', '\\', ':'], "%");
+    std::fs::write(unnamed.join("scratch-999991-1.yumete-swp"), "lost\n")
+        .expect("an unnamed draft");
+    let full = std::fs::canonicalize(&path)
+        .expect("the file")
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .replace(['/', '\\', ':'], "%");
     let kept = unnamed.join(format!("{full}.999992.yumete-swp"));
     std::fs::write(&kept, "one\ntwo\nkept\n").expect("a copy in the drafts directory");
     let left = frame(&path, &home);
 
     assert!(clean.contains("one"), "{clean}");
-    assert!(!left.contains("draft"), "the left copies reached the frame:\n{left}");
+    assert!(
+        !left.contains("draft"),
+        "the left copies reached the frame:\n{left}"
+    );
     assert_eq!(left, clean, "the same keys drew another frame");
-    assert!(swap.exists() && kept.exists(), "the copies are left for a session that reads them");
+    assert!(
+        swap.exists() && kept.exists(),
+        "the copies are left for a session that reads them"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

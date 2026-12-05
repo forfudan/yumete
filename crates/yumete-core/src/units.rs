@@ -71,7 +71,6 @@ fn east_asian(c: char) -> bool {
             | 0xAC00..=0xD7A3)
 }
 
-
 /// A combining mark: zero-width and not a format character. U+200B, U+2060
 /// and U+FEFF are zero-width too, and they separate words.
 fn is_combining(c: char) -> bool {
@@ -90,7 +89,11 @@ mod tests {
         assert_eq!(units("Hello world."), 2);
         assert_eq!(units("他說 OK 吧。"), 4);
         assert_eq!(units("我用 Rust 寫"), 4);
-        assert_eq!(units("don't stop, well-known 3.14"), 5, "joiners keep a word; the dot does not");
+        assert_eq!(
+            units("don't stop, well-known 3.14"),
+            5,
+            "joiners keep a word; the dot does not"
+        );
         assert_eq!(units("かんじ カタカナ 한국"), 9);
         assert_eq!(units("  — , 。"), 0);
     }

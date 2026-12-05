@@ -66,7 +66,12 @@ fn split(line: &str, code: bool) -> Option<(Leader, &str)> {
     if body.trim().is_empty() {
         return None;
     }
-    if !code && (body.starts_with('#') || body.starts_with('|') || body.starts_with("```") || body.starts_with('<')) {
+    if !code
+        && (body.starts_with('#')
+            || body.starts_with('|')
+            || body.starts_with("```")
+            || body.starts_with('<'))
+    {
         return None;
     }
     let again: &[&str] = match code {
@@ -82,7 +87,10 @@ fn split(line: &str, code: bool) -> Option<(Leader, &str)> {
         }
         let text = after.trim_start_matches([' ', '\t']);
         let gap = &after[..after.len() - text.len()];
-        Some((format!("{indent}{marker}{}", if gap.is_empty() { "" } else { " " }), text))
+        Some((
+            format!("{indent}{marker}{}", if gap.is_empty() { "" } else { " " }),
+            text,
+        ))
     };
     // Quotes nest: `> > text` is one leader.
     if body.starts_with('>') {
@@ -96,8 +104,14 @@ fn split(line: &str, code: bool) -> Option<(Leader, &str)> {
             return (!text.trim().is_empty()).then_some((Leader::Again(lead), text));
         }
     }
-    let ordered = body.find(['.', ')']).filter(|&n| n > 0 && body[..n].chars().all(|c| c.is_ascii_digit()));
-    let list: Vec<String> = ["-", "*", "+"].iter().map(|m| m.to_string()).chain(ordered.map(|n| body[..=n].to_string())).collect();
+    let ordered = body
+        .find(['.', ')'])
+        .filter(|&n| n > 0 && body[..n].chars().all(|c| c.is_ascii_digit()));
+    let list: Vec<String> = ["-", "*", "+"]
+        .iter()
+        .map(|m| m.to_string())
+        .chain(ordered.map(|n| body[..=n].to_string()))
+        .collect();
     for marker in &list {
         if let Some((lead, text)) = marked(marker) {
             return (!text.trim().is_empty()).then_some((Leader::Once(lead), text));
@@ -155,7 +169,11 @@ fn fill_one(leader: &Leader, texts: &[&str], width: usize) -> Vec<String> {
     let mut has_word = false;
     let mut last: Option<char> = None;
     for (n, text) in texts.iter().enumerate() {
-        for (k, word) in text.split([' ', '\t']).filter(|w| !w.is_empty()).enumerate() {
+        for (k, word) in text
+            .split([' ', '\t'])
+            .filter(|w| !w.is_empty())
+            .enumerate()
+        {
             let first = word.chars().next();
             let wide = |c: Option<char>| c.is_some_and(|c| char_width(c) == 2);
             let gap = match (n > 0 && k == 0, wide(last) && wide(first)) {
@@ -191,11 +209,19 @@ mod tests {
     #[test]
     fn gq_fills_as_nvim_does() {
         assert_eq!(
-            vim("one two three four five six\nseven eight\n\nnext", 12, false),
+            vim(
+                "one two three four five six\nseven eight\n\nnext",
+                12,
+                false
+            ),
             "one two\nthree four\nfive six\nseven eight\n\nnext"
         );
         assert_eq!(
-            vim("- a list item with words to wrap\n  more words here", 12, false),
+            vim(
+                "- a list item with words to wrap\n  more words here",
+                12,
+                false
+            ),
             "- a list\n  item with\n  words to\n  wrap more\n  words here"
         );
         assert_eq!(
@@ -203,7 +229,11 @@ mod tests {
             "> quoted\n> text that\n> is long\n> enough to\n> wrap"
         );
         assert_eq!(
-            vim("  indented line with several words in it to wrap around", 20, false),
+            vim(
+                "  indented line with several words in it to wrap around",
+                20,
+                false
+            ),
             "  indented line with\n  several words in\n  it to wrap around"
         );
         assert_eq!(
@@ -216,7 +246,10 @@ mod tests {
     /// ones join with no space, as `J` joins them.
     #[test]
     fn gq_leaves_chinese_whole_and_joins_it_without_a_space() {
-        assert_eq!(vim("甲乙丙丁戊己\n庚辛壬癸", 12, false), "甲乙丙丁戊己\n庚辛壬癸");
+        assert_eq!(
+            vim("甲乙丙丁戊己\n庚辛壬癸", 12, false),
+            "甲乙丙丁戊己\n庚辛壬癸"
+        );
         assert_eq!(vim("甲乙\n丙丁", 12, false), "甲乙丙丁");
         assert_eq!(vim("甲乙\nab", 12, false), "甲乙 ab");
     }
@@ -226,7 +259,10 @@ mod tests {
     #[test]
     fn gq_keeps_markdown_lines_that_are_not_paragraphs() {
         assert_eq!(vim("# Title\nsome words", 40, false), "# Title\nsome words");
-        assert_eq!(vim("| a | b |\n| c | d |", 4, false), "| a | b |\n| c | d |");
+        assert_eq!(
+            vim("| a | b |\n| c | d |", 4, false),
+            "| a | b |\n| c | d |"
+        );
         assert_eq!(vim("# one two three", 9, true), "# one two\n# three");
     }
 

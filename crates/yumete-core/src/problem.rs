@@ -220,14 +220,21 @@ impl Problems {
 
     /// The loudest complaint on one line of `path`, for the gutter.
     pub fn worst_on(&self, path: &Path, line: usize) -> Option<Severity> {
-        self.of(path).iter().filter(|p| p.line == line).map(|p| p.severity).max()
+        self.of(path)
+            .iter()
+            .filter(|p| p.line == line)
+            .map(|p| p.severity)
+            .max()
     }
 
     /// Every file that has something to say, and how much — for `:diagnostics-all`
     /// when the cursor is not in any of them.
     pub fn files(&self) -> Vec<(&Path, usize)> {
-        let mut out: Vec<(&Path, usize)> =
-            self.by_file.iter().map(|(p, said)| (p.as_path(), said.len())).collect();
+        let mut out: Vec<(&Path, usize)> = self
+            .by_file
+            .iter()
+            .map(|(p, said)| (p.as_path(), said.len()))
+            .collect();
         out.sort_by_key(|(p, _)| p.to_path_buf());
         out
     }
@@ -255,24 +262,47 @@ mod tests {
         let path = PathBuf::from("/a.rs");
         let mut all = Problems::default();
         let lines = |all: &Problems| all.of(&path).iter().map(|p| p.line).collect::<Vec<_>>();
-        all.set(path.clone(), "s".into(), vec![at(1, Severity::Error), at(4, Severity::Warn)]);
+        all.set(
+            path.clone(),
+            "s".into(),
+            vec![at(1, Severity::Error), at(4, Severity::Warn)],
+        );
         all.shift(&path, 1, 0, 1, true); // `O` on line 1
         assert_eq!(lines(&all), [2, 5]);
         all.shift(&path, 2, 0, 1, false); // Enter in the middle of line 2
         assert_eq!(lines(&all), [2, 6]);
         all.shift(&path, 2, 1, 0, true); // `dd` on line 2
-        assert_eq!(lines(&all), [2, 5], "the line went; its complaint sits where it was");
+        assert_eq!(
+            lines(&all),
+            [2, 5],
+            "the line went; its complaint sits where it was"
+        );
     }
 
     fn at(line: usize, severity: Severity) -> Problem {
-        Problem { line, utf16_column: 0, severity, message: "…".into(), source: None, code: None }
+        Problem {
+            line,
+            utf16_column: 0,
+            severity,
+            message: "…".into(),
+            source: None,
+            code: None,
+        }
     }
 
     #[test]
     fn the_loudest_complaint_wins_a_line() {
         let mut all = Problems::default();
         let file = PathBuf::from("a.rs");
-        all.set(file.clone(), "test".into(), vec![at(3, Severity::Warn), at(3, Severity::Error), at(9, Severity::Hint)]);
+        all.set(
+            file.clone(),
+            "test".into(),
+            vec![
+                at(3, Severity::Warn),
+                at(3, Severity::Error),
+                at(9, Severity::Hint),
+            ],
+        );
         assert_eq!(all.worst_on(&file, 3), Some(Severity::Error));
         assert_eq!(all.worst_on(&file, 9), Some(Severity::Hint));
         assert_eq!(all.worst_on(&file, 4), None);
@@ -301,7 +331,11 @@ mod tests {
         // …but a character outside the BMP is two units, and after it every
         // number is one out. 𠀀 is U+20000.
         assert_eq!(char_column("𠀀甲乙", 0), 0);
-        assert_eq!(char_column("𠀀甲乙", 2), 1, "the 甲 is the second character");
+        assert_eq!(
+            char_column("𠀀甲乙", 2),
+            1,
+            "the 甲 is the second character"
+        );
         assert_eq!(char_column("𠀀甲乙", 3), 2);
         // Plain English is the case where the bug hides.
         assert_eq!(char_column("let x = 1;", 4), 4);
@@ -370,12 +404,28 @@ mod tests {
             file.clone(),
             "test".into(),
             vec![
-                Problem { line: 9, utf16_column: 2, ..at(9, Severity::Warn) },
-                Problem { line: 1, utf16_column: 7, ..at(1, Severity::Warn) },
-                Problem { line: 1, utf16_column: 2, ..at(1, Severity::Warn) },
+                Problem {
+                    line: 9,
+                    utf16_column: 2,
+                    ..at(9, Severity::Warn)
+                },
+                Problem {
+                    line: 1,
+                    utf16_column: 7,
+                    ..at(1, Severity::Warn)
+                },
+                Problem {
+                    line: 1,
+                    utf16_column: 2,
+                    ..at(1, Severity::Warn)
+                },
             ],
         );
-        let places: Vec<(usize, usize)> = all.of(&file).iter().map(|p| (p.line, p.utf16_column)).collect();
+        let places: Vec<(usize, usize)> = all
+            .of(&file)
+            .iter()
+            .map(|p| (p.line, p.utf16_column))
+            .collect();
         assert_eq!(places, [(1, 2), (1, 7), (9, 2)]);
     }
 }

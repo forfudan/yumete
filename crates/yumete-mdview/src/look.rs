@@ -64,7 +64,12 @@ pub fn colours(t: &Theme) -> Colours {
 /// **A palette from its colours**, the other way: a token the colours do
 /// not name is drawn in the writing's ink.
 pub fn theme_of(c: &Colours) -> Theme {
-    let token = |t| c.syntax.iter().find(|(k, _)| *k == t).map_or(c.text, |(_, colour)| *colour);
+    let token = |t| {
+        c.syntax
+            .iter()
+            .find(|(k, _)| *k == t)
+            .map_or(c.text, |(_, colour)| *colour)
+    };
     Theme {
         background: c.background,
         text: c.text,
@@ -101,16 +106,30 @@ mod tests {
     #[test]
     fn the_look_is_the_preview_s() {
         let theme = Theme::dark();
-        let look = look(&theme, "'Avenir Next', serif", "這一頁說的話寫給讀者，寫得很長。這裏還有幾個字，說明這是繁體。");
+        let look = look(
+            &theme,
+            "'Avenir Next', serif",
+            "這一頁說的話寫給讀者，寫得很長。這裏還有幾個字，說明這是繁體。",
+        );
         assert_eq!(look.lang, "zh-Hant");
         assert_eq!(look.colours.background, theme.background);
         assert_eq!(look.colours.headings, theme.headings);
         assert_eq!(look.colours.syntax.len(), TOKENS.len());
-        assert!(look.faces.sans.starts_with("'Avenir Next', "), "{}", look.faces.sans);
-        assert_eq!(look.faces.sans, fonts::families(Han::Traditional, "'Avenir Next', serif").sans);
+        assert!(
+            look.faces.sans.starts_with("'Avenir Next', "),
+            "{}",
+            look.faces.sans
+        );
+        assert_eq!(
+            look.faces.sans,
+            fonts::families(Han::Traditional, "'Avenir Next', serif").sans
+        );
         // The palette and its colours go both ways.
         assert_eq!(theme_of(&colours(&theme)), theme);
         // Front matter says which hand, over the text.
-        assert_eq!(han_of_document("---\nlang: ja\n---\n这是简体的字。"), Han::Japanese);
+        assert_eq!(
+            han_of_document("---\nlang: ja\n---\n这是简体的字。"),
+            Han::Japanese
+        );
     }
 }

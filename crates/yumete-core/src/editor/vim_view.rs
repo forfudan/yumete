@@ -146,7 +146,9 @@ impl View {
         }
         let (mut up, mut down, mut extra) = (cursor, cursor, 0);
         while up > 1 {
-            if (((scrolled <= 0 || scrolled >= min) && extra >= so) || down + 1 > lines) && up <= botline {
+            if (((scrolled <= 0 || scrolled >= min) && extra >= so) || down + 1 > lines)
+                && up <= botline
+            {
                 break;
             }
             let before = up;
@@ -190,7 +192,11 @@ impl View {
                 seen += if line <= lines { 1 } else { PAST_THE_END };
                 count += 1;
             }
-            if seen < scrolled { 9999 } else { count }
+            if seen < scrolled {
+                9999
+            } else {
+                count
+            }
         };
         if line_count >= height && line_count > min_scroll {
             self.halfway(false, true);
@@ -234,7 +240,13 @@ impl View {
 /// (`Aim::Bottom`) leaves the cursor on, it being on line `line` (from 0)
 /// of `lines`, in a window `height` rows tall with scrolloff `so`.
 pub(super) fn z_row(aim: Aim, line: usize, lines: usize, height: usize, so: usize) -> usize {
-    let mut view = View { lines: lines.max(1), height: height.max(1), so, cursor: line + 1, top: 1 };
+    let mut view = View {
+        lines: lines.max(1),
+        height: height.max(1),
+        so,
+        cursor: line + 1,
+        top: 1,
+    };
     view.cursor = view.cursor.min(view.lines);
     match aim {
         Aim::Top => view.scroll_top(0, true),

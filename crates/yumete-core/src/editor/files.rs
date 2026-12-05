@@ -82,7 +82,10 @@ impl Drop for Typesetting {
 /// **The draft a typesetting writes**, `.<name>.yumete-<pid>.pdf` beside
 /// the target, and whose it is: the pid in its name.
 fn draft_of(target: &Path, pid: u32) -> PathBuf {
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     target.with_file_name(format!(".{name}.yumete-{pid}.pdf"))
 }
 
@@ -91,13 +94,24 @@ fn draft_of(target: &Path, pid: u32) -> PathBuf {
 /// next export to the same file removes those whose pid is gone; one
 /// another yumete is still writing is left to it.
 fn remove_abandoned_drafts(target: &Path) {
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let prefix = format!(".{name}.yumete-");
-    let folder = target.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    let folder = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
     for entry in entries.flatten() {
         let file = entry.file_name().to_string_lossy().into_owned();
-        let pid = file.strip_prefix(&prefix).and_then(|rest| rest.strip_suffix(".pdf")).and_then(|pid| pid.parse::<u32>().ok());
+        let pid = file
+            .strip_prefix(&prefix)
+            .and_then(|rest| rest.strip_suffix(".pdf"))
+            .and_then(|pid| pid.parse::<u32>().ok());
         if let Some(pid) = pid {
             if pid != std::process::id() && !crate::buffer::pid_is_running(pid) {
                 let _ = std::fs::remove_file(entry.path());
@@ -138,7 +152,11 @@ impl Editor {
         // stands as it was, so a key typed in a long book does not count the
         // book.
         let whole = match cache.0 {
-            Some((i, r, n)) if i == id && (r == revision || self.mode == crate::input::Mode::Insert) => n,
+            Some((i, r, n))
+                if i == id && (r == revision || self.mode == crate::input::Mode::Insert) =>
+            {
+                n
+            }
             _ => {
                 let n = self.units_in_rope(rope);
                 cache.0 = Some((id, revision, n));
@@ -166,12 +184,22 @@ impl Editor {
         // they dragged, not about the range an edit would take — that one is
         // never empty, since it always holds the cursor's own grapheme.
         let (text, what) = if self.span().0 != self.span().1 {
-            (rope.slice(start..end).to_string(), say!("count.of-selection"))
+            (
+                rope.slice(start..end).to_string(),
+                say!("count.of-selection"),
+            )
         } else {
             (rope.to_string(), say!("count.whole-file"))
         };
         let (han, chars, paragraphs) = self.counts_of(&text);
-        say!("count.report", what, self.units_in_text(&text), han, chars, paragraphs)
+        say!(
+            "count.report",
+            what,
+            self.units_in_text(&text),
+            han,
+            chars,
+            paragraphs
+        )
     }
 
     /// **`:info`：這份檔案是什麼**。
@@ -242,7 +270,10 @@ impl Editor {
         let mut rows: Vec<(String, String)> = Vec::new();
         let mut row = |name: String, what: String| rows.push((name, what));
         match &path {
-            Some(path) => row(say!("file.where"), format!("`{}`", crate::buffer::plain_spelling(path))),
+            Some(path) => row(
+                say!("file.where"),
+                format!("`{}`", crate::buffer::plain_spelling(path)),
+            ),
             None => row(say!("file.where"), say!("file.never-saved")),
         }
         let on_disk = path.as_ref().and_then(|p| std::fs::metadata(p).ok());
@@ -280,7 +311,10 @@ impl Editor {
             row(say!("file.servers"), servers);
         }
         if checking || counted {
-            row(say!("file.problems"), say!("file.problem-counts", errors, warnings, info));
+            row(
+                say!("file.problems"),
+                say!("file.problem-counts", errors, warnings, info),
+            );
         }
         out.push_str(&name_value_table(&rows));
         out
@@ -368,7 +402,8 @@ impl Editor {
     /// The same count over a piece of text, a selection's.
     fn units_in_text(&self, text: &str) -> usize {
         let mut n = crate::units::Units::default();
-        text.split_inclusive('\n').for_each(|line| self.units_in_line(line, &mut n));
+        text.split_inclusive('\n')
+            .for_each(|line| self.units_in_line(line, &mut n));
         n.total()
     }
 
@@ -397,7 +432,10 @@ impl Editor {
             return plain();
         }
         // 有沒有注音，先一趟便宜的掃描問一句——沒有就不必逐行拆。
-        if !rope.chunks().any(|c| crate::ruby::might_be_in(c, self.ruby)) {
+        if !rope
+            .chunks()
+            .any(|c| crate::ruby::might_be_in(c, self.ruby))
+        {
             return plain();
         }
         // Warning: **一個緩衝重複用，別一行一個 `String`**。一個檔 412 萬行，而
@@ -572,7 +610,10 @@ impl Editor {
     /// 錄，`-` 回上一個。改的是[工作路徑][`Editor::working_dir`]這一格，
     /// **不是進程的 cwd**——真去 `chdir` 會悄悄改掉別處七八個讀
     /// `current_dir()` 的地方。
-    pub(super) fn change_dir(&mut self, where_to: Option<&str>) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn change_dir(
+        &mut self,
+        where_to: Option<&str>,
+    ) -> Result<CommandOutcome, EditorError> {
         let asked = match where_to {
             Some("-") => match self.working_dir_back() {
                 Some(back) => back,
@@ -636,7 +677,9 @@ impl Editor {
                 if self.current_buffer().is_modified() {
                     return Err(EditorError::UnsavedChanges);
                 }
-                self.current_buffer_mut().reread_as(encoding).map_err(EditorError::Io)?;
+                self.current_buffer_mut()
+                    .reread_as(encoding)
+                    .map_err(EditorError::Io)?;
                 if let Some(at) = self.current_buffer().path().map(|p| p.to_path_buf()) {
                     self.remember_encoding(&at, Some(encoding));
                 }
@@ -647,7 +690,8 @@ impl Editor {
         // **相對路徑按[工作路徑][`Editor::working_dir`]算**。原樣交給
         // `Buffer::open` 的話，作業系統按**進程的 cwd** 解——`:pwd` 報的那個
         // 目録 `:open` 不認，`:cd` 改了也没用。
-        self.open_file_as(self.here_path(path.as_ref()), told).map_err(EditorError::Io)?;
+        self.open_file_as(self.here_path(path.as_ref()), told)
+            .map_err(EditorError::Io)?;
         // A file opened mid-session can carry a draft just as one named
         // on the command line can.
         self.announce_recovery();
@@ -671,7 +715,9 @@ impl Editor {
             true => at.to_path_buf(),
             false => std::env::current_dir().unwrap_or_default().join(at),
         };
-        let Some(here) = full.is_dir().then_some(full) else { return };
+        let Some(here) = full.is_dir().then_some(full) else {
+            return;
+        };
         self.working_dir = Some(std::fs::canonicalize(&here).unwrap_or(here));
     }
 
@@ -789,7 +835,9 @@ impl Editor {
         // 上面那段註釋防的是「這本賬不存在」（「a config file was edited in a
         // directory that had never heard of yumete」），這一句防的是「這一份不屬於
         // 這本書」。和搜索那邊同一條規矩（`the_open_one_in_scope`）。
-        let here = full.as_deref().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
+        let here = full
+            .as_deref()
+            .map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
         let book = std::fs::canonicalize(self.root()).unwrap_or_else(|_| self.root());
         if !here.is_some_and(|p| p.starts_with(&book)) {
             return;
@@ -908,14 +956,19 @@ impl Editor {
     /// **The buffers a person sees and walks**, in order: all but the
     /// copies a side-by-side diff made for its columns ([`Self::diff_made`]).
     pub(super) fn listed(&self) -> Vec<usize> {
-        (0..self.buffers.len()).filter(|&i| !self.diff_made(self.buffers[i].id())).collect()
+        (0..self.buffers.len())
+            .filter(|&i| !self.diff_made(self.buffers[i].id()))
+            .collect()
     }
 
     /// Where the current buffer stands in `listed`, the copy counted as the
     /// text it is compared with.
     fn listed_position(&self, listed: &[usize]) -> usize {
         let id = self.diff_stand_in(self.buffers[self.current].id());
-        listed.iter().position(|&i| self.buffers[i].id() == id).unwrap_or(0)
+        listed
+            .iter()
+            .position(|&i| self.buffers[i].id() == id)
+            .unwrap_or(0)
     }
 
     /// Show the next buffer, wrapping (Helix `gn`, `:buffer-next`).
@@ -1105,7 +1158,12 @@ impl Editor {
                 .map_or(self.live, |(&id, _)| id);
             self.viewing.set(Some(Viewing { buffer, at, window }));
         }
-        Viewed { editor: self, previous, previous_wrap, code: None }
+        Viewed {
+            editor: self,
+            previous,
+            previous_wrap,
+            code: None,
+        }
     }
 
     /// Where the caret is for the purpose of *drawing* — the pane's own place
@@ -1134,14 +1192,22 @@ impl Editor {
     pub fn buffer_tabs(&self) -> Vec<(String, bool)> {
         self.listed()
             .into_iter()
-            .map(|i| (self.buffers[i].display_name(), self.buffers[i].is_modified()))
+            .map(|i| {
+                (
+                    self.buffers[i].display_name(),
+                    self.buffers[i].is_modified(),
+                )
+            })
             .collect()
     }
 
     /// **The file behind each tab**, in [`Self::buffer_tabs`]' order;
     /// `None` for a buffer with no file, which has no type to mark.
     pub fn buffer_tab_files(&self) -> Vec<Option<PathBuf>> {
-        self.listed().into_iter().map(|i| self.buffers[i].path().map(Path::to_path_buf)).collect()
+        self.listed()
+            .into_iter()
+            .map(|i| self.buffers[i].path().map(Path::to_path_buf))
+            .collect()
     }
 
     /// **Which tabs another window is showing**: a tab is
@@ -1154,7 +1220,9 @@ impl Editor {
             if window == self.live {
                 continue;
             }
-            let Some(pane) = self.panes.get(&window) else { continue };
+            let Some(pane) = self.panes.get(&window) else {
+                continue;
+            };
             let id = self.diff_stand_in(pane.buffer);
             if let Some(i) = listed.iter().position(|&i| self.buffers[i].id() == id) {
                 shown[i] = true;
@@ -1171,7 +1239,10 @@ impl Editor {
     /// `textDocument/didClose` is what ends that, and this is how the front
     /// end works out which one to send it for.
     pub fn buffer_paths(&self) -> Vec<PathBuf> {
-        self.buffers.iter().filter_map(|b| b.path().map(Path::to_path_buf)).collect()
+        self.buffers
+            .iter()
+            .filter_map(|b| b.path().map(Path::to_path_buf))
+            .collect()
     }
 
     /// Show the `index`th tab's buffer, for a front end that can point at one.
@@ -1291,7 +1362,9 @@ impl Editor {
     /// meets an edit, an undo or a save.
     pub fn collect_inflow(&mut self) -> bool {
         use std::hash::Hasher;
-        let Some(inflow) = self.inflow.as_mut() else { return false };
+        let Some(inflow) = self.inflow.as_mut() else {
+            return false;
+        };
         let id = inflow.buffer;
         let untouched = self.buffers.iter().find(|b| b.id() == id).is_some_and(|b| {
             b.is_readonly() && b.revision() == inflow.revision && b.saves() == inflow.saves
@@ -1349,10 +1422,16 @@ impl Editor {
             self.set_status(crate::say!("cli.pager-cut", at / (1024 * 1024)));
         }
         let name_says = {
-            let buffer = self.buffers.iter().find(|b| b.id() == id).expect("found above");
+            let buffer = self
+                .buffers
+                .iter()
+                .find(|b| b.id() == id)
+                .expect("found above");
             self.configured_syntax(&buffer.display_name()).is_some()
         };
-        let Some(buffer) = self.buffers.iter_mut().find(|b| b.id() == id) else { return false };
+        let Some(buffer) = self.buffers.iter_mut().find(|b| b.id() == id) else {
+            return false;
+        };
         let mut changed = false;
         if !text.is_empty() {
             let first_colours = !buffer.has_input_ink() && !ink.is_empty();
@@ -1442,14 +1521,20 @@ impl Editor {
                 // and look again.
                 None => {
                     self.remember_encoding(path, None);
-                    self.status = say!("encoding.forgot", path.display(), crate::encoding::name(encoding));
+                    self.status = say!(
+                        "encoding.forgot",
+                        path.display(),
+                        crate::encoding::name(encoding)
+                    );
                     Buffer::open(path)
                 }
             }),
             None => {
                 let mut guessed = false;
                 let opened = Buffer::open(path).or_else(|err| {
-                    let undecided = err.get_ref().is_some_and(|e| e.is::<crate::encoding::Undecided>());
+                    let undecided = err
+                        .get_ref()
+                        .is_some_and(|e| e.is::<crate::encoding::Undecided>());
                     match guess {
                         Some(guess) if undecided => {
                             guessed = true;
@@ -1549,15 +1634,24 @@ impl Editor {
         if let Some(found) = self.canonical.borrow().get(path) {
             return Some(found.clone());
         }
-        if self.canonical_missing.borrow().get(path).is_some_and(|at| at.elapsed() < Self::MISSING_FOR) {
+        if self
+            .canonical_missing
+            .borrow()
+            .get(path)
+            .is_some_and(|at| at.elapsed() < Self::MISSING_FOR)
+        {
             return None;
         }
         let Ok(real) = std::fs::canonicalize(path) else {
-            self.canonical_missing.borrow_mut().insert(path.to_path_buf(), std::time::Instant::now());
+            self.canonical_missing
+                .borrow_mut()
+                .insert(path.to_path_buf(), std::time::Instant::now());
             return None;
         };
         self.canonical_missing.borrow_mut().remove(path);
-        self.canonical.borrow_mut().insert(path.to_path_buf(), real.clone());
+        self.canonical
+            .borrow_mut()
+            .insert(path.to_path_buf(), real.clone());
         Some(real)
     }
 
@@ -1587,7 +1681,9 @@ impl Editor {
     /// Warning: **改過的不收。** 那是人幹的活，不許無聲無息地關掉；它就此不再是預覽。
     /// `keep` 是剛剛開出來的那一份，同一份就什麼都不做。
     pub(super) fn let_go_of_the_search_preview(&mut self, keep: u64) {
-        let Some(id) = self.search_preview else { return };
+        let Some(id) = self.search_preview else {
+            return;
+        };
         if id == keep || self.buffers.len() <= 1 {
             return;
         }
@@ -1672,7 +1768,13 @@ impl Editor {
         let closing = self.buffers[self.current].id();
         self.keep_marks_of(self.current);
         let closed = self.buffers.remove(self.current).display_name();
-        let back = self.seen_here.iter().rev().copied().find(|&b| b != closing).and_then(|b| self.buffer_with(b));
+        let back = self
+            .seen_here
+            .iter()
+            .rev()
+            .copied()
+            .find(|&b| b != closing)
+            .and_then(|b| self.buffer_with(b));
         let beside = self.current.min(self.buffers.len() - 1);
         self.current = back.unwrap_or_else(|| {
             (beside..self.buffers.len())
@@ -1685,7 +1787,13 @@ impl Editor {
         self.forget_the_document();
         self.refresh_sidebar();
         let (n, total) = self.buffer_position();
-        self.status = say!("buffer.closed-now-showing", closed, self.buffer_name(), n, total);
+        self.status = say!(
+            "buffer.closed-now-showing",
+            closed,
+            self.buffer_name(),
+            n,
+            total
+        );
         Ok(CommandOutcome::Continue)
     }
 
@@ -1702,14 +1810,25 @@ impl Editor {
     /// view made, the buffer kept is the file that text is a version of,
     /// and the view's copies are on no list to be counted: the view is
     /// closed before anything is.
-    pub(super) fn close_buffers(&mut self, all: bool, force: bool) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn close_buffers(
+        &mut self,
+        all: bool,
+        force: bool,
+    ) -> Result<CommandOutcome, EditorError> {
         self.close_a_view_with_copies();
         let here = self.buffers[self.current].id();
-        let others: Vec<u64> = self.buffers.iter().map(|b| b.id()).filter(|&id| id != here).collect();
+        let others: Vec<u64> = self
+            .buffers
+            .iter()
+            .map(|b| b.id())
+            .filter(|&id| id != here)
+            .collect();
         let mut kept: Vec<u64> = Vec::new();
         let mut closed = 0;
         for id in others {
-            let Some(i) = self.buffer_with(id) else { continue };
+            let Some(i) = self.buffer_with(id) else {
+                continue;
+            };
             if self.buffers[i].is_preview() {
                 closed += usize::from(self.close_preview(id));
                 continue;
@@ -1747,7 +1866,12 @@ impl Editor {
                 self.show_buffer(i);
             }
         }
-        self.status = say!("buffer.unsaved-kept", closed, kept.len(), self.buffer_name());
+        self.status = say!(
+            "buffer.unsaved-kept",
+            closed,
+            kept.len(),
+            self.buffer_name()
+        );
         Ok(CommandOutcome::Continue)
     }
 
@@ -1888,7 +2012,12 @@ impl Editor {
         self.status = if failed.is_empty() {
             say!("buffer.saved-many", saved)
         } else {
-            say!("buffer.saved-some-not-all", saved, failed.len(), listed(&failed))
+            say!(
+                "buffer.saved-some-not-all",
+                saved,
+                failed.len(),
+                listed(&failed)
+            )
         };
         Ok(CommandOutcome::Continue)
     }
@@ -1944,7 +2073,10 @@ impl Editor {
         // **A link to a file, or a web address, as helix's `gf`**:
         // `[附錄](fu.md)` opens the chapter, an address goes to the browser.
         // A `[[page]]` and a `#heading` are `gd`'s.
-        if let Some(link) = self.link_under_cursor().filter(|l| !l.wiki && !l.target.is_empty()) {
+        if let Some(link) = self
+            .link_under_cursor()
+            .filter(|l| !l.wiki && !l.target.is_empty())
+        {
             if !self.open_web_link(&link) {
                 self.follow_in_the_book(link);
             }
@@ -2160,7 +2292,9 @@ impl Editor {
         let at = self.sel.head() - rope.line_to_char(line);
         let chars: Vec<char> = rope.line(line).chars().collect();
         // Windows also writes `\` between folders, as helix reads it there.
-        let part = |c: char| c.is_alphanumeric() || "@.-+#$%?!,;~&=_/".contains(c) || (cfg!(windows) && c == '\\');
+        let part = |c: char| {
+            c.is_alphanumeric() || "@.-+#$%?!,;~&=_/".contains(c) || (cfg!(windows) && c == '\\')
+        };
         let at = at.min(chars.len());
         // The cursor on the path, or just after it (helix's rule).
         let at = match chars.get(at) {
@@ -2179,14 +2313,17 @@ impl Editor {
         // A drive (`C:\…`) is the one colon inside a path, on Windows.
         if cfg!(windows) {
             let drive_after = |at: usize| {
-                chars.get(at) == Some(&':') && chars.get(at + 1).is_some_and(|c| matches!(c, '\\' | '/'))
+                chars.get(at) == Some(&':')
+                    && chars.get(at + 1).is_some_and(|c| matches!(c, '\\' | '/'))
             };
             if end == start + 1 && chars[start].is_ascii_alphabetic() && drive_after(end) {
                 end += 1;
                 while end < chars.len() && part(chars[end]) {
                     end += 1;
                 }
-            } else if start >= 2 && chars[start - 2].is_ascii_alphabetic() && drive_after(start - 1)
+            } else if start >= 2
+                && chars[start - 2].is_ascii_alphabetic()
+                && drive_after(start - 1)
                 && (start < 3 || !part(chars[start - 3]))
             {
                 start -= 2;
@@ -2195,7 +2332,11 @@ impl Editor {
         let word: String = chars[start..end].iter().collect();
         let line_no = chars[end..]
             .strip_prefix(&[':'])
-            .map(|rest| rest.iter().take_while(|c| c.is_ascii_digit()).collect::<String>())
+            .map(|rest| {
+                rest.iter()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+            })
             .and_then(|n| n.parse::<usize>().ok());
         // Prose runs into a path (`見~/草稿/一.md。`): from the `~/`, and
         // without the sentence's own stop.
@@ -2210,14 +2351,20 @@ impl Editor {
             }
         }
         let mut dirs: Vec<PathBuf> = Vec::new();
-        if let Some(dir) = self.current_file_path().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        if let Some(dir) = self
+            .current_file_path()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+        {
             dirs.push(dir);
         }
         dirs.extend(self.listing_root.clone());
         dirs.push(self.working_dir());
         tries.iter().filter(|t| !t.is_empty()).find_map(|one| {
             let named = Self::expand_tilde(one);
-            dirs.iter().map(|dir| dir.join(&named)).find(|full| full.is_file()).map(|full| (full, line_no))
+            dirs.iter()
+                .map(|dir| dir.join(&named))
+                .find(|full| full.is_file())
+                .map(|full| (full, line_no))
         })
     }
 
@@ -2231,7 +2378,8 @@ impl Editor {
         let chars: Vec<char> = rope.line(line).chars().collect();
         // `(` is not a stop: `…/wiki/Rust_(language)` keeps its brackets,
         // and a `)` after a URL in brackets goes below, by counting.
-        let blank = |c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '（' | '「' | '『');
+        let blank =
+            |c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '（' | '「' | '『');
         let mut start = at.min(chars.len());
         while start > 0 && !blank(chars[start - 1]) {
             start -= 1;
@@ -2244,9 +2392,12 @@ impl Editor {
         let from = word.find("https://").or_else(|| word.find("http://"))?;
         let mut url = &word[from..];
         loop {
-            let trimmed = url.trim_end_matches(['.', ',', ';', ':', ']', '}', '>', '。', '，', '；', '：', '）', '」', '』', '、']);
+            let trimmed = url.trim_end_matches([
+                '.', ',', ';', ':', ']', '}', '>', '。', '，', '；', '：', '）', '」', '』', '、',
+            ]);
             // A `)` the URL did not open closes the text around it.
-            let unopened = trimmed.ends_with(')') && trimmed.matches(')').count() > trimmed.matches('(').count();
+            let unopened = trimmed.ends_with(')')
+                && trimmed.matches(')').count() > trimmed.matches('(').count();
             url = match unopened {
                 true => &trimmed[..trimmed.len() - 1],
                 false => trimmed,
@@ -2320,7 +2471,10 @@ impl Editor {
             .path()
             .and_then(|p| p.extension().map(|e| e.to_string_lossy().into_owned()))
             .unwrap_or_else(|| "md".to_string());
-        let mut tries = vec![here.join(format!("{target}.{suffix}")), here.join(format!("{target}.md"))];
+        let mut tries = vec![
+            here.join(format!("{target}.{suffix}")),
+            here.join(format!("{target}.md")),
+        ];
         tries.extend(resolved);
         tries.push(here.join(Self::expand_tilde(target)));
         tries
@@ -2343,7 +2497,11 @@ impl Editor {
         // Comparing what is left after the punctuation an anchor drops reads
         // both without having to know which one this file was written for.
         let key = |title: &str| -> String {
-            title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+            title
+                .to_lowercase()
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect()
         };
         let want = key(anchor);
         match self.outline().into_iter().find(|(_, _, t)| key(t) == want) {
@@ -2425,7 +2583,12 @@ impl Editor {
     /// wins. A scratch buffer has no name to derive one from and must be told.
     /// `:export FORMAT [WORDS…] [PATH]`: the `[export]` settings, with the
     /// words given for this one export over them.
-    pub(super) fn export(&mut self, format: &str, words: &str, force: bool) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn export(
+        &mut self,
+        format: &str,
+        words: &str,
+        force: bool,
+    ) -> Result<CommandOutcome, EditorError> {
         let mut settings = self.export.clone();
         match settings.read_line(words) {
             Ok(path) => self.export_with(format, settings, path.as_deref(), force),
@@ -2477,7 +2640,11 @@ impl Editor {
             title: self.current_buffer().display_name(),
             // Warning: **讀的是這一份稿子的語法**，不是要寫成的格式。
             source: self.current_buffer().syntax(),
-            base: self.current_buffer().path().and_then(|p| p.parent()).map(std::path::Path::to_path_buf),
+            base: self
+                .current_buffer()
+                .path()
+                .and_then(|p| p.parent())
+                .map(std::path::Path::to_path_buf),
             painter: self.formula_painter,
             look: None,
         };
@@ -2492,11 +2659,19 @@ impl Editor {
         self.status = match format {
             crate::export::Format::Typst => match crate::export::typst_ignores(&style.settings) {
                 ignored if ignored.is_empty() => say!("export.wrote", target.display()),
-                ignored => say!("export.wrote-not-for-typst", target.display(), ignored.join(", ")),
+                ignored => say!(
+                    "export.wrote-not-for-typst",
+                    target.display(),
+                    ignored.join(", ")
+                ),
             },
             crate::export::Format::Docx => match crate::docx::ignores(&style.settings) {
                 ignored if ignored.is_empty() => say!("export.wrote", target.display()),
-                ignored => say!("export.wrote-not-for-docx", target.display(), ignored.join(", ")),
+                ignored => say!(
+                    "export.wrote-not-for-docx",
+                    target.display(),
+                    ignored.join(", ")
+                ),
             },
             _ => say!("export.wrote", target.display()),
         };
@@ -2510,13 +2685,21 @@ impl Editor {
     /// document its preview typesets. The format is the one this kind of
     /// preview has first when it is left off; the path, the rules and the
     /// messages are `:export`'s.
-    pub(super) fn export_as_preview(&mut self, words: &str, force: bool) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn export_as_preview(
+        &mut self,
+        words: &str,
+        force: bool,
+    ) -> Result<CommandOutcome, EditorError> {
         use crate::as_preview::Format;
         use crate::buffer::PreviewKind;
         if self.refuse_readonly() {
             return Ok(CommandOutcome::Continue);
         }
-        let crate::as_preview::Line { format, path, left_out: unused } = match crate::as_preview::read_line(words) {
+        let crate::as_preview::Line {
+            format,
+            path,
+            left_out: unused,
+        } = match crate::as_preview::read_line(words) {
             Ok(read) => read,
             Err(why) => {
                 self.status = why;
@@ -2536,7 +2719,11 @@ impl Editor {
             }
         };
         let available = Format::for_preview(kind);
-        let names = available.iter().map(|f| f.name()).collect::<Vec<_>>().join(", ");
+        let names = available
+            .iter()
+            .map(|f| f.name())
+            .collect::<Vec<_>>()
+            .join(", ");
         let format = match format {
             None => available[0],
             Some(word) => match Format::parse(&word) {
@@ -2553,8 +2740,12 @@ impl Editor {
         };
         match (format, kind) {
             (Format::Html, _) => self.export_markdown_as_preview(path.as_deref(), force, &unused),
-            (Format::Pdf, PreviewKind::Markdown) => self.export_markdown_as_pdf(path.as_deref(), force, &unused),
-            (Format::Pdf, PreviewKind::Typst) => self.export_typst_as_preview(path.as_deref(), force, unused),
+            (Format::Pdf, PreviewKind::Markdown) => {
+                self.export_markdown_as_pdf(path.as_deref(), force, &unused)
+            }
+            (Format::Pdf, PreviewKind::Typst) => {
+                self.export_typst_as_preview(path.as_deref(), force, unused)
+            }
         }
     }
 
@@ -2578,7 +2769,12 @@ impl Editor {
 
     /// The file `:export-as-preview` writes: the path given, else the
     /// document's own with `format`'s extension.
-    fn as_preview_target(&self, path: Option<&str>, source: Option<&Path>, format: crate::as_preview::Format) -> Result<PathBuf, EditorError> {
+    fn as_preview_target(
+        &self,
+        path: Option<&str>,
+        source: Option<&Path>,
+        format: crate::as_preview::Format,
+    ) -> Result<PathBuf, EditorError> {
         match (path, source) {
             (Some(path), _) => Ok(self.here_path(path)),
             (None, Some(source)) => Ok(source.with_extension(format.extension())),
@@ -2599,7 +2795,12 @@ impl Editor {
     /// end into long pages ([`crate::as_preview::PdfMaker`]), in the fonts,
     /// colours and direction of the preview on the screen, as wide as the
     /// preview's window when one shows the document.
-    fn export_markdown_as_pdf(&mut self, path: Option<&str>, force: bool, unused: &[String]) -> Result<CommandOutcome, EditorError> {
+    fn export_markdown_as_pdf(
+        &mut self,
+        path: Option<&str>,
+        force: bool,
+        unused: &[String],
+    ) -> Result<CommandOutcome, EditorError> {
         let Some(maker) = self.preview_pdf.clone() else {
             self.status = say!("export.as-preview-no-look");
             return Ok(CommandOutcome::Continue);
@@ -2615,7 +2816,12 @@ impl Editor {
         let here = self.current_buffer();
         let preview = match here.preview_main() {
             Some(_) => Some(here.id()),
-            None => source.as_deref().and_then(|s| self.previews().into_iter().find(|(_, main)| main == s).map(|(id, _)| id)),
+            None => source.as_deref().and_then(|s| {
+                self.previews()
+                    .into_iter()
+                    .find(|(_, main)| main == s)
+                    .map(|(id, _)| id)
+            }),
         };
         let title = self.as_preview_title(source.as_deref());
         let job = crate::as_preview::PdfJob {
@@ -2624,7 +2830,9 @@ impl Editor {
             fonts: self.preview_fonts(),
             base: source.as_deref().and_then(Path::parent),
             ruby: self.export.dialects(),
-            vertical: self.markdown_preview_vertical().then_some((self.export.latin, self.export.hanging)),
+            vertical: self
+                .markdown_preview_vertical()
+                .then_some((self.export.latin, self.export.hanging)),
             preview,
         };
         let written = match maker(&job) {
@@ -2642,13 +2850,19 @@ impl Editor {
     /// The Markdown preview as an HTML page: the export's page, in the
     /// preview's look — its fonts and colours as the front end says they are
     /// now, vertical when the preview is.
-    fn export_markdown_as_preview(&mut self, path: Option<&str>, force: bool, unused: &[String]) -> Result<CommandOutcome, EditorError> {
+    fn export_markdown_as_preview(
+        &mut self,
+        path: Option<&str>,
+        force: bool,
+        unused: &[String],
+    ) -> Result<CommandOutcome, EditorError> {
         let Some(looker) = self.preview_look.clone() else {
             self.status = say!("export.as-preview-no-look");
             return Ok(CommandOutcome::Continue);
         };
         let (source, text) = self.markdown_document_here()?;
-        let target = self.as_preview_target(path, source.as_deref(), crate::as_preview::Format::Html)?;
+        let target =
+            self.as_preview_target(path, source.as_deref(), crate::as_preview::Format::Html)?;
         if self.refuse_to_overwrite_as(&target, force, "export-as-preview") {
             return Ok(CommandOutcome::Continue);
         }
@@ -2666,12 +2880,16 @@ impl Editor {
             settings,
             title,
             source: crate::syntax::Syntax::Markdown,
-            base: source.as_deref().and_then(Path::parent).map(Path::to_path_buf),
+            base: source
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf),
             painter: self.formula_painter,
             look: Some(look),
         };
         let written = crate::as_preview::html(&text, &style);
-        crate::buffer::write_binary_atomically(&target, written.as_bytes()).map_err(EditorError::Io)?;
+        crate::buffer::write_binary_atomically(&target, written.as_bytes())
+            .map_err(EditorError::Io)?;
         self.status = left_out(say!("export.wrote", target.display()), unused, false);
         Ok(CommandOutcome::Continue)
     }
@@ -2686,7 +2904,12 @@ impl Editor {
     /// own, its input, output and errors its own and never the terminal's;
     /// the status line says it is typesetting, and the loop collects the
     /// answer ([`Editor::collect_typesetting`]). One at a time.
-    fn export_typst_as_preview(&mut self, path: Option<&str>, force: bool, unused: Vec<String>) -> Result<CommandOutcome, EditorError> {
+    fn export_typst_as_preview(
+        &mut self,
+        path: Option<&str>,
+        force: bool,
+        unused: Vec<String>,
+    ) -> Result<CommandOutcome, EditorError> {
         let Some(main) = self.typst_main_here() else {
             return Err(EditorError::NoFileName);
         };
@@ -2731,16 +2954,23 @@ impl Editor {
         let child = std::sync::Arc::new(std::sync::Mutex::new(child));
         let held = std::sync::Arc::clone(&child);
         let (tell, answer) = std::sync::mpsc::channel();
-        let spawned = std::thread::Builder::new().name("typst-export".to_string()).spawn(move || {
-            let err = stderr.map(|stderr| listen(stderr, &tell)).unwrap_or_default();
-            let status = held.lock().map_err(|_| String::new()).and_then(|mut child| child.wait().map_err(|e| e.to_string()));
-            let said = match status {
-                Ok(status) if status.success() => Ok(()),
-                Ok(_) => Err(complaint(&err)),
-                Err(err) => Err(err),
-            };
-            let _ = tell.send(Typeset::Done(said));
-        });
+        let spawned = std::thread::Builder::new()
+            .name("typst-export".to_string())
+            .spawn(move || {
+                let err = stderr
+                    .map(|stderr| listen(stderr, &tell))
+                    .unwrap_or_default();
+                let status = held
+                    .lock()
+                    .map_err(|_| String::new())
+                    .and_then(|mut child| child.wait().map_err(|e| e.to_string()));
+                let said = match status {
+                    Ok(status) if status.success() => Ok(()),
+                    Ok(_) => Err(complaint(&err)),
+                    Err(err) => Err(err),
+                };
+                let _ = tell.send(Typeset::Done(said));
+            });
         if let Err(err) = spawned {
             if let Ok(mut child) = child.lock() {
                 let _ = child.kill();
@@ -2748,10 +2978,19 @@ impl Editor {
             }
             return Err(EditorError::Io(err));
         }
-        let name = main.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = main
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         self.status = left_out(say!("export.typesetting", name), &unused, true);
-        self.typesetting =
-            Some(Typesetting { answer, child, draft, target, unsaved: self.unsaved_in_the_book(&main), left_out: unused });
+        self.typesetting = Some(Typesetting {
+            answer,
+            child,
+            draft,
+            target,
+            unsaved: self.unsaved_in_the_book(&main),
+            left_out: unused,
+        });
         Ok(CommandOutcome::Continue)
     }
 
@@ -2785,10 +3024,23 @@ impl Editor {
         let Some(done) = self.typesetting.take() else {
             return false;
         };
-        let renamed = said.and_then(|()| std::fs::rename(&done.draft, &done.target).map_err(|e| e.to_string()));
+        let renamed = said
+            .and_then(|()| std::fs::rename(&done.draft, &done.target).map_err(|e| e.to_string()));
         self.status = match renamed {
-            Ok(()) if done.unsaved == 0 => left_out(say!("export.wrote", done.target.display()), &done.left_out, true),
-            Ok(()) => left_out(say!("export.wrote-from-disk", done.target.display(), done.unsaved), &done.left_out, true),
+            Ok(()) if done.unsaved == 0 => left_out(
+                say!("export.wrote", done.target.display()),
+                &done.left_out,
+                true,
+            ),
+            Ok(()) => left_out(
+                say!(
+                    "export.wrote-from-disk",
+                    done.target.display(),
+                    done.unsaved
+                ),
+                &done.left_out,
+                true,
+            ),
             Err(why) => {
                 let _ = std::fs::remove_file(&done.draft);
                 say!("export.typst-failed", why)
@@ -2822,7 +3074,9 @@ impl Editor {
     /// How soon the loop should look for the compiler's answer: while one
     /// runs, ten times a second.
     pub fn typesetting_due_in(&self) -> Option<std::time::Duration> {
-        self.typesetting.as_ref().map(|_| std::time::Duration::from_millis(100))
+        self.typesetting
+            .as_ref()
+            .map(|_| std::time::Duration::from_millis(100))
     }
 
     /// Whether a PDF is being typeset for `:export-as-preview`.
@@ -2865,7 +3119,11 @@ impl Editor {
     /// command line — writing over an existing target, as a compiler does,
     /// since a script runs it again and again. The answer is the status line
     /// the editor would have shown, or why nothing was written.
-    pub fn export_from_the_command_line(&mut self, format: &str, target: Option<&str>) -> Result<String, String> {
+    pub fn export_from_the_command_line(
+        &mut self,
+        format: &str,
+        target: Option<&str>,
+    ) -> Result<String, String> {
         // `:export csv` wants the table under the cursor; a file opened from
         // the command line stands on line 1, so enter the grid first.
         if crate::export::delimiter_of(format).is_some() && self.table().is_none() {
@@ -2956,9 +3214,10 @@ impl Editor {
         // A file that is already a grid exports as itself — reading a `.csv`
         // and writing a `.tsv` is a conversion, and it is the same one.
         let lines = match region.as_ref() {
-            Some(region) => {
-                Ok::<_, (usize, usize)>(crate::mdtable::to_delimited(&self.md_lines(region), delimiter))
-            }
+            Some(region) => Ok::<_, (usize, usize)>(crate::mdtable::to_delimited(
+                &self.md_lines(region),
+                delimiter,
+            )),
             None if self.table().is_some_and(|v| v.bounds == Bounds::WholeFile) => {
                 let from = self.table().map(|v| v.schema.delimiter).unwrap_or(',');
                 let text = self.current_buffer().text();
@@ -2972,7 +3231,8 @@ impl Editor {
                         // quotes across would hand the next program a value
                         // with quotation marks in its name.
                         .map(|span| {
-                            let value = crate::table::unquote(&crate::table::cell_text(source, span));
+                            let value =
+                                crate::table::unquote(&crate::table::cell_text(source, span));
                             crate::table::quote_for(&value, delimiter)
                         })
                         .collect();
@@ -2982,7 +3242,7 @@ impl Editor {
             }
             None => {
                 self.status = say!("table.not-in-a-pipe-table");
-                                return Ok(CommandOutcome::Continue);
+                return Ok(CommandOutcome::Continue);
             }
         };
         let lines = match lines {
@@ -3085,13 +3345,30 @@ fn when_was(when: std::time::SystemTime) -> String {
         year += 1;
     }
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let lengths = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let lengths = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
     let mut month = 0;
     while month < 12 && left >= lengths[month] {
         left -= lengths[month];
         month += 1;
     }
-    format!("{year:04}-{:02}-{:02} {hour:02}:{minute:02} UTC", month + 1, left + 1)
+    format!(
+        "{year:04}-{:02}-{:02} {hour:02}:{minute:02} UTC",
+        month + 1,
+        left + 1
+    )
 }
 
 impl Editor {
@@ -3102,15 +3379,23 @@ impl Editor {
     ///
     /// A file that reads as UTF-8 with more than ASCII in it is in UTF-8,
     /// whatever was chosen for it once.
-    fn remembered_encoding_still_true(&mut self, path: &Path) -> Option<&'static crate::encoding::Encoding> {
+    fn remembered_encoding_still_true(
+        &mut self,
+        path: &Path,
+    ) -> Option<&'static crate::encoding::Encoding> {
         let (encoding, bytes) = self.remembered_encoding(path)?;
         let now = std::fs::metadata(path).map(|m| m.len()).ok()?;
-        let utf8 = || std::fs::read(path).is_ok_and(|b| !b.is_ascii() && std::str::from_utf8(&b).is_ok());
+        let utf8 =
+            || std::fs::read(path).is_ok_and(|b| !b.is_ascii() && std::str::from_utf8(&b).is_ok());
         if now == bytes && !utf8() {
             return Some(encoding);
         }
         self.remember_encoding(path, None);
-        self.status = say!("encoding.forgot", path.display(), crate::encoding::name(encoding));
+        self.status = say!(
+            "encoding.forgot",
+            path.display(),
+            crate::encoding::name(encoding)
+        );
         None
     }
 }
@@ -3179,16 +3464,34 @@ mod tests {
             let mut ed = Editor::new();
             ed.open_unsaved(&path, "[editor]\nscrolloff = 3\n").unwrap();
             assert_eq!(ed.current_buffer().path(), Some(path.as_path()), "{name}");
-            assert_eq!(ed.current_buffer().text(), "[editor]\nscrolloff = 3\n", "{name}");
-            assert!(ed.current_buffer().is_modified(), "{name}: changed, not written");
-            assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), was, "{name}: the disk untouched");
+            assert_eq!(
+                ed.current_buffer().text(),
+                "[editor]\nscrolloff = 3\n",
+                "{name}"
+            );
+            assert!(
+                ed.current_buffer().is_modified(),
+                "{name}: changed, not written"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&path).ok().as_deref(),
+                was,
+                "{name}: the disk untouched"
+            );
             ed.execute(":w").unwrap();
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), "[editor]\nscrolloff = 3\n", "{name}");
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                "[editor]\nscrolloff = 3\n",
+                "{name}"
+            );
             assert!(!ed.current_buffer().is_modified(), "{name}");
         }
         let mut ed = Editor::new();
         ed.set_readonly_default(true);
-        assert!(ed.open_unsaved(dir.join("locked.toml"), "x = 1\n").is_err(), "a read-only session refuses it");
+        assert!(
+            ed.open_unsaved(dir.join("locked.toml"), "x = 1\n").is_err(),
+            "a read-only session refuses it"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3213,10 +3516,16 @@ mod tests {
         assert_eq!(complaint(&said), "error: unknown variable: x");
         let mut ed = Editor::new();
         ed.typst_downloading(&specs[0]);
-        assert_eq!(ed.status(), say!("export.typst-downloading", "@preview/cetz:0.3.1"));
+        assert_eq!(
+            ed.status(),
+            say!("export.typst-downloading", "@preview/cetz:0.3.1")
+        );
         // Done: the downloaded package is said, and fades.
         ed.typst_downloaded("@preview/cetz:0.3.1", true);
-        assert_eq!(ed.status(), say!("export.typst-downloaded", "@preview/cetz:0.3.1"));
+        assert_eq!(
+            ed.status(),
+            say!("export.typst-downloaded", "@preview/cetz:0.3.1")
+        );
         assert!(ed.status_due_in().is_some(), "it fades");
         // A failed run clears it; something said since is left standing.
         ed.typst_downloading("@preview/a:1.0.0");
@@ -3237,11 +3546,19 @@ mod tests {
         assert!(heard.try_iter().next().is_none());
         assert_eq!(complaint(&said), "error: file not found");
         assert_eq!(complaint("warning: odd\n"), "warning: odd");
-        for line in ["downloading release", "downloading", "compiled successfully", "  downloading @preview/x:1.0.0 now"] {
+        for line in [
+            "downloading release",
+            "downloading",
+            "compiled successfully",
+            "  downloading @preview/x:1.0.0 now",
+        ] {
             assert_eq!(crate::export::downloading_package(line), None, "{line}");
         }
         assert_eq!(
-            crate::export::downloading_package("\x1b[1;32mdownloading\x1b[0m @preview/cetz:0.3.1\n").as_deref(),
+            crate::export::downloading_package(
+                "\x1b[1;32mdownloading\x1b[0m @preview/cetz:0.3.1\n"
+            )
+            .as_deref(),
             Some("@preview/cetz:0.3.1")
         );
     }
@@ -3263,13 +3580,20 @@ mod tests {
 
     fn painter(_: &str, _: bool, _: bool, ink: [u8; 3]) -> Result<crate::export::Formula, String> {
         *INK.lock().unwrap() = Some(ink);
-        Ok(crate::export::Formula { png: vec![1, 2, 3], width: 2.0, height: 1.0, depth: 0.2 })
+        Ok(crate::export::Formula {
+            png: vec![1, 2, 3],
+            width: 2.0,
+            height: 1.0,
+            depth: 0.2,
+        })
     }
 
     fn editor_on(path: &Path) -> Editor {
         let mut ed = Editor::new();
         ed.execute(&format!(":open {}", path.display())).unwrap();
-        ed.set_preview_look(std::sync::Arc::new(|_: &str, _: &str| crate::as_preview::test_look()));
+        ed.set_preview_look(std::sync::Arc::new(|_: &str, _: &str| {
+            crate::as_preview::test_look()
+        }));
         ed.set_formula_painter(painter);
         ed
     }
@@ -3286,15 +3610,42 @@ mod tests {
         let mut ed = editor_on(&path);
         ed.execute(":export-as-preview").unwrap();
         let out = std::fs::read_to_string(dir.join("樣張.html")).unwrap();
-        assert!(out.contains("background: #123456") && out.contains("'Test Sans'"), "{out}");
-        assert!(out.contains("<h1 id=\"一章\">一章</h1>") && out.contains("img class=\"math\""), "{out}");
-        assert_eq!(*INK.lock().unwrap(), Some([0xfe, 0xdc, 0xba]), "a formula in the writing's ink");
-        assert_eq!(ed.status(), say!("export.wrote", dir.join("樣張.html").display()));
+        assert!(
+            out.contains("background: #123456") && out.contains("'Test Sans'"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<h1 id=\"一章\">一章</h1>") && out.contains("img class=\"math\""),
+            "{out}"
+        );
+        assert_eq!(
+            *INK.lock().unwrap(),
+            Some([0xfe, 0xdc, 0xba]),
+            "a formula in the writing's ink"
+        );
+        assert_eq!(
+            ed.status(),
+            say!("export.wrote", dir.join("樣張.html").display())
+        );
         ed.execute(":export-as-preview html").unwrap();
-        assert_eq!(ed.status(), say!("export.target-exists-for", dir.join("樣張.html").display(), "export-as-preview"));
+        assert_eq!(
+            ed.status(),
+            say!(
+                "export.target-exists-for",
+                dir.join("樣張.html").display(),
+                "export-as-preview"
+            )
+        );
         ed.execute(":export-as-preview! html").unwrap();
-        assert_eq!(ed.status(), say!("export.wrote", dir.join("樣張.html").display()));
-        ed.execute(&format!(":export-as-preview \"{}\"", dir.join("另一 頁.html").display())).unwrap();
+        assert_eq!(
+            ed.status(),
+            say!("export.wrote", dir.join("樣張.html").display())
+        );
+        ed.execute(&format!(
+            ":export-as-preview \"{}\"",
+            dir.join("另一 頁.html").display()
+        ))
+        .unwrap();
         assert!(dir.join("另一 頁.html").is_file(), "{}", ed.status());
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -3317,14 +3668,23 @@ mod tests {
             std::fs::read_to_string(dir.join("章.html")).unwrap()
         };
         let out = page(&mut ed);
-        assert!(!out.contains("writing-mode: vertical-rl"), "the text window is horizontal: {out}");
+        assert!(
+            !out.contains("writing-mode: vertical-rl"),
+            "the text window is horizontal: {out}"
+        );
         assert!(!out.contains("hanging-punctuation"), "{out}");
         ed.set_layout(crate::zong::Layout::Vertical);
         let out = page(&mut ed);
-        assert!(out.contains("writing-mode: vertical-rl") && out.contains("hanging-punctuation"), "{out}");
+        assert!(
+            out.contains("writing-mode: vertical-rl") && out.contains("hanging-punctuation"),
+            "{out}"
+        );
         ed.set_preview_vertical(false);
         let out = page(&mut ed);
-        assert!(!out.contains("writing-mode: vertical-rl"), "preview_vertical is off: {out}");
+        assert!(
+            !out.contains("writing-mode: vertical-rl"),
+            "preview_vertical is off: {out}"
+        );
         // And `[export] vertical` off changes nothing while the preview is vertical.
         ed.set_preview_vertical(true);
         let mut settings = ed.export_settings().clone();
@@ -3353,20 +3713,41 @@ mod tests {
         let mut settings = ed.export_settings().clone();
         settings.fonts = "'Print Serif', serif".to_string();
         ed.set_export_settings(settings);
-        assert_eq!(ed.preview_fonts(), "'Print Serif', serif", "empty follows the export");
+        assert_eq!(
+            ed.preview_fonts(),
+            "'Print Serif', serif",
+            "empty follows the export"
+        );
         ed.execute(":export-as-preview!").unwrap();
-        assert_eq!(ASKED.lock().unwrap().pop().as_deref(), Some("'Print Serif', serif"));
+        assert_eq!(
+            ASKED.lock().unwrap().pop().as_deref(),
+            Some("'Print Serif', serif")
+        );
         ed.set_preview_fonts("  'Screen Sans', sans-serif ");
         assert_eq!(ed.preview_fonts(), "'Screen Sans', sans-serif");
         ed.execute(":export-as-preview!").unwrap();
-        assert_eq!(ASKED.lock().unwrap().pop().as_deref(), Some("'Screen Sans', sans-serif"));
+        assert_eq!(
+            ASKED.lock().unwrap().pop().as_deref(),
+            Some("'Screen Sans', sans-serif")
+        );
         let printed = dir.join("印.html");
-        ed.execute(&format!(":export html {}", printed.display())).unwrap();
+        ed.execute(&format!(":export html {}", printed.display()))
+            .unwrap();
         let out = std::fs::read_to_string(&printed).unwrap();
-        assert!(out.contains("'Print Serif', serif") && !out.contains("Screen Sans"), "{out}");
-        assert!(ASKED.lock().unwrap().is_empty(), "a plain export asks the preview nothing");
+        assert!(
+            out.contains("'Print Serif', serif") && !out.contains("Screen Sans"),
+            "{out}"
+        );
+        assert!(
+            ASKED.lock().unwrap().is_empty(),
+            "a plain export asks the preview nothing"
+        );
         ed.set_preview_fonts(" ");
-        assert_eq!(ed.preview_fonts(), "'Print Serif', serif", "only spaces is empty");
+        assert_eq!(
+            ed.preview_fonts(),
+            "'Print Serif', serif",
+            "only spaces is empty"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -3377,18 +3758,27 @@ mod tests {
     /// nothing is written. Without the front end's word, nothing is either.
     #[test]
     fn a_markdown_preview_is_written_as_the_pdf_the_front_end_draws() {
-        static ASKED: std::sync::Mutex<Vec<(String, String, Option<PathBuf>)>> = std::sync::Mutex::new(Vec::new());
+        static ASKED: std::sync::Mutex<Vec<(String, String, Option<PathBuf>)>> =
+            std::sync::Mutex::new(Vec::new());
         let dir = folder("md-pdf");
         let path = dir.join("頁.md");
-        std::fs::write(&path, "# 題
+        std::fs::write(
+            &path,
+            "# 題
 
 一段話。
-").unwrap();
+",
+        )
+        .unwrap();
         let mut ed = editor_on(&path);
         ed.execute(":export-as-preview pdf").unwrap();
         assert_eq!(ed.status(), say!("export.as-preview-no-look"));
         ed.set_preview_pdf(std::sync::Arc::new(|job: &crate::as_preview::PdfJob| {
-            ASKED.lock().unwrap().push((job.title.to_string(), job.fonts.to_string(), job.base.map(Path::to_path_buf)));
+            ASKED.lock().unwrap().push((
+                job.title.to_string(),
+                job.fonts.to_string(),
+                job.base.map(Path::to_path_buf),
+            ));
             match job.text.contains("壞") {
                 true => Err("broken".to_string()),
                 false => Ok(format!("%PDF-1.7 {}", job.text).into_bytes()),
@@ -3398,10 +3788,27 @@ mod tests {
         ed.execute(":export-as-preview pdf").unwrap();
         let target = dir.join("頁.pdf");
         assert_eq!(ed.status(), say!("export.wrote", target.display()));
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "%PDF-1.7 # 題\n\n一段話。\n");
-        assert_eq!(ASKED.lock().unwrap().pop(), Some(("頁.md".to_string(), "'Screen Sans'".to_string(), Some(dir.clone()))));
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "%PDF-1.7 # 題\n\n一段話。\n"
+        );
+        assert_eq!(
+            ASKED.lock().unwrap().pop(),
+            Some((
+                "頁.md".to_string(),
+                "'Screen Sans'".to_string(),
+                Some(dir.clone())
+            ))
+        );
         ed.execute(":export-as-preview pdf").unwrap();
-        assert_eq!(ed.status(), say!("export.target-exists-for", target.display(), "export-as-preview"));
+        assert_eq!(
+            ed.status(),
+            say!(
+                "export.target-exists-for",
+                target.display(),
+                "export-as-preview"
+            )
+        );
         let broken = dir.join("壞.md");
         std::fs::write(&broken, "壞了。\n").unwrap();
         ed.execute(&format!(":open {}", broken.display())).unwrap();
@@ -3425,10 +3832,16 @@ mod tests {
         std::fs::write(&txt, "話。\n").unwrap();
         let mut ed = editor_on(&md);
         ed.execute(":export-as-preview docx").unwrap();
-        assert_eq!(ed.status(), say!("export.as-preview-no-such-format", "docx", "html, pdf"));
+        assert_eq!(
+            ed.status(),
+            say!("export.as-preview-no-such-format", "docx", "html, pdf")
+        );
         ed.execute(&format!(":open {}", typ.display())).unwrap();
         ed.execute(":export-as-preview html").unwrap();
-        assert_eq!(ed.status(), say!("export.as-preview-not-this-kind", "html", "pdf"));
+        assert_eq!(
+            ed.status(),
+            say!("export.as-preview-not-this-kind", "html", "pdf")
+        );
         ed.execute(&format!(":open {}", txt.display())).unwrap();
         ed.execute(":export-as-preview").unwrap();
         assert_eq!(ed.status(), say!("export.as-preview-no-preview"));
@@ -3451,7 +3864,11 @@ mod tests {
         let book = dir.join("book.typ");
         let chapter = dir.join("chapters").join("one.typ");
         std::fs::create_dir_all(chapter.parent().unwrap()).unwrap();
-        std::fs::write(&book, "#set page(width: 10cm, height: 10cm)\n#include \"chapters/one.typ\"\n").unwrap();
+        std::fs::write(
+            &book,
+            "#set page(width: 10cm, height: 10cm)\n#include \"chapters/one.typ\"\n",
+        )
+        .unwrap();
         std::fs::write(&chapter, "= 第一章\n\n一段話。\n").unwrap();
         let lone = dir.join("lone.typ");
         std::fs::write(&lone, "獨自一頁。\n").unwrap();
@@ -3461,12 +3878,20 @@ mod tests {
         assert_eq!(ed.typst_main_here(), Some(lone.clone()));
         ed.execute(&format!(":open {}", book.display())).unwrap();
         ed.execute(&format!(":open {}", chapter.display())).unwrap();
-        assert_eq!(ed.typst_main_here(), Some(book.clone()), "the open file that includes it");
+        assert_eq!(
+            ed.typst_main_here(),
+            Some(book.clone()),
+            "the open file that includes it"
+        );
         // A preview tab open on another main file of the book wins.
         let other = dir.join("other.typ");
         std::fs::write(&other, "#include \"chapters/one.typ\"\n").unwrap();
         ed.add_preview_tab(other.clone());
-        assert_eq!(ed.typst_main_here(), Some(other.clone()), "the preview tab's main file");
+        assert_eq!(
+            ed.typst_main_here(),
+            Some(other.clone()),
+            "the preview tab's main file"
+        );
         ed.close_preview(ed.preview_of(&other).unwrap());
 
         if crate::export::typst_is_installed() {
@@ -3475,7 +3900,13 @@ mod tests {
             assert_eq!(ed.status(), say!("export.typesetting", "book.typ"));
             assert!(ed.typesetting());
             ed.execute(":export-as-preview! other.pdf").unwrap();
-            assert_eq!(ed.status(), say!("export.typesetting-busy", book.with_extension("pdf").display()));
+            assert_eq!(
+                ed.status(),
+                say!(
+                    "export.typesetting-busy",
+                    book.with_extension("pdf").display()
+                )
+            );
             for _ in 0..600 {
                 if ed.collect_typesetting() {
                     break;
@@ -3483,13 +3914,26 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             assert!(!ed.typesetting(), "typst answered");
-            assert_eq!(ed.status(), say!("export.wrote", book.with_extension("pdf").display()));
+            assert_eq!(
+                ed.status(),
+                say!("export.wrote", book.with_extension("pdf").display())
+            );
             assert!(!dir.join("other.pdf").exists());
             let pdf = std::fs::read(book.with_extension("pdf")).unwrap();
             assert!(pdf.starts_with(b"%PDF"), "a PDF");
-            assert!(!chapter.with_extension("pdf").exists(), "the book, not the chapter");
+            assert!(
+                !chapter.with_extension("pdf").exists(),
+                "the book, not the chapter"
+            );
             ed.execute(":export-as-preview pdf").unwrap();
-            assert_eq!(ed.status(), say!("export.target-exists-for", book.with_extension("pdf").display(), "export-as-preview"));
+            assert_eq!(
+                ed.status(),
+                say!(
+                    "export.target-exists-for",
+                    book.with_extension("pdf").display(),
+                    "export-as-preview"
+                )
+            );
         }
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -3504,12 +3948,21 @@ mod tests {
         let path = dir.join("樣張.md");
         std::fs::write(&path, "一段話。\n").unwrap();
         let mut ed = editor_on(&path);
-        ed.execute(":export-as-preview html page=A5 font=Songti").unwrap();
+        ed.execute(":export-as-preview html page=A5 font=Songti")
+            .unwrap();
         let wrote = dir.join("樣張.html");
-        assert!(wrote.exists() && !dir.join("page=A5").exists(), "{}", ed.status());
+        assert!(
+            wrote.exists() && !dir.join("page=A5").exists(),
+            "{}",
+            ed.status()
+        );
         assert_eq!(
             ed.status(),
-            say!("export.left-out-preview", say!("export.wrote", wrote.display()), "page=A5, font=Songti")
+            say!(
+                "export.left-out-preview",
+                say!("export.wrote", wrote.display()),
+                "page=A5, font=Songti"
+            )
         );
 
         let book = dir.join("book.typ");
@@ -3517,7 +3970,14 @@ mod tests {
         ed.execute(&format!(":open {}", book.display())).unwrap();
         if crate::export::typst_is_installed() {
             ed.execute(":export-as-preview page=A5").unwrap();
-            assert_eq!(ed.status(), say!("export.left-out-typst", say!("export.typesetting", "book.typ"), "page=A5"));
+            assert_eq!(
+                ed.status(),
+                say!(
+                    "export.left-out-typst",
+                    say!("export.typesetting", "book.typ"),
+                    "page=A5"
+                )
+            );
             for _ in 0..600 {
                 if ed.collect_typesetting() {
                     break;
@@ -3525,7 +3985,14 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             let pdf = book.with_extension("pdf");
-            assert_eq!(ed.status(), say!("export.left-out-typst", say!("export.wrote", pdf.display()), "page=A5"));
+            assert_eq!(
+                ed.status(),
+                say!(
+                    "export.left-out-typst",
+                    say!("export.wrote", pdf.display()),
+                    "page=A5"
+                )
+            );
             assert!(pdf.exists() && !dir.join("page=A5").exists());
         }
         std::fs::remove_dir_all(&dir).ok();
@@ -3559,7 +4026,11 @@ mod tests {
         std::fs::remove_file(&mine).unwrap();
 
         if crate::export::typst_is_installed() {
-            std::fs::write(&book, "#for n in range(6000) [第 #n 段，写得长一些，好让排版花一点时间。\\ ]\n").unwrap();
+            std::fs::write(
+                &book,
+                "#for n in range(6000) [第 #n 段，写得长一些，好让排版花一点时间。\\ ]\n",
+            )
+            .unwrap();
             let mut ed = Editor::new();
             ed.execute(&format!(":open {}", book.display())).unwrap();
             std::fs::write(&left, b"%PDF half").unwrap();
@@ -3576,4 +4047,3 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
-

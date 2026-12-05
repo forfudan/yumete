@@ -88,7 +88,9 @@ pub(crate) fn draw_hud(
         {
             let buf = frame.buffer_mut();
             for i in 0..page.width {
-                let Some(cell) = buf.cell((page.x + i, y)) else { continue };
+                let Some(cell) = buf.cell((page.x + i, y)) else {
+                    continue;
+                };
                 let symbol = cell.symbol();
                 if symbol.trim().is_empty() {
                     continue;
@@ -259,9 +261,9 @@ fn draw_hud_panel(
     let fits = |y: u16| {
         y >= page.y
             && y + 3 <= page.y + page.height
-            && !panels.iter().any(|p| {
-                p.x < x + width && x < p.x + p.width && p.y < y + 3 && y < p.y + p.height
-            })
+            && !panels
+                .iter()
+                .any(|p| p.x < x + width && x < p.x + p.width && p.y < y + 3 && y < p.y + p.height)
     };
     let y = if fits(below) {
         below
@@ -273,19 +275,25 @@ fn draw_hud_panel(
         return;
     };
     let panel = Rect::new(x, y, width, 3);
-    let inside = crate::chrome::draw(frame, panel, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        // The same ring at the same rung as every other panel on the screen:
-        // what separates a panel from the page is its rule and its 金墨, not a
-        // lighter ground.
-        border: Style::default().fg(ink.rule()).bg(crate::chrome::panel_ground(ink)),
-        ground: Style::default().bg(crate::chrome::panel_ground(ink)),
-        // No name: it is one line of what you just typed, and a title over it
-        // would be taller than the thing it names.
-        title: None,
-    });
+    let inside = crate::chrome::draw(
+        frame,
+        panel,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            // The same ring at the same rung as every other panel on the screen:
+            // what separates a panel from the page is its rule and its 金墨, not a
+            // lighter ground.
+            border: Style::default()
+                .fg(ink.rule())
+                .bg(crate::chrome::panel_ground(ink)),
+            ground: Style::default().bg(crate::chrome::panel_ground(ink)),
+            // No name: it is one line of what you just typed, and a title over it
+            // would be taller than the thing it names.
+            title: None,
+        },
+    );
     put_text(
         frame.buffer_mut(),
         inside.x,

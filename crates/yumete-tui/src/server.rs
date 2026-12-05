@@ -38,8 +38,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use yumete_core::editor::{Editor, LspControl};
-use yumete_core::say;
 use yumete_core::lsp::{self, Notice};
+use yumete_core::say;
 
 /// How long after a change a changed file is sent (milliseconds).
 ///
@@ -399,7 +399,10 @@ impl Heard {
     /// 交給編輯器。**還有人沒回話的那一種就先不說**——再等一輪。
     fn settle(self, servers: &Servers, editor: &mut Editor) {
         let waiting = |pick: fn(&Server) -> Option<i64>| {
-            servers.running.values().any(|server| pick(server).is_some())
+            servers
+                .running
+                .values()
+                .any(|server| pick(server).is_some())
         };
         match self.told {
             Some(Some(text)) => editor.show_hover(text),
@@ -432,7 +435,9 @@ impl Heard {
             _ => {}
         }
         match self.offers {
-            Some((offers, incomplete)) if !offers.is_empty() => editor.show_offers(offers, incomplete),
+            Some((offers, incomplete)) if !offers.is_empty() => {
+                editor.show_offers(offers, incomplete)
+            }
             Some(_) if !waiting(|s| s.asked_next) => editor.show_offers(Vec::new(), false),
             _ => {}
         }
@@ -714,10 +719,19 @@ impl Servers {
     /// runs can carry the `?` too: at launch that frame stays up while the
     /// language data loads, and a cell that is blank there and `?` a second
     /// later says something it does not mean. It looks and starts nothing.
-    pub fn find(&mut self, editor: &Editor, config: &yumete_config::Config) -> Option<&'static str> {
+    pub fn find(
+        &mut self,
+        editor: &Editor,
+        config: &yumete_config::Config,
+    ) -> Option<&'static str> {
         self.prose = ["markdown", "typst", "text"]
             .into_iter()
-            .filter(|kind| config.lsp.get(*kind).is_some_and(|v| v.iter().any(|s| !s.command.is_empty())))
+            .filter(|kind| {
+                config
+                    .lsp
+                    .get(*kind)
+                    .is_some_and(|v| v.iter().any(|s| !s.command.is_empty()))
+            })
             .collect();
         let language = self.language_of(editor)?;
         if Self::named(config, language, Some(&Self::look_from(editor))).is_some() {
@@ -739,9 +753,12 @@ impl Servers {
                 && config.lsp.get(language) == yumete_config::factory_servers().get(language))
         {
             // The factory's list is nobody's spelling to check.
-            let factory = config.lsp.get(language) == yumete_config::factory_servers().get(language);
+            let factory =
+                config.lsp.get(language) == yumete_config::factory_servers().get(language);
             self.says = Some(match config.lsp.get(language).filter(|v| !v.is_empty()) {
-                Some(wanted) if factory => say!("lsp.not-installed-factory", Self::the_names(wanted)),
+                Some(wanted) if factory => {
+                    say!("lsp.not-installed-factory", Self::the_names(wanted))
+                }
                 Some(wanted) => say!("lsp.not-installed", Self::the_names(wanted)),
                 None => say!("lsp.no-server-configured", language),
             });
@@ -752,7 +769,9 @@ impl Servers {
     /// Start, open, and update — everything that depends on where the cursor
     /// is. Called once a turn, after the keys have been handled.
     pub fn follow(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
-        let Some(language) = self.find(editor, config) else { return };
+        let Some(language) = self.find(editor, config) else {
+            return;
+        };
         let Some(path) = editor.current_buffer().path().map(Path::to_path_buf) else {
             // An unsaved buffer has no URI, and a server answers about files.
             return;
@@ -769,7 +788,9 @@ impl Servers {
                     continue;
                 }
                 let from = from_the_project(language).then_some(here.as_path());
-                let Some(at) = found_here(&named.command, from) else { continue };
+                let Some(at) = found_here(&named.command, from) else {
+                    continue;
+                };
                 // **用的是項目裏那一個就說一句**。Warning: 不
                 // 寫目錄——狀態欄那一行很貴，完整路徑在 `:diagnostics-all` 頂上
                 // 那一行。
@@ -813,11 +834,18 @@ impl Servers {
                         self.failed.insert(language.to_string());
                         self.gone.insert(
                             language.to_string(),
-                            Lost::CannotStart { command: named.command.clone(), why: why.to_string() },
+                            Lost::CannotStart {
+                                command: named.command.clone(),
+                                why: why.to_string(),
+                            },
                         );
                         yumete_core::diag::note(
                             "lsp",
-                            &format!("{} ({language}) could not start: {why}\n{}", named.command, at.display()),
+                            &format!(
+                                "{} ({language}) could not start: {why}\n{}",
+                                named.command,
+                                at.display()
+                            ),
                         );
                         self.says = Some(say!("lsp.cannot-start", named.command, why));
                     }
@@ -875,7 +903,9 @@ impl Servers {
         }
         let text = editor.current_buffer().rope().to_string();
         for name in &mine {
-            let Some(server) = self.running.get_mut(name) else { continue };
+            let Some(server) = self.running.get_mut(name) else {
+                continue;
+            };
             server.version += 1;
             let message = match server.open.contains(&path) {
                 false => {
@@ -929,7 +959,9 @@ impl Servers {
     /// 名字是**命令名**，不是語言名：一種語言跑得了好幾個（#425），而「誰在服務
     /// 這一份」問的就是那幾個程序。`ready` ＝ 握完手了，問得了問題。
     pub fn watching(&self, editor: &Editor) -> Vec<(String, bool)> {
-        let Some(language) = self.language_of(editor) else { return Vec::new() };
+        let Some(language) = self.language_of(editor) else {
+            return Vec::new();
+        };
         self.serving(language)
             .into_iter()
             .map(|name| {
@@ -943,7 +975,9 @@ impl Servers {
     /// status line's hover: what it said it is, whether the handshake is
     /// done, the program that was started and the environment it runs in.
     pub fn facts(&self, editor: &Editor) -> Vec<Facts> {
-        let Some(language) = self.language_of(editor) else { return Vec::new() };
+        let Some(language) = self.language_of(editor) else {
+            return Vec::new();
+        };
         self.serving(language)
             .into_iter()
             .filter_map(|command| {
@@ -971,12 +1005,18 @@ impl Servers {
     /// Nothing here looks at the disk: whether a command is installed is what
     /// [`Self::follow`] last found, so this is cheap enough to ask every turn.
     pub fn standing(&self, editor: &Editor, config: &yumete_config::Config) -> Standing {
-        let Some(language) = self.language_of(editor) else { return Standing::Unserved };
+        let Some(language) = self.language_of(editor) else {
+            return Standing::Unserved;
+        };
         let running = self.watching(editor);
         if !running.is_empty() {
             return Standing::Serving(running);
         }
-        let Some(wanted) = config.lsp.get(language).filter(|v| v.iter().any(|s| !s.command.is_empty())) else {
+        let Some(wanted) = config
+            .lsp
+            .get(language)
+            .filter(|v| v.iter().any(|s| !s.command.is_empty()))
+        else {
             return Standing::Unserved;
         };
         // The rule `follow` keeps for its 「not installed」: a manuscript with
@@ -1123,10 +1163,16 @@ impl Servers {
         self.ask_the_other_questions(language, editor);
         // **已經發出去、還沒回話的時候別再發一遍。** 問話留在編輯器手上直到答案
         // 說得準為止（見 `Editor::definition_query`），所以這一道閘是它的另一半。
-        if self.running.values().any(|server| server.asked_where.is_some()) {
+        if self
+            .running
+            .values()
+            .any(|server| server.asked_where.is_some())
+        {
             return;
         }
-        let Some((path, line, column)) = editor.definition_query() else { return };
+        let Some((path, line, column)) = editor.definition_query() else {
+            return;
+        };
         let kind = editor.definition_kind();
         self.ask_them_all(
             language,
@@ -1147,8 +1193,12 @@ impl Servers {
                     language,
                     |server, id| server.asked_symbols = Some(id),
                     |id| match &ask {
-                        yumete_core::editor::SymbolAsk::Document(path) => lsp::document_symbol(id, path),
-                        yumete_core::editor::SymbolAsk::Workspace(query) => lsp::workspace_symbol(id, query),
+                        yumete_core::editor::SymbolAsk::Document(path) => {
+                            lsp::document_symbol(id, path)
+                        }
+                        yumete_core::editor::SymbolAsk::Workspace(query) => {
+                            lsp::workspace_symbol(id, query)
+                        }
                     },
                 );
             }
@@ -1194,7 +1244,9 @@ impl Servers {
                 self.gathered.clear();
                 self.asking_actions = true;
                 for name in self.serving(language) {
-                    let Some(server) = self.running.get_mut(&name) else { continue };
+                    let Some(server) = self.running.get_mut(&name) else {
+                        continue;
+                    };
                     // The server's own complaints over the span, word for word.
                     let over: Vec<String> = server
                         .raw
@@ -1240,7 +1292,9 @@ impl Servers {
         ask: impl Fn(i64) -> String,
     ) {
         for name in self.serving(language) {
-            let Some(server) = self.running.get_mut(&name) else { continue };
+            let Some(server) = self.running.get_mut(&name) else {
+                continue;
+            };
             let id = server.next_ask;
             server.next_ask += 1;
             mark(server, id);
@@ -1255,7 +1309,11 @@ impl Servers {
             .map(|s| s.command.as_str())
             .filter(|c| !c.is_empty())
             .collect::<Vec<_>>()
-            .join(if yumete_cjk::speaks_english() { ", " } else { "、" })
+            .join(if yumete_cjk::speaks_english() {
+                ", "
+            } else {
+                "、"
+            })
     }
 
     /// **為什麽這一問發不出去**，`None` ＝ 發得出去。
@@ -1270,7 +1328,10 @@ impl Servers {
     ) -> Option<Cannot> {
         // 一、設置裏這個語言根本沒寫服務器。
         let Some(wanted) = config.lsp.get(language).filter(|v| !v.is_empty()) else {
-            return Some(Cannot { word: say!("lsp.no-server-configured", language), for_now: false });
+            return Some(Cannot {
+                word: say!("lsp.no-server-configured", language),
+                for_now: false,
+            });
         };
         // 二、寫了，可這臺機器上一個都找不到。
         //
@@ -1278,28 +1339,43 @@ impl Servers {
         // `pylsp`/`jedi-language-server`，抄的 helix），只說第一個的話讀者只會
         // 去裝 `ty`，其實裝哪一個都行。
         if Self::named(config, language, Some(&Self::look_from(editor))).is_none() {
-            let word = match config.lsp.get(language) == yumete_config::factory_servers().get(language) {
-                true => say!("lsp.not-installed-factory", Self::the_names(wanted)),
-                false => say!("lsp.not-installed", Self::the_names(wanted)),
-            };
-            return Some(Cannot { word, for_now: false });
+            let word =
+                match config.lsp.get(language) == yumete_config::factory_servers().get(language) {
+                    true => say!("lsp.not-installed-factory", Self::the_names(wanted)),
+                    false => say!("lsp.not-installed", Self::the_names(wanted)),
+                };
+            return Some(Cannot {
+                word,
+                for_now: false,
+            });
         }
         // 三、稿子還沒存盤——服務器答的是檔案，沒有路徑就沒得問。
         if editor.current_buffer().path().is_none() {
-            return Some(Cannot { word: say!("lsp.buffer-unsaved"), for_now: false });
+            return Some(Cannot {
+                word: say!("lsp.buffer-unsaved"),
+                for_now: false,
+            });
         }
         // 四、試過了，起不來，此後不再試（`failed`）。
         if self.failed.contains(language) {
-            return Some(Cannot { word: say!("lsp.start-failed"), for_now: false });
+            return Some(Cannot {
+                word: say!("lsp.start-failed"),
+                for_now: false,
+            });
         }
         // 五、正在起，或者剛握上手還沒說 ready。
         // 起了幾個就看幾個：只要有一個 ready 就問得出去。
-        match self.serving(language).iter().any(|name| {
-            self.running.get(name).is_some_and(|server| server.ready)
-        }) {
+        match self
+            .serving(language)
+            .iter()
+            .any(|name| self.running.get(name).is_some_and(|server| server.ready))
+        {
             true => None,
             // **這一種是暫時的**，所以問話留着（見 `ask_what`）。
-            false => Some(Cannot { word: say!("lsp.starting"), for_now: true }),
+            false => Some(Cannot {
+                word: say!("lsp.starting"),
+                for_now: true,
+            }),
         }
     }
 
@@ -1308,7 +1384,9 @@ impl Servers {
     /// The same shape as [`Self::ask`], and for the same reasons — a request
     /// wants an answer, and only this side knows which id it sent for what.
     pub fn ask_what(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
-        let Some(language) = self.language_of(editor) else { return };
+        let Some(language) = self.language_of(editor) else {
+            return;
+        };
         // **問不出去的話，說清楚是哪一種問不出去**：服務器沒有起來，和起來了
         // 卻沒有相關文檔，是兩回事。
         //
@@ -1368,7 +1446,9 @@ impl Servers {
             );
             return;
         }
-        let Some((path, line, column)) = editor.take_hover_query() else { return };
+        let Some((path, line, column)) = editor.take_hover_query() else {
+            return;
+        };
         self.ask_them_all(
             language,
             |server, id| server.asked_what = Some(id),
@@ -1391,7 +1471,9 @@ impl Servers {
         line: usize,
         column: usize,
     ) -> bool {
-        let Some(language) = self.language_of(editor) else { return false };
+        let Some(language) = self.language_of(editor) else {
+            return false;
+        };
         if self.why_it_cannot_ask(editor, config, language).is_some()
             || self.busy_since(editor).is_some()
             || !self.told_the_latest(editor)
@@ -1420,14 +1502,18 @@ impl Servers {
     /// 插入態打 `(` 或 `,` 就問一次（`Editor::take_signature_query`）。同 `ask_what`：
     /// 服務器得先收到這一份的新正文，不然它照着上一版答。
     pub fn ask_signature(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
-        let Some(language) = self.language_of(editor) else { return };
+        let Some(language) = self.language_of(editor) else {
+            return;
+        };
         if Self::named(config, language, Some(&Self::look_from(editor))).is_none() {
             return;
         }
         if !self.told_the_latest(editor) {
             return;
         }
-        let Some((path, line, column)) = editor.take_signature_query() else { return };
+        let Some((path, line, column)) = editor.take_signature_query() else {
+            return;
+        };
         self.ask_them_all(
             language,
             |server, id| server.asked_signature = Some(id),
@@ -1441,14 +1527,18 @@ impl Servers {
     /// 就是），可同一處的 `hover` 答得好好的——兩個是兩種請求，前者問的是「你站在
     /// 哪一次調用裏」，後者問的是「光標下那個符號」，而宏不是一次調用。
     pub fn ask_signature_doc(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
-        let Some(language) = self.language_of(editor) else { return };
+        let Some(language) = self.language_of(editor) else {
+            return;
+        };
         if Self::named(config, language, Some(&Self::look_from(editor))).is_none() {
             return;
         }
         if !self.told_the_latest(editor) {
             return;
         }
-        let Some((path, line, column)) = editor.take_signature_doc_query() else { return };
+        let Some((path, line, column)) = editor.take_signature_doc_query() else {
+            return;
+        };
         self.ask_them_all(
             language,
             |server, id| server.asked_signature_doc = Some(id),
@@ -1469,7 +1559,9 @@ impl Servers {
     /// reason, and it is the whole of what makes the automatic half work.
     pub fn ask_next(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
         let _ = config;
-        let Some(language) = self.language_of(editor) else { return };
+        let Some(language) = self.language_of(editor) else {
+            return;
+        };
         if self.first_for(language).is_none() {
             // No server for this language: words stand in (see
             // `Editor::show_offers`).
@@ -1486,7 +1578,9 @@ impl Servers {
         if !self.told_the_latest(editor) {
             return;
         }
-        let Some((path, line, column)) = editor.take_completion_query() else { return };
+        let Some((path, line, column)) = editor.take_completion_query() else {
+            return;
+        };
         self.ask_them_all(
             language,
             |server, id| server.asked_next = Some(id),
@@ -1496,7 +1590,9 @@ impl Servers {
 
     /// **Does the server hold the text the buffer holds?** See [`Self::ask_next`].
     fn told_the_latest(&self, editor: &Editor) -> bool {
-        let Some(path) = editor.current_buffer().path() else { return false };
+        let Some(path) = editor.current_buffer().path() else {
+            return false;
+        };
         self.sent.get(path) == Some(&editor.current_buffer().revision())
     }
 
@@ -1517,10 +1613,15 @@ impl Servers {
         for (whose, server) in self.running.iter_mut() {
             loop {
                 match server.from.try_recv() {
-                    Ok(Notice::Ready { signature_triggers, name, version }) => {
+                    Ok(Notice::Ready {
+                        signature_triggers,
+                        name,
+                        version,
+                    }) => {
                         server.said_it_is = Some((name, version));
                         if !signature_triggers.is_empty() {
-                            let languages = self.serving.iter().filter(|(_, them)| them.contains(whose));
+                            let languages =
+                                self.serving.iter().filter(|(_, them)| them.contains(whose));
                             for (language, _) in languages {
                                 editor.set_signature_triggers(language, signature_triggers.clone());
                             }
@@ -1564,16 +1665,34 @@ impl Servers {
                     // 問題發給這種語言的每一個服務器，所以「沒什麽可說
                     // 的」這句話要等**全都**答完了纔說得出口——而在迴圈裏借着
                     // 一個 server，動不了別人的 `asked_*`。
-                    Ok(Notice::Answer { id, places, told, offers, incomplete, signature, edits, actions, error, symbols, spans, executed }) => {
+                    Ok(Notice::Answer {
+                        id,
+                        places,
+                        told,
+                        offers,
+                        incomplete,
+                        signature,
+                        edits,
+                        actions,
+                        error,
+                        symbols,
+                        spans,
+                        executed,
+                    }) => {
                         // A command asked for the page window,
                         // kept for it to take ([`Servers::take_executed`]).
                         if let Some(ticket) = server.asked_exec.remove(&id) {
-                            self.executed.insert(ticket, match error {
-                                Some(why) => Err(why),
-                                None => Ok(executed),
-                            });
+                            self.executed.insert(
+                                ticket,
+                                match error {
+                                    Some(why) => Err(why),
+                                    None => Ok(executed),
+                                },
+                            );
                             while self.executed.len() > EXECUTED_KEPT {
-                                let Some(&oldest) = self.executed.keys().min() else { break };
+                                let Some(&oldest) = self.executed.keys().min() else {
+                                    break;
+                                };
                                 self.executed.remove(&oldest);
                             }
                             anything = true;
@@ -1600,7 +1719,11 @@ impl Servers {
                         } else if server.asked_actions == Some(id) {
                             server.asked_actions = None;
                             anything = true;
-                            self.gathered.extend(actions.into_iter().map(|a| lsp::Action { server: whose.clone(), ..a }));
+                            self.gathered
+                                .extend(actions.into_iter().map(|a| lsp::Action {
+                                    server: whose.clone(),
+                                    ..a
+                                }));
                         } else if server.asked_signature == Some(id) {
                             server.asked_signature = None;
                             anything = true;
@@ -1657,7 +1780,10 @@ impl Servers {
             }
             // A server that exited on its own is gone even if the channel has
             // not noticed yet.
-            let ended = server.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(Some(_))));
+            let ended = server
+                .child
+                .as_mut()
+                .is_some_and(|c| matches!(c.try_wait(), Ok(Some(_))));
             if ended && !gone.contains(whose) {
                 gone.push(whose.clone());
             }
@@ -1683,7 +1809,12 @@ impl Servers {
         // server with something to say, or nothing once all have answered.
         match heard.pointed.take() {
             Some(Some(told)) => self.pointed = Some(Some(told)),
-            Some(None) if !self.running.values().any(|server| server.asked_pointer.is_some()) => {
+            Some(None)
+                if !self
+                    .running
+                    .values()
+                    .any(|server| server.asked_pointer.is_some()) =>
+            {
                 self.pointed = Some(None);
             }
             _ => {}
@@ -1774,7 +1905,11 @@ impl Servers {
         // （那句「分析中」不必單獨收——下面這一句無論如何都要蓋上去。）
         if why == Gone::Mute {
             self.failed.insert(language.clone());
-            self.says = Some(say!("lsp.no-answer", language, Self::HANDSHAKE_GRACE.as_secs()));
+            self.says = Some(say!(
+                "lsp.no-answer",
+                language,
+                Self::HANDSHAKE_GRACE.as_secs()
+            ));
             return;
         }
         self.says = Some(match ran {
@@ -1821,7 +1956,11 @@ impl Servers {
             // 理由跟着陪葬。
             editor.set_problems(path.clone(), command.to_string(), Vec::new());
         }
-        if self.serving.get(language).is_some_and(|names| !names.is_empty()) {
+        if self
+            .serving
+            .get(language)
+            .is_some_and(|names| !names.is_empty())
+        {
             return true;
         }
         self.serving.remove(language);
@@ -1864,7 +2003,12 @@ impl Servers {
     /// what the command is for — the reader has just installed the program,
     /// or fixed its config — and it is the only retry there is, so a broken
     /// server still costs one spawn per command and never one per turn.
-    pub fn obey(&mut self, control: LspControl, editor: &mut Editor, config: &yumete_config::Config) {
+    pub fn obey(
+        &mut self,
+        control: LspControl,
+        editor: &mut Editor,
+        config: &yumete_config::Config,
+    ) {
         match control {
             LspControl::Info => {
                 let page = self.report(config);
@@ -1877,7 +2021,8 @@ impl Servers {
                     Some((language, names)) => {
                         let names = names.join(", ");
                         self.stopped.insert(language.to_string());
-                        self.gone.insert(language.to_string(), Lost::Stopped(names.clone()));
+                        self.gone
+                            .insert(language.to_string(), Lost::Stopped(names.clone()));
                         say!("lsp.stopped-on-request", names)
                     }
                 });
@@ -1917,7 +2062,9 @@ impl Servers {
         let mut any = false;
         for language in languages {
             for command in self.serving(language) {
-                let Some(server) = self.running.get(&command) else { continue };
+                let Some(server) = self.running.get(&command) else {
+                    continue;
+                };
                 any = true;
                 let state = match server.ready {
                     true => say!("file.server-ready", command),
@@ -1925,7 +2072,10 @@ impl Servers {
                 };
                 out.push_str(&format!("{language}  {state}\n"));
                 if let Some(path) = self.found.get(&command) {
-                    out.push_str(&format!("    {}\n", say!("lsp.info-program", path.display())));
+                    out.push_str(&format!(
+                        "    {}\n",
+                        say!("lsp.info-program", path.display())
+                    ));
                 }
                 if let Some((name, version)) = &server.said_it_is {
                     let said = [name.as_deref(), version.as_deref()]
@@ -1939,9 +2089,15 @@ impl Servers {
                     }
                 }
                 if let Some(environment) = &server.environment {
-                    out.push_str(&format!("    {}\n", say!("lsp.info-environment", environment)));
+                    out.push_str(&format!(
+                        "    {}\n",
+                        say!("lsp.info-environment", environment)
+                    ));
                 }
-                out.push_str(&format!("    {}\n", say!("lsp.info-files", server.open.len())));
+                out.push_str(&format!(
+                    "    {}\n",
+                    say!("lsp.info-files", server.open.len())
+                ));
             }
         }
         if !any {
@@ -1952,7 +2108,11 @@ impl Servers {
             .iter()
             .map(|(language, lost)| (language.clone(), lost.in_words()))
             .chain(self.missing.iter().map(|language| {
-                let names = config.lsp.get(language).map(|v| Self::the_names(v)).unwrap_or_default();
+                let names = config
+                    .lsp
+                    .get(language)
+                    .map(|v| Self::the_names(v))
+                    .unwrap_or_default();
                 (language.clone(), say!("file.server-not-found", names))
             }))
             .collect();
@@ -2079,10 +2239,14 @@ impl Servers {
     /// program (harper-ls reads Typst too).
     fn tinymist_name(&self) -> Option<String> {
         self.serving("typst").into_iter().find(|name| {
-            let Some(server) = self.running.get(name) else { return false };
+            let Some(server) = self.running.get(name) else {
+                return false;
+            };
             match server.said_it_is.as_ref().and_then(|(n, _)| n.as_deref()) {
                 Some(said) => said == "tinymist",
-                None => Path::new(name).file_name().is_some_and(|f| f.to_string_lossy().contains("tinymist")),
+                None => Path::new(name)
+                    .file_name()
+                    .is_some_and(|f| f.to_string_lossy().contains("tinymist")),
             }
         })
     }
@@ -2114,8 +2278,11 @@ impl Servers {
             None if self.failed.contains("typst") => Typesetter::Missing,
             None => match Self::all_named(config, "typst", Some(&Self::look_from(editor)))
                 .iter()
-                .any(|s| Path::new(&s.command).file_name().is_some_and(|f| f.to_string_lossy().contains("tinymist")))
-            {
+                .any(|s| {
+                    Path::new(&s.command)
+                        .file_name()
+                        .is_some_and(|f| f.to_string_lossy().contains("tinymist"))
+                }) {
                 true => Typesetter::Starting,
                 false => Typesetter::Missing,
             },
@@ -2189,8 +2356,13 @@ fn on_the_path(command: &str, from: Option<&Path>) -> bool {
 /// Warning: **Windows 把它們擺在 `Scripts`**：`python -m venv` 在那邊
 /// 建的是 `.venv\Scripts\pylsp.exe`，conda／pixi 同理。`node_modules/.bin` 兩邊同
 /// 名，只是裏面躺的是 `.cmd` 殼。
-const BINS: &[&str] =
-    &[".venv/bin", "venv/bin", ".venv/Scripts", "venv/Scripts", "node_modules/.bin"];
+const BINS: &[&str] = &[
+    ".venv/bin",
+    "venv/bin",
+    ".venv/Scripts",
+    "venv/Scripts",
+    "node_modules/.bin",
+];
 
 /// 嵌套環境裏放執行檔的那幾層。conda 系（pixi 就是）在 Windows 上用 `Scripts`，
 /// 而有些東西直接躺在環境根上。unix 上那兩層本來就沒有執行檔，問一下不要錢。
@@ -2268,7 +2440,9 @@ fn found_here(command: &str, from: Option<&Path>) -> Option<PathBuf> {
             }
         }
         for under in NESTED {
-            let Ok(entries) = std::fs::read_dir(step.join(under)) else { continue };
+            let Ok(entries) = std::fs::read_dir(step.join(under)) else {
+                continue;
+            };
             // 同一個 `.pixi/envs` 底下可能有幾個環境，次序要穩，不然兩次啓動
             // 挑到不同的那一個。見 [`environment_rank`]。
             let mut names: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
@@ -2342,7 +2516,8 @@ fn in_its_environment(command: &mut Command, at: &Path) -> Option<String> {
     if max.is_dir() {
         command.env("MODULAR_HOME", max);
     }
-    env.file_name().map(|name| name.to_string_lossy().into_owned())
+    env.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
 }
 
 /// **The pixi environment a program lives in**: `…/.pixi/envs/<name>`
@@ -2350,12 +2525,17 @@ fn in_its_environment(command: &mut Command, at: &Path) -> Option<String> {
 /// any other place.
 fn pixi_environment(at: &Path) -> Option<&Path> {
     // `<環境>/bin/<命令>` → `<環境>`。兩級都要對得上，不然隨便一個 `bin/` 都算。
-    let env = at.parent().filter(|bin| bin.file_name() == Some("bin".as_ref())).and_then(Path::parent)?;
-    // 真的是 pixi 的環境纔算：`.pixi/envs/<名字>`。
-    let pixi = env
+    let env = at
         .parent()
-        .is_some_and(|envs| envs.file_name() == Some("envs".as_ref())
-            && envs.parent().is_some_and(|p| p.file_name() == Some(".pixi".as_ref())));
+        .filter(|bin| bin.file_name() == Some("bin".as_ref()))
+        .and_then(Path::parent)?;
+    // 真的是 pixi 的環境纔算：`.pixi/envs/<名字>`。
+    let pixi = env.parent().is_some_and(|envs| {
+        envs.file_name() == Some("envs".as_ref())
+            && envs
+                .parent()
+                .is_some_and(|p| p.file_name() == Some(".pixi".as_ref()))
+    });
     pixi.then_some(env)
 }
 
@@ -2477,10 +2657,13 @@ fn start(
         told: 0,
         stderr_tail,
     };
-    server.say_now(lsp::initialize(HELLO, &editor.lsp_root(), named.config.as_ref()));
+    server.say_now(lsp::initialize(
+        HELLO,
+        &editor.lsp_root(),
+        named.config.as_ref(),
+    ));
     Ok(server)
 }
-
 
 /// **The whole conversation, when `YUMETE_LSP_TRACE` names a file.**
 ///
@@ -2488,9 +2671,15 @@ fn start(
 /// that tells them apart is the bytes that crossed. Off unless asked for: the
 /// file grows by the size of the document on every keystroke.
 pub(crate) fn trace(way: &str, message: &str) {
-    let Some(path) = std::env::var_os("YUMETE_LSP_TRACE") else { return };
+    let Some(path) = std::env::var_os("YUMETE_LSP_TRACE") else {
+        return;
+    };
     use std::io::Write;
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let short: String = message.chars().take(400).collect();
         let _ = writeln!(file, "{way} {short}");
     }
@@ -2514,7 +2703,10 @@ mod tests {
         /// taking its complaints with it — without a `rust-analyzer` on the
         /// machine, and in no time at all.
         fn pretend(language: &str) -> (Servers, Receiver<String>, Sender<Notice>) {
-            let mut servers = Servers { settle: std::time::Duration::ZERO, ..Default::default() };
+            let mut servers = Servers {
+                settle: std::time::Duration::ZERO,
+                ..Default::default()
+            };
             // Warning: **要用出廠配置裏那個命令名**。`running` 按**命令名**存，而 `follow` 的判準是
             // 「這個命令還沒跑着就起一個」——假服務器掛在語言名下面的話它看不見，於是測試裏
             // **真的把機器上的 rust-analyzer 起了起來**：慢，而且多出一個誰都
@@ -2534,7 +2726,10 @@ mod tests {
         /// 它同時還是 `running` 裏那個假服務器的名字，於是 `follow` 看得見它已經
         /// 跑着，一個真的服務器都不會被起起來。
         fn findable() -> String {
-            std::env::current_exe().expect("測試自己的執行檔").display().to_string()
+            std::env::current_exe()
+                .expect("測試自己的執行檔")
+                .display()
+                .to_string()
         }
 
         /// 出廠配置，只把這種語言那一行換成一個一定找得到的命令。
@@ -2542,9 +2737,15 @@ mod tests {
             let mut lsp = yumete_config::factory_servers();
             lsp.insert(
                 language.to_string(),
-                vec![yumete_config::Server { command: Self::findable(), ..Default::default() }],
+                vec![yumete_config::Server {
+                    command: Self::findable(),
+                    ..Default::default()
+                }],
             );
-            yumete_config::Config { lsp, ..Default::default() }
+            yumete_config::Config {
+                lsp,
+                ..Default::default()
+            }
         }
 
         /// 再給同一種語言添一個——`ruff` 挑毛病、`pylsp` 講文檔那一種（#425）。
@@ -2557,7 +2758,10 @@ mod tests {
         ) -> (Receiver<String>, Sender<Notice>) {
             let (to, heard) = std::sync::mpsc::channel::<String>();
             let (tell, from) = std::sync::mpsc::channel::<Notice>();
-            self.serving.entry(language.to_string()).or_default().push(command.to_string());
+            self.serving
+                .entry(language.to_string())
+                .or_default()
+                .push(command.to_string());
             self.running.insert(
                 command.to_string(),
                 Server {
@@ -2676,8 +2880,7 @@ mod tests {
     /// 才問得出去，節流的話那三百毫秒整條加在單子前面，而補全要即時。
     #[test]
     fn a_waiting_completion_sends_the_text_at_once() {
-        let config =
-            Servers::stocked("rust");
+        let config = Servers::stocked("rust");
         let (mut editor, _path) = editor_on("b.rs", "fn main() {}\n");
         let (mut servers, heard, _tell) = Servers::pretend("rust");
 
@@ -2686,7 +2889,10 @@ mod tests {
 
         editor.on_key(yumete_core::input::Key::Char('i'));
         editor.on_key(yumete_core::input::Key::Char('x'));
-        assert!(editor.completion_is_waiting(), "打了一個字母，補全問題排上了");
+        assert!(
+            editor.completion_is_waiting(),
+            "打了一個字母，補全問題排上了"
+        );
         // **一趡就發出去**——不是第二趡。
         servers.follow(&mut editor, &config);
         assert_eq!(method(&heard.try_recv().unwrap()), "textDocument/didChange");
@@ -2700,14 +2906,14 @@ mod tests {
     #[test]
     fn a_question_that_cannot_be_asked_says_which_of_the_five_it_is() {
         let none = yumete_config::Config::default();
-        let stocked =
-            Servers::stocked("rust");
+        let stocked = Servers::stocked("rust");
         let (editor, _path) = editor_on("c.rs", "fn main() {}\n");
 
         // 一、設置裏這個語言根本沒寫服務器。
         let bare = Servers::default();
         assert_eq!(
-            bare.why_it_cannot_ask(&editor, &none, "rust").map(|c| c.word),
+            bare.why_it_cannot_ask(&editor, &none, "rust")
+                .map(|c| c.word),
             Some(say!("lsp.no-server-configured", "rust")),
         );
 
@@ -2724,7 +2930,8 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            bare.why_it_cannot_ask(&editor, &missing, "rust").map(|c| c.word),
+            bare.why_it_cannot_ask(&editor, &missing, "rust")
+                .map(|c| c.word),
             Some(say!("lsp.not-installed", "no-such-analyzer")),
         );
 
@@ -2732,7 +2939,9 @@ mod tests {
         let (fresh, _heard, _tell) = Servers::pretend("rust");
         let blank = Editor::new();
         assert_eq!(
-            fresh.why_it_cannot_ask(&blank, &stocked, "rust").map(|c| c.word),
+            fresh
+                .why_it_cannot_ask(&blank, &stocked, "rust")
+                .map(|c| c.word),
             Some(say!("lsp.buffer-unsaved")),
         );
 
@@ -2740,17 +2949,23 @@ mod tests {
         let mut written_off = Servers::default();
         written_off.failed.insert("rust".to_string());
         if yumete_config::factory_servers().contains_key("rust") {
-            let told = written_off.why_it_cannot_ask(&editor, &stocked, "rust").map(|c| c.word);
+            let told = written_off
+                .why_it_cannot_ask(&editor, &stocked, "rust")
+                .map(|c| c.word);
             // 這臺機器上那個命令可能真的不在，那時二先答——兩句都對，不是這一條要釘的。
             assert!(
-                told == Some(say!("lsp.start-failed")) || matches!(&told, Some(t) if t.contains("找不到")),
+                told == Some(say!("lsp.start-failed"))
+                    || matches!(&told, Some(t) if t.contains("找不到")),
                 "{told:?}"
             );
         }
 
         // 五、起來了、也 ready 了：問得出去，不說話。
         let (ready, _heard, _tell) = Servers::pretend("rust");
-        assert!(ready.why_it_cannot_ask(&editor, &stocked, "rust").is_none(), "問得出去");
+        assert!(
+            ready.why_it_cannot_ask(&editor, &stocked, "rust").is_none(),
+            "問得出去"
+        );
 
         // **只有「正在起」那一種是暫時的**，而只有暫時的那一種纔留着問話。
         // 前四種再等多久都不會變。
@@ -2759,10 +2974,17 @@ mod tests {
             server.ready = false;
         }
         let waiting = starting.why_it_cannot_ask(&editor, &stocked, "rust");
-        assert_eq!(waiting.as_ref().map(|c| c.word.clone()), Some(say!("lsp.starting")));
-        assert!(waiting.is_some_and(|c| c.for_now), "正在起：等一下就問得出去");
+        assert_eq!(
+            waiting.as_ref().map(|c| c.word.clone()),
+            Some(say!("lsp.starting"))
+        );
         assert!(
-            bare.why_it_cannot_ask(&editor, &none, "rust").is_some_and(|c| !c.for_now),
+            waiting.is_some_and(|c| c.for_now),
+            "正在起：等一下就問得出去"
+        );
+        assert!(
+            bare.why_it_cannot_ask(&editor, &none, "rust")
+                .is_some_and(|c| !c.for_now),
             "沒配服務器：等多久都一樣"
         );
     }
@@ -2772,7 +2994,11 @@ mod tests {
     #[test]
     fn the_default_pixi_environment_answers_before_one_named_ahead_of_it() {
         let envs = Path::new("/p/.pixi/envs");
-        let mut names = [envs.join("default"), envs.join("benchdoc"), envs.join("zeta")];
+        let mut names = [
+            envs.join("default"),
+            envs.join("benchdoc"),
+            envs.join("zeta"),
+        ];
         names.sort_by_key(|env| (environment_rank(env, None), env.clone()));
         assert_eq!(names[0], envs.join("default"));
         assert_eq!(names[1], envs.join("benchdoc"));
@@ -2829,10 +3055,17 @@ mod tests {
         );
 
         // 可再往上就是別人的項目了：最外那一層之外的不許找。
-        let above = dir.parent().unwrap().join(format!("yumete-above-{}", std::process::id()));
+        let above = dir
+            .parent()
+            .unwrap()
+            .join(format!("yumete-above-{}", std::process::id()));
         std::fs::create_dir_all(above.join(".venv/bin")).unwrap();
         std::fs::write(above.join(".venv/bin/lonely-9x"), "#!/bin/sh\n").unwrap();
-        assert_eq!(found_here("lonely-9x", Some(&deep)), None, "爬不出最外那一層倉");
+        assert_eq!(
+            found_here("lonely-9x", Some(&deep)),
+            None,
+            "爬不出最外那一層倉"
+        );
 
         // 找不到就回 `PATH` 上那一個：`sh` 哪臺機器都有。
         assert!(found_here("sh", Some(&deep)).is_some(), "退回 PATH");
@@ -2844,10 +3077,19 @@ mod tests {
         std::fs::write(node.join("vscode-json-language-server"), "#!/bin/sh\n").unwrap();
         let config = yumete_config::Config::from_toml("");
         let commands = |language: &str| -> Vec<String> {
-            Servers::all_named(&config, language, Some(&deep)).iter().map(|s| s.command.clone()).collect()
+            Servers::all_named(&config, language, Some(&deep))
+                .iter()
+                .map(|s| s.command.clone())
+                .collect()
         };
-        assert!(!commands("json").contains(&"vscode-json-language-server".to_string()), "not from the clone");
-        assert!(commands("python").contains(&"pylsp".to_string()), "Python's from the project");
+        assert!(
+            !commands("json").contains(&"vscode-json-language-server".to_string()),
+            "not from the clone"
+        );
+        assert!(
+            commands("python").contains(&"pylsp".to_string()),
+            "Python's from the project"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&above);
@@ -2857,8 +3099,7 @@ mod tests {
     #[test]
     fn opening_a_file_says_once_that_this_machine_has_no_server_for_it() {
         // 出廠給 python 配了四個候選，而這臺跑測試的機器上多半一個都沒有。
-        let config =
-            Servers::stocked("rust");
+        let config = Servers::stocked("rust");
         let (mut editor, _path) = editor_on("d.py", "import decimal\n");
         let mut servers = Servers::default();
         servers.follow(&mut editor, &config);
@@ -2885,13 +3126,23 @@ mod tests {
     #[test]
     fn a_manuscript_without_its_servers_says_nothing() {
         let config = Servers::stocked("rust");
-        assert!(config.lsp.get("markdown").is_some_and(|v| v.iter().any(|s| s.command == "marksman")));
+        assert!(config
+            .lsp
+            .get("markdown")
+            .is_some_and(|v| v.iter().any(|s| s.command == "marksman")));
         let (mut editor, _path) = editor_on("第一章.md", "那年冬天。\n");
         let mut servers = Servers::default();
         servers.follow(&mut editor, &config);
-        assert!(servers.says.is_none() || !servers.running.is_empty(), "{:?}", servers.says);
         assert!(
-            servers.says.as_deref().is_none_or(|s| !s.contains("marksman")),
+            servers.says.is_none() || !servers.running.is_empty(),
+            "{:?}",
+            servers.says
+        );
+        assert!(
+            servers
+                .says
+                .as_deref()
+                .is_none_or(|s| !s.contains("marksman")),
             "no 「not installed」 for a manuscript: {:?}",
             servers.says
         );
@@ -2913,7 +3164,8 @@ mod tests {
                 message: "說不通".into(),
                 source: Some("rustc".into()),
                 code: None,
-            }], raw: Vec::new()
+            }],
+            raw: Vec::new(),
         })
         .unwrap();
         assert!(servers.collect(&mut editor), "有東西來了");
@@ -2967,7 +3219,11 @@ mod tests {
     fn a_request_from_the_server_is_answered_rather_than_left_hanging() {
         let (mut editor, _path) = editor_on("c.rs", "fn main() {}\n");
         let (mut servers, heard, tell) = Servers::pretend("rust");
-        tell.send(Notice::Asked { id: "7".into(), result: "null".into() }).unwrap();
+        tell.send(Notice::Asked {
+            id: "7".into(),
+            result: "null".into(),
+        })
+        .unwrap();
         servers.collect(&mut editor);
         let answer: serde_json::Value =
             serde_json::from_str(&heard.try_recv().expect("答了")).unwrap();
@@ -2980,15 +3236,31 @@ mod tests {
     fn a_server_s_config_is_pushed_once_it_is_ready() {
         let (mut editor, _path) = editor_on("e.rs", "fn main() {}\n");
         let (mut servers, heard, tell) = Servers::pretend("rust");
-        let server = servers.running.get_mut(&Servers::findable()).expect("the pretend one");
+        let server = servers
+            .running
+            .get_mut(&Servers::findable())
+            .expect("the pretend one");
         server.ready = false;
-        server.configured = Some(lsp::did_change_configuration(&serde_json::json!({ "provideFormatter": true })));
-        tell.send(Notice::Ready { signature_triggers: Vec::new(), name: None, version: None }).unwrap();
+        server.configured = Some(lsp::did_change_configuration(
+            &serde_json::json!({ "provideFormatter": true }),
+        ));
+        tell.send(Notice::Ready {
+            signature_triggers: Vec::new(),
+            name: None,
+            version: None,
+        })
+        .unwrap();
         servers.collect(&mut editor);
-        let said: Vec<serde_json::Value> = heard.try_iter().map(|m| serde_json::from_str(&m).unwrap()).collect();
+        let said: Vec<serde_json::Value> = heard
+            .try_iter()
+            .map(|m| serde_json::from_str(&m).unwrap())
+            .collect();
         assert_eq!(said[0]["method"], "initialized");
         assert_eq!(said[1]["method"], "workspace/didChangeConfiguration");
-        assert_eq!(said[1]["params"]["settings"], serde_json::json!({ "provideFormatter": true }));
+        assert_eq!(
+            said[1]["params"]["settings"],
+            serde_json::json!({ "provideFormatter": true })
+        );
     }
 
     /// **A started server is given its `config`**: it is in the
@@ -3009,21 +3281,35 @@ mod tests {
         let program = dir.join("fake-server");
         std::fs::write(
             &program,
-            format!("#!/bin/sh\ncat '{}'\ncat > '{}'\n", dir.join("said").display(), got.display()),
+            format!(
+                "#!/bin/sh\ncat '{}'\ncat > '{}'\n",
+                dir.join("said").display(),
+                got.display()
+            ),
         )
         .unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         let config = serde_json::json!({ "provideFormatter": true, "json": { "validate": { "enable": true } } });
-        let named = yumete_config::Server { command: "fake-server".into(), config: Some(config.clone()), ..Default::default() };
-        let mut server = start(&named, &Editor::new(), &program, None).expect("the fake server starts");
+        let named = yumete_config::Server {
+            command: "fake-server".into(),
+            config: Some(config.clone()),
+            ..Default::default()
+        };
+        let mut server =
+            start(&named, &Editor::new(), &program, None).expect("the fake server starts");
 
         let timeout = std::time::Duration::from_secs(5);
-        let Ok(Notice::Asked { id, result }) = server.from.recv_timeout(timeout) else { panic!("the request came") };
+        let Ok(Notice::Asked { id, result }) = server.from.recv_timeout(timeout) else {
+            panic!("the request came")
+        };
         assert_eq!(id, "3");
         let result: serde_json::Value = serde_json::from_str(&result).unwrap();
-        assert_eq!(result, serde_json::json!([{ "validate": { "enable": true } }, null]));
+        assert_eq!(
+            result,
+            serde_json::json!([{ "validate": { "enable": true } }, null])
+        );
 
         let start_at = std::time::Instant::now();
         let hello = loop {
@@ -3031,7 +3317,10 @@ mod tests {
             if let Some(message) = lsp::take_frame(&mut bytes) {
                 break message;
             }
-            assert!(start_at.elapsed() < timeout, "the initialize reached the server");
+            assert!(
+                start_at.elapsed() < timeout,
+                "the initialize reached the server"
+            );
             std::thread::sleep(std::time::Duration::from_millis(10));
         };
         let hello: serde_json::Value = serde_json::from_str(&hello).unwrap();
@@ -3050,7 +3339,10 @@ mod tests {
     fn an_empty_command_means_no_server_for_that_language() {
         let mut lsp = yumete_config::factory_servers();
         lsp.insert("rust".into(), vec![yumete_config::Server::default()]);
-        let config = yumete_config::Config { lsp, ..Default::default() };
+        let config = yumete_config::Config {
+            lsp,
+            ..Default::default()
+        };
         let (mut editor, _path) = editor_on("d.rs", "fn main() {}\n");
         let mut servers = Servers::default();
         servers.follow(&mut editor, &config);
@@ -3074,7 +3366,11 @@ mod tests {
             lsp: std::collections::HashMap::from([(
                 "rust".to_string(),
                 // 前兩個機器上没有，第三個是這個測試自己的執行檔——一定在。
-                vec![one("nothing-called-this-exists"), one("nor-this-one"), one(&me)],
+                vec![
+                    one("nothing-called-this-exists"),
+                    one("nor-this-one"),
+                    one(&me),
+                ],
             )]),
             ..Default::default()
         };
@@ -3133,7 +3429,12 @@ mod tests {
         in_its_environment(&mut command, &exe);
         let given: std::collections::HashMap<_, _> = command
             .get_envs()
-            .filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned())))
+            .filter_map(|(k, v)| {
+                Some((
+                    k.to_string_lossy().into_owned(),
+                    v?.to_string_lossy().into_owned(),
+                ))
+            })
             .collect();
         assert_eq!(
             given.get("MODULAR_HOME").map(String::as_str),
@@ -3141,7 +3442,9 @@ mod tests {
             "標準庫找得着——沒有它 mojo-lsp-server 會報 138 條假診斷"
         );
         assert!(
-            given.get("PATH").is_some_and(|p| p.starts_with(env.join("bin").to_string_lossy().as_ref())),
+            given
+                .get("PATH")
+                .is_some_and(|p| p.starts_with(env.join("bin").to_string_lossy().as_ref())),
             "同一個環境的 bin 排在最前：{given:?}"
         );
 
@@ -3172,17 +3475,28 @@ mod tests {
             server.started = std::time::Instant::now();
         }
         servers.collect(&mut editor);
-        assert!(servers.running.contains_key(&Servers::findable()), "十秒之內照舊等着");
+        assert!(
+            servers.running.contains_key(&Servers::findable()),
+            "十秒之內照舊等着"
+        );
         assert!(!servers.failed.contains("rust"));
 
         // 把起來的時刻推到十秒之前：這一趟就該放棄了。
-        servers.running.get_mut(&Servers::findable()).unwrap().started =
-            std::time::Instant::now() - Servers::HANDSHAKE_GRACE - std::time::Duration::from_secs(1);
+        servers
+            .running
+            .get_mut(&Servers::findable())
+            .unwrap()
+            .started = std::time::Instant::now()
+            - Servers::HANDSHAKE_GRACE
+            - std::time::Duration::from_secs(1);
         servers.collect(&mut editor);
         assert!(servers.running.is_empty(), "不等了");
         assert!(servers.failed.contains("rust"), "也不再起一個");
         let said = servers.says.clone().unwrap_or_default();
-        assert!(said.contains("未響應"), "說的是「不應聲」而不是「起來就沒了」：{said}");
+        assert!(
+            said.contains("未響應"),
+            "說的是「不應聲」而不是「起來就沒了」：{said}"
+        );
     }
 
     /// The loop blocks on the terminal, so something has to ask it to look in
@@ -3191,11 +3505,20 @@ mod tests {
     fn an_idle_editor_gives_the_loop_no_deadline_at_all() {
         let (mut servers, _heard, tell) = Servers::pretend("rust");
         assert_eq!(servers.due_in(), None, "閒着就一直等，不燒電");
-        servers.running.get_mut(&Servers::findable()).unwrap().waiting = true;
+        servers
+            .running
+            .get_mut(&Servers::findable())
+            .unwrap()
+            .waiting = true;
         assert_eq!(servers.due_in(), Some(LOOK_IN));
         // The answer comes, and the deadline goes with it.
         let (mut editor, path) = editor_on("e.rs", "fn main() {}\n");
-        tell.send(Notice::Said { path, said: Vec::new(), raw: Vec::new() }).unwrap();
+        tell.send(Notice::Said {
+            path,
+            said: Vec::new(),
+            raw: Vec::new(),
+        })
+        .unwrap();
         servers.collect(&mut editor);
         assert_eq!(servers.due_in(), None);
     }
@@ -3207,10 +3530,23 @@ mod tests {
     fn a_question_still_out_keeps_the_loop_awake_when_a_diagnostic_lands() {
         let (mut servers, _heard, tell) = Servers::pretend("rust");
         let (mut editor, path) = editor_on("e.rs", "fn main() {}\n");
-        servers.running.get_mut(&Servers::findable()).unwrap().asked_where = Some(FIRST_ASK);
-        tell.send(Notice::Said { path, said: Vec::new(), raw: Vec::new() }).unwrap();
+        servers
+            .running
+            .get_mut(&Servers::findable())
+            .unwrap()
+            .asked_where = Some(FIRST_ASK);
+        tell.send(Notice::Said {
+            path,
+            said: Vec::new(),
+            raw: Vec::new(),
+        })
+        .unwrap();
         servers.collect(&mut editor);
-        assert_eq!(servers.due_in(), Some(LOOK_IN), "問出去的還沒答，就不許睡死");
+        assert_eq!(
+            servers.due_in(),
+            Some(LOOK_IN),
+            "問出去的還沒答，就不許睡死"
+        );
     }
 
     /// **一種語言跑兩個服務器，兩個都聽得見、兩個說的都算數**（#425）。
@@ -3255,13 +3591,31 @@ mod tests {
             source: Some("pylsp".into()),
             code: None,
         };
-        from_ruff.send(Notice::Said { path: path.clone(), said: vec![lint], raw: Vec::new() }).unwrap();
-        from_pylsp.send(Notice::Said { path: path.clone(), said: vec![typo], raw: Vec::new() }).unwrap();
+        from_ruff
+            .send(Notice::Said {
+                path: path.clone(),
+                said: vec![lint],
+                raw: Vec::new(),
+            })
+            .unwrap();
+        from_pylsp
+            .send(Notice::Said {
+                path: path.clone(),
+                said: vec![typo],
+                raw: Vec::new(),
+            })
+            .unwrap();
         servers.collect(&mut editor);
         assert_eq!(editor.problems_listed().len(), 2, "兩家說的都在");
 
         // 三、ruff 那一條改好了，它推一份空的——**只**抹掉自己說的。
-        from_ruff.send(Notice::Said { path: path.clone(), said: Vec::new(), raw: Vec::new() }).unwrap();
+        from_ruff
+            .send(Notice::Said {
+                path: path.clone(),
+                said: Vec::new(),
+                raw: Vec::new(),
+            })
+            .unwrap();
         servers.collect(&mut editor);
         let left = editor.problems_listed();
         assert_eq!(left.len(), 1, "pylsp 說的還在：{left:?}");
@@ -3291,20 +3645,27 @@ mod tests {
                 .filter(|m| m["method"] == "textDocument/hover")
                 .collect()
         };
-        let rest = |seats: &mut crate::Seats, servers: &mut Servers, editor: &Editor, at: (u16, u16)| {
-            let t = Instant::now();
-            seats.hover.lost_focus();
-            seats.hover.moved(Some(at), t);
-            seats.hover.tick(t + Duration::from_millis(500));
-            crate::ask_the_text(editor, &config, Some(size), seats, servers);
-        };
+        let rest =
+            |seats: &mut crate::Seats, servers: &mut Servers, editor: &Editor, at: (u16, u16)| {
+                let t = Instant::now();
+                seats.hover.lost_focus();
+                seats.hover.moved(Some(at), t);
+                seats.hover.tick(t + Duration::from_millis(500));
+                crate::ask_the_text(editor, &config, Some(size), seats, servers);
+            };
         let answer = |id: i64, told: Option<lsp::Told>| Notice::Answer {
             id,
             places: Vec::new(),
             told,
             offers: Vec::new(),
             incomplete: false,
-            signature: None, edits: Vec::new(), actions: Vec::new(), symbols: Vec::new(), spans: Vec::new(), error: None, executed: None
+            signature: None,
+            edits: Vec::new(),
+            actions: Vec::new(),
+            symbols: Vec::new(),
+            spans: Vec::new(),
+            error: None,
+            executed: None,
         };
         seats.hover.configure(true, Duration::from_millis(500));
 
@@ -3319,17 +3680,26 @@ mod tests {
         rest(&mut seats, &mut servers, &editor, cell);
         let sent = asked(&heard);
         assert_eq!(sent.len(), 1, "{sent:?}");
-        assert_eq!(sent[0]["params"]["position"], serde_json::json!({ "line": 0, "character": 5 }));
+        assert_eq!(
+            sent[0]["params"]["position"],
+            serde_json::json!({ "line": 0, "character": 5 })
+        );
         assert_eq!(seats.hover.word().map(|word| word.over.clone()), Some(3..7));
         crate::ask_the_text(&editor, &config, Some(size), &mut seats, &mut servers);
         assert!(asked(&heard).is_empty(), "once a rest");
         assert!(servers.due_in().is_some(), "the loop wakes for the answer");
         let id = sent[0]["id"].as_i64().unwrap();
-        tell.send(answer(id, Some("fn four() -> u8".into()))).unwrap();
+        tell.send(answer(id, Some("fn four() -> u8".into())))
+            .unwrap();
         servers.collect(&mut editor);
-        let told = servers.take_pointed().expect("the answer is kept for the loop");
+        let told = servers
+            .take_pointed()
+            .expect("the answer is kept for the loop");
         assert!(seats.hover.text_answered(told));
-        assert_eq!(seats.hover.word_said().map(|(_, said)| said.body.as_str()), Some("fn four() -> u8"));
+        assert_eq!(
+            seats.hover.word_said().map(|(_, said)| said.body.as_str()),
+            Some("fn four() -> u8")
+        );
         assert_eq!(editor.hover_here(), None, "not `Space k`'s answer");
         assert_eq!(editor.status(), "", "and nothing said on the status line");
         assert_eq!(servers.take_pointed(), None, "taken once");
@@ -3337,7 +3707,9 @@ mod tests {
         // The pointer leaves before the answer comes: dropped.
         rest(&mut seats, &mut servers, &editor, cell);
         let id = asked(&heard)[0]["id"].as_i64().unwrap();
-        seats.hover.moved(Some((cell.0, cell.1 + 2)), Instant::now());
+        seats
+            .hover
+            .moved(Some((cell.0, cell.1 + 2)), Instant::now());
         tell.send(answer(id, Some("too late".into()))).unwrap();
         servers.collect(&mut editor);
         let told = servers.take_pointed().expect("answered all the same");
@@ -3349,12 +3721,17 @@ mod tests {
         let first = asked(&heard)[0]["id"].as_i64().unwrap();
         rest(&mut seats, &mut servers, &editor, cell);
         let second = asked(&heard)[0]["id"].as_i64().unwrap();
-        tell.send(answer(first, Some("the first rest's".into()))).unwrap();
+        tell.send(answer(first, Some("the first rest's".into())))
+            .unwrap();
         servers.collect(&mut editor);
         assert_eq!(servers.take_pointed(), None);
         tell.send(answer(second, None)).unwrap();
         servers.collect(&mut editor);
-        assert_eq!(servers.take_pointed(), Some(None), "the server had nothing to say");
+        assert_eq!(
+            servers.take_pointed(),
+            Some(None),
+            "the server had nothing to say"
+        );
         assert!(seats.hover.text_answered(None));
         assert_eq!((seats.hover.word(), seats.hover.word_said()), (None, None));
 
@@ -3394,7 +3771,13 @@ mod tests {
                 told: None,
                 offers: Vec::new(),
                 incomplete: false,
-                signature: None, edits: Vec::new(), actions: Vec::new(), symbols: Vec::new(), spans: Vec::new(), error: None, executed: None
+                signature: None,
+                edits: Vec::new(),
+                actions: Vec::new(),
+                symbols: Vec::new(),
+                spans: Vec::new(),
+                error: None,
+                executed: None,
             })
             .unwrap();
         servers.collect(&mut editor);
@@ -3414,7 +3797,13 @@ mod tests {
                 told: Some("fn main()".into()),
                 offers: Vec::new(),
                 incomplete: false,
-                signature: None, edits: Vec::new(), actions: Vec::new(), symbols: Vec::new(), spans: Vec::new(), error: None, executed: None
+                signature: None,
+                edits: Vec::new(),
+                actions: Vec::new(),
+                symbols: Vec::new(),
+                spans: Vec::new(),
+                error: None,
+                executed: None,
             })
             .unwrap();
         servers.collect(&mut editor);
@@ -3434,8 +3823,11 @@ mod tests {
         editor.on_key(yumete_core::input::Key::Char(' '));
         editor.on_key(yumete_core::input::Key::Char('k'));
         servers.ask_what(&mut editor, &config);
-        let ids: Vec<i64> =
-            servers.running.values().map(|s| s.asked_what.expect("問到了")).collect();
+        let ids: Vec<i64> = servers
+            .running
+            .values()
+            .map(|s| s.asked_what.expect("問到了"))
+            .collect();
 
         for (n, tell) in [&from_a, &from_b].into_iter().enumerate() {
             tell.send(Notice::Answer {
@@ -3444,7 +3836,13 @@ mod tests {
                 told: None,
                 offers: Vec::new(),
                 incomplete: false,
-                signature: None, edits: Vec::new(), actions: Vec::new(), symbols: Vec::new(), spans: Vec::new(), error: None, executed: None
+                signature: None,
+                edits: Vec::new(),
+                actions: Vec::new(),
+                symbols: Vec::new(),
+                spans: Vec::new(),
+                error: None,
+                executed: None,
             })
             .unwrap();
         }
@@ -3482,11 +3880,21 @@ mod tests {
             source: None,
             code: None,
         };
-        tell.send(Notice::Said { path: path.clone(), said: vec![one], raw: Vec::new() }).unwrap();
+        tell.send(Notice::Said {
+            path: path.clone(),
+            said: vec![one],
+            raw: Vec::new(),
+        })
+        .unwrap();
         servers.collect(&mut editor);
         assert_eq!(editor.problems_listed().len(), 1);
         // 推一份空的就清乾淨——和單服務器下一樣。
-        tell.send(Notice::Said { path: path.clone(), said: Vec::new(), raw: Vec::new() }).unwrap();
+        tell.send(Notice::Said {
+            path: path.clone(),
+            said: Vec::new(),
+            raw: Vec::new(),
+        })
+        .unwrap();
         servers.collect(&mut editor);
         assert!(editor.problems_listed().is_empty(), "空的一推就清乾淨");
 
@@ -3504,11 +3912,17 @@ mod tests {
         let dir = tmp().join(format!("yumete-doorbell-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut said = lsp::frame(r#"{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":3,"message":"hi"}}"#);
+        let mut said = lsp::frame(
+            r#"{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":3,"message":"hi"}}"#,
+        );
         said.extend(lsp::frame(r#"{"jsonrpc":"2.0","id":7,"result":null}"#));
         std::fs::write(dir.join("said"), &said).unwrap();
         let program = dir.join("fake-server");
-        std::fs::write(&program, format!("#!/bin/sh\ncat '{}'\nsleep 5\n", dir.join("said").display())).unwrap();
+        std::fs::write(
+            &program,
+            format!("#!/bin/sh\ncat '{}'\nsleep 5\n", dir.join("said").display()),
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
 
@@ -3517,8 +3931,12 @@ mod tests {
         let bell: Doorbell = std::sync::Arc::new(move || {
             let _ = rang.lock().unwrap().send(());
         });
-        let named = yumete_config::Server { command: "fake-server".into(), ..Default::default() };
-        let mut server = start(&named, &Editor::new(), &program, Some(bell)).expect("the fake server starts");
+        let named = yumete_config::Server {
+            command: "fake-server".into(),
+            ..Default::default()
+        };
+        let mut server =
+            start(&named, &Editor::new(), &program, Some(bell)).expect("the fake server starts");
 
         let timeout = std::time::Duration::from_secs(5);
         heard.recv_timeout(timeout).expect("the answer rang");
@@ -3526,7 +3944,10 @@ mod tests {
             matches!(server.from.recv_timeout(timeout), Ok(Notice::Nothing)),
             "the log line came first, without ringing",
         );
-        assert!(matches!(server.from.recv_timeout(timeout), Ok(Notice::Answer { id: 7, .. })));
+        assert!(matches!(
+            server.from.recv_timeout(timeout),
+            Ok(Notice::Answer { id: 7, .. })
+        ));
         assert!(heard.try_recv().is_err(), "one answer, one ring");
 
         if let Some(child) = server.child.as_mut() {
@@ -3547,7 +3968,8 @@ mod tests {
     fn several_implementations_open_a_picker() {
         use yumete_core::input::Key;
         let (mut servers, _heard, tell) = Servers::pretend("rust");
-        let (mut editor, path) = editor_on("impls.rs", "trait T {}\nimpl T for A {}\nimpl T for B {}\n");
+        let (mut editor, path) =
+            editor_on("impls.rs", "trait T {}\nimpl T for A {}\nimpl T for B {}\n");
         let config = Servers::stocked("rust");
         servers.follow(&mut editor, &config);
         let answer = |id: i64, places: Vec<lsp::Place>| Notice::Answer {
@@ -3564,7 +3986,11 @@ mod tests {
             error: None,
             executed: None,
         };
-        let place = |line: usize| lsp::Place { path: path.clone(), line, utf16_column: 0 };
+        let place = |line: usize| lsp::Place {
+            path: path.clone(),
+            line,
+            utf16_column: 0,
+        };
         let ask = |servers: &mut Servers, editor: &mut Editor| {
             editor.execute(":1").unwrap();
             editor.on_key(Key::Char('g'));
@@ -3572,7 +3998,11 @@ mod tests {
             servers.follow(editor, &config);
             servers.follow(editor, &config);
             servers.ask(editor, &config);
-            servers.running.values().find_map(|s| s.asked_where).expect("asked")
+            servers
+                .running
+                .values()
+                .find_map(|s| s.asked_where)
+                .expect("asked")
         };
         let id = ask(&mut servers, &mut editor);
         tell.send(answer(id, vec![place(1), place(2)])).unwrap();
@@ -3586,7 +4016,10 @@ mod tests {
         tell.send(answer(id, vec![place(2)])).unwrap();
         servers.collect(&mut editor);
         assert!(editor.picker().is_none(), "one place is gone to");
-        assert_eq!(editor.current_buffer().rope().char_to_line(editor.cursor()), 2);
+        assert_eq!(
+            editor.current_buffer().rope().char_to_line(editor.cursor()),
+            2
+        );
     }
 
     #[test]
@@ -3599,10 +4032,30 @@ mod tests {
         let id_of = |servers: &Servers, pick: fn(&Server) -> Option<i64>| {
             servers.running.values().find_map(pick).expect("asked")
         };
-        let answer = |id: i64, places: Vec<lsp::Place>, edits: Vec<lsp::TextEdit>, actions: Vec<lsp::Action>| {
-            Notice::Answer { id, places, told: None, offers: Vec::new(), incomplete: false, signature: None, edits, actions, symbols: Vec::new(), spans: Vec::new(), error: None, executed: None }
+        let answer = |id: i64,
+                      places: Vec<lsp::Place>,
+                      edits: Vec<lsp::TextEdit>,
+                      actions: Vec<lsp::Action>| {
+            Notice::Answer {
+                id,
+                places,
+                told: None,
+                offers: Vec::new(),
+                incomplete: false,
+                signature: None,
+                edits,
+                actions,
+                symbols: Vec::new(),
+                spans: Vec::new(),
+                error: None,
+                executed: None,
+            }
         };
-        let place = |line: usize| lsp::Place { path: path.clone(), line, utf16_column: 4 };
+        let place = |line: usize| lsp::Place {
+            path: path.clone(),
+            line,
+            utf16_column: 4,
+        };
 
         // `gr`: two places, so a picker.
         editor.execute(":2").unwrap();
@@ -3613,9 +4066,14 @@ mod tests {
         servers.follow(&mut editor, &config);
         servers.ask(&mut editor, &config);
         let id = id_of(&servers, |s| s.asked_refs);
-        tell.send(answer(id, vec![place(0), place(1)], Vec::new(), Vec::new())).unwrap();
+        tell.send(answer(id, vec![place(0), place(1)], Vec::new(), Vec::new()))
+            .unwrap();
         servers.collect(&mut editor);
-        assert_eq!(editor.picker().map(|p| p.total()), Some(2), "two references, a picker");
+        assert_eq!(
+            editor.picker().map(|p| p.total()),
+            Some(2),
+            "two references, a picker"
+        );
         editor.on_key(Key::Esc);
 
         // `:lsp-rename b`: the edit comes back and is made.
@@ -3627,16 +4085,28 @@ mod tests {
         servers.follow(&mut editor, &config);
         servers.ask(&mut editor, &config);
         let id = id_of(&servers, |s| s.asked_rename);
-        let edit = lsp::TextEdit { path: path.clone(), from: (1, 8), to: (1, 9), text: "b".into() };
-        tell.send(answer(id, Vec::new(), vec![edit], Vec::new())).unwrap();
+        let edit = lsp::TextEdit {
+            path: path.clone(),
+            from: (1, 8),
+            to: (1, 9),
+            text: "b".into(),
+        };
+        tell.send(answer(id, Vec::new(), vec![edit], Vec::new()))
+            .unwrap();
         servers.collect(&mut editor);
-        assert_eq!(editor.current_buffer().rope().to_string(), "fn main() {\n    let b = 1;\n}\n");
+        assert_eq!(
+            editor.current_buffer().rope().to_string(),
+            "fn main() {\n    let b = 1;\n}\n"
+        );
 
         // `空格 a`: the diagnostics over line 2 go out with the question.
         tell.send(Notice::Said {
             path: path.clone(),
             said: Vec::new(),
-            raw: vec![(1, 1, r#"{"message":"unused"}"#.into()), (0, 0, r#"{"message":"elsewhere"}"#.into())],
+            raw: vec![
+                (1, 1, r#"{"message":"unused"}"#.into()),
+                (0, 0, r#"{"message":"elsewhere"}"#.into()),
+            ],
         })
         .unwrap();
         servers.collect(&mut editor);
@@ -3653,11 +4123,19 @@ mod tests {
             .iter()
             .find(|m| m.contains("textDocument/codeAction"))
             .unwrap_or_else(|| panic!("asked: {} / {sent:?}", editor.status()));
-        assert!(asked.contains("unused") && !asked.contains("elsewhere"), "{asked}");
+        assert!(
+            asked.contains("unused") && !asked.contains("elsewhere"),
+            "{asked}"
+        );
         let id = id_of(&servers, |s| s.asked_actions);
         let fix = lsp::Action {
             title: "prefix with _".into(),
-            edits: vec![lsp::TextEdit { path: path.clone(), from: (1, 8), to: (1, 8), text: "_".into() }],
+            edits: vec![lsp::TextEdit {
+                path: path.clone(),
+                from: (1, 8),
+                to: (1, 8),
+                text: "_".into(),
+            }],
             command: None,
             server: String::new(),
         };
@@ -3667,9 +4145,14 @@ mod tests {
             command: Some(("do.it".into(), "[1]".into())),
             server: String::new(),
         };
-        tell.send(answer(id, Vec::new(), Vec::new(), vec![fix, run])).unwrap();
+        tell.send(answer(id, Vec::new(), Vec::new(), vec![fix, run]))
+            .unwrap();
         servers.collect(&mut editor);
-        assert_eq!(editor.picker().map(|p| p.total()), Some(2), "two actions, a picker");
+        assert_eq!(
+            editor.picker().map(|p| p.total()),
+            Some(2),
+            "two actions, a picker"
+        );
 
         // The second is a command: it goes back to this server …
         editor.on_key(Key::Down);
@@ -3679,14 +4162,34 @@ mod tests {
         servers.follow(&mut editor, &config);
         servers.ask(&mut editor, &config);
         let sent: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
-        assert!(sent.iter().any(|m| m.contains("workspace/executeCommand") && m.contains("do.it")), "{sent:?}");
+        assert!(
+            sent.iter()
+                .any(|m| m.contains("workspace/executeCommand") && m.contains("do.it")),
+            "{sent:?}"
+        );
         // … which answers by asking for an edit, made and acknowledged.
-        let edit = lsp::TextEdit { path: path.clone(), from: (0, 3), to: (0, 7), text: "start".into() };
-        tell.send(Notice::ApplyEdit { id: "9".into(), edits: vec![edit] }).unwrap();
+        let edit = lsp::TextEdit {
+            path: path.clone(),
+            from: (0, 3),
+            to: (0, 7),
+            text: "start".into(),
+        };
+        tell.send(Notice::ApplyEdit {
+            id: "9".into(),
+            edits: vec![edit],
+        })
+        .unwrap();
         servers.collect(&mut editor);
-        assert_eq!(editor.current_buffer().rope().to_string(), "fn start() {\n    let b = 1;\n}\n");
+        assert_eq!(
+            editor.current_buffer().rope().to_string(),
+            "fn start() {\n    let b = 1;\n}\n"
+        );
         let sent: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
-        assert!(sent.iter().any(|m| m.contains(r#""id":9"#) && m.contains(r#""applied":true"#)), "{sent:?}");
+        assert!(
+            sent.iter()
+                .any(|m| m.contains(r#""id":9"#) && m.contains(r#""applied":true"#)),
+            "{sent:?}"
+        );
 
         let _ = std::fs::remove_file(&path);
     }
@@ -3699,20 +4202,31 @@ mod tests {
         let (mut servers, heard, _tell) = Servers::pretend("markdown");
         let (mut editor, path) = editor_on("chapter.md", "那年冬天。\n");
         let mut config = Servers::stocked("markdown");
-        assert!(!editor.has_a_problem_lane(), "prose has no diagnostics lane before a server");
+        assert!(
+            !editor.has_a_problem_lane(),
+            "prose has no diagnostics lane before a server"
+        );
         servers.follow(&mut editor, &config);
         let sent: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
         assert!(
-            sent.iter().any(|m| m.contains("textDocument/didOpen") && m.contains(r#""languageId":"markdown""#)),
+            sent.iter()
+                .any(|m| m.contains("textDocument/didOpen")
+                    && m.contains(r#""languageId":"markdown""#)),
             "{sent:?}"
         );
-        assert!(editor.has_a_problem_lane(), "a served chapter gets the lane, or its diagnostics have nowhere to go");
+        assert!(
+            editor.has_a_problem_lane(),
+            "a served chapter gets the lane, or its diagnostics have nowhere to go"
+        );
 
         let (mut servers, heard, _tell) = Servers::pretend("markdown");
         config.lsp.remove("markdown");
         let (mut editor, _) = editor_on("other.md", "那年冬天。\n");
         servers.follow(&mut editor, &config);
-        assert!(heard.try_recv().is_err(), "no server named for Markdown, nothing sent");
+        assert!(
+            heard.try_recv().is_err(),
+            "no server named for Markdown, nothing sent"
+        );
         assert_eq!(servers.language_of(&editor), None);
         assert!(!editor.has_a_problem_lane());
 
@@ -3721,7 +4235,11 @@ mod tests {
         editor.execute(":syntax text").unwrap();
         servers.follow(&mut editor, &Servers::stocked("text"));
         let sent: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
-        assert!(sent.iter().any(|m| m.contains(r#""languageId":"plaintext""#)), "{sent:?}");
+        assert!(
+            sent.iter()
+                .any(|m| m.contains(r#""languageId":"plaintext""#)),
+            "{sent:?}"
+        );
 
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&plain);
@@ -3735,10 +4253,19 @@ mod tests {
         let absent = "yumete-no-such-server-9y";
         let (editor, _) = editor_on("finding.rs", "fn main() {}\n");
         let mut config = Servers::stocked("rust");
-        config.lsp.insert("rust".into(), vec![yumete_config::Server { command: absent.into(), ..Default::default() }]);
+        config.lsp.insert(
+            "rust".into(),
+            vec![yumete_config::Server {
+                command: absent.into(),
+                ..Default::default()
+            }],
+        );
         let mut servers = Servers::default();
         assert_eq!(servers.find(&editor, &config), None);
-        assert_eq!(servers.standing(&editor, &config), Standing::NotFound(absent.into()));
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::NotFound(absent.into())
+        );
         assert!(servers.says.is_some(), "said once, as `follow` says it");
 
         let config = Servers::stocked("rust");
@@ -3756,9 +4283,13 @@ mod tests {
         let absent = "yumete-no-such-server-9x";
         let naming = |language: &str| {
             let mut config = Servers::stocked("rust");
-            config
-                .lsp
-                .insert(language.to_string(), vec![yumete_config::Server { command: absent.into(), ..Default::default() }]);
+            config.lsp.insert(
+                language.to_string(),
+                vec![yumete_config::Server {
+                    command: absent.into(),
+                    ..Default::default()
+                }],
+            );
             config
         };
 
@@ -3768,7 +4299,10 @@ mod tests {
         let mut servers = Servers::default();
         let config = naming("rust");
         servers.follow(&mut editor, &config);
-        assert_eq!(servers.standing(&editor, &config), Standing::NotFound(absent.into()));
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::NotFound(absent.into())
+        );
         assert!(servers.standing(&editor, &config).is_missing());
 
         // Typst likewise: its server is a default, the preview needs it.
@@ -3776,7 +4310,10 @@ mod tests {
         let mut servers = Servers::default();
         let config = naming("typst");
         servers.follow(&mut editor, &config);
-        assert_eq!(servers.standing(&editor, &config), Standing::NotFound(absent.into()));
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::NotFound(absent.into())
+        );
 
         // Markdown with only the factory's list was promised nothing. Asked
         // without `follow`, which would start a marksman this machine has.
@@ -3788,28 +4325,49 @@ mod tests {
         // …and named by the reader, it is expected like any other.
         let config = naming("markdown");
         servers.missing.insert("markdown".into());
-        assert_eq!(servers.standing(&editor, &config), Standing::NotFound(absent.into()));
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::NotFound(absent.into())
+        );
 
         // A language nobody configured a server for.
         let (editor, _) = editor_on("standing2.rs", "fn main() {}\n");
         let mut config = Servers::stocked("rust");
         config.lsp.remove("rust");
-        assert_eq!(Servers::default().standing(&editor, &config), Standing::Unserved);
-        config.lsp.insert("rust".into(), vec![yumete_config::Server::default()]);
-        assert_eq!(Servers::default().standing(&editor, &config), Standing::Unserved, "an empty command turns it off");
+        assert_eq!(
+            Servers::default().standing(&editor, &config),
+            Standing::Unserved
+        );
+        config
+            .lsp
+            .insert("rust".into(), vec![yumete_config::Server::default()]);
+        assert_eq!(
+            Servers::default().standing(&editor, &config),
+            Standing::Unserved,
+            "an empty command turns it off"
+        );
 
         // Running, and starting.
         let config = Servers::stocked("rust");
         let (mut servers, _heard, tell) = Servers::pretend("rust");
-        assert_eq!(servers.standing(&editor, &config), Standing::Serving(vec![(Servers::findable(), true)]));
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::Serving(vec![(Servers::findable(), true)])
+        );
         servers.running.get_mut(&Servers::findable()).unwrap().ready = false;
-        assert_eq!(servers.standing(&editor, &config), Standing::Serving(vec![(Servers::findable(), false)]));
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::Serving(vec![(Servers::findable(), false)])
+        );
 
         // Gone: it never answered and exited.
         let mut editor = editor;
         drop(tell);
         servers.collect(&mut editor);
-        assert_eq!(servers.standing(&editor, &config), Standing::Lost(Lost::Exited(Servers::findable())));
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::Lost(Lost::Exited(Servers::findable()))
+        );
         assert!(servers.standing(&editor, &config).is_missing());
 
         // A buffer with no file has nothing to serve yet.
@@ -3833,18 +4391,41 @@ mod tests {
         let (mut servers, heard, tell) = Servers::pretend("typst");
         let (mut editor, path) = editor_on("book.typ", "= 第一章\n");
         let config = Servers::stocked("typst");
-        assert_eq!(servers.tinymist_name(), None, "a Typst server that is not tinymist");
+        assert_eq!(
+            servers.tinymist_name(),
+            None,
+            "a Typst server that is not tinymist"
+        );
         // Says it is tinymist and gives no version: too old (the tinymist
         // before 0.13.30 sent no `serverInfo` at all).
-        tell.send(Notice::Ready { signature_triggers: Vec::new(), name: Some("tinymist".into()), version: None }).unwrap();
+        tell.send(Notice::Ready {
+            signature_triggers: Vec::new(),
+            name: Some("tinymist".into()),
+            version: None,
+        })
+        .unwrap();
         servers.collect(&mut editor);
-        assert_eq!(servers.typesetter(&config, &editor), Typesetter::TooOld("tinymist".into()));
-        tell.send(Notice::Ready { signature_triggers: Vec::new(), name: Some("tinymist".into()), version: Some("0.13.10".into()) })
-            .unwrap();
+        assert_eq!(
+            servers.typesetter(&config, &editor),
+            Typesetter::TooOld("tinymist".into())
+        );
+        tell.send(Notice::Ready {
+            signature_triggers: Vec::new(),
+            name: Some("tinymist".into()),
+            version: Some("0.13.10".into()),
+        })
+        .unwrap();
         servers.collect(&mut editor);
-        assert_eq!(servers.typesetter(&config, &editor), Typesetter::TooOld("tinymist 0.13.10".into()));
-        tell.send(Notice::Ready { signature_triggers: Vec::new(), name: Some("tinymist".into()), version: Some("0.15.12".into()) })
-            .unwrap();
+        assert_eq!(
+            servers.typesetter(&config, &editor),
+            Typesetter::TooOld("tinymist 0.13.10".into())
+        );
+        tell.send(Notice::Ready {
+            signature_triggers: Vec::new(),
+            name: Some("tinymist".into()),
+            version: Some("0.15.12".into()),
+        })
+        .unwrap();
         servers.collect(&mut editor);
         assert_eq!(servers.typesetter(&config, &editor), Typesetter::Ready);
         let _: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
@@ -3852,13 +4433,30 @@ mod tests {
         // The id a request went out under, read off what was sent.
         let id_of = |sent: &str| -> i64 {
             let at = sent.find(r#""id":"#).expect("an id") + 5;
-            sent[at..].chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()
+            sent[at..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+                .parse()
+                .unwrap()
         };
-        let ticket = servers.execute("tinymist.exportPng", r#"["/a.typ"]"#, true).expect("asked");
+        let ticket = servers
+            .execute("tinymist.exportPng", r#"["/a.typ"]"#, true)
+            .expect("asked");
         let sent = heard.try_recv().unwrap();
-        assert!(sent.contains(r#""method":"workspace/executeCommand""#) && sent.contains(r#""command":"tinymist.exportPng""#), "{sent}");
-        assert!(servers.due_in().is_some(), "an answer owed keeps the loop looking");
-        let page = lsp::Executed::Pages { total: Some(2), pages: vec![(0, "iVBO".into())] };
+        assert!(
+            sent.contains(r#""method":"workspace/executeCommand""#)
+                && sent.contains(r#""command":"tinymist.exportPng""#),
+            "{sent}"
+        );
+        assert!(
+            servers.due_in().is_some(),
+            "an answer owed keeps the loop looking"
+        );
+        let page = lsp::Executed::Pages {
+            total: Some(2),
+            pages: vec![(0, "iVBO".into())],
+        };
         tell.send(Notice::Answer {
             id: id_of(&sent),
             places: Vec::new(),
@@ -3878,11 +4476,16 @@ mod tests {
         assert_eq!(servers.take_executed(ticket), Some(Ok(Some(page))));
         assert_eq!(servers.take_executed(ticket), None, "taken once");
         // One not kept is let go; a refusal is kept as what was said.
-        let quiet = servers.execute("tinymist.scrollPreview", "[]", false).unwrap();
+        let quiet = servers
+            .execute("tinymist.scrollPreview", "[]", false)
+            .unwrap();
         let quiet_id = id_of(&heard.try_recv().unwrap());
         let refused = servers.execute("tinymist.exportPng", "[]", true).unwrap();
         let refused_id = id_of(&heard.try_recv().unwrap());
-        for (id, error) in [(quiet_id, None), (refused_id, Some("failed to compile".to_string()))] {
+        for (id, error) in [
+            (quiet_id, None),
+            (refused_id, Some("failed to compile".to_string())),
+        ] {
             tell.send(Notice::Answer {
                 id,
                 places: Vec::new(),
@@ -3901,7 +4504,10 @@ mod tests {
         }
         servers.collect(&mut editor);
         assert_eq!(servers.take_executed(quiet), None);
-        assert_eq!(servers.take_executed(refused), Some(Err("failed to compile".into())));
+        assert_eq!(
+            servers.take_executed(refused),
+            Some(Err("failed to compile".into()))
+        );
 
         // **Answers nobody takes are kept to a few**, the oldest let go, and
         // **one kept from before a restart answers nothing asked after**,
@@ -3924,7 +4530,11 @@ mod tests {
         let mut tickets = Vec::new();
         for n in 0..EXECUTED_KEPT + 3 {
             tickets.push(servers.execute("tinymist.exportPng", "[]", true).unwrap());
-            tell.send(answer(id_of(&heard.try_recv().unwrap()), &format!("old {n}"))).unwrap();
+            tell.send(answer(
+                id_of(&heard.try_recv().unwrap()),
+                &format!("old {n}"),
+            ))
+            .unwrap();
         }
         servers.collect(&mut editor);
         assert_eq!(servers.executed.len(), EXECUTED_KEPT);
@@ -3964,13 +4574,20 @@ mod tests {
         let (mut editor, _path) = editor_on("h.rs", "fn main() {}\n");
         let (mut servers, _heard, tell) = Servers::pretend("rust");
         if let Some(server) = servers.running.get(&Servers::findable()) {
-            server.stderr_tail.lock().unwrap().push_back("index went past the end".into());
+            server
+                .stderr_tail
+                .lock()
+                .unwrap()
+                .push_back("index went past the end".into());
         }
         drop(tell);
         servers.collect(&mut editor);
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(said.contains(&Servers::findable()), "{said}");
-        assert!(said.contains("index went past the end"), "its last words: {said}");
+        assert!(
+            said.contains("index went past the end"),
+            "its last words: {said}"
+        );
         yumete_core::diag::log_on_this_thread(None);
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -3987,9 +4604,18 @@ mod tests {
     fn a_stopped_server_stays_stopped_until_it_is_restarted() {
         const CAT: &str = "/bin/cat";
         let mut config = yumete_config::Config::default();
-        config.lsp.insert("rust".into(), vec![yumete_config::Server { command: CAT.into(), ..Default::default() }]);
+        config.lsp.insert(
+            "rust".into(),
+            vec![yumete_config::Server {
+                command: CAT.into(),
+                ..Default::default()
+            }],
+        );
         let (mut editor, path) = editor_on("g.rs", "fn main() {}\n");
-        let mut servers = Servers { settle: std::time::Duration::ZERO, ..Default::default() };
+        let mut servers = Servers {
+            settle: std::time::Duration::ZERO,
+            ..Default::default()
+        };
         let (heard, tell) = servers.pretend_one("rust", CAT);
         servers.follow(&mut editor, &config);
         tell.send(Notice::Said {
@@ -4011,11 +4637,21 @@ mod tests {
 
         servers.obey(LspControl::Stop, &mut editor, &config);
         let went: Vec<String> = heard.try_iter().map(|m| method(&m)).collect();
-        assert_eq!(went, ["shutdown", "exit"], "asked to go before it is made to");
+        assert_eq!(
+            went,
+            ["shutdown", "exit"],
+            "asked to go before it is made to"
+        );
         assert!(servers.running.is_empty());
         assert_eq!(editor.problem_count(), 0, "its words go with it");
-        assert_eq!(servers.says.take(), Some(say!("lsp.stopped-on-request", CAT)));
-        assert_eq!(servers.standing(&editor, &config), Standing::Lost(Lost::Stopped(CAT.into())));
+        assert_eq!(
+            servers.says.take(),
+            Some(say!("lsp.stopped-on-request", CAT))
+        );
+        assert_eq!(
+            servers.standing(&editor, &config),
+            Standing::Lost(Lost::Stopped(CAT.into()))
+        );
         // A turn of the loop on the same file does not undo the stop.
         servers.follow(&mut editor, &config);
         assert!(servers.running.is_empty(), "stopped means stopped");
@@ -4038,12 +4674,26 @@ mod tests {
         let (mut editor, _path) = editor_on("i.rs", "fn main() {}\n");
         let (mut servers, _heard, _tell) = Servers::pretend("rust");
         servers.follow(&mut editor, &config);
-        servers.gone.insert("go".into(), Lost::Exited("gopls".into()));
+        servers
+            .gone
+            .insert("go".into(), Lost::Exited("gopls".into()));
         servers.obey(LspControl::Info, &mut editor, &config);
         let page = editor.current_buffer().rope().to_string();
-        assert!(page.contains(&say!("file.server-ready", Servers::findable())), "{page}");
-        assert!(page.contains(&say!("lsp.info-files", 1)), "told about the one file: {page}");
-        assert!(page.contains(&format!("go  {}", say!("file.server-exited", "gopls"))), "{page}");
-        assert!(editor.current_buffer().is_readonly(), "a report is not a document");
+        assert!(
+            page.contains(&say!("file.server-ready", Servers::findable())),
+            "{page}"
+        );
+        assert!(
+            page.contains(&say!("lsp.info-files", 1)),
+            "told about the one file: {page}"
+        );
+        assert!(
+            page.contains(&format!("go  {}", say!("file.server-exited", "gopls"))),
+            "{page}"
+        );
+        assert!(
+            editor.current_buffer().is_readonly(),
+            "a report is not a document"
+        );
     }
 }

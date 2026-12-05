@@ -110,7 +110,9 @@ impl Changes {
         let starts = || self.runs.iter().map(|run| run.at.start);
         match forward {
             true => starts().find(|&s| s > line).or_else(|| starts().next()),
-            false => starts().rfind(|&s| s < line).or_else(|| starts().next_back()),
+            false => starts()
+                .rfind(|&s| s < line)
+                .or_else(|| starts().next_back()),
         }
     }
 
@@ -152,8 +154,14 @@ impl Changes {
     /// 一次十幾毫秒；讀兩個小檔是微秒級的。倉在哪由 `.git` 往上找，和
     /// `book_root` 同一個走法。
     pub fn head_mark(path: &Path) -> Option<String> {
-        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let git = dir.ancestors().map(|d| d.join(".git")).find(|d| d.exists())?;
+        let dir = path
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let git = dir
+            .ancestors()
+            .map(|d| d.join(".git"))
+            .find(|d| d.exists())?;
         // 工作樹（`git worktree`）的 `.git` 是一個檔，寫着真正的 git 目錄在哪。
         let git = match git.is_dir() {
             true => git,
@@ -174,7 +182,9 @@ impl Changes {
         let now = std::fs::read_to_string(git.join(at)).unwrap_or_default();
         // reflog 每一次 `HEAD` 動過都追加一行，所以它的長度也是指紋的一部分——
         // packed-refs 底下那個 ref 檔不存在，光靠分支名看不出提交。
-        let logged = std::fs::metadata(git.join("logs/HEAD")).map(|m| m.len()).unwrap_or(0);
+        let logged = std::fs::metadata(git.join("logs/HEAD"))
+            .map(|m| m.len())
+            .unwrap_or(0);
         Some(format!("{head}\u{1}{}\u{1}{logged}", now.trim()))
     }
 
@@ -200,14 +210,22 @@ impl Changes {
         commit: &str,
         encoding: &'static crate::encoding::Encoding,
     ) -> Result<String, String> {
-        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let dir = path
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
         let Some(name) = path.file_name() else {
             return Err(path.display().to_string());
         };
         let mut arg = std::ffi::OsString::from(commit);
         arg.push(":./");
         arg.push(name);
-        let out = git().arg("show").arg(&arg).current_dir(dir).output().map_err(|e| e.to_string())?;
+        let out = git()
+            .arg("show")
+            .arg(&arg)
+            .current_dir(dir)
+            .output()
+            .map_err(|e| e.to_string())?;
         Self::shown(&out, path, encoding)
     }
 
@@ -232,14 +250,22 @@ impl Changes {
         commit: &str,
         encoding: &'static crate::encoding::Encoding,
     ) -> Result<String, NoText> {
-        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let dir = path
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
         let Some(name) = path.file_name() else {
             return Err(NoText::Git(path.display().to_string()));
         };
         let mut arg = std::ffi::OsString::from(commit);
         arg.push(":./");
         arg.push(name);
-        let out = git().arg("show").arg(&arg).current_dir(dir).output().map_err(|e| NoText::Git(e.to_string()))?;
+        let out = git()
+            .arg("show")
+            .arg(&arg)
+            .current_dir(dir)
+            .output()
+            .map_err(|e| NoText::Git(e.to_string()))?;
         if out.status.success() {
             return crate::encoding::read_bytes(&out.stdout, encoding)
                 .filter(|text| !text.contains('\0'))
@@ -253,7 +279,9 @@ impl Changes {
             .is_ok_and(|found| found.status.success());
         match there {
             true => Err(NoText::Missing),
-            false => Err(NoText::Git(String::from_utf8_lossy(&out.stderr).trim().to_string())),
+            false => Err(NoText::Git(
+                String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            )),
         }
     }
 
@@ -300,7 +328,10 @@ impl Changes {
         // read from disk with one would otherwise mark line 1 as changed.
         let strip = |s: &str| {
             let s = s.strip_prefix('\u{feff}').unwrap_or(s);
-            s.split('\n').map(|l| l.trim_end_matches('\r')).collect::<Vec<_>>().join("\n")
+            s.split('\n')
+                .map(|l| l.trim_end_matches('\r'))
+                .collect::<Vec<_>>()
+                .join("\n")
         };
         // **A directory of its own for each call**: one per
         // process let two callers at once — two tests on two threads — write
@@ -313,7 +344,15 @@ impl Changes {
         std::fs::write(&a, strip(base)).ok()?;
         std::fs::write(&b, strip(text)).ok()?;
         let out = std::process::Command::new("git")
-            .args(["--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "-U0", "--no-index", "--"])
+            .args([
+                "--no-optional-locks",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "-U0",
+                "--no-index",
+                "--",
+            ])
             .arg(&a)
             .arg(&b)
             .output()
@@ -324,7 +363,10 @@ impl Changes {
         if out.status.code().is_some_and(|c| c > 1) {
             return None;
         }
-        Some(Changes::from_diff(&String::from_utf8_lossy(&out.stdout), lines))
+        Some(Changes::from_diff(
+            &String::from_utf8_lossy(&out.stdout),
+            lines,
+        ))
     }
 
     /// 喊一次 `git`，把 `path` 跟 `HEAD` 那一份比出來。
@@ -362,7 +404,10 @@ impl Changes {
         if !out.status.success() {
             return None;
         }
-        Some(Changes::from_diff(&String::from_utf8_lossy(&out.stdout), lines))
+        Some(Changes::from_diff(
+            &String::from_utf8_lossy(&out.stdout),
+            lines,
+        ))
     }
 
     /// `git diff -U0` 的輸出 → 逐行的來歷。
@@ -441,7 +486,12 @@ fn parse(diff: &str, lines: usize) -> Changes {
             // 一行沒去、一行沒來：git 不會寫出這種，寫得出也沒話說。
             (0, 0) => {}
             // 純添。`+c,d` 的 c 是 1 起算的第一條新行。
-            (0, _) => runs.push(Run { at: from..from + new_n, how: Change::Added, was: Vec::new(), was_at: old_at }),
+            (0, _) => runs.push(Run {
+                at: from..from + new_n,
+                how: Change::Added,
+                was: Vec::new(),
+                was_at: old_at,
+            }),
             // 純刪。Warning: **`+c,0` 的 c 是缺口上面那一行**（1 起算），所以 0 起算
             // 的 `c` 正好是缺口**下面**那一行——剪口畫在它頭上。刪在檔頭時
             // c ＝ 0，0 起算的 0 就是第一行，同一條式子。
@@ -449,12 +499,27 @@ fn parse(diff: &str, lines: usize) -> Changes {
                 // 刪在檔尾：下面沒有行了，剪口改記在最後一行的腳下。
                 true => {
                     if lines > 0 {
-                        runs.push(Run { at: lines - 1..lines, how: Change::CutBelow, was: Vec::new(), was_at: old_at });
+                        runs.push(Run {
+                            at: lines - 1..lines,
+                            how: Change::CutBelow,
+                            was: Vec::new(),
+                            was_at: old_at,
+                        });
                     }
                 }
-                false => runs.push(Run { at: new_at..new_at + 1, how: Change::CutAbove, was: Vec::new(), was_at: old_at }),
+                false => runs.push(Run {
+                    at: new_at..new_at + 1,
+                    how: Change::CutAbove,
+                    was: Vec::new(),
+                    was_at: old_at,
+                }),
             },
-            _ => runs.push(Run { at: from..from + new_n, how: Change::Changed, was: Vec::new(), was_at: old_at }),
+            _ => runs.push(Run {
+                at: from..from + new_n,
+                how: Change::Changed,
+                was: Vec::new(),
+                was_at: old_at,
+            }),
         }
     }
     // `-U0` 的 hunk 在新檔那一側本來就互不重疊——git 把貼着的改動併成一條。
@@ -512,7 +577,12 @@ pub struct FileStatus {
 /// never while drawing. `None` outside a repository or without git.
 pub fn status(dir: &Path) -> Option<(PathBuf, Vec<FileStatus>)> {
     let run = |args: &[&str]| -> Option<Vec<u8>> {
-        let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .ok()?;
         out.status.success().then_some(out.stdout)
     };
     let top = run(&["rev-parse", "--show-toplevel"])?;
@@ -534,7 +604,9 @@ pub fn parse_status(raw: &[u8]) -> Vec<FileStatus> {
         let (x, y) = (field[0] as char, field[1] as char);
         let path = String::from_utf8_lossy(&field[3..]).into_owned();
         let was = match matches!(x, 'R' | 'C') || matches!(y, 'R' | 'C') {
-            true => fields.next().map(|f| String::from_utf8_lossy(f).into_owned()),
+            true => fields
+                .next()
+                .map(|f| String::from_utf8_lossy(f).into_owned()),
             false => None,
         };
         let conflict = matches!((x, y), ('D', 'D') | ('A', 'A') | ('U', _) | (_, 'U'));
@@ -557,11 +629,20 @@ pub fn parse_status(raw: &[u8]) -> Vec<FileStatus> {
                     _ => 'M',
                 };
                 // A new file with more edits on top is still a new file.
-                let letter = if x == 'A' && letter == 'M' { 'A' } else { letter };
+                let letter = if x == 'A' && letter == 'M' {
+                    'A'
+                } else {
+                    letter
+                };
                 (letter, staging)
             }
         };
-        out.push(FileStatus { path, letter, staging, was });
+        out.push(FileStatus {
+            path,
+            letter,
+            staging,
+            was,
+        });
     }
     out
 }
@@ -575,7 +656,10 @@ pub fn parse_status(raw: &[u8]) -> Vec<FileStatus> {
 /// never shows. `commit` goes to git as typed and must name one commit: a
 /// range is refused in git's own words, as are a commit that does not exist
 /// and a directory outside a repository.
-pub fn changed_since(dir: &Path, commit: &str) -> Result<(PathBuf, String, Vec<FileStatus>), String> {
+pub fn changed_since(
+    dir: &Path,
+    commit: &str,
+) -> Result<(PathBuf, String, Vec<FileStatus>), String> {
     let run = |at: &Path, args: &[&str]| -> Result<Vec<u8>, String> {
         let out = std::process::Command::new("git")
             .arg("--no-optional-locks")
@@ -594,7 +678,10 @@ pub fn changed_since(dir: &Path, commit: &str) -> Result<(PathBuf, String, Vec<F
     // `main...` is git's own spelling for **since this branch left main**:
     // the commit both share, so what main did after the split is not counted
     // as this branch's change. The working tree is still the other side.
-    let base = match commit.strip_suffix("...").filter(|name| !name.is_empty() && !name.contains("..")) {
+    let base = match commit
+        .strip_suffix("...")
+        .filter(|name| !name.is_empty() && !name.contains(".."))
+    {
         Some(name) => {
             let shared = run(&top, &["merge-base", "--end-of-options", name, "HEAD"])?;
             String::from_utf8_lossy(&shared).trim().to_string()
@@ -602,16 +689,40 @@ pub fn changed_since(dir: &Path, commit: &str) -> Result<(PathBuf, String, Vec<F
         None => commit.to_string(),
     };
     let commit = base.as_str();
-    let raw = run(&top, &["diff", "--name-status", "-z", "--find-renames", "--end-of-options", commit, "--"])?;
+    let raw = run(
+        &top,
+        &[
+            "diff",
+            "--name-status",
+            "-z",
+            "--find-renames",
+            "--end-of-options",
+            commit,
+            "--",
+        ],
+    )?;
     // `a..b` is a range to `git diff`; asked for one commit, git says it is
     // not one.
-    run(&top, &["rev-parse", "--verify", "--end-of-options", &format!("{commit}^{{commit}}")])?;
+    run(
+        &top,
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{commit}^{{commit}}"),
+        ],
+    )?;
     let mut files = parse_name_status(&raw);
     let untracked = run(&top, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     for path in untracked.split(|&b| b == 0).filter(|f| !f.is_empty()) {
         let path = String::from_utf8_lossy(path).into_owned();
         if !files.iter().any(|f| f.path == path) {
-            files.push(FileStatus { path, letter: 'U', staging: Staging::Unstaged, was: None });
+            files.push(FileStatus {
+                path,
+                letter: 'U',
+                staging: Staging::Unstaged,
+                was: None,
+            });
         }
     }
     Ok((top, base, files))
@@ -634,7 +745,8 @@ pub enum NoText {
 /// the editor at a password prompt drawn over the page.
 fn git() -> std::process::Command {
     let mut git = std::process::Command::new("git");
-    git.args(["--no-optional-locks", "--literal-pathspecs"]).env("GIT_TERMINAL_PROMPT", "0");
+    git.args(["--no-optional-locks", "--literal-pathspecs"])
+        .env("GIT_TERMINAL_PROMPT", "0");
     git
 }
 
@@ -663,7 +775,11 @@ pub(crate) fn git_at(dir: &Path, at: i64, args: &[&str]) -> String {
         .env("GIT_COMMITTER_DATE", &date)
         .output()
         .expect("git runs");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -709,7 +825,10 @@ const LOG_END: char = '\u{1e}';
 /// branch. The whole list, since a list cut short cannot be searched. A file
 /// git does not track has an empty list.
 pub fn log_of(path: &Path) -> Result<Vec<Commit>, String> {
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let Some(name) = path.file_name() else {
         return Err(path.display().to_string());
     };
@@ -738,12 +857,24 @@ pub fn parse_log(raw: &[u8]) -> Vec<Commit> {
             let mut fields = record.splitn(7, LOG_FIELD);
             let hash = fields.next().filter(|h| !h.is_empty())?.to_string();
             let short = fields.next()?.to_string();
-            let parents = fields.next()?.split_whitespace().map(str::to_string).collect();
+            let parents = fields
+                .next()?
+                .split_whitespace()
+                .map(str::to_string)
+                .collect();
             let time = fields.next()?.trim().parse().unwrap_or(0);
             let author = fields.next()?.to_string();
             let subject = fields.next()?.to_string();
             let message = fields.next()?.trim_end().to_string();
-            Some(Commit { hash, short, parents, time, author, subject, message })
+            Some(Commit {
+                hash,
+                short,
+                parents,
+                time,
+                author,
+                subject,
+                message,
+            })
         })
         .collect()
 }
@@ -757,7 +888,9 @@ pub fn parse_name_status(raw: &[u8]) -> Vec<FileStatus> {
     let text = |f: &[u8]| String::from_utf8_lossy(f).into_owned();
     while let Some(field) = fields.next() {
         let kind = field[0] as char;
-        let Some(first) = fields.next().map(text) else { break };
+        let Some(first) = fields.next().map(text) else {
+            break;
+        };
         let (path, was) = match kind {
             'R' | 'C' => match fields.next() {
                 Some(new) => (text(new), Some(first)),
@@ -772,7 +905,12 @@ pub fn parse_name_status(raw: &[u8]) -> Vec<FileStatus> {
             'U' => ('C', Staging::Conflict),
             _ => ('M', Staging::Unstaged),
         };
-        out.push(FileStatus { path, letter, staging, was });
+        out.push(FileStatus {
+            path,
+            letter,
+            staging,
+            was,
+        });
     }
     out
 }
@@ -801,7 +939,10 @@ mod tests {
         assert_eq!(got.len(), 2);
         assert_eq!(got[0].hash, "aaaa1111");
         assert_eq!(got[0].short, "aaaa");
-        assert_eq!(got[0].parents, vec!["bbbb2222".to_string(), "cccc3333".to_string()]);
+        assert_eq!(
+            got[0].parents,
+            vec!["bbbb2222".to_string(), "cccc3333".to_string()]
+        );
         assert_eq!(got[0].time, 1_700_000_100);
         assert_eq!(got[0].author, "Ann Lee");
         assert_eq!(got[0].subject, "[core] second");
@@ -823,8 +964,10 @@ mod tests {
     #[test]
     fn status_is_read_into_letters_and_staging() {
         let raw = b" M edited.md\0M  staged.md\0MM half.md\0?? new.md\0A  added.md\0AM added-then-edited.md\0 D gone.md\0R  to.md\0from.md\0UU fight.md\0!! ignored.md\0";
-        let got: Vec<(String, char, Staging)> =
-            parse_status(raw).into_iter().map(|f| (f.path, f.letter, f.staging)).collect();
+        let got: Vec<(String, char, Staging)> = parse_status(raw)
+            .into_iter()
+            .map(|f| (f.path, f.letter, f.staging))
+            .collect();
         let want = [
             ("edited.md", 'M', Staging::Unstaged),
             ("staged.md", 'M', Staging::Staged),
@@ -836,7 +979,10 @@ mod tests {
             ("to.md", 'R', Staging::Staged),
             ("fight.md", 'C', Staging::Conflict),
         ];
-        let want: Vec<(String, char, Staging)> = want.iter().map(|(p, l, s)| (p.to_string(), *l, *s)).collect();
+        let want: Vec<(String, char, Staging)> = want
+            .iter()
+            .map(|(p, l, s)| (p.to_string(), *l, *s))
+            .collect();
         assert_eq!(got, want);
     }
 
@@ -845,8 +991,10 @@ mod tests {
     #[test]
     fn name_status_is_read_into_letters_and_the_old_name() {
         let raw = b"M\0edited.md\0A\0new.md\0D\0gone/old.md\0R087\0from.md\0to.md\0C100\0src.md\0copy.md\0T\0link\0U\0fight.md\0";
-        let got: Vec<(String, char, Option<String>)> =
-            parse_name_status(raw).into_iter().map(|f| (f.path, f.letter, f.was)).collect();
+        let got: Vec<(String, char, Option<String>)> = parse_name_status(raw)
+            .into_iter()
+            .map(|f| (f.path, f.letter, f.was))
+            .collect();
         let want = [
             ("edited.md", 'M', None),
             ("new.md", 'A', None),
@@ -856,11 +1004,20 @@ mod tests {
             ("link", 'M', None),
             ("fight.md", 'C', None),
         ];
-        let want: Vec<(String, char, Option<String>)> =
-            want.iter().map(|(p, l, w)| (p.to_string(), *l, w.map(str::to_string))).collect();
+        let want: Vec<(String, char, Option<String>)> = want
+            .iter()
+            .map(|(p, l, w)| (p.to_string(), *l, w.map(str::to_string)))
+            .collect();
         assert_eq!(got, want);
-        let staging: Vec<Staging> = parse_name_status(raw).into_iter().map(|f| f.staging).collect();
-        assert_eq!(staging.last(), Some(&Staging::Conflict), "unmerged is a conflict");
+        let staging: Vec<Staging> = parse_name_status(raw)
+            .into_iter()
+            .map(|f| f.staging)
+            .collect();
+        assert_eq!(
+            staging.last(),
+            Some(&Staging::Conflict),
+            "unmerged is a conflict"
+        );
         assert!(staging[..6].iter().all(|s| *s == Staging::Unstaged));
     }
 
@@ -885,7 +1042,9 @@ mod tests {
         assert_eq!(cut.was_at, 5, "剪掉的那兩行在 HEAD 裏從第 5 行起");
         // Warning: `--- a/x` 是檔頭，不是刪掉的行。
         assert!(
-            c.runs.iter().all(|run| !run.was.iter().any(|line| line.starts_with("-- a/"))),
+            c.runs
+                .iter()
+                .all(|run| !run.was.iter().any(|line| line.starts_with("-- a/"))),
             "檔頭混進原文了"
         );
     }
@@ -895,7 +1054,10 @@ mod tests {
     /// a file header, so restoring the change lost it.
     #[test]
     fn a_removed_rule_is_kept_for_restoring() {
-        let c = parse("--- a/doc.md\n+++ b/doc.md\n@@ -2,2 +2 @@\n----\n----\n+NEW\n", 3);
+        let c = parse(
+            "--- a/doc.md\n+++ b/doc.md\n@@ -2,2 +2 @@\n----\n----\n+NEW\n",
+            3,
+        );
         let run = c.run_at(1).expect("line 2 changed");
         assert_eq!(run.was, ["---", "---"]);
     }

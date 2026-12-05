@@ -11,8 +11,15 @@ pub(crate) const BLOCK: u16 = 2;
 /// window's scrollbar column, each over the edge it opens.
 fn drawn_block(side: Side, hit: Rect) -> Rect {
     match side {
-        Side::Left => Rect { width: hit.width.min(1), ..hit },
-        Side::Right => Rect { x: hit.x + hit.width.saturating_sub(1), width: hit.width.min(1), ..hit },
+        Side::Left => Rect {
+            width: hit.width.min(1),
+            ..hit
+        },
+        Side::Right => Rect {
+            x: hit.x + hit.width.saturating_sub(1),
+            width: hit.width.min(1),
+            ..hit
+        },
     }
 }
 
@@ -32,7 +39,12 @@ fn block_arrow(side: Side, open: bool) -> &'static str {
 /// it is open, gold when the keys are in it, with the arrow of
 /// [`block_arrow`] knocked out of it in the paper's colour. The other cell
 /// a click answers on keeps the tab line's ground.
-pub(crate) fn draw_sidebar_blocks(frame: &mut Frame, editor: &Editor, config: &Config, blocks: [Rect; 2]) {
+pub(crate) fn draw_sidebar_blocks(
+    frame: &mut Frame,
+    editor: &Editor,
+    config: &Config,
+    blocks: [Rect; 2],
+) {
     let ink = crate::theme::Palette::of(config);
     let air = ink.ground(yumete_config::rung::CHROME);
     let buf = frame.buffer_mut();
@@ -51,7 +63,9 @@ pub(crate) fn draw_sidebar_blocks(frame: &mut Frame, editor: &Editor, config: &C
         for x in hit.x..hit.x + hit.width {
             if let Some(cell) = buf.cell_mut((x, hit.y)) {
                 match x == drawn.x {
-                    true => cell.set_symbol(block_arrow(side, open)).set_style(Style::default().bg(colour).fg(ink.paper())),
+                    true => cell
+                        .set_symbol(block_arrow(side, open))
+                        .set_style(Style::default().bg(colour).fg(ink.paper())),
                     false => cell.set_symbol(" ").set_style(air),
                 };
             }
@@ -118,7 +132,10 @@ pub(crate) fn sidebar_columns(editor: &Editor, total: u16) -> [u16; 2] {
     if !editor.room_for_a_panel() || editor.zen() && editor.panel_focus().is_none() {
         return [0, 0];
     }
-    columns_for(total, Side::BOTH.map(|side| editor.panel(side).is_some().then(|| editor.width_of(side))))
+    columns_for(
+        total,
+        Side::BOTH.map(|side| editor.panel(side).is_some().then(|| editor.width_of(side))),
+    )
 }
 
 /// **[`sidebar_columns`]' arithmetic on its own**: the columns each side
@@ -195,7 +212,12 @@ pub(crate) fn snap_width(
         columns_for(total, asked)[side as usize] as usize
     };
     Width::every()
-        .min_by_key(|&step| (gets(step).abs_diff(wanted), step.fraction().0.abs_diff(now.fraction().0)))
+        .min_by_key(|&step| {
+            (
+                gets(step).abs_diff(wanted),
+                step.fraction().0.abs_diff(now.fraction().0),
+            )
+        })
         .unwrap_or(now)
 }
 
@@ -216,7 +238,11 @@ pub(crate) fn sidebar_border_at(
             Side::Left => p.x + p.width.saturating_sub(1),
             Side::Right => p.x,
         };
-        editor.panel(side).is_some() && p.width > 0 && mouse.column == inside && mouse.row >= p.y && mouse.row < p.y + p.height
+        editor.panel(side).is_some()
+            && p.width > 0
+            && mouse.column == inside
+            && mouse.row >= p.y
+            && mouse.row < p.y + p.height
     })
 }
 
@@ -257,7 +283,12 @@ pub(crate) fn sidebar_row_at(
 /// step [`snap_width`] chooses for the width the pointer implies — the
 /// columns from the window's edge to the pointer, the border's own
 /// included. `false` once there is no border left to hold.
-pub(crate) fn drag_the_border(editor: &mut Editor, size: Option<ratatui::layout::Size>, side: Side, column: u16) -> bool {
+pub(crate) fn drag_the_border(
+    editor: &mut Editor,
+    size: Option<ratatui::layout::Size>,
+    side: Side,
+    column: u16,
+) -> bool {
     let Some(size) = size else { return false };
     if editor.panel(side).is_none() || !editor.room_for_a_panel() {
         return false;
@@ -267,7 +298,10 @@ pub(crate) fn drag_the_border(editor: &mut Editor, size: Option<ratatui::layout:
         Side::Right => (size.width as usize).saturating_sub(column as usize),
     };
     let asked = Side::BOTH.map(|s| editor.panel(s).is_some().then(|| editor.width_of(s)));
-    editor.set_width_of(side, snap_width(size.width, side, asked, editor.width_of(side), wanted));
+    editor.set_width_of(
+        side,
+        snap_width(size.width, side, asked, editor.width_of(side), wanted),
+    );
     true
 }
 
@@ -408,7 +442,10 @@ pub(crate) fn draw_sidebar(
                 (icon_cell(config.editor.icons, what), row.depth * 2 + 2)
             }
             View::Buffers => {
-                let name = row.path.file_name().map(|n| n.to_string_lossy().into_owned());
+                let name = row
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned());
                 let what = name.as_deref().map_or(Iconed::Blank, Iconed::File);
                 (icon_cell(config.editor.icons, what), 2)
             }
@@ -424,7 +461,11 @@ pub(crate) fn draw_sidebar(
                 };
                 format!("{}{mark}{icon_text}{}", "  ".repeat(row.depth), row.name)
             }
-            View::Buffers => format!("{} {icon_text}{}", if row.expanded { "▸" } else { " " }, row.name),
+            View::Buffers => format!(
+                "{} {icon_text}{}",
+                if row.expanded { "▸" } else { " " },
+                row.name
+            ),
             // The mark goes in front of the indent rather than after it, so
             // that 「does this fold, and is it open」 reads down one column
             // (#37). Spending two cells per level on marks instead would cost
@@ -449,7 +490,10 @@ pub(crate) fn draw_sidebar(
         // **A heading's count at the right edge**, quiet, the way a table of
         // contents sets its page numbers. It goes when the
         // title would be left fewer than eight cells.
-        let aside = row.aside.as_deref().filter(|a| room >= yumete_cjk::str_width(a) + 9);
+        let aside = row
+            .aside
+            .as_deref()
+            .filter(|a| room >= yumete_cjk::str_width(a) + 9);
         let room = match aside {
             Some(a) => room - yumete_cjk::str_width(a) - 1,
             None => room,
@@ -462,13 +506,21 @@ pub(crate) fn draw_sidebar(
         // chosen row. A folder's stays in the folder's gold.
         if let Some(icon) = icon.as_deref().filter(|_| !picked && !row.is_dir) {
             if yumete_cjk::str_width(&title) >= icon_at + yumete_cjk::str_width(icon) {
-                put_text(buf, from + 1 + icon_at as u16, y, to, icon.trim_end(), text.fg(ink.quiet()));
+                put_text(
+                    buf,
+                    from + 1 + icon_at as u16,
+                    y,
+                    to,
+                    icon.trim_end(),
+                    text.fg(ink.quiet()),
+                );
             }
         }
         // **A row cut with `…` has its whole name in a hover panel**; a row
         // shown whole has nothing to add.
         crate::hover::offer(Rect::new(from + 1, y, room as u16, 1), false, |_| {
-            crate::hover::cut_words(&line, &title).map(|_| crate::hover::Said::new(String::new(), row.name.clone()))
+            crate::hover::cut_words(&line, &title)
+                .map(|_| crate::hover::Said::new(String::new(), row.name.clone()))
         });
         if closed {
             let start = from as usize + 2 + yumete_cjk::str_width(&title);
@@ -606,10 +658,12 @@ pub(crate) fn sidebar_shell(
         put_text(buf, x, area.y, wall_b, rule, line);
     }
     if let Some(cell) = buf.cell_mut((outside, area.y)) {
-        cell.set_symbol(corner(side, true, false, focused)).set_style(line);
+        cell.set_symbol(corner(side, true, false, focused))
+            .set_style(line);
     }
     if let Some(cell) = buf.cell_mut((inside, area.y)) {
-        cell.set_symbol(corner(side, true, true, focused)).set_style(line);
+        cell.set_symbol(corner(side, true, true, focused))
+            .set_style(line);
     }
     // **The wall facing the page is a handle**: the whole column drags the
     // side wider or narrower ([`sidebar_border_at`]), and two `⣿` at its
@@ -629,10 +683,12 @@ pub(crate) fn sidebar_shell(
             put_text(buf, x, y, wall_b, rule, line);
         }
         if let Some(cell) = buf.cell_mut((outside, y)) {
-            cell.set_symbol(corner(side, false, false, focused)).set_style(line);
+            cell.set_symbol(corner(side, false, false, focused))
+                .set_style(line);
         }
         if let Some(cell) = buf.cell_mut((inside, y)) {
-            cell.set_symbol(corner(side, false, true, focused)).set_style(line);
+            cell.set_symbol(corner(side, false, true, focused))
+                .set_style(line);
         }
         if focused {
             {
@@ -676,7 +732,17 @@ pub(crate) fn sidebar_shell(
     // On a stroke, so what a panel adds two cells on starts on one too.
     let head_at = head_at + head_at.saturating_sub(wall_a) % step;
     let floor_ink = line;
-    Shell { from, to, head, head_at, area: room, floor, floor_ink, walls: (wall_a, wall_b), step }
+    Shell {
+        from,
+        to,
+        head,
+        head_at,
+        area: room,
+        floor,
+        floor_ink,
+        walls: (wall_a, wall_b),
+        step,
+    }
 }
 
 /// **How close two presses must be to be one double click.** Terminals
@@ -756,7 +822,14 @@ impl Shell {
 
     /// **A rule from wall to wall on row `y`**, a tee at each end, its strokes
     /// on the same cells as the top rule's.
-    pub(crate) fn rule_across(&self, buf: &mut ratatui::buffer::Buffer, y: u16, tee: (&str, &str), stroke: &str, style: Style) {
+    pub(crate) fn rule_across(
+        &self,
+        buf: &mut ratatui::buffer::Buffer,
+        y: u16,
+        tee: (&str, &str),
+        stroke: &str,
+        style: Style,
+    ) {
         let (a, b) = self.walls;
         put_text(buf, a, y, a + self.step, tee.0, style);
         let mut x = a + self.step;
@@ -777,8 +850,17 @@ impl Shell {
 /// Warning: **數字兩邊各留一格空氣。** 貼着角寫出來的是「╰8/11───」，讀起來像
 /// 被擠出去的。
 pub(crate) fn count_on_the_floor(frame: &mut Frame, shell: &Shell, at: usize, all: usize) {
-    let (Some(y), true) = (shell.floor, at < all) else { return };
-    put_text(frame.buffer_mut(), shell.from + 1, y, shell.to, &format!(" {at}/{all} "), shell.floor_ink);
+    let (Some(y), true) = (shell.floor, at < all) else {
+        return;
+    };
+    put_text(
+        frame.buffer_mut(),
+        shell.from + 1,
+        y,
+        shell.to,
+        &format!(" {at}/{all} "),
+        shell.floor_ink,
+    );
 }
 
 /// **The sidebar's 百科 page** (#287): the entry the cursor is on, kept in
@@ -806,7 +888,9 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
     let width = to.saturating_sub(from_x).max(1) as usize;
     // Warning: **走不到這裏了**（#426）：`draw_wiki` 只在 `info_now()` 答「百科」
     // 的時候纔叫得到，而那一句本身就要求 `wiki_here()` 有東西。留着當個兜底。
-    let Some(view) = editor.wiki_here() else { return };
+    let Some(view) = editor.wiki_here() else {
+        return;
+    };
     // Warning: **`y` 是**這一條**裏的第幾行，不是屏幕的第幾行。** 屏幕那一行是
     // `area.y + y - scroll`——`scroll` 之前的照走不畫，這樣
     // 折行、表格、分隔綫的計算一個字都不用動，而 `j` 真的翻得動。
@@ -818,13 +902,17 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
     // 那一刻；沒走完就說明下面還有，本來也不用夾。`G` 存的是 `usize::MAX`，所以
     // 它走的是整條（一條兩萬行的詞條走一趟是二十毫秒，一次 `G` 一趟，不是一幀
     // 一趟）。
-    let total = walk_wiki(&view, width, scroll, deep, &mut rows, head, quiet, text, ink);
+    let total = walk_wiki(
+        &view, width, scroll, deep, &mut rows, head, quiet, text, ink,
+    );
     if let Some(total) = total {
         let last = total.saturating_sub(deep);
         if scroll > last {
             scroll = last;
             rows.clear();
-            walk_wiki(&view, width, scroll, deep, &mut rows, head, quiet, text, ink);
+            walk_wiki(
+                &view, width, scroll, deep, &mut rows, head, quiet, text, ink,
+            );
         }
     }
     editor.set_wiki_scroll(scroll);
@@ -848,7 +936,8 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
     // 數一遍不值得，那時候就不寫數字。
     const CAP: usize = 5_000;
     let mut nothing = Vec::new();
-    let all = total.or_else(|| walk_wiki(&view, width, CAP, 0, &mut nothing, head, quiet, text, ink));
+    let all =
+        total.or_else(|| walk_wiki(&view, width, CAP, 0, &mut nothing, head, quiet, text, ink));
     // What the four paging keys can move; an entry too long to count has
     // more than any of them.
     editor.note_sidebar_room(Some(all.map_or(usize::MAX, |all| all.saturating_sub(deep))));
@@ -907,7 +996,9 @@ fn walk_wiki(
                 return false;
             }
             if *y >= scroll {
-                let row: String = chars[a.min(chars.len())..b.min(chars.len())].iter().collect();
+                let row: String = chars[a.min(chars.len())..b.min(chars.len())]
+                    .iter()
+                    .collect();
                 rows.push((*y, row, style, None));
             }
             *y += 1;
@@ -960,9 +1051,12 @@ fn walk_wiki(
             let table = matches!(&part.lines[at], WikiLine::Text(t) if panel::is_table_row(t));
             if !table {
                 let drawn = match &part.lines[at] {
-                    WikiLine::Heading(depth, title) => {
-                        line(rows, &mut y, &format!("{} {title}", "#".repeat(*depth)), head)
-                    }
+                    WikiLine::Heading(depth, title) => line(
+                        rows,
+                        &mut y,
+                        &format!("{} {title}", "#".repeat(*depth)),
+                        head,
+                    ),
                     WikiLine::Text(t) => read(rows, &mut y, t),
                 };
                 if !drawn {

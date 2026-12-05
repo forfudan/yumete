@@ -114,7 +114,10 @@ pub(crate) struct Recent<T> {
 impl<T: Clone> Recent<T> {
     /// Room for `size` answers.
     pub(crate) fn new(size: usize) -> Self {
-        Self { kept: RefCell::new(Vec::new()), size }
+        Self {
+            kept: RefCell::new(Vec::new()),
+            size,
+        }
     }
 
     /// The first answer kept that `matches`, moved to the front.

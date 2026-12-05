@@ -126,7 +126,12 @@ impl Names {
             by_head.entry((key(name[0]), n)).or_default().push(i);
             by_tail.entry((key(name[n - 1]), n)).or_default().push(i);
         }
-        Names { names: list, lengths, by_head, by_tail }
+        Names {
+            names: list,
+            lengths,
+            by_head,
+            by_tail,
+        }
     }
 
     /// No name of two characters or more.
@@ -223,7 +228,11 @@ enum Found {
 /// character is simply another character, or more than one is off in sound.
 type Compared = (Vec<(char, char)>, Vec<Reason>);
 
-fn compare(written: &[char], name: &[char], alike: &impl Fn(char, char) -> bool) -> Option<Compared> {
+fn compare(
+    written: &[char],
+    name: &[char],
+    alike: &impl Fn(char, char) -> bool,
+) -> Option<Compared> {
     let mut pairs = Vec::new();
     let mut reasons: BTreeSet<Reason> = BTreeSet::new();
     let mut sounds = 0usize;
@@ -325,7 +334,10 @@ mod tests {
     /// included — which is why there are two indexes and not one.
     #[test]
     fn the_wrong_character_may_be_the_first_one() {
-        assert!(check("尘翁亭。\n", &names(&["醉翁亭"]), alike).is_empty(), "尘 and 醉 are not one sound");
+        assert!(
+            check("尘翁亭。\n", &names(&["醉翁亭"]), alike).is_empty(),
+            "尘 and 醉 are not one sound"
+        );
         let found = check("罪翁亭。\n", &names(&["醉翁亭"]), alike);
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].column, 0);

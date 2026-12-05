@@ -54,7 +54,14 @@ pub fn is_blank(c: char) -> bool {
 /// **The blanks of one row to mark**, as char indices into the rope, in
 /// order. The row is `from..to` of line `line`; `selections` are the drawn
 /// selections, each `(start, end)` with `end` one past its last character.
-pub fn marks(rope: &Rope, line: usize, from: usize, to: usize, show: Show, selections: &[(usize, usize)]) -> Vec<usize> {
+pub fn marks(
+    rope: &Rope,
+    line: usize,
+    from: usize,
+    to: usize,
+    show: Show,
+    selections: &[(usize, usize)],
+) -> Vec<usize> {
     if show == Show::Off || line >= rope.len_lines() {
         return Vec::new();
     }
@@ -70,8 +77,19 @@ pub fn marks(rope: &Rope, line: usize, from: usize, to: usize, show: Show, selec
     let blank_at = |i: usize| (start..end).contains(&i) && is_blank(rope.char(i));
     // The line's first and last characters that are not blanks; `None` for a
     // line of nothing else. Each scan stops at the first such character.
-    let first = || rope.chars_at(start).take(end - start).position(|c| !is_blank(c)).map(|n| start + n);
-    let last = || rope.chars_at(end).reversed().take(end - start).position(|c| !is_blank(c)).map(|n| end - 1 - n);
+    let first = || {
+        rope.chars_at(start)
+            .take(end - start)
+            .position(|c| !is_blank(c))
+            .map(|n| start + n)
+    };
+    let last = || {
+        rope.chars_at(end)
+            .reversed()
+            .take(end - start)
+            .position(|c| !is_blank(c))
+            .map(|n| end - 1 - n)
+    };
     let wanted: Box<dyn Fn(usize, char) -> bool + '_> = match show {
         Show::Off => return Vec::new(),
         Show::All => Box::new(|_, _| true),
@@ -112,7 +130,14 @@ mod tests {
         row(&rope, line, start, end, show, selections)
     }
 
-    fn row(rope: &Rope, line: usize, from: usize, to: usize, show: Show, selections: &[(usize, usize)]) -> String {
+    fn row(
+        rope: &Rope,
+        line: usize,
+        from: usize,
+        to: usize,
+        show: Show,
+        selections: &[(usize, usize)],
+    ) -> String {
         let marked = marks(rope, line, from, to, show, selections);
         rope.slice(from..to)
             .chars()
@@ -129,7 +154,16 @@ mod tests {
     #[test]
     fn the_words_name_the_modes_in_order() {
         let read: Vec<Show> = Show::NAMES.iter().filter_map(|w| Show::parse(w)).collect();
-        assert_eq!(read, [Show::Off, Show::Boundary, Show::Selection, Show::Trailing, Show::All]);
+        assert_eq!(
+            read,
+            [
+                Show::Off,
+                Show::Boundary,
+                Show::Selection,
+                Show::Trailing,
+                Show::All
+            ]
+        );
         assert_eq!(Show::parse("none"), None);
     }
 
@@ -144,7 +178,10 @@ mod tests {
     /// one space between words stays bare.
     #[test]
     fn boundary_leaves_a_single_space_between_words_bare() {
-        assert_eq!(picture("  ab cd  ef\tgh \n", 0, Show::Boundary, &[]), "··xx_xx··xx·xx·");
+        assert_eq!(
+            picture("  ab cd  ef\tgh \n", 0, Show::Boundary, &[]),
+            "··xx_xx··xx·xx·"
+        );
         assert_eq!(picture("ab\tcd\n", 0, Show::Boundary, &[]), "xx·xx");
         assert_eq!(picture("ab \tcd\n", 0, Show::Boundary, &[]), "xx··xx");
         assert_eq!(picture("   \n", 0, Show::Boundary, &[]), "···");
@@ -160,7 +197,10 @@ mod tests {
 
     #[test]
     fn trailing_is_what_follows_the_last_other_character() {
-        assert_eq!(picture("  ab cd \t \n", 0, Show::Trailing, &[]), "__xx_xx···");
+        assert_eq!(
+            picture("  ab cd \t \n", 0, Show::Trailing, &[]),
+            "__xx_xx···"
+        );
         assert_eq!(picture("ab\n", 0, Show::Trailing, &[]), "xx");
         assert_eq!(picture(" \t \n", 0, Show::Trailing, &[]), "···");
         // A line break of either kind is not part of the row.
@@ -193,7 +233,10 @@ mod tests {
     fn selection_marks_the_blanks_inside_every_selection() {
         let text = "a b c d e\n";
         assert_eq!(picture(text, 0, Show::Selection, &[]), "x_x_x_x_x");
-        assert_eq!(picture(text, 0, Show::Selection, &[(0, 3), (5, 6)]), "x·x_x·x_x");
+        assert_eq!(
+            picture(text, 0, Show::Selection, &[(0, 3), (5, 6)]),
+            "x·x_x·x_x"
+        );
     }
 
     /// **A CJK line**: a 漢字 is a character like any other, and an

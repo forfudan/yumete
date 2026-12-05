@@ -17,7 +17,10 @@ fn sources() -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut todo = vec![root.join("crates")];
     while let Some(dir) = todo.pop() {
-        for entry in std::fs::read_dir(&dir).expect("a crate directory").flatten() {
+        for entry in std::fs::read_dir(&dir)
+            .expect("a crate directory")
+            .flatten()
+        {
             let path = entry.path();
             if path.is_dir() {
                 if path.file_name().is_some_and(|n| n == "target") {

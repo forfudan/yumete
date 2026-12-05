@@ -31,9 +31,16 @@ fn one_dark_stays_dark_and_says_so_when_light_is_asked_for() {
     // table and the accents are what come from the mood.
     for name in ["one-dark", "monokai", "dracula"] {
         let theme = ThemeConfig::named(name).expect("a theme by that name");
-        let (light, dark) = (Palette::of_theme(&theme, false), Palette::of_theme(&theme, true));
+        let (light, dark) = (
+            Palette::of_theme(&theme, false),
+            Palette::of_theme(&theme, true),
+        );
         assert!(light.borrowed(), "{name}");
-        assert_eq!(light.pinned(|p| p.keyword), dark.pinned(|p| p.keyword), "{name}");
+        assert_eq!(
+            light.pinned(|p| p.keyword),
+            dark.pinned(|p| p.keyword),
+            "{name}"
+        );
         assert!(light.pinned(|p| p.keyword).is_some(), "{name}");
         assert_eq!(light.mark(), dark.mark(), "{name}");
         assert_eq!(light.gold(), dark.gold(), "{name}");

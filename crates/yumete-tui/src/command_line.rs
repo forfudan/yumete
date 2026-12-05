@@ -26,7 +26,11 @@ pub(crate) fn prompt_preedit(editor: &Editor, ime: &ImeSession) -> String {
 /// **The 中/英 tag at the right has its own room**, so a long value and its
 /// caret do not run under `[中 靈明]`: the line is fitted to
 /// the row less the tag and a space before it ([`value_line_tag`]).
-pub(crate) fn prompt_view(editor: &Editor, ime: &ImeSession, width: u16) -> Option<(String, usize)> {
+pub(crate) fn prompt_view(
+    editor: &Editor,
+    ime: &ImeSession,
+    width: u16,
+) -> Option<(String, usize)> {
     let label = editor.prompt_label()?;
     if editor.mode() != Mode::Value {
         return Some((label, 0));
@@ -45,7 +49,9 @@ pub(crate) fn prompt_view(editor: &Editor, ime: &ImeSession, width: u16) -> Opti
     let room = width.saturating_sub(yumete_cjk::str_width(&label) + preedit + 1);
     let before: Vec<char> = editor.prompt_before_caret().chars().collect();
     let mut skip = 0;
-    while skip < before.len() && yumete_cjk::str_width(&before[skip..].iter().collect::<String>()) > room {
+    while skip < before.len()
+        && yumete_cjk::str_width(&before[skip..].iter().collect::<String>()) > room
+    {
         skip += 1;
     }
     Some((label, skip))
@@ -211,7 +217,9 @@ pub(crate) fn draw_command(
         if value {
             if !tag.is_empty() {
                 let edge = area.x + area.width;
-                let at = edge.saturating_sub(yumete_cjk::str_width(&tag) as u16).max(area.x);
+                let at = edge
+                    .saturating_sub(yumete_cjk::str_width(&tag) as u16)
+                    .max(area.x);
                 put_text(buf, at, area.y, edge, &drawable(&tag), news);
             }
             return;
@@ -306,7 +314,10 @@ pub(crate) fn draw_command(
     // when the two would meet.
     let marks: Vec<String> = [
         hud_line(editor),
-        editor.recording_register().map(|r| format!("@{r}")).unwrap_or_default(),
+        editor
+            .recording_register()
+            .map(|r| format!("@{r}"))
+            .unwrap_or_default(),
         match editor.preview_at().is_some() {
             true => "[preview]".to_string(),
             false => String::new(),
@@ -319,7 +330,14 @@ pub(crate) fn draw_command(
         let text = marks.join("  ");
         let wide = yumete_cjk::str_width(&text) as u16;
         if right > wide + x {
-            put_text(buf, right - wide, area.y, right, &drawable(&text), page.fg(ink.gold()));
+            put_text(
+                buf,
+                right - wide,
+                area.y,
+                right,
+                &drawable(&text),
+                page.fg(ink.gold()),
+            );
         }
         return;
     }

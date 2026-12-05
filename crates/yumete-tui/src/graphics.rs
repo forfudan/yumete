@@ -62,7 +62,10 @@ pub struct Tmux {
 /// variables.** VS Code started from kitty has `KITTY_WINDOW_ID` and draws
 /// no placeholders, so a `TERM_PROGRAM` that names some other terminal wins
 /// over the inherited markers.
-pub fn support_from(var: impl Fn(&str) -> Option<String>, tmux: impl FnOnce() -> Option<Tmux>) -> Support {
+pub fn support_from(
+    var: impl Fn(&str) -> Option<String>,
+    tmux: impl FnOnce() -> Option<Tmux>,
+) -> Support {
     let set = |name: &str| var(name).is_some_and(|v| !v.is_empty());
     // A multiplexer that passes nothing through, and one that draws its own
     // screen: no pictures.
@@ -128,15 +131,27 @@ pub fn detect() -> Support {
         |name| std::env::var(name).ok(),
         || {
             let ask = |args: &[&str]| -> Option<String> {
-                let out = std::process::Command::new("tmux").args(args).output().ok()?;
-                out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+                let out = std::process::Command::new("tmux")
+                    .args(args)
+                    .output()
+                    .ok()?;
+                out.status
+                    .success()
+                    .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
             };
-            let client_term = ask(&["display-message", "-p", "#{client_termname} #{client_termtype}"])?;
+            let client_term = ask(&[
+                "display-message",
+                "-p",
+                "#{client_termname} #{client_termtype}",
+            ])?;
             // The pane's own setting first, then the global one.
             let on = |v: Option<String>| v.is_some_and(|v| v == "on" || v == "all");
             let passthrough = on(ask(&["show-options", "-pqv", "allow-passthrough"]))
                 || on(ask(&["show-options", "-gqv", "allow-passthrough"]));
-            Some(Tmux { client_term, passthrough })
+            Some(Tmux {
+                client_term,
+                passthrough,
+            })
         },
     )
 }
@@ -181,7 +196,10 @@ pub fn note_window(columns: u16, rows: u16, width_px: u16, height_px: u16) {
 /// A cell's size in pixels, or a guess when the terminal has not said: the
 /// guess only changes how much the terminal scales the picture.
 pub fn cell_pixels() -> (u16, u16) {
-    match (CELL_W.load(Ordering::Relaxed), CELL_H.load(Ordering::Relaxed)) {
+    match (
+        CELL_W.load(Ordering::Relaxed),
+        CELL_H.load(Ordering::Relaxed),
+    ) {
         (w, h) if w > 0 && h > 0 => (w, h),
         _ => (10, 20),
     }
@@ -190,44 +208,303 @@ pub fn cell_pixels() -> (u16, u16) {
 /// The marks that number a placeholder's row and column, in order: kitty's
 /// `rowcolumn-diacritics.txt`. A picture may be this many cells each way.
 const DIACRITICS: [char; 297] = [
-    '\u{0305}', '\u{030D}', '\u{030E}', '\u{0310}', '\u{0312}', '\u{033D}', '\u{033E}', '\u{033F}',
-    '\u{0346}', '\u{034A}', '\u{034B}', '\u{034C}', '\u{0350}', '\u{0351}', '\u{0352}', '\u{0357}',
-    '\u{035B}', '\u{0363}', '\u{0364}', '\u{0365}', '\u{0366}', '\u{0367}', '\u{0368}', '\u{0369}',
-    '\u{036A}', '\u{036B}', '\u{036C}', '\u{036D}', '\u{036E}', '\u{036F}', '\u{0483}', '\u{0484}',
-    '\u{0485}', '\u{0486}', '\u{0487}', '\u{0592}', '\u{0593}', '\u{0594}', '\u{0595}', '\u{0597}',
-    '\u{0598}', '\u{0599}', '\u{059C}', '\u{059D}', '\u{059E}', '\u{059F}', '\u{05A0}', '\u{05A1}',
-    '\u{05A8}', '\u{05A9}', '\u{05AB}', '\u{05AC}', '\u{05AF}', '\u{05C4}', '\u{0610}', '\u{0611}',
-    '\u{0612}', '\u{0613}', '\u{0614}', '\u{0615}', '\u{0616}', '\u{0617}', '\u{0657}', '\u{0658}',
-    '\u{0659}', '\u{065A}', '\u{065B}', '\u{065D}', '\u{065E}', '\u{06D6}', '\u{06D7}', '\u{06D8}',
-    '\u{06D9}', '\u{06DA}', '\u{06DB}', '\u{06DC}', '\u{06DF}', '\u{06E0}', '\u{06E1}', '\u{06E2}',
-    '\u{06E4}', '\u{06E7}', '\u{06E8}', '\u{06EB}', '\u{06EC}', '\u{0730}', '\u{0732}', '\u{0733}',
-    '\u{0735}', '\u{0736}', '\u{073A}', '\u{073D}', '\u{073F}', '\u{0740}', '\u{0741}', '\u{0743}',
-    '\u{0745}', '\u{0747}', '\u{0749}', '\u{074A}', '\u{07EB}', '\u{07EC}', '\u{07ED}', '\u{07EE}',
-    '\u{07EF}', '\u{07F0}', '\u{07F1}', '\u{07F3}', '\u{0816}', '\u{0817}', '\u{0818}', '\u{0819}',
-    '\u{081B}', '\u{081C}', '\u{081D}', '\u{081E}', '\u{081F}', '\u{0820}', '\u{0821}', '\u{0822}',
-    '\u{0823}', '\u{0825}', '\u{0826}', '\u{0827}', '\u{0829}', '\u{082A}', '\u{082B}', '\u{082C}',
-    '\u{082D}', '\u{0951}', '\u{0953}', '\u{0954}', '\u{0F82}', '\u{0F83}', '\u{0F86}', '\u{0F87}',
-    '\u{135D}', '\u{135E}', '\u{135F}', '\u{17DD}', '\u{193A}', '\u{1A17}', '\u{1A75}', '\u{1A76}',
-    '\u{1A77}', '\u{1A78}', '\u{1A79}', '\u{1A7A}', '\u{1A7B}', '\u{1A7C}', '\u{1B6B}', '\u{1B6D}',
-    '\u{1B6E}', '\u{1B6F}', '\u{1B70}', '\u{1B71}', '\u{1B72}', '\u{1B73}', '\u{1CD0}', '\u{1CD1}',
-    '\u{1CD2}', '\u{1CDA}', '\u{1CDB}', '\u{1CE0}', '\u{1DC0}', '\u{1DC1}', '\u{1DC3}', '\u{1DC4}',
-    '\u{1DC5}', '\u{1DC6}', '\u{1DC7}', '\u{1DC8}', '\u{1DC9}', '\u{1DCB}', '\u{1DCC}', '\u{1DD1}',
-    '\u{1DD2}', '\u{1DD3}', '\u{1DD4}', '\u{1DD5}', '\u{1DD6}', '\u{1DD7}', '\u{1DD8}', '\u{1DD9}',
-    '\u{1DDA}', '\u{1DDB}', '\u{1DDC}', '\u{1DDD}', '\u{1DDE}', '\u{1DDF}', '\u{1DE0}', '\u{1DE1}',
-    '\u{1DE2}', '\u{1DE3}', '\u{1DE4}', '\u{1DE5}', '\u{1DE6}', '\u{1DFE}', '\u{20D0}', '\u{20D1}',
-    '\u{20D4}', '\u{20D5}', '\u{20D6}', '\u{20D7}', '\u{20DB}', '\u{20DC}', '\u{20E1}', '\u{20E7}',
-    '\u{20E9}', '\u{20F0}', '\u{2CEF}', '\u{2CF0}', '\u{2CF1}', '\u{2DE0}', '\u{2DE1}', '\u{2DE2}',
-    '\u{2DE3}', '\u{2DE4}', '\u{2DE5}', '\u{2DE6}', '\u{2DE7}', '\u{2DE8}', '\u{2DE9}', '\u{2DEA}',
-    '\u{2DEB}', '\u{2DEC}', '\u{2DED}', '\u{2DEE}', '\u{2DEF}', '\u{2DF0}', '\u{2DF1}', '\u{2DF2}',
-    '\u{2DF3}', '\u{2DF4}', '\u{2DF5}', '\u{2DF6}', '\u{2DF7}', '\u{2DF8}', '\u{2DF9}', '\u{2DFA}',
-    '\u{2DFB}', '\u{2DFC}', '\u{2DFD}', '\u{2DFE}', '\u{2DFF}', '\u{A66F}', '\u{A67C}', '\u{A67D}',
-    '\u{A6F0}', '\u{A6F1}', '\u{A8E0}', '\u{A8E1}', '\u{A8E2}', '\u{A8E3}', '\u{A8E4}', '\u{A8E5}',
-    '\u{A8E6}', '\u{A8E7}', '\u{A8E8}', '\u{A8E9}', '\u{A8EA}', '\u{A8EB}', '\u{A8EC}', '\u{A8ED}',
-    '\u{A8EE}', '\u{A8EF}', '\u{A8F0}', '\u{A8F1}', '\u{AAB0}', '\u{AAB2}', '\u{AAB3}', '\u{AAB7}',
-    '\u{AAB8}', '\u{AABE}', '\u{AABF}', '\u{AAC1}', '\u{FE20}', '\u{FE21}', '\u{FE22}', '\u{FE23}',
-    '\u{FE24}', '\u{FE25}', '\u{FE26}', '\u{10A0F}', '\u{10A38}', '\u{1D185}', '\u{1D186}',
-    '\u{1D187}', '\u{1D188}', '\u{1D189}', '\u{1D1AA}', '\u{1D1AB}', '\u{1D1AC}', '\u{1D1AD}',
-    '\u{1D242}', '\u{1D243}', '\u{1D244}',
+    '\u{0305}',
+    '\u{030D}',
+    '\u{030E}',
+    '\u{0310}',
+    '\u{0312}',
+    '\u{033D}',
+    '\u{033E}',
+    '\u{033F}',
+    '\u{0346}',
+    '\u{034A}',
+    '\u{034B}',
+    '\u{034C}',
+    '\u{0350}',
+    '\u{0351}',
+    '\u{0352}',
+    '\u{0357}',
+    '\u{035B}',
+    '\u{0363}',
+    '\u{0364}',
+    '\u{0365}',
+    '\u{0366}',
+    '\u{0367}',
+    '\u{0368}',
+    '\u{0369}',
+    '\u{036A}',
+    '\u{036B}',
+    '\u{036C}',
+    '\u{036D}',
+    '\u{036E}',
+    '\u{036F}',
+    '\u{0483}',
+    '\u{0484}',
+    '\u{0485}',
+    '\u{0486}',
+    '\u{0487}',
+    '\u{0592}',
+    '\u{0593}',
+    '\u{0594}',
+    '\u{0595}',
+    '\u{0597}',
+    '\u{0598}',
+    '\u{0599}',
+    '\u{059C}',
+    '\u{059D}',
+    '\u{059E}',
+    '\u{059F}',
+    '\u{05A0}',
+    '\u{05A1}',
+    '\u{05A8}',
+    '\u{05A9}',
+    '\u{05AB}',
+    '\u{05AC}',
+    '\u{05AF}',
+    '\u{05C4}',
+    '\u{0610}',
+    '\u{0611}',
+    '\u{0612}',
+    '\u{0613}',
+    '\u{0614}',
+    '\u{0615}',
+    '\u{0616}',
+    '\u{0617}',
+    '\u{0657}',
+    '\u{0658}',
+    '\u{0659}',
+    '\u{065A}',
+    '\u{065B}',
+    '\u{065D}',
+    '\u{065E}',
+    '\u{06D6}',
+    '\u{06D7}',
+    '\u{06D8}',
+    '\u{06D9}',
+    '\u{06DA}',
+    '\u{06DB}',
+    '\u{06DC}',
+    '\u{06DF}',
+    '\u{06E0}',
+    '\u{06E1}',
+    '\u{06E2}',
+    '\u{06E4}',
+    '\u{06E7}',
+    '\u{06E8}',
+    '\u{06EB}',
+    '\u{06EC}',
+    '\u{0730}',
+    '\u{0732}',
+    '\u{0733}',
+    '\u{0735}',
+    '\u{0736}',
+    '\u{073A}',
+    '\u{073D}',
+    '\u{073F}',
+    '\u{0740}',
+    '\u{0741}',
+    '\u{0743}',
+    '\u{0745}',
+    '\u{0747}',
+    '\u{0749}',
+    '\u{074A}',
+    '\u{07EB}',
+    '\u{07EC}',
+    '\u{07ED}',
+    '\u{07EE}',
+    '\u{07EF}',
+    '\u{07F0}',
+    '\u{07F1}',
+    '\u{07F3}',
+    '\u{0816}',
+    '\u{0817}',
+    '\u{0818}',
+    '\u{0819}',
+    '\u{081B}',
+    '\u{081C}',
+    '\u{081D}',
+    '\u{081E}',
+    '\u{081F}',
+    '\u{0820}',
+    '\u{0821}',
+    '\u{0822}',
+    '\u{0823}',
+    '\u{0825}',
+    '\u{0826}',
+    '\u{0827}',
+    '\u{0829}',
+    '\u{082A}',
+    '\u{082B}',
+    '\u{082C}',
+    '\u{082D}',
+    '\u{0951}',
+    '\u{0953}',
+    '\u{0954}',
+    '\u{0F82}',
+    '\u{0F83}',
+    '\u{0F86}',
+    '\u{0F87}',
+    '\u{135D}',
+    '\u{135E}',
+    '\u{135F}',
+    '\u{17DD}',
+    '\u{193A}',
+    '\u{1A17}',
+    '\u{1A75}',
+    '\u{1A76}',
+    '\u{1A77}',
+    '\u{1A78}',
+    '\u{1A79}',
+    '\u{1A7A}',
+    '\u{1A7B}',
+    '\u{1A7C}',
+    '\u{1B6B}',
+    '\u{1B6D}',
+    '\u{1B6E}',
+    '\u{1B6F}',
+    '\u{1B70}',
+    '\u{1B71}',
+    '\u{1B72}',
+    '\u{1B73}',
+    '\u{1CD0}',
+    '\u{1CD1}',
+    '\u{1CD2}',
+    '\u{1CDA}',
+    '\u{1CDB}',
+    '\u{1CE0}',
+    '\u{1DC0}',
+    '\u{1DC1}',
+    '\u{1DC3}',
+    '\u{1DC4}',
+    '\u{1DC5}',
+    '\u{1DC6}',
+    '\u{1DC7}',
+    '\u{1DC8}',
+    '\u{1DC9}',
+    '\u{1DCB}',
+    '\u{1DCC}',
+    '\u{1DD1}',
+    '\u{1DD2}',
+    '\u{1DD3}',
+    '\u{1DD4}',
+    '\u{1DD5}',
+    '\u{1DD6}',
+    '\u{1DD7}',
+    '\u{1DD8}',
+    '\u{1DD9}',
+    '\u{1DDA}',
+    '\u{1DDB}',
+    '\u{1DDC}',
+    '\u{1DDD}',
+    '\u{1DDE}',
+    '\u{1DDF}',
+    '\u{1DE0}',
+    '\u{1DE1}',
+    '\u{1DE2}',
+    '\u{1DE3}',
+    '\u{1DE4}',
+    '\u{1DE5}',
+    '\u{1DE6}',
+    '\u{1DFE}',
+    '\u{20D0}',
+    '\u{20D1}',
+    '\u{20D4}',
+    '\u{20D5}',
+    '\u{20D6}',
+    '\u{20D7}',
+    '\u{20DB}',
+    '\u{20DC}',
+    '\u{20E1}',
+    '\u{20E7}',
+    '\u{20E9}',
+    '\u{20F0}',
+    '\u{2CEF}',
+    '\u{2CF0}',
+    '\u{2CF1}',
+    '\u{2DE0}',
+    '\u{2DE1}',
+    '\u{2DE2}',
+    '\u{2DE3}',
+    '\u{2DE4}',
+    '\u{2DE5}',
+    '\u{2DE6}',
+    '\u{2DE7}',
+    '\u{2DE8}',
+    '\u{2DE9}',
+    '\u{2DEA}',
+    '\u{2DEB}',
+    '\u{2DEC}',
+    '\u{2DED}',
+    '\u{2DEE}',
+    '\u{2DEF}',
+    '\u{2DF0}',
+    '\u{2DF1}',
+    '\u{2DF2}',
+    '\u{2DF3}',
+    '\u{2DF4}',
+    '\u{2DF5}',
+    '\u{2DF6}',
+    '\u{2DF7}',
+    '\u{2DF8}',
+    '\u{2DF9}',
+    '\u{2DFA}',
+    '\u{2DFB}',
+    '\u{2DFC}',
+    '\u{2DFD}',
+    '\u{2DFE}',
+    '\u{2DFF}',
+    '\u{A66F}',
+    '\u{A67C}',
+    '\u{A67D}',
+    '\u{A6F0}',
+    '\u{A6F1}',
+    '\u{A8E0}',
+    '\u{A8E1}',
+    '\u{A8E2}',
+    '\u{A8E3}',
+    '\u{A8E4}',
+    '\u{A8E5}',
+    '\u{A8E6}',
+    '\u{A8E7}',
+    '\u{A8E8}',
+    '\u{A8E9}',
+    '\u{A8EA}',
+    '\u{A8EB}',
+    '\u{A8EC}',
+    '\u{A8ED}',
+    '\u{A8EE}',
+    '\u{A8EF}',
+    '\u{A8F0}',
+    '\u{A8F1}',
+    '\u{AAB0}',
+    '\u{AAB2}',
+    '\u{AAB3}',
+    '\u{AAB7}',
+    '\u{AAB8}',
+    '\u{AABE}',
+    '\u{AABF}',
+    '\u{AAC1}',
+    '\u{FE20}',
+    '\u{FE21}',
+    '\u{FE22}',
+    '\u{FE23}',
+    '\u{FE24}',
+    '\u{FE25}',
+    '\u{FE26}',
+    '\u{10A0F}',
+    '\u{10A38}',
+    '\u{1D185}',
+    '\u{1D186}',
+    '\u{1D187}',
+    '\u{1D188}',
+    '\u{1D189}',
+    '\u{1D1AA}',
+    '\u{1D1AB}',
+    '\u{1D1AC}',
+    '\u{1D1AD}',
+    '\u{1D242}',
+    '\u{1D243}',
+    '\u{1D244}',
 ];
 
 /// The most cells a picture may take each way: one mark per row and column.
@@ -323,7 +600,9 @@ pub fn upload(id: u32, png: &[u8], columns: u16, rows: u16, tmux: bool) -> Vec<u
     for (n, chunk) in chunks.iter().enumerate() {
         let more = u8::from(n < last);
         let sequence = match n {
-            0 => format!("\x1b_Ga=T,U=1,f=100,i={id},c={columns},r={rows},C=1,q=2,m={more};{chunk}\x1b\\"),
+            0 => format!(
+                "\x1b_Ga=T,U=1,f=100,i={id},c={columns},r={rows},C=1,q=2,m={more};{chunk}\x1b\\"
+            ),
             _ => format!("\x1b_Gm={more};{chunk}\x1b\\"),
         };
         out.push_str(&wrapped(&sequence, tmux));
@@ -371,8 +650,18 @@ struct Shelf {
 }
 
 static SHELF: Mutex<Shelf> = Mutex::new(Shelf {
-    floats: Row { held: Vec::new(), next: 0, base: 1, kept: KEPT },
-    in_place: Row { held: Vec::new(), next: 0, base: 1 + IDS_A_ROW, kept: KEPT_IN_PLACE },
+    floats: Row {
+        held: Vec::new(),
+        next: 0,
+        base: 1,
+        kept: KEPT,
+    },
+    in_place: Row {
+        held: Vec::new(),
+        next: 0,
+        base: 1 + IDS_A_ROW,
+        kept: KEPT_IN_PLACE,
+    },
     pending: Vec::new(),
 });
 
@@ -386,9 +675,20 @@ fn id_for(base: u32, n: u32) -> u32 {
 /// **The id picture `key` is shown under in `row`**, uploading it first if the
 /// terminal does not have it at this size, and freeing the row's oldest to
 /// make room.
-fn show_in(row: &mut Row, pending: &mut Vec<u8>, key: u64, png: &[u8], columns: u16, rows: u16) -> u32 {
+fn show_in(
+    row: &mut Row,
+    pending: &mut Vec<u8>,
+    key: u64,
+    png: &[u8],
+    columns: u16,
+    rows: u16,
+) -> u32 {
     let tmux = support() == Support::KittyInTmux;
-    if let Some(at) = row.held.iter().position(|&(k, _, c, r)| k == key && c == columns && r == rows) {
+    if let Some(at) = row
+        .held
+        .iter()
+        .position(|&(k, _, c, r)| k == key && c == columns && r == rows)
+    {
         let entry = row.held.remove(at);
         row.held.push(entry);
         return entry.1;
@@ -414,14 +714,18 @@ fn show_in(row: &mut Row, pending: &mut Vec<u8>, key: u64, png: &[u8], columns: 
 /// for [`take_pending`].
 pub fn show(key: u64, png: &[u8], columns: u16, rows: u16) -> u32 {
     let mut shelf = SHELF.lock().unwrap_or_else(|e| e.into_inner());
-    let Shelf { floats, pending, .. } = &mut *shelf;
+    let Shelf {
+        floats, pending, ..
+    } = &mut *shelf;
     show_in(floats, pending, key, png, columns, rows)
 }
 
 /// [`show`], for a formula the page draws in place: kept in a row of its own.
 pub fn show_in_place(key: u64, png: &[u8], columns: u16, rows: u16) -> u32 {
     let mut shelf = SHELF.lock().unwrap_or_else(|e| e.into_inner());
-    let Shelf { in_place, pending, .. } = &mut *shelf;
+    let Shelf {
+        in_place, pending, ..
+    } = &mut *shelf;
     show_in(in_place, pending, key, png, columns, rows)
 }
 
@@ -450,7 +754,10 @@ pub fn release_all() -> Vec<u8> {
     drop_pages();
     let mut shelf = SHELF.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = std::mem::take(&mut shelf.pending);
-    let held = [std::mem::take(&mut shelf.floats.held), std::mem::take(&mut shelf.in_place.held)];
+    let held = [
+        std::mem::take(&mut shelf.floats.held),
+        std::mem::take(&mut shelf.in_place.held),
+    ];
     for (_, id, _, _) in held.into_iter().flatten() {
         out.extend(delete(id, tmux));
     }
@@ -500,8 +807,15 @@ pub fn show_page(owner: u64, hash: u64, png: &[u8], columns: u16, rows: u16) -> 
     let at = match pages.iter().position(|s| s.owner == owner) {
         Some(at) => at,
         None => {
-            let n = (0..).find(|n| !pages.iter().any(|s| s.n == *n)).unwrap_or(0);
-            pages.push(Slots { owner, n, held: [None, None], showing: 0 });
+            let n = (0..)
+                .find(|n| !pages.iter().any(|s| s.n == *n))
+                .unwrap_or(0);
+            pages.push(Slots {
+                owner,
+                n,
+                held: [None, None],
+                showing: 0,
+            });
             pages.len() - 1
         }
     };
@@ -519,7 +833,11 @@ pub fn show_page(owner: u64, hash: u64, png: &[u8], columns: u16, rows: u16) -> 
     slots.held[other] = want;
     let id = page_id(slots.n, other);
     let bytes = upload(id, png, columns, rows, tmux);
-    SHELF.lock().unwrap_or_else(|e| e.into_inner()).pending.extend(bytes);
+    SHELF
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pending
+        .extend(bytes);
     id
 }
 
@@ -527,7 +845,9 @@ pub fn show_page(owner: u64, hash: u64, png: &[u8], columns: u16, rows: u16) -> 
 pub fn drop_pages_of(owner: u64) {
     let tmux = support() == Support::KittyInTmux;
     let mut pages = PAGES.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(at) = pages.iter().position(|s| s.owner == owner) else { return };
+    let Some(at) = pages.iter().position(|s| s.owner == owner) else {
+        return;
+    };
     let slots = pages.remove(at);
     let mut shelf = SHELF.lock().unwrap_or_else(|e| e.into_inner());
     for (slot, was) in slots.held.iter().enumerate() {
@@ -539,7 +859,12 @@ pub fn drop_pages_of(owner: u64) {
 
 /// **Free every preview's pictures** — on the way out.
 pub fn drop_pages() {
-    let owners: Vec<u64> = PAGES.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|s| s.owner).collect();
+    let owners: Vec<u64> = PAGES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|s| s.owner)
+        .collect();
     for owner in owners {
         drop_pages_of(owner);
     }
@@ -583,7 +908,10 @@ mod tests {
             String::from_utf8(bytes).unwrap(),
             "\x1bPtmux;\x1b\x1b_Ga=T,U=1,f=100,i=42,c=12,r=3,C=1,q=2,m=0;Zm9v\x1b\x1b\\\x1b\\"
         );
-        assert_eq!(String::from_utf8(delete(42, false)).unwrap(), "\x1b_Ga=d,d=I,i=42,q=2\x1b\\");
+        assert_eq!(
+            String::from_utf8(delete(42, false)).unwrap(),
+            "\x1b_Ga=d,d=I,i=42,q=2\x1b\\"
+        );
     }
 
     /// A payload past 4096 base64 characters goes in chunks, `m=1` on every
@@ -596,7 +924,10 @@ mod tests {
         assert_eq!(sequences.len(), 2, "5336 characters is two chunks");
         assert!(sequences[0].starts_with("\x1b_Ga=T,U=1,f=100,i=9,c=2,r=1,C=1,q=2,m=1;"));
         assert!(sequences[1].starts_with("\x1b_Gm=0;"));
-        let payload: String = sequences.iter().map(|s| s.split_once(';').unwrap().1).collect();
+        let payload: String = sequences
+            .iter()
+            .map(|s| s.split_once(';').unwrap().1)
+            .collect();
         assert_eq!(payload, base64(&png));
     }
 
@@ -618,56 +949,142 @@ mod tests {
     }
 
     fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
-        move |name| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| v.to_string())
+        move |name| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| v.to_string())
+        }
     }
 
     /// **By name, and a nested terminal is not the one around it.**
     #[test]
     fn the_terminal_is_known_by_its_name() {
         let none = || None;
-        assert_eq!(support_from(env(&[("TERM", "xterm-ghostty")]), none), Support::Kitty);
-        assert_eq!(support_from(env(&[("TERM_PROGRAM", "ghostty"), ("TERM", "xterm-256color")]), none), Support::Kitty);
-        assert_eq!(support_from(env(&[("TERM", "xterm-kitty")]), none), Support::Kitty);
-        assert_eq!(support_from(env(&[("KITTY_WINDOW_ID", "1"), ("TERM", "xterm-256color")]), none), Support::Kitty);
+        assert_eq!(
+            support_from(env(&[("TERM", "xterm-ghostty")]), none),
+            Support::Kitty
+        );
+        assert_eq!(
+            support_from(
+                env(&[("TERM_PROGRAM", "ghostty"), ("TERM", "xterm-256color")]),
+                none
+            ),
+            Support::Kitty
+        );
+        assert_eq!(
+            support_from(env(&[("TERM", "xterm-kitty")]), none),
+            Support::Kitty
+        );
+        assert_eq!(
+            support_from(
+                env(&[("KITTY_WINDOW_ID", "1"), ("TERM", "xterm-256color")]),
+                none
+            ),
+            Support::Kitty
+        );
         // VS Code opened from kitty inherits its variables and draws nothing.
         assert_eq!(
-            support_from(env(&[("KITTY_WINDOW_ID", "1"), ("TERM_PROGRAM", "vscode")]), none),
+            support_from(
+                env(&[("KITTY_WINDOW_ID", "1"), ("TERM_PROGRAM", "vscode")]),
+                none
+            ),
             Support::None
         );
         // Konsole answers the query and ignores placeholders.
-        assert_eq!(support_from(env(&[("KONSOLE_VERSION", "230800"), ("TERM", "xterm-256color")]), none), Support::None);
-        for other in ["WezTerm", "iTerm.app", "Apple_Terminal"] {
-            assert_eq!(support_from(env(&[("TERM_PROGRAM", other)]), none), Support::None, "{other}");
-        }
-        assert_eq!(support_from(env(&[("TERM", "xterm-256color")]), none), Support::None);
-        // Alacritty and gnome-terminal started from a kitty shell.
-        assert_eq!(support_from(env(&[("KITTY_WINDOW_ID", "1"), ("TERM", "alacritty")]), none), Support::None);
         assert_eq!(
-            support_from(env(&[("KITTY_WINDOW_ID", "1"), ("TERM", "xterm-256color"), ("VTE_VERSION", "7600")]), none),
+            support_from(
+                env(&[("KONSOLE_VERSION", "230800"), ("TERM", "xterm-256color")]),
+                none
+            ),
             Support::None
         );
-        assert_eq!(support_from(env(&[("TERM", "xterm-ghostty"), ("ZELLIJ", "0")]), none), Support::None);
+        for other in ["WezTerm", "iTerm.app", "Apple_Terminal"] {
+            assert_eq!(
+                support_from(env(&[("TERM_PROGRAM", other)]), none),
+                Support::None,
+                "{other}"
+            );
+        }
+        assert_eq!(
+            support_from(env(&[("TERM", "xterm-256color")]), none),
+            Support::None
+        );
+        // Alacritty and gnome-terminal started from a kitty shell.
+        assert_eq!(
+            support_from(
+                env(&[("KITTY_WINDOW_ID", "1"), ("TERM", "alacritty")]),
+                none
+            ),
+            Support::None
+        );
+        assert_eq!(
+            support_from(
+                env(&[
+                    ("KITTY_WINDOW_ID", "1"),
+                    ("TERM", "xterm-256color"),
+                    ("VTE_VERSION", "7600")
+                ]),
+                none
+            ),
+            Support::None
+        );
+        assert_eq!(
+            support_from(env(&[("TERM", "xterm-ghostty"), ("ZELLIJ", "0")]), none),
+            Support::None
+        );
     }
 
     /// Inside tmux: the outer terminal by tmux's word, and only with
     /// passthrough on.
     #[test]
     fn inside_tmux_passthrough_decides() {
-        let vars = [("TMUX", "/tmp/tmux-501/default,1,0"), ("TERM", "tmux-256color"), ("TERM_PROGRAM", "tmux")];
+        let vars = [
+            ("TMUX", "/tmp/tmux-501/default,1,0"),
+            ("TERM", "tmux-256color"),
+            ("TERM_PROGRAM", "tmux"),
+        ];
         let said = |client: &str, passthrough: bool| {
             let client = client.to_string();
-            move || Some(Tmux { client_term: client, passthrough })
+            move || {
+                Some(Tmux {
+                    client_term: client,
+                    passthrough,
+                })
+            }
         };
-        assert_eq!(support_from(env(&vars), said("xterm-ghostty", true)), Support::KittyInTmux);
-        assert_eq!(support_from(env(&vars), said("xterm-ghostty", false)), Support::None);
-        assert_eq!(support_from(env(&vars), said("xterm-256color", true)), Support::None);
+        assert_eq!(
+            support_from(env(&vars), said("xterm-ghostty", true)),
+            Support::KittyInTmux
+        );
+        assert_eq!(
+            support_from(env(&vars), said("xterm-ghostty", false)),
+            Support::None
+        );
+        assert_eq!(
+            support_from(env(&vars), said("xterm-256color", true)),
+            Support::None
+        );
         // The terminal's own name when its TERM is a plain one.
-        assert_eq!(support_from(env(&vars), said("xterm-256color ghostty 1.2.0", true)), Support::KittyInTmux);
-        assert_eq!(support_from(env(&vars), || None), Support::None, "tmux would not say");
+        assert_eq!(
+            support_from(env(&vars), said("xterm-256color ghostty 1.2.0", true)),
+            Support::KittyInTmux
+        );
+        assert_eq!(
+            support_from(env(&vars), || None),
+            Support::None,
+            "tmux would not say"
+        );
         // Begun in Ghostty, attached from iTerm2: the server's variables are
         // Ghostty's, the client is not.
-        let begun = [("TMUX", "/tmp/tmux-501/default,1,0"), ("GHOSTTY_RESOURCES_DIR", "/x")];
-        assert_eq!(support_from(env(&begun), said("xterm-256color iTerm2 3.5", true)), Support::None);
+        let begun = [
+            ("TMUX", "/tmp/tmux-501/default,1,0"),
+            ("GHOSTTY_RESOURCES_DIR", "/x"),
+        ];
+        assert_eq!(
+            support_from(env(&begun), said("xterm-256color iTerm2 3.5", true)),
+            Support::None
+        );
     }
 
     /// **The page's formulas and the float's are kept apart**: never one id
@@ -675,18 +1092,39 @@ mod tests {
     /// page's — which would be uploaded again on the next frame.
     #[test]
     fn the_page_and_the_float_keep_their_pictures_apart() {
-        let mut floats = Row { held: Vec::new(), next: 0, base: 1, kept: 2 };
-        let mut page = Row { held: Vec::new(), next: 0, base: 1 + IDS_A_ROW, kept: 3 };
+        let mut floats = Row {
+            held: Vec::new(),
+            next: 0,
+            base: 1,
+            kept: 2,
+        };
+        let mut page = Row {
+            held: Vec::new(),
+            next: 0,
+            base: 1 + IDS_A_ROW,
+            kept: 3,
+        };
         let mut pending = Vec::new();
         let formula = show_in(&mut page, &mut pending, 1, b"p", 4, 2);
-        let ids: Vec<u32> = (10..300).map(|key| show_in(&mut floats, &mut pending, key, b"f", 1, 1)).collect();
+        let ids: Vec<u32> = (10..300)
+            .map(|key| show_in(&mut floats, &mut pending, key, b"f", 1, 1))
+            .collect();
         assert!(!ids.contains(&formula));
-        assert!(ids.iter().all(|id| (1..=IDS_A_ROW).contains(&(id & 0xFF))), "the float's half");
-        assert!((IDS_A_ROW + 1..=2 * IDS_A_ROW).contains(&(formula & 0xFF)), "the page's half");
+        assert!(
+            ids.iter().all(|id| (1..=IDS_A_ROW).contains(&(id & 0xFF))),
+            "the float's half"
+        );
+        assert!(
+            (IDS_A_ROW + 1..=2 * IDS_A_ROW).contains(&(formula & 0xFF)),
+            "the page's half"
+        );
         assert_eq!(floats.held.len(), 2);
         pending.clear();
         assert_eq!(show_in(&mut page, &mut pending, 1, b"p", 4, 2), formula);
-        assert!(pending.is_empty(), "the page's picture is still in the terminal");
+        assert!(
+            pending.is_empty(),
+            "the page's picture is still in the terminal"
+        );
     }
 
     #[test]

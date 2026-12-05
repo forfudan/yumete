@@ -55,11 +55,16 @@ impl Editor {
         self.wiki.came_from(path)
             || self.wiki.in_a_folder(path)
             || (path.file_name().is_some_and(|n| n == WIKI_MD)
-                && path.parent().is_some_and(|d| d.file_name().is_some_and(|n| n == ".yumete")))
+                && path
+                    .parent()
+                    .is_some_and(|d| d.file_name().is_some_and(|n| n == ".yumete")))
     }
 
     /// 百科那一族命令 —— **一件一個**（見 [`WikiCommand`]）。
-    pub(super) fn wiki_command(&mut self, what: WikiCommand) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn wiki_command(
+        &mut self,
+        what: WikiCommand,
+    ) -> Result<CommandOutcome, EditorError> {
         match what {
             WikiCommand::Edit => {
                 let path = self.book_wiki_path();
@@ -94,7 +99,11 @@ impl Editor {
             },
             WikiCommand::Reload => {
                 self.reload_project_words();
-                self.status = say!("wiki.reloaded", self.wiki.entries.len(), self.wiki.files().len());
+                self.status = say!(
+                    "wiki.reloaded",
+                    self.wiki.entries.len(),
+                    self.wiki.files().len()
+                );
             }
             WikiCommand::Report => self.wiki_report(),
             WikiCommand::Find(name) => self.open_wiki_picker(&name),
@@ -108,7 +117,8 @@ impl Editor {
         }
         self.open_file(path).map_err(EditorError::Io)?;
         // A `wiki.txt` is still Markdown: it is full of `##`.
-        self.current_buffer_mut().set_syntax(crate::syntax::Syntax::Markdown);
+        self.current_buffer_mut()
+            .set_syntax(crate::syntax::Syntax::Markdown);
         if self.current_buffer().text().trim().is_empty() {
             self.status = say!("wiki.opened-empty", path.display());
         }
@@ -134,7 +144,11 @@ impl Editor {
                 Source::Refused { named, from } => say!("wiki.refused", named, shown(from)),
                 Source::Again { path } => say!("wiki.again", shown(path)),
                 Source::TooMany { named } => say!("wiki.too-many", named),
-                Source::Folder { path, files, entries } => {
+                Source::Folder {
+                    path,
+                    files,
+                    entries,
+                } => {
                     say!("wiki.folder", shown(path), files.len(), entries)
                 }
             };
@@ -348,7 +362,10 @@ impl Editor {
         let head = rope.line_to_char(line);
         let at = at.checked_sub(head)?;
         let chars = crate::zong::line_chars(rope, line);
-        let &(a, b) = self.segment_line(line).iter().find(|&&(a, b)| at >= a && at < b)?;
+        let &(a, b) = self
+            .segment_line(line)
+            .iter()
+            .find(|&&(a, b)| at >= a && at < b)?;
         if b - a < 2 {
             return None;
         }
@@ -432,7 +449,11 @@ impl Editor {
     /// Warning: **當場丟掉，不是「留着等光標回來」**：回到同一個字上再把它變出來，
     /// 是一個没人按過的按鍵做了一件事。
     pub(super) fn forget_a_pinned_entry(&mut self) {
-        if self.wiki_pinned.as_ref().is_some_and(|(_, at)| *at != self.sel.head()) {
+        if self
+            .wiki_pinned
+            .as_ref()
+            .is_some_and(|(_, at)| *at != self.sel.head())
+        {
             self.wiki_pinned = None;
         }
     }
@@ -517,10 +538,12 @@ impl Editor {
     fn links_on_line(&self, line: usize) -> Vec<(usize, usize)> {
         let runs = self.markup_line_in(line, self.block_of(line));
         let mut out: Vec<(usize, usize)> = Vec::new();
-        for link in runs
-            .iter()
-            .filter(|r| matches!(r.kind, crate::markdown::Kind::Link | crate::markdown::Kind::WikiLink))
-        {
+        for link in runs.iter().filter(|r| {
+            matches!(
+                r.kind,
+                crate::markdown::Kind::Link | crate::markdown::Kind::WikiLink
+            )
+        }) {
             let mine = runs.iter().filter(|r| r.construct == link.construct);
             let start = mine.clone().map(|r| r.start).min().unwrap_or(link.start);
             let end = mine.map(|r| r.end).max().unwrap_or(link.end);
@@ -606,7 +629,9 @@ impl Editor {
             // everywhere this saves nothing; on a real one it skips most lines.
             let mut hits: Vec<(usize, &str)> = Vec::new();
             for (at, c) in chars.iter().enumerate() {
-                let Some(names) = by_first.get(c) else { continue };
+                let Some(names) = by_first.get(c) else {
+                    continue;
+                };
                 for name in names {
                     let long = name.chars().count();
                     if at + long <= chars.len()
@@ -633,7 +658,10 @@ impl Editor {
                 }
             }
         }
-        missed.into_iter().map(|(name, lines)| (name.to_string(), lines)).collect()
+        missed
+            .into_iter()
+            .map(|(name, lines)| (name.to_string(), lines))
+            .collect()
     }
 }
 
@@ -685,7 +713,11 @@ impl Editor {
             crate::wiki::Source::TooMany { named: n } => *n == named,
             crate::wiki::Source::Folder { path: p, .. } => same(p),
         });
-        Some(WikiInclude { named, path, state: state.cloned() })
+        Some(WikiInclude {
+            named,
+            path,
+            state: state.cloned(),
+        })
     }
 
     /// `gf` on a `[yumete]` line: open the file it names, existing or not —

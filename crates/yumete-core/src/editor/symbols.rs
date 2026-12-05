@@ -86,7 +86,9 @@ fn headings_in(text: &str, mark: char) -> Vec<(usize, usize, String)> {
         if fenced {
             continue;
         }
-        let Some(depth) = crate::markdown::heading_marks(trimmed, mark) else { continue };
+        let Some(depth) = crate::markdown::heading_marks(trimmed, mark) else {
+            continue;
+        };
         let title = trimmed[depth..].trim();
         if !title.is_empty() {
             out.push((n, depth, title.to_string()));
@@ -123,7 +125,10 @@ impl Editor {
         }
         self.fill_with_outline();
         if let Some(path) = self.current_buffer().path().map(Path::to_path_buf) {
-            self.symbols_wanted = Some(SymbolWant::Document(self.current_buffer().id(), path.clone()));
+            self.symbols_wanted = Some(SymbolWant::Document(
+                self.current_buffer().id(),
+                path.clone(),
+            ));
             self.symbols_query = Some(SymbolAsk::Document(path));
         }
     }
@@ -174,7 +179,9 @@ impl Editor {
     /// **A server's symbols**, into the picker that asked, if it is still
     /// open. An empty answer for this file leaves the outline standing.
     pub fn show_symbols(&mut self, symbols: Vec<crate::lsp::Symbol>) {
-        let Some(want) = self.symbols_wanted.clone() else { return };
+        let Some(want) = self.symbols_wanted.clone() else {
+            return;
+        };
         let root = self.project_root();
         let (title, items) = match want {
             SymbolWant::Document(id, path) => {
@@ -183,7 +190,13 @@ impl Editor {
                 }
                 let rows: Vec<Vec<String>> = symbols
                     .iter()
-                    .map(|s| vec![s.kind.to_string(), s.name.clone(), s.container.clone().unwrap_or_default()])
+                    .map(|s| {
+                        vec![
+                            s.kind.to_string(),
+                            s.name.clone(),
+                            s.container.clone().unwrap_or_default(),
+                        ]
+                    })
                     .collect();
                 let items = columns(&rows)
                     .into_iter()
@@ -196,14 +209,24 @@ impl Editor {
                 let rows: Vec<Vec<String>> = symbols
                     .iter()
                     .map(|s| {
-                        let path = s.path.as_deref().map(|p| p.strip_prefix(&root).unwrap_or(p).display().to_string());
-                        vec![s.kind.to_string(), s.name.clone(), s.container.clone().unwrap_or_default(), path.unwrap_or_default()]
+                        let path = s
+                            .path
+                            .as_deref()
+                            .map(|p| p.strip_prefix(&root).unwrap_or(p).display().to_string());
+                        vec![
+                            s.kind.to_string(),
+                            s.name.clone(),
+                            s.container.clone().unwrap_or_default(),
+                            path.unwrap_or_default(),
+                        ]
                     })
                     .collect();
                 let items = columns(&rows)
                     .into_iter()
                     .zip(&symbols)
-                    .filter_map(|(label, s)| Some(self.place_item(label, s.path.as_deref()?, s.line, s.utf16_column)))
+                    .filter_map(|(label, s)| {
+                        Some(self.place_item(label, s.path.as_deref()?, s.line, s.utf16_column))
+                    })
                     .collect();
                 (say!("picker.project-symbols"), items)
             }
@@ -220,7 +243,13 @@ impl Editor {
 
     /// A row that goes to `line` of `path` at a UTF-16 column, as a server
     /// counts it.
-    fn place_item(&self, label: String, path: &Path, line: usize, utf16: usize) -> crate::picker::Item {
+    fn place_item(
+        &self,
+        label: String,
+        path: &Path,
+        line: usize,
+        utf16: usize,
+    ) -> crate::picker::Item {
         let text = self.line_of_file(path, line).unwrap_or_default();
         let column = crate::problem::char_column(&text, utf16);
         crate::picker::Item::Place(label, path.to_path_buf(), line, column)
@@ -241,11 +270,17 @@ impl Editor {
             .iter()
             .zip(&above)
             .map(|((_, level, title), up)| {
-                let kind = mark.map(|m| m.to_string().repeat(*level)).unwrap_or_default();
+                let kind = mark
+                    .map(|m| m.to_string().repeat(*level))
+                    .unwrap_or_default();
                 vec![kind, title.clone(), up.clone()]
             })
             .collect();
-        let path = self.current_buffer().path().map(Path::to_path_buf).unwrap_or_default();
+        let path = self
+            .current_buffer()
+            .path()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
         let items = columns(&rows)
             .into_iter()
             .zip(&entries)
@@ -260,18 +295,27 @@ impl Editor {
     /// heading above it and the file.
     fn project_headings(&self) -> Vec<crate::picker::Item> {
         let root = self.project_root();
-        let sieve = crate::editor::Sieve { uncapped: true, ..Default::default() };
+        let sieve = crate::editor::Sieve {
+            uncapped: true,
+            ..Default::default()
+        };
         let here = self.working_dir();
         let mut found: Vec<(PathBuf, Vec<Heading>)> = Vec::new();
         crate::editor::walk_prose(&root, &sieve, &mut |path| {
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let mark = match crate::syntax::from_extension(&name) {
                 Some(crate::syntax::Syntax::Markdown) => '#',
                 Some(crate::syntax::Syntax::Typst) => '=',
                 _ => return,
             };
             // An open file's headings are its buffer's, saved or not.
-            let open = self.buffers.iter().find(|b| b.path().is_some_and(|p| here.join(p) == path));
+            let open = self
+                .buffers
+                .iter()
+                .find(|b| b.path().is_some_and(|p| here.join(p) == path));
             let text = match open {
                 Some(buffer) => Some(buffer.rope().to_string()),
                 None => std::fs::read_to_string(path).ok(),
@@ -284,10 +328,23 @@ impl Editor {
         let mut rows = Vec::new();
         let mut places = Vec::new();
         for (path, entries) in &found {
-            let mark = if path.extension().is_some_and(|e| e == "typ") { '=' } else { '#' };
-            let shown = path.strip_prefix(&root).unwrap_or(path).display().to_string();
+            let mark = if path.extension().is_some_and(|e| e == "typ") {
+                '='
+            } else {
+                '#'
+            };
+            let shown = path
+                .strip_prefix(&root)
+                .unwrap_or(path)
+                .display()
+                .to_string();
             for ((line, level, title), up) in entries.iter().zip(containers(entries)) {
-                rows.push(vec![mark.to_string().repeat(*level), title.clone(), up, shown.clone()]);
+                rows.push(vec![
+                    mark.to_string().repeat(*level),
+                    title.clone(),
+                    up,
+                    shown.clone(),
+                ]);
                 places.push((path.clone(), *line));
             }
         }
@@ -305,11 +362,21 @@ impl Editor {
         let root = self.project_root();
         let files: Vec<PathBuf> = match project {
             true => {
-                let mut all: Vec<PathBuf> = self.problems.files().into_iter().map(|(p, _)| p.to_path_buf()).collect();
+                let mut all: Vec<PathBuf> = self
+                    .problems
+                    .files()
+                    .into_iter()
+                    .map(|(p, _)| p.to_path_buf())
+                    .collect();
                 all.sort();
                 all
             }
-            false => self.current_buffer().path().map(Path::to_path_buf).into_iter().collect(),
+            false => self
+                .current_buffer()
+                .path()
+                .map(Path::to_path_buf)
+                .into_iter()
+                .collect(),
         };
         let mut rows = Vec::new();
         let mut places = Vec::new();
@@ -324,14 +391,24 @@ impl Editor {
                     Severity::Note => "INFO",
                     Severity::Hint => "HINT",
                 };
-                let message = problem.message.lines().next().unwrap_or_default().to_string();
+                let message = problem
+                    .message
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .to_string();
                 let mut row = vec![
                     severity.to_string(),
                     problem.source.clone().unwrap_or_default(),
                     problem.code.clone().unwrap_or_default(),
                 ];
                 if project {
-                    row.push(path.strip_prefix(&root).unwrap_or(path).display().to_string());
+                    row.push(
+                        path.strip_prefix(&root)
+                            .unwrap_or(path)
+                            .display()
+                            .to_string(),
+                    );
                 }
                 row.push(message);
                 rows.push(row);
@@ -359,7 +436,8 @@ mod tests {
 
     #[test]
     fn headings_on_disk_skip_fences_and_front_matter() {
-        let text = "---\ntitle: x\n---\n# 第一章\n\n```\n# not this\n```\n## 雪\n#### deep\n# 第二章\n";
+        let text =
+            "---\ntitle: x\n---\n# 第一章\n\n```\n# not this\n```\n## 雪\n#### deep\n# 第二章\n";
         let got = headings_in(text, '#');
         let titles: Vec<&str> = got.iter().map(|(_, _, t)| t.as_str()).collect();
         assert_eq!(titles, ["第一章", "雪", "deep", "第二章"]);

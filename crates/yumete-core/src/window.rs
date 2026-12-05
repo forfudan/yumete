@@ -46,7 +46,12 @@ pub struct Area {
 
 impl Area {
     pub fn new(x: u16, y: u16, width: u16, height: u16) -> Area {
-        Area { x, y, width, height }
+        Area {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     fn contains(&self, x: u16, y: u16) -> bool {
@@ -60,7 +65,12 @@ enum Node {
     /// `rtl`: a **beside** split laid out from the right, its first half on
     /// the right. Always `false` below, so a column is one column however
     /// its splits were made.
-    Split { how: Split, rtl: bool, first: Box<Node>, second: Box<Node> },
+    Split {
+        how: Split,
+        rtl: bool,
+        first: Box<Node>,
+        second: Box<Node>,
+    },
 }
 
 /// The tree of windows.
@@ -92,7 +102,10 @@ pub struct Rule {
 
 impl Default for Windows {
     fn default() -> Windows {
-        Windows { root: Node::Window(1), next: 2 }
+        Windows {
+            root: Node::Window(1),
+            next: 2,
+        }
     }
 }
 
@@ -150,8 +163,21 @@ impl Windows {
     /// (`nosplitbelow`, `nosplitright`; measured in nvim). `rtl`
     /// lays a **beside** split out from the right, its first half on the
     /// right, as one opened from a 縱書 page is; the split keeps it.
-    pub fn split_on(&mut self, at: WindowId, how: Split, before: bool, rtl: bool) -> Option<WindowId> {
-        fn go(node: &mut Node, at: WindowId, how: Split, rtl: bool, fresh: WindowId, before: bool) -> bool {
+    pub fn split_on(
+        &mut self,
+        at: WindowId,
+        how: Split,
+        before: bool,
+        rtl: bool,
+    ) -> Option<WindowId> {
+        fn go(
+            node: &mut Node,
+            at: WindowId,
+            how: Split,
+            rtl: bool,
+            fresh: WindowId,
+            before: bool,
+        ) -> bool {
             match node {
                 Node::Window(id) if *id == at => {
                     let (first, second) = match before {
@@ -168,12 +194,20 @@ impl Windows {
                 }
                 Node::Window(_) => false,
                 Node::Split { first, second, .. } => {
-                    go(first, at, how, rtl, fresh, before) || go(second, at, how, rtl, fresh, before)
+                    go(first, at, how, rtl, fresh, before)
+                        || go(second, at, how, rtl, fresh, before)
                 }
             }
         }
         let fresh = self.next;
-        if !go(&mut self.root, at, how, rtl && how == Split::Beside, fresh, before) {
+        if !go(
+            &mut self.root,
+            at,
+            how,
+            rtl && how == Split::Beside,
+            fresh,
+            before,
+        ) {
             return None;
         }
         self.next += 1;
@@ -184,7 +218,9 @@ impl Windows {
     /// last window cannot be closed: `false`.
     pub fn close(&mut self, id: WindowId) -> bool {
         fn go(node: &mut Node, id: WindowId) -> bool {
-            let Node::Split { first, second, .. } = node else { return false };
+            let Node::Split { first, second, .. } = node else {
+                return false;
+            };
             if **first == Node::Window(id) {
                 *node = (**second).clone();
                 return true;
@@ -233,8 +269,17 @@ impl Windows {
         if !path(&self.root, id, &mut above) {
             return Vec::new();
         }
-        let Some(lie) = above.last().and_then(|node| lie_of(node)) else { return Vec::new() };
-        let Some(top) = above.iter().rev().take_while(|node| lie_of(node) == Some(lie)).last() else { return Vec::new() };
+        let Some(lie) = above.last().and_then(|node| lie_of(node)) else {
+            return Vec::new();
+        };
+        let Some(top) = above
+            .iter()
+            .rev()
+            .take_while(|node| lie_of(node) == Some(lie))
+            .last()
+        else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         children(top, lie, &mut out);
         out
@@ -247,7 +292,12 @@ impl Windows {
         fn walk(node: &Node, out: &mut Vec<Step>) {
             match node {
                 Node::Window(id) => out.push(Step::Window(*id)),
-                Node::Split { how, rtl, first, second } => {
+                Node::Split {
+                    how,
+                    rtl,
+                    first,
+                    second,
+                } => {
                     out.push(Step::Split(*how, *rtl));
                     walk(first, out);
                     walk(second, out);
@@ -277,8 +327,18 @@ impl Windows {
     /// `false` when `id` is no half of a split.
     pub fn transpose(&mut self, id: WindowId) -> bool {
         fn go(node: &mut Node, id: WindowId) -> bool {
-            let Node::Split { how, rtl, first, second } = node else { return false };
-            if matches!(**first, Node::Window(w) if w == id) || matches!(**second, Node::Window(w) if w == id) {
+            let Node::Split {
+                how,
+                rtl,
+                first,
+                second,
+            } = node
+            else {
+                return false;
+            };
+            if matches!(**first, Node::Window(w) if w == id)
+                || matches!(**second, Node::Window(w) if w == id)
+            {
                 if *how == Split::Beside && *rtl {
                     std::mem::swap(first, second);
                 }
@@ -337,7 +397,9 @@ impl Windows {
         let at = row.iter().position(|w| *w == Some(id))?;
         let other = match nth {
             Some(n) => *row.get(n.checked_sub(1)?)?,
-            None => *row.get(at + 1).or_else(|| at.checked_sub(1).and_then(|i| row.get(i)))?,
+            None => *row
+                .get(at + 1)
+                .or_else(|| at.checked_sub(1).and_then(|i| row.get(i)))?,
         }?;
         self.swap(id, other).then_some(other)
     }
@@ -347,7 +409,9 @@ impl Windows {
     /// when one of them is itself split (vim's E443) or there is no row.
     pub fn rotate(&mut self, id: WindowId, forward: bool) -> bool {
         let row = self.row_of(id);
-        let Some(row) = row.into_iter().collect::<Option<Vec<_>>>() else { return false };
+        let Some(row) = row.into_iter().collect::<Option<Vec<_>>>() else {
+            return false;
+        };
         if row.len() < 2 {
             return false;
         }
@@ -385,8 +449,18 @@ impl Windows {
         }
         let rest = Box::new(self.root.clone());
         let one = Box::new(Node::Window(id));
-        let beside = |first, second| Node::Split { how: Split::Beside, rtl, first, second };
-        let below = |first, second| Node::Split { how: Split::Below, rtl: false, first, second };
+        let beside = |first, second| Node::Split {
+            how: Split::Beside,
+            rtl,
+            first,
+            second,
+        };
+        let below = |first, second| Node::Split {
+            how: Split::Below,
+            rtl: false,
+            first,
+            second,
+        };
         self.root = match (edge, rtl) {
             (Direction::Left, false) | (Direction::Right, true) => beside(one, rest),
             (Direction::Right, false) | (Direction::Left, true) => beside(rest, one),
@@ -444,12 +518,20 @@ impl Windows {
                             true => x.saturating_sub(1),
                             false => x + size,
                         };
-                        (Area::new(x, area.y, size, area.height), Area::new(rule_x, area.y, 1, area.height))
+                        (
+                            Area::new(x, area.y, size, area.height),
+                            Area::new(rule_x, area.y, 1, area.height),
+                        )
                     }
                 };
                 go(child, part, out, rules);
                 if !last && gap > 0 {
-                    rules.push(Rule { area: rule, how, first: last_leaf(child), second: first_leaf(row[i + 1]) });
+                    rules.push(Rule {
+                        area: rule,
+                        how,
+                        first: last_leaf(child),
+                        second: first_leaf(row[i + 1]),
+                    });
                 }
                 from = (from + size + gap).min(length);
             }
@@ -472,7 +554,10 @@ impl Windows {
             Direction::Up => (me.x + me.width / 2, me.y.checked_sub(1)?),
             Direction::Down => (me.x + me.width / 2, me.y + me.height),
         };
-        placed.iter().find(|p| p.id != id && p.area.contains(x, y)).map(|p| p.id)
+        placed
+            .iter()
+            .find(|p| p.id != id && p.area.contains(x, y))
+            .map(|p| p.id)
     }
 }
 
@@ -548,7 +633,11 @@ mod tests {
         assert_eq!(w.exchange(1, None), Some(2));
         assert_eq!(w.leaves(), [2, 1, 3]);
         let mut w = three();
-        assert_eq!(w.exchange(3, None), Some(2), "the last trades with the one before");
+        assert_eq!(
+            w.exchange(3, None),
+            Some(2),
+            "the last trades with the one before"
+        );
         assert_eq!(w.leaves(), [1, 3, 2]);
         let mut w = three();
         assert_eq!(w.exchange(1, Some(3)), Some(3));
@@ -573,7 +662,13 @@ mod tests {
         assert!(w.to_edge(1, Direction::Right, false));
         assert_eq!(
             w.steps(),
-            [Step::Split(Split::Beside, false), Step::Split(Split::Below, false), Step::Window(2), Step::Window(3), Step::Window(1)]
+            [
+                Step::Split(Split::Beside, false),
+                Step::Split(Split::Below, false),
+                Step::Window(2),
+                Step::Window(3),
+                Step::Window(1)
+            ]
         );
         let mut w = three();
         assert!(w.to_edge(2, Direction::Up, false));
@@ -613,9 +708,17 @@ mod tests {
         assert_eq!(w.neighbour(2, Direction::Right, area), Some(1));
         for _ in 0..3 {
             assert!(w.transpose(1));
-            assert_eq!(w.neighbour(2, Direction::Down, area), Some(1), "the left one on top");
+            assert_eq!(
+                w.neighbour(2, Direction::Down, area),
+                Some(1),
+                "the left one on top"
+            );
             assert!(w.transpose(1));
-            assert_eq!(w.neighbour(2, Direction::Right, area), Some(1), "and back on the left");
+            assert_eq!(
+                w.neighbour(2, Direction::Right, area),
+                Some(1),
+                "and back on the left"
+            );
         }
     }
 
@@ -628,7 +731,10 @@ mod tests {
         // 1 | 2 over 3. Turning 3's split puts 2 beside 3.
         assert!(w.transpose(3));
         assert_eq!(w.neighbour(2, Direction::Right, area), Some(3));
-        assert!(!Windows::one().transpose(1), "one window has no split to turn");
+        assert!(
+            !Windows::one().transpose(1),
+            "one window has no split to turn"
+        );
         // Turned back, 3 is below 2 again.
         assert!(w.transpose(3));
         assert_eq!(w.neighbour(2, Direction::Down, area), Some(3));
@@ -653,10 +759,18 @@ mod tests {
         let mut w = Windows::one();
         w.split_on(1, Split::Beside, false, true);
         let (placed, rules) = w.place(Area::new(0, 0, 81, 24));
-        assert_eq!(placed[0].area, Area::new(41, 0, 40, 24), "縱書: the first half on the right");
+        assert_eq!(
+            placed[0].area,
+            Area::new(41, 0, 40, 24),
+            "縱書: the first half on the right"
+        );
         assert_eq!(rules[0].area, Area::new(40, 0, 1, 24));
         assert_eq!(placed[1].area, Area::new(0, 0, 40, 24));
-        assert_eq!(w.steps()[0], Step::Split(Split::Beside, true), "the split keeps its order");
+        assert_eq!(
+            w.steps()[0],
+            Step::Split(Split::Beside, true),
+            "the split keeps its order"
+        );
         let mut w = Windows::one();
         w.split(1, Split::Beside);
         let (placed, _) = w.place(Area::new(0, 0, 81, 24));
@@ -720,7 +834,10 @@ mod tests {
         w.split(two, Split::Beside);
         assert!(w.to_edge(1, Direction::Right, false));
         let (placed, _) = w.place(Area::new(0, 0, 92, 10));
-        let widths: Vec<_> = placed.iter().map(|p| (p.id, p.area.x, p.area.width)).collect();
+        let widths: Vec<_> = placed
+            .iter()
+            .map(|p| (p.id, p.area.x, p.area.width))
+            .collect();
         assert_eq!(widths, [(2, 0, 30), (3, 31, 30), (1, 62, 30)]);
         // 縱書 lays the row out from the right, `C-w L` included.
         let mut w = Windows::one();
@@ -728,7 +845,10 @@ mod tests {
         w.split_on(two, Split::Beside, false, true);
         assert!(w.to_edge(1, Direction::Left, true));
         let (placed, rules) = w.place(Area::new(0, 0, 92, 10));
-        let widths: Vec<_> = placed.iter().map(|p| (p.id, p.area.x, p.area.width)).collect();
+        let widths: Vec<_> = placed
+            .iter()
+            .map(|p| (p.id, p.area.x, p.area.width))
+            .collect();
         assert_eq!(widths, [(2, 62, 30), (3, 31, 30), (1, 0, 30)]);
         assert_eq!((rules[0].area.x, rules[1].area.x), (61, 30));
     }
@@ -768,7 +888,11 @@ mod tests {
         let mut w = Windows::one();
         let two = w.split_on(1, Split::Beside, false, true).unwrap();
         let three = w.split(two, Split::Below).unwrap();
-        assert_eq!(w.neighbour(1, Direction::Left, area), Some(three), "縱書 puts the second half on the left");
+        assert_eq!(
+            w.neighbour(1, Direction::Left, area),
+            Some(three),
+            "縱書 puts the second half on the left"
+        );
         assert_eq!(w.neighbour(1, Direction::Right, area), None);
     }
 }

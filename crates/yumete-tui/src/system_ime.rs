@@ -155,7 +155,13 @@ pub struct SystemIme {
 
 impl SystemIme {
     pub fn new(policy: SystemImePolicy, others: OtherImePolicy) -> Self {
-        SystemIme { policy, focused: true, suspended: false, others: here(others), switched: None }
+        SystemIme {
+            policy,
+            focused: true,
+            suspended: false,
+            others: here(others),
+            switched: None,
+        }
     }
 
     /// `[ime] others` read again (`:reload-config`): what the old answer
@@ -299,7 +305,8 @@ impl SystemIme {
 /// the remote host's, or nothing, and no terminal sequence reaches the local
 /// one.
 fn here(others: OtherImePolicy) -> OtherImePolicy {
-    let remote = std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some();
+    let remote =
+        std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some();
     match remote {
         true => OtherImePolicy::Off,
         false => others,
@@ -693,7 +700,9 @@ mod source {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let deadline = BUDGET.with(|b| b.get()).unwrap_or_else(|| Instant::now() + Duration::from_millis(500));
+        let deadline = BUDGET
+            .with(|b| b.get())
+            .unwrap_or_else(|| Instant::now() + Duration::from_millis(500));
         loop {
             match child.try_wait() {
                 Ok(Some(status)) => {
@@ -701,7 +710,9 @@ mod source {
                     child.stdout.take()?.read_to_string(&mut out).ok()?;
                     return status.success().then(|| out.trim().to_string());
                 }
-                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5))
+                }
                 _ => {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -818,8 +829,15 @@ mod tests {
         ime.want(true);
         assert!(ime.switched.is_none());
         assert_eq!(OtherImePolicy::from_config("aside"), OtherImePolicy::Aside);
-        assert_eq!(OtherImePolicy::from_config("aside-and-back"), OtherImePolicy::AsideAndBack);
-        assert_eq!(OtherImePolicy::from_config("asid"), OtherImePolicy::Off, "a typo switches nothing");
+        assert_eq!(
+            OtherImePolicy::from_config("aside-and-back"),
+            OtherImePolicy::AsideAndBack
+        );
+        assert_eq!(
+            OtherImePolicy::from_config("asid"),
+            OtherImePolicy::Off,
+            "a typo switches nothing"
+        );
     }
 
     /// **Focus outranks the mode**, or the resume is undone on the next turn of
@@ -830,7 +848,10 @@ mod tests {
         let mut ime = SystemIme::new(SystemImePolicy::Auto, OtherImePolicy::Off);
         ime.set_focus(false);
         ime.want(true);
-        assert!(!ime.suspended, "Normal mode, but the window is somebody else's");
+        assert!(
+            !ime.suspended,
+            "Normal mode, but the window is somebody else's"
+        );
         ime.set_focus(true);
         assert!(ime.focused);
     }

@@ -56,8 +56,10 @@ fn names(text: &str) -> Vec<(usize, String)> {
                 before = rest[..at].chars().next_back().unwrap_or(' ');
             }
             let after = &rest[at + 1..];
-            let name: String =
-                after.chars().take_while(|c| c.is_ascii_lowercase() || *c == '-').collect();
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '-')
+                .collect();
             let attached = before.is_alphanumeric() || before == ':' || before == '/';
             rest = &after[name.len()..];
             if attached {
@@ -105,7 +107,11 @@ fn every_command_help_teaches_is_one_the_editor_has() {
     let found = names(&text);
     // A floor, so that an extractor which quietly stops matching fails loudly
     // instead of passing with nothing to check. 38 at the time of writing.
-    assert!(found.len() > 30, "only {} names read out of --help", found.len());
+    assert!(
+        found.len() > 30,
+        "only {} names read out of --help",
+        found.len()
+    );
 
     let mut wrong = Vec::new();
     for (line, name) in &found {
@@ -121,7 +127,9 @@ fn every_command_help_teaches_is_one_the_editor_has() {
     let lines: Vec<&str> = text.lines().collect();
     for (line, name) in &found {
         let row = lines.get(line - 1).copied().unwrap_or("");
-        let Some(at) = row.find(&format!(":{name}")) else { continue };
+        let Some(at) = row.find(&format!(":{name}")) else {
+            continue;
+        };
         for word in words_after(&row[at + name.len() + 1..]) {
             let asked = format!("{name} {word}");
             if yumete_core::command::names_something(&asked).is_err() {

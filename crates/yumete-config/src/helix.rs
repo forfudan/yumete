@@ -36,7 +36,11 @@ pub fn option(key: &str, value: &str) -> Result<Vec<(String, String, String)>, O
     }
     let carried = editor_table(&table);
     if carried.editor.is_empty() {
-        return Err(carried.skipped.into_iter().next().filter(|why| !why.ends_with(NO_COUNTERPART)));
+        return Err(carried
+            .skipped
+            .into_iter()
+            .next()
+            .filter(|why| !why.ends_with(NO_COUNTERPART)));
     }
     Ok(carried
         .editor
@@ -83,7 +87,14 @@ fn auto_pairs_level(pairs: &toml::Table) -> Option<&'static str> {
         got == want
     };
     let brackets = [('(', ')'), ('[', ']'), ('{', '}')];
-    let helix = [('(', ')'), ('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\''), ('`', '`')];
+    let helix = [
+        ('(', ')'),
+        ('[', ']'),
+        ('{', '}'),
+        ('"', '"'),
+        ('\'', '\''),
+        ('`', '`'),
+    ];
     match () {
         _ if got.is_empty() => Some("off"),
         _ if same(&brackets) => Some("minimal"),
@@ -102,7 +113,8 @@ pub fn editor_table(table: &toml::Table) -> Carried {
     let mut line_numbers: Option<String> = None;
     let mut gutters_hide_numbers = false;
     for (key, value) in table {
-        let skip = |got: &mut Carried, why: &str| got.skipped.push(format!("[editor] {key}: {why}"));
+        let skip =
+            |got: &mut Carried, why: &str| got.skipped.push(format!("[editor] {key}: {why}"));
         match key.as_str() {
             "scrolloff" => match number_in(value, 0, 20) {
                 Ok(n) => set(got, "scrolloff", n),
@@ -284,7 +296,8 @@ fn sub_table(
     };
     for (sub, v) in t {
         if !take(got, sub, v) {
-            got.skipped.push(format!("[editor.{key}] {sub}: no counterpart in yumete"));
+            got.skipped
+                .push(format!("[editor.{key}] {sub}: no counterpart in yumete"));
         }
     }
 }

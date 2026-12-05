@@ -94,9 +94,12 @@ pub fn lazyvim_sign(nvim: &Path) -> Option<PathBuf> {
     if json.is_file() {
         return Some(json);
     }
-    [nvim.join("lazy-lock.json"), nvim.join("lua").join("config").join("lazy.lua")]
-        .into_iter()
-        .find(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains("LazyVim")))
+    [
+        nvim.join("lazy-lock.json"),
+        nvim.join("lua").join("config").join("lazy.lua"),
+    ]
+    .into_iter()
+    .find(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains("LazyVim")))
 }
 
 /// The whole of the `config.toml` the first start writes for a vim reader.
@@ -184,7 +187,9 @@ fn not_carried(skipped: &[String]) -> String {
 /// other control character: TOML refuses one in a comment, and the editor
 /// would refuse the whole file over a map's description with an escape.
 fn one_line(text: &str) -> String {
-    text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 // ---- helix ---------------------------------------------------------------
@@ -270,8 +275,14 @@ const HELIX_ACTION_RENAMES: &[(&str, &str)] = &[
     ("half_page_up", "page_cursor_half_up"),
     ("symbol_picker", "lsp_or_syntax_symbol_picker"),
     ("syntax_symbol_picker", "lsp_or_syntax_symbol_picker"),
-    ("workspace_symbol_picker", "lsp_or_syntax_workspace_symbol_picker"),
-    ("syntax_workspace_symbol_picker", "lsp_or_syntax_workspace_symbol_picker"),
+    (
+        "workspace_symbol_picker",
+        "lsp_or_syntax_workspace_symbol_picker",
+    ),
+    (
+        "syntax_workspace_symbol_picker",
+        "lsp_or_syntax_workspace_symbol_picker",
+    ),
 ];
 
 /// **Themes are not carried over**: helix's, vim's and yumete's lists are
@@ -298,12 +309,18 @@ fn typable(line: &str) -> Result<String, String> {
         Some(base) if !base.is_empty() => (base, "!"),
         _ => (word, ""),
     };
-    let helix = HELIX_ALIASES.iter().find(|(a, _)| *a == base).map_or(base, |&(_, name)| name);
+    let helix = HELIX_ALIASES
+        .iter()
+        .find(|(a, _)| *a == base)
+        .map_or(base, |&(_, name)| name);
     let (target, rest) = match helix {
         "set-option" | "toggle-option" => return option_command(helix, rest),
         "theme" if !rest.is_empty() => return Err(THEME_NOT_CARRIED.to_string()),
         _ => (
-            HELIX_COMMAND_RENAMES.iter().find(|(h, _)| *h == helix).map_or(helix, |&(_, y)| y),
+            HELIX_COMMAND_RENAMES
+                .iter()
+                .find(|(h, _)| *h == helix)
+                .map_or(helix, |&(_, y)| y),
             rest.to_string(),
         ),
     };
@@ -346,7 +363,11 @@ fn option_command(helix: &str, rest: &str) -> Result<String, String> {
 
 /// **One key of a helix macro** (`<C-w>`, `<ret>`) in yumete's spelling.
 fn macro_key(name: &str) -> Result<String, String> {
-    let cannot = || Err(format!("its <{name}> is a key yumete cannot press from a binding"));
+    let cannot = || {
+        Err(format!(
+            "its <{name}> is a key yumete cannot press from a binding"
+        ))
+    };
     let mut mods = "";
     let mut base = name;
     while base.len() > 2 && ["C-", "A-", "S-"].iter().any(|m| base.starts_with(m)) {
@@ -358,17 +379,36 @@ fn macro_key(name: &str) -> Result<String, String> {
     }
     let lower = base.to_ascii_lowercase();
     let named = match lower.as_str() {
-        "lt" => return if mods.is_empty() { Ok("<".to_string()) } else { cannot() },
-        "gt" => return if mods.is_empty() { Ok(">".to_string()) } else { cannot() },
-        "minus" => return if mods.is_empty() { Ok("-".to_string()) } else { cannot() },
+        "lt" => {
+            return if mods.is_empty() {
+                Ok("<".to_string())
+            } else {
+                cannot()
+            }
+        }
+        "gt" => {
+            return if mods.is_empty() {
+                Ok(">".to_string())
+            } else {
+                cannot()
+            }
+        }
+        "minus" => {
+            return if mods.is_empty() {
+                Ok("-".to_string())
+            } else {
+                cannot()
+            }
+        }
         "ret" | "enter" => "enter",
         "del" | "delete" => "delete",
-        "space" | "tab" | "backspace" | "up" | "down" | "left" | "right" | "home" | "end" | "pageup" | "pagedown" => {
-            lower.as_str()
-        }
+        "space" | "tab" | "backspace" | "up" | "down" | "left" | "right" | "home" | "end"
+        | "pageup" | "pagedown" => lower.as_str(),
         _ => {
             let mut chars = base.chars();
-            let (Some(c), None) = (chars.next(), chars.next()) else { return cannot() };
+            let (Some(c), None) = (chars.next(), chars.next()) else {
+                return cannot();
+            };
             return match mods {
                 "" => Ok(c.to_string()),
                 "C-" if c.is_ascii_alphabetic() => Ok(format!("C-{c}")),
@@ -419,7 +459,10 @@ fn command(rhs: &str, macros: &mut bool) -> Result<String, String> {
         *macros = true;
         return Ok(run);
     }
-    let name = HELIX_ACTION_RENAMES.iter().find(|(h, _)| *h == rhs).map_or(rhs, |&(_, y)| y);
+    let name = HELIX_ACTION_RENAMES
+        .iter()
+        .find(|(h, _)| *h == rhs)
+        .map_or(rhs, |&(_, y)| y);
     if yumete_core::actions::action(name).is_some() {
         return Ok(name.to_string());
     }
@@ -455,7 +498,10 @@ fn binding(value: &toml::Value, macros: &mut bool) -> Result<String, String> {
 /// Whether yumete can bind a helix key, and why not.
 fn bindable(key: &str) -> Result<(), String> {
     let cannot = || Err(format!("yumete cannot bind {key}"));
-    if ["Cmd-", "Meta-", "Win-", "Super-"].iter().any(|m| key.contains(m)) {
+    if ["Cmd-", "Meta-", "Win-", "Super-"]
+        .iter()
+        .any(|m| key.contains(m))
+    {
         return cannot();
     }
     match yumete_config::helix_key(key) {
@@ -498,13 +544,16 @@ fn key_table(path: &[&str], table: &toml::Table, got: &mut Gathered) {
                     lines.push_str(&format!("{} = {rhs}\n", toml_key(key)));
                     got.carried += 1;
                 }
-                Err(why) => got.skipped.push(format!("{shown} {key} = {}: {why}", inline(value))),
+                Err(why) => got
+                    .skipped
+                    .push(format!("{shown} {key} = {}: {why}", inline(value))),
             },
         }
     }
     if !lines.is_empty() {
         let header: Vec<String> = path.iter().map(|p| toml_key(p)).collect();
-        got.keys.push_str(&format!("\n[{}]\n{lines}", header.join(".")));
+        got.keys
+            .push_str(&format!("\n[{}]\n{lines}", header.join(".")));
     }
     for (key, inner) in groups {
         let mut deeper = path.to_vec();
@@ -513,12 +562,17 @@ fn key_table(path: &[&str], table: &toml::Table, got: &mut Gathered) {
     }
 }
 
-
 /// **helix's `config.toml` as yumete's**, or the reason it cannot be read.
 ///
 /// `languages` is the `languages.toml` beside it, when there is one: only
 /// its servers' `config` is carried ([`helix_languages`]).
-pub fn helix(source: &str, from: &Path, when: &str, beside: bool, languages: Option<&str>) -> Result<Imported, String> {
+pub fn helix(
+    source: &str,
+    from: &Path,
+    when: &str,
+    beside: bool,
+    languages: Option<&str>,
+) -> Result<Imported, String> {
     let table: toml::Table = toml::from_str(source).map_err(|e| e.message().to_string())?;
     let mut got = Gathered::default();
     for (key, value) in &table {
@@ -529,7 +583,9 @@ pub fn helix(source: &str, from: &Path, when: &str, beside: bool, languages: Opt
                         ("normal" | "select" | "insert", toml::Value::Table(keys)) => {
                             key_table(&["keys", mode], keys, &mut got)
                         }
-                        _ => got.skipped.push(format!("[keys.{mode}]: yumete has no such mode")),
+                        _ => got
+                            .skipped
+                            .push(format!("[keys.{mode}]: yumete has no such mode")),
                     }
                 }
             }
@@ -566,13 +622,21 @@ pub fn helix(source: &str, from: &Path, when: &str, beside: bool, languages: Opt
     let moved = moved(&text);
     text.push_str(&takes_over(&moved));
     text.push_str(&not_carried(&got.skipped));
-    Ok(Imported { text, carried: got.carried, skipped: got.skipped.len(), moved })
+    Ok(Imported {
+        text,
+        carried: got.carried,
+        skipped: got.skipped.len(),
+        moved,
+    })
 }
 
 /// helix's names for the servers yumete starts, where the name is not the
 /// program (helix's `languages.toml`).
-const HELIX_SERVER_COMMANDS: &[(&str, &str)] =
-    &[("jedi", "jedi-language-server"), ("r", "R"), ("ada-language-server", "ada_language_server")];
+const HELIX_SERVER_COMMANDS: &[(&str, &str)] = &[
+    ("jedi", "jedi-language-server"),
+    ("r", "R"),
+    ("ada-language-server", "ada_language_server"),
+];
 
 /// **helix's `languages.toml`: each server's `config`**, for
 /// the servers yumete starts. Nothing else in it is carried, and each thing
@@ -591,13 +655,15 @@ fn helix_languages(source: &str, got: &mut Gathered) {
     let table: toml::Table = match toml::from_str(source) {
         Ok(table) => table,
         Err(e) => {
-            got.skipped.push(format!("languages.toml: does not parse: {}", e.message()));
+            got.skipped
+                .push(format!("languages.toml: does not parse: {}", e.message()));
             return;
         }
     };
     let factory = yumete_config::factory_servers();
     // Language → (entry, config), in the language's own order.
-    let mut given: std::collections::BTreeMap<&str, Vec<(usize, serde_json::Value)>> = Default::default();
+    let mut given: std::collections::BTreeMap<&str, Vec<(usize, serde_json::Value)>> =
+        Default::default();
     for (key, value) in &table {
         match (key.as_str(), value) {
             ("language-server", toml::Value::Table(servers)) => {
@@ -650,14 +716,24 @@ fn helix_languages(source: &str, got: &mut Gathered) {
     );
     for (language, configs) in given {
         for (at, server) in factory[language].iter().enumerate() {
-            got.lsp.push_str(&format!("\n[[lsp.{}]]\ncommand = {}\n", toml_key(language), quote(&server.command)));
+            got.lsp.push_str(&format!(
+                "\n[[lsp.{}]]\ncommand = {}\n",
+                toml_key(language),
+                quote(&server.command)
+            ));
             if !server.args.is_empty() {
                 let args: Vec<String> = server.args.iter().map(|a| quote(a)).collect();
                 got.lsp.push_str(&format!("args = [{}]\n", args.join(", ")));
             }
-            let config = configs.iter().rev().find(|(i, _)| *i == at).map(|(_, c)| c).or(server.config.as_ref());
+            let config = configs
+                .iter()
+                .rev()
+                .find(|(i, _)| *i == at)
+                .map(|(_, c)| c)
+                .or(server.config.as_ref());
             if let Some(config) = config {
-                got.lsp.push_str(&format!("config = {}\n", inline_json(config)));
+                got.lsp
+                    .push_str(&format!("config = {}\n", inline_json(config)));
             }
         }
     }
@@ -669,17 +745,31 @@ fn helix_languages(source: &str, got: &mut Gathered) {
 /// on top when their Neovim could be run (decision 2), and the list of what
 /// in `nvim` it leaves alone. `sign` is the file that said LazyVim is
 /// there; `own` is what the run read, or why there was none.
-fn lazyvim(nvim: &Path, sign: &Path, when: &str, beside: bool, own: Result<&vim::Own, &str>) -> Imported {
+fn lazyvim(
+    nvim: &Path,
+    sign: &Path,
+    when: &str,
+    beside: bool,
+    own: Result<&vim::Own, &str>,
+) -> Imported {
     let mut skipped = Vec::new();
     if own.is_err() {
-        for file in ["lua/config/keymaps.lua", "lua/config/options.lua", "lua/config/autocmds.lua"] {
+        for file in [
+            "lua/config/keymaps.lua",
+            "lua/config/options.lua",
+            "lua/config/autocmds.lua",
+        ] {
             if nvim.join(file).is_file() {
                 skipped.push(format!("{file}: not read, as Neovim could not be run"));
             }
         }
     }
     let plugins = std::fs::read_dir(nvim.join("lua").join("plugins"))
-        .map(|dir| dir.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "lua")).count())
+        .map(|dir| {
+            dir.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "lua"))
+                .count()
+        })
         .unwrap_or(0);
     if plugins > 0 {
         skipped.push(format!(
@@ -700,10 +790,14 @@ fn lazyvim(nvim: &Path, sign: &Path, when: &str, beside: bool, own: Result<&vim:
     for extra in extras.iter().filter_map(|e| e.as_str()) {
         if extra == "lazyvim.plugins.extras.coding.mini-surround" {
             surround = true;
-            skipped.push(format!("LazyVim extra {extra} (lazyvim.json): gsf, gsF, gsh and gsn have no counterpart"));
+            skipped.push(format!(
+                "LazyVim extra {extra} (lazyvim.json): gsf, gsF, gsh and gsn have no counterpart"
+            ));
             continue;
         }
-        skipped.push(format!("LazyVim extra {extra} (lazyvim.json): yumete has no plugins"));
+        skipped.push(format!(
+            "LazyVim extra {extra} (lazyvim.json): yumete has no plugins"
+        ));
     }
     skipped.push(
         "LazyVim's keys for git staging and blame, the debugger, Trouble, notifications and the plugin managers: \
@@ -711,13 +805,18 @@ fn lazyvim(nvim: &Path, sign: &Path, when: &str, beside: bool, own: Result<&vim:
             .to_string(),
     );
     let mut text = header("LazyVim", "lazyvim", sign, when, beside);
-    text.push_str(&format!("# The config on the Coming from LazyVim page: {LAZYVIM_PAGE}\n"));
+    text.push_str(&format!(
+        "# The config on the Coming from LazyVim page: {LAZYVIM_PAGE}\n"
+    ));
     match own {
         Ok(own) => {
             text.push_str("# Your own keys and options come after it, read by running your Neovim\n# headless on a copy of its config.\n");
             text.push_str(&said_lines("Neovim", own));
         }
-        Err(why) => text.push_str(&format!("# Your own keys and options were not read: {}.\n", one_line(why))),
+        Err(why) => text.push_str(&format!(
+            "# Your own keys and options were not read: {}.\n",
+            one_line(why)
+        )),
     }
     text.push('\n');
     // **The reader's `[editor]` lines go inside the page's**, which ends the
@@ -725,9 +824,16 @@ fn lazyvim(nvim: &Path, sign: &Path, when: &str, beside: bool, own: Result<&vim:
     // the page sets the same key, the reader's own value takes the page's
     // line, so a reader who turned LazyVim's flash on yank off keeps it off;
     // the same value is the page's.
-    let (keys_part, editor_part) = LAZYVIM.split_at(LAZYVIM.find("\n[editor]\n").map_or(LAZYVIM.len(), |at| at + 1));
+    let (keys_part, editor_part) = LAZYVIM.split_at(
+        LAZYVIM
+            .find("\n[editor]\n")
+            .map_or(LAZYVIM.len(), |at| at + 1),
+    );
     let key_of = |line: &str| line.split(" = ").next().unwrap_or("").to_string();
-    let value_of = |line: &str| line.split_once(" = ").map(|(_, v)| v.split("  #").next().unwrap_or("").trim().to_string());
+    let value_of = |line: &str| {
+        line.split_once(" = ")
+            .map(|(_, v)| v.split("  #").next().unwrap_or("").trim().to_string())
+    };
     let mut editor: Vec<String> = editor_part.lines().map(str::to_string).collect();
     let mut carried_own = 0;
     let mut overlap = 0;
@@ -755,7 +861,12 @@ fn lazyvim(nvim: &Path, sign: &Path, when: &str, beside: bool, own: Result<&vim:
     let carried = LAZYVIM
         .lines()
         .map(str::trim_start)
-        .filter(|l| !l.starts_with('#') && !l.starts_with('[') && l.contains(" = ") && !l.starts_with("label "))
+        .filter(|l| {
+            !l.starts_with('#')
+                && !l.starts_with('[')
+                && l.contains(" = ")
+                && !l.starts_with("label ")
+        })
         .count()
         + if surround { 4 } else { 0 };
     text.push_str(&config);
@@ -766,19 +877,27 @@ fn lazyvim(nvim: &Path, sign: &Path, when: &str, beside: bool, own: Result<&vim:
     let moved = moved(&text);
     text.push_str(&takes_over(&moved));
     text.push_str(&not_carried(&skipped));
-    Imported { text, carried: carried + carried_own - overlap, skipped: skipped.len(), moved }
+    Imported {
+        text,
+        carried: carried + carried_own - overlap,
+        skipped: skipped.len(),
+        moved,
+    }
 }
 
 /// **What a config that stopped at an error lost**, for the header:
 /// Neovim stops a Lua file at its first error, so whatever the file sets
 /// after it is neither carried nor listed.
-const STOPPED_LINES: &str = "# Your config stopped at an error, so what it sets after the error was\n\
+const STOPPED_LINES: &str =
+    "# Your config stopped at an error, so what it sets after the error was\n\
                              # not read: it is neither below nor in the list at the end.\n";
 
 /// The same, for the terminal.
 fn said_stopped(own: &vim::Own) {
     if own.stopped {
-        println!("yumete: your config stopped at an error, so what it sets after the error was not read");
+        println!(
+            "yumete: your config stopped at an error, so what it sets after the error was not read"
+        );
     }
 }
 
@@ -787,7 +906,10 @@ fn said_stopped(own: &vim::Own) {
 fn said_lines(editor: &str, own: &vim::Own) -> String {
     let mut out = String::new();
     if let Some(said) = &own.said {
-        out.push_str(&format!("# {editor} said while starting: {}\n", one_line(said)));
+        out.push_str(&format!(
+            "# {editor} said while starting: {}\n",
+            one_line(said)
+        ));
     }
     if own.stopped {
         out.push_str(STOPPED_LINES);
@@ -810,9 +932,19 @@ fn keys_of(own: &vim::Own) -> String {
 
 /// **A vim or Neovim import's file**: the vim keymap, the reader's
 /// settings, theme and keys, and the list.
-fn vim_file(what: &str, word: &str, from: &Path, version: &str, when: &str, beside: bool, own: &vim::Own) -> Imported {
+fn vim_file(
+    what: &str,
+    word: &str,
+    from: &Path,
+    version: &str,
+    when: &str,
+    beside: bool,
+    own: &vim::Own,
+) -> Imported {
     let mut text = header(what, word, from, when, beside);
-    text.push_str(&format!("# Read by running {what} {version} headless on a copy of your config.\n"));
+    text.push_str(&format!(
+        "# Read by running {what} {version} headless on a copy of your config.\n"
+    ));
     text.push_str(&said_lines(what, own));
     text.push_str("\n[keys]\npreset = \"vim\"\n");
     if !own.editor.is_empty() {
@@ -826,7 +958,12 @@ fn vim_file(what: &str, word: &str, from: &Path, version: &str, when: &str, besi
     let moved = moved(&text);
     text.push_str(&takes_over(&moved));
     text.push_str(&not_carried(&own.skipped));
-    Imported { text, carried: own.carried, skipped: own.skipped.len(), moved }
+    Imported {
+        text,
+        carried: own.carried,
+        skipped: own.skipped.len(),
+        moved,
+    }
 }
 
 /// **Where each command of yumete's Space menu is under `config`**, for
@@ -848,15 +985,25 @@ fn moved(config: &str) -> Vec<String> {
     yumete_tui::settings::lay_keys(&bare, &mut before);
     yumete_tui::settings::lay_keys(&config, &mut after);
     let english = |tag: &str| {
-        yumete_core::messages::table().get(tag).map(|e| e.en).filter(|en| !en.is_empty()).unwrap_or(tag).to_string()
+        yumete_core::messages::table()
+            .get(tag)
+            .map(|e| e.en)
+            .filter(|en| !en.is_empty())
+            .unwrap_or(tag)
+            .to_string()
     };
     let palette = after.keys_now("command_palette");
     let mut out: Vec<(String, String)> = Vec::new();
     for (name, help, ..) in yumete_core::Editor::commands_for_docs() {
         // A key under Space, not Space itself: a leader on <Nop> is said
         // where the maps are.
-        let under = |k: &String| k.strip_prefix("Space ").is_some_and(|rest| !rest.trim().is_empty());
-        let Some(was) = before.keys_now(name).filter(under) else { continue };
+        let under = |k: &String| {
+            k.strip_prefix("Space ")
+                .is_some_and(|rest| !rest.trim().is_empty())
+        };
+        let Some(was) = before.keys_now(name).filter(under) else {
+            continue;
+        };
         let now = after.keys_now(name);
         if now.as_deref() == Some(was.as_str()) {
             continue;
@@ -911,7 +1058,11 @@ use yumete_config::helix::quote;
 
 /// A TOML key: bare when it may be, quoted otherwise.
 fn toml_key(key: &str) -> String {
-    match !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+    match !key.is_empty()
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
         true => key.to_string(),
         false => quote(key),
     }
@@ -928,7 +1079,11 @@ fn inline_json(value: &serde_json::Value) -> String {
         Value::Number(n) => n.to_string(),
         Value::String(s) => quote(s),
         Value::Array(items) => {
-            let items: Vec<String> = items.iter().filter(|v| !v.is_null()).map(inline_json).collect();
+            let items: Vec<String> = items
+                .iter()
+                .filter(|v| !v.is_null())
+                .map(inline_json)
+                .collect();
             format!("[{}]", items.join(", "))
         }
         Value::Object(map) if map.is_empty() => "{}".to_string(),
@@ -966,9 +1121,13 @@ fn inline(value: &toml::Value) -> String {
 /// `~`), so the import refuses the same names before anything runs.
 fn nvim_app(env: Env) -> Result<String, String> {
     use std::path::Component;
-    let Some(app) = env("NVIM_APPNAME").filter(|v| !v.is_empty()) else { return Ok("nvim".to_string()) };
+    let Some(app) = env("NVIM_APPNAME").filter(|v| !v.is_empty()) else {
+        return Ok("nvim".to_string());
+    };
     let parts: Vec<Component> = Path::new(&app).components().collect();
-    let plain = parts.iter().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+    let plain = parts
+        .iter()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
     let named = parts.iter().any(|c| matches!(c, Component::Normal(_)));
     match plain && named && !app.starts_with('~') {
         true => Ok(app),
@@ -1018,7 +1177,12 @@ fn said_left_out(sandbox: &dump::Sandbox) {
 
 /// **Run the reader's Neovim and a baseline**, each on the same copy:
 /// `--clean` for `--import nvim`, LazyVim alone for `--import lazyvim`.
-fn read_nvim(program: &str, env: Env, lazyvim: bool, timeout: std::time::Duration) -> Result<(vim::Dump, vim::Dump, Option<String>), dump::Failed> {
+fn read_nvim(
+    program: &str,
+    env: Env,
+    lazyvim: bool,
+    timeout: std::time::Duration,
+) -> Result<(vim::Dump, vim::Dump, Option<String>), dump::Failed> {
     let app = nvim_app(env).map_err(|app| dump::Failed::Copy(bad_app(&app)))?;
     let mut sandbox = dump::Sandbox::new(timeout)?;
     if let Some(config) = nvim_dir(env) {
@@ -1031,8 +1195,17 @@ fn read_nvim(program: &str, env: Env, lazyvim: bool, timeout: std::time::Duratio
     }
     said_left_out(&sandbox);
     let script = ("dump.lua", dump::DUMP_LUA);
-    let user = sandbox.run(program, &dump::nvim_args(dump::Nvim::Own, &sandbox), script, timeout)?;
-    let how = if lazyvim { dump::Nvim::LazyVimBase } else { dump::Nvim::Clean };
+    let user = sandbox.run(
+        program,
+        &dump::nvim_args(dump::Nvim::Own, &sandbox),
+        script,
+        timeout,
+    )?;
+    let how = if lazyvim {
+        dump::Nvim::LazyVimBase
+    } else {
+        dump::Nvim::Clean
+    };
     let base = sandbox.run(program, &dump::nvim_args(how, &sandbox), script, timeout)?;
     let mut dumped = vim::Dump::from_json(&user.json);
     dumped.stopped = user.stopped;
@@ -1041,9 +1214,15 @@ fn read_nvim(program: &str, env: Env, lazyvim: bool, timeout: std::time::Duratio
 
 /// The places vim may keep a vimrc, in `:h vimrc`'s order.
 fn vimrc_places(env: Env) -> Vec<PathBuf> {
-    let Some(home) = dir_of(env, "HOME").or_else(|| dir_of(env, "USERPROFILE")) else { return Vec::new() };
+    let Some(home) = dir_of(env, "HOME").or_else(|| dir_of(env, "USERPROFILE")) else {
+        return Vec::new();
+    };
     let xdg = dir_of(env, "XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
-    let mut places = vec![home.join(".vimrc"), home.join(".vim").join("vimrc"), xdg.join("vim").join("vimrc")];
+    let mut places = vec![
+        home.join(".vimrc"),
+        home.join(".vim").join("vimrc"),
+        xdg.join("vim").join("vimrc"),
+    ];
     if cfg!(windows) {
         places.extend([home.join("_vimrc"), home.join("vimfiles").join("vimrc")]);
     }
@@ -1061,7 +1240,12 @@ pub fn vimrc_path(env: Env) -> Result<Option<PathBuf>, String> {
 
 /// **Run the reader's Vim and a baseline** (`-u NONE`) on a copy of the
 /// vimrc and the directories beside it.
-fn read_vim(program: &str, env: Env, vimrc: &Path, timeout: std::time::Duration) -> Result<(vim::Dump, vim::Dump, Option<String>), dump::Failed> {
+fn read_vim(
+    program: &str,
+    env: Env,
+    vimrc: &Path,
+    timeout: std::time::Duration,
+) -> Result<(vim::Dump, vim::Dump, Option<String>), dump::Failed> {
     let mut sandbox = dump::Sandbox::new(timeout)?;
     let home = sandbox.home.clone();
     let config = sandbox.config();
@@ -1074,7 +1258,10 @@ fn read_vim(program: &str, env: Env, vimrc: &Path, timeout: std::time::Duration)
     };
     let (from, to) = (vimrc_places(env), vimrc_places(&sandboxed));
     let Some(at) = from.iter().position(|p| p == vimrc) else {
-        return Err(dump::Failed::Copy(format!("{} is not where vim looks", vimrc.display())));
+        return Err(dump::Failed::Copy(format!(
+            "{} is not where vim looks",
+            vimrc.display()
+        )));
     };
     // The vimrc, and the directory each place is in when it is a
     // directory of vim's own (`~/.vim`, `~/.config/vim`, `vimfiles`).
@@ -1089,7 +1276,11 @@ fn read_vim(program: &str, env: Env, vimrc: &Path, timeout: std::time::Duration)
     let script = ("dump.vim", dump::DUMP_VIM);
     let user = sandbox.run(program, &dump::vim_args(Some(&to[at])), script, timeout)?;
     let base = sandbox.run(program, &dump::vim_args(None), script, timeout)?;
-    Ok((vim::Dump::from_json(&user.json), vim::Dump::from_json(&base.json), user.said))
+    Ok((
+        vim::Dump::from_json(&user.json),
+        vim::Dump::from_json(&base.json),
+        user.said,
+    ))
 }
 
 /// **The LazyVim import**: the page's config, and the reader's own keys and
@@ -1116,7 +1307,14 @@ fn import_lazyvim(env: Env, nvim: &Path, sign: &Path, when: &str, beside: bool) 
 /// The wall clock for the header: `2026-11-06 17:30`.
 fn now() -> String {
     let s = yumete_core::clock::stamp();
-    format!("{}-{}-{} {}:{}", &s[0..4], &s[4..6], &s[6..8], &s[8..10], &s[10..12])
+    format!(
+        "{}-{}-{} {}:{}",
+        &s[0..4],
+        &s[4..6],
+        &s[6..8],
+        &s[8..10],
+        &s[10..12]
+    )
 }
 
 /// **An import, ready to be read**: the file it would be written to, what
@@ -1251,7 +1449,10 @@ pub fn run(which: &str) -> Result<Ready, ExitCode> {
     // going elsewhere the config itself is what is printed, and this would
     // land in the middle of it.
     if std::io::IsTerminal::is_terminal(&std::io::stdout()) {
-        println!("yumete: {} is open, not yet written; :w writes it", path.display());
+        println!(
+            "yumete: {} is open, not yet written; :w writes it",
+            path.display()
+        );
         println!(
             "{} line{} carried over; {} item{} not, listed at the end of the file",
             imported.carried,
@@ -1274,7 +1475,11 @@ pub fn run(which: &str) -> Result<Ready, ExitCode> {
         }
     }
     let report = report(&path, beside, &imported);
-    Ok(Ready { path, text: imported.text, report })
+    Ok(Ready {
+        path,
+        text: imported.text,
+        report,
+    })
 }
 
 /// How many moved keys the terminal prints before 「and N more」.
@@ -1286,7 +1491,9 @@ const SUMMARY: usize = 5;
 fn report(path: &Path, beside: bool, imported: &Imported) -> String {
     let mut out = format!("Imported into {}\n", path.display());
     if beside {
-        out.push_str("config.toml was already there, so this went beside it and is not in use yet.\n");
+        out.push_str(
+            "config.toml was already there, so this went beside it and is not in use yet.\n",
+        );
     }
     let lists = ["\n# Takes over yumete's keys", "\n# Not carried over:"]
         .iter()
@@ -1295,7 +1502,11 @@ fn report(path: &Path, beside: bool, imported: &Imported) -> String {
         .map(|at| &imported.text[at..])
         .unwrap_or("\n# Nothing was left out, and no key of yumete's was taken.\n");
     for line in lists.lines() {
-        out.push_str(line.strip_prefix("# ").or_else(|| line.strip_prefix('#')).unwrap_or(line));
+        out.push_str(
+            line.strip_prefix("# ")
+                .or_else(|| line.strip_prefix('#'))
+                .unwrap_or(line),
+        );
         out.push('\n');
     }
     out
@@ -1317,7 +1528,10 @@ mod tests {
     /// checks (an error stops the file, a warning drops a line) and the
     /// front end's.
     fn complaints(text: &str) -> Vec<String> {
-        let mut out: Vec<String> = yumete_config::faults::faults_in(text).into_iter().map(|f| f.said).collect();
+        let mut out: Vec<String> = yumete_config::faults::faults_in(text)
+            .into_iter()
+            .map(|f| f.said)
+            .collect();
         let (config, said) = yumete_config::Config::from_toml_saying(text);
         out.extend(said);
         out.extend(yumete_tui::settings::complaints(&config));
@@ -1372,7 +1586,14 @@ j = { k = "normal_mode" }
 "#;
 
     fn sample() -> Imported {
-        helix(SAMPLE, Path::new("/home/me/.config/helix/config.toml"), "2026-11-06 17:30", false, Some("[[language]]\nname = \"rust\"\n")).unwrap()
+        helix(
+            SAMPLE,
+            Path::new("/home/me/.config/helix/config.toml"),
+            "2026-11-06 17:30",
+            false,
+            Some("[[language]]\nname = \"rust\"\n"),
+        )
+        .unwrap()
     }
 
     /// The report the editor opens is the file's two lists as plain text,
@@ -1382,32 +1603,66 @@ j = { k = "normal_mode" }
         let mut imported = sample();
         imported.text.push_str("\n# Takes over yumete's keys; where what they did is now:\n#   Space b  x: now Space ,\n");
         let said = report(Path::new("/c/config.imported.toml"), true, &imported);
-        assert!(said.starts_with("Imported into /c/config.imported.toml\nconfig.toml was already there"), "{said}");
+        assert!(
+            said.starts_with(
+                "Imported into /c/config.imported.toml\nconfig.toml was already there"
+            ),
+            "{said}"
+        );
         assert!(said.contains("\nNot carried over:\n"), "{said}");
         assert!(!said.lines().any(|l| l.starts_with('#')), "{said}");
-        let quiet = Imported { text: String::from("[keys]\n"), carried: 1, skipped: 0, moved: Vec::new() };
+        let quiet = Imported {
+            text: String::from("[keys]\n"),
+            carried: 1,
+            skipped: 0,
+            moved: Vec::new(),
+        };
         assert!(report(Path::new("/c/config.toml"), false, &quiet).contains("Nothing was left out"));
     }
 
     #[test]
     fn helix_keys_pass_through_and_are_renamed() {
         let out = sample().text;
-        let start = out.lines().position(|l| l == "[keys]").expect("a [keys] table");
-        assert_eq!(out.lines().nth(start + 1), Some("preset = \"helix\""), "{out}");
-        assert!(out.lines().take(start).all(|l| l.starts_with('#') || l.is_empty()), "{out}");
+        let start = out
+            .lines()
+            .position(|l| l == "[keys]")
+            .expect("a [keys] table");
+        assert_eq!(
+            out.lines().nth(start + 1),
+            Some("preset = \"helix\""),
+            "{out}"
+        );
+        assert!(
+            out.lines()
+                .take(start)
+                .all(|l| l.starts_with('#') || l.is_empty()),
+            "{out}"
+        );
         // A typable alias goes in as yumete's name for the same command.
         assert!(out.contains("\nC-s = \":write\"\n"), "{out}");
         // A renamed action, in a list with one that is the same.
-        assert!(out.contains("C-d = [\"page_cursor_half_down\", \"align_view_center\"]"), "{out}");
+        assert!(
+            out.contains("C-d = [\"page_cursor_half_down\", \"align_view_center\"]"),
+            "{out}"
+        );
         // helix's `:sp` is a split; yumete's `:sp` is the project search.
         assert!(out.contains("W = \":hsplit\""), "{out}");
         // `:set` is yumete's settings page, so the option becomes its command.
         assert!(out.contains("R = \":line-numbers relative\""), "{out}");
         assert!(out.contains("Q = \"@C-wv\""), "{out}");
         // Groups keep their shape.
-        assert!(out.contains("[keys.normal.space]\nw = \":write\"\nq = \":quit-all\"\n"), "{out}");
-        assert!(out.contains("[keys.normal.space.c]\nb = \":buffer-close\"\n"), "{out}");
-        assert!(out.contains("[keys.insert.j]\nk = \"normal_mode\"\n"), "{out}");
+        assert!(
+            out.contains("[keys.normal.space]\nw = \":write\"\nq = \":quit-all\"\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("[keys.normal.space.c]\nb = \":buffer-close\"\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("[keys.insert.j]\nk = \"normal_mode\"\n"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -1415,28 +1670,61 @@ j = { k = "normal_mode" }
         let imported = sample();
         let out = &imported.text;
         let (_, list) = out.split_once("# Not carried over:\n").expect("the list");
-        assert!(list.contains("[keys.normal] X = \"extend_line\": yumete has no extend_line"), "{list}");
-        assert!(list.contains("[keys.normal] A-x = \"dap_launch\": yumete has no debugger"), "{list}");
-        assert!(list.contains("[keys.normal] C-space: yumete cannot bind C-space"), "{list}");
-        assert!(list.contains("[keys.normal] esc: yumete cannot bind esc"), "{list}");
+        assert!(
+            list.contains("[keys.normal] X = \"extend_line\": yumete has no extend_line"),
+            "{list}"
+        );
+        assert!(
+            list.contains("[keys.normal] A-x = \"dap_launch\": yumete has no debugger"),
+            "{list}"
+        );
+        assert!(
+            list.contains("[keys.normal] C-space: yumete cannot bind C-space"),
+            "{list}"
+        );
+        assert!(
+            list.contains("[keys.normal] esc: yumete cannot bind esc"),
+            "{list}"
+        );
         assert!(!list.contains("mouse"), "{list}");
-        assert!(list.contains("[editor.soft-wrap] max-wrap: no counterpart in yumete"), "{list}");
-        assert!(list.contains("[editor.lsp] display-messages: no counterpart in yumete"), "{list}");
+        assert!(
+            list.contains("[editor.soft-wrap] max-wrap: no counterpart in yumete"),
+            "{list}"
+        );
+        assert!(
+            list.contains("[editor.lsp] display-messages: no counterpart in yumete"),
+            "{list}"
+        );
         assert!(!list.contains("display-signature-help-docs"), "{list}");
-        assert!(out.lines().any(|l| l == "signature_help_docs = false"), "{out}");
+        assert!(
+            out.lines().any(|l| l == "signature_help_docs = false"),
+            "{out}"
+        );
         assert!(!list.contains("rulers"), "every ruler comes over: {list}");
-        assert!(list.contains("languages.toml [[language]]: not read"), "{list}");
+        assert!(
+            list.contains("languages.toml [[language]]: not read"),
+            "{list}"
+        );
         assert!(list.lines().all(|l| l.starts_with("#   ")), "{list}");
         assert_eq!(imported.skipped, list.lines().count());
         // Nothing skipped is written as a binding.
         let body = out.split("# Not carried over:").next().unwrap();
-        assert!(!body.contains("dap_launch") && !body.contains("extend_line"), "{body}");
+        assert!(
+            !body.contains("dap_launch") && !body.contains("extend_line"),
+            "{body}"
+        );
     }
 
     #[test]
     fn helix_options_are_translated_and_the_theme_is_not() {
         let out = sample().text;
-        let editor = out.split("\n[editor]\n").nth(1).unwrap().split("\n\n").next().unwrap();
+        let editor = out
+            .split("\n[editor]\n")
+            .nth(1)
+            .unwrap()
+            .split("\n\n")
+            .next()
+            .unwrap();
         for line in [
             "scrolloff = 8",
             "line_numbers = \"relative\"",
@@ -1450,42 +1738,77 @@ j = { k = "normal_mode" }
             "smart_case = false",
             "mouse = false",
         ] {
-            assert!(editor.lines().any(|l| l == line), "{line} missing from:\n{editor}");
+            assert!(
+                editor.lines().any(|l| l == line),
+                "{line} missing from:\n{editor}"
+            );
         }
         assert!(!out.contains("[theme]"), "{out}");
         assert!(out.contains(THEME_NOT_CARRIED), "{out}");
-        let two = helix("theme = { light = \"github_light\", dark = \"github_dark\" }\n", Path::new("x"), "t", false, None)
-            .unwrap()
-            .text;
+        let two = helix(
+            "theme = { light = \"github_light\", dark = \"github_dark\" }\n",
+            Path::new("x"),
+            "t",
+            false,
+            None,
+        )
+        .unwrap()
+        .text;
         assert!(!two.contains("[theme]"), "{two}");
     }
 
     #[test]
     fn a_helix_import_is_a_config_the_editor_takes_without_a_word() {
         let imported = sample();
-        assert_eq!(complaints(&imported.text), Vec::<String>::new(), "{}", imported.text);
+        assert_eq!(
+            complaints(&imported.text),
+            Vec::<String>::new(),
+            "{}",
+            imported.text
+        );
         // Twelve settings and nine bindings; the theme is not carried.
         assert_eq!(imported.carried, 21);
         // An empty helix config is still a clean one.
         let empty = helix("", Path::new("x"), "t", false, None).unwrap();
-        assert_eq!(complaints(&empty.text), Vec::<String>::new(), "{}", empty.text);
+        assert_eq!(
+            complaints(&empty.text),
+            Vec::<String>::new(),
+            "{}",
+            empty.text
+        );
         // Every key table: nothing yumete reports, whatever is skipped.
         let gutters = "[editor]\ngutters = [\"diagnostics\", \"spacer\"]\nline-number = \"relative\"\nscrolloff = 99\n\
                        [editor.word-completion]\nenable = false\n[keys.normal.g]\nx = \"no_such_thing\"\n";
-        let out = helix(gutters, Path::new("x"), "t", true, None).unwrap().text;
+        let out = helix(gutters, Path::new("x"), "t", true, None)
+            .unwrap()
+            .text;
         assert_eq!(complaints(&out), Vec::<String>::new(), "{out}");
         assert!(out.contains("line_numbers = \"none\""), "{out}");
         assert!(out.contains("diff_gutter = false"), "{out}");
         assert!(out.contains("word_completion = 0"), "{out}");
-        assert!(out.contains("[editor] scrolloff: 99 is outside yumete's 0–20"), "{out}");
+        assert!(
+            out.contains("[editor] scrolloff: 99 is outside yumete's 0–20"),
+            "{out}"
+        );
         // A group whose every key was left out is not written as an empty one.
         assert!(!out.contains("\n[keys.normal.g]\n"), "{out}");
         assert!(out.contains("# config.toml was already there"), "{out}");
         // The note on `@` runs only when one was written.
         assert!(!out.contains("A run written with @"), "{out}");
         assert!(sample().text.contains("A run written with @"));
-        let skipped_run = helix("[keys.normal]\nA-x = \"@<esc>x\"\n", Path::new("x"), "t", false, None).unwrap().text;
-        assert!(!skipped_run.contains("A run written with @"), "{skipped_run}");
+        let skipped_run = helix(
+            "[keys.normal]\nA-x = \"@<esc>x\"\n",
+            Path::new("x"),
+            "t",
+            false,
+            None,
+        )
+        .unwrap()
+        .text;
+        assert!(
+            !skipped_run.contains("A run written with @"),
+            "{skipped_run}"
+        );
     }
 
     /// helix's `auto-pairs`: true and false, or a table that is exactly one
@@ -1493,7 +1816,9 @@ j = { k = "normal_mode" }
     #[test]
     fn helix_s_auto_pairs_land_on_a_level() {
         let carried = |source: &str| {
-            let out = helix(source, Path::new("x"), "t", false, None).unwrap().text;
+            let out = helix(source, Path::new("x"), "t", false, None)
+                .unwrap()
+                .text;
             assert_eq!(complaints(&out), Vec::<String>::new(), "{out}");
             out
         };
@@ -1506,7 +1831,10 @@ j = { k = "normal_mode" }
         assert!(carried("[editor.auto-pairs]\n").contains("auto_pairs = \"off\""));
         let other = carried("[editor.auto-pairs]\n'(' = ')'\n'<' = '>'\n");
         assert!(!other.contains("auto_pairs ="), "{other}");
-        assert!(other.contains("[editor] auto-pairs: yumete's pairs are fixed"), "{other}");
+        assert!(
+            other.contains("[editor] auto-pairs: yumete's pairs are fixed"),
+            "{other}"
+        );
     }
 
     #[test]
@@ -1518,17 +1846,43 @@ j = { k = "normal_mode" }
     /// that draws what helix drew; a word helix does not have is left out.
     #[test]
     fn helix_s_end_of_line_levels_land_on_off_basic_and_full() {
-        for (helix_word, ours) in
-            [("disable", "off"), ("error", "basic"), ("warning", "basic"), ("info", "full"), ("hint", "full")]
-        {
-            let out = helix(&format!("[editor]\nend-of-line-diagnostics = \"{helix_word}\"\n"), Path::new("x"), "t", false, None)
-                .unwrap()
-                .text;
-            assert!(out.lines().any(|l| l == format!("end_of_line_diagnostics = \"{ours}\"")), "{helix_word}: {out}");
+        for (helix_word, ours) in [
+            ("disable", "off"),
+            ("error", "basic"),
+            ("warning", "basic"),
+            ("info", "full"),
+            ("hint", "full"),
+        ] {
+            let out = helix(
+                &format!("[editor]\nend-of-line-diagnostics = \"{helix_word}\"\n"),
+                Path::new("x"),
+                "t",
+                false,
+                None,
+            )
+            .unwrap()
+            .text;
+            assert!(
+                out.lines()
+                    .any(|l| l == format!("end_of_line_diagnostics = \"{ours}\"")),
+                "{helix_word}: {out}"
+            );
             assert_eq!(complaints(&out), Vec::<String>::new(), "{out}");
         }
-        let out = helix("[editor]\nend-of-line-diagnostics = \"basic\"\n", Path::new("x"), "t", false, None).unwrap().text;
-        assert!(!out.lines().any(|l| l.starts_with("end_of_line_diagnostics")), "{out}");
+        let out = helix(
+            "[editor]\nend-of-line-diagnostics = \"basic\"\n",
+            Path::new("x"),
+            "t",
+            false,
+            None,
+        )
+        .unwrap()
+        .text;
+        assert!(
+            !out.lines()
+                .any(|l| l.starts_with("end_of_line_diagnostics")),
+            "{out}"
+        );
     }
 
     /// **helix's `languages.toml` gives its servers' `config`**,
@@ -1561,35 +1915,75 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         let imported = helix("", Path::new("x"), "t", false, Some(languages)).unwrap();
         let out = &imported.text;
         assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
-        assert_eq!(imported.carried, 4, "rust-analyzer, superhtml, clangd, jedi");
+        assert_eq!(
+            imported.carried, 4,
+            "rust-analyzer, superhtml, clangd, jedi"
+        );
         let config = yumete_config::Config::from_toml(out);
         assert_eq!(config.lsp["rust"].len(), 1);
-        assert_eq!(config.lsp["rust"][0].config, Some(serde_json::json!({ "check": { "command": "clippy" } })));
+        assert_eq!(
+            config.lsp["rust"][0].config,
+            Some(serde_json::json!({ "check": { "command": "clippy" } }))
+        );
         // Both of html's, the first keeping the factory's own `config`.
         let html = &config.lsp["html"];
-        assert_eq!(html.iter().map(|s| s.command.as_str()).collect::<Vec<_>>(), ["vscode-html-language-server", "superhtml"]);
+        assert_eq!(
+            html.iter().map(|s| s.command.as_str()).collect::<Vec<_>>(),
+            ["vscode-html-language-server", "superhtml"]
+        );
         assert_eq!(html[0].args, ["--stdio"]);
-        assert_eq!(html[0].config, Some(serde_json::json!({ "provideFormatter": true })));
+        assert_eq!(
+            html[0].config,
+            Some(serde_json::json!({ "provideFormatter": true }))
+        );
         assert_eq!(html[1].config, Some(serde_json::json!({ "lint": false })));
         // One server, two languages; its own command is not carried.
         for language in ["c", "cpp"] {
             assert_eq!(config.lsp[language][0].command, "clangd", "{language}");
-            assert_eq!(config.lsp[language][0].config, Some(serde_json::json!({ "fallbackFlags": ["-std=c++20"] })));
+            assert_eq!(
+                config.lsp[language][0].config,
+                Some(serde_json::json!({ "fallbackFlags": ["-std=c++20"] }))
+            );
         }
         // helix's `jedi` is the program `jedi-language-server`, third of four.
         assert_eq!(config.lsp["python"].len(), 4);
-        assert_eq!(config.lsp["python"][2].config, Some(serde_json::json!({ "diagnostics": { "enable": true } })));
+        assert_eq!(
+            config.lsp["python"][2].config,
+            Some(serde_json::json!({ "diagnostics": { "enable": true } }))
+        );
         assert_eq!(config.lsp["python"][0].config, None);
         // A language nobody configured keeps the factory's list.
         assert_eq!(config.lsp["json"], yumete_config::factory_servers()["json"]);
         let (_, list) = out.split_once("# Not carried over:\n").expect("the list");
-        assert!(list.contains("[language-server.clangd] command: only config is carried over"), "{list}");
-        assert!(list.contains("[language-server.golangci-lint-lsp] config: yumete starts no golangci-lint-lsp"), "{list}");
-        assert!(list.contains("languages.toml [[language]]: not read"), "{list}");
+        assert!(
+            list.contains("[language-server.clangd] command: only config is carried over"),
+            "{list}"
+        );
+        assert!(
+            list.contains(
+                "[language-server.golangci-lint-lsp] config: yumete starts no golangci-lint-lsp"
+            ),
+            "{list}"
+        );
+        assert!(
+            list.contains("languages.toml [[language]]: not read"),
+            "{list}"
+        );
         assert_eq!(imported.skipped, list.lines().count());
         // A languages.toml that does not parse is said, and the rest still comes.
-        let broken = helix("[editor]\nscrolloff = 3\n", Path::new("x"), "t", false, Some("[language-server")).unwrap();
-        assert!(broken.text.contains("languages.toml: does not parse"), "{}", broken.text);
+        let broken = helix(
+            "[editor]\nscrolloff = 3\n",
+            Path::new("x"),
+            "t",
+            false,
+            Some("[language-server"),
+        )
+        .unwrap();
+        assert!(
+            broken.text.contains("languages.toml: does not parse"),
+            "{}",
+            broken.text
+        );
         assert!(broken.text.contains("scrolloff = 3"), "{}", broken.text);
     }
 
@@ -1598,18 +1992,41 @@ language-servers = ["gopls", "golangci-lint-lsp"]
     #[test]
     fn every_rename_lands_on_something_yumete_has() {
         for (helix, yumete) in HELIX_ACTION_RENAMES {
-            assert!(yumete_core::actions::action(yumete).is_some(), "{helix} → {yumete}");
+            assert!(
+                yumete_core::actions::action(yumete).is_some(),
+                "{helix} → {yumete}"
+            );
         }
         for (helix, yumete) in HELIX_COMMAND_RENAMES {
             assert!(yumete_command(yumete).is_some(), "{helix} → :{yumete}");
         }
-        for name in ["one-dark", "github", "monokai", "dracula", "tokyo-night", "catppuccin", "gruvbox"] {
+        for name in [
+            "one-dark",
+            "github",
+            "monokai",
+            "dracula",
+            "tokyo-night",
+            "catppuccin",
+            "gruvbox",
+        ] {
             assert!(yumete_config::ThemeConfig::named(name).is_some(), "{name}");
         }
-        for (alias, line) in [("w", ":write"), ("r x.md", ":read x.md"), ("u", ":write-if-changed"), ("lang rust", ":syntax rust")] {
-            assert_eq!(typable(&format!(":{alias}")).as_deref(), Ok(line), "{alias}");
+        for (alias, line) in [
+            ("w", ":write"),
+            ("r x.md", ":read x.md"),
+            ("u", ":write-if-changed"),
+            ("lang rust", ":syntax rust"),
+        ] {
+            assert_eq!(
+                typable(&format!(":{alias}")).as_deref(),
+                Ok(line),
+                "{alias}"
+            );
         }
-        assert_eq!(typable(":toggle soft-wrap.enable").as_deref(), Ok(":view-wrap"));
+        assert_eq!(
+            typable(":toggle soft-wrap.enable").as_deref(),
+            Ok(":view-wrap")
+        );
         for (helix, line) in [
             (":bco", ":buffer-close-others"),
             (":bcloseother!", ":buffer-close-others!"),
@@ -1623,8 +2040,14 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         assert_eq!(typable(":cquit 2").as_deref(), Ok(":quit-error 2"));
         assert_eq!(typable(":rla").as_deref(), Ok(":reload-all"));
         assert!(typable(":tree-sitter-subtree").is_err());
-        assert_eq!(typable(":set soft-wrap.enable false").as_deref(), Ok(":view-wrap off"));
-        assert_eq!(typable(":set soft-wrap.enable true").as_deref(), Ok(":view-wrap on"));
+        assert_eq!(
+            typable(":set soft-wrap.enable false").as_deref(),
+            Ok(":view-wrap off")
+        );
+        assert_eq!(
+            typable(":set soft-wrap.enable true").as_deref(),
+            Ok(":view-wrap on")
+        );
     }
 
     #[test]
@@ -1657,7 +2080,10 @@ language-servers = ["gopls", "golangci-lint-lsp"]
             _ => None,
         };
         assert_eq!(nvim_dir(&app).unwrap(), home.join(".config").join("lazy"));
-        assert_eq!(helix_config_path(&env_xdg).unwrap(), xdg.join("helix").join("config.toml"));
+        assert_eq!(
+            helix_config_path(&env_xdg).unwrap(),
+            xdg.join("helix").join("config.toml")
+        );
 
         // A plain Neovim config is not LazyVim.
         std::fs::create_dir_all(nvim.join("lua").join("config")).unwrap();
@@ -1666,33 +2092,77 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         assert_eq!(lazyvim_sign(&nvim), None);
         // The starter's lazy.lua names it before anything is installed.
         let lazy = nvim.join("lua").join("config").join("lazy.lua");
-        std::fs::write(&lazy, "spec = { { \"LazyVim/LazyVim\", import = \"lazyvim.plugins\" } }\n").unwrap();
+        std::fs::write(
+            &lazy,
+            "spec = { { \"LazyVim/LazyVim\", import = \"lazyvim.plugins\" } }\n",
+        )
+        .unwrap();
         assert_eq!(lazyvim_sign(&nvim), Some(lazy));
         // lazyvim.json wins, and its extras are listed.
-        std::fs::write(nvim.join("lazyvim.json"), "{ \"extras\": [\"lazyvim.plugins.extras.lang.python\"] }").unwrap();
-        std::fs::write(nvim.join("lua").join("config").join("keymaps.lua"), "-- mine\n").unwrap();
+        std::fs::write(
+            nvim.join("lazyvim.json"),
+            "{ \"extras\": [\"lazyvim.plugins.extras.lang.python\"] }",
+        )
+        .unwrap();
+        std::fs::write(
+            nvim.join("lua").join("config").join("keymaps.lua"),
+            "-- mine\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(nvim.join("lua").join("plugins")).unwrap();
-        std::fs::write(nvim.join("lua").join("plugins").join("a.lua"), "return {}\n").unwrap();
+        std::fs::write(
+            nvim.join("lua").join("plugins").join("a.lua"),
+            "return {}\n",
+        )
+        .unwrap();
         let sign = lazyvim_sign(&nvim).unwrap();
         assert_eq!(sign, nvim.join("lazyvim.json"));
 
-        let imported = lazyvim(&nvim, &sign, "2026-11-06 17:30", false, Err("there is no `nvim` on PATH"));
+        let imported = lazyvim(
+            &nvim,
+            &sign,
+            "2026-11-06 17:30",
+            false,
+            Err("there is no `nvim` on PATH"),
+        );
         let out = &imported.text;
         assert!(out.contains(LAZYVIM), "{out}");
         assert!(out.contains("lua/config/keymaps.lua: not read"), "{out}");
         assert!(out.contains("lua/plugins/ (1 file)"), "{out}");
-        assert!(out.contains("LazyVim extra lazyvim.plugins.extras.lang.python"), "{out}");
+        assert!(
+            out.contains("LazyVim extra lazyvim.plugins.extras.lang.python"),
+            "{out}"
+        );
         assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
         assert!(imported.carried > 80, "{}", imported.carried);
 
         // The mini.surround extra lands on yumete's own surround keys, and the
         // file still reads as one config.
-        std::fs::write(nvim.join("lazyvim.json"), "{ \"extras\": [\"lazyvim.plugins.extras.coding.mini-surround\"] }").unwrap();
-        let with = lazyvim(&nvim, &sign, "2026-11-07 17:30", false, Err("there is no `nvim` on PATH"));
+        std::fs::write(
+            nvim.join("lazyvim.json"),
+            "{ \"extras\": [\"lazyvim.plugins.extras.coding.mini-surround\"] }",
+        )
+        .unwrap();
+        let with = lazyvim(
+            &nvim,
+            &sign,
+            "2026-11-07 17:30",
+            false,
+            Err("there is no `nvim` on PATH"),
+        );
         let out = &with.text;
-        assert!(out.contains("gsa = \"@ys\"\ngsd = \"@ds\"\ngsr = \"@cs\"\n"), "{out}");
-        assert!(out.contains("[keys.select]\ngsa = \"surround_add\"\n"), "{out}");
-        assert!(out.contains("gsf, gsF, gsh and gsn have no counterpart"), "{out}");
+        assert!(
+            out.contains("gsa = \"@ys\"\ngsd = \"@ds\"\ngsr = \"@cs\"\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("[keys.select]\ngsa = \"surround_add\"\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("gsf, gsF, gsh and gsn have no counterpart"),
+            "{out}"
+        );
         assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
         assert_eq!(with.carried, imported.carried + 4);
         let _ = std::fs::remove_dir_all(&home);
@@ -1707,7 +2177,11 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         std::fs::write(dir.join("config.toml"), FIRST_CONFIG).unwrap();
         assert_eq!(target(&dir), (dir.join("config.toml"), false));
         std::fs::write(dir.join("config.toml"), "[keys]\npreset = \"helix\"\n").unwrap();
-        assert_eq!(target(&dir), (dir.join("config.imported.toml"), true), "a config of theirs is never the target");
+        assert_eq!(
+            target(&dir),
+            (dir.join("config.imported.toml"), true),
+            "a config of theirs is never the target"
+        );
         std::fs::write(dir.join("config.imported.toml"), "").unwrap();
         assert_eq!(target(&dir), (dir.join("config.imported-2.toml"), true));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1724,7 +2198,10 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         };
         let page = root.join("src").join("from").join("lazyvim.md");
         let Ok(text) = std::fs::read_to_string(&page) else {
-            eprintln!("skipped: no docs site at {} (set YUMETE_DOCS)", root.display());
+            eprintln!(
+                "skipped: no docs site at {} (set YUMETE_DOCS)",
+                root.display()
+            );
             return;
         };
         let mut blocks = Vec::new();
@@ -1743,7 +2220,12 @@ language-servers = ["gopls", "golangci-lint-lsp"]
                 (None, _) => {}
             }
         }
-        assert_eq!(blocks.join("\n"), LAZYVIM, "{} has drifted from crates/yumete-config/src/lazyvim.toml", page.display());
+        assert_eq!(
+            blocks.join("\n"),
+            LAZYVIM,
+            "{} has drifted from crates/yumete-config/src/lazyvim.toml",
+            page.display()
+        );
     }
 
     // ---- vim and Neovim ----------------------------------------------------
@@ -1785,40 +2267,94 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         let mut own = vim::translate(&user, &base, vim::Source::Neovim);
         own.said = Some("E5113: Error while calling lua chunk".to_string());
         own.stopped = true;
-        let imported = vim_file("Neovim", "nvim", Path::new("/home/me/.config/nvim"), "0.12.6", "2026-11-08 12:00", false, &own);
+        let imported = vim_file(
+            "Neovim",
+            "nvim",
+            Path::new("/home/me/.config/nvim"),
+            "0.12.6",
+            "2026-11-08 12:00",
+            false,
+            &own,
+        );
         let out = &imported.text;
         assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
         assert!(out.contains("\n[keys]\npreset = \"vim\"\n"), "{out}");
-        for line in ["line_numbers = \"relative\"", "tab_width = 4", "indent_width = 4", "yank_flash = true"] {
+        for line in [
+            "line_numbers = \"relative\"",
+            "tab_width = 4",
+            "indent_width = 4",
+            "yank_flash = true",
+        ] {
             assert!(out.contains(line), "{line}: {out}");
         }
         assert!(!out.contains("[theme]"), "{out}");
-        assert!(out.contains("[keys.vim.normal.space]\nw = { run = \":write\", label = \"Save file\" }\n"), "{out}");
+        assert!(
+            out.contains(
+                "[keys.vim.normal.space]\nw = { run = \":write\", label = \"Save file\" }\n"
+            ),
+            "{out}"
+        );
         assert!(out.contains("[keys.vim.normal.space.f]\nf = { run = \"file_picker\", label = \"Find files\" }\n"), "{out}");
         assert!(out.contains("C-s = \":write\"\n"), "{out}");
         // `vnoremap > >gv` keeps the selection, as yumete's `indent` does;
         // the run `@>gv` would lose it.
-        assert!(out.contains("[keys.vim.select]\n\"<\" = \"unindent\"\n\">\" = \"indent\"\n"), "{out}");
-        assert!(out.contains("C-d = \"@C-dzz\"  # Down [1m and centre\n"), "a control character in a comment: {out}");
+        assert!(
+            out.contains("[keys.vim.select]\n\"<\" = \"unindent\"\n\">\" = \"indent\"\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("C-d = \"@C-dzz\"  # Down [1m and centre\n"),
+            "a control character in a comment: {out}"
+        );
         assert!(out.contains("# Your config stopped at an error"), "{out}");
-        assert!(out.contains("[keys.vim.insert]\njk = \"normal_mode\"\n"), "{out}");
+        assert!(
+            out.contains("[keys.vim.insert]\njk = \"normal_mode\"\n"),
+            "{out}"
+        );
         assert!(out.contains("# Neovim said while starting: E5113"), "{out}");
-        assert!(out.contains("# A run written with @ presses yumete's vim keys"), "{out}");
+        assert!(
+            out.contains("# A run written with @ presses yumete's vim keys"),
+            "{out}"
+        );
         let (_, list) = out.split_once("# Not carried over:\n").expect("the list");
-        assert!(list.contains("n <leader>x (Say hi): a Lua function"), "{list}");
-        assert!(list.contains("o ie: yumete has no Operator-pending table"), "{list}");
-        assert!(list.contains("TextYankPost autocommand (a Lua function with no description or group): "), "{list}");
+        assert!(
+            list.contains("n <leader>x (Say hi): a Lua function"),
+            "{list}"
+        );
+        assert!(
+            list.contains("o ie: yumete has no Operator-pending table"),
+            "{list}"
+        );
+        assert!(
+            list.contains(
+                "TextYankPost autocommand (a Lua function with no description or group): "
+            ),
+            "{list}"
+        );
         assert!(!list.contains("<leader>w"), "it was carried: {list}");
-        let (_, takes) = out.split_once("# Takes over yumete's keys; where what they did is now:\n").expect("the keys taken");
+        let (_, takes) = out
+            .split_once("# Takes over yumete's keys; where what they did is now:\n")
+            .expect("the keys taken");
         let takes = takes.split("\n\n").next().unwrap();
         // `<leader>w` took the window group, whose every command is still on
         // `C-w`, so it is not one of them.
         assert_eq!(takes, "#   Space f  open the file picker: now Space ff");
-        assert!(list.contains("options with no counterpart in yumete: clipboard\n"), "{list}");
-        assert!(list.contains("1 map already does the same in yumete: n K"), "{list}");
+        assert!(
+            list.contains("options with no counterpart in yumete: clipboard\n"),
+            "{list}"
+        );
+        assert!(
+            list.contains("1 map already does the same in yumete: n K"),
+            "{list}"
+        );
         // The leader on <Nop> is left without a word (decision 13), and so is
         // what the baseline has too.
-        assert!(!list.contains("Space key itself") && !list.contains("grn") && !list.contains("runtimepath"), "{list}");
+        assert!(
+            !list.contains("Space key itself")
+                && !list.contains("grn")
+                && !list.contains("runtimepath"),
+            "{list}"
+        );
         assert_eq!(imported.skipped, list.lines().count());
     }
 
@@ -1828,12 +2364,18 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         let json = r#"{ "nvim": "0.12.6", "options": {}, "keymaps": [ { "mode": "n", "lhs": "grn", "rhs": "", "callback": true } ] }"#;
         let user = vim::Dump::from_json(&serde_json::from_str(json).unwrap());
         let own = vim::translate(&user, &base, vim::Source::Neovim);
-        assert!(own.keys.contains("[keys.vim.normal]\nY = \"@yy\"\n"), "{}", own.keys);
+        assert!(
+            own.keys.contains("[keys.vim.normal]\nY = \"@yy\"\n"),
+            "{}",
+            own.keys
+        );
         assert!(own.skipped.is_empty(), "{:?}", own.skipped);
         // Lua's empty table is `{}`, Vim's booleans are numbers.
         let lenient = r#"{ "vim": "9.1", "options": { "number": { "value": 1, "script": "~/.vimrc" } }, "keymaps": {} }"#;
         let dump = vim::Dump::from_json(&serde_json::from_str(lenient).unwrap());
-        let none = vim::Dump::from_json(&serde_json::from_str(r#"{ "options": { "number": { "value": 0 } } }"#).unwrap());
+        let none = vim::Dump::from_json(
+            &serde_json::from_str(r#"{ "options": { "number": { "value": 0 } } }"#).unwrap(),
+        );
         let own = vim::translate(&dump, &none, vim::Source::Vim);
         assert_eq!(own.editor, ["line_numbers = \"absolute\""]);
     }
@@ -1850,10 +2392,23 @@ language-servers = ["gopls", "golangci-lint-lsp"]
             r#", "groups": [ { "mode": "n", "lhs": "<Space>a", "name": "Alpha\u001b[1m group" } ]"#,
         );
         let own = vim::translate(&user, &base, vim::Source::Neovim);
-        let imported = vim_file("Neovim", "nvim", Path::new("/home/me/.config/nvim"), "0.12.6", "2026-11-08 12:00", false, &own);
+        let imported = vim_file(
+            "Neovim",
+            "nvim",
+            Path::new("/home/me/.config/nvim"),
+            "0.12.6",
+            "2026-11-08 12:00",
+            false,
+            &own,
+        );
         let out = &imported.text;
         assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
-        assert!(out.contains("[keys.vim.normal.space.a]\nlabel = \"Alpha [1m group\"\nb = \":write\"\n"), "{out}");
+        assert!(
+            out.contains(
+                "[keys.vim.normal.space.a]\nlabel = \"Alpha [1m group\"\nb = \":write\"\n"
+            ),
+            "{out}"
+        );
     }
 
     /// **The reader's LazyVim keys and options go on the page's config**
@@ -1861,7 +2416,10 @@ language-servers = ["gopls", "golangci-lint-lsp"]
     /// `[keys.vim]`, and a LazyVim key the reader deleted taken away.
     #[test]
     fn lazyvim_carries_the_reader_s_own_on_top() {
-        assert!(LAZYVIM.trim_end().ends_with("indent_guides = true"), "the page's config ends inside [editor]");
+        assert!(
+            LAZYVIM.trim_end().ends_with("indent_guides = true"),
+            "the page's config ends inside [editor]"
+        );
         let base = nvim_dump(
             " ",
             r#", "scrolloff": { "value": 4 }, "shortmess": { "value": "tlTWcFoIOC" }, "statusline": { "value": " " }"#,
@@ -1876,16 +2434,32 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         );
         let own = vim::translate(&user, &base, vim::Source::LazyVim);
         let dir = scratch("lazy-own");
-        std::fs::write(dir.join("lazyvim.json"), "{ \"extras\": [\"lazyvim.plugins.extras.coding.mini-surround\"] }").unwrap();
+        std::fs::write(
+            dir.join("lazyvim.json"),
+            "{ \"extras\": [\"lazyvim.plugins.extras.coding.mini-surround\"] }",
+        )
+        .unwrap();
         let imported = lazyvim(&dir, &dir.join("lazyvim.json"), "t", false, Ok(&own));
         let out = &imported.text;
         assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
-        assert!(out.contains("indent_guides = true\nscrolloff = 10\n"), "{out}");
+        assert!(
+            out.contains("indent_guides = true\nscrolloff = 10\n"),
+            "{out}"
+        );
         assert!(!out.contains("[theme]"), "{out}");
-        assert!(out.contains("[keys.vim.normal.space.b]\nd = \"no_op\"\n"), "{out}");
+        assert!(
+            out.contains("[keys.vim.normal.space.b]\nd = \"no_op\"\n"),
+            "{out}"
+        );
         assert!(out.contains("[keys.vim.normal.space.f]\nz = { run = \"global_recent_file_picker\", label = \"Old files\" }\n"), "{out}");
-        assert!(out.contains("[keys.select]\ngsa = \"surround_add\""), "{out}");
-        assert!(!out.contains("yank_flash = true  #"), "the page sets it already: {out}");
+        assert!(
+            out.contains("[keys.select]\ngsa = \"surround_add\""),
+            "{out}"
+        );
+        assert!(
+            !out.contains("yank_flash = true  #"),
+            "the page sets it already: {out}"
+        );
         assert!(!out.contains("lua/config/keymaps.lua: not read"), "{out}");
         assert!(out.contains("read by running your Neovim"), "{out}");
         // Two runs of a real LazyVim gave `shortmess`'s flags in another
@@ -1900,14 +2474,20 @@ language-servers = ["gopls", "golangci-lint-lsp"]
         let mut out = Vec::new();
         let mut stack = vec![dir.to_path_buf()];
         while let Some(at) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&at) else { continue };
+            let Ok(entries) = std::fs::read_dir(&at) else {
+                continue;
+            };
             for entry in entries.flatten() {
                 let path = entry.path();
                 let meta = std::fs::symlink_metadata(&path).unwrap();
                 if meta.is_dir() {
                     stack.push(path.clone());
                 }
-                let bytes = if meta.is_file() { std::fs::read(&path).unwrap() } else { Vec::new() };
+                let bytes = if meta.is_file() {
+                    std::fs::read(&path).unwrap()
+                } else {
+                    Vec::new()
+                };
                 out.push((path, bytes, meta.modified().ok()));
             }
         }
@@ -1917,7 +2497,10 @@ language-servers = ["gopls", "golangci-lint-lsp"]
 
     /// Whether a program runs here; the tests that need it say so and pass.
     fn installed(program: &str) -> bool {
-        let found = std::process::Command::new(program).arg("--version").output().is_ok();
+        let found = std::process::Command::new(program)
+            .arg("--version")
+            .output()
+            .is_ok();
         if !found {
             eprintln!("skipped: no {program}");
         }
@@ -1969,13 +2552,21 @@ put(vim.fn.stdpath("state") .. "/nvim/log", "x")
 put(vim.fn.expand("~/written-by-the-config"), "x")
 "#,
         );
-        std::fs::write(home.join(".config/nvim/lazy-lock.json"), "{ \"lazy.nvim\": { \"commit\": \"abc\" } }\n").unwrap();
+        std::fs::write(
+            home.join(".config/nvim/lazy-lock.json"),
+            "{ \"lazy.nvim\": { \"commit\": \"abc\" } }\n",
+        )
+        .unwrap();
         let plugin = home.join(".local/share/nvim/lazy/old-plugin/plugin");
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(plugin.join("x.lua"), "-- as installed\n").unwrap();
         let before = snapshot(&home);
         let (user, base, said) = read_nvim("nvim", &env_of(&home), false, dump::TIMEOUT).unwrap();
-        assert_eq!(snapshot(&home), before, "the reader's files are as they were");
+        assert_eq!(
+            snapshot(&home),
+            before,
+            "the reader's files are as they were"
+        );
         assert_eq!(said, None);
         let own = vim::translate(&user, &base, vim::Source::Neovim);
         let out = vim_file("Neovim", "nvim", &home, &user.version, "t", false, &own).text;
@@ -2016,12 +2607,22 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
             ),
         );
         let started = std::time::Instant::now();
-        let failed = read_nvim("nvim", &env_of(&home), false, std::time::Duration::from_secs(2)).unwrap_err();
+        let failed = read_nvim(
+            "nvim",
+            &env_of(&home),
+            false,
+            std::time::Duration::from_secs(2),
+        )
+        .unwrap_err();
         assert!(matches!(failed, dump::Failed::TimedOut(_)), "{failed:?}");
         assert!(started.elapsed() < std::time::Duration::from_secs(8));
         #[cfg(unix)]
         for name in ["job", "spawned", "deaf"] {
-            let pid: libc::pid_t = std::fs::read_to_string(pids.join(name)).unwrap().trim().parse().unwrap();
+            let pid: libc::pid_t = std::fs::read_to_string(pids.join(name))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
             // Gone, once whoever adopted it has reaped it.
             let gone = (0..100).any(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(20));
@@ -2034,21 +2635,50 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         // run was killed: it is inside the copy, not in $TMPDIR.
         let tempname = std::fs::read_to_string(pids.join("tempname")).unwrap();
         let nvim_tmp = Path::new(&tempname).parent().unwrap();
-        assert!(!nvim_tmp.exists(), "{} outlived the run", nvim_tmp.display());
+        assert!(
+            !nvim_tmp.exists(),
+            "{} outlived the run",
+            nvim_tmp.display()
+        );
         let _ = std::fs::remove_dir_all(&pids);
-        let home = nvim_home("nvim-error", "vim.opt.tabstop = 3\nrequire(\"no.such.module\")\nvim.opt.shiftwidth = 5\n");
+        let home = nvim_home(
+            "nvim-error",
+            "vim.opt.tabstop = 3\nrequire(\"no.such.module\")\nvim.opt.shiftwidth = 5\n",
+        );
         let (user, base, said) = read_nvim("nvim", &env_of(&home), false, dump::TIMEOUT).unwrap();
-        assert!(said.as_deref().is_some_and(|s| s.contains("E5113") || s.contains("no.such.module")), "{said:?}");
+        assert!(
+            said.as_deref()
+                .is_some_and(|s| s.contains("E5113") || s.contains("no.such.module")),
+            "{said:?}"
+        );
         let own = vim::translate(&user, &base, vim::Source::Neovim);
-        assert!(own.editor.contains(&"tab_width = 3".to_string()), "{:?}", own.editor);
+        assert!(
+            own.editor.contains(&"tab_width = 3".to_string()),
+            "{:?}",
+            own.editor
+        );
         // What comes after the error is lost, and the file says so.
-        assert!(!own.editor.iter().any(|l| l.starts_with("indent_width")), "{:?}", own.editor);
+        assert!(
+            !own.editor.iter().any(|l| l.starts_with("indent_width")),
+            "{:?}",
+            own.editor
+        );
         assert!(own.stopped);
         let out = vim_file("Neovim", "nvim", &home, &user.version, "t", false, &own).text;
-        assert!(out.contains("# Your config stopped at an error, so what it sets after the error was\n"), "{out}");
+        assert!(
+            out.contains(
+                "# Your config stopped at an error, so what it sets after the error was\n"
+            ),
+            "{out}"
+        );
         assert_eq!(complaints(&out), Vec::<String>::new(), "{out}");
         assert!(matches!(
-            read_nvim("yumete-no-such-editor", &env_of(&home), false, dump::TIMEOUT),
+            read_nvim(
+                "yumete-no-such-editor",
+                &env_of(&home),
+                false,
+                dump::TIMEOUT
+            ),
             Err(dump::Failed::NotInstalled)
         ));
         let _ = std::fs::remove_dir_all(&home);
@@ -2068,7 +2698,11 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         )
         .unwrap();
         std::fs::create_dir_all(home.join(".vim/plugin")).unwrap();
-        std::fs::write(home.join(".vim/plugin/p.vim"), "nnoremap <leader>p :echo 'p'<CR>\n").unwrap();
+        std::fs::write(
+            home.join(".vim/plugin/p.vim"),
+            "nnoremap <leader>p :echo 'p'<CR>\n",
+        )
+        .unwrap();
         let env = env_of(&home);
         let vimrc = vimrc_path(&env).unwrap().unwrap();
         assert_eq!(vimrc, home.join(".vimrc"));
@@ -2078,15 +2712,30 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
             Err(dump::Failed::TooOld(_)) => return,
             read => read.unwrap(),
         };
-        assert_eq!(snapshot(&home), before, "the reader's files are as they were");
+        assert_eq!(
+            snapshot(&home),
+            before,
+            "the reader's files are as they were"
+        );
         let own = vim::translate(&user, &base, vim::Source::Vim);
         let out = vim_file("Vim", "vim", &vimrc, &user.version, "t", false, &own).text;
         assert_eq!(complaints(&out), Vec::<String>::new(), "{out}");
-        for line in ["line_numbers = \"absolute\"", "indent_width = 2", "\",w\" = \":write\"", "jk = \"normal_mode\""] {
+        for line in [
+            "line_numbers = \"absolute\"",
+            "indent_width = 2",
+            "\",w\" = \":write\"",
+            "jk = \"normal_mode\"",
+        ] {
             assert!(out.contains(line), "{line}: {out}");
         }
-        assert!(out.contains("n <leader>p, p.vim:1: yumete has no :echo 'p'"), "{out}");
-        assert!(out.contains("already does the same in yumete: n Y"), "{out}");
+        assert!(
+            out.contains("n <leader>p, p.vim:1: yumete has no :echo 'p'"),
+            "{out}"
+        );
+        assert!(
+            out.contains("already does the same in yumete: n Y"),
+            "{out}"
+        );
         // `Y` was a run, but not one written.
         assert!(!out.contains("A run written with @"), "{out}");
         let viminit = |name: &str| match name {
@@ -2127,37 +2776,84 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         let mut sandbox = dump::Sandbox::new(dump::TIMEOUT).unwrap();
         let to = sandbox.config().join("nvim");
         sandbox.copy(&config, &to, &[]).unwrap();
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
         assert!(to.join("lua/loop/init.lua").is_file());
         #[cfg(unix)]
         {
-            for (link, points_to) in [("lua/loop/a", "lua/loop"), ("lua/loop/b", "lua/loop"), ("lua/loop/up", "")] {
+            for (link, points_to) in [
+                ("lua/loop/a", "lua/loop"),
+                ("lua/loop/b", "lua/loop"),
+                ("lua/loop/up", ""),
+            ] {
                 let meta = std::fs::symlink_metadata(to.join(link)).unwrap();
-                assert!(meta.file_type().is_symlink(), "{link} is made again as a link");
+                assert!(
+                    meta.file_type().is_symlink(),
+                    "{link} is made again as a link"
+                );
                 let target = std::fs::read_link(to.join(link)).unwrap();
-                assert_eq!(target.components().collect::<Vec<_>>(), to.join(points_to).components().collect::<Vec<_>>(), "{link}");
+                assert_eq!(
+                    target.components().collect::<Vec<_>>(),
+                    to.join(points_to).components().collect::<Vec<_>>(),
+                    "{link}"
+                );
             }
-            assert!(to.join("lua/loop/a/a/b/init.lua").is_file(), "the link still reads as it did");
-            assert!(!to.join("lua/big").exists(), "a directory outside the config is left out");
+            assert!(
+                to.join("lua/loop/a/a/b/init.lua").is_file(),
+                "the link still reads as it did"
+            );
+            assert!(
+                !to.join("lua/big").exists(),
+                "a directory outside the config is left out"
+            );
             assert_eq!(sandbox.left_out.len(), 1, "{:?}", sandbox.left_out);
-            assert!(sandbox.left_out[0].contains("lua/big"), "{:?}", sandbox.left_out);
+            assert!(
+                sandbox.left_out[0].contains("lua/big"),
+                "{:?}",
+                sandbox.left_out
+            );
             let stowed = to.join("lua/stowed.lua");
-            assert!(!std::fs::symlink_metadata(&stowed).unwrap().file_type().is_symlink(), "a file is copied");
-            assert_eq!(std::fs::read_to_string(&stowed).unwrap(), "vim.g.stowed = 1\n");
+            assert!(
+                !std::fs::symlink_metadata(&stowed)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink(),
+                "a file is copied"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&stowed).unwrap(),
+                "vim.g.stowed = 1\n"
+            );
         }
         drop(sandbox);
         // Out of time: it says so, and how far it got.
         let mut sandbox = dump::Sandbox::new(std::time::Duration::ZERO).unwrap();
         let to = sandbox.config().join("nvim");
-        let Err(dump::Failed::Copy(why)) = sandbox.copy(&config, &to, &[]) else { panic!("a copy out of time") };
-        assert!(why.starts_with("gave up copying ") && why.contains("more than 0 s"), "{why}");
+        let Err(dump::Failed::Copy(why)) = sandbox.copy(&config, &to, &[]) else {
+            panic!("a copy out of time")
+        };
+        assert!(
+            why.starts_with("gave up copying ") && why.contains("more than 0 s"),
+            "{why}"
+        );
         drop(sandbox);
         if installed("nvim") {
             let (user, base, _) = read_nvim("nvim", &env_of(&home), false, dump::TIMEOUT).unwrap();
             let own = vim::translate(&user, &base, vim::Source::Neovim);
-            assert!(own.editor.contains(&"tab_width = 3".to_string()), "{:?}", own.editor);
+            assert!(
+                own.editor.contains(&"tab_width = 3".to_string()),
+                "{:?}",
+                own.editor
+            );
         }
-        assert_eq!(snapshot(&home), before, "the reader's files are as they were");
+        assert_eq!(
+            snapshot(&home),
+            before,
+            "the reader's files are as they were"
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -2167,9 +2863,13 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
     #[test]
     fn sandbox_names_asked_for_at_once_are_all_different() {
         let names: Vec<String> = std::thread::scope(|s| {
-            let threads: Vec<_> =
-                (0..4).map(|_| s.spawn(|| (0..5000).map(|_| dump::run_dir_name()).collect::<Vec<_>>())).collect();
-            threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+            let threads: Vec<_> = (0..4)
+                .map(|_| s.spawn(|| (0..5000).map(|_| dump::run_dir_name()).collect::<Vec<_>>()))
+                .collect();
+            threads
+                .into_iter()
+                .flat_map(|t| t.join().unwrap())
+                .collect()
         });
         let different: std::collections::HashSet<&String> = names.iter().collect();
         assert_eq!(different.len(), names.len());
@@ -2187,7 +2887,10 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         let mut names = [taken.clone(), base.join("free")].into_iter();
         let made = dump::new_dir_named(&mut || names.next().unwrap()).unwrap();
         assert_eq!(made, base.join("free"));
-        assert_eq!(std::fs::read_to_string(taken.join("theirs")).unwrap(), "kept");
+        assert_eq!(
+            std::fs::read_to_string(taken.join("theirs")).unwrap(),
+            "kept"
+        );
         let mut asked = 0;
         let refused = dump::new_dir_named(&mut || {
             asked += 1;
@@ -2198,11 +2901,18 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         // And sandboxes made at once by several threads each have their own.
         let made: Vec<Vec<dump::Sandbox>> = std::thread::scope(|s| {
             let threads: Vec<_> = (0..4)
-                .map(|_| s.spawn(|| (0..5).map(|_| dump::Sandbox::new_in(&base, dump::TIMEOUT).unwrap()).collect()))
+                .map(|_| {
+                    s.spawn(|| {
+                        (0..5)
+                            .map(|_| dump::Sandbox::new_in(&base, dump::TIMEOUT).unwrap())
+                            .collect()
+                    })
+                })
                 .collect();
             threads.into_iter().map(|t| t.join().unwrap()).collect()
         });
-        let roots: std::collections::HashSet<&PathBuf> = made.iter().flatten().map(|s| &s.root).collect();
+        let roots: std::collections::HashSet<&PathBuf> =
+            made.iter().flatten().map(|s| &s.root).collect();
         assert_eq!(roots.len(), 20);
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -2217,7 +2927,14 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
             return;
         }
         let repo = scratch("nvim-git");
-        let git = |args: &[&str]| std::process::Command::new("git").arg("-C").arg(&repo).args(args).output().unwrap();
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .output()
+                .unwrap()
+        };
         assert!(git(&["init", "-q"]).status.success());
         let before = std::fs::read_to_string(repo.join(".git/config")).unwrap();
         let mut sandbox = dump::Sandbox::new_in(&repo, dump::TIMEOUT).unwrap();
@@ -2234,10 +2951,15 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         )
         .unwrap();
         let args = dump::nvim_args(dump::Nvim::Own, &sandbox);
-        sandbox.run("nvim", &args, ("dump.lua", dump::DUMP_LUA), dump::TIMEOUT).unwrap();
+        sandbox
+            .run("nvim", &args, ("dump.lua", dump::DUMP_LUA), dump::TIMEOUT)
+            .unwrap();
         drop(sandbox);
         assert!(wrote.is_file(), "the config ran git");
-        assert_eq!(std::fs::read_to_string(repo.join(".git/config")).unwrap(), before);
+        assert_eq!(
+            std::fs::read_to_string(repo.join(".git/config")).unwrap(),
+            before
+        );
         let _ = std::fs::remove_dir_all(&repo);
     }
 
@@ -2263,8 +2985,16 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         );
         let (user, base, _) = read_nvim("nvim", &env_of(&home), false, dump::TIMEOUT).unwrap();
         let own = vim::translate(&user, &base, vim::Source::Neovim);
-        assert!(own.editor.contains(&"tab_width = 3".to_string()), "{:?}", own.editor);
-        let pid: libc::pid_t = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+        assert!(
+            own.editor.contains(&"tab_width = 3".to_string()),
+            "{:?}",
+            own.editor
+        );
+        let pid: libc::pid_t = std::fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
         let gone = (0..100).any(|_| {
             std::thread::sleep(std::time::Duration::from_millis(20));
             // SAFETY: signal 0 only asks whether the process is there.
@@ -2293,7 +3023,15 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         for good in ["lazy", "foo/bar", "./x", "a..b"] {
             assert_eq!(app(good), Ok(good.to_string()));
         }
-        for bad in ["/abs/myconf", "..", "../nvim", "a/../b", ".", "~/.config/nvim", "~x"] {
+        for bad in [
+            "/abs/myconf",
+            "..",
+            "../nvim",
+            "a/../b",
+            ".",
+            "~/.config/nvim",
+            "~x",
+        ] {
             assert_eq!(app(bad), Err(bad.to_string()));
         }
         let home = nvim_home("nvim-appname", "vim.opt.tabstop = 3\n");
@@ -2305,7 +3043,10 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         let mut sandbox = dump::Sandbox::new_in(&config, dump::TIMEOUT).unwrap();
         let to = sandbox.config().join("nvim");
         let failed = sandbox.copy(&config, &to, &[]).unwrap_err();
-        assert!(matches!(&failed, dump::Failed::Copy(why) if why.contains("holds the import's own directory")), "{failed:?}");
+        assert!(
+            matches!(&failed, dump::Failed::Copy(why) if why.contains("holds the import's own directory")),
+            "{failed:?}"
+        );
         drop(sandbox);
         let before = snapshot(&home);
         for name in [config.display().to_string(), "../.config/nvim".to_string()] {
@@ -2316,7 +3057,10 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
             };
             assert_eq!(nvim_dir(&env), None);
             let failed = read_nvim("nvim", &env, false, dump::TIMEOUT).unwrap_err();
-            assert!(matches!(&failed, dump::Failed::Copy(why) if why.contains("$NVIM_APPNAME")), "{failed:?}");
+            assert!(
+                matches!(&failed, dump::Failed::Copy(why) if why.contains("$NVIM_APPNAME")),
+                "{failed:?}"
+            );
         }
         // The second guard, in the copy itself: a target outside the
         // sandbox, by name, through `..` or through a link, is refused.
@@ -2326,14 +3070,21 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&sandbox.root).unwrap().permissions().mode();
+            let mode = std::fs::metadata(&sandbox.root)
+                .unwrap()
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o777, 0o700, "the sandbox is the reader's alone");
             std::os::unix::fs::symlink(home.join(".config"), sandbox.config().join("out")).unwrap();
             outside.push(sandbox.config().join("out/nvim"));
         }
         for to in outside {
             let failed = sandbox.copy(&config, &to, &[]).unwrap_err();
-            assert!(matches!(&failed, dump::Failed::Copy(why) if why.contains("not inside")), "{}: {failed:?}", to.display());
+            assert!(
+                matches!(&failed, dump::Failed::Copy(why) if why.contains("not inside")),
+                "{}: {failed:?}",
+                to.display()
+            );
         }
         // A file is never copied onto itself: a hard link to it inside the
         // sandbox is the same file.
@@ -2345,11 +3096,18 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         // by the system's own refusal to copy a file onto itself; the reader's
         // files are left as they were either way.
         #[cfg(unix)]
-        assert!(matches!(&failed, dump::Failed::Copy(why) if why.contains("onto itself")), "{failed:?}");
+        assert!(
+            matches!(&failed, dump::Failed::Copy(why) if why.contains("onto itself")),
+            "{failed:?}"
+        );
         #[cfg(not(unix))]
         assert!(matches!(&failed, dump::Failed::Copy(_)), "{failed:?}");
         drop(sandbox);
-        assert_eq!(snapshot(&home), before, "the reader's files are as they were");
+        assert_eq!(
+            snapshot(&home),
+            before,
+            "the reader's files are as they were"
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -2358,7 +3116,12 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
     /// `false` for both, not the page's `true`.
     #[test]
     fn a_lazyvim_reader_s_own_off_is_kept() {
-        let base = nvim_dump(" ", "", "", r#", "autocmds": [ { "event": "TextYankPost", "group": "lazyvim_highlight_yank" } ], "loaded": ["ibl"]"#);
+        let base = nvim_dump(
+            " ",
+            "",
+            "",
+            r#", "autocmds": [ { "event": "TextYankPost", "group": "lazyvim_highlight_yank" } ], "loaded": ["ibl"]"#,
+        );
         let user = nvim_dump(" ", "", "", "");
         let own = vim::translate(&user, &base, vim::Source::LazyVim);
         let dir = scratch("lazy-off");
@@ -2366,12 +3129,27 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         let out = &imported.text;
         assert_eq!(complaints(out), Vec::<String>::new(), "{out}");
         assert!(out.contains("\n[editor]\nyank_flash = false  # your config took the flash on yank away\nindent_guides = false  #"), "{out}");
-        assert!(!out.contains("yank_flash = true") && !out.contains("indent_guides = true"), "{out}");
+        assert!(
+            !out.contains("yank_flash = true") && !out.contains("indent_guides = true"),
+            "{out}"
+        );
         // A value the page has already is the page's line, counted once.
         let same = vim::translate(&base, &user, vim::Source::LazyVim);
         let again = lazyvim(&dir, &dir.join("lazyvim.json"), "t", false, Ok(&same));
-        assert!(again.text.contains("\n[editor]\nyank_flash = true\nindent_guides = true\n"), "{}", again.text);
-        let plain = lazyvim(&dir, &dir.join("lazyvim.json"), "t", false, Ok(&vim::Own::default()));
+        assert!(
+            again
+                .text
+                .contains("\n[editor]\nyank_flash = true\nindent_guides = true\n"),
+            "{}",
+            again.text
+        );
+        let plain = lazyvim(
+            &dir,
+            &dir.join("lazyvim.json"),
+            "t",
+            false,
+            Ok(&vim::Own::default()),
+        );
         assert_eq!(again.carried, plain.carried);
         assert_eq!(imported.carried, plain.carried);
         let _ = std::fs::remove_dir_all(&dir);
@@ -2396,7 +3174,11 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         let own = vim::translate(&user, &base, vim::Source::Neovim);
         let out = vim_file("Neovim", "nvim", &home, &user.version, "t", false, &own).text;
         assert_eq!(complaints(&out), Vec::<String>::new(), "{out}");
-        assert!(out.contains("\",z\" = \":write\"  # caf\u{FFFD}\n") && out.contains("\",y\" = \":quit\"  # quit [1m now\n"), "{out}");
+        assert!(
+            out.contains("\",z\" = \":write\"  # caf\u{FFFD}\n")
+                && out.contains("\",y\" = \":quit\"  # quit [1m now\n"),
+            "{out}"
+        );
         let _ = std::fs::remove_dir_all(&home);
         // An old Neovim, played by a config that takes away what 0.7 added.
         let home = nvim_home(
@@ -2407,8 +3189,15 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
         );
         let started = std::time::Instant::now();
         let failed = read_nvim("nvim", &env_of(&home), false, dump::TIMEOUT).unwrap_err();
-        assert!(matches!(&failed, dump::Failed::TooOld(v) if v.starts_with("0.") && !v.contains(char::is_whitespace)), "{failed:?}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        assert!(
+            matches!(&failed, dump::Failed::TooOld(v) if v.starts_with("0.") && !v.contains(char::is_whitespace)),
+            "{failed:?}"
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 

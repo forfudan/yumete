@@ -206,7 +206,11 @@ pub fn words(text: &str, joins: &dyn Fn(&str) -> bool) -> Vec<Found> {
                     continue;
                 }
                 let left = if start > a { chars[start - 1] } else { EDGE };
-                let right = if start + n < b { chars[start + n] } else { EDGE };
+                let right = if start + n < b {
+                    chars[start + n]
+                } else {
+                    EDGE
+                };
                 let seen = sides.entry(word).or_default();
                 *seen.left.entry(left).or_insert(0) += 1;
                 *seen.right.entry(right).or_insert(0) += 1;
@@ -247,9 +251,7 @@ pub fn words(text: &str, joins: &dyn Fn(&str) -> bool) -> Vec<Found> {
     let longer: Vec<(&[char], usize)> = kept.iter().map(|&(w, c, _, _)| (w, c)).collect();
     kept.retain(|&(word, count, _, _)| {
         !longer.iter().any(|&(other, c)| {
-            other.len() > word.len()
-                && holds(other, word)
-                && c as f64 >= ABSORBED * count as f64
+            other.len() > word.len() && holds(other, word) && c as f64 >= ABSORBED * count as f64
         })
     });
 
@@ -331,7 +333,9 @@ mod tests {
             .collect();
         let mut seed = 0x2545_F491_4F6C_DD1Du64;
         let mut roll = move || {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (seed >> 33) as usize
         };
         let mut text = String::new();

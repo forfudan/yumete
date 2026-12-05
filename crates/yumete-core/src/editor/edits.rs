@@ -109,7 +109,9 @@ impl Editor {
         // to be asked about.
         if rows_only {
             let rule = |text: &str| -> Vec<bool> {
-                text.lines().map(|l| crate::mdtable::rule_of(l).is_some()).collect()
+                text.lines()
+                    .map(|l| crate::mdtable::rule_of(l).is_some())
+                    .collect()
             };
             let (was, now) = (rule(&before), rule(rebuilt));
             if was.iter().zip(&now).any(|(a, b)| *a && !*b) {
@@ -133,8 +135,18 @@ impl Editor {
         // at `:table-render off`: the check does not ask whether table mode is
         // on, so turning it off is no escape.
         Some(match panel {
-            true => say!("table.replace-would-change-width", line + 1, from + 1, to + 1),
-            false => say!("table.substitution-would-change-width", line + 1, from + 1, to + 1),
+            true => say!(
+                "table.replace-would-change-width",
+                line + 1,
+                from + 1,
+                to + 1
+            ),
+            false => say!(
+                "table.substitution-would-change-width",
+                line + 1,
+                from + 1,
+                to + 1
+            ),
         })
     }
 
@@ -142,7 +154,13 @@ impl Editor {
     /// writes, put in on new lines below the cursor's line or the last line
     /// `after` names. `line` is the command line, run again when a range
     /// written backwards is asked about.
-    pub(super) fn read_into(&mut self, path: String, shell: bool, after: Option<command::Rows>, line: &str) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn read_into(
+        &mut self,
+        path: String,
+        shell: bool,
+        after: Option<command::Rows>,
+        line: &str,
+    ) -> Result<CommandOutcome, EditorError> {
         if self.refuses_readonly() {
             return Ok(CommandOutcome::Continue);
         }
@@ -165,7 +183,9 @@ impl Editor {
         let below = match after {
             None | Some(command::Rows::Selection) => Ok(self.cursor_line() + 1),
             Some(command::Rows::All) => Ok(lines),
-            Some(command::Rows::Span(a, b)) => below_end(self, a).and_then(|a| Ok(a.max(below_end(self, b)?))),
+            Some(command::Rows::Span(a, b)) => {
+                below_end(self, a).and_then(|a| Ok(a.max(below_end(self, b)?)))
+            }
         };
         let below = match below {
             Ok(below) => below,
@@ -183,9 +203,8 @@ impl Editor {
         // "No such file or directory" does not say which.
         // In this buffer's encoding first, then as it looks: a Big5 note read into a Big5 chapter.
         let encoding = self.current_buffer().encoding();
-        let text = crate::encoding::read_file(&self.here_path(&path), encoding, true).map_err(|e| {
-            EditorError::Io(std::io::Error::new(e.kind(), format!("{path}: {e}")))
-        })?;
+        let text = crate::encoding::read_file(&self.here_path(&path), encoding, true)
+            .map_err(|e| EditorError::Io(std::io::Error::new(e.kind(), format!("{path}: {e}"))))?;
         // An empty file puts nothing in, not an empty line (vim).
         if text.is_empty() {
             return Ok(CommandOutcome::Continue);
@@ -230,7 +249,13 @@ impl Editor {
             let rope = self.current_buffer().rope();
             let first = at + lead.chars().count();
             let line = match on_the_last {
-                true => rope.char_to_line(first) + format!("{text}{tail}").matches('\n').count().saturating_sub(1),
+                true => {
+                    rope.char_to_line(first)
+                        + format!("{text}{tail}")
+                            .matches('\n')
+                            .count()
+                            .saturating_sub(1)
+                }
                 false => rope.char_to_line(first),
             };
             let line = line.min(motion::last_line(rope));
@@ -248,7 +273,12 @@ impl Editor {
     /// `:put!`), the cursor at the first non-blank of the last line put.
     /// Text that is not whole lines goes in as whole lines; `"_` puts an
     /// empty line.
-    pub(super) fn put_lines_command(&mut self, register: Option<char>, above: bool, at: Option<crate::command::Rows>) {
+    pub(super) fn put_lines_command(
+        &mut self,
+        register: Option<char>,
+        above: bool,
+        at: Option<crate::command::Rows>,
+    ) {
         use crate::command::{Bound, Rows};
         self.command_failed = true;
         if self.refuse_readonly() {
@@ -312,7 +342,12 @@ impl Editor {
     /// into register `x` as `dd` takes them (`"1` and the rest move down);
     /// with `count`, that many lines from the range's last. The cursor goes
     /// to the first non-blank of the line that comes up.
-    pub(super) fn delete_lines_command(&mut self, register: Option<char>, count: Option<usize>, rows: Option<crate::command::Rows>) {
+    pub(super) fn delete_lines_command(
+        &mut self,
+        register: Option<char>,
+        count: Option<usize>,
+        rows: Option<crate::command::Rows>,
+    ) {
         self.command_failed = true;
         let (first, last) = match rows {
             None => self.selected_lines(),
@@ -553,7 +588,8 @@ impl Editor {
         // one that carries none down. A draft whose kind is still guessed as
         // it is written counts as Markdown: it is guessed again only outside
         // Insert mode, so its first list would never be carried on.
-        let draft = self.current_buffer().sniffs_as_typed() && self.syntax() == crate::syntax::Syntax::Text;
+        let draft =
+            self.current_buffer().sniffs_as_typed() && self.syntax() == crate::syntax::Syntax::Text;
         if self.syntax() != crate::syntax::Syntax::Markdown && !draft {
             return false;
         }
@@ -639,7 +675,9 @@ impl Editor {
     /// file is written in.
     pub(super) fn leading_blanks(&self, line: usize) -> String {
         let text = self.line_text(line).unwrap_or_default();
-        text.chars().take_while(|c| *c == ' ' || *c == '\t' || *c == '\u{3000}').collect()
+        text.chars()
+            .take_while(|c| *c == ' ' || *c == '\t' || *c == '\u{3000}')
+            .collect()
     }
 
     /// **vim's linewise `c`** (`cc`, `S`, `cj`, Visual `V` `c`): the lines'
@@ -685,7 +723,13 @@ impl Editor {
     pub(super) fn note_fresh_indent(&mut self, len: usize, recorded: bool) {
         self.fresh_indent = (len > 0).then(|| {
             let buffer = self.current_buffer();
-            (buffer.id(), buffer.revision(), self.sel.head(), len, recorded)
+            (
+                buffer.id(),
+                buffer.revision(),
+                self.sel.head(),
+                len,
+                recorded,
+            )
         });
     }
 
@@ -700,7 +744,9 @@ impl Editor {
     /// to another line with nothing typed, as `Esc` takes it. The caret keeps
     /// its column. helix keeps it.
     pub(super) fn drop_the_indent_left_behind(&mut self) {
-        let Some((id, revision, at, len, _)) = self.fresh_indent else { return };
+        let Some((id, revision, at, len, _)) = self.fresh_indent else {
+            return;
+        };
         if !self.keymap_rules().vim_indent_keys || self.mode != Mode::Insert {
             return;
         }
@@ -713,7 +759,9 @@ impl Editor {
         if rope.char_to_line(head) == rope.char_to_line(at) {
             return;
         }
-        let blank = at >= len && at == motion::line_end(rope, at) && rope.line_to_char(rope.char_to_line(at)) == at - len;
+        let blank = at >= len
+            && at == motion::line_end(rope, at)
+            && rope.line_to_char(rope.char_to_line(at)) == at - len;
         self.fresh_indent = None;
         if blank && self.edit_remove(at - len..at) && head > at {
             self.set_cursor(head - len);
@@ -726,7 +774,9 @@ impl Editor {
     /// in stays the one `j` and `k` want, as vim's `curswant` does: `o`, then
     /// `Esc` or `C-o`, then `k` lands in the indented column above.
     pub(super) fn take_back_fresh_indent(&mut self) -> bool {
-        let Some((id, revision, at, len, recorded)) = self.fresh_indent.take() else { return false };
+        let Some((id, revision, at, len, recorded)) = self.fresh_indent.take() else {
+            return false;
+        };
         let buffer = self.current_buffer();
         let rope = buffer.rope();
         let fresh = buffer.id() == id
@@ -861,7 +911,9 @@ impl Editor {
     /// no final break) and `Esc` with nothing typed keeps it as before. A
     /// command that edited has made the line part of the file.
     pub(super) fn take_back_the_lent_line(&mut self) {
-        let Some((id, revision)) = self.lent_past_the_end.take() else { return };
+        let Some((id, revision)) = self.lent_past_the_end.take() else {
+            return;
+        };
         let buffer = self.current_buffer();
         if buffer.id() != id || buffer.revision() != revision {
             return;
@@ -915,12 +967,14 @@ impl Editor {
         let ending = self.current_buffer().ending();
         let past_the_end = self.unterminated_end(end);
         let done = self.without_cell_guard(|e| {
-            e.current_buffer_mut().insert(end, &format!("{ending}{indent}{row}"))
+            e.current_buffer_mut()
+                .insert(end, &format!("{ending}{indent}{row}"))
         });
         if !self.applied(done) {
             return;
         }
-        self.sel.set_head(end + ending.chars().count() + indent.chars().count());
+        self.sel
+            .set_head(end + ending.chars().count() + indent.chars().count());
         self.sel.set_anchor(self.sel.head());
         // The column wanted is the new line's, so an arrow goes on from it.
         self.sel.set_goal(None);
@@ -990,7 +1044,8 @@ impl Editor {
         let indent = self.indent_of_line(line, None);
         let ending = self.current_buffer().ending();
         let done = self.without_cell_guard(|e| {
-            e.current_buffer_mut().insert(start, &format!("{indent}{row}{ending}"))
+            e.current_buffer_mut()
+                .insert(start, &format!("{indent}{row}{ending}"))
         });
         if !self.applied(done) {
             return;
@@ -1117,7 +1172,12 @@ impl Editor {
                     let rope = self.current_buffer().rope();
                     let at = self.sel.head().min(rope.len_chars());
                     let n = owed.chars().count();
-                    if n > 0 && rope.slice(at..(at + n).min(rope.len_chars())).chars().eq(owed.chars()) {
+                    if n > 0
+                        && rope
+                            .slice(at..(at + n).min(rope.len_chars()))
+                            .chars()
+                            .eq(owed.chars())
+                    {
                         self.set_cursor(at + n);
                     }
                     self.type_through_pairs(typed);
@@ -1190,7 +1250,8 @@ impl Editor {
         let at = self.sel.head();
         self.start_the_insert_over(at);
         let rope = self.current_buffer().rope();
-        let mut from = motion::prev_word_start(rope, at, self.word_grain(), self.segmenter.as_ref());
+        let mut from =
+            motion::prev_word_start(rope, at, self.word_grain(), self.segmenter.as_ref());
         // At the start of a word, the word to take back is the one before it.
         if from >= at {
             from = motion::line_start(rope, at);
@@ -1312,7 +1373,9 @@ impl Editor {
         // `C-r C-o` puts it; the unnamed one's pieces go in as lines, a break
         // between each and none after the last (measured in nvim 0.12).
         let text = match (self.held_block(name), name) {
-            (Some(_), Some(named)) if named != '"' => return self.put_register_in_insert(name, false),
+            (Some(_), Some(named)) if named != '"' => {
+                return self.put_register_in_insert(name, false)
+            }
             (Some((pieces, _)), _) => pieces.join(self.current_buffer().ending()),
             (None, _) => self.register_text(name),
         };
@@ -1347,14 +1410,19 @@ impl Editor {
             self.paste_goes_past = false;
             self.current_buffer_mut().end_undo_group(grouping);
             // The Insert goes on from there, and `` `] `` with it.
-            if let (true, Some((first, _))) = (self.current_buffer().revision() != before, self.current_buffer().change_span()) {
+            if let (true, Some((first, _))) = (
+                self.current_buffer().revision() != before,
+                self.current_buffer().change_span(),
+            ) {
                 let past = self.sel.head();
                 self.current_buffer_mut().set_change_span(first, past);
             }
             return;
         }
         let text = self.register_text(name);
-        let kind = name.filter(|n| n.is_ascii_alphanumeric()).map_or('"', |n| n.to_ascii_lowercase());
+        let kind = name
+            .filter(|n| n.is_ascii_alphanumeric())
+            .map_or('"', |n| n.to_ascii_lowercase());
         if !text.ends_with('\n') || self.charwise_breaks.contains(&kind) {
             return self.insert_register(name);
         }
@@ -1367,7 +1435,9 @@ impl Editor {
         // the lines go above, it names the first line put, at that column.
         let began = self
             .insert_began
-            .filter(|&b| self.as_vim() && b >= at && rope.char_to_line(b.min(rope.len_chars())) == line)
+            .filter(|&b| {
+                self.as_vim() && b >= at && rope.char_to_line(b.min(rope.len_chars())) == line
+            })
             .map(|b| b - at);
         let want = fix_indent.then(|| self.indent_columns(line));
         if !self.edit_insert(at, &text) {
@@ -1375,14 +1445,18 @@ impl Editor {
         }
         let mut len = text.chars().count();
         if let Some(want) = want {
-            len = len.saturating_add_signed(self.fix_pasted_indent(line..line + text.matches('\n').count(), want));
+            len = len.saturating_add_signed(
+                self.fix_pasted_indent(line..line + text.matches('\n').count(), want),
+            );
         }
         self.set_cursor(at + len);
         // The Insert goes on from the line's start, and `` `] `` with it,
         // as vim's ends where the Insert ends.
         if let Some((first, _)) = self.current_buffer().change_span() {
             let first = match began {
-                Some(column) => (at + column).min(motion::line_last(self.current_buffer().rope(), at)),
+                Some(column) => {
+                    (at + column).min(motion::line_last(self.current_buffer().rope(), at))
+                }
                 None => first,
             };
             self.current_buffer_mut().set_change_span(first, at + len);
@@ -1402,7 +1476,7 @@ impl Editor {
             && began <= rope.len_chars()
             && began >= self.insert_floor()
             && rope.char_to_line(began) == rope.char_to_line(at))
-            .then_some(began)
+        .then_some(began)
     }
 
     /// **vim's Insert starts over at `C-u` and `C-w`** (nvim maps each to
@@ -1422,8 +1496,12 @@ impl Editor {
     /// at, clamped to the line as vim's mark is read; `` `] `` stays where
     /// the Insert ended.
     pub(super) fn mark_where_the_insert_started_over(&mut self) {
-        let Some((line, column)) = self.insert_restart.take() else { return };
-        let Some((_, end)) = self.current_buffer().change_span() else { return };
+        let Some((line, column)) = self.insert_restart.take() else {
+            return;
+        };
+        let Some((_, end)) = self.current_buffer().change_span() else {
+            return;
+        };
         let rope = self.current_buffer().rope();
         let start = rope.line_to_char(line.min(motion::last_line(rope)));
         let at = (start + column).min(motion::line_last(rope, start));
@@ -1458,7 +1536,10 @@ impl Editor {
                 let first = motion::line_first_non_blank(rope, at);
                 if at == from && line > 0 {
                     motion::line_end(rope, rope.line_to_char(line - 1))
-                } else if first < at && first < motion::line_end(rope, at) && !rope.char(first).is_whitespace() {
+                } else if first < at
+                    && first < motion::line_end(rope, at)
+                    && !rope.char(first).is_whitespace()
+                {
                     first
                 } else {
                     from
@@ -1579,7 +1660,8 @@ impl Editor {
             false => rope.line_to_char(last + 1),
         };
         let tail = motion::prev_grapheme(rope, tail).max(rope.line_to_char(last));
-        let covers_whole_lines = start == rope.line_to_char(first) && last_char == tail && start != last_char;
+        let covers_whole_lines =
+            start == rope.line_to_char(first) && last_char == tail && start != last_char;
         let top = match covers_whole_lines {
             true => first.saturating_sub(1),
             false => first,
@@ -1632,7 +1714,11 @@ impl Editor {
         let lines: Vec<String> = (lo..=hi).map(line).collect();
         let block = last - first + 1;
         let moved: Vec<String> = match down {
-            true => lines[block..].iter().chain(&lines[..block]).cloned().collect(),
+            true => lines[block..]
+                .iter()
+                .chain(&lines[..block])
+                .cloned()
+                .collect(),
             false => lines[by..].iter().chain(&lines[..by]).cloned().collect(),
         };
         let from = rope.line_to_char(lo);
@@ -1997,7 +2083,9 @@ impl Editor {
     /// ([`crate::input::macro_text_with_commits`]), as helix and vim keep a macro. vim's `qA`
     /// adds to register `a`.
     pub(super) fn stop_recording(&mut self) {
-        let Some(mut keys) = self.recording.take() else { return };
+        let Some(mut keys) = self.recording.take() else {
+            return;
+        };
         keys.truncate(self.recording_from);
         let n = keys.len();
         let mut commits = std::mem::take(&mut self.recording_commits);
@@ -2070,7 +2158,9 @@ impl Editor {
         };
         // **A register set to nothing plays nothing** under vim, as `qaq`
         // leaves `a` for the `qaqqa…@aq` idiom, and the keys after it run.
-        let set_to_nothing = self.as_vim() && !matches!(register, '"' | '@') && self.registers.contains_key(&register);
+        let set_to_nothing = self.as_vim()
+            && !matches!(register, '"' | '@')
+            && self.registers.contains_key(&register);
         if text.is_empty() && set_to_nothing {
             return;
         }
@@ -2098,13 +2188,19 @@ impl Editor {
         // playing presses them. A motion that fails ends them all, as it
         // ends vim's; a macro that only ever plays itself stops at the
         // writing ceiling, which counts how deep the plays go, not how many.
-        let depth = if self.replaying { self.macro_depth + 1 } else { 0 };
+        let depth = if self.replaying {
+            self.macro_depth + 1
+        } else {
+            0
+        };
         if depth > Self::WRITING_MAX {
             self.macro_failed = true;
             self.status = say!("count.writing-ceiling", Self::WRITING_MAX);
             return;
         }
-        if self.replaying && self.macro_level == (self.normal_depth, self.expanding_alias, self.binding_depth) {
+        if self.replaying
+            && self.macro_level == (self.normal_depth, self.expanding_alias, self.binding_depth)
+        {
             for _ in 0..count.clamp(1, Self::WRITING_MAX) {
                 for step in steps.iter().rev() {
                     self.macro_queue.push_front((step.clone(), depth));
@@ -2114,7 +2210,13 @@ impl Editor {
         }
         // Played from the top, or from deeper than the queue is pressed:
         // the queue of the macro outside waits until this one is done.
-        let outer = self.replaying.then(|| (std::mem::take(&mut self.macro_queue), self.macro_level, self.macro_depth));
+        let outer = self.replaying.then(|| {
+            (
+                std::mem::take(&mut self.macro_queue),
+                self.macro_level,
+                self.macro_depth,
+            )
+        });
         self.replaying = true;
         // **A macro's keys are read as typed**, even when a key binding
         // played it: vim's `x` in it is vim's, not the keys a binding's run
@@ -2148,7 +2250,12 @@ impl Editor {
         self.macro_failed = false;
         let mut failed = false;
         'rounds: for _ in 0..clipped {
-            let before = (self.current, self.sel.head(), self.sel.anchor(), self.current_buffer().revision());
+            let before = (
+                self.current,
+                self.sel.head(),
+                self.sel.anchor(),
+                self.current_buffer().revision(),
+            );
             self.macro_queue = steps.iter().map(|step| (step.clone(), depth)).collect();
             while let Some((step, at)) = self.macro_queue.pop_front() {
                 self.macro_depth = at;
@@ -2165,7 +2272,13 @@ impl Editor {
                     break 'rounds;
                 }
             }
-            if (self.current, self.sel.head(), self.sel.anchor(), self.current_buffer().revision()) == before {
+            if (
+                self.current,
+                self.sel.head(),
+                self.sel.anchor(),
+                self.current_buffer().revision(),
+            ) == before
+            {
                 break;
             }
             if group.is_none() {
@@ -2219,7 +2332,12 @@ impl Editor {
     /// `:` or `/` line — is given up as `Esc` gives it up. The whole run is
     /// one undo point, and none of its keys goes into a recording. `plain`
     /// (`!`) leaves the reader's own key bindings out while it runs.
-    pub(super) fn run_normal_command(&mut self, keys: &str, plain: bool, rows: Option<crate::command::Rows>) -> Result<(), String> {
+    pub(super) fn run_normal_command(
+        &mut self,
+        keys: &str,
+        plain: bool,
+        rows: Option<crate::command::Rows>,
+    ) -> Result<(), String> {
         if self.normal_depth >= Self::NORMAL_DEPTH {
             return Ok(());
         }
@@ -2310,7 +2428,12 @@ impl Editor {
     /// the macro that is playing (`beep_flush`); helix's macros play every
     /// key, so only the vim keymap asks.
     pub(super) fn fail_the_motion(&mut self) {
-        if (self.replaying || self.normal_depth > 0 || self.repeating_edit || self.binding_depth > 0) && self.as_vim() {
+        if (self.replaying
+            || self.normal_depth > 0
+            || self.repeating_edit
+            || self.binding_depth > 0)
+            && self.as_vim()
+        {
             self.macro_failed = true;
         }
     }
@@ -2345,14 +2468,19 @@ impl Editor {
 
     /// **一格寄存器裝着的那一整份**——N 段存進去的接起來。
     pub(super) fn held(&self, name: char) -> String {
-        self.registers.get(&name).map(|p| p.concat()).unwrap_or_default()
+        self.registers
+            .get(&name)
+            .map(|p| p.concat())
+            .unwrap_or_default()
     }
 
     /// **The block register `name` holds** (the unnamed one for `None`):
     /// its pieces and its width, or `None` when it holds text or lines.
     pub(super) fn held_block(&self, name: Option<char>) -> Option<(Vec<String>, usize)> {
         match name.map(|name| name.to_ascii_lowercase()) {
-            None | Some('"') => self.register_block.then(|| (self.block_register(), self.register_block_width)),
+            None | Some('"') => self
+                .register_block
+                .then(|| (self.block_register(), self.register_block_width)),
             Some(name) => {
                 let width = *self.block_registers.get(&name)?;
                 Some((self.registers.get(&name)?.clone(), width))
@@ -2402,7 +2530,15 @@ impl Editor {
             && ((self.extend && !self.vim_lines && !self.lines_at_key) || self.take_the_break)
             && text.ends_with('\n');
         let kept = named.is_none_or(|n| n.is_ascii_alphanumeric());
-        for key in ['"'].into_iter().chain(named.filter(|n| n.is_ascii_alphanumeric()).map(|n| n.to_ascii_lowercase())).filter(|_| kept) {
+        for key in ['"']
+            .into_iter()
+            .chain(
+                named
+                    .filter(|n| n.is_ascii_alphanumeric())
+                    .map(|n| n.to_ascii_lowercase()),
+            )
+            .filter(|_| kept)
+        {
             match charwise {
                 true => self.charwise_breaks.insert(key),
                 false => self.charwise_breaks.remove(&key),
@@ -2422,7 +2558,8 @@ impl Editor {
             // what `p` puts, and `"+y` copies out of the editor.
             Some('_') => {}
             // The read-only registers are answers, not places to keep text.
-            Some(name) if self.register_is_read_only(name) || self.register_refuses_writes(name) => {}
+            Some(name)
+                if self.register_is_read_only(name) || self.register_refuses_writes(name) => {}
             Some('+' | '*') => {
                 if numbered {
                     self.push_numbered(vec![text.clone()]);
@@ -2581,7 +2718,9 @@ impl Editor {
     /// The contents of the register a command should read from, **taking the
     /// pending `"` with it**.
     pub(super) fn recall(&mut self) -> String {
-        let name = self.take_register().filter(|&name| !(name == '"' && self.keymap_rules().vim_registers));
+        let name = self
+            .take_register()
+            .filter(|&name| !(name == '"' && self.keymap_rules().vim_registers));
         self.register_text(name)
     }
 
@@ -2657,7 +2796,9 @@ impl Editor {
                 _ => self.last_search.clone(),
             },
             // `"Ap` puts register `a`, as vim's does.
-            Some(name) if name.is_ascii_uppercase() && self.keymap_rules().vim_registers => self.held(name.to_ascii_lowercase()),
+            Some(name) if name.is_ascii_uppercase() && self.keymap_rules().vim_registers => {
+                self.held(name.to_ascii_lowercase())
+            }
             Some(name) => match self.registers.get(&name) {
                 Some(parts) if parts.len() > 1 => Self::part_for(parts, self.edit_nth),
                 Some(parts) => parts.concat(),
@@ -2698,7 +2839,10 @@ impl Editor {
     /// doing the edit and keeping nothing would lose the text. `true` when
     /// it was refused; the status line says why.
     pub(super) fn refuse_unwritable_register(&mut self) -> bool {
-        let Some(name) = self.pending_register.filter(|&n| self.register_refuses_writes(n)) else {
+        let Some(name) = self
+            .pending_register
+            .filter(|&n| self.register_refuses_writes(n))
+        else {
             return false;
         };
         self.pending_register = None;
@@ -2711,8 +2855,12 @@ impl Editor {
     /// `"%`: the file's name as helix and vim show it, from the working
     /// directory when the file is under it, and empty for a scratch buffer.
     fn file_name_as_register(&self) -> String {
-        let Some(path) = self.current_buffer().path() else { return String::new() };
-        let here = std::env::current_dir().ok().and_then(|d| std::fs::canonicalize(d).ok());
+        let Some(path) = self.current_buffer().path() else {
+            return String::new();
+        };
+        let here = std::env::current_dir()
+            .ok()
+            .and_then(|d| std::fs::canonicalize(d).ok());
         match here.as_deref().and_then(|d| path.strip_prefix(d).ok()) {
             Some(inside) => inside.to_string_lossy().into_owned(),
             None => path.to_string_lossy().into_owned(),
@@ -2735,7 +2883,9 @@ impl Editor {
     /// [`motion::Span::Missed`] does **nothing** — not 「operate on an empty
     /// range」, which would let a failed motion eat one character.
     pub(super) fn apply(&mut self, op: motion::Operator, span: motion::Span) {
-        let motion::Span::Over { anchor, head } = span else { return };
+        let motion::Span::Over { anchor, head } = span else {
+            return;
+        };
         // Warning: **A span is in the caret's coordinates, a range is not** — and the
         // difference is one grapheme. `Span::Over { head }` names a cell the
         // caret lands *on*; what a verb takes runs one grapheme past it,
@@ -2747,7 +2897,10 @@ impl Editor {
         // A span may also run either way (`b` selects backwards); a range does
         // not.
         let (start, last) = (anchor.min(head), anchor.max(head));
-        let range = (start, motion::next_grapheme(self.current_buffer().rope(), last));
+        let range = (
+            start,
+            motion::next_grapheme(self.current_buffer().rope(), last),
+        );
         // **vim never takes the file's last line break** (as nvim): charwise Visual may stand on a break, and on the
         // last line `v$d` leaves `abcd\n`, not `abcd`. Linewise operators
         // keep their own rule.
@@ -2756,7 +2909,11 @@ impl Editor {
         // `v$y` holds `last one`, not `last one\n`, so `p` puts no empty line
         // after it.
         let range = match op {
-            _ if self.keymap_rules().vim_registers && self.extend && !self.vim_lines && !self.lines_at_key => {
+            _ if self.keymap_rules().vim_registers
+                && self.extend
+                && !self.vim_lines
+                && !self.lines_at_key =>
+            {
                 let rope = self.current_buffer().rope();
                 let len = rope.len_chars();
                 match range.1 == len && range.1 > range.0 && rope.get_char(len - 1) == Some('\n') {
@@ -2813,7 +2970,12 @@ impl Editor {
         let buffer = self.current_buffer().id();
         let revision = self.current_buffer().revision();
         match self.yank_lit.as_mut() {
-            Some(lit) if lit.round == self.edit_round && lit.buffer == buffer && lit.revision == revision && now < lit.until => {
+            Some(lit)
+                if lit.round == self.edit_round
+                    && lit.buffer == buffer
+                    && lit.revision == revision
+                    && now < lit.until =>
+            {
                 lit.ranges.push(range);
             }
             _ => {
@@ -2832,9 +2994,14 @@ impl Editor {
     /// empty once the moment is up, the text has changed, or another buffer
     /// is shown.
     pub fn yank_flash(&self) -> Vec<(usize, usize)> {
-        let Some(lit) = self.yank_lit.as_ref() else { return Vec::new() };
+        let Some(lit) = self.yank_lit.as_ref() else {
+            return Vec::new();
+        };
         let here = self.current_buffer();
-        match lit.buffer == here.id() && lit.revision == here.revision() && std::time::Instant::now() < lit.until {
+        match lit.buffer == here.id()
+            && lit.revision == here.revision()
+            && std::time::Instant::now() < lit.until
+        {
             true => lit.ranges.clone(),
             false => Vec::new(),
         }
@@ -2843,12 +3010,19 @@ impl Editor {
     /// How long until the lit yank goes out; `None` when nothing is lit.
     pub fn yank_flash_due_in(&self) -> Option<std::time::Duration> {
         let lit = self.yank_lit.as_ref()?;
-        Some(lit.until.saturating_duration_since(std::time::Instant::now()))
+        Some(
+            lit.until
+                .saturating_duration_since(std::time::Instant::now()),
+        )
     }
 
     /// The moment is up: put the light out, so the loop stops waking for it.
     pub fn yank_flash_tick(&mut self) {
-        if self.yank_lit.as_ref().is_some_and(|lit| std::time::Instant::now() >= lit.until) {
+        if self
+            .yank_lit
+            .as_ref()
+            .is_some_and(|lit| std::time::Instant::now() >= lit.until)
+        {
             self.yank_lit = None;
         }
     }
@@ -2884,8 +3058,11 @@ impl Editor {
         // break, and dropping that in the middle of another line cuts it in
         // two — which is exactly what the standard way of moving a paragraph
         // (`xy`, move, `p`) does most.
-        let kind = named.filter(|n| n.is_ascii_alphanumeric()).map_or('"', |n| n.to_ascii_lowercase());
-        let line_wise = text.ends_with('\n') && !(self.keymap_rules().vim_registers && self.charwise_breaks.contains(&kind));
+        let kind = named
+            .filter(|n| n.is_ascii_alphanumeric())
+            .map_or('"', |n| n.to_ascii_lowercase());
+        let line_wise = text.ends_with('\n')
+            && !(self.keymap_rules().vim_registers && self.charwise_breaks.contains(&kind));
         self.put_text(after, text, line_wise);
     }
 
@@ -2970,11 +3147,8 @@ impl Editor {
         // 整行就貼進了同一行——`Gyyp` 出 `barbar`。取來那一份自己的行尾不要了：原本
         // 沒有末尾換行的檔，別從這裏憑空多出來一個（存檔那一側另有規矩）。
         let rope = self.current_buffer().rope();
-        let at_the_unterminated_end = line_wise
-            && after
-            && at == rope.len_chars()
-            && at > 0
-            && rope.char(at - 1) != '\n';
+        let at_the_unterminated_end =
+            line_wise && after && at == rope.len_chars() && at > 0 && rope.char(at - 1) != '\n';
         // Warning: **an empty last line keeps its break**: dropped, `jyyGp`
         // of an empty line would put nothing but the break the file lacked,
         // and the line would be gone (nvim puts it: `first`, ``, `last`, ``).
@@ -2982,7 +3156,9 @@ impl Editor {
             true => {
                 let ending = self.current_buffer().ending().to_string();
                 match text.strip_suffix(ending.as_str()) {
-                    Some(kept) if !kept.is_empty() && !kept.ends_with('\n') => format!("{ending}{kept}"),
+                    Some(kept) if !kept.is_empty() && !kept.ends_with('\n') => {
+                        format!("{ending}{kept}")
+                    }
                     _ => format!("{ending}{text}"),
                 }
             }
@@ -3005,7 +3181,9 @@ impl Editor {
         };
         let mut len = text.chars().count();
         // The cursor's line, for `]p`, read before the paste moves it.
-        let indent_here = fix_indent.then(|| self.indent_columns(self.current_buffer().rope().char_to_line(self.sel.head())));
+        let indent_here = fix_indent.then(|| {
+            self.indent_columns(self.current_buffer().rope().char_to_line(self.sel.head()))
+        });
         // vim's charwise put splits the line it goes into, even from its
         // first column: the marks on that line stay, only those below move.
         let splits = !line_wise && self.as_vim();
@@ -3074,8 +3252,16 @@ impl Editor {
     /// when nothing of it is on that line; after `gp` (`PUT_CURSEND`) a
     /// last line of one byte leaves `` `] `` just past it, where the cursor
     /// goes.
-    pub(super) fn mark_put_text(&mut self, start: usize, end: usize, line_wise: bool, go_past: bool) {
-        let Some((first, _)) = self.current_buffer().change_span() else { return };
+    pub(super) fn mark_put_text(
+        &mut self,
+        start: usize,
+        end: usize,
+        line_wise: bool,
+        go_past: bool,
+    ) {
+        let Some((first, _)) = self.current_buffer().change_span() else {
+            return;
+        };
         let rope = self.current_buffer().rope();
         let tail_start = rope.line_to_char(rope.char_to_line(end));
         if line_wise || tail_start <= start {
@@ -3107,7 +3293,9 @@ impl Editor {
             return end;
         }
         match rope.get_char(end) {
-            Some('\n' | '\r') | None if end > rope.line_to_char(line) => motion::prev_grapheme(rope, end),
+            Some('\n' | '\r') | None if end > rope.line_to_char(line) => {
+                motion::prev_grapheme(rope, end)
+            }
             _ => end,
         }
     }
@@ -3142,7 +3330,11 @@ impl Editor {
                 break;
             }
             let start = rope.line_to_char(line);
-            let blank = rope.line(line).chars().take_while(|c| *c == ' ' || *c == '\t').count();
+            let blank = rope
+                .line(line)
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .count();
             if matches!(rope.line(line).chars().next(), None | Some('\n' | '\r')) {
                 continue;
             }
@@ -3155,7 +3347,11 @@ impl Editor {
                 Some(by) => (had as isize + by).max(0) as usize,
             };
             let indent = match !self.tab_spaces() {
-                true => format!("{}{}", "\t".repeat(new / self.tab_stop()), " ".repeat(new % self.tab_stop())),
+                true => format!(
+                    "{}{}",
+                    "\t".repeat(new / self.tab_stop()),
+                    " ".repeat(new % self.tab_stop())
+                ),
                 false => " ".repeat(new),
             };
             let old: String = rope.slice(start..start + blank).to_string();
@@ -3339,12 +3535,17 @@ impl Editor {
         let whole = self.comment_whole_lines(&rope);
         let each_line = |spans: &[(usize, usize, bool)]| comment_each_line(&rope, spans);
         let text_of = |spans: &[(usize, usize, bool)]| -> Vec<String> {
-            spans.iter().map(|&(a, b, _)| rope.slice(a..b).to_string()).collect()
+            spans
+                .iter()
+                .map(|&(a, b, _)| rope.slice(a..b).to_string())
+                .collect()
         };
         let wrapped_all = |spans: &[(usize, usize, bool)], (open, close): (&str, &str)| {
             let texts = text_of(spans);
             texts.iter().any(|t| !t.trim().is_empty())
-                && texts.iter().all(|t| t.trim().is_empty() || crate::comment::wrapped(t, open, close).is_some())
+                && texts.iter().all(|t| {
+                    t.trim().is_empty() || crate::comment::wrapped(t, open, close).is_some()
+                })
         };
         match key {
             CommentKey::Block => {
@@ -3353,19 +3554,27 @@ impl Editor {
                 };
                 let spans = self.comment_selections(&rope);
                 if wrapped_all(&spans, marks) {
-                    return self.rewrite_comment_spans(&spans, &crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1), None);
+                    return self.rewrite_comment_spans(
+                        &spans,
+                        &crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1),
+                        None,
+                    );
                 }
                 // **Whole lines in prose: one pair on lines of their own**
                 // (`[editor] block_comment_lines`).
                 let prose = matches!(
                     syntax,
-                    crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst | crate::syntax::Syntax::Code(crate::code::Language::Html)
+                    crate::syntax::Syntax::Markdown
+                        | crate::syntax::Syntax::Typst
+                        | crate::syntax::Syntax::Code(crate::code::Language::Html)
                 );
                 let lines_only = spans.iter().all(|&(a, b, _)| {
                     a == rope.line_to_char(rope.char_to_line(a))
                         && (b == rope.len_chars() || b == rope.line_to_char(rope.char_to_line(b)))
                 });
-                let several = spans.iter().any(|&(a, b, _)| rope.slice(a..b).to_string().trim_end().contains('\n'));
+                let several = spans
+                    .iter()
+                    .any(|&(a, b, _)| rope.slice(a..b).to_string().trim_end().contains('\n'));
                 if prose && lines_only && several && self.block_comment_lines {
                     let texts = text_of(&whole);
                     if crate::comment::would_nest(&texts, marks.0, marks.1) {
@@ -3373,7 +3582,10 @@ impl Editor {
                         return;
                     }
                     let ending = self.current_buffer().ending().to_string();
-                    let rebuilt: Vec<String> = texts.iter().map(|t| crate::comment::stand_off(t, marks.0, marks.1, &ending)).collect();
+                    let rebuilt: Vec<String> = texts
+                        .iter()
+                        .map(|t| crate::comment::stand_off(t, marks.0, marks.1, &ending))
+                        .collect();
                     return self.rewrite_comment_spans(&whole, &rebuilt, None);
                 }
                 let texts = text_of(&spans);
@@ -3381,11 +3593,17 @@ impl Editor {
                     self.status = say!("comment.would-nest");
                     return;
                 }
-                self.rewrite_comment_spans(&spans, &crate::comment::toggle_spans(&texts, marks.0, marks.1), None)
+                self.rewrite_comment_spans(
+                    &spans,
+                    &crate::comment::toggle_spans(&texts, marks.0, marks.1),
+                    None,
+                )
             }
             CommentKey::Lines => match (line, block) {
                 (Some(mark), _) => self.comment_lines(&whole, mark),
-                (None, Some(marks)) => self.comment_each_line_in_blocks(&whole, &each_line(&whole), marks),
+                (None, Some(marks)) => {
+                    self.comment_each_line_in_blocks(&whole, &each_line(&whole), marks)
+                }
                 (None, None) => {}
             },
             CommentKey::Toggle => {
@@ -3398,7 +3616,11 @@ impl Editor {
                     }
                     let spans = self.comment_selections(&rope);
                     if wrapped_all(&spans, marks) {
-                        return self.rewrite_comment_spans(&spans, &crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1), None);
+                        return self.rewrite_comment_spans(
+                            &spans,
+                            &crate::comment::toggle_spans(&text_of(&spans), marks.0, marks.1),
+                            None,
+                        );
                     }
                     if line.is_none() {
                         return self.comment_each_line_in_blocks(&whole, &lines, marks);
@@ -3449,7 +3671,10 @@ impl Editor {
             return;
         }
         let rope = self.current_buffer().rope().clone();
-        let texts: Vec<String> = whole.iter().map(|&(a, b, _)| rope.slice(a..b).to_string()).collect();
+        let texts: Vec<String> = whole
+            .iter()
+            .map(|&(a, b, _)| rope.slice(a..b).to_string())
+            .collect();
         // Splitting on `\n` leaves each piece carrying its own `\r`, so a
         // CRLF file comes back out of this one unchanged.
         let pieces: Vec<Vec<&str>> = texts.iter().map(|t| t.split('\n').collect()).collect();
@@ -3457,7 +3682,13 @@ impl Editor {
         let mut toggled = crate::comment::toggle_line(&every, mark).into_iter();
         let rebuilt: Vec<String> = pieces
             .iter()
-            .map(|lines| toggled.by_ref().take(lines.len()).collect::<Vec<_>>().join("\n"))
+            .map(|lines| {
+                toggled
+                    .by_ref()
+                    .take(lines.len())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
             .collect();
         self.rewrite_comment_spans(whole, &rebuilt, None);
     }
@@ -3471,8 +3702,13 @@ impl Editor {
         (open, close): (&str, &str),
     ) {
         let rope = self.current_buffer().rope().clone();
-        let texts: Vec<String> = lines.iter().map(|&(a, b, _)| rope.slice(a..b).to_string()).collect();
-        let all = texts.iter().all(|t| t.trim().is_empty() || crate::comment::wrapped(t, open, close).is_some());
+        let texts: Vec<String> = lines
+            .iter()
+            .map(|&(a, b, _)| rope.slice(a..b).to_string())
+            .collect();
+        let all = texts
+            .iter()
+            .all(|t| t.trim().is_empty() || crate::comment::wrapped(t, open, close).is_some());
         if !all && crate::comment::would_nest(&texts, open, close) {
             self.status = say!("comment.would-nest");
             return;
@@ -3492,7 +3728,10 @@ impl Editor {
         groups: Option<&[(usize, usize, bool)]>,
     ) {
         let rope = self.current_buffer().rope().clone();
-        let texts: Vec<String> = spans.iter().map(|&(a, b, _)| rope.slice(a..b).to_string()).collect();
+        let texts: Vec<String> = spans
+            .iter()
+            .map(|&(a, b, _)| rope.slice(a..b).to_string())
+            .collect();
         if rebuilt == texts {
             return;
         }
@@ -3572,10 +3811,16 @@ fn merge_spans(spans: &mut Vec<(usize, usize, bool)>) {
 }
 
 /// Each line of these runs, without its line break.
-fn comment_each_line(rope: &ropey::Rope, runs: &[(usize, usize, bool)]) -> Vec<(usize, usize, bool)> {
+fn comment_each_line(
+    rope: &ropey::Rope,
+    runs: &[(usize, usize, bool)],
+) -> Vec<(usize, usize, bool)> {
     let mut out = Vec::new();
     for &(start, end, main) in runs {
-        let (first, last) = (rope.char_to_line(start), rope.char_to_line(end.saturating_sub(1).max(start)));
+        let (first, last) = (
+            rope.char_to_line(start),
+            rope.char_to_line(end.saturating_sub(1).max(start)),
+        );
         for line in first..=last {
             let from = rope.line_to_char(line);
             let text = rope.line(line).to_string();

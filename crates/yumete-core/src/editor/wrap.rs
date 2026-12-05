@@ -39,9 +39,12 @@ impl Editor {
             self.current_buffer().revision(),
             yumete_cjk::ambiguous_is_wide(),
         ));
-        Some(self.width_memo.or_work_out(self.current_buffer().id(), line, stamp, || {
-            std::rc::Rc::new(crate::wrap::Widths::of(rope, line))
-        }))
+        Some(
+            self.width_memo
+                .or_work_out(self.current_buffer().id(), line, stamp, || {
+                    std::rc::Rc::new(crate::wrap::Widths::of(rope, line))
+                }),
+        )
     }
 
     /// Whether long paragraphs wrap onto further screen rows.
@@ -188,7 +191,9 @@ impl Editor {
         let (low, high) = (crate::wrap::MIN_WRAP_WIDTH, 64);
         self.zong_measure = measure.map(|m| m.clamp(low, high));
         self.status = match (self.zong_measure, measure) {
-            (Some(m), Some(asked)) if m != asked => say!("layout.zong-measure-clamped", m, low, high),
+            (Some(m), Some(asked)) if m != asked => {
+                say!("layout.zong-measure-clamped", m, low, high)
+            }
             (Some(m), _) => say!("layout.zong-measure", m),
             (None, _) => say!("layout.zong-measure-window"),
         };
@@ -244,7 +249,10 @@ impl Editor {
     /// The same, for whoever is drawing: this buffer's own when it has one
     /// (a modeline's `ts`), else the editor's.
     pub fn tab_stop(&self) -> usize {
-        self.current_buffer().local().tab_stop.unwrap_or(self.tab_stop_global)
+        self.current_buffer()
+            .local()
+            .tab_stop
+            .unwrap_or(self.tab_stop_global)
     }
 
     pub fn set_indent_width(&mut self, width: usize) {
@@ -258,7 +266,11 @@ impl Editor {
     /// with TABs.
     pub fn indent_width(&self) -> usize {
         let buffer = self.current_buffer();
-        match buffer.local().indent_width.or(buffer.guessed().indent_width) {
+        match buffer
+            .local()
+            .indent_width
+            .or(buffer.guessed().indent_width)
+        {
             Some(0) => self.tab_stop(),
             Some(width) => width,
             None => self.indent_width_global,
@@ -275,7 +287,11 @@ impl Editor {
     /// [`Self::indent_width`].
     pub fn tab_spaces(&self) -> bool {
         let buffer = self.current_buffer();
-        buffer.local().tab_spaces.or(buffer.guessed().tab_spaces).unwrap_or(self.tab_spaces_global)
+        buffer
+            .local()
+            .tab_spaces
+            .or(buffer.guessed().tab_spaces)
+            .unwrap_or(self.tab_spaces_global)
     }
 
     /// **vim's `:set` words**, after `:settings` or `:settings-buffer`: read as a
@@ -323,13 +339,20 @@ impl Editor {
             self.status = answers.join(" ");
             return Ok(CommandOutcome::Continue);
         }
-        let typed_type = sets.iter().find_map(|w| w.strip_prefix("ft=").or_else(|| w.strip_prefix("filetype=")));
+        let typed_type = sets.iter().find_map(|w| {
+            w.strip_prefix("ft=")
+                .or_else(|| w.strip_prefix("filetype="))
+        });
         match typed_type {
             Some("") if sets.len() == 1 => {
                 self.status = say!("render.markup-is", self.syntax().name());
                 return Ok(CommandOutcome::Continue);
             }
-            Some(name) if crate::modeline::scan(&[&format!("vim: set ft={name}:")]).syntax.is_none() => {
+            Some(name)
+                if crate::modeline::scan(&[&format!("vim: set ft={name}:")])
+                    .syntax
+                    .is_none() =>
+            {
                 self.status = say!("render.no-such-markup", name);
                 return Ok(CommandOutcome::Continue);
             }
@@ -381,7 +404,10 @@ impl Editor {
         };
         if let Some(digit) = c.to_digit(10) {
             let at = self.sequence.get_or_insert_with(Sequence::started).last();
-            *at = at.saturating_mul(10).saturating_add(digit as usize).min(1_000_000);
+            *at = at
+                .saturating_mul(10)
+                .saturating_add(digit as usize)
+                .min(1_000_000);
             return true;
         }
         // **`-` is a range and `,` is a list** (§5.7), and a sequence is one or
@@ -585,13 +611,21 @@ impl Editor {
         // `` g` ``. The table menu is under Space, so its sign is not a bare `t`.
         let space = self.space_sign();
         let word: String = match self.pending {
-            Pending::Space | Pending::Open | Pending::Yume | Pending::YumeValue(_) | Pending::Quick | Pending::QuickValue(_) | Pending::Conflict => {
-                word.replacen('␣', &space, 1)
-            }
-            Pending::Surround | Pending::SurroundOff | Pending::SurroundFrom | Pending::SurroundTo(_)
+            Pending::Space
+            | Pending::Open
+            | Pending::Yume
+            | Pending::YumeValue(_)
+            | Pending::Quick
+            | Pending::QuickValue(_)
+            | Pending::Conflict => word.replacen('␣', &space, 1),
+            Pending::Surround
+            | Pending::SurroundOff
+            | Pending::SurroundFrom
+            | Pending::SurroundTo(_)
                 if self.vim_keymap() =>
             {
-                self.surround_keys_typed().unwrap_or_else(|| word.to_string())
+                self.surround_keys_typed()
+                    .unwrap_or_else(|| word.to_string())
             }
             Pending::Table | Pending::TableConvert => format!("{space}{word}"),
             Pending::Case if self.vim_keymap() => "g`".to_string(),
@@ -656,4 +690,3 @@ fn spell_one(key: crate::input::Key) -> String {
         other => format!("{other:?}"),
     }
 }
-

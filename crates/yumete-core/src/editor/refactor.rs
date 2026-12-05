@@ -18,7 +18,11 @@ impl Editor {
         let head = self.sel.head().min(rope.len_chars());
         let line = rope.char_to_line(head);
         let text = rope.line(line).to_string();
-        Some((path, line, crate::problem::utf16_column(&text, head - rope.line_to_char(line))))
+        Some((
+            path,
+            line,
+            crate::problem::utf16_column(&text, head - rope.line_to_char(line)),
+        ))
     }
 
     /// **`gr`: where else is this used?**
@@ -62,7 +66,8 @@ impl Editor {
     /// caret was on staying primary. An answer to a question asked from
     /// somewhere the caret has since left is dropped.
     pub fn show_highlights(&mut self, spans: Vec<crate::lsp::Span>) {
-        if self.asked_highlights_from.take() != Some((self.current_buffer().id(), self.sel.head())) {
+        if self.asked_highlights_from.take() != Some((self.current_buffer().id(), self.sel.head()))
+        {
             return;
         }
         let head = self.sel.head();
@@ -77,13 +82,19 @@ impl Editor {
             .filter_map(|span| Some((at(span.from)?, at(span.to)?)))
             .filter(|(from, to)| to > from)
             .collect();
-        let mut ranges: Vec<crate::selection::Range> = spans.into_iter().map(|(from, to)| self.from_drawn(from, to)).collect();
+        let mut ranges: Vec<crate::selection::Range> = spans
+            .into_iter()
+            .map(|(from, to)| self.from_drawn(from, to))
+            .collect();
         if ranges.is_empty() {
             self.status = say!("lsp.no-highlights");
             return;
         }
         ranges.sort_by_key(|r| r.span());
-        let primary = ranges.iter().position(|r| r.span().0 <= head && head <= r.span().1).unwrap_or(0);
+        let primary = ranges
+            .iter()
+            .position(|r| r.span().0 <= head && head <= r.span().1)
+            .unwrap_or(0);
         self.sel.rebuild(ranges, primary);
     }
 
@@ -133,9 +144,16 @@ impl Editor {
         let items = places
             .into_iter()
             .map(|place| {
-                let text = self.line_of_file(&place.path, place.line).unwrap_or_default();
+                let text = self
+                    .line_of_file(&place.path, place.line)
+                    .unwrap_or_default();
                 let column = crate::problem::char_column(&text, place.utf16_column);
-                let name = place.path.strip_prefix(&root).unwrap_or(&place.path).display().to_string();
+                let name = place
+                    .path
+                    .strip_prefix(&root)
+                    .unwrap_or(&place.path)
+                    .display()
+                    .to_string();
                 let label = format!("{name}:{}  {}", place.line + 1, text.trim());
                 crate::picker::Item::Place(label, place.path, place.line, column)
             })
@@ -153,9 +171,13 @@ impl Editor {
         let mut seen: Vec<(PathBuf, usize)> = Vec::new();
         let mut items = Vec::new();
         for jump in self.jumps.iter().rev() {
-            let Some((index, at)) = self.jump_place(jump) else { continue };
+            let Some((index, at)) = self.jump_place(jump) else {
+                continue;
+            };
             let open = &self.buffers[index];
-            let Some(path) = open.path().map(|p| here.join(p)) else { continue };
+            let Some(path) = open.path().map(|p| here.join(p)) else {
+                continue;
+            };
             let rope = open.rope();
             let at = at.min(rope.len_chars());
             let line = rope.char_to_line(at);
@@ -165,7 +187,11 @@ impl Editor {
             seen.push((path.clone(), line));
             let column = at - rope.line_to_char(line);
             let text = rope.line(line).to_string();
-            let name = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
+            let name = path
+                .strip_prefix(&root)
+                .unwrap_or(&path)
+                .display()
+                .to_string();
             let label = format!("{name}:{}  {}", line + 1, text.trim());
             items.push(crate::picker::Item::Place(label, path, line, column));
         }
@@ -196,7 +222,11 @@ impl Editor {
                 let rope = open.rope();
                 (line < rope.len_lines()).then(|| crate::motion::line_text(rope, line))
             }
-            None => std::fs::read_to_string(path).ok()?.lines().nth(line).map(str::to_string),
+            None => std::fs::read_to_string(path)
+                .ok()?
+                .lines()
+                .nth(line)
+                .map(str::to_string),
         }
     }
 
@@ -270,7 +300,8 @@ impl Editor {
     /// with the caret on the last line — the log is appended to, so the
     /// newest entry is at the bottom and that is the one being asked about.
     pub(super) fn open_the_log(&mut self) -> Result<(), std::io::Error> {
-        let path = crate::diag::path().or_else(|| self.where_data.clone().map(|d| d.join("yumete.log")));
+        let path =
+            crate::diag::path().or_else(|| self.where_data.clone().map(|d| d.join("yumete.log")));
         let Some(path) = path else {
             self.status = say!("log.none");
             return Ok(());
@@ -308,10 +339,20 @@ impl Editor {
             let at = at.min(rope.len_chars());
             let line = rope.char_to_line(at);
             let text = rope.line(line).to_string();
-            (line, crate::problem::utf16_column(&text, at - rope.line_to_char(line)))
+            (
+                line,
+                crate::problem::utf16_column(&text, at - rope.line_to_char(line)),
+            )
         };
-        self.format_query = Some((path, point(start), point(end), self.indent_width(), self.tab_spaces()));
-        self.asked_format_from = Some((self.current_buffer().id(), self.current_buffer().revision()));
+        self.format_query = Some((
+            path,
+            point(start),
+            point(end),
+            self.indent_width(),
+            self.tab_spaces(),
+        ));
+        self.asked_format_from =
+            Some((self.current_buffer().id(), self.current_buffer().revision()));
         self.status = say!("lsp.asking-format");
     }
 
@@ -334,8 +375,16 @@ impl Editor {
             self.status = say!("lsp.format-changed-nothing");
             return;
         }
-        let Some(path) = self.current_file_path() else { return };
-        let edits: Vec<TextEdit> = edits.into_iter().map(|edit| TextEdit { path: path.clone(), ..edit }).collect();
+        let Some(path) = self.current_file_path() else {
+            return;
+        };
+        let edits: Vec<TextEdit> = edits
+            .into_iter()
+            .map(|edit| TextEdit {
+                path: path.clone(),
+                ..edit
+            })
+            .collect();
         self.apply_workspace_edit(&edits);
         self.status = say!("lsp.formatted");
     }
@@ -367,7 +416,10 @@ impl Editor {
             let at = at.min(rope.len_chars());
             let line = rope.char_to_line(at);
             let text = rope.line(line).to_string();
-            (line, crate::problem::utf16_column(&text, at - rope.line_to_char(line)))
+            (
+                line,
+                crate::problem::utf16_column(&text, at - rope.line_to_char(line)),
+            )
         };
         self.actions_query = Some((path, point(start), point(end)));
         self.status = say!("lsp.asking-actions");
@@ -459,7 +511,11 @@ impl Editor {
         }
         // Back to the file the caret was in.
         let back = home
-            .and_then(|p| self.buffers.iter().position(|b| b.path() == Some(p.as_path())))
+            .and_then(|p| {
+                self.buffers
+                    .iter()
+                    .position(|b| b.path() == Some(p.as_path()))
+            })
             .unwrap_or(home_index);
         self.show_buffer(back);
         self.clamp_cursor();

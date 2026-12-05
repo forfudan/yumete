@@ -74,11 +74,11 @@ pub fn speaks_simplified() -> bool {
     SPEAKS_SIMPLIFIED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub use grapheme::{
-    cells_per_char, grapheme_count, graphemes, next_grapheme_boundary, nth_grapheme, show_orphan_marks,
-    prev_grapheme_boundary,
-};
 pub use flavor::{Flavor, FlavorItem, FlavorLevel, ItemInfo};
+pub use grapheme::{
+    cells_per_char, grapheme_count, graphemes, next_grapheme_boundary, nth_grapheme,
+    prev_grapheme_boundary, show_orphan_marks,
+};
 pub use keymap::{read_which_wrap, KeyGroup, KeyPreset, KeyShape, KeyShapes, Rules, WHICH_WRAP};
 pub use reading::{split_charset, NoReader, Reader, CHARSET_TAGS};
 pub use segment::{
@@ -86,14 +86,14 @@ pub use segment::{
     Segmenter, WithWords, WordLevel, WordList, WordMark, WordSource,
 };
 pub use vertical::{
-    hangs_in_the_margin, margin_form, narrow_form, opens_a_pair, vertical_form, vertical_quote_form,
-    vertical_grapheme, Layout, VerticalKeys,
-    DEFAULT_ZONG_GAP, DEFAULT_ZONG_LENGTH, Margin, TATECHUYOKO_CLASSIC, TATECHUYOKO_MAX,
+    hangs_in_the_margin, margin_form, narrow_form, opens_a_pair, vertical_form, vertical_grapheme,
+    vertical_quote_form, Layout, Margin, VerticalKeys, DEFAULT_ZONG_GAP, DEFAULT_ZONG_LENGTH,
+    TATECHUYOKO_CLASSIC, TATECHUYOKO_MAX,
 };
 pub use width::{
-    ambiguous_is_wide, char_width, control_picture, drawn_width, grapheme_width, is_ambiguous, is_combining_mark,
-    is_private_use, needs_a_second_cell, orphan_mark_picture, set_ambiguous_wide, stored_width,
-    str_width, tab_width_at, DOTTED_CIRCLE, LINE_FEED_PICTURE,
+    ambiguous_is_wide, char_width, control_picture, drawn_width, grapheme_width, is_ambiguous,
+    is_combining_mark, is_private_use, needs_a_second_cell, orphan_mark_picture,
+    set_ambiguous_wide, stored_width, str_width, tab_width_at, DOTTED_CIRCLE, LINE_FEED_PICTURE,
 };
 pub use word::{
     is_han, is_segmentable, ranges_around_cjk, word_ranges, word_ranges_big, word_ranges_coarse,

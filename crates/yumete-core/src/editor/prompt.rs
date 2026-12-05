@@ -55,7 +55,9 @@ impl Editor {
         // 要在這裏吞：`Pending` 的分派只在 Normal 那一支跑。
         if self.pending == Pending::Register {
             // vim's `C-r C-r`, `C-r C-o` and `C-r C-p` still wait for the name.
-            if let (Key::Ctrl(how @ ('r' | 'o' | 'p')), true, None) = (key, self.vim_keymap(), self.insert_register_how) {
+            if let (Key::Ctrl(how @ ('r' | 'o' | 'p')), true, None) =
+                (key, self.vim_keymap(), self.insert_register_how)
+            {
                 self.insert_register_how = Some(how);
                 return;
             }
@@ -93,7 +95,10 @@ impl Editor {
             return;
         }
         let vims_pair = matches!(key, Key::Ctrl('n') | Key::Ctrl('p'));
-        if key == Key::Ctrl('x') || (vims_pair && (self.vim_keymap() || self.flavor_on(yumete_cjk::FlavorItem::InsertExtras))) {
+        if key == Key::Ctrl('x')
+            || (vims_pair
+                && (self.vim_keymap() || self.flavor_on(yumete_cjk::FlavorItem::InsertExtras)))
+        {
             // **叫它出來。** 稿子裏没有服務器可問，那就什麽都不做——`C-n` 在
             // 這個編輯器裏還没有別的意思，無聲勝過一句用不上的抱怨。
             //
@@ -256,7 +261,15 @@ impl Editor {
         // A key no command answers types itself.
         if let Some(name) = self.insert_command_for(key) {
             if let Some(&(_, run, _)) = super::normal::normal_command(name) {
-                run(self, super::normal::Cx { key, count: 1, operator_count: None, continuing_zong });
+                run(
+                    self,
+                    super::normal::Cx {
+                        key,
+                        count: 1,
+                        operator_count: None,
+                        continuing_zong,
+                    },
+                );
             }
             return;
         }
@@ -361,7 +374,8 @@ impl Editor {
         let head = self.sel.head();
         let put = head - motion::line_start(rope, head);
         self.overwritten.push(Overwrote::Break(dropped));
-        self.overwritten.extend((0..put).map(|_| Overwrote::Char(None)));
+        self.overwritten
+            .extend((0..put).map(|_| Overwrote::Char(None)));
     }
 
     /// [`Self::insert_newline`] as Insert types it; answers the blanks after
@@ -414,7 +428,12 @@ impl Editor {
         let mut dropped = String::new();
         if self.writes_code() && self.keymap_rules().vim_indent_keys {
             let head = self.sel.head();
-            dropped = self.current_buffer().rope().chars_at(head).take_while(|c| matches!(c, ' ' | '\t')).collect();
+            dropped = self
+                .current_buffer()
+                .rope()
+                .chars_at(head)
+                .take_while(|c| matches!(c, ' ' | '\t'))
+                .collect();
             let blanks = dropped.chars().count();
             if blanks > 0 && !self.edit_remove(head..head + blanks) {
                 return String::new();
@@ -435,11 +454,11 @@ impl Editor {
         dropped
     }
 
-        // **`C-h` is Backspace** and **`C-j` is Enter** — the two the
-        // terminal has sent as those control codes since before vi, and
-        // helix binds them in Insert as well (`default.rs`:
-        // `C-h` delete_char_backward, `C-j` insert_newline), rather than
-        // falling off the end into 「chords are not text」.
+    // **`C-h` is Backspace** and **`C-j` is Enter** — the two the
+    // terminal has sent as those control codes since before vi, and
+    // helix binds them in Insert as well (`default.rs`:
+    // `C-h` delete_char_backward, `C-j` insert_newline), rather than
+    // falling off the end into 「chords are not text」.
     pub(super) fn insert_backspace(&mut self) {
         self.insert_recording.pop();
         // **覆寫模式的退格是「還回去」**，同 vim：往回走一格，把那個位置
@@ -451,7 +470,9 @@ impl Editor {
                 // Backspace takes an indent back.
                 Some(Overwrote::Char(None))
                     if self.keymap_rules().vim_indent_keys
-                        && self.caret_in_the_indent().is_some_and(|(start, _)| self.sel.head() > start) =>
+                        && self
+                            .caret_in_the_indent()
+                            .is_some_and(|(start, _)| self.sel.head() > start) =>
                 {
                     // Every blank left before the caret is one Enter put
                     // there: a TAB the indent takes back to spaces leaves
@@ -466,7 +487,9 @@ impl Editor {
                             _ => break,
                         };
                     }
-                    self.overwritten.extend((0..(after + 1).saturating_sub(before)).map(|_| Overwrote::Char(None)));
+                    self.overwritten.extend(
+                        (0..(after + 1).saturating_sub(before)).map(|_| Overwrote::Char(None)),
+                    );
                     return;
                 }
                 Some(Overwrote::Char(was)) => return self.put_back_what_was_overwritten(was),
@@ -521,23 +544,35 @@ impl Editor {
     /// end until the column is no further, spaces put back to reach it.
     /// Answers whether it did.
     fn vim_backspace_in_the_indent(&mut self) -> bool {
-        let Some((start, cols)) = self.caret_in_the_indent().filter(|&(start, _)| self.sel.head() > start) else {
+        let Some((start, cols)) = self
+            .caret_in_the_indent()
+            .filter(|&(start, _)| self.sel.head() > start)
+        else {
             return false;
         };
         let (sw, ts) = (self.indent_width(), self.tab_stop());
         let want = (cols - 1) / sw * sw;
         let head = self.sel.head();
-        let blanks: Vec<char> = self.current_buffer().rope().slice(start..head).chars().collect();
-        let width = |n: usize| blanks[..n].iter().fold(0, |col, c| match c {
-            '\t' => col + ts - col % ts,
-            _ => col + 1,
-        });
+        let blanks: Vec<char> = self
+            .current_buffer()
+            .rope()
+            .slice(start..head)
+            .chars()
+            .collect();
+        let width = |n: usize| {
+            blanks[..n].iter().fold(0, |col, c| match c {
+                '\t' => col + ts - col % ts,
+                _ => col + 1,
+            })
+        };
         let mut keep = blanks.len() - 1;
         while keep > 0 && width(keep) > want {
             keep -= 1;
         }
         let pad = " ".repeat(want - width(keep));
-        if !self.edit_remove(start + keep..head) || (!pad.is_empty() && !self.edit_insert(start + keep, &pad)) {
+        if !self.edit_remove(start + keep..head)
+            || (!pad.is_empty() && !self.edit_insert(start + keep, &pad))
+        {
             return true;
         }
         self.set_cursor(start + keep + pad.len());
@@ -556,7 +591,11 @@ impl Editor {
         // text; this keeps `sw`, as nvim's `softtabstop=-1` does: there is no
         // 'softtabstop' here, and at the factory `ts=8 sw=4` one Tab would
         // jump eight columns.
-        if the_files && self.keymap_rules().vim_indent_keys && !self.tab_spaces() && self.indent_width() != self.tab_stop() {
+        if the_files
+            && self.keymap_rules().vim_indent_keys
+            && !self.tab_spaces()
+            && self.indent_width() != self.tab_stop()
+        {
             if let Some((start, cols)) = self.caret_in_the_indent() {
                 let sw = self.indent_width();
                 let text = self.vim_indent_text((cols / sw + 1) * sw);
@@ -581,11 +620,9 @@ impl Editor {
                 // 加算一格而終端給兩格，於是對齊到這一欄的縮進會少一格。Tab
                 // 要單獨認，它的寬度是「到下一個制表位」，不是字形的寬度。
                 let ahead: String = rope.slice(start..self.sel.head()).chars().collect();
-                let column = yumete_cjk::graphemes(&ahead).fold(0, |col, g| {
-                    match g {
-                        "\t" => col + self.tab_stop() - col % self.tab_stop(),
-                        g => col + yumete_cjk::grapheme_width(g),
-                    }
+                let column = yumete_cjk::graphemes(&ahead).fold(0, |col, g| match g {
+                    "\t" => col + self.tab_stop() - col % self.tab_stop(),
+                    g => col + yumete_cjk::grapheme_width(g),
                 });
                 let width = self.indent_width();
                 " ".repeat(width - column % width)
@@ -602,7 +639,10 @@ impl Editor {
         }
         let commands = self.commands_in(yumete_cjk::actions::Place::Prompt, key);
         let runs = |these: &[PlaceCmd]| {
-            commands.as_ref().is_some_and(|c| c.iter().any(|one| PlaceCmd::from_name(one).is_some_and(|cmd| these.contains(&cmd))))
+            commands.as_ref().is_some_and(|c| {
+                c.iter()
+                    .any(|one| PlaceCmd::from_name(one).is_some_and(|cmd| these.contains(&cmd)))
+            })
         };
         // Anything but ⇥ abandons the completion in progress, so the next one
         // starts from what is actually on the line.
@@ -637,7 +677,9 @@ impl Editor {
             }
             return;
         };
-        self.run_in_place(yumete_cjk::actions::Place::Prompt, &commands, |e, name| e.command_line_command(name));
+        self.run_in_place(yumete_cjk::actions::Place::Prompt, &commands, |e, name| {
+            e.command_line_command(name)
+        });
     }
 
     /// One of a prompt's commands, on the `:` line.
@@ -659,8 +701,14 @@ impl Editor {
             // On a shell line Tab walks the programs or files the word can
             // become, and never takes the ghost: that is for the keys that
             // go forward (`edit_prompt`).
-            PlaceCmd::CompletionNext | PlaceCmd::CompletionPrev if command::shell_start(&self.command_line).is_some() => {
-                self.cycle_shell(if name == PlaceCmd::CompletionNext { 1 } else { -1 });
+            PlaceCmd::CompletionNext | PlaceCmd::CompletionPrev
+                if command::shell_start(&self.command_line).is_some() =>
+            {
+                self.cycle_shell(if name == PlaceCmd::CompletionNext {
+                    1
+                } else {
+                    -1
+                });
             }
             PlaceCmd::CompletionNext => {
                 self.cycle_completion(1);
@@ -765,15 +813,17 @@ impl Editor {
         // line of the reader's own included, and a key nothing names is a
         // key nothing names.
         let place = yumete_cjk::actions::Place::Picker;
-        let pages_a_preview = |commands: &Vec<String>| {
-            matches!(commands.as_slice(), [one] if [PlaceCmd::PagePreviewDown, PlaceCmd::PagePreviewUp].iter().any(|cmd| cmd.name() == one))
-        };
+        let pages_a_preview = |commands: &Vec<String>| matches!(commands.as_slice(), [one] if [PlaceCmd::PagePreviewDown, PlaceCmd::PagePreviewUp].iter().any(|cmd| cmd.name() == one));
         let commands = match self.commands_in(place, key) {
-            Some(commands) if pages_a_preview(&commands) => self.commands_in(yumete_cjk::actions::Place::Prompt, key),
+            Some(commands) if pages_a_preview(&commands) => {
+                self.commands_in(yumete_cjk::actions::Place::Prompt, key)
+            }
             other => other,
         };
         match commands {
-            Some(commands) => self.run_in_place(place, &commands, |e, name| e.lookfor_command(name)),
+            Some(commands) => {
+                self.run_in_place(place, &commands, |e, name| e.lookfor_command(name))
+            }
             None => {
                 if let Key::Char(c) = key {
                     self.type_into_prompt(c);
@@ -806,13 +856,27 @@ impl Editor {
             PlaceCmd::NextEntry => self.walk_lookfor(1),
             PlaceCmd::PrevEntry => self.walk_lookfor(-1),
             PlaceCmd::FirstEntry => self.lookfor_focus = 0,
-            PlaceCmd::LastEntry => self.lookfor_focus = lookfor::look(&self.command_line).len().saturating_sub(1),
+            PlaceCmd::LastEntry => {
+                self.lookfor_focus = lookfor::look(&self.command_line).len().saturating_sub(1)
+            }
             PlaceCmd::Confirm => self.adopt_lookfor(),
             // Its list is short and has no page; the history and the
             // completion are the `:` line's.
-            PlaceCmd::PageDown | PlaceCmd::PageUp | PlaceCmd::CycleHiddenFiles | PlaceCmd::RestoreVersion | PlaceCmd::CycleHistoryMode
-            | PlaceCmd::OpenEntryHsplit | PlaceCmd::OpenEntryVsplit | PlaceCmd::TogglePreview | PlaceCmd::PagePreviewDown | PlaceCmd::PagePreviewUp | PlaceCmd::HistoryPrev | PlaceCmd::HistoryNext | PlaceCmd::CompletionNext
-            | PlaceCmd::CompletionPrev | PlaceCmd::ToggleWideSearch => {}
+            PlaceCmd::PageDown
+            | PlaceCmd::PageUp
+            | PlaceCmd::CycleHiddenFiles
+            | PlaceCmd::RestoreVersion
+            | PlaceCmd::CycleHistoryMode
+            | PlaceCmd::OpenEntryHsplit
+            | PlaceCmd::OpenEntryVsplit
+            | PlaceCmd::TogglePreview
+            | PlaceCmd::PagePreviewDown
+            | PlaceCmd::PagePreviewUp
+            | PlaceCmd::HistoryPrev
+            | PlaceCmd::HistoryNext
+            | PlaceCmd::CompletionNext
+            | PlaceCmd::CompletionPrev
+            | PlaceCmd::ToggleWideSearch => {}
             other => {
                 self.edit_prompt(other);
                 self.lookfor_focus = 0;
@@ -850,7 +914,9 @@ impl Editor {
         match what {
             // A command's answer is heard, as a binding's is: `save_and_quit` quits, a failure says why.
             lookfor::What::Keys(action) => match action.how {
-                yumete_cjk::actions::How::Command(line) => self.run_bound_command(line.trim_start_matches(':')),
+                yumete_cjk::actions::How::Command(line) => {
+                    self.run_bound_command(line.trim_start_matches(':'))
+                }
                 yumete_cjk::actions::How::Normal => {
                     self.run_normal(action.name);
                 }
@@ -888,7 +954,10 @@ impl Editor {
         }
         let rope = self.current_buffer().rope();
         let len = rope.len_chars();
-        let (top, cursor) = (rope.char_to_line(anchor.min(len)), rope.char_to_line(head.min(len)));
+        let (top, cursor) = (
+            rope.char_to_line(anchor.min(len)),
+            rope.char_to_line(head.min(len)),
+        );
         Some(match cursor < top {
             true => head.min(len),
             false => rope.line_to_char(top),
@@ -977,7 +1046,10 @@ impl Editor {
         let floor = self.prompt_hidden().min(len);
         self.command_caret = self.command_caret.clamp(floor, len);
         let byte = |line: &str, at: usize| -> usize {
-            line.char_indices().nth(at).map(|(i, _)| i).unwrap_or(line.len())
+            line.char_indices()
+                .nth(at)
+                .map(|(i, _)| i)
+                .unwrap_or(line.len())
         };
         match name {
             // Forward delete on the prompt: the character *under* the caret,
@@ -1011,13 +1083,19 @@ impl Editor {
             // one to the right and the line's end take all of it, a word
             // forward takes a word. Tab is left to the list, so the list and
             // the ghost can both be on the screen (fish's `→` and `A-f`).
-            PlaceCmd::MoveCharRight | PlaceCmd::GotoLineEnd if self.command_caret == len && !self.prompt_ghost().is_empty() => {
+            PlaceCmd::MoveCharRight | PlaceCmd::GotoLineEnd
+                if self.command_caret == len && !self.prompt_ghost().is_empty() =>
+            {
                 self.adopt_ghost();
             }
-            PlaceCmd::MoveNextWordStart if self.command_caret == len && !self.prompt_ghost().is_empty() => {
+            PlaceCmd::MoveNextWordStart
+                if self.command_caret == len && !self.prompt_ghost().is_empty() =>
+            {
                 self.adopt_ghost_word();
             }
-            PlaceCmd::MoveCharLeft => self.command_caret = self.command_caret.saturating_sub(1).max(floor),
+            PlaceCmd::MoveCharLeft => {
+                self.command_caret = self.command_caret.saturating_sub(1).max(floor)
+            }
             PlaceCmd::MoveCharRight => self.command_caret = (self.command_caret + 1).min(len),
             PlaceCmd::GotoLineStart => self.command_caret = floor,
             PlaceCmd::GotoLineEnd => self.command_caret = len,
@@ -1036,9 +1114,16 @@ impl Editor {
                 self.command_line = head.chain(tail).collect();
                 self.command_caret = floor;
             }
-            PlaceCmd::KillToLineEnd => self.command_line = self.command_line.chars().take(self.command_caret).collect(),
-            PlaceCmd::MovePrevWordStart => self.command_caret = word_step(&self.command_line, self.command_caret, false).max(floor),
-            PlaceCmd::MoveNextWordStart => self.command_caret = word_step(&self.command_line, self.command_caret, true),
+            PlaceCmd::KillToLineEnd => {
+                self.command_line = self.command_line.chars().take(self.command_caret).collect()
+            }
+            PlaceCmd::MovePrevWordStart => {
+                self.command_caret =
+                    word_step(&self.command_line, self.command_caret, false).max(floor)
+            }
+            PlaceCmd::MoveNextWordStart => {
+                self.command_caret = word_step(&self.command_line, self.command_caret, true)
+            }
             PlaceCmd::InsertRegister => self.pending = Pending::Register,
             _ => {}
         }
@@ -1058,7 +1143,9 @@ impl Editor {
         self.pending = Pending::None;
         // **vim's `C-r C-w`, `C-r C-a` and `C-r C-l`** on the `:` and `/`
         // lines: the word, the WORD or the line under the cursor.
-        if let (true, Mode::Command | Mode::Search, Key::Ctrl(what @ ('w' | 'a' | 'l'))) = (self.as_vim(), self.mode, key) {
+        if let (true, Mode::Command | Mode::Search, Key::Ctrl(what @ ('w' | 'a' | 'l'))) =
+            (self.as_vim(), self.mode, key)
+        {
             for c in self.text_under_the_cursor(what).chars() {
                 self.type_into_prompt(c);
             }
@@ -1102,7 +1189,10 @@ impl Editor {
             'l' => return text,
             'w' => motion::line_words(rope, line, self.word_grain(), self.segmenter.as_ref())
                 .into_iter()
-                .filter(|&(a, _)| rope.get_char(a).is_some_and(|c| c.is_alphanumeric() || c == '_'))
+                .filter(|&(a, _)| {
+                    rope.get_char(a)
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                })
                 .collect(),
             _ => {
                 let mut spans = Vec::new();
@@ -1135,7 +1225,11 @@ impl Editor {
         let len = self.command_line.chars().count();
         let floor = self.prompt_hidden().min(len);
         self.command_caret = self.command_caret.clamp(floor, len);
-        let at = self.command_line.char_indices().nth(self.command_caret).map_or(self.command_line.len(), |(i, _)| i);
+        let at = self
+            .command_line
+            .char_indices()
+            .nth(self.command_caret)
+            .map_or(self.command_line.len(), |(i, _)| i);
         self.command_line.insert(at, c);
         self.command_caret += 1;
     }
@@ -1193,7 +1287,8 @@ impl Editor {
         // **A shell walk keeps the verb it started on**: `:!` + C-p must not
         // bring back `pipe sort`, which edits the buffer. helix's
         // shell prompts share one register holding the command alone.
-        let verb_here = command::shell_start(&self.command_line).map(|v| self.command_line[..v].to_string());
+        let verb_here =
+            command::shell_start(&self.command_line).map(|v| self.command_line[..v].to_string());
         self.command_line = match (shell, verb_here, command::shell_start(&history[at])) {
             (true, Some(verb), Some(from)) => format!("{verb}{}", history[at][from..].trim_start()),
             _ => history[at].clone(),
@@ -1207,12 +1302,17 @@ impl Editor {
         }
         let place = yumete_cjk::actions::Place::Prompt;
         let commands = self.commands_in(place, key);
-        let walks_history = |c: &Vec<String>| c.iter().any(|one| PlaceCmd::from_name(one).is_some_and(|cmd| HISTORY.contains(&cmd)));
+        let walks_history = |c: &Vec<String>| {
+            c.iter()
+                .any(|one| PlaceCmd::from_name(one).is_some_and(|cmd| HISTORY.contains(&cmd)))
+        };
         if !commands.as_ref().is_some_and(walks_history) {
             self.history_at = None;
         }
         match commands {
-            Some(commands) => self.run_in_place(place, &commands, |e, name| e.search_line_command(name)),
+            Some(commands) => {
+                self.run_in_place(place, &commands, |e, name| e.search_line_command(name))
+            }
             None => {
                 if let Key::Char(c) = key {
                     self.type_into_prompt(c);
@@ -1239,7 +1339,9 @@ impl Editor {
             // **`C-p`/`C-n` 也走歷史**，同命令行那一扇。helix 的
             // `/` 和 `:` 共用一支 prompt，所以那一對在兩扇裏是同一件事；這裏兩
             // 扇各一支，所以兩處都要寫——少一處就是「一扇認一扇不認」。
-            PlaceCmd::HistoryPrev | PlaceCmd::HistoryNext => self.walk_history(name == PlaceCmd::HistoryPrev, true),
+            PlaceCmd::HistoryPrev | PlaceCmd::HistoryNext => {
+                self.walk_history(name == PlaceCmd::HistoryPrev, true)
+            }
             PlaceCmd::Confirm => {
                 let pattern = std::mem::take(&mut self.command_line);
                 self.command_caret = 0;
@@ -1284,7 +1386,12 @@ impl Editor {
                 }
                 self.remember_jump();
                 // `3/bar⏎` goes to the third match from the cursor.
-                for _ in 0..self.search_count.take().unwrap_or(1).clamp(1, Self::WRITING_MAX) {
+                for _ in 0..self
+                    .search_count
+                    .take()
+                    .unwrap_or(1)
+                    .clamp(1, Self::WRITING_MAX)
+                {
                     self.repeat_search(forward);
                 }
             }
@@ -1431,7 +1538,9 @@ impl Editor {
                 let text = std::mem::take(&mut self.command_line);
                 self.command_caret = 0;
                 self.mode = Mode::Normal;
-                if !self.answer_surround_name(Some(&text)) && !self.answer_the_file_line(Some(&text)) {
+                if !self.answer_surround_name(Some(&text))
+                    && !self.answer_the_file_line(Some(&text))
+                {
                     self.value_answer = Some(Some(text));
                 }
             }
@@ -1480,7 +1589,10 @@ pub(crate) fn word_step(line: &str, caret: usize, forward: bool) -> usize {
         }
         false => {
             let at = caret.min(chars.len() - 1);
-            (0..at.saturating_sub(1)).rev().find(|&i| sep(chars[i])).map_or(0, |i| i + 1)
+            (0..at.saturating_sub(1))
+                .rev()
+                .find(|&i| sep(chars[i]))
+                .map_or(0, |i| i + 1)
         }
     }
 }

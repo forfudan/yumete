@@ -102,7 +102,8 @@ impl Log {
         // A hand-edited file may have its days in any order; everything that
         // reads the log — [`Log::days`] above all — is written for the order
         // the log is printed in.
-        log.rows.sort_by(|a, b| (&a.date, &a.file).cmp(&(&b.date, &b.file)));
+        log.rows
+            .sort_by(|a, b| (&a.date, &a.file).cmp(&(&b.date, &b.file)));
         log
     }
 
@@ -148,7 +149,8 @@ impl Log {
             start: opened_with.min(now),
             now,
         });
-        self.rows.sort_by(|a, b| (&a.date, &a.file).cmp(&(&b.date, &b.file)));
+        self.rows
+            .sort_by(|a, b| (&a.date, &a.file).cmp(&(&b.date, &b.file)));
     }
 
     /// 字 written on `date`, over every file.
@@ -270,7 +272,8 @@ fn parse_offset(text: &str) -> i64 {
     if digits.len() < 4 {
         return 0;
     }
-    let (Ok(hours), Ok(minutes)) = (digits[0..2].parse::<i64>(), digits[2..4].parse::<i64>()) else {
+    let (Ok(hours), Ok(minutes)) = (digits[0..2].parse::<i64>(), digits[2..4].parse::<i64>())
+    else {
         return 0;
     };
     sign * (hours * 3600 + minutes * 60)
@@ -370,7 +373,10 @@ mod tests {
 
     #[test]
     fn a_log_survives_the_round_trip_and_a_hand_edit() {
-        let mut log = Log { target: Some(2000), ..Log::default() };
+        let mut log = Log {
+            target: Some(2000),
+            ..Log::default()
+        };
         log.note("2026-09-05", "第一章.md", 0, 1830);
         log.note("2026-09-06", "第一章.md", 1830, 2440);
         let text = log.to_text();

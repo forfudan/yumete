@@ -7,7 +7,12 @@ pub(crate) fn settle_the_pages(editor: &mut Editor, config: &Config, page: Rect)
     let lines = editor.gutter_lines();
     let strips = horizontal_pages(editor, config, page);
     let first = strips.first().copied().unwrap_or(page);
-    let gutter = gutter_in(first.width as usize, lines, numbers(editor, config), editor.has_a_problem_lane());
+    let gutter = gutter_in(
+        first.width as usize,
+        lines,
+        numbers(editor, config),
+        editor.has_a_problem_lane(),
+    );
     // The two columns of a side-by-side diff are one page: one list of rows.
     let chain = match editor.diff_in_view() {
         true => 1,
@@ -71,8 +76,14 @@ fn draw_indent_guides(
         _ => "│",
     };
     // A blank line at the top takes the indent of the line above the page.
-    let above = |line: usize| (line.saturating_sub(200)..line).rev().find_map(|l| leading_columns(rope, l, tab));
-    let mut carried = rows.first().map_or(0, |&(_, line)| above(line).unwrap_or(0));
+    let above = |line: usize| {
+        (line.saturating_sub(200)..line)
+            .rev()
+            .find_map(|l| leading_columns(rope, l, tab))
+    };
+    let mut carried = rows
+        .first()
+        .map_or(0, |&(_, line)| above(line).unwrap_or(0));
     let mut levels: Vec<(usize, usize, usize)> = Vec::with_capacity(rows.len());
     for &(y, line) in rows {
         if let Some(columns) = leading_columns(rope, line, tab) {
@@ -82,19 +93,30 @@ fn draw_indent_guides(
     }
     // The cursor's block: its line's indent (a blank line's, the nearer of
     // the lines round it), and the lines on screen it runs over.
-    let scope = at.cursor_line.filter(|_| config.editor.indent_guides_scope).and_then(|cursor| {
-        let deep = leading_columns(rope, cursor, tab).or_else(|| {
-            let below = (cursor + 1..rope.len_lines().min(cursor + 200)).find_map(|l| leading_columns(rope, l, tab));
-            above(cursor).max(below)
-        })?;
-        let column = deep.checked_sub(width)? / width * width;
-        let inside = |line: usize| leading_columns(rope, line, tab).is_none_or(|c| c >= deep);
-        let first = levels.first()?.1;
-        let last = levels.last()?.1;
-        let from = (first..=cursor).rev().take_while(|&l| inside(l)).last().unwrap_or(cursor);
-        let to = (cursor..=last).take_while(|&l| inside(l)).last().unwrap_or(cursor);
-        Some((column, from, to))
-    });
+    let scope = at
+        .cursor_line
+        .filter(|_| config.editor.indent_guides_scope)
+        .and_then(|cursor| {
+            let deep = leading_columns(rope, cursor, tab).or_else(|| {
+                let below = (cursor + 1..rope.len_lines().min(cursor + 200))
+                    .find_map(|l| leading_columns(rope, l, tab));
+                above(cursor).max(below)
+            })?;
+            let column = deep.checked_sub(width)? / width * width;
+            let inside = |line: usize| leading_columns(rope, line, tab).is_none_or(|c| c >= deep);
+            let first = levels.first()?.1;
+            let last = levels.last()?.1;
+            let from = (first..=cursor)
+                .rev()
+                .take_while(|&l| inside(l))
+                .last()
+                .unwrap_or(cursor);
+            let to = (cursor..=last)
+                .take_while(|&l| inside(l))
+                .last()
+                .unwrap_or(cursor);
+            Some((column, from, to))
+        });
     let plain = Style::default().fg(ink.rule());
     let dark = Style::default().fg(ink.furniture());
     // A guide stands in the leading blanks, so a whitespace mark there is
@@ -116,7 +138,9 @@ fn draw_indent_guides(
             if x >= (at.area.x + at.area.width) as usize {
                 break;
             }
-            let Some(cell) = buf.cell_mut((x as u16, y)) else { continue };
+            let Some(cell) = buf.cell_mut((x as u16, y)) else {
+                continue;
+            };
             if !cell.symbol().trim().is_empty() && !marks.iter().any(|m| m == cell.symbol()) {
                 continue;
             }
@@ -169,7 +193,12 @@ pub(crate) fn horizontal_pages(editor: &Editor, config: &Config, rect: Rect) -> 
     let wide = |n: usize| rect.width.saturating_sub(PAGE_GAP * (n as u16 - 1)) / n as u16;
     while n > 1 {
         let w = wide(n) as usize;
-        let gutter = gutter_in(w, lines, numbers(editor, config), editor.has_a_problem_lane());
+        let gutter = gutter_in(
+            w,
+            lines,
+            numbers(editor, config),
+            editor.has_a_problem_lane(),
+        );
         if w.saturating_sub(gutter) >= PAGE_LEAST {
             break;
         }
@@ -214,15 +243,27 @@ pub(crate) fn horizontal_pages(editor: &Editor, config: &Config, rect: Rect) -> 
 /// a click and the rows `j` walks are worked out from the same rectangles.
 fn centre_the_pages(editor: &Editor, config: &Config, rect: Rect, strips: Vec<Rect>) -> Vec<Rect> {
     let folds = editor.soft_wrap() || strips.len() > 1;
-    let (Some(_), true, true, Some(first)) = (editor.measure(), editor.centre(), folds, strips.first()) else {
+    let (Some(_), true, true, Some(first)) =
+        (editor.measure(), editor.centre(), folds, strips.first())
+    else {
         return strips;
     };
     let lines = editor.current_buffer().line_count();
-    let gutter = |w: u16| gutter_in(w as usize, lines, numbers(editor, config), editor.has_a_problem_lane());
+    let gutter = |w: u16| {
+        gutter_in(
+            w as usize,
+            lines,
+            numbers(editor, config),
+            editor.has_a_problem_lane(),
+        )
+    };
     let text = editor.wrap_for((first.width as usize).saturating_sub(gutter(first.width)));
     let widths: Vec<u16> = strips
         .iter()
-        .map(|s| s.width.min(u16::try_from(gutter(s.width) + text).unwrap_or(u16::MAX)))
+        .map(|s| {
+            s.width
+                .min(u16::try_from(gutter(s.width) + text).unwrap_or(u16::MAX))
+        })
         .collect();
     let used = widths.iter().sum::<u16>() + PAGE_GAP * (strips.len() as u16 - 1);
     let mut x = rect.x + centred_margin(rect.width, used);
@@ -251,14 +292,22 @@ fn diff_columns(editor: &Editor, config: &Config, rect: Rect) -> Vec<Rect> {
     let rect = diff_body(rect);
     let lines = editor.gutter_lines();
     let half = rect.width.saturating_sub(PAGE_GAP) / 2;
-    let gutter = gutter_in(half as usize, lines, numbers(editor, config), editor.has_a_problem_lane());
+    let gutter = gutter_in(
+        half as usize,
+        lines,
+        numbers(editor, config),
+        editor.has_a_problem_lane(),
+    );
     let text = editor.wrap_for((half as usize).saturating_sub(gutter));
-    let width = half.min(u16::try_from(gutter + text).unwrap_or(u16::MAX)).max(1);
+    let width = half
+        .min(u16::try_from(gutter + text).unwrap_or(u16::MAX))
+        .max(1);
     let used = 2 * width + PAGE_GAP;
-    let x = rect.x + match editor.centre() {
-        true => centred_margin(rect.width, used),
-        false => 0,
-    };
+    let x = rect.x
+        + match editor.centre() {
+            true => centred_margin(rect.width, used),
+            false => 0,
+        };
     let right = x + width + PAGE_GAP;
     vec![
         Rect::new(x, rect.y, width, rect.height),
@@ -266,14 +315,23 @@ fn diff_columns(editor: &Editor, config: &Config, rect: Rect) -> Vec<Rect> {
         // of a spread does: the cells past its measure are its own page, not
         // a strip of margin tint between the text and the scrollbar. Both
         // fold at the left column's width (`settle_the_pages`).
-        Rect::new(right, rect.y, (rect.x + rect.width).saturating_sub(right).max(width), rect.height),
+        Rect::new(
+            right,
+            rect.y,
+            (rect.x + rect.width).saturating_sub(right).max(width),
+            rect.height,
+        ),
     ]
 }
 
 /// A side-by-side diff's window less the row its titles stand in.
 fn diff_body(rect: Rect) -> Rect {
     match rect.height > 1 {
-        true => Rect { y: rect.y + 1, height: rect.height - 1, ..rect },
+        true => Rect {
+            y: rect.y + 1,
+            height: rect.height - 1,
+            ..rect
+        },
         false => rect,
     }
 }
@@ -395,11 +453,19 @@ fn maths_spots(
         .maths_in_place(top.line, bottom.line)
         .into_iter()
         .filter_map(|block| {
-            let most: usize = (block.first..=block.last).map(|l| wrap::row_count_in_line(rope, l, measure)).sum();
-            let head = WrapAnchor { line: block.first, index_in_line: 0 };
+            let most: usize = (block.first..=block.last)
+                .map(|l| wrap::row_count_in_line(rope, l, measure))
+                .sum();
+            let head = WrapAnchor {
+                line: block.first,
+                index_in_line: 0,
+            };
             let mut below_first = Vec::new();
             let mut y = 0usize;
-            for (n, row) in wrap::rows_from(rope, head, measure, most).into_iter().enumerate() {
+            for (n, row) in wrap::rows_from(rope, head, measure, most)
+                .into_iter()
+                .enumerate()
+            {
                 if row.line > block.last {
                     break;
                 }
@@ -475,11 +541,7 @@ struct Drawn<'a> {
 /// number over its own column. The markup that came off the page and the drawn
 /// text that was never in the file have both moved every character after them.
 fn drawn_columns(drawn: Drawn, lead: usize) -> Vec<usize> {
-    let Drawn {
-        chars,
-        shown,
-        flat,
-    } = drawn;
+    let Drawn { chars, shown, flat } = drawn;
     let mut column = Vec::with_capacity(chars.len() + 1);
     let mut at = lead;
     let drawn_before = |i: usize| -> usize {
@@ -551,7 +613,13 @@ fn labels_line(
     above: Above<'_>,
     start_in_line: usize,
 ) -> Option<Line<'static>> {
-    let Above { ink, ground, gutter, drawn, lead } = above;
+    let Above {
+        ink,
+        ground,
+        gutter,
+        drawn,
+        lead,
+    } = above;
     let column = drawn_columns(drawn, lead);
     let mut out = String::new();
     let mut col = 0usize;
@@ -611,7 +679,9 @@ fn reading_line(
     rope: &yumete_core::Rope,
     row: &wrap::Row,
 ) -> Option<Line<'static>> {
-    let Above { ink, drawn, lead, .. } = above;
+    let Above {
+        ink, drawn, lead, ..
+    } = above;
     // **The ruler owns the row above its table** (#275), ahead of both a reading
     // and 疏排's row of air: it is the table's top edge, and a `|` header with
     // ruby over it is not a thing anybody has written.
@@ -683,7 +753,9 @@ fn reading_line(
         // As it reads: a reading per character (`qì|xiàng` in the brace
         // form) is drawn with a space where the bar is.
         let reading: String = match group.reading.1 <= text.len() {
-            true => group.reading_of(&text).replace(yumete_core::ruby::SPLIT, " "),
+            true => group
+                .reading_of(&text)
+                .replace(yumete_core::ruby::SPLIT, " "),
             false => String::new(),
         };
         if reading.is_empty() {
@@ -724,10 +796,9 @@ fn indent_span(indent: usize, editor: &Editor, ink: crate::theme::Palette) -> Sp
     use yumete_core::zong::IndentHint;
     match editor.indent_hint() {
         IndentHint::None => Span::styled(" ".repeat(indent), ink.page()),
-        IndentHint::Colour => Span::styled(
-            " ".repeat(indent),
-            ink.ground(yumete_config::rung::BAND),
-        ),
+        IndentHint::Colour => {
+            Span::styled(" ".repeat(indent), ink.ground(yumete_config::rung::BAND))
+        }
         IndentHint::Symbol => {
             let mark = editor.indent_symbol().to_string();
             let width = yumete_cjk::str_width(&mark).min(indent);
@@ -768,7 +839,11 @@ fn draw_the_intro(frame: &mut Frame, editor: &Editor, config: &Config, area: Rec
         (":q".into(), say!("intro.leave")),
     ];
     // 鍵那一欄補齊到同一寬，說明纔對得齊。
-    let widest = rows.iter().map(|(k, _)| yumete_cjk::str_width(k)).max().unwrap_or(0);
+    let widest = rows
+        .iter()
+        .map(|(k, _)| yumete_cjk::str_width(k))
+        .max()
+        .unwrap_or(0);
     // 版本與署名那兩行的標籤也補到同一寬，三欄纔對得齊。
     let label = |word: String, what: String| {
         let pad = " ".repeat(widest.saturating_sub(yumete_cjk::str_width(&word)) + 4);
@@ -791,7 +866,11 @@ fn draw_the_intro(frame: &mut Frame, editor: &Editor, config: &Config, area: Rec
         lines.push(String::new());
         lines.push(note.to_string());
     }
-    let wide = lines.iter().map(|l| yumete_cjk::str_width(l)).max().unwrap_or(0);
+    let wide = lines
+        .iter()
+        .map(|l| yumete_cjk::str_width(l))
+        .max()
+        .unwrap_or(0);
     if wide + 2 > area.width as usize || lines.len() + 2 > area.height as usize {
         return;
     }
@@ -865,9 +944,14 @@ fn tint_the_rulers(
             // `surface.set_style(area, ruler_theme)`，`helix-term/src/ui/editor.rs`）。
             // nvim 的 `ColorColumn` 也只是一個 `guibg`。照底色塗這個方向是對的，
             // 寬字那一步是我們自己要補的。
-            let at = match buf.cell((x, y)).map(|c| c.symbol().is_empty() || c.symbol() == " ") {
+            let at = match buf
+                .cell((x, y))
+                .map(|c| c.symbol().is_empty() || c.symbol() == " ")
+            {
                 Some(true) if x > text_area.x => {
-                    let before = buf.cell((x - 1, y)).map(|c| yumete_cjk::str_width(c.symbol()));
+                    let before = buf
+                        .cell((x - 1, y))
+                        .map(|c| yumete_cjk::str_width(c.symbol()));
                     match before {
                         Some(2) => x - 1,
                         _ => x,
@@ -914,7 +998,12 @@ pub(crate) fn draw_diff(
     let end = right.x + right.width;
     for cells in [
         Rect::new(rect.x, body.y, left.x - rect.x, body.height),
-        Rect::new(end, body.y, (rect.x + rect.width).saturating_sub(end), body.height),
+        Rect::new(
+            end,
+            body.y,
+            (rect.x + rect.width).saturating_sub(end),
+            body.height,
+        ),
     ] {
         if cells.width > 0 {
             frame.render_widget(Paragraph::new("").style(margin), cells);
@@ -963,7 +1052,20 @@ pub(crate) fn draw_diff(
     let mut top = editor.diff_other_top(seat.top, width);
     if let Some((_viewing, pane)) = editor.view_diff_other(width) {
         let (mut left, mut span) = (0, None);
-        draw_horizontal(frame, editor, config, other, &mut top, &mut left, &mut span, Some(&pane), None, 1, false, spill(other));
+        draw_horizontal(
+            frame,
+            editor,
+            config,
+            other,
+            &mut top,
+            &mut left,
+            &mut span,
+            Some(&pane),
+            None,
+            1,
+            false,
+            spill(other),
+        );
     }
     if let Some(bar) = bar {
         frame.render_widget(Paragraph::new("").style(ink.page()), bar);
@@ -985,12 +1087,21 @@ fn wash(styles: &mut [Style], (from, to): (usize, usize), patch: Style) {
 ///
 /// Warning: **和 helix 有意不同**：它在頭**兩個**字素上各放一個 overlay，西文剛好，
 /// 中文就是拿兩格蓋掉四格、那一行當場縮短。見 `editor/labels.rs` 的開頭。
-fn draw_labels(frame: &mut Frame, label_cells: Vec<(u16, u16, String)>, ink: crate::theme::Palette, text_area: Rect) {
+fn draw_labels(
+    frame: &mut Frame,
+    label_cells: Vec<(u16, u16, String)>,
+    ink: crate::theme::Palette,
+    text_area: Rect,
+) {
     // Warning: **金，不是朱。** 金是這個倉裏「編輯器在說話」的顏色
     // ——鍵位行、模式詞、檔名都是它——而標籤正是編輯器在說話。朱是**搜索命中**
     // 的顏色，兩件事共用一個色，一屏六十個標籤下去就分不出哪個是命中、哪個是
     // 落腳點。
-    let mark = ink.page().fg(ink.paper()).bg(ink.gold()).add_modifier(Modifier::BOLD);
+    let mark = ink
+        .page()
+        .fg(ink.paper())
+        .bg(ink.gold())
+        .add_modifier(Modifier::BOLD);
     let buf = frame.buffer_mut();
     for (x, y, label) in label_cells {
         // **標籤蓋住那一個字，整行一格都沒挪**：兩個字母正好兩格，也就是一個
@@ -1172,7 +1283,10 @@ fn scroll_down_to_caret(
         while line > 0 && measure.folded(line) {
             line -= 1;
         }
-        wrap::Anchor { line, index_in_line: wrap::row_count_in_line(rope, line, measure).saturating_sub(1) }
+        wrap::Anchor {
+            line,
+            index_in_line: wrap::row_count_in_line(rope, line, measure).saturating_sub(1),
+        }
     };
     // The rows the file has below the cursor, as far as the page counts.
     let rows_after = |end: wrap::Anchor| match end < cursor_anchor {
@@ -1185,7 +1299,12 @@ fn scroll_down_to_caret(
     // top of the file it walks down to the row below the middle before the
     // page moves; at the end, the page stops at the last line.
     let mid = last_reach / 2;
-    let pin = match vim && 2 * config.editor.scrolloff > reach && !editor.aimed() && !editor.typewriter() && !editor.holds_the_page() {
+    let pin = match vim
+        && 2 * config.editor.scrolloff > reach
+        && !editor.aimed()
+        && !editor.typewriter()
+        && !editor.holds_the_page()
+    {
         false => None,
         true => match found {
             Some(d) if d == mid => None,
@@ -1211,7 +1330,13 @@ fn scroll_down_to_caret(
         Some(_) if vim && found.is_none() && !editor.aimed() && !editor.typewriter() => {
             let landing = match wrap::distance(rope, cursor_anchor, *viewport, measure, reach) {
                 Some(n) if n > 0 => yumete_core::editor::Landing::Above(n),
-                _ => yumete_core::editor::Landing::Below(wrap::distance(rope, *viewport, cursor_anchor, measure, 2 * reach + 1)),
+                _ => yumete_core::editor::Landing::Below(wrap::distance(
+                    rope,
+                    *viewport,
+                    cursor_anchor,
+                    measure,
+                    2 * reach + 1,
+                )),
             };
             let end = file_end();
             // nvim's own margin, up to half the window: a clamp to (h-1)/2
@@ -1271,7 +1396,10 @@ fn scroll_down_to_caret(
                 on_page < chain
             }
             false => {
-                let above = rows.iter().filter(|row| row_has_reading(editor, rope, row)).count();
+                let above = rows
+                    .iter()
+                    .filter(|row| row_has_reading(editor, rope, row))
+                    .count();
                 cursor_row + above < reach
             }
         };
@@ -1349,10 +1477,11 @@ pub(crate) fn draw_horizontal(
     );
     // Dropped with the gutter it lives in: there is no lane for a diagnostic
     // mark when there is no lane.
-    let problem_gutter = match gutter > 0 && editor.has_a_problem_lane() && mode != LineNumbers::None {
-        true => PROBLEM_GUTTER,
-        false => 0,
-    };
+    let problem_gutter =
+        match gutter > 0 && editor.has_a_problem_lane() && mode != LineNumbers::None {
+            true => PROBLEM_GUTTER,
+            false => 0,
+        };
     let rope = buffer.rope();
     // The half that is only being read is drawn a rung back, all of it — that
     // is how you can see which half the keys are in without looking for the
@@ -1367,7 +1496,12 @@ pub(crate) fn draw_horizontal(
     // width.
     let width = editor.wrap_width().unwrap_or(usize::MAX / 2).max(1);
     // A closed fold's line fills the row it is drawn on.
-    editor.note_fold_width((text_area.width as usize).saturating_sub(gutter).min(width).max(1));
+    editor.note_fold_width(
+        (text_area.width as usize)
+            .saturating_sub(gutter)
+            .min(width)
+            .max(1),
+    );
 
     // The measure is the width *and* what is off the page: a row holds what
     // fits on the screen, so markup taken off it takes no room.
@@ -1395,7 +1529,10 @@ pub(crate) fn draw_horizontal(
         .with_typed_drawn(&typed)
         .with_unwrapped(&flat)
         .with_widths(&widths)
-        .with_version(editor.current_buffer().id(), editor.current_buffer().revision())
+        .with_version(
+            editor.current_buffer().id(),
+            editor.current_buffer().revision(),
+        )
         .with_edit(editor.current_buffer().edit())
         .with_open_line(editor.open_line())
         .with_caret(editor.caret_for_the_wrap())
@@ -1423,7 +1560,17 @@ pub(crate) fn draw_horizontal(
 
     let last_row = height.saturating_sub(1);
     // The page of the chain the caret is on, once the page has been scrolled.
-    let caret_page = scrolls.then(|| scroll_down_to_caret(editor, config, measure, viewport, cursor_anchor, height, chain));
+    let caret_page = scrolls.then(|| {
+        scroll_down_to_caret(
+            editor,
+            config,
+            measure,
+            viewport,
+            cursor_anchor,
+            height,
+            chain,
+        )
+    });
 
     // …and sideways, **by the page the caret is on**: with a table row on the
     // second page, the first page must not slide to the caret's column (its
@@ -1460,9 +1607,9 @@ pub(crate) fn draw_horizontal(
     // line of 漢字, so it gets 朱 washed to a highlighter's ground — the one
     // colour on the page that is not a quantity of ink — and the row it sits
     // on carries a band, the way a table bands the row the cursor is in.
-    let hit = editor.current_hit().filter(|_| {
-        peek.is_some_and(|pane| pane.highlight.is_some()) || peek.is_none()
-    });
+    let hit = editor
+        .current_hit()
+        .filter(|_| peek.is_some_and(|pane| pane.highlight.is_some()) || peek.is_none());
     // **光標停在括號上的時候，另一半那一格塗成金的**（helix 的
     // `ui.cursor.match`）。
     //
@@ -1523,7 +1670,10 @@ pub(crate) fn draw_horizontal(
         .chain(secondary.iter().copied())
         .map(|(from, to)| {
             let last = to.saturating_sub(1).max(from).min(rope.len_chars());
-            (rope.char_to_line(from.min(rope.len_chars())), rope.char_to_line(last))
+            (
+                rope.char_to_line(from.min(rope.len_chars())),
+                rope.char_to_line(last),
+            )
         })
         .collect();
     let lit = |line: usize| lit_lines.iter().any(|&(a, b)| a <= line && line <= b);
@@ -1665,7 +1815,10 @@ pub(crate) fn draw_horizontal(
     // Where the next page of a chain starts: the row after this page's last.
     // `None` once the text has run out, so a page past the end stays blank.
     let next_page = on_screen.last().and_then(|(_, row)| {
-        let here = WrapAnchor { line: row.line, index_in_line: row.index_in_line };
+        let here = WrapAnchor {
+            line: row.line,
+            index_in_line: row.index_in_line,
+        };
         let next = wrap::advance(rope, here, measure, 1);
         (next != here).then_some(next)
     });
@@ -1695,9 +1848,14 @@ pub(crate) fn draw_horizontal(
     // The lines the indent guides go on, by screen row (`[editor]
     // indent_guides`, code files only), read before the rows are spent:
     // a line's first row only.
-    let guide_rows: Vec<(usize, usize)> = match config.editor.indent_guides && editor.writes_code() {
+    let guide_rows: Vec<(usize, usize)> = match config.editor.indent_guides && editor.writes_code()
+    {
         // A wrapped line's later rows hold its words, not its indent.
-        true => on_screen.iter().filter(|(_, row)| row.starts_line()).map(|(y, row)| (*y, row.line)).collect(),
+        true => on_screen
+            .iter()
+            .filter(|(_, row)| row.starts_line())
+            .map(|(y, row)| (*y, row.line))
+            .collect(),
         false => Vec::new(),
     };
     // The display formulas drawn as their pictures, read before the rows are
@@ -1724,7 +1882,10 @@ pub(crate) fn draw_horizontal(
             };
             let ground = Style::default().bg(ink.at(yumete_config::rung::BAND));
             let room = text_area.width as usize + left;
-            let line = Line::from(vec![Span::styled(" ".repeat(gutter), band), Span::styled(" ".repeat(room), ground)]);
+            let line = Line::from(vec![
+                Span::styled(" ".repeat(gutter), band),
+                Span::styled(" ".repeat(room), ground),
+            ]);
             lines.push(scrolled(line, gutter, left));
             continue;
         }
@@ -1779,10 +1940,15 @@ pub(crate) fn draw_horizontal(
             // number says both at once and costs no column.
             // A line pinned beside its partner (`:diff-align`) says so on its
             // number, in the marker's ink; one still waiting is underlined.
-            let pinned = row.starts_line().then(|| editor.diff_anchor_at(row.line)).flatten();
+            let pinned = row
+                .starts_line()
+                .then(|| editor.diff_anchor_at(row.line))
+                .flatten();
             let band = match (hit_line == Some(row.line), lit(row.line)) {
                 _ if pinned == Some(true) => band.fg(ink.marker()).add_modifier(Modifier::BOLD),
-                _ if pinned == Some(false) => band.fg(ink.marker()).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+                _ if pinned == Some(false) => band
+                    .fg(ink.marker())
+                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
                 (true, _) if row.starts_line() => band.fg(ink.mark()).add_modifier(Modifier::BOLD),
                 (_, true) => band.fg(ink.text()),
                 _ => band.fg(ink.furniture()),
@@ -1794,15 +1960,25 @@ pub(crate) fn draw_horizontal(
             // 診斷只畫在段首那一列：它說的是「這一行」，而折行折出來的每一列並
             // 不是一行的開頭（同 `diff_mark` 裏剪口那一條理由）。
             if problem_gutter > 0 {
-                match row.starts_line().then(|| editor.problem_on_line(row.line)).flatten() {
+                match row
+                    .starts_line()
+                    .then(|| editor.problem_on_line(row.line))
+                    .flatten()
+                {
                     None => spans.push(Span::styled(" ", band)),
                     Some(severity) => {
                         spans.push(problem_cell(severity, ink, band));
                         // **The sign has every diagnostic of its line** in a
                         // hover panel; the lane has room for one mark.
-                        crate::hover::offer(Rect::new(text_area.x, screen_y, problem_gutter as u16, 1), false, |_| {
-                            crate::hover::problem_words(editor.problems_here().iter().filter(|p| p.line == row.line))
-                        });
+                        crate::hover::offer(
+                            Rect::new(text_area.x, screen_y, problem_gutter as u16, 1),
+                            false,
+                            |_| {
+                                crate::hover::problem_words(
+                                    editor.problems_here().iter().filter(|p| p.line == row.line),
+                                )
+                            },
+                        );
                     }
                 }
                 spans.push(Span::styled(" ", band));
@@ -1811,21 +1987,36 @@ pub(crate) fn draw_horizontal(
             spans.push(Span::styled(head, band));
             // 貼着正文的那一格歸 git（改動條，#55/#298）。
             // Not in a side-by-side diff: the wash says it there.
-            match (!editor.diff_in_view()).then(|| diff_mark(editor, &row)).flatten() {
+            match (!editor.diff_in_view())
+                .then(|| diff_mark(editor, &row))
+                .flatten()
+            {
                 None => spans.push(Span::styled(" ", band)),
                 Some(change) => {
                     spans.push(diff_cell(change, ink, band));
                     // **The bar has the text from before the change** in a
                     // hover panel; the cell has room for its colour.
-                    crate::hover::offer(Rect::new(text_area.x + gutter as u16 - 1, screen_y, 1, 1), false, |_| {
-                        crate::hover::change_words(editor.change_on(row.line).map_or(&[], |run| run.was.as_slice()))
-                    });
+                    crate::hover::offer(
+                        Rect::new(text_area.x + gutter as u16 - 1, screen_y, 1, 1),
+                        false,
+                        |_| {
+                            crate::hover::change_words(
+                                editor
+                                    .change_on(row.line)
+                                    .map_or(&[], |run| run.was.as_slice()),
+                            )
+                        },
+                    );
                 }
             }
         }
         // The paragraph opens two squares in, the way a Chinese paragraph is
         // marked — and the blank line it replaces costs a whole row.
-        let indent = measure.indent_of(row.line, &wrap::line_head(rope, row.line), usize::from(!row.starts_line()));
+        let indent = measure.indent_of(
+            row.line,
+            &wrap::line_head(rope, row.line),
+            usize::from(!row.starts_line()),
+        );
         if indent > 0 {
             spans.push(indent_span(indent, editor, ink));
         }
@@ -1889,7 +2080,9 @@ pub(crate) fn draw_horizontal(
         // fill below is the callout's, so a fence or a quote in a `:::` reaches
         // the edge the way the prose around it does (#468).
         let in_callout = match block {
-            Some(Blk::Table { inside, .. }) | Some(Blk::Quote { inside }) | Some(Blk::Code { inside }) => inside,
+            Some(Blk::Table { inside, .. })
+            | Some(Blk::Quote { inside })
+            | Some(Blk::Code { inside }) => inside,
             _ => None,
         };
         let ground = ink
@@ -2052,7 +2245,10 @@ pub(crate) fn draw_horizontal(
                     &marked.as_ref().unwrap().1
                 }
             };
-            for run in runs.iter().filter(|r| r.kind == yumete_core::markdown::Kind::Highlight) {
+            for run in runs
+                .iter()
+                .filter(|r| r.kind == yumete_core::markdown::Kind::Highlight)
+            {
                 let a = run.start.saturating_sub(start_in_line);
                 let b = run.end.saturating_sub(start_in_line).min(chars.len());
                 highlighted.push((a.min(b), b));
@@ -2065,7 +2261,12 @@ pub(crate) fn draw_horizontal(
             // A line of a code body has the block's code ink under it, and
             // what the tree leaves uncoloured there is writing — the `第` of
             // `[第#n卷]` — so it starts from the page's ink.
-            if colours.is_some() && matches!(blocks.get(row.line), Some(yumete_core::markdown::Block::Code { .. })) {
+            if colours.is_some()
+                && matches!(
+                    blocks.get(row.line),
+                    Some(yumete_core::markdown::Block::Code { .. })
+                )
+            {
                 for style in styles.iter_mut() {
                     *style = style.fg(ink.text());
                 }
@@ -2080,8 +2281,13 @@ pub(crate) fn draw_horizontal(
                     *style = style.patch(markup_style_at(run, painted, i + start_in_line, ch, ink));
                 }
             }
-            for (a, b, tag) in comment_tag_styles(|| rope.line(row.line).chars().collect(), painted, ink) {
-                let (a, b) = (a.saturating_sub(start_in_line), b.saturating_sub(start_in_line).min(chars.len()));
+            for (a, b, tag) in
+                comment_tag_styles(|| rope.line(row.line).chars().collect(), painted, ink)
+            {
+                let (a, b) = (
+                    a.saturating_sub(start_in_line),
+                    b.saturating_sub(start_in_line).min(chars.len()),
+                );
                 wash(&mut styles, (a, b), tag);
             }
             // A list item's `-` or `3.` in the theme's colour: a borrowed
@@ -2090,7 +2296,9 @@ pub(crate) fn draw_horizontal(
                 blocks.get(row.line),
                 Some(yumete_core::markdown::Block::Item { .. })
             );
-            let colour = ink.pinned(|p| p.list_mark).or_else(|| ink.prose(|p| p.list_mark));
+            let colour = ink
+                .pinned(|p| p.list_mark)
+                .or_else(|| ink.prose(|p| p.list_mark));
             if item && start_in_line == 0 {
                 let line: String = chars.iter().collect();
                 if let (Some(at), Some(color)) = (list_mark(&line), colour) {
@@ -2113,7 +2321,10 @@ pub(crate) fn draw_horizontal(
             );
             if quoted && start_in_line == 0 && ink.borrowed() {
                 if let Some(color) = ink.pinned(|p| p.quote_mark) {
-                    let lead = chars.iter().take_while(|c| matches!(c, ' ' | '\t' | '>')).count();
+                    let lead = chars
+                        .iter()
+                        .take_while(|c| matches!(c, ' ' | '\t' | '>'))
+                        .count();
                     for (c, style) in chars.iter().zip(styles.iter_mut()).take(lead) {
                         if *c == '>' {
                             *style = style.fg(color);
@@ -2251,9 +2462,7 @@ pub(crate) fn draw_horizontal(
                         // 链接颜色 overwrite 掉分词下划线」. Composing the two was
                         // tried (the table-band-over-a-callout trick) and came
                         // out `#002857` — a black line on a dark page.
-                        WordMark::Line
-                            if !style.add_modifier.contains(Modifier::UNDERLINED) =>
-                        {
+                        WordMark::Line if !style.add_modifier.contains(Modifier::UNDERLINED) => {
                             *style = style
                                 .add_modifier(Modifier::UNDERLINED)
                                 .underline_color(ink.word_rule());
@@ -2379,13 +2588,22 @@ pub(crate) fn draw_horizontal(
                     Some(depth) => Style::default().bg(ink.over(ink.paper(), depth)),
                     None => ink.page(),
                 };
-                let above = Above { ink, ground: head_ground, gutter, drawn, lead };
+                let above = Above {
+                    ink,
+                    ground: head_ground,
+                    gutter,
+                    drawn,
+                    lead,
+                };
                 bar_lines = Some((
                     labels_line(&cells, |i| (i + 1).to_string(), above, start_in_line),
                     labels_line(
                         &cells,
                         |i| names.get(i).cloned().unwrap_or_default(),
-                        Above { ground: head_ground.fg(ink.gold()), ..above },
+                        Above {
+                            ground: head_ground.fg(ink.gold()),
+                            ..above
+                        },
                         start_in_line,
                     ),
                 ));
@@ -2420,7 +2638,13 @@ pub(crate) fn draw_horizontal(
                 true => ink.page(),
                 false => fill,
             };
-            let above = Above { ink, ground: over, gutter, drawn, lead: gutter + indent };
+            let above = Above {
+                ink,
+                ground: over,
+                gutter,
+                drawn,
+                lead: gutter + indent,
+            };
             let mut reading = reading_line(editor, above, rope, &row)
                 .unwrap_or_else(|| Line::from(Span::styled("", over)));
             if over.bg.is_some() {
@@ -2502,7 +2726,10 @@ pub(crate) fn draw_horizontal(
                 if chars.get(i) != Some(&' ') || !shown[i] {
                     continue;
                 }
-                let pulled = || runs.iter().any(|r| r.ink == yumete_core::drawn::Ink::Tab && r.column == i);
+                let pulled = || {
+                    runs.iter()
+                        .any(|r| r.ink == yumete_core::drawn::Ink::Tab && r.column == i)
+                };
                 match tabs.contains(&i) {
                     true if pulled() => {
                         marked_tabs.push(i);
@@ -2531,7 +2758,9 @@ pub(crate) fn draw_horizontal(
         let mut gi = 0;
         loop {
             while gi < runs.len() && runs[gi].column <= at {
-                if runs[gi].ink == yumete_core::drawn::Ink::Tab && marked_tabs.contains(&runs[gi].column) {
+                if runs[gi].ink == yumete_core::drawn::Ink::Tab
+                    && marked_tabs.contains(&runs[gi].column)
+                {
                     let rest: String = runs[gi].text.chars().skip(1).collect();
                     let style = run_style(runs[gi].ink).fg(ink.rule());
                     spans.push(Span::styled(format!("{}{rest}", blank_marks.tab), style));
@@ -2596,18 +2825,31 @@ pub(crate) fn draw_horizontal(
             && ends_line
             && row.line + 1 < rope.len_lines()
             && !editor.fold_head(row.line);
-        let fills = spans.iter().map(|s| yumete_cjk::str_width(&s.content)).sum::<usize>()
+        let fills = spans
+            .iter()
+            .map(|s| yumete_cjk::str_width(&s.content))
+            .sum::<usize>()
             >= text_area.width as usize + left;
         let mark_style = |bare: bool| {
             let quiet = fill.fg(ink.furniture());
-            if bare { quiet } else { quiet.patch(sel_style) }
+            if bare {
+                quiet
+            } else {
+                quiet.patch(sel_style)
+            }
         };
         match (mark_break, fills, break_cell.is_empty()) {
             (true, false, bare) => {
-                spans.push(Span::styled(yumete_cjk::LINE_FEED_PICTURE.to_string(), mark_style(bare)));
+                spans.push(Span::styled(
+                    yumete_cjk::LINE_FEED_PICTURE.to_string(),
+                    mark_style(bare),
+                ));
             }
             (true, true, bare) if past != PastThePage::Nothing => {
-                breaks_past.push((text_area.y + lines.len() as u16, (!bare).then_some(sel_style)));
+                breaks_past.push((
+                    text_area.y + lines.len() as u16,
+                    (!bare).then_some(sel_style),
+                ));
             }
             (_, _, false) => spans.push(Span::styled(break_cell, sel_style)),
             _ => {}
@@ -2619,7 +2861,10 @@ pub(crate) fn draw_horizontal(
         let mut said_after_the_line = false;
         if ends_line && !row_is_a_table && !editor.fold_head(row.line) {
             if let Some((severity, message)) = editor.problem_at_end_of(row.line) {
-                let used: usize = spans.iter().map(|s| yumete_cjk::str_width(&s.content)).sum();
+                let used: usize = spans
+                    .iter()
+                    .map(|s| yumete_cjk::str_width(&s.content))
+                    .sum();
                 let room = (text_area.width as usize + left).saturating_sub(used + 2);
                 if room >= 3 {
                     let colour = match severity {
@@ -2634,9 +2879,15 @@ pub(crate) fn draw_horizontal(
                     let from = text_area.x + used.saturating_sub(left) as u16 + 2;
                     let wide = yumete_cjk::str_width(&said).saturating_sub(2) as u16;
                     let to = (from + wide).min(text_area.x + text_area.width);
-                    crate::hover::offer(Rect::new(from, screen_y, to.saturating_sub(from), 1), false, |_| {
-                        crate::hover::problem_words(editor.problems_here().iter().filter(|p| p.line == row.line))
-                    });
+                    crate::hover::offer(
+                        Rect::new(from, screen_y, to.saturating_sub(from), 1),
+                        false,
+                        |_| {
+                            crate::hover::problem_words(
+                                editor.problems_here().iter().filter(|p| p.line == row.line),
+                            )
+                        },
+                    );
                     // On the row's own ground, or a banded row has a hole.
                     spans.push(Span::styled(said, fill.fg(colour)));
                     said_after_the_line = true;
@@ -2650,7 +2901,10 @@ pub(crate) fn draw_horizontal(
         // on the line speaks first.
         if ends_line && !said_after_the_line && !row_is_a_table && !editor.fold_head(row.line) {
             if let Some(blamed) = editor.blame_at_end_of(row.line) {
-                let used: usize = spans.iter().map(|s| yumete_cjk::str_width(&s.content)).sum();
+                let used: usize = spans
+                    .iter()
+                    .map(|s| yumete_cjk::str_width(&s.content))
+                    .sum();
                 let room = (text_area.width as usize + left).saturating_sub(used + 2);
                 let now = yumete_core::blame::now();
                 let whole = yumete_core::blame::words(blamed, now);
@@ -2666,9 +2920,11 @@ pub(crate) fn draw_horizontal(
                     let from = text_area.x + used.saturating_sub(left) as u16 + 2;
                     let wide = yumete_cjk::str_width(&said).saturating_sub(2) as u16;
                     let to = (from + wide).min(text_area.x + text_area.width);
-                    crate::hover::offer(Rect::new(from, screen_y, to.saturating_sub(from), 1), false, |_| {
-                        crate::hover::blame_words(blamed)
-                    });
+                    crate::hover::offer(
+                        Rect::new(from, screen_y, to.saturating_sub(from), 1),
+                        false,
+                        |_| crate::hover::blame_words(blamed),
+                    );
                     spans.push(Span::styled(said, fill.fg(ink.furniture())));
                 }
             }
@@ -2763,7 +3019,12 @@ pub(crate) fn draw_horizontal(
     }
 
     if !guide_rows.is_empty() {
-        let at = Guides { area: text_area, gutter, left, cursor_line: peek.is_none().then_some(cursor_line) };
+        let at = Guides {
+            area: text_area,
+            gutter,
+            left,
+            cursor_line: peek.is_none().then_some(cursor_line),
+        };
         draw_indent_guides(frame, editor, config, rope, &guide_rows, at, ink);
     }
 
@@ -2779,7 +3040,8 @@ pub(crate) fn draw_horizontal(
                 // unless the selection reaches over the break.
                 let quiet = Style::default().bg(cell.bg).fg(ink.furniture());
                 let style = selected.map_or(quiet, |sel| quiet.patch(sel));
-                cell.set_symbol(&yumete_cjk::LINE_FEED_PICTURE.to_string()).set_style(style);
+                cell.set_symbol(&yumete_cjk::LINE_FEED_PICTURE.to_string())
+                    .set_style(style);
             }
         }
     }
@@ -2796,9 +3058,11 @@ pub(crate) fn draw_horizontal(
     // column, and the subtraction would overflow.
     // …or, with a cell past the page, in that cell: the measure opened no
     // row for it ([`Editor::caret_for_the_wrap`]).
-    let x = (gutter + cursor_pos.column)
-        .saturating_sub(left)
-        .min(text_area.width.saturating_sub(u16::from(past == PastThePage::Nothing)) as usize);
+    let x = (gutter + cursor_pos.column).saturating_sub(left).min(
+        text_area
+            .width
+            .saturating_sub(u16::from(past == PastThePage::Nothing)) as usize,
+    );
     let caret = (
         text_area.x + x as u16,
         // …in **screen** rows, taken off `on_screen` where the page itself

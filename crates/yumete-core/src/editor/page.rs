@@ -90,13 +90,20 @@ impl Editor {
 
     /// Whether the buffer on the screen is a program rather than a manuscript.
     pub fn writes_code(&self) -> bool {
-        matches!(self.current_buffer().syntax(), crate::syntax::Syntax::Code(_))
+        matches!(
+            self.current_buffer().syntax(),
+            crate::syntax::Syntax::Code(_)
+        )
     }
 
     /// **Whether a language server is there to ask about this file**: a code
     /// file, or a text file one serves (tinymist for Typst).
     pub(super) fn serves_this_file(&self) -> bool {
-        self.writes_code() || self.current_buffer().path().is_some_and(|p| self.served.contains(p))
+        self.writes_code()
+            || self
+                .current_buffer()
+                .path()
+                .is_some_and(|p| self.served.contains(p))
     }
 
     /// **Whether the spot `at` is code**: all of a code file,
@@ -138,7 +145,9 @@ impl Editor {
         if typing && at > 0 && matches!(rope.char(at - 1), '#' | '@') && !escaped {
             return true;
         }
-        let on = |s: &crate::markdown::Span| s.start <= column && (column < s.end || typing && column == s.end);
+        let on = |s: &crate::markdown::Span| {
+            s.start <= column && (column < s.end || typing && column == s.end)
+        };
         let code = |k: Kind| matches!(k, Kind::Code2 | Kind::Math | Kind::Ref | Kind::Label);
         if self.markup_runs(line).iter().any(|s| code(s.kind) && on(s)) {
             return true;
@@ -149,7 +158,10 @@ impl Editor {
             // `[…]`, which the runs above have marked plain.
             Block::Code { .. } if self.typst_frames(line).is_some() => {
                 let plain = Kind::Token(crate::code::Token::Plain);
-                !self.markup_runs(line).iter().any(|s| s.kind == plain && on(s))
+                !self
+                    .markup_runs(line)
+                    .iter()
+                    .any(|s| s.kind == plain && on(s))
             }
             // Not a raw ``` block, which is a listing in whatever language it
             // names.
@@ -164,7 +176,9 @@ impl Editor {
         self.scan_blocks();
         let key = (self.current_buffer().id(), self.current_buffer().revision());
         match self.block_cache.borrow().as_ref() {
-            Some((cached, blocks, _)) if *cached == key => blocks.get(line).copied().unwrap_or_default(),
+            Some((cached, blocks, _)) if *cached == key => {
+                blocks.get(line).copied().unwrap_or_default()
+            }
             _ => crate::markdown::Block::default(),
         }
     }
@@ -173,10 +187,19 @@ impl Editor {
     fn in_a_raw_block(&self, line: usize) -> bool {
         let rope = self.current_buffer().rope();
         let mut first = line;
-        while first > 0 && matches!(self.block_scanned(first - 1), crate::markdown::Block::Code { .. }) {
+        while first > 0
+            && matches!(
+                self.block_scanned(first - 1),
+                crate::markdown::Block::Code { .. }
+            )
+        {
             first -= 1;
         }
-        rope.line(first).chars().skip_while(|c| c.is_whitespace()).take(3).eq("```".chars())
+        rope.line(first)
+            .chars()
+            .skip_while(|c| c.is_whitespace())
+            .take(3)
+            .eq("```".chars())
     }
 
     /// **竪排時 `hjkl` 走行文還是走版面**，此刻是哪一種。
@@ -195,8 +218,7 @@ impl Editor {
     /// 想法：鍵那一層的代碼寫的是**視覺**那一套（`h` 往左 ＝ 下一縱），所以行文
     /// 那一套是**在門口把四個字母對調**換出來的，見 `keys.rs`。
     pub(crate) fn vertical_letters_follow_the_text(&self) -> bool {
-        self.layout() == Layout::Vertical
-            && self.vertical_keys == yumete_cjk::VerticalKeys::Logical
+        self.layout() == Layout::Vertical && self.vertical_keys == yumete_cjk::VerticalKeys::Logical
     }
 
     /// Switch the layout.
@@ -380,8 +402,9 @@ impl Editor {
         let chars: Vec<char> = text.trim_end_matches(['\n', '\r']).chars().collect();
         let ruled = crate::mdtable::rule_of(&text).is_some();
         let mut off = Vec::new();
-        for ((start, end), (from, to)) in
-            crate::mdtable::boxes(&text).into_iter().zip(crate::mdtable::cells(&text))
+        for ((start, end), (from, to)) in crate::mdtable::boxes(&text)
+            .into_iter()
+            .zip(crate::mdtable::cells(&text))
         {
             let end = end.min(chars.len());
             let (from, to) = (from.min(end), to.min(end));
@@ -402,7 +425,9 @@ impl Editor {
                 // The alignment itself still holds — a band sets its cells at
                 // its head, middle or foot as the column says
                 // (`zong::turned_row`) — only its markers have nowhere to go.
-                let keep = (from..to).find(|&i| chars.get(i) == Some(&'-')).unwrap_or(from);
+                let keep = (from..to)
+                    .find(|&i| chars.get(i) == Some(&'-'))
+                    .unwrap_or(from);
                 if from < keep {
                     off.push((from, keep));
                 }
@@ -414,7 +439,6 @@ impl Editor {
         off.sort_unstable();
         off
     }
-
 
     /// Whether `line` is left off the page altogether (Feature #159).
     ///
@@ -469,7 +493,10 @@ impl Editor {
             return None;
         }
         self.remember_folds();
-        std::cell::Ref::filter_map(self.fold_cache.borrow(), |cache| cache.as_ref().map(|(_, map, _)| map.as_slice())).ok()
+        std::cell::Ref::filter_map(self.fold_cache.borrow(), |cache| {
+            cache.as_ref().map(|(_, map, _)| map.as_slice())
+        })
+        .ok()
     }
 
     /// The span of lines a fold must not touch, because what is written there
@@ -516,9 +543,7 @@ impl Editor {
         }
         let rope = buffer.rope();
         let lines = rope.len_lines();
-        let blank = |l: usize| {
-            l < lines && rope.line(l).chars().all(char::is_whitespace)
-        };
+        let blank = |l: usize| l < lines && rope.line(l).chars().all(char::is_whitespace);
         let blocks = self.blocks_through(lines.saturating_sub(1));
         let prose = |l: usize| {
             matches!(
@@ -528,12 +553,7 @@ impl Editor {
         };
         let map: Vec<bool> = (0..lines)
             .map(|l| {
-                l > 0
-                    && l + 1 < lines
-                    && blank(l)
-                    && !blank(l - 1)
-                    && !blank(l + 1)
-                    && prose(l)
+                l > 0 && l + 1 < lines && blank(l) && !blank(l - 1) && !blank(l + 1) && prose(l)
             })
             .collect();
         // …and where the vertical page, which cannot carry the map, must not
@@ -702,7 +722,8 @@ impl Editor {
     /// Whether the brace form is a reading in this buffer: as `:ruby-markdown`
     /// said, or else in a Markdown file.
     pub(crate) fn reads_braces(&self) -> bool {
-        self.ruby_markdown.unwrap_or(self.current_buffer().syntax() == crate::syntax::Syntax::Markdown)
+        self.ruby_markdown
+            .unwrap_or(self.current_buffer().syntax() == crate::syntax::Syntax::Markdown)
     }
 
     /// Replace the set of dialects being laid out.
@@ -736,7 +757,6 @@ impl Editor {
         let grid = self.grid_with(&hidden, &folded, &drawn, &turned);
         zong::position(self.current_buffer().rope(), self.caret(), grid)
     }
-
 }
 
 /// A flavour level as the report and `:keymap` say it.
@@ -797,7 +817,10 @@ impl Editor {
             .filter(|item| item.info().keymaps.contains(&self.key_preset))
             .collect();
         let on = here.iter().filter(|item| self.flavor_on(**item)).count();
-        let mut parts = vec![flavor_level_word(self.flavor.level), say!("keys.flavor.count", on, here.len())];
+        let mut parts = vec![
+            flavor_level_word(self.flavor.level),
+            say!("keys.flavor.count", on, here.len()),
+        ];
         for item in here {
             let info = item.info();
             let normal = self.normal_lines_in_force();
@@ -823,25 +846,43 @@ impl Editor {
             let label = crate::messages::say(info.label, &[]);
             parts.push(match taken.is_empty() {
                 true => say!("keys.flavor.item-is", label, state),
-                false => say!("keys.flavor.item-taken", label, state, taken.join(" "), match info.insert {
-                    true => "[keys.insert]",
-                    false => "[keys.normal]",
-                }),
+                false => say!(
+                    "keys.flavor.item-taken",
+                    label,
+                    state,
+                    taken.join(" "),
+                    match info.insert {
+                        true => "[keys.insert]",
+                        false => "[keys.normal]",
+                    }
+                ),
             });
         }
         say!("keys.flavor-is", parts.join(" · "))
     }
 
     /// Install the reader's own Normal-mode aliases (`[keys.normal]`).
-    pub fn set_key_aliases<C: crate::editor::BindingCommands>(&mut self, aliases: HashMap<String, C>) {
-        self.user_aliases = aliases.into_iter().map(|(k, v)| (k, v.into_commands())).collect();
+    pub fn set_key_aliases<C: crate::editor::BindingCommands>(
+        &mut self,
+        aliases: HashMap<String, C>,
+    ) {
+        self.user_aliases = aliases
+            .into_iter()
+            .map(|(k, v)| (k, v.into_commands()))
+            .collect();
         self.lay_aliases();
     }
 
     /// Install select mode's own lines (`[keys.select]`), laid over the
     /// Normal-mode ones while a selection is being extended.
-    pub fn set_select_aliases<C: crate::editor::BindingCommands>(&mut self, aliases: HashMap<String, C>) {
-        self.user_select = aliases.into_iter().map(|(k, v)| (k, v.into_commands())).collect();
+    pub fn set_select_aliases<C: crate::editor::BindingCommands>(
+        &mut self,
+        aliases: HashMap<String, C>,
+    ) {
+        self.user_select = aliases
+            .into_iter()
+            .map(|(k, v)| (k, v.into_commands()))
+            .collect();
         self.lay_aliases();
     }
 
@@ -879,7 +920,10 @@ impl Editor {
     }
 
     /// The same under `keymap`, in force or not.
-    pub(super) fn normal_lines_of(&self, keymap: yumete_cjk::KeyPreset) -> HashMap<String, Vec<String>> {
+    pub(super) fn normal_lines_of(
+        &self,
+        keymap: yumete_cjk::KeyPreset,
+    ) -> HashMap<String, Vec<String>> {
         let own = &self.keymap_user[keymap_index(keymap)];
         self.user_aliases
             .iter()
@@ -892,13 +936,22 @@ impl Editor {
     /// the shared ones.
     #[cfg(test)]
     pub(super) fn key_label_for(&self, keys: &str) -> Option<&String> {
-        self.keymap_user[keymap_index(self.key_preset)].labels.get(keys).or_else(|| self.key_labels.get(keys))
+        self.keymap_user[keymap_index(self.key_preset)]
+            .labels
+            .get(keys)
+            .or_else(|| self.key_labels.get(keys))
     }
 
     /// One keymap's own group names (`label` in `[keys.helix.normal.…]`).
-    pub fn set_keymap_labels(&mut self, keymap: yumete_cjk::KeyPreset, labels: HashMap<String, String>) {
-        self.keymap_user[keymap_index(keymap)].labels =
-            labels.into_iter().map(|(k, v)| (yumete_cjk::actions::written(&k), v)).collect();
+    pub fn set_keymap_labels(
+        &mut self,
+        keymap: yumete_cjk::KeyPreset,
+        labels: HashMap<String, String>,
+    ) {
+        self.keymap_user[keymap_index(keymap)].labels = labels
+            .into_iter()
+            .map(|(k, v)| (yumete_cjk::actions::written(&k), v))
+            .collect();
         self.lay_aliases();
     }
 
@@ -910,7 +963,11 @@ impl Editor {
     }
 
     /// The same for one keymap's own tables (`[keys.helix.*]`, `[keys.vim.*]`).
-    pub fn set_keymap_shapes(&mut self, keymap: yumete_cjk::KeyPreset, shapes: yumete_cjk::KeyShapes) {
+    pub fn set_keymap_shapes(
+        &mut self,
+        keymap: yumete_cjk::KeyPreset,
+        shapes: yumete_cjk::KeyShapes,
+    ) {
         self.keymap_user[keymap_index(keymap)].shapes = shapes;
         self.lay_aliases();
     }
@@ -918,8 +975,10 @@ impl Editor {
     /// The names of the reader's own groups (`label` in `[keys.normal.…]`),
     /// by the keys that open them as written in the config.
     pub fn set_key_labels(&mut self, labels: HashMap<String, String>) {
-        self.key_labels =
-            labels.into_iter().map(|(k, v)| (yumete_cjk::actions::written(&k), v)).collect();
+        self.key_labels = labels
+            .into_iter()
+            .map(|(k, v)| (yumete_cjk::actions::written(&k), v))
+            .collect();
         self.lay_aliases();
     }
 
@@ -981,15 +1040,24 @@ impl Editor {
             false => self.keymap_user[keymap_index(self.key_preset)].clone(),
         };
         let written = |lines: &HashMap<String, Vec<String>>| -> Vec<(String, Vec<String>)> {
-            lines.iter().map(|(k, v)| (yumete_cjk::actions::written(k), v.clone())).collect()
+            lines
+                .iter()
+                .map(|(k, v)| (yumete_cjk::actions::written(k), v.clone()))
+                .collect()
         };
         let user: Vec<(String, Vec<String>)> = match self.plain_keys {
             true => Vec::new(),
-            false => written(&self.user_aliases).into_iter().chain(written(&own.normal)).collect(),
+            false => written(&self.user_aliases)
+                .into_iter()
+                .chain(written(&own.normal))
+                .collect(),
         };
         self.insert_aliases = match self.plain_keys {
             true => HashMap::new(),
-            false => written(&self.user_insert).into_iter().chain(written(&own.insert)).collect(),
+            false => written(&self.user_insert)
+                .into_iter()
+                .chain(written(&own.insert))
+                .collect(),
         };
         self.insert_held.clear();
         let mut all = preset.clone();
@@ -1005,7 +1073,12 @@ impl Editor {
             select_preset.remove(&yumete_cjk::actions::written(key));
         }
         let lines = |select: bool, grid: bool| self.layers(&own, select, grid);
-        let (normal, select, table, table_select) = (lines(false, false), lines(true, false), lines(false, true), lines(true, true));
+        let (normal, select, table, table_select) = (
+            lines(false, false),
+            lines(true, false),
+            lines(false, true),
+            lines(true, true),
+        );
         self.normal_tree = self.lay_tree(&preset, &normal, false);
         self.select_tree = self.lay_tree(&select_preset, &select, true);
         self.table_tree = self.lay_tree(&preset, &table, false);
@@ -1041,7 +1114,10 @@ impl Editor {
     /// its preset as [`Self::lay_aliases`] lays the one in force. For
     /// `:keymap-actions`, whose column for the keymap not in force must
     /// leave out a key the reader made a group under it too.
-    pub(super) fn normal_tree_of(&mut self, keymap: yumete_cjk::KeyPreset) -> super::keymap::KeyTree {
+    pub(super) fn normal_tree_of(
+        &mut self,
+        keymap: yumete_cjk::KeyPreset,
+    ) -> super::keymap::KeyTree {
         if keymap == self.key_preset {
             return self.normal_tree.clone();
         }
@@ -1057,8 +1133,14 @@ impl Editor {
     }
 
     /// Install a table grid's own lines (`[keys.table]`).
-    pub fn set_table_aliases<C: crate::editor::BindingCommands>(&mut self, aliases: HashMap<String, C>) {
-        self.user_table = aliases.into_iter().map(|(k, v)| (k, v.into_commands())).collect();
+    pub fn set_table_aliases<C: crate::editor::BindingCommands>(
+        &mut self,
+        aliases: HashMap<String, C>,
+    ) {
+        self.user_table = aliases
+            .into_iter()
+            .map(|(k, v)| (k, v.into_commands()))
+            .collect();
         self.lay_aliases();
     }
 
@@ -1121,14 +1203,21 @@ impl Editor {
     /// showing, a guess for the front end to keep as that window's last
     /// frame until the next one is drawn, so a flick faster than the
     /// frames still adds up. The live window keeps its own guess.
-    pub fn scroll_window(&mut self, window: crate::window::WindowId, amount: usize, back: bool, drawn: Option<DrawnWindow>) -> Option<(usize, usize)> {
+    pub fn scroll_window(
+        &mut self,
+        window: crate::window::WindowId,
+        amount: usize,
+        back: bool,
+        drawn: Option<DrawnWindow>,
+    ) -> Option<(usize, usize)> {
         if !self.windows.has(window) {
             return None;
         }
         if self.is_page_window(window) {
             if window == self.live && self.page_window_has_the_keys() {
                 let rows = i32::try_from(amount).unwrap_or(i32::MAX);
-                self.page_steps.push(PageStep::Rows(if back { -rows } else { rows }));
+                self.page_steps
+                    .push(PageStep::Rows(if back { -rows } else { rows }));
             }
             return None;
         }
@@ -1154,14 +1243,21 @@ impl Editor {
     /// move, so the sidebars, the language server's questions and what is
     /// remembered about the live file are not touched, as a step into the
     /// window and back would touch them.
-    fn scroll_in_place(&mut self, window: crate::window::WindowId, amount: usize, back: bool, drawn: Option<DrawnWindow>) -> Option<(usize, usize)> {
+    fn scroll_in_place(
+        &mut self,
+        window: crate::window::WindowId,
+        amount: usize,
+        back: bool,
+        drawn: Option<DrawnWindow>,
+    ) -> Option<(usize, usize)> {
         let pane = self.panes.get(&window)?;
         let index = self.buffer_with(pane.buffer)?;
         let len = self.buffers[index].rope().len_chars();
         let (cursor, anchor) = (pane.cursor.min(len), pane.anchor.min(len));
         let (goal, slot, extend) = (pane.goal_column, pane.goal_slot, pane.extend);
         let grid = pane.table.view().cloned();
-        let (live, current, sel, was_extending) = (self.live, self.current, self.sel.clone(), self.extend);
+        let (live, current, sel, was_extending) =
+            (self.live, self.current, self.sel.clone(), self.extend);
         let (status, wrap) = (self.status.clone(), self.viewing_wrap.get());
         let (span, lines, aim) = (self.page_span, self.page_lines, self.aim.take());
         let table = std::mem::replace(&mut self.table, grid);
@@ -1182,7 +1278,12 @@ impl Editor {
         let given = drawn.and_then(|d| d.span).unwrap_or_default();
         self.page_span = given;
         self.scroll(amount, back);
-        let (head, anchor, goal, slot) = (self.sel.head(), self.sel.anchor(), self.sel.goal(), self.sel.goal_slot());
+        let (head, anchor, goal, slot) = (
+            self.sel.head(),
+            self.sel.anchor(),
+            self.sel.goal(),
+            self.sel.goal_slot(),
+        );
         let left = (self.page_span != given).then_some(self.page_span);
         match std::mem::replace(&mut self.aim, aim) {
             Some(aimed) => self.pane_aims.insert(window, aimed),
@@ -1215,7 +1316,9 @@ impl Editor {
 
     /// What a window other than the live one shows.
     pub fn pane_of(&self, window: crate::window::WindowId) -> Option<&Pane> {
-        (window != self.live).then(|| self.panes.get(&window)).flatten()
+        (window != self.live)
+            .then(|| self.panes.get(&window))
+            .flatten()
     }
 
     /// How a new split lies by default: below on a horizontal page, beside
@@ -1245,7 +1348,13 @@ impl Editor {
     /// Split the live window `how`, the new window showing `at` in the
     /// current buffer. With another window already open it is re-aimed
     /// instead, which is what every caller of the old two-slot model meant.
-    pub(super) fn split_live(&mut self, how: crate::window::Split, at: usize, highlight: Option<(usize, usize)>, caption: String) {
+    pub(super) fn split_live(
+        &mut self,
+        how: crate::window::Split,
+        at: usize,
+        highlight: Option<(usize, usize)>,
+        caption: String,
+    ) {
         let buffer = self.current_buffer().id();
         let at = at.min(self.current_buffer().rope().len_chars());
         let pane = Pane {
@@ -1319,13 +1428,18 @@ impl Editor {
         let rtl = false;
         if let Some(area) = self.text_area.get() {
             let mut tried = self.windows.clone();
-            let room = tried.split_on(self.live, how, before, rtl).is_some_and(|fresh| {
-                let (placed, _) = tried.place(area);
-                placed
-                    .iter()
-                    .filter(|p| p.id == fresh || p.id == self.live)
-                    .all(|p| p.area.height >= Self::WINDOW_MIN_ROWS && p.area.width >= Self::WINDOW_MIN_COLUMNS)
-            });
+            let room = tried
+                .split_on(self.live, how, before, rtl)
+                .is_some_and(|fresh| {
+                    let (placed, _) = tried.place(area);
+                    placed
+                        .iter()
+                        .filter(|p| p.id == fresh || p.id == self.live)
+                        .all(|p| {
+                            p.area.height >= Self::WINDOW_MIN_ROWS
+                                && p.area.width >= Self::WINDOW_MIN_COLUMNS
+                        })
+                });
             if !room {
                 self.status = say!("pane.no-room");
                 return false;
@@ -1404,7 +1518,9 @@ impl Editor {
     fn lay_out_if_it_fits(&mut self, tried: crate::window::Windows) {
         if let Some(area) = self.text_area.get() {
             let (placed, _) = tried.place(area);
-            if placed.iter().any(|p| p.area.height < Self::WINDOW_MIN_ROWS || p.area.width < Self::WINDOW_MIN_COLUMNS) {
+            if placed.iter().any(|p| {
+                p.area.height < Self::WINDOW_MIN_ROWS || p.area.width < Self::WINDOW_MIN_COLUMNS
+            }) {
                 self.status = say!("pane.no-room");
                 return;
             }
@@ -1497,7 +1613,12 @@ impl Editor {
     /// Which is the same act as「關掉另一個」 when there are two of them, and
     /// it means the half you are standing in can never vanish under you.
     pub fn close_split(&mut self) -> bool {
-        let others: Vec<_> = self.windows.leaves().into_iter().filter(|&w| w != self.live).collect();
+        let others: Vec<_> = self
+            .windows
+            .leaves()
+            .into_iter()
+            .filter(|&w| w != self.live)
+            .collect();
         for window in &others {
             self.windows.close(*window);
             self.panes.remove(window);
@@ -1622,7 +1743,8 @@ impl Editor {
         here.half_page = std::mem::replace(&mut self.half_page, pane.half_page);
         self.panes.insert(self.live, here);
         let leaving = self.live;
-        self.window_history.retain(|&w| w != window && w != leaving && self.windows.has(w));
+        self.window_history
+            .retain(|&w| w != window && w != leaving && self.windows.has(w));
         self.window_history.insert(0, leaving);
         self.live = window;
         self.refresh_goal_column();
@@ -1665,14 +1787,22 @@ impl Editor {
             .collect();
         for window in showing {
             let back = self.panes.get(&window).and_then(|pane| {
-                pane.seen.iter().rev().copied().find(|&id| !gone(id) && self.buffer_with(id).is_some())
+                pane.seen
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|&id| !gone(id) && self.buffer_with(id).is_some())
             });
             let Some(id) = back else {
                 self.close_window(window);
                 continue;
             };
-            let Some(index) = self.buffer_with(id) else { continue };
-            let at = self.buffers[index].saved_cursor().min(self.buffers[index].rope().len_chars());
+            let Some(index) = self.buffer_with(id) else {
+                continue;
+            };
+            let at = self.buffers[index]
+                .saved_cursor()
+                .min(self.buffers[index].rope().len_chars());
             let caption = self.buffers[index].display_name();
             if let Some(pane) = self.panes.get_mut(&window) {
                 pane.buffer = id;
@@ -1769,7 +1899,11 @@ impl Editor {
     /// `:view-diff` draws in the gutter, while it is on and has them.
     pub fn vcs_runs(&self) -> &[crate::vcs::Run] {
         match self.diff_gutter {
-            true => self.vcs.get(&self.current_buffer().id()).map(|(_, c)| c.runs()).unwrap_or(&[]),
+            true => self
+                .vcs
+                .get(&self.current_buffer().id())
+                .map(|(_, c)| c.runs())
+                .unwrap_or(&[]),
             false => &[],
         }
     }
@@ -1875,34 +2009,46 @@ impl Editor {
     /// 號碼照它自己那一稿算：舊的是 `HEAD` 裏的號（`Run::was_at`），新的是現在
     /// 這份檔裏的號。
     pub fn change_drafts(&self) -> Vec<crate::diff::DraftRow> {
-        let Some(run) = self.change_here() else { return Vec::new() };
+        let Some(run) = self.change_here() else {
+            return Vec::new();
+        };
         let now = self.change_now();
         let (was, new): (Vec<&str>, Vec<&str>) = (
             run.was.iter().map(String::as_str).collect(),
             now.iter().map(String::as_str).collect(),
         );
         let segment = |line: &str| self.segmenter.segment(line);
-        crate::diff::drafts(&was, run.was_at, &new, run.at.start + 1, &segment)
-            .unwrap_or_default()
+        crate::diff::drafts(&was, run.was_at, &new, run.at.start + 1, &segment).unwrap_or_default()
     }
 
     #[cfg(test)]
     pub fn change_marks(&self) -> (ChangeMarks, ChangeMarks) {
         let none = (Vec::new(), Vec::new());
-        let Some(run) = self.change_here() else { return none };
+        let Some(run) = self.change_here() else {
+            return none;
+        };
         let (old, new) = (run.was.join("\n"), self.change_now().join("\n"));
         if old.is_empty() || new.is_empty() {
             return none;
         }
         let segment = |line: &str| self.segmenter.segment(line);
-        let (a, b) = (crate::diff::tokens(&old, &segment), crate::diff::tokens(&new, &segment));
-        let Some(ops) = crate::diff::script(&a, &b) else { return none };
+        let (a, b) = (
+            crate::diff::tokens(&old, &segment),
+            crate::diff::tokens(&new, &segment),
+        );
+        let Some(ops) = crate::diff::script(&a, &b) else {
+            return none;
+        };
 
         let mut gone: Vec<Vec<std::ops::Range<usize>>> = vec![Vec::new(); run.was.len()];
         let mut came: Vec<Vec<std::ops::Range<usize>>> = vec![Vec::new(); new.split('\n').count()];
         // 一行裏連着的同命 token 併成一段——`[-很早-][-很早-]` 讀起來是兩處改動。
-        let mark = |rows: &mut Vec<Vec<std::ops::Range<usize>>>, line: usize, span: std::ops::Range<usize>| {
-            let Some(row) = rows.get_mut(line) else { return };
+        let mark = |rows: &mut Vec<Vec<std::ops::Range<usize>>>,
+                    line: usize,
+                    span: std::ops::Range<usize>| {
+            let Some(row) = rows.get_mut(line) else {
+                return;
+            };
             match row.last_mut() {
                 Some(last) if last.end == span.start => last.end = span.end,
                 _ => row.push(span),
@@ -1954,7 +2100,10 @@ impl Editor {
         if at > rope.len_chars() {
             return false;
         }
-        match (changes.run_at(rope.char_to_line(at)), changes.run_at(self.cursor_line())) {
+        match (
+            changes.run_at(rope.char_to_line(at)),
+            changes.run_at(self.cursor_line()),
+        ) {
             (Some(asked), Some(here)) => asked.at == here.at,
             _ => false,
         }
@@ -1964,7 +2113,9 @@ impl Editor {
     ///
     /// 剪口那兩種在新檔裏不佔內容（它只是一個記號），所以回的是空的。
     pub fn change_now(&self) -> Vec<String> {
-        let Some(run) = self.change_here() else { return Vec::new() };
+        let Some(run) = self.change_here() else {
+            return Vec::new();
+        };
         if run.how.is_cut() {
             return Vec::new();
         }
@@ -1999,7 +2150,10 @@ impl Editor {
     fn go_to_a_change(&mut self, pick: impl Fn(&crate::vcs::Changes) -> Option<usize>) {
         let found = match self.diff_gutter {
             false => None,
-            true => self.vcs.get(&self.current_buffer().id()).and_then(|(_, changes)| pick(changes)),
+            true => self
+                .vcs
+                .get(&self.current_buffer().id())
+                .and_then(|(_, changes)| pick(changes)),
         };
         let Some(line) = found else {
             self.status = say!("vcs.nothing-changed");
@@ -2021,7 +2175,8 @@ impl Editor {
     /// an answer (a buffer switched to since it was turned on).
     pub fn vcs_due_in(&self) -> Option<std::time::Duration> {
         let buffer = self.current_buffer();
-        let diff = self.diff_gutter && self.vcs_asked.get(&buffer.id()).copied() != Some(buffer.revision());
+        let diff = self.diff_gutter
+            && self.vcs_asked.get(&buffer.id()).copied() != Some(buffer.revision());
         let blame = self.blame_on && !self.blame.contains_key(&buffer.id());
         (diff || blame).then_some(Self::VCS_IDLE)
     }
@@ -2235,7 +2390,9 @@ impl Editor {
     pub fn problem_counts(&self) -> [usize; 3] {
         use crate::problem::Severity;
         let mut counts = [0; 3];
-        let Some(path) = self.current_buffer().path() else { return counts };
+        let Some(path) = self.current_buffer().path() else {
+            return counts;
+        };
         for p in self.problems.of(path) {
             counts[match p.severity {
                 Severity::Error => 0,
@@ -2258,7 +2415,9 @@ impl Editor {
                     blame.shift(line, taken, put, at_start);
                 }
             }
-            let Some(path) = buffer.path().filter(|_| !edits.is_empty()) else { continue };
+            let Some(path) = buffer.path().filter(|_| !edits.is_empty()) else {
+                continue;
+            };
             for (line, taken, put, at_start) in edits {
                 self.problems.shift(path, line, taken, put, at_start);
             }
@@ -2276,12 +2435,20 @@ impl Editor {
     /// cursor is worth more.
     pub fn problem_at_end_of(&self, line: usize) -> Option<(crate::problem::Severity, String)> {
         let level = self.end_of_line_diagnostics?;
-        if self.mode == Mode::Insert && self.viewing.get().is_none_or(|v| v.window == self.live) && line == self.cursor_line() {
+        if self.mode == Mode::Insert
+            && self.viewing.get().is_none_or(|v| v.window == self.live)
+            && line == self.cursor_line()
+        {
             return None;
         }
         let path = self.current_buffer().path()?;
         let mut loudest: Option<&crate::problem::Problem> = None;
-        for p in self.problems.of(path).iter().filter(|p| p.line == line && p.severity >= level) {
+        for p in self
+            .problems
+            .of(path)
+            .iter()
+            .filter(|p| p.line == line && p.severity >= level)
+        {
             if loudest.is_none_or(|was| p.severity > was.severity) {
                 loudest = Some(p);
             }
@@ -2333,8 +2500,12 @@ impl Editor {
     pub fn problem_here(&self) -> Option<(crate::problem::Severity, Vec<String>)> {
         let path = self.current_buffer().path()?;
         let line = self.cursor_line();
-        let mut said: Vec<&crate::problem::Problem> =
-            self.problems.of(path).iter().filter(|p| p.line == line).collect();
+        let mut said: Vec<&crate::problem::Problem> = self
+            .problems
+            .of(path)
+            .iter()
+            .filter(|p| p.line == line)
+            .collect();
         if said.is_empty() {
             return None;
         }
@@ -2366,7 +2537,11 @@ impl Editor {
         if !self.server_answers_here() {
             return false;
         }
-        let Some(path) = self.current_buffer().path().map(std::path::Path::to_path_buf) else {
+        let Some(path) = self
+            .current_buffer()
+            .path()
+            .map(std::path::Path::to_path_buf)
+        else {
             return false;
         };
         let rope = self.current_buffer().rope();
@@ -2626,7 +2801,12 @@ impl Editor {
                 to += 1;
             }
         }
-        Some(Pointed::Code { over: from..to, path, line, utf16 })
+        Some(Pointed::Code {
+            over: from..to,
+            path,
+            line,
+            utf16,
+        })
     }
 
     /// **有人按過 `:reload-config`** —— 前端去重讀配置檔並推一遍。
@@ -2690,7 +2870,10 @@ impl Editor {
             let rope = self.current_buffer().rope();
             let name = self.current_buffer().display_name();
             self.genda_article = Some(match end.saturating_sub(start) > 1 {
-                true => (say!("genda.article.selection", name), rope.slice(start..end.min(rope.len_chars())).to_string()),
+                true => (
+                    say!("genda.article.selection", name),
+                    rope.slice(start..end.min(rope.len_chars())).to_string(),
+                ),
                 false => (name, rope.to_string()),
             });
         } else if !self.genda_open && !matches!(ask, Ask::TopChars(..)) {
@@ -2885,7 +3068,11 @@ impl Editor {
         // 問答：面板收掉、三百毫秒、再問、再畫——没效率，而且那一閃一閃纔是讀者
         // 看見的東西。服務器說得出
         // 它說的是哪一段，那就以那一段為準。
-        if self.hovered.as_ref().is_some_and(|(over, _)| over.contains(&at)) {
+        if self
+            .hovered
+            .as_ref()
+            .is_some_and(|(over, _)| over.contains(&at))
+        {
             self.docs_asked_at = Some(at);
             self.docs_moved = None;
             return None;
@@ -2936,7 +3123,9 @@ impl Editor {
     /// The sidebar's 百科 page keeps its own scroll (`wiki_scroll`), as its
     /// own `j`/`k` do, so the four keys move what the page draws from.
     pub(super) fn scroll_the_float(&mut self, by: isize) -> bool {
-        let Some(last) = self.info_paging_room() else { return false };
+        let Some(last) = self.info_paging_room() else {
+            return false;
+        };
         let step = |at: usize| at.min(last).saturating_add_signed(by).min(last);
         match (self.info_in_the_sidebar(), self.info_now()) {
             (Some(_), Some(crate::sidebar::Info::Wiki)) => {
@@ -3022,7 +3211,9 @@ impl Editor {
     /// 挪開光標的那一鍵掃的時候光標還没挪，掃不掉；下一鍵纔掃得掉——而那正是
     /// 「走回去」的那一鍵，所以它回不來。
     pub(super) fn forget_a_hover_nobody_is_looking_at(&mut self) {
-        let Some((over, _)) = self.hovered.as_ref() else { return };
+        let Some((over, _)) = self.hovered.as_ref() else {
+            return;
+        };
         // 送進邊欄的那一份（`空格 K`），鍵在它身上的時候光標本來就不動。
         if self.reading_the_info() || over.contains(&self.sel.head()) {
             return;
@@ -3038,7 +3229,9 @@ impl Editor {
     /// 不給範圍的那種服務器退回「問的那一個字」。
     fn what_the_hover_covers(&self, told: &crate::lsp::Told) -> std::ops::Range<usize> {
         let here = self.sel.head();
-        let Some(over) = told.over else { return here..here + 1 };
+        let Some(over) = told.over else {
+            return here..here + 1;
+        };
         let rope = self.current_buffer().rope();
         let spot = |(line, utf16): (usize, usize)| {
             let line = line.min(crate::motion::last_line(rope));
@@ -3056,14 +3249,19 @@ impl Editor {
     /// 這會兒該不該畫那一則說明——光標還在它說的那一段裏纔算。
     pub fn hover_here(&self) -> Option<&str> {
         let (over, told) = self.hovered.as_ref()?;
-        over.contains(&self.sel.head()).then_some(told.text.as_str())
+        over.contains(&self.sel.head())
+            .then_some(told.text.as_str())
     }
 
     /// **The colours of the code lines of [`Self::hover_here`]**: empty when
     /// it is not being shown, or holds no code a grammar here can read.
     pub fn hover_code(&self) -> &[crate::lsp::CodeLine] {
         match self.hover_here() {
-            Some(_) => self.hovered.as_ref().map(|(_, told)| told.code.as_slice()).unwrap_or(&[]),
+            Some(_) => self
+                .hovered
+                .as_ref()
+                .map(|(_, told)| told.code.as_slice())
+                .unwrap_or(&[]),
             None => &[],
         }
     }
@@ -3084,7 +3282,10 @@ impl Editor {
     /// `*` 成了強調、`#` 成了標題。答不出東西的時候回 `true`，那一格本來也不
     /// 畫任何東西。
     pub fn hover_is_markdown(&self) -> bool {
-        self.hovered.as_ref().map(|(_, told)| told.markdown).unwrap_or(true)
+        self.hovered
+            .as_ref()
+            .map(|(_, told)| told.markdown)
+            .unwrap_or(true)
     }
 
     /// 那一則說明該不該**浮**在光標旁邊。
@@ -3127,13 +3328,19 @@ impl Editor {
         if !self.serves_this_file() || self.mode != Mode::Insert || just_typed.is_empty() {
             return;
         }
-        let Some(last) = just_typed.chars().last() else { return };
+        let Some(last) = just_typed.chars().last() else {
+            return;
+        };
         let before: String = {
             let rope = self.current_buffer().rope();
             let head = self.sel.head().min(rope.len_chars());
             rope.slice(head.saturating_sub(4)..head).to_string()
         };
-        if !self.signature_triggers_here().iter().any(|t| !t.is_empty() && before.ends_with(t.as_str())) {
+        if !self
+            .signature_triggers_here()
+            .iter()
+            .any(|t| !t.is_empty() && before.ends_with(t.as_str()))
+        {
             return;
         }
         let Some((path, line, utf16)) = self.where_the_cursor_is_in_code() else {
@@ -3181,7 +3388,10 @@ impl Editor {
     /// **A server said which characters ask for a signature** (on its
     /// `initialize` answer). Two servers for one language: either one's.
     pub fn set_signature_triggers(&mut self, language: &str, triggers: Vec<String>) {
-        let known = self.signature_triggers.entry(language.to_string()).or_default();
+        let known = self
+            .signature_triggers
+            .entry(language.to_string())
+            .or_default();
         for trigger in triggers {
             if !known.contains(&trigger) {
                 known.push(trigger);
@@ -3219,19 +3429,25 @@ impl Editor {
         if self.signature_query.is_some() {
             return;
         }
-        if self.signature.is_some() || self.signature_asked_at.is_some() || self.signature_due.is_some() {
+        if self.signature.is_some()
+            || self.signature_asked_at.is_some()
+            || self.signature_due.is_some()
+        {
             self.signature_due = Some(std::time::Instant::now() + SIGNATURE_AGAIN);
         }
     }
 
     /// How long until the signature is asked for again, if it is to be.
     pub fn signature_due_in(&self) -> Option<std::time::Duration> {
-        self.signature_due.map(|due| due.saturating_duration_since(std::time::Instant::now()))
+        self.signature_due
+            .map(|due| due.saturating_duration_since(std::time::Instant::now()))
     }
 
     /// Ask again if it is time. The front end calls this every turn.
     pub fn signature_tick(&mut self) {
-        let Some(due) = self.signature_due else { return };
+        let Some(due) = self.signature_due else {
+            return;
+        };
         if std::time::Instant::now() < due {
             return;
         }
@@ -3286,7 +3502,10 @@ impl Editor {
                     .map(|was| was.chosen);
                 // A number past the overloads is the first, as the protocol says.
                 let server = help.active.filter(|&at| at < help.all.len());
-                let chosen = kept.or(server).unwrap_or(0).min(help.all.len().saturating_sub(1));
+                let chosen = kept
+                    .or(server)
+                    .unwrap_or(0)
+                    .min(help.all.len().saturating_sub(1));
                 self.float_the_signature(help, chosen, call);
             }
             // Asked again (or on entering Insert) and nothing: the caret has
@@ -3302,11 +3521,23 @@ impl Editor {
     }
 
     /// Float overload `chosen` of `help`, coloured by this page's grammar.
-    fn float_the_signature(&mut self, help: crate::lsp::SignatureHelp, chosen: usize, call: Option<usize>) {
-        let Some(one) = help.all.get(chosen) else { return };
+    fn float_the_signature(
+        &mut self,
+        help: crate::lsp::SignatureHelp,
+        chosen: usize,
+        call: Option<usize>,
+    ) {
+        let Some(one) = help.all.get(chosen) else {
+            return;
+        };
         let mut shown = one.shown(self.code_language());
         (shown.nth, shown.of) = (chosen, help.all.len());
-        self.signature = Some(SignatureFloat { help, chosen, shown, call });
+        self.signature = Some(SignatureFloat {
+            help,
+            chosen,
+            shown,
+            call,
+        });
     }
 
     /// **The opening bracket of the call the caret is in**: the nearest `(`
@@ -3346,7 +3577,9 @@ impl Editor {
         if !self.signature_drawn() {
             return false;
         }
-        let Some(float) = self.signature.take() else { return false };
+        let Some(float) = self.signature.take() else {
+            return false;
+        };
         let n = float.help.all.len();
         if n < 2 {
             self.signature = Some(float);
@@ -3439,8 +3672,14 @@ impl Editor {
             true => told.text.replace('&', "&amp;"),
             false => told.text,
         };
-        let doc = crate::lsp::Doc { text, markdown: told.markdown };
-        let one = crate::lsp::Signature { doc: Some(doc), ..crate::lsp::Signature::default() };
+        let doc = crate::lsp::Doc {
+            text,
+            markdown: told.markdown,
+        };
+        let one = crate::lsp::Signature {
+            doc: Some(doc),
+            ..crate::lsp::Signature::default()
+        };
         let call = self.call_bracket();
         self.float_the_signature(one.into(), 0, call);
     }
@@ -3516,11 +3755,15 @@ impl Editor {
             self.offering = None;
             return;
         }
-        let Some(last) = just_typed.chars().last() else { return };
+        let Some(last) = just_typed.chars().last() else {
+            return;
+        };
         // `#` and `@` open code and references in Typst; in a program they
         // are comments and decorators.
         let typst = self.current_buffer().syntax() == crate::syntax::Syntax::Typst;
-        let asks = last.is_alphanumeric() || matches!(last, '_' | '.' | ':') || typst && matches!(last, '#' | '@');
+        let asks = last.is_alphanumeric()
+            || matches!(last, '_' | '.' | ':')
+            || typst && matches!(last, '#' | '@');
         if !asks {
             self.offering = None;
             self.completion_query = None;
@@ -3588,7 +3831,12 @@ impl Editor {
             return;
         }
         let (line, column) = self.line_and_column(asked);
-        match self.offer_the_server_list(ServerList { all: items, incomplete, line, column }) {
+        match self.offer_the_server_list(ServerList {
+            all: items,
+            incomplete,
+            line,
+            column,
+        }) {
             true => self.status = String::new(),
             false => self.no_offers(),
         }
@@ -3602,7 +3850,9 @@ impl Editor {
         if !list.all.is_empty() {
             return false;
         }
-        let Some(items) = self.word_offers(self.completion_by_hand) else { return false };
+        let Some(items) = self.word_offers(self.completion_by_hand) else {
+            return false;
+        };
         self.offering = Some(Offering {
             buffer: self.current_buffer().id(),
             at: self.sel.head(),
@@ -3620,7 +3870,10 @@ impl Editor {
         let at = at.min(rope.len_chars());
         let line = rope.char_to_line(at);
         let text = rope.line(line).to_string();
-        (line, crate::problem::utf16_column(&text, at - rope.line_to_char(line)))
+        (
+            line,
+            crate::problem::utf16_column(&text, at - rope.line_to_char(line)),
+        )
     }
 
     /// Only word characters between `asked` and the caret.
@@ -3629,7 +3882,10 @@ impl Editor {
         let rope = self.current_buffer().rope();
         asked <= head
             && head <= rope.len_chars()
-            && rope.slice(asked..head).chars().all(|c| c.is_alphanumeric() || c == '_')
+            && rope
+                .slice(asked..head)
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '_')
     }
 
     /// Put a server's list up at the caret, narrowed, or the words that stand
@@ -3756,7 +4012,9 @@ impl Editor {
     /// is no silent 「that was the last one」. Whether it answered.
     pub(super) fn choose_offer(&mut self, forward: bool) -> bool {
         let here = (self.current_buffer().id(), self.sel.head());
-        let Some(offering) = self.offering.as_ref() else { return false };
+        let Some(offering) = self.offering.as_ref() else {
+            return false;
+        };
         if (offering.buffer, offering.at) != here || offering.items.is_empty() {
             return false;
         }
@@ -3792,7 +4050,12 @@ impl Editor {
         if let Some(offering) = self.offering.as_mut() {
             offering.at = caret;
             offering.chosen = Some(index);
-            offering.prefill = Some(crate::editor::Prefill { start, end: caret, asked_at, original });
+            offering.prefill = Some(crate::editor::Prefill {
+                start,
+                end: caret,
+                asked_at,
+                original,
+            });
         }
         true
     }
@@ -3808,7 +4071,11 @@ impl Editor {
         if !self.overwrite(prefill.start, prefill.end, &prefill.original) {
             return false;
         }
-        let typed: String = prefill.original.chars().take(prefill.asked_at.saturating_sub(prefill.start)).collect();
+        let typed: String = prefill
+            .original
+            .chars()
+            .take(prefill.asked_at.saturating_sub(prefill.start))
+            .collect();
         self.rerecord(&written, &typed);
         self.set_cursor(prefill.asked_at);
         if let Some(offering) = self.offering.as_mut() {
@@ -3856,7 +4123,11 @@ impl Editor {
             return;
         }
         self.drop_the_list_key(None);
-        let same = taking.chars().zip(giving.chars()).take_while(|(a, b)| a == b).count();
+        let same = taking
+            .chars()
+            .zip(giving.chars())
+            .take_while(|(a, b)| a == b)
+            .count();
         let gone: Vec<char> = taking.chars().skip(same).collect();
         // Walk back over the keys that typed `gone`, typed or as written.
         let mut cut = self.edit_keys.len();
@@ -3878,7 +4149,9 @@ impl Editor {
         }
         match matched == gone.len() {
             true => self.edit_keys.truncate(cut),
-            false => self.edit_keys.extend(std::iter::repeat_n(Key::Backspace, gone.len())),
+            false => self
+                .edit_keys
+                .extend(std::iter::repeat_n(Key::Backspace, gone.len())),
         }
         let new: String = giving.chars().skip(same).collect();
         self.edit_keys.extend(Self::literal_keys(&new));
@@ -3894,11 +4167,17 @@ impl Editor {
             return;
         }
         let n = self.edit_keys.len();
-        let Some(&last) = self.edit_keys.last() else { return };
+        let Some(&last) = self.edit_keys.last() else {
+            return;
+        };
         let written = n >= 2 && self.edit_keys[n - 2] == Key::Ctrl('v');
         let lists = matches!(
             last,
-            Key::Ctrl('n' | 'p' | 'x' | 'y' | 'e' | 'c') | Key::Tab | Key::BackTab | Key::Up | Key::Down
+            Key::Ctrl('n' | 'p' | 'x' | 'y' | 'e' | 'c')
+                | Key::Tab
+                | Key::BackTab
+                | Key::Up
+                | Key::Down
         );
         if lists && !written && only.is_none_or(|key| key == last) {
             self.edit_keys.pop();
@@ -3931,7 +4210,10 @@ impl Editor {
             // **No range: the word before the caret is replaced**: pylsp sends
             // `insertText` alone, and `pri` + Tab must give `print`, not
             // `priprint`. helix replaces from the start of the word there.
-            None => (self.sel.head() - self.word_before_the_cursor().chars().count(), self.sel.head()),
+            None => (
+                self.sel.head() - self.word_before_the_cursor().chars().count(),
+                self.sel.head(),
+            ),
             // A range on another line was worked out on other text: insert only.
             Some(_) => (self.sel.head(), self.sel.head()),
         };
@@ -3969,9 +4251,7 @@ impl Editor {
         self.trial.take()
     }
 
-    pub fn take_theme_request(
-        &mut self,
-    ) -> Option<(Option<String>, Option<crate::command::Mood>)> {
+    pub fn take_theme_request(&mut self) -> Option<(Option<String>, Option<crate::command::Mood>)> {
         self.theme_request.take()
     }
 
@@ -4024,10 +4304,12 @@ impl Editor {
         if held.is_none() {
             let scrolled = match vertical {
                 true => self.scroll_the_zongs(!back, amount),
-                false => self.page_rows().is_some() && {
-                    self.scroll_the_page(!back, amount);
-                    true
-                },
+                false => {
+                    self.page_rows().is_some() && {
+                        self.scroll_the_page(!back, amount);
+                        true
+                    }
+                }
             };
             if scrolled {
                 return;
@@ -4058,10 +4340,18 @@ impl Editor {
 #[derive(Debug)]
 pub enum Pointed<'a> {
     /// Writing: the 百科 entry the word names.
-    Entry { over: std::ops::Range<usize>, view: super::WikiView<'a> },
+    Entry {
+        over: std::ops::Range<usize>,
+        view: super::WikiView<'a>,
+    },
     /// Code: where a language server is to be asked what this is — the
     /// file, the line and the UTF-16 column.
-    Code { over: std::ops::Range<usize>, path: std::path::PathBuf, line: usize, utf16: usize },
+    Code {
+        over: std::ops::Range<usize>,
+        path: std::path::PathBuf,
+        line: usize,
+        utf16: usize,
+    },
 }
 
 /// **How a window without the keys was last drawn**, for the wheel to
@@ -4077,7 +4367,11 @@ pub struct DrawnWindow {
 
 /// A shipped keymap's own lines, its keys in the internal spelling.
 fn preset_lines(keymap: yumete_cjk::KeyPreset) -> HashMap<String, Vec<String>> {
-    keymap.table().iter().map(|(k, v)| (yumete_cjk::actions::written(k), vec![v.to_string()])).collect()
+    keymap
+        .table()
+        .iter()
+        .map(|(k, v)| (yumete_cjk::actions::written(k), vec![v.to_string()]))
+        .collect()
 }
 
 fn keymap_index(keymap: yumete_cjk::KeyPreset) -> usize {

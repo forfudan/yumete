@@ -160,7 +160,10 @@ impl Idf {
         }
         let n = n.max(1) as f32;
         Idf {
-            weight: df.iter().map(|(k, &d)| (k.clone(), (n / d as f32).ln().max(0.0))).collect(),
+            weight: df
+                .iter()
+                .map(|(k, &d)| (k.clone(), (n / d as f32).ln().max(0.0)))
+                .collect(),
             unseen: n.ln(),
         }
     }
@@ -169,7 +172,11 @@ impl Idf {
     /// to carry a little, or a query made only of common words would score the
     /// whole table at nothing and answer with the first row alphabetically.
     fn at(&self, token: &str) -> f32 {
-        self.weight.get(token).copied().unwrap_or(self.unseen).max(0.05)
+        self.weight
+            .get(token)
+            .copied()
+            .unwrap_or(self.unseen)
+            .max(0.05)
     }
 }
 
@@ -269,8 +276,10 @@ fn wide_score(word: &str, text: &str, idf: &Idf) -> Option<f32> {
     if wanted.is_empty() {
         return None;
     }
-    let held: Vec<String> =
-        tokens(text).into_iter().filter(|t| t.chars().next().is_some_and(is_wide)).collect();
+    let held: Vec<String> = tokens(text)
+        .into_iter()
+        .filter(|t| t.chars().next().is_some_and(is_wide))
+        .collect();
     let mut shared = 0.0f32;
     let mut asked = 0.0f32;
     for token in &wanted {
@@ -367,7 +376,9 @@ pub fn typo(query: &str, name: &str, cap: usize) -> Option<usize> {
     for i in 1..=a.len() {
         for j in 1..=b.len() {
             let cost = usize::from(a[i - 1] != b[j - 1]);
-            let mut best = (grid[i - 1][j] + 1).min(grid[i][j - 1] + 1).min(grid[i - 1][j - 1] + cost);
+            let mut best = (grid[i - 1][j] + 1)
+                .min(grid[i][j - 1] + 1)
+                .min(grid[i - 1][j - 1] + cost);
             if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
                 best = best.min(grid[i - 2][j - 2] + 1);
             }
@@ -520,8 +531,11 @@ pub fn look_above(query: &str, floor: f32) -> Vec<Hit> {
             }
         }))
         .collect();
-    let tags: Vec<&'static str> =
-        choices.iter().map(|c| c.help).chain(actions.iter().map(|a| a.help)).collect();
+    let tags: Vec<&'static str> = choices
+        .iter()
+        .map(|c| c.help)
+        .chain(actions.iter().map(|a| a.help))
+        .collect();
     let rows: Vec<Row<'_>> = names
         .iter()
         .zip(&tags)
@@ -552,7 +566,9 @@ pub fn look_above(query: &str, floor: f32) -> Vec<Hit> {
     // itself between two keystrokes that scored the same is a list nobody can
     // point at.
     hits.sort_by(|a, b| {
-        b.score.total_cmp(&a.score).then_with(|| a.written().cmp(&b.written()))
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| a.written().cmp(&b.written()))
     });
     // **很不像的那些不列出來**：一道門檻擋掉很不可能的那幾條。
     //
@@ -616,12 +632,36 @@ mod tests {
 
     fn corpus() -> Vec<Row<'static>> {
         vec![
-            Row { name: "vertical", find: "直排 縱書 tategaki columns", help: ["把整頁轉成竖排模式，一行一行從右往左", "", ""] },
-            Row { name: "horizontal", find: "橫排 yokogaki", help: ["橫排模式，照舊從左往右", "", ""] },
-            Row { name: "table-sort", find: "排序 order", help: ["照這幾欄排；t1a2d8as 是鍵盤上的同一件事", "", ""] },
-            Row { name: "table-new", find: "", help: ["寫一張空表，首行是欄名", "", ""] },
-            Row { name: "wheel", find: "滾輪", help: ["滾輪一格走多遠", "", ""] },
-            Row { name: "quit", find: "", help: ["關掉這一個", "", ""] },
+            Row {
+                name: "vertical",
+                find: "直排 縱書 tategaki columns",
+                help: ["把整頁轉成竖排模式，一行一行從右往左", "", ""],
+            },
+            Row {
+                name: "horizontal",
+                find: "橫排 yokogaki",
+                help: ["橫排模式，照舊從左往右", "", ""],
+            },
+            Row {
+                name: "table-sort",
+                find: "排序 order",
+                help: ["照這幾欄排；t1a2d8as 是鍵盤上的同一件事", "", ""],
+            },
+            Row {
+                name: "table-new",
+                find: "",
+                help: ["寫一張空表，首行是欄名", "", ""],
+            },
+            Row {
+                name: "wheel",
+                find: "滾輪",
+                help: ["滾輪一格走多遠", "", ""],
+            },
+            Row {
+                name: "quit",
+                find: "",
+                help: ["關掉這一個", "", ""],
+            },
         ]
     }
 
@@ -647,7 +687,11 @@ mod tests {
                 .filter_map(|r| score(query, *r, &idf).map(|s| (s, r.name)))
                 .collect();
             ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-            assert_eq!(ranked.first().map(|r| r.1), Some("vertical"), "{query}: {ranked:?}");
+            assert_eq!(
+                ranked.first().map(|r| r.1),
+                Some("vertical"),
+                "{query}: {ranked:?}"
+            );
         }
     }
 
@@ -685,12 +729,21 @@ mod tests {
         let rows = corpus();
         let idf = Idf::of(rows.clone());
         // 「模式」 is in two rows, 「滾輪」 in one: the rare one has to weigh more.
-        assert!(idf.at("滾輪") > idf.at("模式"), "{} vs {}", idf.at("滾輪"), idf.at("模式"));
+        assert!(
+            idf.at("滾輪") > idf.at("模式"),
+            "{} vs {}",
+            idf.at("滾輪"),
+            idf.at("模式")
+        );
     }
 
     #[test]
     fn a_typo_in_a_name_is_still_that_name() {
-        assert_eq!(typo("laoyut", "layout", 2), Some(1), "a transposition is one slip, not two");
+        assert_eq!(
+            typo("laoyut", "layout", 2),
+            Some(1),
+            "a transposition is one slip, not two"
+        );
         assert_eq!(typo("tbale", "table", 2), Some(1));
         assert_eq!(typo("quit", "wheel", 2), None);
     }
@@ -717,7 +770,11 @@ mod keywords_reach_their_commands {
         ] {
             let hits = super::look(query);
             let at = hits.iter().position(|h| h.written() == want);
-            assert!(at.is_some_and(|n| n < 5), "{query} → {want}: {:?}", hits.iter().take(5).map(|h| h.written()).collect::<Vec<_>>());
+            assert!(
+                at.is_some_and(|n| n < 5),
+                "{query} → {want}: {:?}",
+                hits.iter().take(5).map(|h| h.written()).collect::<Vec<_>>()
+            );
         }
     }
 }
@@ -727,10 +784,22 @@ mod how_many_does_it_find {
     #[test]
     #[ignore = "量數用的，不是斷言"]
     fn the_spread_of_scores() {
-        for q in ["行", "合併", "竖排", "next line", "排序", "搜索", "複製", "undo"] {
+        for q in [
+            "行",
+            "合併",
+            "竖排",
+            "next line",
+            "排序",
+            "搜索",
+            "複製",
+            "undo",
+        ] {
             let hits = super::look_above(q, 0.0);
-            let scores: Vec<String> =
-                hits.iter().take(12).map(|h| format!("{:.1}", h.score)).collect();
+            let scores: Vec<String> = hits
+                .iter()
+                .take(12)
+                .map(|h| format!("{:.1}", h.score))
+                .collect();
             println!("{q:10} {:3} hits   {}", hits.len(), scores.join(" "));
         }
     }
@@ -762,7 +831,9 @@ mod how_well_does_it_find {
         let mut tally = [0usize; 4]; // 第 1、前 5、前 20、没找着
         let mut lost: Vec<String> = Vec::new();
         for (name, tag) in &rows {
-            let Some(said) = table.get(tag).map(|e| e.zht) else { continue };
+            let Some(said) = table.get(tag).map(|e| e.zht) else {
+                continue;
+            };
             // 說明的頭四個字——讀者記得的多半是開頭。
             let query: String = said.chars().take(4).collect();
             if query.trim().is_empty() {
@@ -783,8 +854,10 @@ mod how_well_does_it_find {
             }
         }
         let all = rows.len();
-        println!("{all} 條：第一 {} ／前五 {} ／前二十 {} ／没找着 {}",
-                 tally[0], tally[1], tally[2], tally[3]);
+        println!(
+            "{all} 條：第一 {} ／前五 {} ／前二十 {} ／没找着 {}",
+            tally[0], tally[1], tally[2], tally[3]
+        );
         println!("找不着的頭幾條：");
         for l in &lost {
             println!("  {l}");
@@ -792,46 +865,48 @@ mod how_well_does_it_find {
     }
 }
 
-    /// **用「關鍵詞」去搜，那一條排第幾**——關鍵詞就是為這件事寫的。
-    ///
-    /// 說明裏本來就有的詞不算數（那一支見 `can_each_row_find_itself`）：關鍵詞
-    /// 要答的是「讀者想的那個同義詞」，所以只挑說明裏**没有**的那些來問。
-    #[test]
-    #[ignore = "量數用的，不是斷言"]
-    fn can_a_keyword_find_its_row() {
-        let table = crate::messages::table();
-        let mut asked = 0;
-        let mut first = 0;
-        let mut top5 = 0;
-        let mut lost: Vec<String> = Vec::new();
-        for a in yumete_cjk::actions::ALL {
-            let Some(e) = table.get(a.help) else { continue };
-            let name = match a.how {
-                yumete_cjk::actions::How::Command(c) => format!(":{c}"),
-                yumete_cjk::actions::How::Normal => {
-                    crate::editor::default_key_written(a.name).unwrap_or_else(|| a.name.to_string())
-                }
-            };
-            for word in e.find.split_whitespace() {
-                if e.zht.contains(word) || word.chars().count() < 2 {
-                    continue;
-                }
-                asked += 1;
-                let hits = crate::lookfor::look(word);
-                match hits.iter().position(|h| h.written() == name) {
-                    Some(0) => first += 1,
-                    Some(n) if n < 5 => top5 += 1,
-                    _ => {
-                        if lost.len() < 10 {
-                            lost.push(format!("{name}  ←  {word}"));
-                        }
+/// **用「關鍵詞」去搜，那一條排第幾**——關鍵詞就是為這件事寫的。
+///
+/// 說明裏本來就有的詞不算數（那一支見 `can_each_row_find_itself`）：關鍵詞
+/// 要答的是「讀者想的那個同義詞」，所以只挑說明裏**没有**的那些來問。
+#[test]
+#[ignore = "量數用的，不是斷言"]
+fn can_a_keyword_find_its_row() {
+    let table = crate::messages::table();
+    let mut asked = 0;
+    let mut first = 0;
+    let mut top5 = 0;
+    let mut lost: Vec<String> = Vec::new();
+    for a in yumete_cjk::actions::ALL {
+        let Some(e) = table.get(a.help) else { continue };
+        let name = match a.how {
+            yumete_cjk::actions::How::Command(c) => format!(":{c}"),
+            yumete_cjk::actions::How::Normal => {
+                crate::editor::default_key_written(a.name).unwrap_or_else(|| a.name.to_string())
+            }
+        };
+        for word in e.find.split_whitespace() {
+            if e.zht.contains(word) || word.chars().count() < 2 {
+                continue;
+            }
+            asked += 1;
+            let hits = crate::lookfor::look(word);
+            match hits.iter().position(|h| h.written() == name) {
+                Some(0) => first += 1,
+                Some(n) if n < 5 => top5 += 1,
+                _ => {
+                    if lost.len() < 10 {
+                        lost.push(format!("{name}  ←  {word}"));
                     }
                 }
             }
         }
-        println!("{asked} 個關鍵詞：第一 {first} ／前五 {top5} ／更後面 {}",
-                 asked - first - top5);
-        for l in &lost {
-            println!("  {l}");
-        }
     }
+    println!(
+        "{asked} 個關鍵詞：第一 {first} ／前五 {top5} ／更後面 {}",
+        asked - first - top5
+    );
+    for l in &lost {
+        println!("  {l}");
+    }
+}

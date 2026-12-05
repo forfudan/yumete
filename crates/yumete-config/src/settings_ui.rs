@@ -61,16 +61,46 @@ pub struct Named {
 
 /// **八組，畫出來的次序。**
 pub const GROUPS: &[Named] = &[
-    Named { group: Group::Layout, label: "settings.group.layout" },
-    Named { group: Group::Marks, label: "settings.group.marks" },
-    Named { group: Group::Preview, label: "settings.group.preview" },
-    Named { group: Group::Interface, label: "settings.group.interface" },
-    Named { group: Group::Colours, label: "settings.group.colours" },
-    Named { group: Group::Ime, label: "settings.group.ime" },
-    Named { group: Group::Editing, label: "settings.group.editing" },
-    Named { group: Group::Files, label: "settings.group.files" },
-    Named { group: Group::Export, label: "settings.group.export" },
-    Named { group: Group::Keys, label: "settings.group.keys" },
+    Named {
+        group: Group::Layout,
+        label: "settings.group.layout",
+    },
+    Named {
+        group: Group::Marks,
+        label: "settings.group.marks",
+    },
+    Named {
+        group: Group::Preview,
+        label: "settings.group.preview",
+    },
+    Named {
+        group: Group::Interface,
+        label: "settings.group.interface",
+    },
+    Named {
+        group: Group::Colours,
+        label: "settings.group.colours",
+    },
+    Named {
+        group: Group::Ime,
+        label: "settings.group.ime",
+    },
+    Named {
+        group: Group::Editing,
+        label: "settings.group.editing",
+    },
+    Named {
+        group: Group::Files,
+        label: "settings.group.files",
+    },
+    Named {
+        group: Group::Export,
+        label: "settings.group.export",
+    },
+    Named {
+        group: Group::Keys,
+        label: "settings.group.keys",
+    },
 ];
 
 impl Group {
@@ -181,264 +211,651 @@ impl Setting {
 /// 當場說出來；反方向（`THEMES` 多了一套而這裏沒跟上）沒有閘。說明用的是同一批
 /// tag，所以兩邊的字永遠一樣。
 pub const THEME_NAMES: &[Choice] = &[
-    Choice { word: "ink", label: "cmd.themes.ink" },
-    Choice { word: "one-dark", label: "cmd.themes.one-dark" },
-    Choice { word: "github", label: "cmd.themes.github" },
-    Choice { word: "monokai", label: "cmd.themes.monokai" },
-    Choice { word: "dracula", label: "cmd.themes.dracula" },
-    Choice { word: "tokyo-night", label: "cmd.themes.tokyo-night" },
-    Choice { word: "catppuccin", label: "cmd.themes.catppuccin" },
-    Choice { word: "gruvbox", label: "cmd.themes.gruvbox" },
-    Choice { word: "bw", label: "cmd.themes.bw" },
-    Choice { word: "morandi", label: "cmd.themes.morandi" },
+    Choice {
+        word: "ink",
+        label: "cmd.themes.ink",
+    },
+    Choice {
+        word: "one-dark",
+        label: "cmd.themes.one-dark",
+    },
+    Choice {
+        word: "github",
+        label: "cmd.themes.github",
+    },
+    Choice {
+        word: "monokai",
+        label: "cmd.themes.monokai",
+    },
+    Choice {
+        word: "dracula",
+        label: "cmd.themes.dracula",
+    },
+    Choice {
+        word: "tokyo-night",
+        label: "cmd.themes.tokyo-night",
+    },
+    Choice {
+        word: "catppuccin",
+        label: "cmd.themes.catppuccin",
+    },
+    Choice {
+        word: "gruvbox",
+        label: "cmd.themes.gruvbox",
+    },
+    Choice {
+        word: "bw",
+        label: "cmd.themes.bw",
+    },
+    Choice {
+        word: "morandi",
+        label: "cmd.themes.morandi",
+    },
 ];
 
 /// 出廠的碼表，**與 `command.rs` 的 `SCHEMES` 同名同序**（同上）。
 const SCHEME_NAMES: &[Choice] = &[
-    Choice { word: "lingming", label: "cmd.schemes.lingming" },
-    Choice { word: "xingchen", label: "cmd.schemes.xingchen" },
-    Choice { word: "qingyun", label: "cmd.schemes.qingyun" },
-    Choice { word: "riyue", label: "cmd.schemes.riyue" },
-    Choice { word: "pinyin", label: "cmd.schemes.pinyin" },
+    Choice {
+        word: "lingming",
+        label: "cmd.schemes.lingming",
+    },
+    Choice {
+        word: "xingchen",
+        label: "cmd.schemes.xingchen",
+    },
+    Choice {
+        word: "qingyun",
+        label: "cmd.schemes.qingyun",
+    },
+    Choice {
+        word: "riyue",
+        label: "cmd.schemes.riyue",
+    },
+    Choice {
+        word: "pinyin",
+        label: "cmd.schemes.pinyin",
+    },
 ];
 
 const LAYOUT_WAYS: &[Choice] = &[
-    Choice { word: "horizontal", label: "settings.layout.horizontal" },
-    Choice { word: "vertical", label: "settings.layout.vertical" },
+    Choice {
+        word: "horizontal",
+        label: "settings.layout.horizontal",
+    },
+    Choice {
+        word: "vertical",
+        label: "settings.layout.vertical",
+    },
 ];
 
 const EXPORT_VERTICAL_LATIN_WAYS: &[Choice] = &[
-    Choice { word: "turn", label: "settings.pick.vertical-latin.turn" },
-    Choice { word: "jlreq", label: "settings.pick.vertical-latin.jlreq" },
+    Choice {
+        word: "turn",
+        label: "settings.pick.vertical-latin.turn",
+    },
+    Choice {
+        word: "jlreq",
+        label: "settings.pick.vertical-latin.jlreq",
+    },
 ];
 
 const MARGIN_WAYS: &[Choice] = &[
-    Choice { word: "never", label: "settings.margin.never" },
-    Choice { word: "dense", label: "settings.margin.dense" },
-    Choice { word: "loose", label: "settings.margin.loose" },
-    Choice { word: "always", label: "settings.margin.always" },
+    Choice {
+        word: "never",
+        label: "settings.margin.never",
+    },
+    Choice {
+        word: "dense",
+        label: "settings.margin.dense",
+    },
+    Choice {
+        word: "loose",
+        label: "settings.margin.loose",
+    },
+    Choice {
+        word: "always",
+        label: "settings.margin.always",
+    },
 ];
 
 const EDITOR_LINE_NUMBERS_WAYS: &[Choice] = &[
-    Choice { word: "absolute", label: "settings.pick.line-numbers.absolute" },
-    Choice { word: "relative", label: "settings.pick.line-numbers.relative" },
-    Choice { word: "none", label: "settings.pick.line-numbers.none" },
+    Choice {
+        word: "absolute",
+        label: "settings.pick.line-numbers.absolute",
+    },
+    Choice {
+        word: "relative",
+        label: "settings.pick.line-numbers.relative",
+    },
+    Choice {
+        word: "none",
+        label: "settings.pick.line-numbers.none",
+    },
 ];
 
 const EDITOR_WORD_LEVEL_WAYS: &[Choice] = &[
-    Choice { word: "strict", label: "settings.pick.word-level.strict" },
-    Choice { word: "balanced", label: "settings.pick.word-level.balanced" },
-    Choice { word: "full", label: "settings.pick.word-level.full" },
+    Choice {
+        word: "strict",
+        label: "settings.pick.word-level.strict",
+    },
+    Choice {
+        word: "balanced",
+        label: "settings.pick.word-level.balanced",
+    },
+    Choice {
+        word: "full",
+        label: "settings.pick.word-level.full",
+    },
 ];
 
 const EDITOR_WORD_MARK_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "settings.pick.word-mark.off" },
-    Choice { word: "color", label: "settings.pick.word-mark.color" },
-    Choice { word: "ink", label: "settings.pick.word-mark.ink" },
-    Choice { word: "tint", label: "settings.pick.word-mark.tint" },
-    Choice { word: "line", label: "settings.pick.word-mark.line" },
+    Choice {
+        word: "off",
+        label: "settings.pick.word-mark.off",
+    },
+    Choice {
+        word: "color",
+        label: "settings.pick.word-mark.color",
+    },
+    Choice {
+        word: "ink",
+        label: "settings.pick.word-mark.ink",
+    },
+    Choice {
+        word: "tint",
+        label: "settings.pick.word-mark.tint",
+    },
+    Choice {
+        word: "line",
+        label: "settings.pick.word-mark.line",
+    },
 ];
 
 const EDITOR_VERTICAL_KEYS_WAYS: &[Choice] = &[
-    Choice { word: "logical", label: "settings.pick.vertical-keys.logical" },
-    Choice { word: "visual", label: "settings.pick.vertical-keys.visual" },
+    Choice {
+        word: "logical",
+        label: "settings.pick.vertical-keys.logical",
+    },
+    Choice {
+        word: "visual",
+        label: "settings.pick.vertical-keys.visual",
+    },
 ];
 
 const EDITOR_UNDO_STEPS_WAYS: &[Choice] = &[
-    Choice { word: "insert", label: "settings.pick.undo-steps.insert" },
-    Choice { word: "sentence", label: "settings.pick.undo-steps.sentence" },
+    Choice {
+        word: "insert",
+        label: "settings.pick.undo-steps.insert",
+    },
+    Choice {
+        word: "sentence",
+        label: "settings.pick.undo-steps.sentence",
+    },
 ];
 
 const EDITOR_AUTO_PAIRS_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "settings.pick.auto-pairs.off" },
-    Choice { word: "minimal", label: "settings.pick.auto-pairs.minimal" },
-    Choice { word: "basic", label: "settings.pick.auto-pairs.basic" },
-    Choice { word: "full", label: "settings.pick.auto-pairs.full" },
+    Choice {
+        word: "off",
+        label: "settings.pick.auto-pairs.off",
+    },
+    Choice {
+        word: "minimal",
+        label: "settings.pick.auto-pairs.minimal",
+    },
+    Choice {
+        word: "basic",
+        label: "settings.pick.auto-pairs.basic",
+    },
+    Choice {
+        word: "full",
+        label: "settings.pick.auto-pairs.full",
+    },
 ];
 
 const EDITOR_PREVIEW_FIT_WAYS: &[Choice] = &[
-    Choice { word: "width", label: "settings.pick.preview-fit.width" },
-    Choice { word: "page", label: "settings.pick.preview-fit.page" },
+    Choice {
+        word: "width",
+        label: "settings.pick.preview-fit.width",
+    },
+    Choice {
+        word: "page",
+        label: "settings.pick.preview-fit.page",
+    },
 ];
 
 const EDITOR_STATUS_COUNT_WAYS: &[Choice] = &[
-    Choice { word: "text", label: "settings.pick.status-count.text" },
-    Choice { word: "all", label: "settings.pick.status-count.all" },
-    Choice { word: "off", label: "settings.pick.status-count.off" },
+    Choice {
+        word: "text",
+        label: "settings.pick.status-count.text",
+    },
+    Choice {
+        word: "all",
+        label: "settings.pick.status-count.all",
+    },
+    Choice {
+        word: "off",
+        label: "settings.pick.status-count.off",
+    },
 ];
 
 const EDITOR_HUD_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "settings.pick.hud.off" },
-    Choice { word: "basic", label: "settings.pick.hud.basic" },
-    Choice { word: "full", label: "settings.pick.hud.full" },
+    Choice {
+        word: "off",
+        label: "settings.pick.hud.off",
+    },
+    Choice {
+        word: "basic",
+        label: "settings.pick.hud.basic",
+    },
+    Choice {
+        word: "full",
+        label: "settings.pick.hud.full",
+    },
 ];
 
 const EDITOR_INACTIVE_STATUS_WAYS: &[Choice] = &[
-    Choice { word: "line", label: "settings.pick.inactive-status.line" },
-    Choice { word: "rule", label: "settings.pick.inactive-status.rule" },
+    Choice {
+        word: "line",
+        label: "settings.pick.inactive-status.line",
+    },
+    Choice {
+        word: "rule",
+        label: "settings.pick.inactive-status.rule",
+    },
 ];
 
 const EDITOR_TABLE_CELL_WAYS: &[Choice] = &[
-    Choice { word: "wash", label: "settings.pick.table-cell.wash" },
-    Choice { word: "fill", label: "settings.pick.table-cell.fill" },
+    Choice {
+        word: "wash",
+        label: "settings.pick.table-cell.wash",
+    },
+    Choice {
+        word: "fill",
+        label: "settings.pick.table-cell.fill",
+    },
 ];
 
 const EDITOR_INDENT_HINT_WAYS: &[Choice] = &[
-    Choice { word: "none", label: "settings.pick.indent-hint.none" },
-    Choice { word: "symbol", label: "settings.pick.indent-hint.symbol" },
-    Choice { word: "color", label: "settings.pick.indent-hint.color" },
+    Choice {
+        word: "none",
+        label: "settings.pick.indent-hint.none",
+    },
+    Choice {
+        word: "symbol",
+        label: "settings.pick.indent-hint.symbol",
+    },
+    Choice {
+        word: "color",
+        label: "settings.pick.indent-hint.color",
+    },
 ];
 
 const EDITOR_TABLE_RULES_WAYS: &[Choice] = &[
-    Choice { word: "line dash", label: "settings.pick.table-rules.line-dash" },
-    Choice { word: "line", label: "settings.pick.table-rules.line" },
-    Choice { word: "line double", label: "settings.pick.table-rules.line-double" },
-    Choice { word: "color", label: "settings.pick.table-rules.color" },
-    Choice { word: "off", label: "settings.pick.table-rules.off" },
+    Choice {
+        word: "line dash",
+        label: "settings.pick.table-rules.line-dash",
+    },
+    Choice {
+        word: "line",
+        label: "settings.pick.table-rules.line",
+    },
+    Choice {
+        word: "line double",
+        label: "settings.pick.table-rules.line-double",
+    },
+    Choice {
+        word: "color",
+        label: "settings.pick.table-rules.color",
+    },
+    Choice {
+        word: "off",
+        label: "settings.pick.table-rules.off",
+    },
 ];
 
 const EDITOR_TABS_WAYS: &[Choice] = &[
-    Choice { word: "auto", label: "settings.pick.tabs.auto" },
-    Choice { word: "always", label: "settings.pick.tabs.always" },
-    Choice { word: "never", label: "settings.pick.tabs.never" },
+    Choice {
+        word: "auto",
+        label: "settings.pick.tabs.auto",
+    },
+    Choice {
+        word: "always",
+        label: "settings.pick.tabs.always",
+    },
+    Choice {
+        word: "never",
+        label: "settings.pick.tabs.never",
+    },
 ];
 
 const EDITOR_ICONS_WAYS: &[Choice] = &[
-    Choice { word: "none", label: "settings.pick.icons.none" },
-    Choice { word: "ascii", label: "settings.pick.icons.ascii" },
-    Choice { word: "nerd", label: "settings.pick.icons.nerd" },
+    Choice {
+        word: "none",
+        label: "settings.pick.icons.none",
+    },
+    Choice {
+        word: "ascii",
+        label: "settings.pick.icons.ascii",
+    },
+    Choice {
+        word: "nerd",
+        label: "settings.pick.icons.nerd",
+    },
 ];
 
 /// 上屏方式的三檔。**名字借命令那一套**（`commit.name.*`）：同一件事在設置頁和
 /// 在 `:yume-commit` 的回話裏得叫同一個名字，兩張表就會各自漂走。
 const IME_COMMIT_WAYS: &[Choice] = &[
     // **`default` 打頭，因為它是出廠那一檔**：寫下去等於不寫，由方案自己說了算。
-    Choice { word: "default", label: "commit.name.default" },
-    Choice { word: "delayed", label: "commit.name.delayed" },
-    Choice { word: "unique", label: "commit.name.unique" },
-    Choice { word: "fluency", label: "commit.name.fluency" },
+    Choice {
+        word: "default",
+        label: "commit.name.default",
+    },
+    Choice {
+        word: "delayed",
+        label: "commit.name.delayed",
+    },
+    Choice {
+        word: "unique",
+        label: "commit.name.unique",
+    },
+    Choice {
+        word: "fluency",
+        label: "commit.name.fluency",
+    },
 ];
 
 /// 字集過濾, yume's words with Yume's own names.
 const IME_CHARSETS: &[Choice] = &[
-    Choice { word: "all", label: "ime.charset.all" },
-    Choice { word: "common", label: "ime.charset.common" },
-    Choice { word: "tonggui", label: "ime.charset.tonggui" },
-    Choice { word: "harmonic", label: "ime.charset.harmonic" },
+    Choice {
+        word: "all",
+        label: "ime.charset.all",
+    },
+    Choice {
+        word: "common",
+        label: "ime.charset.common",
+    },
+    Choice {
+        word: "tonggui",
+        label: "ime.charset.tonggui",
+    },
+    Choice {
+        word: "harmonic",
+        label: "ime.charset.harmonic",
+    },
 ];
 
 /// 單字派, yume's words with Yume's own names, in the order ⌃⇧D steps.
 const IME_SINGLE_CHARS: &[Choice] = &[
-    Choice { word: "both", label: "ime.single-char.both" },
-    Choice { word: "primary", label: "ime.single-char.primary" },
-    Choice { word: "strict", label: "ime.single-char.strict" },
+    Choice {
+        word: "both",
+        label: "ime.single-char.both",
+    },
+    Choice {
+        word: "primary",
+        label: "ime.single-char.primary",
+    },
+    Choice {
+        word: "strict",
+        label: "ime.single-char.strict",
+    },
 ];
 
 /// 字集排序.
 const IME_CHARSET_SORTS: &[Choice] = &[
-    Choice { word: "original", label: "ime.sort.original" },
-    Choice { word: "common", label: "ime.sort.common" },
-    Choice { word: "tonggui", label: "ime.sort.tonggui" },
-    Choice { word: "harmonic", label: "ime.sort.harmonic" },
+    Choice {
+        word: "original",
+        label: "ime.sort.original",
+    },
+    Choice {
+        word: "common",
+        label: "ime.sort.common",
+    },
+    Choice {
+        word: "tonggui",
+        label: "ime.sort.tonggui",
+    },
+    Choice {
+        word: "harmonic",
+        label: "ime.sort.harmonic",
+    },
 ];
 
 const PANEL_DISPLAY_WAYS: &[Choice] = &[
-    Choice { word: "box", label: "settings.pick.display.box" },
-    Choice { word: "bottom", label: "settings.pick.display.bottom" },
-    Choice { word: "inline", label: "settings.pick.display.inline" },
+    Choice {
+        word: "box",
+        label: "settings.pick.display.box",
+    },
+    Choice {
+        word: "bottom",
+        label: "settings.pick.display.bottom",
+    },
+    Choice {
+        word: "inline",
+        label: "settings.pick.display.inline",
+    },
 ];
 
 /// `off` and yume's two modes. The labels are the names the status line
 /// and the page use too.
 pub const IME_ANNOTATION_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "annotation.mode.off" },
-    Choice { word: "multi", label: "annotation.mode.multi" },
-    Choice { word: "double", label: "annotation.mode.double" },
+    Choice {
+        word: "off",
+        label: "annotation.mode.off",
+    },
+    Choice {
+        word: "multi",
+        label: "annotation.mode.multi",
+    },
+    Choice {
+        word: "double",
+        label: "annotation.mode.double",
+    },
 ];
 
 const PANEL_PREEDIT_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "settings.pick.inline-preedit.off" },
-    Choice { word: "composition", label: "settings.pick.inline-preedit.composition" },
-    Choice { word: "preview", label: "settings.pick.inline-preedit.preview" },
+    Choice {
+        word: "off",
+        label: "settings.pick.inline-preedit.off",
+    },
+    Choice {
+        word: "composition",
+        label: "settings.pick.inline-preedit.composition",
+    },
+    Choice {
+        word: "preview",
+        label: "settings.pick.inline-preedit.preview",
+    },
 ];
 
 const THEME_MODE_WAYS: &[Choice] = &[
-    Choice { word: "auto", label: "settings.pick.mode.auto" },
-    Choice { word: "dark", label: "settings.pick.mode.dark" },
-    Choice { word: "light", label: "settings.pick.mode.light" },
+    Choice {
+        word: "auto",
+        label: "settings.pick.mode.auto",
+    },
+    Choice {
+        word: "dark",
+        label: "settings.pick.mode.dark",
+    },
+    Choice {
+        word: "light",
+        label: "settings.pick.mode.light",
+    },
 ];
 
 const THEME_GROUND_WAYS: &[Choice] = &[
-    Choice { word: "paint", label: "settings.pick.ground.paint" },
-    Choice { word: "terminal", label: "settings.pick.ground.terminal" },
+    Choice {
+        word: "paint",
+        label: "settings.pick.ground.paint",
+    },
+    Choice {
+        word: "terminal",
+        label: "settings.pick.ground.terminal",
+    },
 ];
 
 const THEME_STATUS_BAR_WAYS: &[Choice] = &[
-    Choice { word: "sunken", label: "settings.pick.status-bar.sunken" },
-    Choice { word: "raised", label: "settings.pick.status-bar.raised" },
+    Choice {
+        word: "sunken",
+        label: "settings.pick.status-bar.sunken",
+    },
+    Choice {
+        word: "raised",
+        label: "settings.pick.status-bar.raised",
+    },
 ];
 
 /// Warning: **兩個詞，没有同義詞**（`SystemImePolicy::parse` 自己的註釋這麽寫）：別的
 /// 字一律讀成 `auto`。所以這裏不許多寫一個「看着像」的選項——面板上切過去、檔裏
 /// 寫下去，而編輯器當它是 `auto`。「改一項要真的改得動」那條測試攔的就是這個。
 const KEYS_PRESET_WAYS: &[Choice] = &[
-    Choice { word: "helix", label: "settings.pick.preset.helix" },
-    Choice { word: "vim", label: "settings.pick.preset.vim" },
+    Choice {
+        word: "helix",
+        label: "settings.pick.preset.helix",
+    },
+    Choice {
+        word: "vim",
+        label: "settings.pick.preset.vim",
+    },
 ];
 
 const KEYS_FLAVOR_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "keys.flavor.off" },
-    Choice { word: "basic", label: "keys.flavor.basic" },
-    Choice { word: "full", label: "keys.flavor.full" },
+    Choice {
+        word: "off",
+        label: "keys.flavor.off",
+    },
+    Choice {
+        word: "basic",
+        label: "keys.flavor.basic",
+    },
+    Choice {
+        word: "full",
+        label: "keys.flavor.full",
+    },
 ];
 
 const IME_SYSTEM_WAYS: &[Choice] = &[
-    Choice { word: "auto", label: "settings.pick.system.auto" },
-    Choice { word: "keep", label: "settings.pick.system.keep" },
+    Choice {
+        word: "auto",
+        label: "settings.pick.system.auto",
+    },
+    Choice {
+        word: "keep",
+        label: "settings.pick.system.keep",
+    },
 ];
 
 const SELECTION_HIGHLIGHT_CASE_WAYS: &[Choice] = &[
-    Choice { word: "respect", label: "settings.pick.selection-highlight-case.respect" },
-    Choice { word: "ignore", label: "settings.pick.selection-highlight-case.ignore" },
-    Choice { word: "by_place", label: "settings.pick.selection-highlight-case.by-place" },
+    Choice {
+        word: "respect",
+        label: "settings.pick.selection-highlight-case.respect",
+    },
+    Choice {
+        word: "ignore",
+        label: "settings.pick.selection-highlight-case.ignore",
+    },
+    Choice {
+        word: "by_place",
+        label: "settings.pick.selection-highlight-case.by-place",
+    },
 ];
 
 const WHITESPACE_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "settings.pick.whitespace.off" },
-    Choice { word: "boundary", label: "settings.pick.whitespace.boundary" },
-    Choice { word: "selection", label: "settings.pick.whitespace.selection" },
-    Choice { word: "trailing", label: "settings.pick.whitespace.trailing" },
-    Choice { word: "all", label: "settings.pick.whitespace.all" },
+    Choice {
+        word: "off",
+        label: "settings.pick.whitespace.off",
+    },
+    Choice {
+        word: "boundary",
+        label: "settings.pick.whitespace.boundary",
+    },
+    Choice {
+        word: "selection",
+        label: "settings.pick.whitespace.selection",
+    },
+    Choice {
+        word: "trailing",
+        label: "settings.pick.whitespace.trailing",
+    },
+    Choice {
+        word: "all",
+        label: "settings.pick.whitespace.all",
+    },
 ];
 
 const EOL_DIAGNOSTIC_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "settings.pick.eol-diagnostics.off" },
-    Choice { word: "basic", label: "settings.pick.eol-diagnostics.basic" },
-    Choice { word: "full", label: "settings.pick.eol-diagnostics.full" },
+    Choice {
+        word: "off",
+        label: "settings.pick.eol-diagnostics.off",
+    },
+    Choice {
+        word: "basic",
+        label: "settings.pick.eol-diagnostics.basic",
+    },
+    Choice {
+        word: "full",
+        label: "settings.pick.eol-diagnostics.full",
+    },
 ];
 
 const IME_OTHERS_WAYS: &[Choice] = &[
-    Choice { word: "off", label: "settings.pick.others.off" },
-    Choice { word: "aside", label: "settings.pick.others.aside" },
-    Choice { word: "aside-and-back", label: "settings.pick.others.aside-and-back" },
+    Choice {
+        word: "off",
+        label: "settings.pick.others.off",
+    },
+    Choice {
+        word: "aside",
+        label: "settings.pick.others.aside",
+    },
+    Choice {
+        word: "aside-and-back",
+        label: "settings.pick.others.aside-and-back",
+    },
 ];
 
 const EDITOR_TAB_INSERTS_WAYS: &[Choice] = &[
-    Choice { word: "spaces", label: "settings.pick.tab-inserts.spaces" },
-    Choice { word: "tab", label: "settings.pick.tab-inserts.tab" },
+    Choice {
+        word: "spaces",
+        label: "settings.pick.tab-inserts.spaces",
+    },
+    Choice {
+        word: "tab",
+        label: "settings.pick.tab-inserts.tab",
+    },
 ];
 
 const EDITOR_LANGUAGE_WAYS: &[Choice] = &[
-    Choice { word: "auto", label: "settings.pick.language.auto" },
-    Choice { word: "zht", label: "settings.pick.language.zh" },
-    Choice { word: "zhs", label: "settings.pick.language.zhs" },
-    Choice { word: "en", label: "settings.pick.language.en" },
+    Choice {
+        word: "auto",
+        label: "settings.pick.language.auto",
+    },
+    Choice {
+        word: "zht",
+        label: "settings.pick.language.zh",
+    },
+    Choice {
+        word: "zhs",
+        label: "settings.pick.language.zhs",
+    },
+    Choice {
+        word: "en",
+        label: "settings.pick.language.en",
+    },
 ];
 
 const EDITOR_AMBIGUOUS_WIDTH_WAYS: &[Choice] = &[
-    Choice { word: "auto", label: "settings.pick.ambiguous-width.auto" },
-    Choice { word: "wide", label: "settings.pick.ambiguous-width.wide" },
-    Choice { word: "narrow", label: "settings.pick.ambiguous-width.narrow" },
+    Choice {
+        word: "auto",
+        label: "settings.pick.ambiguous-width.auto",
+    },
+    Choice {
+        word: "wide",
+        label: "settings.pick.ambiguous-width.wide",
+    },
+    Choice {
+        word: "narrow",
+        label: "settings.pick.ambiguous-width.narrow",
+    },
 ];
 
 /// **整張表。**
@@ -454,9 +871,9 @@ const EDITOR_AMBIGUOUS_WIDTH_WAYS: &[Choice] = &[
 /// `tab_width`、`wheel_step` 的上界與 `scrolloff` 的整個域也一樣。
 pub fn counted(table: &str, key: &str) -> Option<(usize, usize, bool)> {
     SETTINGS.iter().find_map(|one| match one.kind {
-        Kind::Count { low, high, zero, .. } if one.table == table && one.key == key => {
-            Some((low, high, zero.is_some()))
-        }
+        Kind::Count {
+            low, high, zero, ..
+        } if one.table == table && one.key == key => Some((low, high, zero.is_some())),
         _ => None,
     })
 }
@@ -503,7 +920,12 @@ pub const SETTINGS: &[Setting] = &[
         // Warning: **下界是 8**，和 `:view-wrap-height` 對齊：那一頭用的是
         // `wrap::MIN_WRAP_WIDTH`，而比它窄會把一個全角字擠到自己那一行上。面板、
         // 命令、檔案三處要是同一個下界。
-        kind: Kind::Count { low: 8, high: 64, zero: Some("settings.zero.as-tall-as-the-window"), off: None },
+        kind: Kind::Count {
+            low: 8,
+            high: 64,
+            zero: Some("settings.zero.as-tall-as-the-window"),
+            off: None,
+        },
         label: "settings.editor.zong-length",
         hint: "settings.editor.zong-length.hint",
         factory: "0",
@@ -512,7 +934,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "zong_gap",
         group: Group::Layout,
-        kind: Kind::Count { low: 0, high: 4, zero: None, off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 4,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.zong-gap",
         hint: "settings.editor.zong-gap.hint",
         factory: "0",
@@ -521,7 +948,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "pages_vertical",
         group: Group::Layout,
-        kind: Kind::Count { low: 1, high: 4, zero: None, off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 4,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.pages-vertical",
         hint: "settings.editor.pages-vertical.hint",
         factory: "1",
@@ -530,7 +962,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "pages_horizontal",
         group: Group::Layout,
-        kind: Kind::Count { low: 1, high: 4, zero: None, off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 4,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.pages-horizontal",
         hint: "settings.editor.pages-horizontal.hint",
         factory: "1",
@@ -539,7 +976,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "indent",
         group: Group::Layout,
-        kind: Kind::Count { low: 0, high: 8, zero: Some("settings.zero.no-indent"), off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 8,
+            zero: Some("settings.zero.no-indent"),
+            off: None,
+        },
         label: "settings.editor.indent",
         hint: "settings.editor.indent.hint",
         factory: "0",
@@ -548,7 +990,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "measure",
         group: Group::Layout,
-        kind: Kind::Count { low: 0, high: 400, zero: Some("settings.zero.as-wide-as-the-window"), off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 400,
+            zero: Some("settings.zero.as-wide-as-the-window"),
+            off: None,
+        },
         label: "settings.editor.measure",
         hint: "settings.editor.measure.hint",
         factory: "0",
@@ -575,7 +1022,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "hard_wrap",
         group: Group::Layout,
-        kind: Kind::Count { low: 1, high: 400, zero: Some("settings.zero.hard-wrap-unset"), off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 400,
+            zero: Some("settings.zero.hard-wrap-unset"),
+            off: None,
+        },
         label: "settings.editor.hard-wrap",
         hint: "settings.editor.hard-wrap.hint",
         factory: "0",
@@ -593,7 +1045,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "tint_past",
         group: Group::Layout,
-        kind: Kind::Count { low: 0, high: 400, zero: Some("settings.zero.no-tint"), off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 400,
+            zero: Some("settings.zero.no-tint"),
+            off: None,
+        },
         label: "settings.editor.tint-past",
         hint: "settings.editor.tint-past.hint",
         factory: "0",
@@ -631,7 +1088,12 @@ pub const SETTINGS: &[Setting] = &[
         group: Group::Layout,
         // 一格裝幾個半角字：**0（關），或者 2 到 8**。`into_config` 把 1 當成 0
         // （`at_most >= TATECHUYOKO_CLASSIC`），所以 `low` 是 2 而不是 0。
-        kind: Kind::Count { low: 2, high: 8, zero: Some("settings.zero.off"), off: None },
+        kind: Kind::Count {
+            low: 2,
+            high: 8,
+            zero: Some("settings.zero.off"),
+            off: None,
+        },
         label: "settings.editor.tatechuyoko",
         hint: "settings.editor.tatechuyoko.hint",
         factory: "0",
@@ -640,7 +1102,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "paper_ticks",
         group: Group::Layout,
-        kind: Kind::Count { low: 0, high: 64, zero: Some("settings.zero.off"), off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 64,
+            zero: Some("settings.zero.off"),
+            off: None,
+        },
         label: "settings.editor.paper-ticks",
         hint: "settings.editor.paper-ticks.hint",
         factory: "0",
@@ -758,7 +1225,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "indent_guides_skip_levels",
         group: Group::Marks,
-        kind: Kind::Count { low: 0, high: 8, zero: None, off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 8,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.indent-guides-skip-levels",
         hint: "settings.editor.indent-guides-skip-levels.hint",
         factory: "0",
@@ -857,7 +1329,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "table_row_lines",
         group: Group::Marks,
-        kind: Kind::Count { low: 1, high: 99, zero: Some("settings.zero.no-cap"), off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 99,
+            zero: Some("settings.zero.no-cap"),
+            off: None,
+        },
         label: "settings.editor.table-row-lines",
         hint: "settings.editor.table-row-lines.hint",
         factory: "0",
@@ -976,7 +1453,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "scrolloff",
         group: Group::Interface,
-        kind: Kind::Count { low: 0, high: 20, zero: None, off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 20,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.scrolloff",
         hint: "settings.editor.scrolloff.hint",
         factory: "5",
@@ -985,7 +1467,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "wheel_step",
         group: Group::Interface,
-        kind: Kind::Count { low: 1, high: 10, zero: None, off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 10,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.wheel-step",
         hint: "settings.editor.wheel-step.hint",
         factory: "3",
@@ -1030,7 +1517,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "mouse_hover_delay",
         group: Group::Interface,
-        kind: Kind::Count { low: 0, high: 5000, zero: None, off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 5000,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.mouse-hover-delay",
         hint: "settings.editor.mouse-hover-delay.hint",
         factory: "500",
@@ -1189,7 +1681,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "theme",
         key: "inactive",
         group: Group::Colours,
-        kind: Kind::Count { low: 50, high: 100, zero: None, off: None },
+        kind: Kind::Count {
+            low: 50,
+            high: 100,
+            zero: None,
+            off: None,
+        },
         label: "settings.theme.inactive",
         hint: "settings.theme.inactive.hint",
         factory: "100",
@@ -1198,7 +1695,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "theme",
         key: "focus",
         group: Group::Colours,
-        kind: Kind::Count { low: 10, high: 100, zero: None, off: None },
+        kind: Kind::Count {
+            low: 10,
+            high: 100,
+            zero: None,
+            off: None,
+        },
         label: "settings.theme.focus",
         hint: "settings.theme.focus.hint",
         factory: "50",
@@ -1329,7 +1831,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "panel",
         key: "page_size",
         group: Group::Ime,
-        kind: Kind::Count { low: 1, high: 9, zero: None, off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 9,
+            zero: None,
+            off: None,
+        },
         label: "settings.panel.page-size",
         hint: "settings.panel.page-size.hint",
         factory: "6",
@@ -1370,7 +1877,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "word_completion",
         group: Group::Editing,
-        kind: Kind::Count { low: 0, high: 20, zero: Some("settings.zero.off"), off: None },
+        kind: Kind::Count {
+            low: 0,
+            high: 20,
+            zero: Some("settings.zero.off"),
+            off: None,
+        },
         label: "settings.editor.word-completion",
         hint: "settings.editor.word-completion.hint",
         factory: "7",
@@ -1379,7 +1891,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "completion_page_size",
         group: Group::Editing,
-        kind: Kind::Count { low: 1, high: 20, zero: None, off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 20,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.completion-page-size",
         hint: "settings.editor.completion-page-size.hint",
         factory: "6",
@@ -1415,7 +1932,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "indent_width",
         group: Group::Editing,
-        kind: Kind::Count { low: 1, high: 16, zero: None, off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 16,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.indent-width",
         hint: "settings.editor.indent-width.hint",
         factory: "4",
@@ -1424,7 +1946,12 @@ pub const SETTINGS: &[Setting] = &[
         table: "editor",
         key: "tab_width",
         group: Group::Editing,
-        kind: Kind::Count { low: 1, high: 16, zero: None, off: None },
+        kind: Kind::Count {
+            low: 1,
+            high: 16,
+            zero: None,
+            off: None,
+        },
         label: "settings.editor.tab-width",
         hint: "settings.editor.tab-width.hint",
         factory: "8",

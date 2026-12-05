@@ -105,12 +105,7 @@ impl Editor {
                 let k = cell(at);
                 if !k.is_empty() {
                     if let Some(&was) = seen.get(&k) {
-                        found.push(say!(
-                            "chaifen.duplicate-row-name",
-                            line + 1,
-                            k,
-                            was + 1
-                        ));
+                        found.push(say!("chaifen.duplicate-row-name", line + 1, k, was + 1));
                     } else {
                         seen.insert(k.clone(), line);
                         keys.push(k);
@@ -262,7 +257,9 @@ impl Editor {
                     .borrow_mut()
                     .entry(c)
                     .or_insert_with(|| {
-                        self.reader.read(&c.to_string()).and_then(|r| r.first().cloned())
+                        self.reader
+                            .read(&c.to_string())
+                            .and_then(|r| r.first().cloned())
                     })
                     .clone()
             };
@@ -360,13 +357,15 @@ impl Editor {
             true => self.book_texts(&root),
         };
         let words = texts.iter().flat_map(|(path, text)| {
-            crate::spell::words(text).into_iter().map(move |(line, word)| {
-                let at = match path {
-                    Some(path) => format!("{path}:{}", line + 1),
-                    None => (line + 1).to_string(),
-                };
-                (at, word)
-            })
+            crate::spell::words(text)
+                .into_iter()
+                .map(move |(line, word)| {
+                    let at = match path {
+                        Some(path) => format!("{path}:{}", line + 1),
+                        None => (line + 1).to_string(),
+                    };
+                    (at, word)
+                })
         });
         let found = crate::spell::misses(words, |w| {
             crate::spell::is_accepted(&accepted, w) || crate::spell::knows(&dict, w)
@@ -423,7 +422,11 @@ impl Editor {
         let mut listed: Vec<String> = self.wiki.by_name.keys().cloned().collect();
         listed.extend(self.own_words.iter().map(str::to_string));
         let found = {
-            let read = |c: char| self.reader.read(&c.to_string()).and_then(|r| r.into_iter().next());
+            let read = |c: char| {
+                self.reader
+                    .read(&c.to_string())
+                    .and_then(|r| r.into_iter().next())
+            };
             let words = crate::typo::Segmented(self.segmenter.as_ref());
             let typos = match self.reader.available() {
                 true => crate::typo::Typos::new(&words, &read),
@@ -520,7 +523,11 @@ impl Editor {
                     .find(|(p, _)| *p == canon)
                     .map(|(_, t)| t.clone())
                     .unwrap_or(text);
-                let shown = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+                let shown = path
+                    .strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 Some((Some(shown), text))
             })
             .collect()
@@ -677,9 +684,12 @@ impl Editor {
         let global = self.where_config.clone().filter(|p| p.is_file());
         // 項目那一份：核心自己認得 `.yumete` 這個記號，照 `project_root` 同一條規矩。
         let root = self.project_root();
-        let local = [root.join(".yumete").join("config.toml"), root.join(".yumete.toml")]
-            .into_iter()
-            .find(|p| p.is_file());
+        let local = [
+            root.join(".yumete").join("config.toml"),
+            root.join(".yumete.toml"),
+        ]
+        .into_iter()
+        .find(|p| p.is_file());
         let data = self.where_data.clone();
         let mut out = format!("# {} {}\n\n", say!("version.title"), self.build);
         out.push_str(&super::files::name_value_table(&[
@@ -687,7 +697,10 @@ impl Editor {
             (say!("version.config-global"), shown(global)),
             (say!("version.config-local"), shown(local)),
             (say!("version.data"), shown(data.clone())),
-            (say!("version.log"), shown(data.map(|d| d.join("yumete.log")))),
+            (
+                say!("version.log"),
+                shown(data.map(|d| d.join("yumete.log"))),
+            ),
         ]));
         self.show_listing(out, say!("version.title"));
     }
@@ -745,8 +758,11 @@ impl Editor {
             let jumps = listing
                 .lines()
                 .map(|line| {
-                    let digits: String =
-                        line.trim_start().chars().take_while(char::is_ascii_digit).collect();
+                    let digits: String = line
+                        .trim_start()
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect();
                     match line.trim_start().chars().nth(digits.len()) {
                         Some(':') => digits.parse().unwrap_or(0),
                         _ => 0,
@@ -882,13 +898,7 @@ impl Editor {
         let mut listing = String::new();
         for ch in order.iter().take(LISTING_LIMIT) {
             let (line, count, block) = &seen[ch];
-            listing.push_str(&say!(
-                "check.charset-outside",
-                line + 1,
-                ch,
-                block,
-                count
-            ));
+            listing.push_str(&say!("check.charset-outside", line + 1, ch, block, count));
             listing.push('\n');
         }
         self.show_listing(listing, say!("check.charset-results", name));

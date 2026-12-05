@@ -39,12 +39,20 @@ fn frame(editor: &mut Editor, config: &Config) -> String {
 
 /// The screen rows that hold a placeholder.
 fn picture_rows(shown: &str) -> Vec<usize> {
-    shown.lines().enumerate().filter(|(_, r)| r.contains(PLACEHOLDER)).map(|(n, _)| n).collect()
+    shown
+        .lines()
+        .enumerate()
+        .filter(|(_, r)| r.contains(PLACEHOLDER))
+        .map(|(n, _)| n)
+        .collect()
 }
 
 /// The screen row whose text holds `what`.
 fn row_of(shown: &str, what: &str) -> usize {
-    shown.lines().position(|r| r.contains(what)).unwrap_or_else(|| panic!("no {what}:\n{shown}"))
+    shown
+        .lines()
+        .position(|r| r.contains(what))
+        .unwrap_or_else(|| panic!("no {what}:\n{shown}"))
 }
 
 /// Whether pictures can be shown is one setting for the process, so the
@@ -77,14 +85,27 @@ fn a_display_block_is_its_picture_where_it_can_be() {
     let shown = frame(&mut editor, &config);
     let rows = picture_rows(&shown);
     assert!(!rows.is_empty(), "{shown}");
-    assert!(rows.iter().all(|&r| r > before && r < after), "inside the block's rows {before}..{after}:\n{shown}");
-    assert!(!shown.contains("frac"), "the source is under the picture:\n{shown}");
-    assert_eq!((row_of(&shown, "前文"), row_of(&shown, "後文")), (before, after), "{shown}");
+    assert!(
+        rows.iter().all(|&r| r > before && r < after),
+        "inside the block's rows {before}..{after}:\n{shown}"
+    );
+    assert!(
+        !shown.contains("frac"),
+        "the source is under the picture:\n{shown}"
+    );
+    assert_eq!(
+        (row_of(&shown, "前文"), row_of(&shown, "後文")),
+        (before, after),
+        "{shown}"
+    );
     let owed = String::from_utf8(graphics::take_pending()).unwrap();
     assert!(owed.starts_with("\x1b_Ga=T,U=1,f=100,"), "{owed:?}");
     // The same page again: nothing to upload.
     assert_eq!(frame(&mut editor, &config), shown);
-    assert!(graphics::take_pending().is_empty(), "an unchanged picture is not sent twice");
+    assert!(
+        graphics::take_pending().is_empty(),
+        "an unchanged picture is not sent twice"
+    );
 
     // The setting off: the source.
     config.editor.maths_in_place = false;
@@ -103,7 +124,11 @@ fn a_display_block_is_its_picture_where_it_can_be() {
     let open = frame(&mut editor, &config);
     assert!(!open.contains(PLACEHOLDER), "{open}");
     assert!(open.contains("frac"), "{open}");
-    assert_eq!((row_of(&open, "前文"), row_of(&open, "後文")), (before, after), "{open}");
+    assert_eq!(
+        (row_of(&open, "前文"), row_of(&open, "後文")),
+        (before, after),
+        "{open}"
+    );
     // And out of it again.
     for _ in 0..2 {
         editor.on_key(Key::Char('j'));
@@ -113,7 +138,10 @@ fn a_display_block_is_its_picture_where_it_can_be() {
     // A broken formula stays source, never an empty block.
     let mut broken = page("前文\n$$\n\\frac{a}{\n$$\n後文", Syntax::Markdown);
     let shown = frame(&mut broken, &config);
-    assert!(!shown.contains(PLACEHOLDER) && shown.contains("frac"), "{shown}");
+    assert!(
+        !shown.contains(PLACEHOLDER) && shown.contains("frac"),
+        "{shown}"
+    );
 
     graphics::set_support(Support::None);
 }
@@ -133,8 +161,16 @@ fn a_typst_block_is_its_picture_once_made() {
         ratatui::style::Color::Rgb(r, g, b) => (r, g, b),
         other => panic!("not RGB: {other:?}"),
     };
-    let maths = Maths { source: "a + b".into(), latex: false, display: true };
-    let key = yumete_tui::maths::Key { maths, ink, cell_height: graphics::cell_pixels().1 };
+    let maths = Maths {
+        source: "a + b".into(),
+        latex: false,
+        display: true,
+    };
+    let key = yumete_tui::maths::Key {
+        maths,
+        ink,
+        cell_height: graphics::cell_pixels().1,
+    };
     // A PNG header saying 40 × 40 pixels: four cells by two at 10 × 20.
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     png.extend(40u32.to_be_bytes());
@@ -146,6 +182,15 @@ fn a_typst_block_is_its_picture_once_made() {
     let (columns, tall) = yumete_tui::maths::cells_for((40, 40), graphics::cell_pixels(), (60, 3));
     assert_eq!(rows.len(), tall as usize, "{shown}");
     assert!(rows.iter().all(|&r| r > before && r < after), "{shown}");
-    assert_eq!(shown.lines().nth(rows[0]).unwrap().matches(PLACEHOLDER).count(), columns as usize, "{shown}");
+    assert_eq!(
+        shown
+            .lines()
+            .nth(rows[0])
+            .unwrap()
+            .matches(PLACEHOLDER)
+            .count(),
+        columns as usize,
+        "{shown}"
+    );
     graphics::set_support(Support::None);
 }

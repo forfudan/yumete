@@ -176,10 +176,15 @@ pub fn has_bar(line: &str) -> bool {
 /// line under a piped table stays prose (「見上表 | 附註」 right after a
 /// table is a note, as it always was here), though GitHub would read it as a
 /// row.
-fn rows_make_a_table(mut line: impl FnMut(usize) -> Option<String>, first: usize, last: usize) -> bool {
+fn rows_make_a_table(
+    mut line: impl FnMut(usize) -> Option<String>,
+    first: usize,
+    last: usize,
+) -> bool {
     let all_piped = (first..=last).all(|i| line(i).is_some_and(|l| is_row(&l)));
     let bare_header = line(first).is_some_and(|l| !is_row(&l));
-    all_piped || (bare_header && first < last && line(first + 1).is_some_and(|l| rule_of(&l).is_some()))
+    all_piped
+        || (bare_header && first < last && line(first + 1).is_some_and(|l| rule_of(&l).is_some()))
 }
 
 /// Which lines of `text` are rows of a `|` table — one flag per line.
@@ -326,7 +331,10 @@ pub fn pipes_from(text: &str, escaped: bool) -> Vec<usize> {
     let readings = match text.contains('{') {
         true => {
             let chars: Vec<char> = text.chars().collect();
-            crate::ruby::groups(&chars, crate::ruby::Dialects::only(crate::ruby::Dialect::Markdown))
+            crate::ruby::groups(
+                &chars,
+                crate::ruby::Dialects::only(crate::ruby::Dialect::Markdown),
+            )
         }
         false => Vec::new(),
     };
@@ -416,7 +424,10 @@ pub fn boxes_of(line: &str, wall: Wall) -> Vec<(usize, usize)> {
     // A row is allowed to end without its closing pipe. What follows the last
     // one is then a cell; when it is blank, the pipe *was* the closing one.
     let tail = (bars[bars.len() - 1] + 1, chars.len());
-    if chars[tail.0.min(chars.len())..].iter().any(|c| !c.is_whitespace()) {
+    if chars[tail.0.min(chars.len())..]
+        .iter()
+        .any(|c| !c.is_whitespace())
+    {
         raw.push(tail);
     }
     raw
@@ -513,7 +524,9 @@ pub fn region(mut line: impl FnMut(usize) -> Option<String>, at: usize) -> Optio
     }
     // Only the second line is the rule. A later row whose cells all happen to
     // be dashes is a row of dashes, and GitHub agrees.
-    let aligns = line(first + 1).filter(|_| first < last).and_then(|l| rule_of(&l));
+    let aligns = line(first + 1)
+        .filter(|_| first < last)
+        .and_then(|l| rule_of(&l));
     let rule = aligns.as_ref().map(|_| first + 1);
     let mut columns = aligns.as_ref().map_or(0, Vec::len);
     for i in first..=last {
@@ -580,7 +593,8 @@ impl Parts {
         // `clamp(1, 0)` panics, and a table with no header is a table somebody
         // is in the middle of writing.
         let at = at.max(1).min(self.rows.len().max(1));
-        self.rows.insert(at, vec![String::new(); self.columns().max(1)]);
+        self.rows
+            .insert(at, vec![String::new(); self.columns().max(1)]);
         at
     }
 
@@ -675,11 +689,10 @@ impl Parts {
         self.rows[1..].sort_by(|a, b| {
             for &(column, descending) in keys {
                 let (ka, kb) = (key(a, column), key(b, column));
-                let order = ka
-                    .0
-                    .cmp(&kb.0)
-                    .then(ka.1.total_cmp(&kb.1))
-                    .then_with(|| ka.2.cmp(&kb.2));
+                let order =
+                    ka.0.cmp(&kb.0)
+                        .then(ka.1.total_cmp(&kb.1))
+                        .then_with(|| ka.2.cmp(&kb.2));
                 let order = match descending {
                     true => order.reverse(),
                     false => order,
@@ -1122,7 +1135,6 @@ pub const FOLD_MARK: &str = ">";
 /// those sixteen characters, with eleven more scrolled off to the left.
 pub const HEAD_MARK: &str = "<";
 
-
 /// The drawn padding that squares a table up, row by row.
 ///
 /// **Measured and drawn are two lists** (#283). `rows` carries
@@ -1142,8 +1154,10 @@ pub fn padding(
         .iter()
         .map(|(line, _)| line.trim_end_matches(['\n', '\r']).chars().collect())
         .collect();
-    let boxed: Vec<Vec<(usize, usize)>> = rows.iter().map(|(line, _)| boxes_of(line, wall)).collect();
-    let spans: Vec<Vec<(usize, usize)>> = rows.iter().map(|(line, _)| cells_of(line, wall)).collect();
+    let boxed: Vec<Vec<(usize, usize)>> =
+        rows.iter().map(|(line, _)| boxes_of(line, wall)).collect();
+    let spans: Vec<Vec<(usize, usize)>> =
+        rows.iter().map(|(line, _)| cells_of(line, wall)).collect();
     // **The alignments come in rather than being read off `rows`.** They are
     // written on the rule row, and the rows handed here are only the ones
     // being measured (#378) — scroll a long table past its own head and the
@@ -1336,7 +1350,9 @@ fn visible_width(chars: &[char], (start, end): (usize, usize), hidden: &[(usize,
         }
         at += g.chars().count();
     }
-    yumete_cjk::graphemes(&shown).map(yumete_cjk::grapheme_width).sum()
+    yumete_cjk::graphemes(&shown)
+        .map(yumete_cjk::grapheme_width)
+        .sum()
 }
 
 /// A rule row for a table this wide, for a header that has not got one yet.
@@ -1581,11 +1597,7 @@ mod tests {
         let out = format(&lines("| 字 | reading |\n| --- | --- |\n| 木 | mu |\n"));
         assert_eq!(
             out,
-            vec![
-                "| 字 | reading |",
-                "| -- | ------- |",
-                "| 木 | mu      |",
-            ]
+            vec!["| 字 | reading |", "| -- | ------- |", "| 木 | mu      |",]
         );
         // Every line is the same width *on the terminal*, which is the whole
         // point and the thing a character count gets wrong.
@@ -1602,7 +1614,9 @@ mod tests {
 
     #[test]
     fn alignment_is_visible_in_the_source() {
-        let out = format(&lines("| n | x |\n| ---: | :-: |\n| 1 | ab |\n| 1000 | c |\n"));
+        let out = format(&lines(
+            "| n | x |\n| ---: | :-: |\n| 1 | ab |\n| 1000 | c |\n",
+        ));
         assert_eq!(
             out,
             vec![
@@ -1719,7 +1733,11 @@ mod tests {
         assert_ne!(bare, told, "the column heard about the mark");
         let width = |runs: &[Vec<(usize, String)>]| {
             runs.iter()
-                .map(|row| row.iter().map(|(_, text)| text.chars().count()).sum::<usize>())
+                .map(|row| {
+                    row.iter()
+                        .map(|(_, text)| text.chars().count())
+                        .sum::<usize>()
+                })
                 .collect::<Vec<usize>>()
         };
         assert_eq!(
@@ -1768,7 +1786,16 @@ mod tests {
         let with: Vec<(String, Vec<(usize, usize)>)> =
             lines(text).into_iter().map(|l| (l, Vec::new())).collect();
         assert!(
-            padding(&with, Wall::Pipe, Some(1), &aligns_of(&with, Some(1)), &[], &[]).iter().all(|r| r.is_empty()),
+            padding(
+                &with,
+                Wall::Pipe,
+                Some(1),
+                &aligns_of(&with, Some(1)),
+                &[],
+                &[]
+            )
+            .iter()
+            .all(|r| r.is_empty()),
             "nothing to draw, so nothing is drawn"
         );
     }
@@ -1915,8 +1942,17 @@ mod tests {
         assert!(out[2].contains(&long), "…and no cell is truncated");
         // The first column still lines up: 甲 / 一 / 二 are all one square, so
         // the second pipe stands in the same place on every row.
-        let pipe = |row: &str| row.char_indices().filter(|(_, c)| *c == '|').nth(1).map(|(i, _)| i);
-        assert_eq!(pipe(&out[0]), pipe(&out[2]), "the columns before it still line up");
+        let pipe = |row: &str| {
+            row.char_indices()
+                .filter(|(_, c)| *c == '|')
+                .nth(1)
+                .map(|(i, _)| i)
+        };
+        assert_eq!(
+            pipe(&out[0]),
+            pipe(&out[2]),
+            "the columns before it still line up"
+        );
     }
 
     #[test]
@@ -2012,7 +2048,10 @@ mod proof_292 {
         // 的最寬格子是一整段，於是別的每一行都補到那麼寬」——那是單張表的病。而這一
         // 句量的是「整個文檔集加起來」，它**隨文檔一起長**，所以每隔一陣就要調大一次。
         // 累計該不該換成一個不隨文檔長大的說法（比如補的字節不許超過表格自身），還沒定。
-        assert!(total < 400_000, "every table together would add {total} bytes");
+        assert!(
+            total < 400_000,
+            "every table together would add {total} bytes"
+        );
     }
 }
 
@@ -2024,15 +2063,32 @@ mod bare_tables {
     /// (GFM), and a bar in a sentence is not.
     #[test]
     fn a_table_without_outer_pipes_is_one_under_a_rule_row() {
-        let doc = ["姓 | 名", "--- | ---", "李 | 白", "", "a | b in a sentence", "| c |"];
+        let doc = [
+            "姓 | 名",
+            "--- | ---",
+            "李 | 白",
+            "",
+            "a | b in a sentence",
+            "| c |",
+        ];
         let line = |i: usize| doc.get(i).map(|l| l.to_string());
         let found = region(line, 0).expect("a table");
-        assert_eq!((found.first, found.last, found.rule, found.columns), (0, 2, Some(1), 2));
+        assert_eq!(
+            (found.first, found.last, found.rule, found.columns),
+            (0, 2, Some(1), 2)
+        );
         assert_eq!(region(line, 2).map(|r| r.first), Some(0));
         assert!(region(line, 4).is_none(), "a bar in prose");
-        assert_eq!(region(line, 5).map(|r| (r.first, r.last)), Some((5, 5)), "a piped row stands alone");
+        assert_eq!(
+            region(line, 5).map(|r| (r.first, r.last)),
+            Some((5, 5)),
+            "a piped row stands alone"
+        );
         assert_eq!(split("姓 | 名"), ["姓", "名"]);
         assert_eq!(rule_of("--- | :---:").map(|a| a.len()), Some(2));
-        assert_eq!(row_lines(&doc.join("\n")), [true, true, true, false, false, true]);
+        assert_eq!(
+            row_lines(&doc.join("\n")),
+            [true, true, true, false, false, true]
+        );
     }
 }

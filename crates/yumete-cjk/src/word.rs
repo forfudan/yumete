@@ -251,7 +251,9 @@ mod tests {
         for &(first, last, name) in crate::blocks::BLOCKS {
             let want = TAKEN.contains(&name);
             for cp in first..=last {
-                let Some(c) = char::from_u32(cp) else { continue };
+                let Some(c) = char::from_u32(cp) else {
+                    continue;
+                };
                 // 〇 與 々 住在標點區塊裏，是兩個單點例外；・ 是片假名區塊裏
                 // 唯一一個不收的。
                 if matches!(cp, 0x3005 | 0x3007 | 0x30FB) {

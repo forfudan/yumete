@@ -25,12 +25,18 @@ pub enum Alarm {
 /// Whether `c` is one of them, and which kind.
 pub fn alarm(c: char) -> Option<Alarm> {
     match c {
-        '\u{00A0}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3164}' | '\u{FFA0}' => {
-            Some(Alarm::Space)
-        }
-        '\u{00AD}' | '\u{180E}' | '\u{200B}' | '\u{200C}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' => {
-            Some(Alarm::Hidden)
-        }
+        '\u{00A0}'
+        | '\u{2000}'..='\u{200A}'
+        | '\u{202F}'
+        | '\u{205F}'
+        | '\u{3164}'
+        | '\u{FFA0}' => Some(Alarm::Space),
+        '\u{00AD}'
+        | '\u{180E}'
+        | '\u{200B}'
+        | '\u{200C}'
+        | '\u{2060}'..='\u{2064}'
+        | '\u{FEFF}' => Some(Alarm::Hidden),
         _ if bidi_control(c) => Some(Alarm::Hidden),
         _ => None,
     }
@@ -89,7 +95,10 @@ mod tests {
     /// draws, rustc's nine among them, takes no cell and has its name.
     #[test]
     fn the_bidi_controls_are_hidden_and_named() {
-        let rustc = ['\u{202A}', '\u{202B}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{202C}', '\u{2069}'];
+        let rustc = [
+            '\u{202A}', '\u{202B}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}',
+            '\u{202C}', '\u{2069}',
+        ];
         let marks = ['\u{200E}', '\u{200F}', '\u{061C}'];
         for c in rustc.into_iter().chain(marks) {
             assert!(bidi_control(c), "{c:?}");
@@ -114,7 +123,10 @@ mod tests {
     /// so the status line never says a bare code point for one.
     #[test]
     fn every_alarming_character_is_named() {
-        for c in (0..=0x10FFFFu32).filter_map(char::from_u32).filter(|&c| alarm(c).is_some()) {
+        for c in (0..=0x10FFFFu32)
+            .filter_map(char::from_u32)
+            .filter(|&c| alarm(c).is_some())
+        {
             assert!(name(c).is_some_and(|n| !n.is_empty()), "U+{:04X}", c as u32);
         }
     }

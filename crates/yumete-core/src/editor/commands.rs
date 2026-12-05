@@ -70,7 +70,11 @@ impl Editor {
     }
 
     /// [`Self::asks_to_swap`] for a range of [`crate::command::Rows`].
-    pub(super) fn asks_to_swap_rows(&mut self, rows: Option<&crate::command::Rows>, line: &str) -> bool {
+    pub(super) fn asks_to_swap_rows(
+        &mut self,
+        rows: Option<&crate::command::Rows>,
+        line: &str,
+    ) -> bool {
         let Some((first, second)) = rows.and_then(|rows| self.a_backwards_range(rows)) else {
             return false;
         };
@@ -97,7 +101,11 @@ impl Editor {
         // 得到它自己的那一格 `p.force`，不必再有人把它接回去。
         let force = command::forced(line);
         let unmet = |e: &Self| -> Vec<command::Need> {
-            command::needs_of(line).iter().copied().filter(|need| !e.meets(*need)).collect()
+            command::needs_of(line)
+                .iter()
+                .copied()
+                .filter(|need| !e.meets(*need))
+                .collect()
         };
         let missing = unmet(self);
         if missing.is_empty() || self.quiet_view {
@@ -137,8 +145,14 @@ impl Editor {
     ///   and `:file-rename` are not held.
     /// - **A save on a preview** (`:w`, `:w!`, `:up`, `:write-as`,
     ///   `:file-rename`, `:wbc`) says it has no file and writes nothing.
-    fn front_page_takes(&mut self, command: &Command) -> Option<Result<CommandOutcome, EditorError>> {
-        let quits = matches!(command, Command::Quit { .. } | Command::QuitAll { .. } | Command::QuitError { .. });
+    fn front_page_takes(
+        &mut self,
+        command: &Command,
+    ) -> Option<Result<CommandOutcome, EditorError>> {
+        let quits = matches!(
+            command,
+            Command::Quit { .. } | Command::QuitAll { .. } | Command::QuitError { .. }
+        );
         // Warning: **面板開着時 `:q` 關的是面板，不是編輯器。** 一個人在設置頁上
         // 按 `:q`，想關的永遠是眼前這一扇；把整個編輯器帶走是不可逆的。
         // Warning: **`:qa` 和 `:q` 走同一條。** 不接的話它會把整個編輯器帶走，而
@@ -205,7 +219,12 @@ impl Editor {
 
     /// **Which way a switch now stands**, said: `on` when it is on, `off`
     /// when it is off.
-    fn said_toggle(&mut self, now: bool, on: String, off: String) -> Result<CommandOutcome, EditorError> {
+    fn said_toggle(
+        &mut self,
+        now: bool,
+        on: String,
+        off: String,
+    ) -> Result<CommandOutcome, EditorError> {
         self.status = if now { on } else { off };
         Ok(CommandOutcome::Continue)
     }
@@ -312,7 +331,8 @@ impl Editor {
                     true => {
                         let root = self.root();
                         let flat = root.join(".yumete.toml");
-                        match flat.is_file() && !root.join(".yumete").join("config.toml").is_file() {
+                        match flat.is_file() && !root.join(".yumete").join("config.toml").is_file()
+                        {
                             true => flat,
                             false => root.join(".yumete").join("config.toml"),
                         }
@@ -381,8 +401,32 @@ impl Editor {
                 self.exit_code = code;
                 Ok(out)
             }
-            Command::Substitute { pattern, replacement, global, ignore_case, literal, confirm, count_only, reshape, pinyin, glyphs, rows } => {
-                let how = Substitution { pattern: &pattern, replacement: &replacement, global, ignore_case, literal, confirm, count_only, reshape, pinyin, glyphs, rows };
+            Command::Substitute {
+                pattern,
+                replacement,
+                global,
+                ignore_case,
+                literal,
+                confirm,
+                count_only,
+                reshape,
+                pinyin,
+                glyphs,
+                rows,
+            } => {
+                let how = Substitution {
+                    pattern: &pattern,
+                    replacement: &replacement,
+                    global,
+                    ignore_case,
+                    literal,
+                    confirm,
+                    count_only,
+                    reshape,
+                    pinyin,
+                    glyphs,
+                    rows,
+                };
                 self.substitute_command(how, line);
                 Ok(CommandOutcome::Continue)
             }
@@ -463,8 +507,11 @@ impl Editor {
                 // switch typed alone turns its setting round: at 中階, where
                 // nothing is drawn, a spelling that is read is turned off.
                 self.render_ruby(dialect, on.over(self.ruby_configured().contains(dialect)));
-                let listed_names: Vec<String> =
-                    self.ruby_configured().iter().map(|d| d.name().to_string()).collect();
+                let listed_names: Vec<String> = self
+                    .ruby_configured()
+                    .iter()
+                    .map(|d| d.name().to_string())
+                    .collect();
                 self.status = if listed_names.is_empty() {
                     say!("ruby.layout-off")
                 } else {
@@ -480,7 +527,9 @@ impl Editor {
                 self.format_ruby(dialect);
                 Ok(CommandOutcome::Continue)
             }
-            Command::WriteQuit { path, force } => self.write_then_quit(path.as_deref(), false, force),
+            Command::WriteQuit { path, force } => {
+                self.write_then_quit(path.as_deref(), false, force)
+            }
             Command::WriteQuitAll { force } => self.write_quit_all(force),
             // `:x` and `:xit`: the same, and the save is skipped when nothing
             // was changed. A path is an instruction, so it is always written.
@@ -514,9 +563,7 @@ impl Editor {
                         self.definition_preview = true;
                         self.search_columns(&pattern)
                     }
-                    crate::command::Axis::Column => {
-                        self.status = say!("table.not-in-a-table")
-                    }
+                    crate::command::Axis::Column => self.status = say!("table.not-in-a-table"),
                 }
                 Ok(CommandOutcome::Continue)
             }
@@ -546,11 +593,19 @@ impl Editor {
             }
             Command::SetNumberFill(on) => {
                 self.number_fill = on.over(self.number_fill);
-                self.said_toggle(self.number_fill, say!("layout.line-numbers-on-a-band"), say!("layout.line-numbers-on-the-page"))
+                self.said_toggle(
+                    self.number_fill,
+                    say!("layout.line-numbers-on-a-band"),
+                    say!("layout.line-numbers-on-the-page"),
+                )
             }
             Command::SetLineBreaks(on) => {
                 self.line_breaks = on.over(self.line_breaks);
-                self.said_toggle(self.line_breaks, say!("layout.line-breaks-on"), say!("layout.line-breaks-off"))
+                self.said_toggle(
+                    self.line_breaks,
+                    say!("layout.line-breaks-on"),
+                    say!("layout.line-breaks-off"),
+                )
             }
             Command::SetZen(on) => {
                 self.zen = on.over(self.zen);
@@ -583,7 +638,11 @@ impl Editor {
             }
             Command::SetScrollbar(on) => {
                 self.scrollbar = on.over(self.scrollbar);
-                self.said_toggle(self.scrollbar, say!("layout.scrollbar-on"), say!("layout.scrollbar-off"))
+                self.said_toggle(
+                    self.scrollbar,
+                    say!("layout.scrollbar-on"),
+                    say!("layout.scrollbar-off"),
+                )
             }
             Command::SetEolDiagnostics(word) => {
                 if let Some(level) = word.as_deref().and_then(crate::problem::level_from_word) {
@@ -713,7 +772,11 @@ impl Editor {
             }
             Command::Recover => self.recover(),
             Command::History(mode, path) => {
-                let asked = path.as_deref().map(str::trim).filter(|p| !p.is_empty()).map(|p| self.here_path(p));
+                let asked = path
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|p| !p.is_empty())
+                    .map(|p| self.here_path(p));
                 self.history_of_a_file(mode, asked);
                 Ok(CommandOutcome::Continue)
             }
@@ -735,7 +798,8 @@ impl Editor {
                     // window rather than turning it into a second view of the
                     // one it was split from.
                     self.seen_here.clear();
-                    self.open_file(self.here_path(file.as_ref())).map_err(EditorError::Io)?;
+                    self.open_file(self.here_path(file.as_ref()))
+                        .map_err(EditorError::Io)?;
                 }
                 Ok(CommandOutcome::Continue)
             }
@@ -816,10 +880,16 @@ impl Editor {
                 // stood, so nothing may write before its answers are in. The
                 // line's undo point is already announced, and the walk's
                 // writes and the rest join it.
-                if let Some(walk) = self.confirming.as_mut().filter(|_| matches!(outcome, Ok(CommandOutcome::Continue))) {
+                if let Some(walk) = self
+                    .confirming
+                    .as_mut()
+                    .filter(|_| matches!(outcome, Ok(CommandOutcome::Continue)))
+                {
                     walk.rest = Some(then);
                     walk.snapped = true;
-                } else if matches!(outcome, Ok(CommandOutcome::Continue)) && !(self.command_failed && self.as_vim()) {
+                } else if matches!(outcome, Ok(CommandOutcome::Continue))
+                    && !(self.command_failed && self.as_vim())
+                {
                     let said = std::mem::take(&mut self.status);
                     outcome = self.execute_now(&then);
                     if self.status.is_empty() {
@@ -832,7 +902,12 @@ impl Editor {
                 outcome
             }
             Command::GotoAddress(address) => self.goto_address(address),
-            Command::RangeThen { first, line: address, then, typed } => {
+            Command::RangeThen {
+                first,
+                line: address,
+                then,
+                typed,
+            } => {
                 if !self.range_jump(first.as_ref(), &address, then.is_some(), typed)? {
                     return Ok(CommandOutcome::Continue);
                 }
@@ -860,9 +935,10 @@ impl Editor {
             // helix's `:wbc path`: the file it is written to becomes its own,
             // the way `:write-as` makes it, so nothing is left unsaved when it
             // goes. A refusal or a question asked first leaves it open.
-            Command::WriteBufferClose { path: Some(path), force }
-                if self.buffer_holding(&self.here_path(&path)) != Some(self.current) =>
-            {
+            Command::WriteBufferClose {
+                path: Some(path),
+                force,
+            } if self.buffer_holding(&self.here_path(&path)) != Some(self.current) => {
                 self.write_as(&path, force)?;
                 let target = self.here_path(&path);
                 let written = self.query.is_none()
@@ -877,11 +953,17 @@ impl Editor {
                 // Only a save of the buffer's own file closes it: a question
                 // asked first leaves it open to be answered.
                 match self.write_forcing(path.as_deref(), force)? {
-                    Wrote::Saved if !self.current_buffer().is_modified() => self.close_buffer(false),
+                    Wrote::Saved if !self.current_buffer().is_modified() => {
+                        self.close_buffer(false)
+                    }
                     _ => Ok(CommandOutcome::Continue),
                 }
             }
-            Command::Export { format, words, force } => self.export(&format, &words, force),
+            Command::Export {
+                format,
+                words,
+                force,
+            } => self.export(&format, &words, force),
             Command::ExportAsPreview { words, force } => self.export_as_preview(&words, force),
             Command::Conflicts => {
                 self.list_conflicts();
@@ -1029,7 +1111,11 @@ impl Editor {
             Command::SetHanging(want) => {
                 let on = want.over(self.hanging);
                 self.set_hanging_punctuation(on);
-                self.said_toggle(on, say!("layout.hung-punctuation-on"), say!("layout.hung-punctuation-off"))
+                self.said_toggle(
+                    on,
+                    say!("layout.hung-punctuation-on"),
+                    say!("layout.hung-punctuation-off"),
+                )
             }
             Command::Clipboard { yank } => {
                 if yank {
@@ -1081,14 +1167,14 @@ impl Editor {
                 match name {
                     // vim's file types too (`typescriptreact`, `markdown.pandoc`),
                     // `:setf` being one of this command's spellings.
-                    Some(name) => match crate::syntax::Syntax::parse(&name).or_else(|| crate::modeline::syntax_named(&name)) {
+                    Some(name) => match crate::syntax::Syntax::parse(&name)
+                        .or_else(|| crate::modeline::syntax_named(&name))
+                    {
                         Some(syntax) => {
                             self.set_syntax(syntax);
                             self.status = say!("render.markup-is", syntax.name());
                         }
-                        None => {
-                            self.status = say!("render.no-such-markup", name)
-                        }
+                        None => self.status = say!("render.no-such-markup", name),
                     },
                     None => {
                         self.status = say!("render.markup-is", self.syntax().name());
@@ -1164,8 +1250,7 @@ impl Editor {
             }
             // 正在打的那一段寫在哪，同上。
             Command::YumeInlinePreedit(mode) => {
-                self.scheme_request =
-                    Some(format!("inline-preedit:{}", mode.unwrap_or_default()));
+                self.scheme_request = Some(format!("inline-preedit:{}", mode.unwrap_or_default()));
                 Ok(CommandOutcome::Continue)
             }
             // 每頁幾條 and 輸入預測 ride the same channel as the two above, and
@@ -1225,25 +1310,49 @@ impl Editor {
             Command::Yazi => self.run_yazi(),
             Command::Decimo { args, put } => self.decimo(&args, put),
             Command::Read { what, shell, after } => self.read_into(what, shell, after, line),
-            Command::SubstituteAgain { bare: true, rows: None, .. } if !self.as_vim() => {
-                self.execute_now("search")
+            Command::SubstituteAgain {
+                bare: true,
+                rows: None,
+                ..
+            } if !self.as_vim() => self.execute_now("search"),
+            Command::SubstituteAgain { bare: true, .. } if !self.as_vim() => {
+                Err(EditorError::Command(CommandError::Unknown(
+                    line.trim().trim_start_matches(':').to_string(),
+                )))
             }
-            Command::SubstituteAgain { bare: true, .. } if !self.as_vim() => Err(EditorError::Command(CommandError::Unknown(line.trim().trim_start_matches(':').to_string()))),
-            Command::SubstituteAgain { keep_flags, flags, rows, .. } => {
+            Command::SubstituteAgain {
+                keep_flags,
+                flags,
+                rows,
+                ..
+            } => {
                 if self.asks_to_swap_rows(rows.as_ref(), line) {
                     return Ok(CommandOutcome::Continue);
                 }
-                self.substitute_again(keep_flags, &flags, rows.unwrap_or(command::Rows::Selection), false);
+                self.substitute_again(
+                    keep_flags,
+                    &flags,
+                    rows.unwrap_or(command::Rows::Selection),
+                    false,
+                );
                 Ok(CommandOutcome::Continue)
             }
-            Command::Put { register, above, at } => {
+            Command::Put {
+                register,
+                above,
+                at,
+            } => {
                 if self.asks_to_swap_rows(at.as_ref(), line) {
                     return Ok(CommandOutcome::Continue);
                 }
                 self.put_lines_command(register, above, at);
                 Ok(CommandOutcome::Continue)
             }
-            Command::Delete { register, count, rows } => {
+            Command::Delete {
+                register,
+                count,
+                rows,
+            } => {
                 if self.asks_to_swap_rows(rows.as_ref(), line) {
                     return Ok(CommandOutcome::Continue);
                 }
@@ -1281,11 +1390,19 @@ impl Editor {
             }
             Command::PreviewVertical(how) => {
                 self.preview_vertical = how.over(self.preview_vertical);
-                self.said_toggle(self.preview_vertical, say!("preview.vertical-on"), say!("preview.vertical-off"))
+                self.said_toggle(
+                    self.preview_vertical,
+                    say!("preview.vertical-on"),
+                    say!("preview.vertical-off"),
+                )
             }
             Command::PreviewTheme(how) => {
                 self.preview_theme = how.over(self.preview_theme);
-                self.said_toggle(self.preview_theme, say!("preview.theme-on"), say!("preview.theme-off"))
+                self.said_toggle(
+                    self.preview_theme,
+                    say!("preview.theme-on"),
+                    say!("preview.theme-off"),
+                )
             }
             Command::PreviewFit(fit) => {
                 if let Some(fit) = fit {
@@ -1368,7 +1485,11 @@ impl Editor {
                     true => say!("rulers.off"),
                     false => say!(
                         "rulers.on",
-                        self.rulers.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")
+                        self.rulers
+                            .iter()
+                            .map(usize::to_string)
+                            .collect::<Vec<_>>()
+                            .join(" ")
                     ),
                 };
                 Ok(CommandOutcome::Continue)
@@ -1425,7 +1546,11 @@ impl Editor {
                 let now = self.show_detail.unwrap_or_else(|| self.detail_opens_here());
                 let want = want.over(now);
                 self.show_detail = Some(want);
-                self.said_toggle(want, say!("ui.detail-panel-on"), say!("ui.detail-panel-off"))
+                self.said_toggle(
+                    want,
+                    say!("ui.detail-panel-on"),
+                    say!("ui.detail-panel-off"),
+                )
             }
             Command::Language(verb) => {
                 let Some(path) = self.current_buffer().path().map(Path::to_path_buf) else {
@@ -1445,11 +1570,19 @@ impl Editor {
             }
             Command::SetTypewriter(want) => {
                 self.typewriter = want.over(self.typewriter);
-                self.said_toggle(self.typewriter, say!("layout.typewriter-on"), say!("layout.typewriter-off"))
+                self.said_toggle(
+                    self.typewriter,
+                    say!("layout.typewriter-on"),
+                    say!("layout.typewriter-off"),
+                )
             }
             Command::SetFocus(want) => {
                 self.focus = want.over(self.focus);
-                self.said_toggle(self.focus, say!("layout.focus-on"), say!("layout.focus-off"))
+                self.said_toggle(
+                    self.focus,
+                    say!("layout.focus-on"),
+                    say!("layout.focus-off"),
+                )
             }
             Command::SetMeter(want) => {
                 self.meter = want.over(self.meter);
@@ -1503,8 +1636,11 @@ impl Editor {
                 // block past it keeps one colour, and 「the colours stop here」
                 // is what the reader sees; this is the one place that answers.
                 if let Some((lines, most)) = self.code_too_long_here() {
-                    self.status =
-                        format!("{} — {}", self.status, say!("layout.code-too-long", lines, most));
+                    self.status = format!(
+                        "{} — {}",
+                        self.status,
+                        say!("layout.code-too-long", lines, most)
+                    );
                 }
                 Ok(CommandOutcome::Continue)
             }
@@ -1523,7 +1659,11 @@ impl Editor {
             Command::SetTableNumbers(want) => {
                 let on = want.over(self.table_numbers);
                 self.table_numbers = on;
-                self.said_toggle(on, say!("table.column-numbers-on"), say!("table.column-numbers-off"))
+                self.said_toggle(
+                    on,
+                    say!("table.column-numbers-on"),
+                    say!("table.column-numbers-off"),
+                )
             }
             Command::SetTableHeader(want) => {
                 let now = self.table().map(|view| view.schema.header);
@@ -1689,11 +1829,17 @@ impl Editor {
                     self.line_numbers_chosen = Some(mode);
                 }
                 let now = self.line_numbers();
-                self.status = say!("view.line-numbers", crate::messages::say(match now {
-                    crate::editor::LineNumbers::Absolute => "label.line-numbers.absolute",
-                    crate::editor::LineNumbers::Relative => "label.line-numbers.relative",
-                    crate::editor::LineNumbers::None => "label.line-numbers.none",
-                }, &[]));
+                self.status = say!(
+                    "view.line-numbers",
+                    crate::messages::say(
+                        match now {
+                            crate::editor::LineNumbers::Absolute => "label.line-numbers.absolute",
+                            crate::editor::LineNumbers::Relative => "label.line-numbers.relative",
+                            crate::editor::LineNumbers::None => "label.line-numbers.none",
+                        },
+                        &[]
+                    )
+                );
                 Ok(CommandOutcome::Continue)
             }
             Command::SetSoftWrap(want) => {
@@ -1721,7 +1867,6 @@ impl Editor {
                 self.annotation_request = Some(word);
                 Ok(CommandOutcome::Continue)
             }
-
         }
     }
 
@@ -1740,7 +1885,9 @@ impl Editor {
     /// `Esc` is 「no」 — the same answer the last choice spells out, because a
     /// reader who wants out of a dialog reaches for `Esc` before reading it.
     pub(super) fn answer_query(&mut self, key: Key) {
-        let Some(asked) = self.query.take() else { return };
+        let Some(asked) = self.query.take() else {
+            return;
+        };
         // **Trashing is the one question every other key answers no to**:
         // the key that asked is a letter a reader may press twice, and
         // `Enter` is pressed by reflex, so nothing but `y` may trash.
@@ -1898,7 +2045,12 @@ impl Editor {
     /// or with references and the buffer is left alone; the buffer's own
     /// file changes the buffer first, so the screen says what the disk will,
     /// and the change is taken back when the save then fails.
-    fn answer_unencodable(&mut self, how: &Saving, force: bool, references: bool) -> Result<Wrote, EditorError> {
+    fn answer_unencodable(
+        &mut self,
+        how: &Saving,
+        force: bool,
+        references: bool,
+    ) -> Result<Wrote, EditorError> {
         if let Saving::Copy(path) = how {
             let target = self.here_path(path);
             let finish = self.insert_final_newline();
@@ -1917,7 +2069,9 @@ impl Editor {
                 let text = self.current_buffer().text();
                 self.replace_everything(&crate::encoding::with_references(was, &text));
             }
-            false => self.current_buffer_mut().set_encoding(crate::encoding::UTF_8),
+            false => self
+                .current_buffer_mut()
+                .set_encoding(crate::encoding::UTF_8),
         }
         let saved = match how {
             Saving::As(path) => self.write_as(path, force).map(|_| Wrote::Saved),
@@ -1962,7 +2116,10 @@ impl Editor {
         }
         let self_finish = self.insert_final_newline();
         let before = self.current_buffer().path().map(|p| self.real(p));
-        if let Err(err) = self.current_buffer_mut().save_as(target.clone(), force, self_finish) {
+        if let Err(err) = self
+            .current_buffer_mut()
+            .save_as(target.clone(), force, self_finish)
+        {
             if self.asked_about_encoding(&err, Saving::As(path.to_string()), force) {
                 return Ok(CommandOutcome::Continue);
             }
@@ -1982,7 +2139,12 @@ impl Editor {
 
     /// The question a save asks when the file's encoding cannot hold some of
     /// its characters.
-    fn unencodable_query(&self, found: &crate::encoding::Unencodable, how: Saving, force: bool) -> Query {
+    fn unencodable_query(
+        &self,
+        found: &crate::encoding::Unencodable,
+        how: Saving,
+        force: bool,
+    ) -> Query {
         let name = crate::encoding::name(found.encoding);
         let (line, col, c) = found.first;
         let sample: String = found.sample.iter().map(|c| format!("{c} ")).collect();
@@ -1991,15 +2153,46 @@ impl Editor {
             title: say!("encoding.ask-title", name),
             // One character is named once, not counted and listed again.
             body: match found.count {
-                1 => say!("encoding.ask-what-one", file, name, found.count, c, line, col, ""),
-                _ => say!("encoding.ask-what", file, name, found.count, c, line, col, sample.trim_end()),
+                1 => say!(
+                    "encoding.ask-what-one",
+                    file,
+                    name,
+                    found.count,
+                    c,
+                    line,
+                    col,
+                    ""
+                ),
+                _ => say!(
+                    "encoding.ask-what",
+                    file,
+                    name,
+                    found.count,
+                    c,
+                    line,
+                    col,
+                    sample.trim_end()
+                ),
             },
             choices: vec![
-                Answer { key: 'u', label: say!("encoding.ask-utf8") },
-                Answer { key: 'w', label: say!("encoding.ask-anyway") },
-                Answer { key: 'n', label: say!("encoding.ask-no") },
+                Answer {
+                    key: 'u',
+                    label: say!("encoding.ask-utf8"),
+                },
+                Answer {
+                    key: 'w',
+                    label: say!("encoding.ask-anyway"),
+                },
+                Answer {
+                    key: 'n',
+                    label: say!("encoding.ask-no"),
+                },
             ],
-            what: Asking::Unencodable { how, force, then: None },
+            what: Asking::Unencodable {
+                how,
+                force,
+                then: None,
+            },
             about: None,
         }
     }
@@ -2018,11 +2211,22 @@ impl Editor {
                 format!("{times:.1}")
             ),
             choices: vec![
-                Answer { key: 'y', label: say!("write.oversize-go") },
-                Answer { key: 'd', label: say!("write.oversize-look") },
-                Answer { key: 'n', label: say!("write.oversize-no") },
+                Answer {
+                    key: 'y',
+                    label: say!("write.oversize-go"),
+                },
+                Answer {
+                    key: 'd',
+                    label: say!("write.oversize-look"),
+                },
+                Answer {
+                    key: 'n',
+                    label: say!("write.oversize-no"),
+                },
             ],
-            what: Asking::OversizeWrite { path: path.map(str::to_string) },
+            what: Asking::OversizeWrite {
+                path: path.map(str::to_string),
+            },
             about: None,
         })
     }
@@ -2085,7 +2289,10 @@ impl Editor {
                 }
                 let self_finish = self.insert_final_newline();
                 let before = self.current_buffer().path().map(|p| self.real(p));
-                if let Err(err) = self.current_buffer_mut().save_as(target.clone(), force, self_finish) {
+                if let Err(err) =
+                    self.current_buffer_mut()
+                        .save_as(target.clone(), force, self_finish)
+                {
                     if self.asked_about_encoding(&err, Saving::As(path.to_string()), force) {
                         self.then_after_the_answer(Then::Quit(force));
                         return Ok(CommandOutcome::Continue);
@@ -2122,7 +2329,11 @@ impl Editor {
     /// What the command goes on to do once an encoding question standing
     /// now is answered with a save.
     pub(super) fn then_after_the_answer(&mut self, then: Then) {
-        if let Some(Query { what: Asking::Unencodable { then: slot, .. }, .. }) = &mut self.query {
+        if let Some(Query {
+            what: Asking::Unencodable { then: slot, .. },
+            ..
+        }) = &mut self.query
+        {
             *slot = Some(then);
         }
     }
@@ -2137,7 +2348,11 @@ impl Editor {
     /// Returns **what it did**, because the three are different things and the
     /// caller has to be able to tell them apart — not by sniffing the rendered
     /// status line, which differs by language and can be stale.
-    pub(super) fn write_forcing(&mut self, path: Option<&str>, force: bool) -> Result<Wrote, EditorError> {
+    pub(super) fn write_forcing(
+        &mut self,
+        path: Option<&str>,
+        force: bool,
+    ) -> Result<Wrote, EditorError> {
         // **The gate belongs on the path every write takes**, not on one arm of
         // the command match (#306). It was built on `:write` alone and left
         // there deliberately — `:w!` already says 「over whatever is there」 and
@@ -2170,18 +2385,14 @@ impl Editor {
                 let target = self.here_path(p);
                 match self.buffer_holding(&target) {
                     // Its own file, spelled another way: an ordinary save.
-                    Some(which) if which == self.current => {
-                        return self.write_forcing(None, force)
-                    }
+                    Some(which) if which == self.current => return self.write_forcing(None, force),
                     // Somebody else's file, and that somebody is holding it in
                     // memory: a copy written here is text they will overwrite
                     // from a buffer that still believes it is clean.
                     Some(which) => {
                         let name = self.buffers[which].display_name();
                         self.status = say!("buffer.already-open-elsewhere", name);
-                        return Err(EditorError::Io(std::io::Error::other(
-                            self.status.clone(),
-                        )));
+                        return Err(EditorError::Io(std::io::Error::other(self.status.clone())));
                     }
                     // A buffer with no name of its own takes this one, as vi
                     // does: there is no manuscript here for the copy to be a
@@ -2267,7 +2478,11 @@ impl Editor {
     /// table), and for the two the front end keeps: `:theme-fill` and
     /// `:yume-autocompletion`.
     pub fn switch_state(&self, line: &str) -> Option<bool> {
-        let head = line.strip_prefix(':').unwrap_or(line).split_whitespace().next()?;
+        let head = line
+            .strip_prefix(':')
+            .unwrap_or(line)
+            .split_whitespace()
+            .next()?;
         Some(match command::parse(head).ok()? {
             Command::ReloadAuto(_) => self.reload_auto,
             Command::SetReadonly(_) => self.current_buffer().is_readonly(),
@@ -2278,7 +2493,9 @@ impl Editor {
             Command::SetBlame(_) => self.blame_on,
             Command::DiffFold(_) => self.diff_fold,
             Command::SetHanging(_) => self.hanging,
-            Command::Preview(_) | Command::PreviewWindow(_) => self.preview_state_here() != PreviewState::None,
+            Command::Preview(_) | Command::PreviewWindow(_) => {
+                self.preview_state_here() != PreviewState::None
+            }
             Command::PreviewLock(_) => self.preview_state_here() == PreviewState::Locked,
             Command::PreviewBrowser(_) => self.browser_shows_here(),
             Command::PreviewVertical(_) => self.preview_vertical,
@@ -2301,9 +2518,15 @@ impl Editor {
             // The switch is a kind's, so the kind is read too: with none
             // typed yet there is nothing to say.
             Command::SetScrollbarMarks(_) => {
-                let kind = line.strip_prefix(':').unwrap_or(line).split_whitespace().nth(1)?;
+                let kind = line
+                    .strip_prefix(':')
+                    .unwrap_or(line)
+                    .split_whitespace()
+                    .nth(1)?;
                 match command::parse(&format!("{head} {kind}")).ok()? {
-                    Command::SetScrollbarMarks(Some((kind, _))) => self.scrollbar_marks.get(&kind)?,
+                    Command::SetScrollbarMarks(Some((kind, _))) => {
+                        self.scrollbar_marks.get(&kind)?
+                    }
                     _ => return None,
                 }
             }

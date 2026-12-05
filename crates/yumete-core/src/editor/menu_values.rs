@@ -107,7 +107,9 @@ impl Editor {
     /// tick, or nothing.
     pub(super) fn menu_value(&self, cmd: NormalCmd) -> Option<String> {
         match shows(cmd)? {
-            Shows::Is(setting, word) => (self.setting_word(setting)? == word).then(|| TICK.to_string()),
+            Shows::Is(setting, word) => {
+                (self.setting_word(setting)? == word).then(|| TICK.to_string())
+            }
             Shows::Now(setting) => {
                 let word = self.setting_word(setting)?;
                 Some(value_said(setting, &word))

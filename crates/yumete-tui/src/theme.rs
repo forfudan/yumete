@@ -184,7 +184,9 @@ pub fn chosen_mood() -> Option<&'static str> {
 
 /// What `:theme-fill` said, if it said anything.
 pub fn chosen_fill() -> Option<bool> {
-    FILL.load(Ordering::Relaxed).checked_sub(1).map(|fill| fill == 1)
+    FILL.load(Ordering::Relaxed)
+        .checked_sub(1)
+        .map(|fill| fill == 1)
 }
 
 /// **Forget what `:theme`, `:theme-mode` and `:theme-fill` chose**, so the
@@ -350,7 +352,12 @@ fn ground_is_dark(reply: &[u8]) -> Option<bool> {
     let (r, g, b) = (channel()?, channel()?, channel()?);
     // The reply is not complete until the third component has all its digits,
     // and a `/` after it — or a terminator — is what says so.
-    if !rest.split('/').nth(2)?.chars().any(|c| !c.is_ascii_hexdigit()) {
+    if !rest
+        .split('/')
+        .nth(2)?
+        .chars()
+        .any(|c| !c.is_ascii_hexdigit())
+    {
         return None;
     }
     let light = |v: f64| match v <= 0.04045 {
@@ -427,7 +434,11 @@ pub enum Accent {
 
 /// A colour as hue (degrees), lightness and saturation (both per cent).
 fn to_hsl((r, g, b): (u8, u8, u8)) -> (f64, f64, f64) {
-    let (r, g, b) = (f64::from(r) / 255.0, f64::from(g) / 255.0, f64::from(b) / 255.0);
+    let (r, g, b) = (
+        f64::from(r) / 255.0,
+        f64::from(g) / 255.0,
+        f64::from(b) / 255.0,
+    );
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
     let light = (max + min) / 2.0;
@@ -480,7 +491,9 @@ fn from_hsl(hue: f64, light: f64, sat: f64) -> Color {
 
 /// Relative luminance (WCAG), for the palette's own contrast questions.
 fn luminance(c: Color) -> f64 {
-    let Color::Rgb(r, g, b) = c else { panic!("not an rgb colour") };
+    let Color::Rgb(r, g, b) = c else {
+        panic!("not an rgb colour")
+    };
     0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 }
 
@@ -672,11 +685,7 @@ impl Palette {
             let step = (f64::from(paper) - f64::from(ink)) * f64::from(depth) / full;
             (f64::from(c) - step).round().clamp(0.0, 255.0) as u8
         };
-        Color::Rgb(
-            shift(r, ir, pr),
-            shift(g, ig, pg),
-            shift(b, ib, pb),
-        )
+        Color::Rgb(shift(r, ir, pr), shift(g, ig, pg), shift(b, ib, pb))
     }
 
     /// The word mark, laid over whatever the writing already carries.
@@ -939,7 +948,8 @@ impl Palette {
         }
         let paper = self.ladder.paper;
         let share = self.accent_share();
-        let mix = |a: u8, b: u8| -> u8 { ((a as i64) + (b as i64 - a as i64) * share / 1000) as u8 };
+        let mix =
+            |a: u8, b: u8| -> u8 { ((a as i64) + (b as i64 - a as i64) * share / 1000) as u8 };
         Color::Rgb(mix(r, paper.0), mix(g, paper.1), mix(b, paper.2))
     }
     /// A highlighter's ground — **金**, washed toward the page.
@@ -1064,7 +1074,11 @@ impl Palette {
 
     /// The paper, as a colour — the ground everything else is measured against.
     fn page_colour(self) -> Color {
-        Color::Rgb(self.ladder.paper.0, self.ladder.paper.1, self.ladder.paper.2)
+        Color::Rgb(
+            self.ladder.paper.0,
+            self.ladder.paper.1,
+            self.ladder.paper.2,
+        )
     }
 
     /// A ground of `accent`'s **hue**, set `off_page` away from the paper.
@@ -1135,7 +1149,11 @@ impl Palette {
     /// An accent washed toward the page until it sits `off_page` from it —
     /// and further, if the writing on it would not clear `readable`.
     fn washed_to(self, accent: (u8, u8, u8), off_page: f64, readable: f64) -> Color {
-        let paper = Color::Rgb(self.ladder.paper.0, self.ladder.paper.1, self.ladder.paper.2);
+        let paper = Color::Rgb(
+            self.ladder.paper.0,
+            self.ladder.paper.1,
+            self.ladder.paper.2,
+        );
         let text = self.text();
         let mut chosen = self.washed_toward(accent, 90);
         // From the page outward: the first mix that is far enough off the page
@@ -1214,7 +1232,9 @@ impl Palette {
         if from != self.text() {
             return None;
         }
-        let Color::Rgb(r, g, b) = from else { return None };
+        let Color::Rgb(r, g, b) = from else {
+            return None;
+        };
         // **先問調色板有沒有顏色可花**。
         //
         // Warning: 【黑白】那一版的本意是「一點顏色都沒有」——#471 把它的三個官服品色都
@@ -1282,7 +1302,6 @@ impl Palette {
     pub fn word_rule(self) -> Color {
         self.at(RULE_BACK)
     }
-
 
     /// An accent, `percent` of the way to the page.
     fn washed_toward(self, accent: (u8, u8, u8), percent: i64) -> Color {
@@ -1422,7 +1441,6 @@ mod span_tests {
     }
 }
 
-
 /// A percent of ink kept, as per thousand of the way to the page.
 fn fade_of(percent: u16) -> u32 {
     (100 - u32::from(percent.min(100))) * 10
@@ -1450,7 +1468,18 @@ mod ground_tests {
     /// cursor row too, though neither reaches the bar.
     #[test]
     fn the_thumb_is_its_own_grey_and_seen_on_its_grounds() {
-        let names = ["ink", "one-dark", "github", "monokai", "dracula", "tokyo-night", "catppuccin", "gruvbox", "bw", "morandi"];
+        let names = [
+            "ink",
+            "one-dark",
+            "github",
+            "monokai",
+            "dracula",
+            "tokyo-night",
+            "catppuccin",
+            "gruvbox",
+            "bw",
+            "morandi",
+        ];
         for name in names {
             let theme = ThemeConfig::named(name).expect("a theme by that name");
             for (mood, ladder) in [("dark", theme.dark), ("light", theme.light)] {
@@ -1461,7 +1490,10 @@ mod ground_tests {
                     false => deep,
                 };
                 for (other, what) in [
-                    (at(ladder, rung::RULE), "the rule (a closed sidebar's block)"),
+                    (
+                        at(ladder, rung::RULE),
+                        "the rule (a closed sidebar's block)",
+                    ),
                     (at(ladder, rung::PAPER), "the paper"),
                     (at(ladder, rung::SCROLLBAR_TRACK), "the track under it"),
                     (at(ladder, rung::BAND), "the margin past a measure"),
@@ -1469,12 +1501,19 @@ mod ground_tests {
                     (sunken, "a sunken ground"),
                 ] {
                     let ratio = contrast(thumb, other);
-                    assert!(ratio >= APART, "{name} {mood}, against {what}: {ratio:.2}:1, under {APART}");
+                    assert!(
+                        ratio >= APART,
+                        "{name} {mood}, against {what}: {ratio:.2}:1, under {APART}"
+                    );
                 }
                 for other in [rung::SELECTION, rung::HEAD] {
                     assert_ne!(thumb, at(ladder, other), "{name} {mood}: rung {other}");
                 }
-                assert_ne!(at(ladder, rung::SCROLLBAR_TRACK), at(ladder, rung::PAPER), "{name} {mood}: the track is not the paper");
+                assert_ne!(
+                    at(ladder, rung::SCROLLBAR_TRACK),
+                    at(ladder, rung::PAPER),
+                    "{name} {mood}: the track is not the paper"
+                );
             }
         }
     }
@@ -1495,9 +1534,21 @@ mod ground_tests {
     #[test]
     fn a_wash_over_the_paper_is_the_rung_it_names_in_both_moods() {
         use super::Palette;
-        for name in ["ink", "github", "tokyo-night", "catppuccin", "gruvbox", "bw", "morandi"] {
+        for name in [
+            "ink",
+            "github",
+            "tokyo-night",
+            "catppuccin",
+            "gruvbox",
+            "bw",
+            "morandi",
+        ] {
             let theme = ThemeConfig::named(name).expect("a theme by that name");
-            assert_eq!(theme.light.step(rung::PAPER), theme.light.paper, "{name}: the paper rung is the paper");
+            assert_eq!(
+                theme.light.step(rung::PAPER),
+                theme.light.paper,
+                "{name}: the paper rung is the paper"
+            );
             for dark in [true, false] {
                 let p = Palette::of_theme(&theme, dark);
                 for r in [rung::WORD_TINT, rung::BAND, rung::HEAD, rung::SELECTION] {
@@ -1519,14 +1570,25 @@ mod ground_tests {
     fn the_status_bar_has_a_ground_of_its_own_in_every_theme() {
         use super::Palette;
         for name in [
-            "ink", "one-dark", "github", "monokai", "dracula", "tokyo-night", "catppuccin", "gruvbox", "bw",
+            "ink",
+            "one-dark",
+            "github",
+            "monokai",
+            "dracula",
+            "tokyo-night",
+            "catppuccin",
+            "gruvbox",
+            "bw",
             "morandi",
         ] {
             let theme = ThemeConfig::named(name).expect("a theme by that name");
             for dark in [true, false] {
                 let p = Palette::of_theme(&theme, dark);
                 let apart = super::contrast(p.sunken(), p.paper());
-                assert!(apart >= 1.05, "{name} dark={dark}: the status bar is {apart:.3}:1 off the page");
+                assert!(
+                    apart >= 1.05,
+                    "{name} dark={dark}: the status bar is {apart:.3}:1 off the page"
+                );
             }
         }
         // Only where the ladder ran out: bw's light bar, 1.08 off, keeps its rung.

@@ -3,10 +3,10 @@
 //! resolver `[[name]]` goes through everywhere.
 
 use super::*;
-use yumete_cjk::actions::PlaceCmd;
 use crate::command::LinksCommand;
 use crate::links::{Index, Look};
 use std::collections::BTreeSet;
+use yumete_cjk::actions::PlaceCmd;
 
 /// Fold keys the links panel remembers — sections by name, nodes by path.
 const IN: &str = "in";
@@ -63,12 +63,16 @@ impl Editor {
         // reading, so `[[` and `gd` find it ready.
         if self.links.is_none()
             && self.links_building.is_none()
-            && self.current_file_path().is_some_and(|p| crate::links::is_node(&p))
+            && self
+                .current_file_path()
+                .is_some_and(|p| crate::links::is_node(&p))
         {
             self.start_links_index();
             return false;
         }
-        let Some(heard) = self.links_building.as_ref() else { return false };
+        let Some(heard) = self.links_building.as_ref() else {
+            return false;
+        };
         match heard.try_recv() {
             Ok(index) => {
                 self.links = Some(index);
@@ -87,7 +91,9 @@ impl Editor {
 
     /// Wait this long, at most, for the thread reading the index.
     fn wait_for_links_index(&mut self, at_most: std::time::Duration) {
-        let Some(heard) = self.links_building.as_ref() else { return };
+        let Some(heard) = self.links_building.as_ref() else {
+            return;
+        };
         if let Ok(index) = heard.recv_timeout(at_most) {
             self.links = Some(index);
             self.links_building = None;
@@ -99,7 +105,9 @@ impl Editor {
     /// buffer. `gd`, the panel and completion all ask here, so they agree.
     pub(super) fn resolve_link(&mut self, target: &str) -> Option<PathBuf> {
         let from = self.current_file_path()?;
-        self.links_index().resolve(target, &from).map(Path::to_path_buf)
+        self.links_index()
+            .resolve(target, &from)
+            .map(Path::to_path_buf)
     }
 
     /// The current buffer's path, made absolute against the working path.
@@ -114,7 +122,9 @@ impl Editor {
     /// A save: this file's links read again, a new file learnt. Costs one
     /// scan of text already in memory.
     pub(super) fn links_note_saved(&mut self) {
-        let Some(path) = self.current_file_path() else { return };
+        let Some(path) = self.current_file_path() else {
+            return;
+        };
         if !crate::links::is_node(&path) {
             return;
         }
@@ -129,7 +139,10 @@ impl Editor {
     }
 
     /// `:links [list|graph|off]`, `:links-export`, `:links-reindex`.
-    pub(super) fn links_command(&mut self, what: LinksCommand) -> Result<CommandOutcome, EditorError> {
+    pub(super) fn links_command(
+        &mut self,
+        what: LinksCommand,
+    ) -> Result<CommandOutcome, EditorError> {
         match what {
             LinksCommand::Show(look) => {
                 if self.links.is_none() {
@@ -174,7 +187,10 @@ impl Editor {
     /// browser the way a web link is.
     fn export_links_graph(&mut self) {
         let root = self.root();
-        let title = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let title = root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let page = self.links_index().html(&title);
         let dir = root.join(".yumete");
         let target = dir.join("graph.html");
@@ -218,7 +234,11 @@ impl Editor {
             .into_iter()
             .map(|(src, link)| {
                 let path = index.files[src].clone();
-                let name = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
+                let name = path
+                    .strip_prefix(&root)
+                    .unwrap_or(&path)
+                    .display()
+                    .to_string();
                 let column = link.excerpt[..link.span.start].chars().count();
                 let label = format!("{name}:{}  {}", link.line + 1, link.excerpt);
                 crate::picker::Item::Place(label, path, link.line, column)
@@ -290,15 +310,31 @@ impl Editor {
                         continue;
                     }
                     for (other, link) in links {
-                        rows.push(line_row(&spell(other), index.files[other].clone(), link, keys));
+                        rows.push(line_row(
+                            &spell(other),
+                            index.files[other].clone(),
+                            link,
+                            keys,
+                        ));
                     }
                 }
                 if !dangling.is_empty() {
                     let open = !shut.contains(DANGLING);
-                    rows.push(header(&say!("links.dangling"), open, Some(dangling.len()), keys, DANGLING));
+                    rows.push(header(
+                        &say!("links.dangling"),
+                        open,
+                        Some(dangling.len()),
+                        keys,
+                        DANGLING,
+                    ));
                     if open {
                         for link in dangling {
-                            rows.push(line_row(&link.target, index.files[node].clone(), link, keys));
+                            rows.push(line_row(
+                                &link.target,
+                                index.files[node].clone(),
+                                link,
+                                keys,
+                            ));
                         }
                     }
                 }
@@ -307,8 +343,18 @@ impl Editor {
                 rows.push(header(&say!("links.mentions"), open, count, keys, MENTIONS));
                 if let Some(found) = mentions {
                     for (file, line, excerpt, span) in found {
-                        let fake = crate::links::Link { line, target: String::new(), excerpt, span };
-                        rows.push(line_row(&spell(file), index.files[file].clone(), &fake, keys));
+                        let fake = crate::links::Link {
+                            line,
+                            target: String::new(),
+                            excerpt,
+                            span,
+                        };
+                        rows.push(line_row(
+                            &spell(file),
+                            index.files[file].clone(),
+                            &fake,
+                            keys,
+                        ));
                     }
                 }
                 if empty {
@@ -320,7 +366,9 @@ impl Editor {
                 let neighbours = index.neighbours(node);
                 let listed: Vec<usize> = neighbours.iter().map(|n| n.node).collect();
                 let (above, below): (Vec<_>, Vec<_>) = neighbours.iter().partition(|n| n.inward);
-                let fan = |side: &[&crate::links::Neighbour], rows: &mut Vec<crate::sidebar::Row>, keys: &mut Vec<Option<String>>| {
+                let fan = |side: &[&crate::links::Neighbour],
+                           rows: &mut Vec<crate::sidebar::Row>,
+                           keys: &mut Vec<Option<String>>| {
                     let shown = side.len().min(MOST_NEIGHBOURS);
                     for (i, n) in side.iter().take(MOST_NEIGHBOURS).enumerate() {
                         let arrow = match (n.inward, n.outward) {
@@ -330,7 +378,8 @@ impl Editor {
                         };
                         // The fan's rail: in-links hang above the centre and
                         // start at `┌`; out-links hang below and end at `└`.
-                        let joint = match (n.inward, i == 0, i + 1 == shown && side.len() == shown) {
+                        let joint = match (n.inward, i == 0, i + 1 == shown && side.len() == shown)
+                        {
                             (true, true, _) => "┌",
                             (false, _, true) => "└",
                             _ => "├",
@@ -380,12 +429,18 @@ impl Editor {
                                 keys.push(None);
                             }
                             if own.len() > MOST_NEIGHBOURS {
-                                rows.push(quiet(say!("links.more", own.len() - MOST_NEIGHBOURS), keys));
+                                rows.push(quiet(
+                                    say!("links.more", own.len() - MOST_NEIGHBOURS),
+                                    keys,
+                                ));
                             }
                         }
                     }
                     if side.len() > MOST_NEIGHBOURS {
-                        rows.push(quiet(say!("links.more", side.len() - MOST_NEIGHBOURS), keys));
+                        rows.push(quiet(
+                            say!("links.more", side.len() - MOST_NEIGHBOURS),
+                            keys,
+                        ));
                     }
                 };
                 fan(&above, &mut rows, keys);
@@ -415,21 +470,32 @@ impl Editor {
     /// index changes. A name under two characters is not looked for: 「雪」
     /// is in every chapter.
     fn unlinked_mentions(&self, path: &Path) -> Vec<crate::links::Mention> {
-        let Some(index) = self.links.as_ref() else { return Vec::new() };
-        let Some(node) = index.index_of(path) else { return Vec::new() };
+        let Some(index) = self.links.as_ref() else {
+            return Vec::new();
+        };
+        let Some(node) = index.index_of(path) else {
+            return Vec::new();
+        };
         if let Some((n, g, found)) = self.links_mentions.borrow().as_ref() {
             if *n == node && *g == index.generation {
                 return found.clone();
             }
         }
-        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let mut found = Vec::new();
         if name.chars().count() >= 2 {
             for (i, file) in index.files.iter().enumerate() {
                 if i == node {
                     continue;
                 }
-                let text = match self.buffers.iter().find(|b| b.path() == Some(file.as_path())) {
+                let text = match self
+                    .buffers
+                    .iter()
+                    .find(|b| b.path() == Some(file.as_path()))
+                {
                     Some(open) => open.rope().to_string(),
                     None => index.texts[i].clone(),
                 };
@@ -444,7 +510,9 @@ impl Editor {
                             let trimmed = line.trim();
                             let shift = line.len() - line.trim_start().len();
                             let a = start.saturating_sub(shift).min(trimmed.len());
-                            let b = (start + name.len()).saturating_sub(shift).min(trimmed.len());
+                            let b = (start + name.len())
+                                .saturating_sub(shift)
+                                .min(trimmed.len());
                             found.push((i, n, trimmed.to_string(), a..b));
                             break;
                         }
@@ -482,7 +550,9 @@ impl Editor {
                 true
             }
             PlaceCmd::CollapseEntry => {
-                let Some(fold) = self.links_row_key() else { return true };
+                let Some(fold) = self.links_row_key() else {
+                    return true;
+                };
                 match fold.starts_with("node:") {
                     true => self.links_shut.remove(&fold),
                     false => self.links_shut.insert(fold),
@@ -491,7 +561,9 @@ impl Editor {
                 true
             }
             PlaceCmd::ExpandEntry => {
-                let Some(fold) = self.links_row_key() else { return false };
+                let Some(fold) = self.links_row_key() else {
+                    return false;
+                };
                 let opened = match fold.starts_with("node:") {
                     true => self.links_shut.insert(fold),
                     false => self.links_shut.remove(&fold),
@@ -511,7 +583,10 @@ impl Editor {
 /// Every Markdown file of the project with its text, read with the same
 /// sieve the search uses — hidden and ignored folders left out.
 pub(super) fn read_project(root: &Path) -> Vec<(PathBuf, String)> {
-    let sieve = crate::editor::Sieve { uncapped: true, ..Default::default() };
+    let sieve = crate::editor::Sieve {
+        uncapped: true,
+        ..Default::default()
+    };
     let mut texts = Vec::new();
     crate::editor::walk_prose(root, &sieve, &mut |path| {
         if !crate::links::is_node(path) {
@@ -527,7 +602,11 @@ pub(super) fn read_project(root: &Path) -> Vec<(PathBuf, String)> {
 /// How the panel names a node: its path from the project root, without the
 /// suffix.
 fn spell(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root).unwrap_or(path).with_extension("").to_string_lossy().replace('\\', "/")
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .with_extension("")
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 fn quiet(text: String, keys: &mut Vec<Option<String>>) -> crate::sidebar::Row {
@@ -545,7 +624,13 @@ fn quiet(text: String, keys: &mut Vec<Option<String>>) -> crate::sidebar::Row {
     }
 }
 
-fn header(label: &str, open: bool, count: Option<usize>, keys: &mut Vec<Option<String>>, key: &str) -> crate::sidebar::Row {
+fn header(
+    label: &str,
+    open: bool,
+    count: Option<usize>,
+    keys: &mut Vec<Option<String>>,
+    key: &str,
+) -> crate::sidebar::Row {
     keys.push(Some(key.to_string()));
     crate::sidebar::Row {
         path: PathBuf::new(),
@@ -562,7 +647,12 @@ fn header(label: &str, open: bool, count: Option<usize>, keys: &mut Vec<Option<S
 
 /// One link's line: the file, the line number, and the text cut around the
 /// brackets, which are marked.
-fn line_row(file: &str, path: PathBuf, link: &crate::links::Link, keys: &mut Vec<Option<String>>) -> crate::sidebar::Row {
+fn line_row(
+    file: &str,
+    path: PathBuf,
+    link: &crate::links::Link,
+    keys: &mut Vec<Option<String>>,
+) -> crate::sidebar::Row {
     keys.push(None);
     let (excerpt, span) = around(&link.excerpt, link.span.clone());
     let head = format!("    {file}:{}  ", link.line + 1);
@@ -587,7 +677,12 @@ fn line_row(file: &str, path: PathBuf, link: &crate::links::Link, keys: &mut Vec
 /// it was cut; the span moved to match.
 fn around(text: &str, span: std::ops::Range<usize>) -> (String, std::ops::Range<usize>) {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let at = |byte: usize| chars.iter().position(|&(b, _)| b >= byte).unwrap_or(chars.len());
+    let at = |byte: usize| {
+        chars
+            .iter()
+            .position(|&(b, _)| b >= byte)
+            .unwrap_or(chars.len())
+    };
     let (a, b) = (at(span.start), at(span.end.min(text.len())));
     let from = a.saturating_sub(AROUND);
     let to = (b + AROUND).min(chars.len());
@@ -595,7 +690,11 @@ fn around(text: &str, span: std::ops::Range<usize>) -> (String, std::ops::Range<
     if from > 0 {
         out.push('…');
     }
-    let start = out.len() + chars[from..a].iter().map(|(_, c)| c.len_utf8()).sum::<usize>();
+    let start = out.len()
+        + chars[from..a]
+            .iter()
+            .map(|(_, c)| c.len_utf8())
+            .sum::<usize>();
     out.extend(chars[from..to].iter().map(|(_, c)| c));
     let end = start + chars[a..b].iter().map(|(_, c)| c.len_utf8()).sum::<usize>();
     if to < chars.len() {

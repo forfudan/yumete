@@ -48,26 +48,34 @@ pub(crate) fn draw_note(
     // Warning: **只有 `空格 k` 問的那一次纔浮**：`空格 K` 的答案在邊欄裏，兩個地方
     // 同時畫着同一段話不行。
     if let Some(told) = editor.hover_afloat() {
-        return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-            stand: panel::Stand::Corner,
-            accent: None,
-            reading: true,
-            scroll: editor.info_scroll(),
-            title: yumete_core::messages::say(Info::Docs.tag(), &[]),
-            lede: None,
-            entry: false,
-            body: panel::Body::Prose(told.to_string()),
-            // 讀不完就去邊欄——與字典那一份逐字同形：服務器說的話可以有十幾行，
-            // 浮窗又不收鍵。
-            tag: None,
-            which: None,
-            typing: false,
-            vertical_text: vertical,
-            // **服務器自己說了它送的是什麽**，不寫死 `true`
-            // ——只會說純文本的服務器不許被 Markdown 的墨誤畫。
-            marked: editor.hover_is_markdown(),
-            code: editor.hover_code().to_vec(),
-        });
+        return panel::draw(
+            frame,
+            config,
+            area,
+            bottom,
+            caret,
+            vertical,
+            &panel::Panel {
+                stand: panel::Stand::Corner,
+                accent: None,
+                reading: true,
+                scroll: editor.info_scroll(),
+                title: yumete_core::messages::say(Info::Docs.tag(), &[]),
+                lede: None,
+                entry: false,
+                body: panel::Body::Prose(told.to_string()),
+                // 讀不完就去邊欄——與字典那一份逐字同形：服務器說的話可以有十幾行，
+                // 浮窗又不收鍵。
+                tag: None,
+                which: None,
+                typing: false,
+                vertical_text: vertical,
+                // **服務器自己說了它送的是什麽**，不寫死 `true`
+                // ——只會說純文本的服務器不許被 Markdown 的墨誤畫。
+                marked: editor.hover_is_markdown(),
+                code: editor.hover_code().to_vec(),
+            },
+        );
     }
     // **簽名提示：插入態打 `(` 之後的那一則。**
     //
@@ -88,34 +96,50 @@ pub(crate) fn draw_note(
         // the same: it is the only answer, not documentation under one.
         let (text, code) = match config.editor.signature_help_docs || shown.label_rows == 0 {
             true => (shown.text.clone(), shown.code.clone()),
-            false => (shown.label(), shown.code.iter().filter(|c| c.line < shown.label_rows).cloned().collect()),
+            false => (
+                shown.label(),
+                shown
+                    .code
+                    .iter()
+                    .filter(|c| c.line < shown.label_rows)
+                    .cloned()
+                    .collect(),
+            ),
         };
         if !text.is_empty() {
-            return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-                // **貼着光標畫，和補全那一扇一樣。** 它的目的在於及時的提示，故而在
-                // 光標旁邊，不進側欄——它答的是「這個括號裏該填什麼」，與補全同
-                // 一類；`tag: None` 就是「這一扇不進側欄」。
-                stand: panel::Stand::UnderCaret,
-                // **正在填第幾個參數，那一段加重。** 服務器說得出來；
-                // 它說不出來（或者說的是這一頭對不上的形狀）就是 `None`——寧可不加重。
-                accent: shown.accent,
-                reading: false,
-                scroll: 0,
-                // **叫「簽名」，不叫「文檔」**：它們本質不同。同一扇浮窗答兩種問題，
-                // 名字是唯一說得出「剛才答的是哪一個」的地方。
-                title: say!("lsp.signature"),
-                lede: None,
-                entry: false,
-                body: panel::Body::Prose(text),
-                tag: None,
-                // 重載不止一個：底邊右端 `2/10`，`Alt-n`／`Alt-p` 換。
-                which: (shown.of > 1).then_some((shown.nth + 1, shown.of)),
-                typing: true,
-                // 代碼是橫着讀的，竪排的頁上也一樣。
-                vertical_text: false,
-                marked: true,
-                code,
-            });
+            return panel::draw(
+                frame,
+                config,
+                area,
+                bottom,
+                caret,
+                vertical,
+                &panel::Panel {
+                    // **貼着光標畫，和補全那一扇一樣。** 它的目的在於及時的提示，故而在
+                    // 光標旁邊，不進側欄——它答的是「這個括號裏該填什麼」，與補全同
+                    // 一類；`tag: None` 就是「這一扇不進側欄」。
+                    stand: panel::Stand::UnderCaret,
+                    // **正在填第幾個參數，那一段加重。** 服務器說得出來；
+                    // 它說不出來（或者說的是這一頭對不上的形狀）就是 `None`——寧可不加重。
+                    accent: shown.accent,
+                    reading: false,
+                    scroll: 0,
+                    // **叫「簽名」，不叫「文檔」**：它們本質不同。同一扇浮窗答兩種問題，
+                    // 名字是唯一說得出「剛才答的是哪一個」的地方。
+                    title: say!("lsp.signature"),
+                    lede: None,
+                    entry: false,
+                    body: panel::Body::Prose(text),
+                    tag: None,
+                    // 重載不止一個：底邊右端 `2/10`，`Alt-n`／`Alt-p` 換。
+                    which: (shown.of > 1).then_some((shown.nth + 1, shown.of)),
+                    typing: true,
+                    // 代碼是橫着讀的，竪排的頁上也一樣。
+                    vertical_text: false,
+                    marked: true,
+                    code,
+                },
+            );
         }
     }
     // Warning: **插入模式下不畫**：每打幾個字母就出 warning 的浮窗，比自動補全
@@ -138,42 +162,50 @@ pub(crate) fn draw_note(
     // 那一檔冒出來的還是剛按過 `空格 i`。
     if let Some((severity, said)) = editor.problem_afloat().filter(|_| !writing) {
         use yumete_core::problem::Severity;
-        return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-            stand: panel::Stand::Corner,
-            accent: None,
-            reading: true,
-            scroll: editor.info_scroll(),
-            // Warning: **標題是那一扇面板的名字，不是響度。**
-            // 浮着和進邊欄是同一件東西的兩個去處，不該有兩個名字——響度改寫在
-            // 每一句前頭，和邊欄裏那幾行逐字相同。
-            title: yumete_core::messages::say(Info::Problems.tag(), &[]),
-            lede: None,
-            entry: false,
-            // Warning: **An empty line between them, not a bullet.** Two complaints
-            // on one line are two sentences, and a compiler's sentences are
-            // long enough to wrap — a marker in front of each would be read as
-            // part of the first line of each.
-            body: panel::Body::Prose(
-                said.iter()
-                    .map(|one| {
-                        let loud = match severity {
-                            Severity::Error => say!("problem.error"),
-                            Severity::Warn => say!("problem.warn"),
-                            Severity::Note => say!("problem.note"),
-                            Severity::Hint => say!("problem.hint"),
-                        };
-                        format!("{loud}　{one}")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n\n"),
-            ),
-            tag: Some(say!("problem.whole-list")),
-            which: None,
-            typing: false,
-            marked: false,
-            vertical_text: vertical,
-            code: Vec::new(),
-        });
+        return panel::draw(
+            frame,
+            config,
+            area,
+            bottom,
+            caret,
+            vertical,
+            &panel::Panel {
+                stand: panel::Stand::Corner,
+                accent: None,
+                reading: true,
+                scroll: editor.info_scroll(),
+                // Warning: **標題是那一扇面板的名字，不是響度。**
+                // 浮着和進邊欄是同一件東西的兩個去處，不該有兩個名字——響度改寫在
+                // 每一句前頭，和邊欄裏那幾行逐字相同。
+                title: yumete_core::messages::say(Info::Problems.tag(), &[]),
+                lede: None,
+                entry: false,
+                // Warning: **An empty line between them, not a bullet.** Two complaints
+                // on one line are two sentences, and a compiler's sentences are
+                // long enough to wrap — a marker in front of each would be read as
+                // part of the first line of each.
+                body: panel::Body::Prose(
+                    said.iter()
+                        .map(|one| {
+                            let loud = match severity {
+                                Severity::Error => say!("problem.error"),
+                                Severity::Warn => say!("problem.warn"),
+                                Severity::Note => say!("problem.note"),
+                                Severity::Hint => say!("problem.hint"),
+                            };
+                            format!("{loud}　{one}")
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n\n"),
+                ),
+                tag: Some(say!("problem.whole-list")),
+                which: None,
+                typing: false,
+                marked: false,
+                vertical_text: vertical,
+                code: Vec::new(),
+            },
+        );
     }
     // **這一塊改之前寫的是什麼，浮在旁邊**（`空格 x`）。
     //
@@ -218,31 +250,39 @@ pub(crate) fn draw_note(
             })
             .collect();
         if !lines.is_empty() {
-            return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-                stand: match vertical {
-                    true => panel::Stand::Corner,
-                    false => panel::Stand::Band,
+            return panel::draw(
+                frame,
+                config,
+                area,
+                bottom,
+                caret,
+                vertical,
+                &panel::Panel {
+                    stand: match vertical {
+                        true => panel::Stand::Corner,
+                        false => panel::Stand::Band,
+                    },
+                    accent: None,
+                    reading: true,
+                    scroll: editor.info_scroll(),
+                    // **帶子不掛名字**：它不是一扇飄在正文上的窗，而是
+                    // 「這幾行此刻換了一種畫法」——上邊框只是一道綫。竪排那一邊照舊
+                    // 是浮窗，名字留着。
+                    title: match vertical {
+                        true => yumete_core::messages::say(Info::Change.tag(), &[]),
+                        false => String::new(),
+                    },
+                    lede: None,
+                    entry: false,
+                    body: panel::Body::Tinted(lines),
+                    tag: Some(say!("hint.change.keys")),
+                    which: None,
+                    typing: false,
+                    marked: false,
+                    vertical_text: vertical,
+                    code: Vec::new(),
                 },
-                accent: None,
-                reading: true,
-                scroll: editor.info_scroll(),
-                // **帶子不掛名字**：它不是一扇飄在正文上的窗，而是
-                // 「這幾行此刻換了一種畫法」——上邊框只是一道綫。竪排那一邊照舊
-                // 是浮窗，名字留着。
-                title: match vertical {
-                    true => yumete_core::messages::say(Info::Change.tag(), &[]),
-                    false => String::new(),
-                },
-                lede: None,
-                entry: false,
-                body: panel::Body::Tinted(lines),
-                tag: Some(say!("hint.change.keys")),
-                which: None,
-                typing: false,
-                marked: false,
-                vertical_text: vertical,
-                code: Vec::new(),
-            });
+            );
         }
     }
     // **這一行的字段，浮在旁邊**（#426）。
@@ -261,34 +301,45 @@ pub(crate) fn draw_note(
                 // this shows where the break is.
                 .map(|(name, value)| {
                     let value = value.clone().unwrap_or_default();
-                    (name.clone(), value.replace('\n', &yumete_cjk::LINE_FEED_PICTURE.to_string()))
+                    (
+                        name.clone(),
+                        value.replace('\n', &yumete_cjk::LINE_FEED_PICTURE.to_string()),
+                    )
                 })
                 .collect();
-            return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-            stand: panel::Stand::Corner,
-            accent: None,
-            reading: true,
-                scroll: 0,
-                // Warning: **標題要寫「數據」**：不空就顯示對應的標題——邊欄那一份
-                // 和浮窗這一份同一個名字，不許浮窗只寫行號。
-                title: format!(
-                    "{} {}",
-                    yumete_core::messages::say(Info::Record.tag(), &[]),
-                    detail.title
-                ),
-                lede: None,
-                entry: false,
-                body: panel::Body::Keys(rows),
-                // 讀不完就去邊欄——浮窗不收鍵，那是浮窗的通則。Warning: 數據沒有
-                // 自己的那一個鍵（字典是 `空格 D`、文檔是 `空格 K`），去邊欄的
-                // 通路是那一格的區號，而它跟着配置走。
-                tag: None,
-                which: None,
-                typing: false,
-                vertical_text: false,
-                marked: false,
-                code: Vec::new(),
-            });
+            return panel::draw(
+                frame,
+                config,
+                area,
+                bottom,
+                caret,
+                vertical,
+                &panel::Panel {
+                    stand: panel::Stand::Corner,
+                    accent: None,
+                    reading: true,
+                    scroll: 0,
+                    // Warning: **標題要寫「數據」**：不空就顯示對應的標題——邊欄那一份
+                    // 和浮窗這一份同一個名字，不許浮窗只寫行號。
+                    title: format!(
+                        "{} {}",
+                        yumete_core::messages::say(Info::Record.tag(), &[]),
+                        detail.title
+                    ),
+                    lede: None,
+                    entry: false,
+                    body: panel::Body::Keys(rows),
+                    // 讀不完就去邊欄——浮窗不收鍵，那是浮窗的通則。Warning: 數據沒有
+                    // 自己的那一個鍵（字典是 `空格 D`、文檔是 `空格 K`），去邊欄的
+                    // 通路是那一格的區號，而它跟着配置走。
+                    tag: None,
+                    which: None,
+                    typing: false,
+                    vertical_text: false,
+                    marked: false,
+                    code: Vec::new(),
+                },
+            );
         }
     }
     // **`空格 d` 問的那個字，浮在旁邊。**
@@ -316,31 +367,41 @@ pub(crate) fn draw_note(
         // change band, so the bottom edge says so the same way. Only once the
         // answer is there: before that `y` is the text's own.
         let tag = answer.is_some().then(|| say!("hint.character-info.keys"));
-        return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-            stand: panel::Stand::Corner,
-            accent: None,
-            reading: true,
-            scroll: 0,
-            title: ch.to_string(),
-            lede: None,
-            entry: false,
-            body: panel::Body::Keys(rows),
-            // 讀不完就去邊欄——浮窗不收鍵，那是浮窗的通則；`y` 是正文的鍵，
-            // 浮窗開着時它複製這一份答案（同改動那條帶子）。
-            tag,
-            which: None,
-            typing: false,
-            vertical_text: false,
-            marked: false,
-            code: Vec::new(),
-        });
+        return panel::draw(
+            frame,
+            config,
+            area,
+            bottom,
+            caret,
+            vertical,
+            &panel::Panel {
+                stand: panel::Stand::Corner,
+                accent: None,
+                reading: true,
+                scroll: 0,
+                title: ch.to_string(),
+                lede: None,
+                entry: false,
+                body: panel::Body::Keys(rows),
+                // 讀不完就去邊欄——浮窗不收鍵，那是浮窗的通則；`y` 是正文的鍵，
+                // 浮窗開着時它複製這一份答案（同改動那條帶子）。
+                tag,
+                which: None,
+                typing: false,
+                vertical_text: false,
+                marked: false,
+                code: Vec::new(),
+            },
+        );
     }
     // **公式：光標在 `$…$` 裏，浮出排好的公式。** 只在畫得出圖片的
     // 終端裏（Ghostty、kitty），別處什麼都不畫，下面的浮窗照舊。It is about what
     // the cursor stands on, as the note and the 百科 entry below are, and a
     // formula is never a wiki name or a footnote, so the order among those
     // settles nothing; it gives way to everything above, which was asked for.
-    if let Some(drawn) = crate::maths::float(frame, editor, config, area, bottom, caret, vertical, composing) {
+    if let Some(drawn) = crate::maths::float(
+        frame, editor, config, area, bottom, caret, vertical, composing,
+    ) {
         return drawn;
     }
     // **A wiki name floats the same way** (#287) — when nothing the writer
@@ -362,25 +423,38 @@ pub(crate) fn draw_note(
             Some(Source::Again { .. }) => say!("wiki.again", &include.named),
             Some(Source::TooMany { .. }) => say!("wiki.too-many", &include.named),
             Some(Source::Folder { files, entries, .. }) => {
-                say!("wiki.folder", include.named.trim_end_matches('/'), files.len(), entries)
+                say!(
+                    "wiki.folder",
+                    include.named.trim_end_matches('/'),
+                    files.len(),
+                    entries
+                )
             }
         };
-        return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-            stand: panel::Stand::Corner,
-            accent: None,
-            reading: false,
-            scroll: 0,
-            title: say!("wiki.title"),
-            lede: None,
-            entry: false,
-            body: panel::Body::Prose(said),
-            tag: Some(say!("wiki.open-it")),
-            which: None,
-            typing: false,
-            marked: false,
-            vertical_text: false,
-            code: Vec::new(),
-        });
+        return panel::draw(
+            frame,
+            config,
+            area,
+            bottom,
+            caret,
+            vertical,
+            &panel::Panel {
+                stand: panel::Stand::Corner,
+                accent: None,
+                reading: false,
+                scroll: 0,
+                title: say!("wiki.title"),
+                lede: None,
+                entry: false,
+                body: panel::Body::Prose(said),
+                tag: Some(say!("wiki.open-it")),
+                which: None,
+                typing: false,
+                marked: false,
+                vertical_text: false,
+                code: Vec::new(),
+            },
+        );
     }
     if editor.detail().is_none() {
         let view = editor.wiki_floating()?;
@@ -392,65 +466,85 @@ pub(crate) fn draw_note(
         // 的就是它，而一條長詞條被切在「…」上、`C-u`/`C-d` 卻去翻正文，等於沒
         // 有出路。取多少行要**把翻過去的那幾行算進來**，不然翻到第三屏就空了。
         let scroll = editor.info_scroll();
-        return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-            stand: panel::Stand::Corner,
-            accent: None,
-            reading: true,
-            scroll,
-            title: view.name.clone(),
-            // 章節行「辭典 › 君山」不是詞條說的話，是它寫在哪兒——面板把它
-            // 畫在名字下面，灰的，和正文隔一行。
-            lede: view.lede(),
-            entry: true,
-            // **No more of the entry than this page could draw** — a float is
-            // a third of the page, so a row (or a 縱) per line is already a
-            // generous bound, and the panel cuts it to its own room from
-            // there. An entry can be a chapter: building and wrapping the
-            // whole of it, every frame, was 30 ms a frame at 20000 lines.
-            body: panel::Body::Prose(
-                view.body_prose(scroll + area.height.max(area.width) as usize),
-            ),
-            // 讀不完就去邊欄——五種都有這一行。
-            tag: None,
-            which: None,
-            typing: false,
-            // **詞條是 Markdown**：`.yumete/wiki.md` 是一份 Markdown 檔，
-            // `## 別名` 不許原樣畫出來。
-            marked: true,
-            // The one body that turns with the page.
-            vertical_text: vertical,
-            code: Vec::new(),
-        });
+        return panel::draw(
+            frame,
+            config,
+            area,
+            bottom,
+            caret,
+            vertical,
+            &panel::Panel {
+                stand: panel::Stand::Corner,
+                accent: None,
+                reading: true,
+                scroll,
+                title: view.name.clone(),
+                // 章節行「辭典 › 君山」不是詞條說的話，是它寫在哪兒——面板把它
+                // 畫在名字下面，灰的，和正文隔一行。
+                lede: view.lede(),
+                entry: true,
+                // **No more of the entry than this page could draw** — a float is
+                // a third of the page, so a row (or a 縱) per line is already a
+                // generous bound, and the panel cuts it to its own room from
+                // there. An entry can be a chapter: building and wrapping the
+                // whole of it, every frame, was 30 ms a frame at 20000 lines.
+                body: panel::Body::Prose(
+                    view.body_prose(scroll + area.height.max(area.width) as usize),
+                ),
+                // 讀不完就去邊欄——五種都有這一行。
+                tag: None,
+                which: None,
+                typing: false,
+                // **詞條是 Markdown**：`.yumete/wiki.md` 是一份 Markdown 檔，
+                // `## 別名` 不許原樣畫出來。
+                marked: true,
+                // The one body that turns with the page.
+                vertical_text: vertical,
+                code: Vec::new(),
+            },
+        );
     }
     if !editor.detail_visible() || editor.detail_shows_a_row() {
         return None;
     }
     let detail = editor.detail()?;
-    let body = detail.rows.first().and_then(|(_, v)| v.clone()).unwrap_or_default();
+    let body = detail
+        .rows
+        .first()
+        .and_then(|(_, v)| v.clone())
+        .unwrap_or_default();
     if body.is_empty() {
         return None;
     }
-    panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-        stand: panel::Stand::Corner,
-        accent: None,
+    panel::draw(
+        frame,
+        config,
+        area,
+        bottom,
+        caret,
+        vertical,
+        &panel::Panel {
+            stand: panel::Stand::Corner,
+            accent: None,
             reading: false,
             scroll: 0,
-        title: detail.title,
-        lede: None,
-        entry: false,
-        body: panel::Body::Prose(body),
-        // Where the note is written, so `gd` has somewhere named to go.
-        tag: match detail.links.first() {
-            Some(&(_, Some(at))) => Some(say!("detail.on-line", at + 1)),
-            _ => None,
+            title: detail.title,
+            lede: None,
+            entry: false,
+            body: panel::Body::Prose(body),
+            // Where the note is written, so `gd` has somewhere named to go.
+            tag: match detail.links.first() {
+                Some(&(_, Some(at))) => Some(say!("detail.on-line", at + 1)),
+                _ => None,
+            },
+            which: None,
+            typing: false,
+            vertical_text: false,
+            // 一條腳註/批注是稿子裏的一段話，和它周圍的正文同一種標記。
+            marked: true,
+            code: Vec::new(),
         },
-        which: None,
-        typing: false,
-        vertical_text: false,
-        // 一條腳註/批注是稿子裏的一段話，和它周圍的正文同一種標記。
-        marked: true,
-        code: Vec::new(),
-    })
+    )
 }
 
 /// **帶子裏一條過長的改動，折成幾條。**
@@ -483,11 +577,13 @@ fn band_rows(row: &yumete_core::diff::DraftRow, head: String, room: usize) -> Ve
             .marks
             .iter()
             .filter(|span| span.start < to && span.end > from)
-            .map(|span| {
-                span.start.max(from) - from + shift..span.end.min(to) - from + shift
-            })
+            .map(|span| span.start.max(from) - from + shift..span.end.min(to) - from + shift)
             .collect();
-        out.push(panel::Tint { text: format!("{lead}{piece}"), wash, marks });
+        out.push(panel::Tint {
+            text: format!("{lead}{piece}"),
+            wash,
+            marks,
+        });
         at = to;
     }
     out

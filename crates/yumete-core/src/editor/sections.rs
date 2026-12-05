@@ -55,7 +55,13 @@ impl Editor {
         let rope = self.current_buffer().rope();
         self.outline()
             .into_iter()
-            .filter(|&(line, ..)| !rope.line(line).to_string().trim_start().starts_with("#include"))
+            .filter(|&(line, ..)| {
+                !rope
+                    .line(line)
+                    .to_string()
+                    .trim_start()
+                    .starts_with("#include")
+            })
             .map(|(line, depth, _)| (line, depth))
             .collect()
     }
@@ -89,7 +95,12 @@ impl Editor {
         let depth = heads[i].1;
         // A section's end: the next heading at its depth or above, as a
         // heading index, or the end of the text.
-        let end_of = |k: usize| heads[k + 1..].iter().position(|&(_, d)| d <= depth).map(|j| k + 1 + j);
+        let end_of = |k: usize| {
+            heads[k + 1..]
+                .iter()
+                .position(|&(_, d)| d <= depth)
+                .map(|j| k + 1 + j)
+        };
         // The neighbours: the heading that ends a section is the next sibling
         // when it is at the same depth, and the parent's next when it is
         // shallower; the nearest heading above at this depth or shallower is
@@ -128,7 +139,11 @@ impl Editor {
         let mut first = first.as_str();
         let mut lends = 0;
         if !second.ends_with('\n') {
-            let ending = if first.ends_with("\r\n") { "\r\n" } else { "\n" };
+            let ending = if first.ends_with("\r\n") {
+                "\r\n"
+            } else {
+                "\n"
+            };
             first = &first[..first.len() - ending.len()];
             second.push_str(ending);
             lends = ending.chars().count();
@@ -141,15 +156,18 @@ impl Editor {
         if !self.overwrite(a, c, &text) {
             return None;
         }
-        self.current_buffer_mut().put_folds_through(folds, &|at| swap.to(at));
+        self.current_buffer_mut()
+            .put_folds_through(folds, &|at| swap.to(at));
         let now = self.current_buffer().rope().clone();
-        let line_to = |l: usize| now.char_to_line(swap.to(was.line_to_char(l)).min(now.len_chars()));
+        let line_to =
+            |l: usize| now.char_to_line(swap.to(was.line_to_char(l)).min(now.len_chars()));
         if let Some(side) = self.showing(crate::sidebar::View::Outline) {
             if let Some(panel) = self.panel_mut(side) {
                 panel.remap_folded_lines(&line_to);
             }
         }
-        self.sel.map(|r| crate::selection::Range::new(swap.to(r.anchor), swap.to(r.head)));
+        self.sel
+            .map(|r| crate::selection::Range::new(swap.to(r.anchor), swap.to(r.head)));
         self.fold_generation += 1;
         self.refresh_goal_column();
         Some(line_to(line))
@@ -159,7 +177,10 @@ impl Editor {
     /// section moved, and the highlight kept on it. A row from an included
     /// chapter is another file's, and is left alone.
     pub(super) fn move_section_from_outline(&mut self, side: crate::sidebar::Side, down: bool) {
-        let Some(row) = self.panel(side).and_then(|p| p.rows().get(p.selected()).cloned()) else {
+        let Some(row) = self
+            .panel(side)
+            .and_then(|p| p.rows().get(p.selected()).cloned())
+        else {
             return;
         };
         if !row.path.as_os_str().is_empty() {
@@ -171,7 +192,11 @@ impl Editor {
         };
         self.refresh_sidebar();
         if let Some(panel) = self.panel_mut(side) {
-            if let Some(i) = panel.rows().iter().position(|r| r.path.as_os_str().is_empty() && r.depth == line) {
+            if let Some(i) = panel
+                .rows()
+                .iter()
+                .position(|r| r.path.as_os_str().is_empty() && r.depth == line)
+            {
                 panel.select(i);
             }
         }
@@ -193,7 +218,13 @@ impl Editor {
         let rope = buffer.rope();
         super::render::marked_outline(rope, buffer.syntax(), &|line| self.scanned_block(line))
             .into_iter()
-            .filter(|&(line, ..)| !rope.line(line).to_string().trim_start().starts_with("#include"))
+            .filter(|&(line, ..)| {
+                !rope
+                    .line(line)
+                    .to_string()
+                    .trim_start()
+                    .starts_with("#include")
+            })
             .collect()
     }
 
@@ -201,8 +232,10 @@ impl Editor {
     /// last line break not counted.
     fn plain_lines(&self) -> Vec<String> {
         let rope = self.current_buffer().rope();
-        let mut lines: Vec<String> =
-            rope.lines().map(|l| l.to_string().trim_end_matches(['\n', '\r']).to_string()).collect();
+        let mut lines: Vec<String> = rope
+            .lines()
+            .map(|l| l.to_string().trim_end_matches(['\n', '\r']).to_string())
+            .collect();
         if lines.len() > 1 && lines.last().is_some_and(String::is_empty) {
             lines.pop();
         }
@@ -237,7 +270,12 @@ impl Editor {
             .filter(|(c, _)| !c.is_whitespace())
             .map(|(&c, read)| {
                 read.unwrap_or_else(|| match yumete_cjk::word::is_han(c) {
-                    true => (crate::pinyin::readings(c).next().map_or_else(|| c.to_string(), str::to_string), 0),
+                    true => (
+                        crate::pinyin::readings(c)
+                            .next()
+                            .map_or_else(|| c.to_string(), str::to_string),
+                        0,
+                    ),
                     false => (c.to_lowercase().collect(), 0),
                 })
             })
@@ -254,29 +292,43 @@ impl Editor {
     /// Two checks guard the text: every line is still there as often as
     /// before, and every heading still has the same chain of parents. A sort
     /// that fails either is taken back and said.
-    pub(super) fn sort_sections(&mut self, order: crate::command::SectionOrder, rows: Option<crate::command::Rows>) {
+    pub(super) fn sort_sections(
+        &mut self,
+        order: crate::command::SectionOrder,
+        rows: Option<crate::command::Rows>,
+    ) {
         use crate::command::SectionSort;
         if self.refuse_readonly() {
             return;
         }
         let syntax = self.current_buffer().syntax();
         let typst = syntax == crate::syntax::Syntax::Typst;
-        if !matches!(syntax, crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst) {
+        if !matches!(
+            syntax,
+            crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst
+        ) {
             self.status = say!("sections.sort-markup-only");
             return;
         }
         let lines = self.plain_lines();
         let all = self.marked_heads();
         let end_of = |i: usize| {
-            all[i + 1..].iter().find(|(_, level, _)| *level <= all[i].1).map_or(lines.len(), |(line, ..)| *line)
+            all[i + 1..]
+                .iter()
+                .find(|(_, level, _)| *level <= all[i].1)
+                .map_or(lines.len(), |(line, ..)| *line)
         };
         let rope = self.current_buffer().rope().clone();
         let cursor = rope.char_to_line(self.sel.head().min(rope.len_chars()));
         let (from, to) = if order.under {
             // The innermost section around the cursor that has sections of
             // its own: in a last-level section, its parent's.
-            let has_children = |i: usize| all.get(i + 1).is_some_and(|(line, ..)| *line < end_of(i));
-            match (0..all.len()).rev().find(|&i| all[i].0 <= cursor && cursor < end_of(i) && has_children(i)) {
+            let has_children =
+                |i: usize| all.get(i + 1).is_some_and(|(line, ..)| *line < end_of(i));
+            match (0..all.len())
+                .rev()
+                .find(|&i| all[i].0 <= cursor && cursor < end_of(i) && has_children(i))
+            {
                 Some(i) => (all[i].0 + 1, end_of(i)),
                 None => {
                     self.status = say!("sections.sort-not-in-a-section");
@@ -287,9 +339,10 @@ impl Editor {
             match rows {
                 Some(rows) => match self.substitution_rows(rows) {
                     Ok(super::Chosen::Span(a, b)) => (a, b + 1),
-                    Ok(super::Chosen::These(these)) => {
-                        (these.iter().copied().min().unwrap_or(0), these.iter().copied().max().map_or(0, |m| m + 1))
-                    }
+                    Ok(super::Chosen::These(these)) => (
+                        these.iter().copied().min().unwrap_or(0),
+                        these.iter().copied().max().map_or(0, |m| m + 1),
+                    ),
                     Err(why) => {
                         self.status = why;
                         return;
@@ -297,7 +350,10 @@ impl Editor {
                 },
                 None if self.has_selection() => {
                     let (start, end) = self.selection();
-                    (rope.char_to_line(start), rope.char_to_line(end.saturating_sub(1).max(start)) + 1)
+                    (
+                        rope.char_to_line(start),
+                        rope.char_to_line(end.saturating_sub(1).max(start)) + 1,
+                    )
                 }
                 None => (0, lines.len()),
             }
@@ -307,7 +363,10 @@ impl Editor {
         // inside one would cut its tail off, and the tail would then follow
         // whatever section was moved in front of it.
         if !order.under {
-            to = (0..all.len()).filter(|&i| (from..to).contains(&all[i].0)).map(end_of).fold(to, usize::max);
+            to = (0..all.len())
+                .filter(|&i| (from..to).contains(&all[i].0))
+                .map(end_of)
+                .fold(to, usize::max);
         }
         let heads: Vec<crate::headings::Head> = all
             .iter()
@@ -339,7 +398,8 @@ impl Editor {
                 }
             })
             .collect();
-        let arranged = crate::headings::arrange(from, to, &heads, &keys, order.levels, order.reverse);
+        let arranged =
+            crate::headings::arrange(from, to, &heads, &keys, order.levels, order.reverse);
         if arranged.moved == 0 {
             self.status = say!("sections.sort-already", arranged.sorted);
             return;
@@ -354,7 +414,10 @@ impl Editor {
         }
         let chains = |heads: &[(usize, usize, String)]| {
             crate::headings::chains(
-                &heads.iter().map(|(_, level, title)| (*level, crate::headings::visible_title(title, typst))).collect::<Vec<_>>(),
+                &heads
+                    .iter()
+                    .map(|(_, level, title)| (*level, crate::headings::visible_title(title, typst)))
+                    .collect::<Vec<_>>(),
             )
         };
         let chains_before = chains(&all);
@@ -367,7 +430,12 @@ impl Editor {
         };
         let was: String = rope.slice(start..end).chars().collect();
         let ending = self.current_buffer().ending().to_string();
-        let mut text = arranged.order.iter().map(|&l| lines[l].as_str()).collect::<Vec<_>>().join(&ending);
+        let mut text = arranged
+            .order
+            .iter()
+            .map(|&l| lines[l].as_str())
+            .collect::<Vec<_>>()
+            .join(&ending);
         if was.ends_with('\n') {
             text.push_str(&ending);
         }
@@ -414,7 +482,8 @@ impl Editor {
                 panel.remap_folded_lines(&line_to);
             }
         }
-        self.sel.map(|r| crate::selection::Range::new(move_to(r.anchor), move_to(r.head)));
+        self.sel
+            .map(|r| crate::selection::Range::new(move_to(r.anchor), move_to(r.head)));
         self.fold_generation += 1;
         self.refresh_goal_column();
         self.status = say!("sections.sorted", arranged.sorted, arranged.moved);
@@ -459,16 +528,22 @@ impl Editor {
         };
         let numbering = match crate::headings::numbering_of(&lines, first) {
             Ok(Some(numbering)) => numbering,
-            Ok(None) => {
-                crate::headings::Numbering { levels: crate::headings::Numbering::default_levels(), traditional: false }
-            }
+            Ok(None) => crate::headings::Numbering {
+                levels: crate::headings::Numbering::default_levels(),
+                traditional: false,
+            },
             Err(crate::headings::SpecError::NotAList) => {
                 self.status = say!("sections.numbering-not-a-list");
                 return;
             }
         };
         let done = crate::headings::renumber(&lines, &heads, &numbering, on);
-        let left = done.left.iter().map(|l| (l + 1).to_string()).collect::<Vec<_>>().join("、");
+        let left = done
+            .left
+            .iter()
+            .map(|l| (l + 1).to_string())
+            .collect::<Vec<_>>()
+            .join("、");
         let (Some(&(first, _)), Some(&(last, _))) = (done.lines.first(), done.lines.last()) else {
             self.status = match (on, left.is_empty()) {
                 (true, true) => say!("sections.numbering-current"),
@@ -483,8 +558,10 @@ impl Editor {
         for (line, text) in &done.lines {
             changed.insert(*line, text.as_str());
         }
-        let text =
-            (first..=last).map(|l| changed.get(&l).copied().unwrap_or(&lines[l])).collect::<Vec<_>>().join(&ending);
+        let text = (first..=last)
+            .map(|l| changed.get(&l).copied().unwrap_or(&lines[l]))
+            .collect::<Vec<_>>()
+            .join(&ending);
         let start = rope.line_to_char(first);
         let end = rope.line_to_char(last) + lines[last].chars().count();
         // A character keeps its place before what changed on its line and
@@ -493,8 +570,16 @@ impl Editor {
         let mut at = start;
         for (l, old) in lines.iter().enumerate().take(last + 1).skip(first) {
             let new = changed.get(&l).copied().unwrap_or(old);
-            let same = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).count();
-            lengths.push((at, same, new.chars().count() as isize - old.chars().count() as isize));
+            let same = old
+                .chars()
+                .zip(new.chars())
+                .take_while(|(a, b)| a == b)
+                .count();
+            lengths.push((
+                at,
+                same,
+                new.chars().count() as isize - old.chars().count() as isize,
+            ));
             at += new.chars().count() + ending.chars().count();
         }
         let shift = text.chars().count() as isize - (end - start) as isize;
@@ -519,7 +604,8 @@ impl Editor {
             return;
         }
         self.current_buffer_mut().put_folds_through(folds, &move_to);
-        self.sel.map(|r| crate::selection::Range::new(move_to(r.anchor), move_to(r.head)));
+        self.sel
+            .map(|r| crate::selection::Range::new(move_to(r.anchor), move_to(r.head)));
         self.refresh_goal_column();
         self.status = match (on, left.is_empty()) {
             (true, true) => say!("sections.numbered", done.lines.len()),
@@ -544,7 +630,10 @@ impl Editor {
         }
         let syntax = self.current_buffer().syntax();
         let typst = syntax == crate::syntax::Syntax::Typst;
-        if !matches!(syntax, crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst) {
+        if !matches!(
+            syntax,
+            crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst
+        ) {
             self.status = say!("sections.level-markup-only");
             return;
         }
@@ -552,7 +641,12 @@ impl Editor {
         let all: Vec<crate::headings::Head> = self
             .marked_heads()
             .into_iter()
-            .filter(|&(line, ..)| !matches!(self.scanned_block(line), crate::markdown::Block::FrontMatter))
+            .filter(|&(line, ..)| {
+                !matches!(
+                    self.scanned_block(line),
+                    crate::markdown::Block::FrontMatter
+                )
+            })
             .map(|(line, level, _)| crate::headings::Head { line, level })
             .collect();
         let rope = self.current_buffer().rope().clone();
@@ -562,12 +656,14 @@ impl Editor {
                 return;
             }
             let (start, end) = self.selection();
-            let rows = rope.char_to_line(start)..rope.char_to_line(end.saturating_sub(1).max(start)) + 1;
+            let rows =
+                rope.char_to_line(start)..rope.char_to_line(end.saturating_sub(1).max(start)) + 1;
             let heads: Vec<_> = all
                 .iter()
                 .filter(|h| {
                     rows.contains(&h.line)
-                        || (crate::headings::underlined(&lines, h.line, typst) && rows.contains(&(h.line + 1)))
+                        || (crate::headings::underlined(&lines, h.line, typst)
+                            && rows.contains(&(h.line + 1)))
                 })
                 .copied()
                 .collect();
@@ -583,7 +679,10 @@ impl Editor {
                 return;
             };
             let level = all[i].level;
-            let next = all[i + 1..].iter().position(|h| h.level <= level).map_or(all.len(), |k| i + 1 + k);
+            let next = all[i + 1..]
+                .iter()
+                .position(|h| h.level <= level)
+                .map_or(all.len(), |k| i + 1 + k);
             let by = match change {
                 LevelChange::Up => -1,
                 LevelChange::Down => 1,
@@ -609,10 +708,14 @@ impl Editor {
             to.push(level as usize);
         }
         let done = crate::headings::relevel(&lines, &heads, &to, typst);
-        let (Some(&(first, _)), Some(&(last, _))) = (done.first(), done.last()) else { return };
+        let (Some(&(first, _)), Some(&(last, _))) = (done.first(), done.last()) else {
+            return;
+        };
         let ending = self.current_buffer().ending().to_string();
-        let changed: std::collections::HashMap<usize, Option<&str>> =
-            done.iter().map(|(line, text)| (*line, text.as_deref())).collect();
+        let changed: std::collections::HashMap<usize, Option<&str>> = done
+            .iter()
+            .map(|(line, text)| (*line, text.as_deref()))
+            .collect();
         let text = (first..=last)
             .filter_map(|l| changed.get(&l).copied().unwrap_or(Some(lines[l].as_str())))
             .collect::<Vec<_>>()
@@ -629,10 +732,24 @@ impl Editor {
             match changed.get(&l).copied().unwrap_or(Some(old.as_str())) {
                 Some(new) => {
                     let (old_len, new_len) = (old.chars().count(), new.chars().count());
-                    let same = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).count();
-                    let tail = old.chars().rev().zip(new.chars().rev()).take_while(|(a, b)| a == b).count();
+                    let same = old
+                        .chars()
+                        .zip(new.chars())
+                        .take_while(|(a, b)| a == b)
+                        .count();
+                    let tail = old
+                        .chars()
+                        .rev()
+                        .zip(new.chars().rev())
+                        .take_while(|(a, b)| a == b)
+                        .count();
                     let tail = tail.min(old_len.min(new_len) - same);
-                    lands.push((at, same, old_len - tail, new_len as isize - old_len as isize));
+                    lands.push((
+                        at,
+                        same,
+                        old_len - tail,
+                        new_len as isize - old_len as isize,
+                    ));
                     at += new_len + ending.chars().count();
                 }
                 None => {
@@ -654,11 +771,17 @@ impl Editor {
             let (begins, same, tail_from, grew) = lands[line - first];
             match column {
                 _ if column < same => begins + column,
-                _ if column >= tail_from => (begins as isize + column as isize + grew).max(begins as isize) as usize,
+                _ if column >= tail_from => {
+                    (begins as isize + column as isize + grew).max(begins as isize) as usize
+                }
                 _ => begins + same,
             }
         };
-        let removed: Vec<usize> = done.iter().filter(|(_, text)| text.is_none()).map(|&(line, _)| line).collect();
+        let removed: Vec<usize> = done
+            .iter()
+            .filter(|(_, text)| text.is_none())
+            .map(|&(line, _)| line)
+            .collect();
         let folds = self.current_buffer().fold_map();
         self.snapshot();
         if !self.overwrite(start, end, &text) {
@@ -675,7 +798,8 @@ impl Editor {
             }
             self.fold_generation += 1;
         }
-        self.sel.map(|r| crate::selection::Range::new(move_to(r.anchor), move_to(r.head)));
+        self.sel
+            .map(|r| crate::selection::Range::new(move_to(r.anchor), move_to(r.head)));
         self.refresh_goal_column();
         self.status = say!("sections.leveled", heads.len());
     }

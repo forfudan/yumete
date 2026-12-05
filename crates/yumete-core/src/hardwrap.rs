@@ -62,19 +62,34 @@ struct Leader {
 
 impl Leader {
     fn plain(indent: &str) -> Leader {
-        Leader { first: indent.to_string(), rest: indent.to_string() }
+        Leader {
+            first: indent.to_string(),
+            rest: indent.to_string(),
+        }
     }
 
     /// A marker written again on every line.
     fn again(lead: &str) -> Leader {
-        Leader { first: lead.to_string(), rest: lead.to_string() }
+        Leader {
+            first: lead.to_string(),
+            rest: lead.to_string(),
+        }
     }
 
     /// A marker on the first line; the rest hang under its text.
     fn once(lead: &str) -> Leader {
-        let indent: String = lead.chars().take_while(|c| matches!(c, ' ' | '\t')).collect();
-        let hang = format!("{indent}{}", " ".repeat(str_width(lead) - str_width(&indent)));
-        Leader { first: lead.to_string(), rest: hang }
+        let indent: String = lead
+            .chars()
+            .take_while(|c| matches!(c, ' ' | '\t'))
+            .collect();
+        let hang = format!(
+            "{indent}{}",
+            " ".repeat(str_width(lead) - str_width(&indent))
+        );
+        Leader {
+            first: lead.to_string(),
+            rest: hang,
+        }
     }
 }
 
@@ -86,7 +101,12 @@ enum Line {
     /// Blank: ends a unit, kept.
     Blank,
     /// Part of a unit: its leader, its words, and the hard break it ends in.
-    Fill { leader: Leader, text: String, hard: Option<String>, joins: bool },
+    Fill {
+        leader: Leader,
+        text: String,
+        hard: Option<String>,
+        joins: bool,
+    },
 }
 
 /// The lines filled to `width` under the rules of `syntax`; `0` is one line
@@ -100,7 +120,12 @@ pub fn hard_wrap(lines: &[String], syntax: Syntax, width: usize) -> Vec<String> 
 /// selection that starts in the middle of a list item is still that item.
 /// Lines outside the range are never touched, so a unit is cut where the
 /// range is.
-pub fn hard_wrap_within(lines: &[String], syntax: Syntax, width: usize, range: std::ops::Range<usize>) -> Vec<String> {
+pub fn hard_wrap_within(
+    lines: &[String],
+    syntax: Syntax,
+    width: usize,
+    range: std::ops::Range<usize>,
+) -> Vec<String> {
     let mut classified = classify(lines, syntax);
     debug_assert_eq!(classified.len(), lines.len(), "one class a line");
     for (i, class) in classified.iter_mut().enumerate() {
@@ -128,8 +153,16 @@ pub fn hard_wrap_within(lines: &[String], syntax: Syntax, width: usize, range: s
                 flush(&mut unit, &mut out);
                 out.push(String::new());
             }
-            Line::Fill { leader, text, hard, joins } => {
-                let goes_on = joins && unit.last().is_some_and(|(l, _, _)| l.rest == leader.rest || l.rest == leader.first);
+            Line::Fill {
+                leader,
+                text,
+                hard,
+                joins,
+            } => {
+                let goes_on = joins
+                    && unit
+                        .last()
+                        .is_some_and(|(l, _, _)| l.rest == leader.rest || l.rest == leader.first);
                 if !goes_on {
                     flush(&mut unit, &mut out);
                 }
@@ -147,16 +180,23 @@ pub fn hard_wrap_within(lines: &[String], syntax: Syntax, width: usize, range: s
 
 /// The lines of the unit `line` is in — what `:hard-wrap` takes with no
 /// selection. `None` on a line nothing fills: blank, a heading, code.
-pub fn unit_around(lines: &[String], syntax: Syntax, line: usize) -> Option<std::ops::Range<usize>> {
+pub fn unit_around(
+    lines: &[String],
+    syntax: Syntax,
+    line: usize,
+) -> Option<std::ops::Range<usize>> {
     let classified = classify(lines, syntax);
     let is_fill = |i: usize| matches!(classified.get(i), Some(Line::Fill { .. }));
     if !is_fill(line) {
         return None;
     }
     let continues = |i: usize| match (&classified[i - 1], &classified[i]) {
-        (Line::Fill { leader: a, .. }, Line::Fill { leader: b, joins, .. }) => {
-            *joins && (a.rest == b.rest || a.rest == b.first)
-        }
+        (
+            Line::Fill { leader: a, .. },
+            Line::Fill {
+                leader: b, joins, ..
+            },
+        ) => *joins && (a.rest == b.rest || a.rest == b.first),
         _ => false,
     };
     let mut from = line;
@@ -193,7 +233,10 @@ fn classify_text(lines: &[String]) -> Vec<Line> {
                 let (indent, body) = split_indent(line);
                 let (text, hard) = hard_break(body);
                 Line::Fill {
-                    leader: Leader { first: indent.to_string(), rest: indent_without_paragraph_mark(indent) },
+                    leader: Leader {
+                        first: indent.to_string(),
+                        rest: indent_without_paragraph_mark(indent),
+                    },
                     text,
                     hard,
                     joins: !indent.contains('\u{3000}'),
@@ -242,8 +285,16 @@ fn nested(bodies: &[String], lead: &str) -> Vec<Line> {
             Line::Keep(text) if text.is_empty() => Line::Keep(lead.trim_end().to_string()),
             Line::Keep(text) => Line::Keep(format!("{lead}{text}")),
             Line::Blank => Line::Keep(lead.trim_end().to_string()),
-            Line::Fill { leader, text, hard, joins } => Line::Fill {
-                leader: Leader { first: format!("{lead}{}", leader.first), rest: format!("{lead}{}", leader.rest) },
+            Line::Fill {
+                leader,
+                text,
+                hard,
+                joins,
+            } => Line::Fill {
+                leader: Leader {
+                    first: format!("{lead}{}", leader.first),
+                    rest: format!("{lead}{}", leader.rest),
+                },
                 text,
                 hard,
                 joins,
@@ -304,7 +355,11 @@ fn classify_markdown(lines: &[String]) -> Vec<Line> {
             out.push(Line::Keep(line.clone()));
             continue;
         }
-        if is_setext_underline(line) && i > 0 && matches!(blocks[i - 1], Block::Prose) && !lines[i - 1].trim().is_empty() {
+        if is_setext_underline(line)
+            && i > 0
+            && matches!(blocks[i - 1], Block::Prose)
+            && !lines[i - 1].trim().is_empty()
+        {
             if let Some(last) = out.last_mut() {
                 *last = Line::Keep(lines[i - 1].clone());
             }
@@ -335,9 +390,17 @@ fn classify_markdown(lines: &[String]) -> Vec<Line> {
                         Some(Line::Fill { leader, .. }) => Leader::again(&leader.rest),
                         _ => Leader::plain(indent),
                     },
-                    false => Leader { first: indent.to_string(), rest: indent_without_paragraph_mark(indent) },
+                    false => Leader {
+                        first: indent.to_string(),
+                        rest: indent_without_paragraph_mark(indent),
+                    },
                 };
-                out.push(Line::Fill { leader, text, hard, joins: !indent.contains('\u{3000}') });
+                out.push(Line::Fill {
+                    leader,
+                    text,
+                    hard,
+                    joins: !indent.contains('\u{3000}'),
+                });
             }
             Block::Quote { .. } => {
                 // The run of lines under the same `>` marks, read as Markdown
@@ -356,7 +419,10 @@ fn classify_markdown(lines: &[String]) -> Vec<Line> {
                 let (marks, _) = marks_of(line);
                 let mut bodies = Vec::new();
                 let mut j = i;
-                while j < lines.len() && matches!(blocks[j], Block::Quote { .. }) && marks_of(&lines[j]).0 == marks {
+                while j < lines.len()
+                    && matches!(blocks[j], Block::Quote { .. })
+                    && marks_of(&lines[j]).0 == marks
+                {
                     bodies.push(marks_of(&lines[j]).1);
                     j += 1;
                 }
@@ -366,7 +432,12 @@ fn classify_markdown(lines: &[String]) -> Vec<Line> {
             Block::Item { .. } => match item_marker(line) {
                 Some((lead, text)) => {
                     let (text, hard) = hard_break(text);
-                    out.push(Line::Fill { leader: Leader::once(&lead), text, hard, joins: false });
+                    out.push(Line::Fill {
+                        leader: Leader::once(&lead),
+                        text,
+                        hard,
+                        joins: false,
+                    });
                 }
                 None => out.push(Line::Keep(line.clone())),
             },
@@ -377,7 +448,15 @@ fn classify_markdown(lines: &[String]) -> Vec<Line> {
                         let lead = format!("{indent}{} ", &body[..close + 2]);
                         let text = body[close + 2..].trim_start();
                         let (text, hard) = hard_break(text);
-                        out.push(Line::Fill { leader: Leader { first: lead, rest: format!("{indent}    ") }, text, hard, joins: false });
+                        out.push(Line::Fill {
+                            leader: Leader {
+                                first: lead,
+                                rest: format!("{indent}    "),
+                            },
+                            text,
+                            hard,
+                            joins: false,
+                        });
                     }
                     _ => out.push(Line::Keep(line.clone())),
                 }
@@ -400,7 +479,9 @@ fn classify_markdown(lines: &[String]) -> Vec<Line> {
 /// indent, and the text after it.
 fn item_marker(line: &str) -> Option<(String, &str)> {
     let (indent, body) = split_indent(line);
-    let ordered = body.find(['.', ')']).filter(|&n| n > 0 && n <= 9 && body[..n].chars().all(|c| c.is_ascii_digit()));
+    let ordered = body
+        .find(['.', ')'])
+        .filter(|&n| n > 0 && n <= 9 && body[..n].chars().all(|c| c.is_ascii_digit()));
     let marker_len = match body.chars().next() {
         Some('-' | '*' | '+') => 1,
         _ => ordered.map(|n| n + 1)?,
@@ -412,7 +493,11 @@ fn item_marker(line: &str) -> Option<(String, &str)> {
     let mut text = after.trim_start_matches([' ', '\t']);
     let mut marker = &body[..body.len() - text.len()];
     // `- [ ] ` and `- [x] `: the box is part of the marker.
-    if let Some(rest) = text.strip_prefix("[ ] ").or_else(|| text.strip_prefix("[x] ")).or_else(|| text.strip_prefix("[X] ")) {
+    if let Some(rest) = text
+        .strip_prefix("[ ] ")
+        .or_else(|| text.strip_prefix("[x] "))
+        .or_else(|| text.strip_prefix("[X] "))
+    {
         marker = &body[..body.len() - rest.len()];
         text = rest;
     }
@@ -422,7 +507,9 @@ fn item_marker(line: &str) -> Option<(String, &str)> {
 fn opens_html(trimmed: &str) -> bool {
     let mut chars = trimmed.chars();
     chars.next() == Some('<')
-        && chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!')
+        && chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!')
         && !trimmed.starts_with("<!--")
 }
 
@@ -481,13 +568,19 @@ fn classify_typst(lines: &[String]) -> Vec<Line> {
         let (indent, body) = split_indent(line);
         if let Some(text) = body.strip_prefix("//") {
             let text = text.trim_start();
-            out.push(Line::Fill { leader: Leader::again(&format!("{indent}// ")), text: text.to_string(), hard: None, joins: true });
+            out.push(Line::Fill {
+                leader: Leader::again(&format!("{indent}// ")),
+                text: text.to_string(),
+                hard: None,
+                joins: true,
+            });
             continue;
         }
         // A code line (`#let`, `#set`, `#import`…) is left alone, and so is a
         // line with a comment after its text: joined, the comment would
         // swallow what came after it.
-        let code_line = body.starts_with('#') && body.chars().nth(1).is_some_and(|c| c.is_alphabetic());
+        let code_line =
+            body.starts_with('#') && body.chars().nth(1).is_some_and(|c| c.is_alphabetic());
         if code_line || typst_comment_after(body) {
             out.push(Line::Keep(line.clone()));
             continue;
@@ -495,14 +588,28 @@ fn classify_typst(lines: &[String]) -> Vec<Line> {
         match block {
             Block::Prose => {
                 let (text, hard) = typst_break(body);
-                out.push(Line::Fill { leader: Leader::plain(indent), text, hard, joins: true });
+                out.push(Line::Fill {
+                    leader: Leader::plain(indent),
+                    text,
+                    hard,
+                    joins: true,
+                });
             }
             Block::Item { .. } => {
-                let marker_len = if body.starts_with("/ ") { body.find(':').map(|n| n + 1).unwrap_or(1) } else { 1 };
+                let marker_len = if body.starts_with("/ ") {
+                    body.find(':').map(|n| n + 1).unwrap_or(1)
+                } else {
+                    1
+                };
                 let text = body[marker_len..].trim_start();
                 let lead = format!("{indent}{}", &body[..body.len() - text.len()]);
                 let (text, hard) = typst_break(text);
-                out.push(Line::Fill { leader: Leader::once(&lead), text, hard, joins: false });
+                out.push(Line::Fill {
+                    leader: Leader::once(&lead),
+                    text,
+                    hard,
+                    joins: false,
+                });
             }
             _ => out.push(Line::Keep(line.clone())),
         }
@@ -519,7 +626,11 @@ fn typst_comment_after(body: &str) -> bool {
         match c {
             '`' if !string => raw = !raw,
             '"' if !raw => string = !string,
-            '/' if !raw && !string && chars.get(i + 1) == Some(&'/') && (i == 0 || chars[i - 1] != ':') => {
+            '/' if !raw
+                && !string
+                && chars.get(i + 1) == Some(&'/')
+                && (i == 0 || chars[i - 1] != ':') =>
+            {
                 return true;
             }
             _ => {}
@@ -572,9 +683,15 @@ fn classify_code(lines: &[String], language: crate::code::Language) -> Vec<Line>
             // Deeper than the docstring's own indent: a unit of its own, as
             // Sphinx reads an indented block; a field (`:param x:`, `Args:`)
             // starts a unit too.
-            let field = trimmed.starts_with(':') || trimmed.starts_with('@') || trimmed.ends_with(':');
+            let field =
+                trimmed.starts_with(':') || trimmed.starts_with('@') || trimmed.ends_with(':');
             let (text, hard) = hard_break(body);
-            out.push(Line::Fill { leader: Leader::plain(indent), text, hard, joins: !field && str_width(indent) == str_width(&base) });
+            out.push(Line::Fill {
+                leader: Leader::plain(indent),
+                text,
+                hard,
+                joins: !field && str_width(indent) == str_width(&base),
+            });
             continue;
         }
         if let Some((close, lead, bodies)) = in_block.as_mut() {
@@ -653,11 +770,19 @@ fn classify_code(lines: &[String], language: crate::code::Language) -> Vec<Line>
         // line, or as the first statement of the file.
         if docstrings {
             flush_run(&mut run, &mut out);
-            let quote = ["\"\"\"", "'''"].into_iter().find(|q| trimmed.starts_with(q));
+            let quote = ["\"\"\"", "'''"]
+                .into_iter()
+                .find(|q| trimmed.starts_with(q));
             if let Some(quote) = quote {
                 let after_def = last_code.as_deref().is_some_and(|l| {
                     let l = l.trim_start();
-                    l.ends_with(':') && (l.starts_with("def ") || l.starts_with("class ") || l.starts_with("async def ") || l.starts_with("fn ") || l.starts_with("struct ") || l.starts_with("trait "))
+                    l.ends_with(':')
+                        && (l.starts_with("def ")
+                            || l.starts_with("class ")
+                            || l.starts_with("async def ")
+                            || l.starts_with("fn ")
+                            || l.starts_with("struct ")
+                            || l.starts_with("trait "))
                 });
                 let rest = &trimmed[quote.len()..];
                 if (after_def || !seen_code) && !rest.contains(quote) {
@@ -666,7 +791,15 @@ fn classify_code(lines: &[String], language: crate::code::Language) -> Vec<Line>
                         true => out.push(Line::Keep(line.clone())),
                         false => {
                             let (text, hard) = hard_break(rest.trim_start());
-                            out.push(Line::Fill { leader: Leader { first: format!("{indent}{quote}"), rest: indent.to_string() }, text, hard, joins: true });
+                            out.push(Line::Fill {
+                                leader: Leader {
+                                    first: format!("{indent}{quote}"),
+                                    rest: indent.to_string(),
+                                },
+                                text,
+                                hard,
+                                joins: true,
+                            });
                         }
                     }
                     continue;
@@ -699,7 +832,12 @@ struct Atom {
 
 /// One unit filled: `parts` are its lines' texts with the hard break each
 /// ended in. Greedy, in cells.
-fn fill(leader: &Leader, parts: &[(String, Option<String>)], width: usize, syntax: Syntax) -> Vec<String> {
+fn fill(
+    leader: &Leader,
+    parts: &[(String, Option<String>)],
+    width: usize,
+    syntax: Syntax,
+) -> Vec<String> {
     let width = match width {
         0 => usize::MAX,
         w => w,
@@ -755,7 +893,8 @@ fn fill(leader: &Leader, parts: &[(String, Option<String>)], width: usize, synta
                     false => "",
                 },
             };
-            let fits = !has_word || str_width(&line) + str_width(gap) + str_width(&atom.text) <= width;
+            let fits =
+                !has_word || str_width(&line) + str_width(gap) + str_width(&atom.text) <= width;
             if fits {
                 line.push_str(gap);
                 line.push_str(&atom.text);
@@ -830,23 +969,39 @@ fn take_last_atom(line: &mut String, leader: &Leader, first: bool) -> Option<Ato
     let last = atoms.last()?.clone();
     let cut = trimmed.len() - last.text.len();
     line.truncate(lead + trimmed[..cut].trim_end().len());
-    Some(Atom { line_start: false, ..last })
+    Some(Atom {
+        line_start: false,
+        ..last
+    })
 }
 
 /// A token a continuation line may not begin with, since there it would
 /// open a block.
 fn opens_a_block(text: &str, syntax: Syntax) -> bool {
     let bare = text.trim_end_matches([' ', '\t']);
-    let ordered = bare.strip_suffix('.').or_else(|| bare.strip_suffix(')')).is_some_and(|n| !n.is_empty() && n.len() <= 9 && n.chars().all(|c| c.is_ascii_digit()));
+    let ordered = bare
+        .strip_suffix('.')
+        .or_else(|| bare.strip_suffix(')'))
+        .is_some_and(|n| !n.is_empty() && n.len() <= 9 && n.chars().all(|c| c.is_ascii_digit()));
     match syntax {
-        Syntax::Typst => matches!(bare, "-" | "+" | "/") || bare.starts_with('=') && bare.chars().all(|c| c == '=') || bare.starts_with('#') && bare.chars().nth(1).is_some_and(|c| c.is_alphabetic()),
+        Syntax::Typst => {
+            matches!(bare, "-" | "+" | "/")
+                || bare.starts_with('=') && bare.chars().all(|c| c == '=')
+                || bare.starts_with('#') && bare.chars().nth(1).is_some_and(|c| c.is_alphabetic())
+        }
         Syntax::Code(_) => false,
         _ => {
             // A rule or a setext underline (`---`, `***`, `___`, `===`), a
             // quote (`>` and `>=` alike), a fence with its language, an HTML
             // block.
-            let rule = bare.chars().next().is_some_and(|c| matches!(c, '-' | '*' | '_' | '=') && bare.chars().all(|d| d == c));
-            let html = bare.starts_with('<') && bare.chars().nth(1).is_some_and(|c| c.is_ascii_alphabetic() || c == '/');
+            let rule = bare.chars().next().is_some_and(|c| {
+                matches!(c, '-' | '*' | '_' | '=') && bare.chars().all(|d| d == c)
+            });
+            let html = bare.starts_with('<')
+                && bare
+                    .chars()
+                    .nth(1)
+                    .is_some_and(|c| c.is_ascii_alphabetic() || c == '/');
             matches!(bare, "+" | "|")
                 || rule
                 || html
@@ -861,14 +1016,38 @@ fn opens_a_block(text: &str, syntax: Syntax) -> bool {
 
 /// Opening punctuation that clings to what follows.
 fn opening(c: char) -> bool {
-    matches!(c, '「' | '『' | '（' | '【' | '《' | '〈' | '“' | '‘' | '〔' | '［' | '｛')
+    matches!(
+        c,
+        '「' | '『' | '（' | '【' | '《' | '〈' | '“' | '‘' | '〔' | '［' | '｛'
+    )
 }
 
 /// Closing punctuation that clings to what precedes.
 fn closing(c: char) -> bool {
     matches!(
         c,
-        '。' | '，' | '、' | '；' | '：' | '？' | '！' | '」' | '』' | '）' | '】' | '》' | '〉' | '”' | '’' | '…' | '—' | '〕' | '］' | '｝' | '・' | '～' | 'ー'
+        '。' | '，'
+            | '、'
+            | '；'
+            | '：'
+            | '？'
+            | '！'
+            | '」'
+            | '』'
+            | '）'
+            | '】'
+            | '》'
+            | '〉'
+            | '”'
+            | '’'
+            | '…'
+            | '—'
+            | '〕'
+            | '］'
+            | '｝'
+            | '・'
+            | '～'
+            | 'ー'
     )
 }
 
@@ -902,7 +1081,11 @@ fn atoms_of(text: &str) -> Vec<Atom> {
                     Some(_) => {
                         // A word: up to a space or a wide character.
                         let mut end = cluster_end(&chars, at);
-                        while end < chars.len() && !matches!(chars[end], ' ' | '\t') && !wide(Some(chars[end])) && !opening(chars[end]) {
+                        while end < chars.len()
+                            && !matches!(chars[end], ' ' | '\t')
+                            && !wide(Some(chars[end]))
+                            && !opening(chars[end])
+                        {
                             end = cluster_end(&chars, end);
                         }
                         end
@@ -916,7 +1099,11 @@ fn atoms_of(text: &str) -> Vec<Atom> {
                 end
             }
         };
-        out.push(Atom { text: chars[i..end].iter().collect(), spaced, line_start: false });
+        out.push(Atom {
+            text: chars[i..end].iter().collect(),
+            spaced,
+            line_start: false,
+        });
         spaced = false;
         i = end;
     }
@@ -962,7 +1149,9 @@ fn protected_end(chars: &[char], at: usize) -> Option<usize> {
         '[' if chars.get(at + 1) == Some(&'[') => {
             let close = find(at + 2, &[']', ']'])?;
             let mut end = close + 2;
-            while end < chars.len() && (closing(chars[end]) || matches!(chars[end], '.' | ',' | ';' | ':' | '!' | '?')) {
+            while end < chars.len()
+                && (closing(chars[end]) || matches!(chars[end], '.' | ',' | ';' | ':' | '!' | '?'))
+            {
                 end += 1;
             }
             Some(end)
@@ -974,12 +1163,17 @@ fn protected_end(chars: &[char], at: usize) -> Option<usize> {
             }
             let shut = find(close + 2, &[')'])?;
             let mut end = shut + 1;
-            while end < chars.len() && (closing(chars[end]) || matches!(chars[end], '.' | ',' | ';' | ':' | '!' | '?')) {
+            while end < chars.len()
+                && (closing(chars[end]) || matches!(chars[end], '.' | ',' | ';' | ':' | '!' | '?'))
+            {
                 end += 1;
             }
             Some(end)
         }
-        '$' if chars.get(at + 1).is_some_and(|c| !c.is_whitespace() && *c != '$') => {
+        '$' if chars
+            .get(at + 1)
+            .is_some_and(|c| !c.is_whitespace() && *c != '$') =>
+        {
             let close = find(at + 1, &['$'])?;
             Some(close + 1)
         }
@@ -1000,10 +1194,17 @@ mod tests {
     #[test]
     fn prose_fills_and_a_paragraph_mark_starts_a_paragraph() {
         assert_eq!(
-            wrap("one two three four five six\nseven eight\n\nnext", Syntax::Text, 12),
+            wrap(
+                "one two three four five six\nseven eight\n\nnext",
+                Syntax::Text,
+                12
+            ),
             "one two\nthree four\nfive six\nseven eight\n\nnext"
         );
-        assert_eq!(wrap("\u{3000}甲乙\n\u{3000}丙丁", Syntax::Text, 20), "\u{3000}甲乙\n\u{3000}丙丁");
+        assert_eq!(
+            wrap("\u{3000}甲乙\n\u{3000}丙丁", Syntax::Text, 20),
+            "\u{3000}甲乙\n\u{3000}丙丁"
+        );
         assert_eq!(wrap("one two\nthree", Syntax::Text, 0), "one two three");
     }
 
@@ -1017,9 +1218,21 @@ mod tests {
         );
         assert_eq!(wrap("甲乙\n丙丁", Syntax::Text, 12), "甲乙丙丁");
         assert_eq!(wrap("甲乙\nab 丙", Syntax::Text, 12), "甲乙 ab 丙");
-        assert_eq!(wrap("他說「你好」。", Syntax::Text, 8), "他說「你\n好」。", "「 clings to 你, 。 to 」");
-        assert_eq!(wrap("他說「好」。", Syntax::Text, 4), "他說\n「好」。", "「 never ends a line");
-        assert_eq!(wrap("中文English混排 word", Syntax::Text, 10), "中文\nEnglish混\n排 word", "a word is never split");
+        assert_eq!(
+            wrap("他說「你好」。", Syntax::Text, 8),
+            "他說「你\n好」。",
+            "「 clings to 你, 。 to 」"
+        );
+        assert_eq!(
+            wrap("他說「好」。", Syntax::Text, 4),
+            "他說\n「好」。",
+            "「 never ends a line"
+        );
+        assert_eq!(
+            wrap("中文English混排 word", Syntax::Text, 10),
+            "中文\nEnglish混\n排 word",
+            "a word is never split"
+        );
     }
 
     #[test]
@@ -1034,18 +1247,39 @@ mod tests {
 
     #[test]
     fn a_backslash_break_and_a_block_opener_are_respected() {
-        assert_eq!(wrap("foo bar\\\nbaz qux quux", Syntax::Markdown, 12), "foo bar\\\nbaz qux quux");
+        assert_eq!(
+            wrap("foo bar\\\nbaz qux quux", Syntax::Markdown, 12),
+            "foo bar\\\nbaz qux quux"
+        );
         // `-` would open a list at the start of a line: `b` comes down with it.
-        assert_eq!(wrap("aaaa bbb - ccc", Syntax::Markdown, 9), "aaaa\nbbb - ccc");
-        assert_eq!(wrap("aaa bbb - ccc", Syntax::Markdown, 8), "aaa\nbbb -\nccc", "a `-` may end a line");
+        assert_eq!(
+            wrap("aaaa bbb - ccc", Syntax::Markdown, 9),
+            "aaaa\nbbb - ccc"
+        );
+        assert_eq!(
+            wrap("aaa bbb - ccc", Syntax::Markdown, 8),
+            "aaa\nbbb -\nccc",
+            "a `-` may end a line"
+        );
         // Protected spans stay whole.
-        assert_eq!(wrap("see `a b c` and [[雨 夜]] and [t x](u)", Syntax::Markdown, 10), "see\n`a b c`\nand\n[[雨 夜]]\nand\n[t x](u)");
+        assert_eq!(
+            wrap(
+                "see `a b c` and [[雨 夜]] and [t x](u)",
+                Syntax::Markdown,
+                10
+            ),
+            "see\n`a b c`\nand\n[[雨 夜]]\nand\n[t x](u)"
+        );
     }
 
     #[test]
     fn width_zero_joins_each_unit_but_not_across_a_hard_break() {
         assert_eq!(
-            wrap("- item with words to wrap\n  more\n\njumps  \nover\nthe", Syntax::Markdown, 0),
+            wrap(
+                "- item with words to wrap\n  more\n\njumps  \nover\nthe",
+                Syntax::Markdown,
+                0
+            ),
             "- item with words to wrap more\n\njumps  \nover the"
         );
     }
@@ -1084,7 +1318,10 @@ mod tests {
 
     #[test]
     fn the_unit_under_a_line_is_found_and_a_heading_has_none() {
-        let lines: Vec<String> = "# T\n\na b\nc d\n\n- i\n  j\n```\nx\n```".lines().map(str::to_string).collect();
+        let lines: Vec<String> = "# T\n\na b\nc d\n\n- i\n  j\n```\nx\n```"
+            .lines()
+            .map(str::to_string)
+            .collect();
         assert_eq!(unit_around(&lines, Syntax::Markdown, 3), Some(2..4));
         assert_eq!(unit_around(&lines, Syntax::Markdown, 6), Some(5..7));
         assert_eq!(unit_around(&lines, Syntax::Markdown, 0), None);
@@ -1097,7 +1334,10 @@ mod tests {
     fn an_opening_quote_takes_the_whole_word() {
         let text = "aaaa bbbb \u{201c}hello\u{201d} there";
         let out = wrap(text, Syntax::Text, 12);
-        assert!(out.lines().any(|l| l.starts_with("\u{201c}hello\u{201d}")), "{out:?}");
+        assert!(
+            out.lines().any(|l| l.starts_with("\u{201c}hello\u{201d}")),
+            "{out:?}"
+        );
         let twice = wrap(&wrap(text, Syntax::Text, 12), Syntax::Text, 0);
         assert_eq!(twice, text, "and joins back as it was");
     }
@@ -1114,7 +1354,10 @@ mod tests {
             let out = wrap(text, Syntax::Markdown, width);
             for line in out.lines().skip(1) {
                 let first = line.split(' ').next().unwrap_or("");
-                assert!(!opens_a_block(first, Syntax::Markdown), "{text:?} -> {out:?}");
+                assert!(
+                    !opens_a_block(first, Syntax::Markdown),
+                    "{text:?} -> {out:?}"
+                );
             }
         }
     }
@@ -1126,7 +1369,10 @@ mod tests {
         let text = "Some text // a note\nmore text";
         assert_eq!(wrap(text, Syntax::Typst, 60), text);
         // A URL is not a comment.
-        assert_eq!(wrap("see https://typst.app\nfor more", Syntax::Typst, 60), "see https://typst.app for more");
+        assert_eq!(
+            wrap("see https://typst.app\nfor more", Syntax::Typst, 60),
+            "see https://typst.app for more"
+        );
     }
 
     #[test]
@@ -1141,21 +1387,36 @@ mod tests {
 
     #[test]
     fn a_range_is_read_in_its_file() {
-        let lines: Vec<String> = ["```", "let a = 1;", "let b = 2;", "```"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(hard_wrap_within(&lines, Syntax::Markdown, 10, 1..3), ["let a = 1;", "let b = 2;"]);
-        let diff: Vec<String> = ["--- a/x", "+++ b/x", "-old", "+new"].iter().map(|s| s.to_string()).collect();
+        let lines: Vec<String> = ["```", "let a = 1;", "let b = 2;", "```"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            hard_wrap_within(&lines, Syntax::Markdown, 10, 1..3),
+            ["let a = 1;", "let b = 2;"]
+        );
+        let diff: Vec<String> = ["--- a/x", "+++ b/x", "-old", "+new"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         assert_eq!(hard_wrap(&diff, Syntax::Diff, 30), diff);
     }
 
     #[test]
     fn a_break_never_lands_inside_a_word_or_a_cluster() {
         // The word before the opener comes down whole, and the space stays.
-        assert_eq!(wrap("\u{4e2d}English - more", Syntax::Markdown, 10), "\u{4e2d}\nEnglish -\nmore");
+        assert_eq!(
+            wrap("\u{4e2d}English - more", Syntax::Markdown, 10),
+            "\u{4e2d}\nEnglish -\nmore"
+        );
         let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
         let text = format!("aa {family}{family}");
         for width in 3..12 {
             let out = wrap(&text, Syntax::Text, width);
-            assert!(!out.contains("\u{200d}\n") && !out.contains("\n\u{200d}"), "{width}: {out:?}");
+            assert!(
+                !out.contains("\u{200d}\n") && !out.contains("\n\u{200d}"),
+                "{width}: {out:?}"
+            );
             assert_eq!(wrap(&out, Syntax::Text, 0), text, "{width}: joins back");
         }
     }

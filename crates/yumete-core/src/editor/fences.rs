@@ -116,7 +116,11 @@ impl Pieces {
     /// A piece's bytes in `text`.
     fn bytes(&self, piece: &Piece) -> (usize, usize) {
         let from = self.starts[piece.first];
-        let to = self.starts.get(piece.first + piece.lines).copied().unwrap_or(self.text.len());
+        let to = self
+            .starts
+            .get(piece.first + piece.lines)
+            .copied()
+            .unwrap_or(self.text.len());
         (from, to)
     }
 
@@ -128,13 +132,22 @@ impl Pieces {
     /// reaches, to be cut again.
     fn edited(&mut self, edit: &tree_sitter::InputEdit, lines_now: usize) {
         let delta = lines_now as isize - self.starts.len() as isize;
-        let line_of = |byte: usize| self.starts.partition_point(|&s| s <= byte).saturating_sub(1);
+        let line_of = |byte: usize| {
+            self.starts
+                .partition_point(|&s| s <= byte)
+                .saturating_sub(1)
+        };
         let (top, bottom) = (line_of(edit.start_byte), line_of(edit.old_end_byte));
         let covered = self.pieces.last().map_or(0, |p| p.first + p.lines);
         let Some(a) = self.pieces.iter().position(|p| p.first + p.lines > top) else {
             return;
         };
-        let b = self.pieces.iter().rposition(|p| p.first <= bottom).unwrap_or(a).max(a);
+        let b = self
+            .pieces
+            .iter()
+            .rposition(|p| p.first <= bottom)
+            .unwrap_or(a)
+            .max(a);
         let first = self.pieces[a].first;
         let end = (self.pieces[b].first + self.pieces[b].lines) as isize + delta;
         if bottom >= covered || end <= first as isize {
@@ -148,9 +161,18 @@ impl Pieces {
                     start_byte: edit.start_byte - from,
                     old_end_byte: edit.old_end_byte - from,
                     new_end_byte: edit.new_end_byte - from,
-                    start_position: tree_sitter::Point::new(edit.start_position.row - first, edit.start_position.column),
-                    old_end_position: tree_sitter::Point::new(edit.old_end_position.row - first, edit.old_end_position.column),
-                    new_end_position: tree_sitter::Point::new(edit.new_end_position.row - first, edit.new_end_position.column),
+                    start_position: tree_sitter::Point::new(
+                        edit.start_position.row - first,
+                        edit.start_position.column,
+                    ),
+                    old_end_position: tree_sitter::Point::new(
+                        edit.old_end_position.row - first,
+                        edit.old_end_position.column,
+                    ),
+                    new_end_position: tree_sitter::Point::new(
+                        edit.new_end_position.row - first,
+                        edit.new_end_position.column,
+                    ),
                 };
                 self.pieces[a].tree.take().map(|mut tree| {
                     tree.edit(&local);
@@ -161,7 +183,14 @@ impl Pieces {
         };
         let stale = tree.is_some();
         let regrown = a != b || self.pieces[a].regrown;
-        let joined = Piece { first, lines: end as usize - first, tree, stale, checked: true, regrown };
+        let joined = Piece {
+            first,
+            lines: end as usize - first,
+            tree,
+            stale,
+            checked: true,
+            regrown,
+        };
         self.pieces.splice(a..=b, [joined]);
         for piece in &mut self.pieces[a + 1..] {
             piece.first = (piece.first as isize + delta) as usize;
@@ -286,7 +315,9 @@ impl Editor {
         let Some(language) = fence.language else {
             return Vec::new();
         };
-        let end = fence.close.unwrap_or(self.current_buffer().rope().len_lines());
+        let end = fence
+            .close
+            .unwrap_or(self.current_buffer().rope().len_lines());
         let body = self.parsed(fence.open, fence.open + 1..end, language);
         body.get(line - fence.open - 1).cloned().unwrap_or_default()
     }
@@ -347,7 +378,10 @@ impl Editor {
             rows,
         ));
         cache.by_chunk.insert(chunk, painted.clone());
-        painted.get(line - chunk * CHUNK).cloned().unwrap_or_default()
+        painted
+            .get(line - chunk * CHUNK)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// **The colours of a line of a Typst manuscript, from its syntax tree**,
@@ -406,8 +440,16 @@ impl Editor {
             row = upto;
         }
         let painted: Lines = Rc::new(painted);
-        self.code_cache.borrow_mut().typst_chunks.insert(chunk, painted.clone());
-        Some(painted.get(line - chunk * CHUNK).cloned().unwrap_or_default())
+        self.code_cache
+            .borrow_mut()
+            .typst_chunks
+            .insert(chunk, painted.clone());
+        Some(
+            painted
+                .get(line - chunk * CHUNK)
+                .cloned()
+                .unwrap_or_default(),
+        )
     }
 
     /// **Bring the pieces up to this revision**: the same buffer edited is the
@@ -424,7 +466,11 @@ impl Editor {
         let (id, revision) = (buffer.id(), buffer.revision());
         {
             let cache = self.code_cache.borrow();
-            if cache.typst.as_ref().is_some_and(|p| p.buffer == id && p.revision == revision) {
+            if cache
+                .typst
+                .as_ref()
+                .is_some_and(|p| p.buffer == id && p.revision == revision)
+            {
                 return;
             }
         }
@@ -447,7 +493,13 @@ impl Editor {
                 was.revision = revision;
                 was
             }
-            None => Pieces { buffer: id, revision, text, starts, pieces: Vec::new() },
+            None => Pieces {
+                buffer: id,
+                revision,
+                text,
+                starts,
+                pieces: Vec::new(),
+            },
         };
         cache.typst = Some(pieces);
     }
@@ -473,7 +525,13 @@ impl Editor {
             // at once: one at a time would reread the growing piece each time.
             let firsts: Vec<usize> = {
                 let cache = self.code_cache.borrow();
-                cache.typst.as_ref()?.pieces.iter().map(|p| p.first).collect()
+                cache
+                    .typst
+                    .as_ref()?
+                    .pieces
+                    .iter()
+                    .map(|p| p.first)
+                    .collect()
             };
             let mut lo = at;
             while lo > 0 && !self.typst_cut_before(firsts[lo]) {
@@ -502,12 +560,17 @@ impl Editor {
                 let source = &pieces.text[from..to];
                 let piece = &mut pieces.pieces[at];
                 let tree = match (piece.tree.take(), piece.stale) {
-                    (Some(edited), true) => crate::code::parse(Language::Typst, source, Some(&edited)),
+                    (Some(edited), true) => {
+                        crate::code::parse(Language::Typst, source, Some(&edited))
+                    }
                     (Some(tree), false) => Some(tree),
                     (None, _) => crate::code::parse(Language::Typst, source, None),
                 };
                 piece.stale = false;
-                let open = !piece.checked && tree.as_ref().is_some_and(|t| crate::code::open_at_end(t, source));
+                let open = !piece.checked
+                    && tree
+                        .as_ref()
+                        .is_some_and(|t| crate::code::open_at_end(t, source));
                 piece.checked = true;
                 piece.tree = tree;
                 piece.tree.as_ref()?;
@@ -531,15 +594,28 @@ impl Editor {
             }
             let end = self.next_cut(covered, total);
             let mut cache = self.code_cache.borrow_mut();
-            let Some(pieces) = cache.typst.as_mut() else { return };
-            pieces.pieces.push(Piece { first: covered, lines: end - covered, tree: None, stale: false, checked: false, regrown: false });
+            let Some(pieces) = cache.typst.as_mut() else {
+                return;
+            };
+            pieces.pieces.push(Piece {
+                first: covered,
+                lines: end - covered,
+                tree: None,
+                stale: false,
+                checked: false,
+                regrown: false,
+            });
         }
     }
 
     /// How many pieces the manuscript is cut into so far.
     #[cfg(test)]
     pub(super) fn typst_pieces(&self) -> usize {
-        self.code_cache.borrow().typst.as_ref().map_or(0, |p| p.pieces.len())
+        self.code_cache
+            .borrow()
+            .typst
+            .as_ref()
+            .map_or(0, |p| p.pieces.len())
     }
 
     fn covered(&self) -> usize {
@@ -562,7 +638,9 @@ impl Editor {
     /// left open is `checked: false`, so that one is read for it again.
     fn join_pieces(&self, lo: usize, hi: usize, checked: bool) {
         let mut cache = self.code_cache.borrow_mut();
-        let Some(pieces) = cache.typst.as_mut() else { return };
+        let Some(pieces) = cache.typst.as_mut() else {
+            return;
+        };
         if hi >= pieces.pieces.len() || lo >= hi {
             return;
         }
@@ -588,7 +666,9 @@ impl Editor {
     fn recut(&self, at: usize, total: usize) -> bool {
         let (first, end) = {
             let cache = self.code_cache.borrow();
-            let Some(pieces) = cache.typst.as_ref() else { return false };
+            let Some(pieces) = cache.typst.as_ref() else {
+                return false;
+            };
             let piece = &pieces.pieces[at];
             let (from, to) = pieces.bytes(piece);
             if !piece.regrown || to - from <= 2 * PIECE {
@@ -611,7 +691,9 @@ impl Editor {
         }
         parts.push(from..end);
         let mut cache = self.code_cache.borrow_mut();
-        let Some(pieces) = cache.typst.as_mut() else { return false };
+        let Some(pieces) = cache.typst.as_mut() else {
+            return false;
+        };
         let parts = parts.into_iter().map(|lines| Piece {
             first: lines.start,
             lines: lines.len(),
@@ -644,7 +726,10 @@ impl Editor {
         }
         self.scan_blocks();
         let cuts = self.typst_cuts.borrow();
-        cuts.get(cuts.partition_point(|&cut| cut < line)).copied().unwrap_or(total).min(total)
+        cuts.get(cuts.partition_point(|&cut| cut < line))
+            .copied()
+            .unwrap_or(total)
+            .min(total)
     }
 
     /// **Whether a piece may begin at `line`**: after a blank line of prose,
@@ -695,7 +780,10 @@ impl Editor {
         let found = crate::code::definitions(language, &held.source, &held.tree);
         // 字節 → 字符。`source` 就是解析用的那一份，所以兩邊數的是同一串。
         let at = |byte: usize| held.source[..byte.min(held.source.len())].chars().count();
-        found.into_iter().map(|(from, to, kind)| (at(from), at(to), kind)).collect()
+        found
+            .into_iter()
+            .map(|(from, to, kind)| (at(from), at(to), kind))
+            .collect()
     }
 
     /// **這一份裏每一個參數/註釋**，位置是**字符**（`mi a`/`mi c`）。
@@ -724,7 +812,10 @@ impl Editor {
         };
         let found = crate::code::objects(language, &held.source, &held.tree, want);
         let at = |byte: usize| held.source[..byte.min(held.source.len())].chars().count();
-        found.into_iter().map(|(from, to)| (at(from), at(to))).collect()
+        found
+            .into_iter()
+            .map(|(from, to)| (at(from), at(to)))
+            .collect()
     }
 
     /// **新開的那一行，比這一行多縮幾級**（tree-sitter 縮進）。
@@ -763,7 +854,9 @@ impl Editor {
         let start = rope.line_to_char(line);
         let text = crate::motion::line_text(rope, line);
         let first = text.chars().take_while(|c| c.is_whitespace()).count();
-        let base_byte = rope.char_to_byte((start + first).min(rope.len_chars())).min(held.source.len());
+        let base_byte = rope
+            .char_to_byte((start + first).min(rope.len_chars()))
+            .min(held.source.len());
         let base =
             crate::code::open_levels(language, &held.source, &held.tree, base_byte, line, None);
         here as isize - base as isize
@@ -792,17 +885,33 @@ impl Editor {
         let last = last.min(motion::last_line(&rope));
         let levels: Option<Vec<Option<usize>>> = {
             let cache = self.code_cache.borrow();
-            cache.whole.as_ref().filter(|h| h.buffer == self.current_buffer().id() && h.language == language).map(|held| {
-                (first..=last)
-                    .map(|line| {
-                        let text = motion::line_text(&rope, line);
-                        let lead = text.chars().take_while(|c| matches!(c, ' ' | '\t' | '\u{3000}')).count();
-                        let closing = text.chars().nth(lead)?;
-                        let byte = rope.char_to_byte(rope.line_to_char(line) + lead).min(held.source.len());
-                        Some(crate::code::open_levels(language, &held.source, &held.tree, byte, line, Some(closing)))
-                    })
-                    .collect()
-            })
+            cache
+                .whole
+                .as_ref()
+                .filter(|h| h.buffer == self.current_buffer().id() && h.language == language)
+                .map(|held| {
+                    (first..=last)
+                        .map(|line| {
+                            let text = motion::line_text(&rope, line);
+                            let lead = text
+                                .chars()
+                                .take_while(|c| matches!(c, ' ' | '\t' | '\u{3000}'))
+                                .count();
+                            let closing = text.chars().nth(lead)?;
+                            let byte = rope
+                                .char_to_byte(rope.line_to_char(line) + lead)
+                                .min(held.source.len());
+                            Some(crate::code::open_levels(
+                                language,
+                                &held.source,
+                                &held.tree,
+                                byte,
+                                line,
+                                Some(closing),
+                            ))
+                        })
+                        .collect()
+                })
         };
         let Some(levels) = levels else {
             self.status = say!("keys.reindent-no-rules");
@@ -814,7 +923,11 @@ impl Editor {
             .map(|(line, level)| {
                 let text = motion::line_text(&rope, line);
                 match level {
-                    Some(level) => format!("{}{}", unit.repeat(*level), text.trim_start_matches([' ', '\t', '\u{3000}'])),
+                    Some(level) => format!(
+                        "{}{}",
+                        unit.repeat(*level),
+                        text.trim_start_matches([' ', '\t', '\u{3000}'])
+                    ),
                     None => String::new(),
                 }
             })
@@ -850,9 +963,11 @@ impl Editor {
         let (id, revision) = (buffer.id(), buffer.revision());
         {
             let cache = self.code_cache.borrow();
-            if cache.whole.as_ref().is_some_and(|h| {
-                h.buffer == id && h.revision == revision && h.language == language
-            }) {
+            if cache
+                .whole
+                .as_ref()
+                .is_some_and(|h| h.buffer == id && h.revision == revision && h.language == language)
+            {
                 return;
             }
         }
@@ -869,7 +984,10 @@ impl Editor {
         let source = crate::code::joined(&lines);
         let mut cache = self.code_cache.borrow_mut();
         // 同一個檔、同一種語言，只是版本新了：拿上一棵樹走增量。
-        let was = cache.whole.take().filter(|h| h.buffer == id && h.language == language);
+        let was = cache
+            .whole
+            .take()
+            .filter(|h| h.buffer == id && h.language == language);
         // **手上那一棵已經不算數了，畫過的那幾塊也就不算數**——擺在這裏而不是
         // 擺在最後，因為下面那一句解析失敗會直接 `return`，而那時候
         // `cache.whole` 已經被 `take` 走了：留着舊的 `by_chunk` 就是一張没有樹
@@ -888,7 +1006,14 @@ impl Editor {
             None => crate::code::parse(language, &source, None),
         };
         let Some(tree) = tree else { return };
-        cache.whole = Some(Held { buffer: id, revision, language, source, lines, tree });
+        cache.whole = Some(Held {
+            buffer: id,
+            revision,
+            language,
+            source,
+            lines,
+            tree,
+        });
     }
 
     /// **How long the code under the cursor is, when that is why it has no
@@ -909,7 +1034,10 @@ impl Editor {
         // Warning: **整份是代碼的檔没有這個閘**（#423）：它走留樹
         // ＋窗口查詢＋增量解析那一條，多長都染得起。閘只剩給稿子裏貼的那一段
         // ——那一種是整份解析的，而一份貼進來的數據檔没人靠顏色讀。
-        if matches!(self.current_buffer().syntax(), crate::syntax::Syntax::Code(_)) {
+        if matches!(
+            self.current_buffer().syntax(),
+            crate::syntax::Syntax::Code(_)
+        ) {
             return None;
         }
         let fences = self.fences();
@@ -978,7 +1106,9 @@ impl Editor {
         let fences = self.fences();
         let at = fences.partition_point(|f| f.open < line);
         let fence = at.checked_sub(1).map(|i| fences[i])?;
-        let end = fence.close.unwrap_or(self.current_buffer().rope().len_lines());
+        let end = fence
+            .close
+            .unwrap_or(self.current_buffer().rope().len_lines());
         (fence.language.is_some() && line < end).then_some((fence, end))
     }
 
@@ -999,7 +1129,9 @@ impl Editor {
         // Warning: **Back through lines, not by counting characters** — the source
         // joins lines with `\n`, the document may end them with `\r\n`, and a
         // count from the top would drift a character a line.
-        let starts = (fence.open + 1..end).map(|l| rope.line_to_char(l)).collect();
+        let starts = (fence.open + 1..end)
+            .map(|l| rope.line_to_char(l))
+            .collect();
         Some(FenceSource {
             language: fence.language?,
             source: crate::code::joined(&lines),
@@ -1015,8 +1147,14 @@ impl Editor {
             let cache = self.code_cache.borrow();
             let held = cache.whole.as_ref().filter(|h| h.language == language)?;
             let rope = self.current_buffer().rope();
-            let starts = (0..held.lines.len()).map(|l| rope.line_to_char(l)).collect();
-            return Some(TreeHere::new(held.tree.clone(), held.source.clone(), starts));
+            let starts = (0..held.lines.len())
+                .map(|l| rope.line_to_char(l))
+                .collect();
+            return Some(TreeHere::new(
+                held.tree.clone(),
+                held.source.clone(),
+                starts,
+            ));
         }
         let fence = self.fence_under_caret()?;
         let tree = crate::code::parse(fence.language, &fence.source, None)?;
@@ -1045,7 +1183,11 @@ impl Editor {
                 open = None;
                 continue;
             }
-            let head: String = rope.line(line).chars().take(crate::markdown::PREFIX).collect();
+            let head: String = rope
+                .line(line)
+                .chars()
+                .take(crate::markdown::PREFIX)
+                .collect();
             let trimmed = head.trim_start();
             let mark = ['`', '~']
                 .into_iter()
@@ -1097,25 +1239,43 @@ impl TreeHere {
     fn new(tree: tree_sitter::Tree, source: String, starts: Vec<usize>) -> TreeHere {
         let mut line_bytes = vec![0];
         line_bytes.extend(source.match_indices('\n').map(|(at, _)| at + 1));
-        TreeHere { tree, source, starts, line_bytes }
+        TreeHere {
+            tree,
+            source,
+            starts,
+            line_bytes,
+        }
     }
 
     /// The buffer's character at a byte of the source.
     pub fn char_at(&self, byte: usize) -> usize {
         let byte = byte.min(self.source.len());
-        let line = self.line_bytes.partition_point(|&b| b <= byte).saturating_sub(1);
+        let line = self
+            .line_bytes
+            .partition_point(|&b| b <= byte)
+            .saturating_sub(1);
         let column = self.source[self.line_bytes[line]..byte].chars().count();
         self.starts.get(line).copied().unwrap_or(0) + column
     }
 
     /// The source's byte at a character of the buffer, clamped to the line.
     pub fn byte_at(&self, at: usize) -> usize {
-        let line = self.starts.partition_point(|&s| s <= at).saturating_sub(1).min(self.line_bytes.len() - 1);
+        let line = self
+            .starts
+            .partition_point(|&s| s <= at)
+            .saturating_sub(1)
+            .min(self.line_bytes.len() - 1);
         let from = self.line_bytes[line];
-        let to = self.line_bytes.get(line + 1).map_or(self.source.len(), |next| next - 1);
+        let to = self
+            .line_bytes
+            .get(line + 1)
+            .map_or(self.source.len(), |next| next - 1);
         let column = at.saturating_sub(self.starts.get(line).copied().unwrap_or(0));
         let text = &self.source[from..to];
-        from + text.char_indices().nth(column).map_or(text.len(), |(b, _)| b)
+        from + text
+            .char_indices()
+            .nth(column)
+            .map_or(text.len(), |(b, _)| b)
     }
 }
 
@@ -1135,4 +1295,3 @@ impl FenceSource {
         self.starts.get(line).copied().unwrap_or(0) + column
     }
 }
-

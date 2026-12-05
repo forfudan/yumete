@@ -12,10 +12,10 @@
 
 use super::normal::NormalCommand;
 use super::*;
-use yumete_cjk::actions::NormalCmd;
-use yumete_cjk::FlavorItem;
 use crate::input::Key;
 use crate::motion;
+use yumete_cjk::actions::NormalCmd;
+use yumete_cjk::FlavorItem;
 
 /// Where an Insert-mode key holds.
 type InsertWhen = Option<fn(&Editor) -> bool>;
@@ -31,17 +31,45 @@ pub(super) const INSERT_KEYS: &[(Key, NormalCmd, InsertWhen)] = &[
     (Key::Delete, NormalCmd::DeleteCharForward, None),
     // vim's Insert `C-t` and `C-d` put an indent on the line and take one
     // off; helix's `C-d` deletes forward.
-    (Key::Ctrl('t'), NormalCmd::VimInsertIndent, Some(|e| e.vim_keymap())),
-    (Key::Ctrl('d'), NormalCmd::VimInsertUnindent, Some(|e| e.vim_keymap())),
+    (
+        Key::Ctrl('t'),
+        NormalCmd::VimInsertIndent,
+        Some(|e| e.vim_keymap()),
+    ),
+    (
+        Key::Ctrl('d'),
+        NormalCmd::VimInsertUnindent,
+        Some(|e| e.vim_keymap()),
+    ),
     (Key::Ctrl('d'), NormalCmd::DeleteCharForward, None),
-    (Key::Alt('d'), NormalCmd::DeleteWordForward, Some(|e| e.flavor_on(FlavorItem::HelixKeysUnderVim))),
+    (
+        Key::Alt('d'),
+        NormalCmd::DeleteWordForward,
+        Some(|e| e.flavor_on(FlavorItem::HelixKeysUnderVim)),
+    ),
     (Key::Ctrl('w'), NormalCmd::DeleteWordBackward, None),
-    (Key::Ctrl('u'), NormalCmd::VimKillToLineStart, Some(|e| e.vim_keymap())),
-    (Key::Ctrl('k'), NormalCmd::VimKillToLineEnd, Some(|e| e.vim_keymap() && e.flavor_on(FlavorItem::HelixKeysUnderVim))),
+    (
+        Key::Ctrl('u'),
+        NormalCmd::VimKillToLineStart,
+        Some(|e| e.vim_keymap()),
+    ),
+    (
+        Key::Ctrl('k'),
+        NormalCmd::VimKillToLineEnd,
+        Some(|e| e.vim_keymap() && e.flavor_on(FlavorItem::HelixKeysUnderVim)),
+    ),
     (Key::Ctrl('u'), NormalCmd::KillToLineStart, None),
-    (Key::Ctrl('k'), NormalCmd::KillToLineEnd, Some(|e| !e.vim_keymap())),
+    (
+        Key::Ctrl('k'),
+        NormalCmd::KillToLineEnd,
+        Some(|e| !e.vim_keymap()),
+    ),
     (Key::Ctrl('r'), NormalCmd::InsertRegister, None),
-    (Key::Ctrl('o'), NormalCmd::RunOneNormalCommand, Some(|e| e.vim_keymap())),
+    (
+        Key::Ctrl('o'),
+        NormalCmd::RunOneNormalCommand,
+        Some(|e| e.vim_keymap()),
+    ),
     (Key::Left, NormalCmd::MoveCharLeft, None),
     (Key::Right, NormalCmd::MoveCharRight, None),
     (Key::Up, NormalCmd::MoveVisualLineUp, None),
@@ -49,18 +77,46 @@ pub(super) const INSERT_KEYS: &[(Key, NormalCmd, InsertWhen)] = &[
     (Key::PageUp, NormalCmd::PageUp, None),
     (Key::PageDown, NormalCmd::PageDown, None),
     (Key::Home, NormalCmd::GotoLineStart, None),
-    (Key::Ctrl('a'), NormalCmd::GotoLineStart, Some(|e| e.flavor_on(FlavorItem::InsertExtras))),
+    (
+        Key::Ctrl('a'),
+        NormalCmd::GotoLineStart,
+        Some(|e| e.flavor_on(FlavorItem::InsertExtras)),
+    ),
     (Key::End, NormalCmd::GotoLineEndNewline, None),
     // vim's `C-y` `C-e`: the character above or below the cursor, typed.
-    (Key::Ctrl('y'), NormalCmd::InsertCharAbove, Some(|e| e.vim_keymap())),
-    (Key::Ctrl('e'), NormalCmd::InsertCharBelow, Some(|e| e.vim_keymap())),
-    (Key::Ctrl('e'), NormalCmd::GotoLineEndNewline, Some(|e| e.flavor_on(FlavorItem::InsertExtras))),
+    (
+        Key::Ctrl('y'),
+        NormalCmd::InsertCharAbove,
+        Some(|e| e.vim_keymap()),
+    ),
+    (
+        Key::Ctrl('e'),
+        NormalCmd::InsertCharBelow,
+        Some(|e| e.vim_keymap()),
+    ),
+    (
+        Key::Ctrl('e'),
+        NormalCmd::GotoLineEndNewline,
+        Some(|e| e.flavor_on(FlavorItem::InsertExtras)),
+    ),
     // vim's `C-g u` (helix's `C-s`, which a terminal takes for XOFF).
-    (Key::Ctrl('g'), NormalCmd::CommitUndoCheckpoint, Some(|e| e.vim_keymap() || e.flavor_on(FlavorItem::InsertExtras))),
+    (
+        Key::Ctrl('g'),
+        NormalCmd::CommitUndoCheckpoint,
+        Some(|e| e.vim_keymap() || e.flavor_on(FlavorItem::InsertExtras)),
+    ),
     // vim's `i_CTRL-C` leaves Insert; under helix it is the flavour's.
-    (Key::Ctrl('c'), NormalCmd::NormalMode, Some(|e| e.vim_keymap() || e.flavor_on(FlavorItem::InsertCtrlC))),
+    (
+        Key::Ctrl('c'),
+        NormalCmd::NormalMode,
+        Some(|e| e.vim_keymap() || e.flavor_on(FlavorItem::InsertCtrlC)),
+    ),
     (Key::Tab, NormalCmd::InsertTab, None),
-    (Key::BackTab, NormalCmd::InsertOtherTab, Some(|e| e.flavor_on(FlavorItem::ShiftTabOtherIndent))),
+    (
+        Key::BackTab,
+        NormalCmd::InsertOtherTab,
+        Some(|e| e.flavor_on(FlavorItem::ShiftTabOtherIndent)),
+    ),
     (Key::BackTab, NormalCmd::InsertTab, None),
     // The signature float's overloads: helix's `A-n` `A-p` in its popup,
     // Neovim's `i_CTRL-S`, which asks when nothing is up. They do nothing
@@ -75,16 +131,52 @@ pub(super) const INSERT_KEYS: &[(Key, NormalCmd, InsertWhen)] = &[
 /// **The commands only Insert mode's keys run.** Bound in Normal mode they
 /// do the same thing there (`insert_newline` writes a line break).
 pub(super) const INSERT_COMMANDS: &[NormalCommand] = &[
-    (NormalCmd::InsertNewline, |e, _| e.insert_newline(), Key::Enter),
-    (NormalCmd::DeleteCharForward, |e, _| e.delete_at_cursor(), Key::Delete),
-    (NormalCmd::DeleteWordForward, |e, _| e.delete_word_after_cursor(), Key::Alt('d')),
-    (NormalCmd::DeleteWordBackward, |e, _| e.delete_word_before_cursor(), Key::Ctrl('w')),
-    (NormalCmd::KillToLineStart, |e, _| e.acting(false, |e| e.delete_to_line_start()), Key::Ctrl('u')),
-    (NormalCmd::KillToLineEnd, |e, _| e.acting(false, |e| e.delete_to_line_end()), Key::Ctrl('k')),
+    (
+        NormalCmd::InsertNewline,
+        |e, _| e.insert_newline(),
+        Key::Enter,
+    ),
+    (
+        NormalCmd::DeleteCharForward,
+        |e, _| e.delete_at_cursor(),
+        Key::Delete,
+    ),
+    (
+        NormalCmd::DeleteWordForward,
+        |e, _| e.delete_word_after_cursor(),
+        Key::Alt('d'),
+    ),
+    (
+        NormalCmd::DeleteWordBackward,
+        |e, _| e.delete_word_before_cursor(),
+        Key::Ctrl('w'),
+    ),
+    (
+        NormalCmd::KillToLineStart,
+        |e, _| e.acting(false, |e| e.delete_to_line_start()),
+        Key::Ctrl('u'),
+    ),
+    (
+        NormalCmd::KillToLineEnd,
+        |e, _| e.acting(false, |e| e.delete_to_line_end()),
+        Key::Ctrl('k'),
+    ),
     // vim's: `C-u` back to where this Insert began, `C-k` never the break.
-    (NormalCmd::VimKillToLineStart, |e, _| e.acting(true, |e| e.delete_to_line_start()), Key::Ctrl('u')),
-    (NormalCmd::VimKillToLineEnd, |e, _| e.acting(true, |e| e.delete_to_line_end()), Key::Ctrl('k')),
-    (NormalCmd::InsertRegister, |e, _| e.pending = Pending::Register, Key::Ctrl('r')),
+    (
+        NormalCmd::VimKillToLineStart,
+        |e, _| e.acting(true, |e| e.delete_to_line_start()),
+        Key::Ctrl('u'),
+    ),
+    (
+        NormalCmd::VimKillToLineEnd,
+        |e, _| e.acting(true, |e| e.delete_to_line_end()),
+        Key::Ctrl('k'),
+    ),
+    (
+        NormalCmd::InsertRegister,
+        |e, _| e.pending = Pending::Register,
+        Key::Ctrl('r'),
+    ),
     // vim's `i_CTRL-O`: one Normal-mode command, then back. The Insert's
     // count goes, as vim's does: `3o` then `C-o` opens one line. The
     // Insert after it is a new one for `` `[ ``, which no longer starts over
@@ -93,46 +185,91 @@ pub(super) const INSERT_COMMANDS: &[NormalCommand] = &[
     // Normal mode cannot stand: `j` then goes to that column of a longer
     // line, as vim's `curswant` does, and a column wanted further right
     // from an earlier `j` is kept.
-    (NormalCmd::RunOneNormalCommand, |e, _| {
-        // An autoindent nothing was typed after goes, as on `Esc` (vim).
-        e.take_back_fresh_indent();
-        e.lend_the_line_opened_past_the_end();
-        e.insert_again = 0;
-        let rope = e.current_buffer().rope();
-        let head = e.sel.head().min(rope.len_chars());
-        e.one_normal_eol = (head == motion::line_end(rope, head)).then(|| rope.char_to_line(head));
-        if e.one_normal_eol.is_some() {
-            let column = e.line_column(head);
-            if e.sel.goal().is_none_or(|goal| goal < column) {
-                e.sel.set_goal(Some(column));
+    (
+        NormalCmd::RunOneNormalCommand,
+        |e, _| {
+            // An autoindent nothing was typed after goes, as on `Esc` (vim).
+            e.take_back_fresh_indent();
+            e.lend_the_line_opened_past_the_end();
+            e.insert_again = 0;
+            let rope = e.current_buffer().rope();
+            let head = e.sel.head().min(rope.len_chars());
+            e.one_normal_eol =
+                (head == motion::line_end(rope, head)).then(|| rope.char_to_line(head));
+            if e.one_normal_eol.is_some() {
+                let column = e.line_column(head);
+                if e.sel.goal().is_none_or(|goal| goal < column) {
+                    e.sel.set_goal(Some(column));
+                }
             }
-        }
-        e.insert_restart = None;
-        e.one_normal_key = Some(Mode::Insert);
-        e.mode = Mode::Normal;
-    }, Key::Ctrl('o')),
-    (NormalCmd::GotoLineEndNewline, |e, _| {
-        let pos = motion::line_end(e.current_buffer().rope(), e.sel.head());
-        e.set_cursor(pos);
-    }, Key::End),
-    (NormalCmd::CommitUndoCheckpoint, |e, _| {
-        e.snapshot();
-        e.pending = Pending::UndoBreak;
-        e.set_status(say!("edit.undo-break"));
-    }, Key::Ctrl('g')),
-    (NormalCmd::InsertCharAbove, |e, _| e.insert_char_from_line(false), Key::Ctrl('y')),
-    (NormalCmd::InsertCharBelow, |e, _| e.insert_char_from_line(true), Key::Ctrl('e')),
-    (NormalCmd::VimInsertIndent, |e, _| e.shift_line_in_insert(true), Key::Ctrl('t')),
-    (NormalCmd::VimInsertUnindent, |e, _| e.shift_line_in_insert(false), Key::Ctrl('d')),
+            e.insert_restart = None;
+            e.one_normal_key = Some(Mode::Insert);
+            e.mode = Mode::Normal;
+        },
+        Key::Ctrl('o'),
+    ),
+    (
+        NormalCmd::GotoLineEndNewline,
+        |e, _| {
+            let pos = motion::line_end(e.current_buffer().rope(), e.sel.head());
+            e.set_cursor(pos);
+        },
+        Key::End,
+    ),
+    (
+        NormalCmd::CommitUndoCheckpoint,
+        |e, _| {
+            e.snapshot();
+            e.pending = Pending::UndoBreak;
+            e.set_status(say!("edit.undo-break"));
+        },
+        Key::Ctrl('g'),
+    ),
+    (
+        NormalCmd::InsertCharAbove,
+        |e, _| e.insert_char_from_line(false),
+        Key::Ctrl('y'),
+    ),
+    (
+        NormalCmd::InsertCharBelow,
+        |e, _| e.insert_char_from_line(true),
+        Key::Ctrl('e'),
+    ),
+    (
+        NormalCmd::VimInsertIndent,
+        |e, _| e.shift_line_in_insert(true),
+        Key::Ctrl('t'),
+    ),
+    (
+        NormalCmd::VimInsertUnindent,
+        |e, _| e.shift_line_in_insert(false),
+        Key::Ctrl('d'),
+    ),
     (NormalCmd::InsertTab, |e, _| e.insert_indent(true), Key::Tab),
-    (NormalCmd::InsertOtherTab, |e, _| e.insert_indent(false), Key::BackTab),
-    (NormalCmd::SignatureNext, |e, _| {
-        e.cycle_signature(true);
-    }, Key::Alt('n')),
-    (NormalCmd::SignaturePrev, |e, _| {
-        e.cycle_signature(false);
-    }, Key::Alt('p')),
-    (NormalCmd::SignatureHelp, |e, _| e.signature_by_hand(), Key::Ctrl('s')),
+    (
+        NormalCmd::InsertOtherTab,
+        |e, _| e.insert_indent(false),
+        Key::BackTab,
+    ),
+    (
+        NormalCmd::SignatureNext,
+        |e, _| {
+            e.cycle_signature(true);
+        },
+        Key::Alt('n'),
+    ),
+    (
+        NormalCmd::SignaturePrev,
+        |e, _| {
+            e.cycle_signature(false);
+        },
+        Key::Alt('p'),
+    ),
+    (
+        NormalCmd::SignatureHelp,
+        |e, _| e.signature_by_hand(),
+        Key::Ctrl('s'),
+    ),
 ];
 
 impl Editor {
@@ -147,12 +284,18 @@ impl Editor {
         let head = self.sel.head().min(rope.len_chars());
         let line = rope.char_to_line(head);
         let start = rope.line_to_char(line);
-        let old: String = rope.line(line).chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        let old: String = rope
+            .line(line)
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .collect();
         let ts = self.tab_stop().max(1);
-        let column_of = |text: &str| text.chars().fold(0, |col, c| match c {
-            '\t' => col + ts - col % ts,
-            _ => col + 1,
-        });
+        let column_of = |text: &str| {
+            text.chars().fold(0, |col, c| match c {
+                '\t' => col + ts - col % ts,
+                _ => col + 1,
+            })
+        };
         let cols = column_of(&old);
         let sw = self.shift_step(&old);
         let new_cols = match add {
@@ -209,7 +352,11 @@ impl Editor {
         if target > crate::motion::last_line(rope) {
             return;
         }
-        let text: String = rope.line(target).chars().take_while(|c| *c != '\n' && *c != '\r').collect();
+        let text: String = rope
+            .line(target)
+            .chars()
+            .take_while(|c| *c != '\n' && *c != '\r')
+            .collect();
         let mut at = 0usize;
         let found = text.chars().find(|c| {
             let w = yumete_cjk::str_width(&c.to_string()).max(1);
@@ -249,7 +396,11 @@ impl Editor {
             return false;
         };
         let held = format!("{earlier}{typed}");
-        if self.insert_aliases.keys().any(|k| k.len() > held.len() && k.starts_with(held.as_str())) {
+        if self
+            .insert_aliases
+            .keys()
+            .any(|k| k.len() > held.len() && k.starts_with(held.as_str()))
+        {
             self.insert_held = held;
             return true;
         }
@@ -282,8 +433,14 @@ impl Editor {
     }
 
     /// Install Insert mode's lines (`[keys.insert]`).
-    pub fn set_insert_aliases<C: crate::editor::BindingCommands>(&mut self, aliases: HashMap<String, C>) {
-        self.user_insert = aliases.into_iter().map(|(k, v)| (k, v.into_commands())).collect();
+    pub fn set_insert_aliases<C: crate::editor::BindingCommands>(
+        &mut self,
+        aliases: HashMap<String, C>,
+    ) {
+        self.user_insert = aliases
+            .into_iter()
+            .map(|(k, v)| (k, v.into_commands()))
+            .collect();
         // Laid with the keymap's own Insert lines over them.
         self.lay_aliases();
     }

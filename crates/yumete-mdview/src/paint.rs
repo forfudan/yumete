@@ -24,7 +24,10 @@ pub(crate) struct Painter {
 
 impl Painter {
     pub fn new() -> Painter {
-        Painter { ctx: RenderContext::new(1, 1), res: Resources::new() }
+        Painter {
+            ctx: RenderContext::new(1, 1),
+            res: Resources::new(),
+        }
     }
 
     /// **Draw `blocks`, each moved by its offset, into `w` × `h`**:
@@ -74,7 +77,12 @@ fn draw_item(ctx: &mut RenderContext, res: &mut Resources, item: &Item, off: Vec
                 ctx.fill_rect(&r);
             }
         }
-        Item::Frame { r, color, width, radius } => {
+        Item::Frame {
+            r,
+            color,
+            width,
+            radius,
+        } => {
             let r = *r + off;
             if !meets(r, view) {
                 return;
@@ -103,9 +111,14 @@ fn draw_item(ctx: &mut RenderContext, res: &mut Resources, item: &Item, off: Vec
             let (iw, ih) = (pix.width() as f64, pix.height() as f64);
             let (x, y) = (r.x0.round(), r.y0.round());
             ctx.set_transform(
-                Affine::translate((x + r.width(), y)) * Affine::rotate(std::f64::consts::FRAC_PI_2) * Affine::scale_non_uniform(r.height() / iw, r.width() / ih),
+                Affine::translate((x + r.width(), y))
+                    * Affine::rotate(std::f64::consts::FRAC_PI_2)
+                    * Affine::scale_non_uniform(r.height() / iw, r.width() / ih),
             );
-            ctx.set_paint(Image { image: ImageSource::Pixmap(pix.clone()), sampler: Default::default() });
+            ctx.set_paint(Image {
+                image: ImageSource::Pixmap(pix.clone()),
+                sampler: Default::default(),
+            });
             ctx.fill_rect(&Rect::new(0.0, 0.0, iw, ih));
         }
         Item::Glyphs(run) => {
@@ -114,9 +127,18 @@ fn draw_item(ctx: &mut RenderContext, res: &mut Resources, item: &Item, off: Vec
             }
             ctx.set_transform(Affine::translate(off) * run.transform);
             ctx.set_paint(colour(run.color));
-            let _ = ctx.glyph_run(res, &run.font).font_size(run.size).hint(false).normalized_coords(&run.coords).fill_glyphs(run.glyphs.iter().copied());
+            let _ = ctx
+                .glyph_run(res, &run.font)
+                .font_size(run.size)
+                .hint(false)
+                .normalized_coords(&run.coords)
+                .fill_glyphs(run.glyphs.iter().copied());
         }
-        Item::Lines { points, color, width } => {
+        Item::Lines {
+            points,
+            color,
+            width,
+        } => {
             let mut path = BezPath::new();
             for (k, (x, y)) in points.iter().enumerate() {
                 let p = (*x as f64 + off.x, *y as f64 + oy);
@@ -128,13 +150,21 @@ fn draw_item(ctx: &mut RenderContext, res: &mut Resources, item: &Item, off: Vec
             }
             ctx.set_transform(Affine::IDENTITY);
             ctx.set_paint(colour(*color));
-            ctx.set_stroke(Stroke::new(*width as f64).with_caps(vello_cpu::kurbo::Cap::Round).with_join(vello_cpu::kurbo::Join::Round));
+            ctx.set_stroke(
+                Stroke::new(*width as f64)
+                    .with_caps(vello_cpu::kurbo::Cap::Round)
+                    .with_join(vello_cpu::kurbo::Join::Round),
+            );
             ctx.stroke_path(&path);
         }
         Item::Text { x, y, text } => {
             let top = *y as f64 + oy;
             let left = *x as f64 + off.x;
-            if top + text.layout.height() as f64 + 64.0 < 0.0 || top - 64.0 > h || left > view.x1 || left + (text.layout.width() as f64) < view.x0 {
+            if top + text.layout.height() as f64 + 64.0 < 0.0
+                || top - 64.0 > h
+                || left > view.x1
+                || left + (text.layout.width() as f64) < view.x0
+            {
                 return;
             }
             draw_text(ctx, res, text, left, top, h);
@@ -147,7 +177,10 @@ fn draw_pic(ctx: &mut RenderContext, pix: &Arc<Pixmap>, x: f64, y: f64, w: f64, 
     let (iw, ih) = (pix.width() as f64, pix.height() as f64);
     let (x, y) = (x.round(), y.round());
     ctx.set_transform(Affine::translate((x, y)) * Affine::scale_non_uniform(w / iw, h / ih));
-    ctx.set_paint(Image { image: ImageSource::Pixmap(pix.clone()), sampler: Default::default() });
+    ctx.set_paint(Image {
+        image: ImageSource::Pixmap(pix.clone()),
+        sampler: Default::default(),
+    });
     ctx.fill_rect(&Rect::new(0.0, 0.0, iw, ih));
 }
 
@@ -155,7 +188,15 @@ fn draw_text(ctx: &mut RenderContext, res: &mut Resources, text: &Text, ox: f64,
     draw_layout(ctx, res, &text.layout, &text.attach, ox, oy, h);
 }
 
-fn draw_layout(ctx: &mut RenderContext, res: &mut Resources, layout: &Layout<Ink>, attach: &[Attach], ox: f64, oy: f64, h: f64) {
+fn draw_layout(
+    ctx: &mut RenderContext,
+    res: &mut Resources,
+    layout: &Layout<Ink>,
+    attach: &[Attach],
+    ox: f64,
+    oy: f64,
+    h: f64,
+) {
     for line in layout.lines() {
         let m = line.metrics();
         let (lt, lb) = (oy + m.block_min_coord as f64, oy + m.block_max_coord as f64);
@@ -164,7 +205,9 @@ fn draw_layout(ctx: &mut RenderContext, res: &mut Resources, layout: &Layout<Ink
         }
         // Grounds first, so a run's ground never covers its neighbour's ink.
         for item in line.items() {
-            let PositionedLayoutItem::GlyphRun(g) = item else { continue };
+            let PositionedLayoutItem::GlyphRun(g) = item else {
+                continue;
+            };
             let ink = g.style().brush;
             let Some(ground) = ink.ground else { continue };
             let size = g.run().font_size() as f64;
@@ -180,7 +223,11 @@ fn draw_layout(ctx: &mut RenderContext, res: &mut Resources, layout: &Layout<Ink
             // 漢字 in two fonts is one height.
             let (up, down) = if ink.mono { (1.0, 0.32) } else { (1.0, 0.3) };
             let r = Rect::new(x0 - pad, base - up * size, x1 + pad, base + down * size);
-            let radius = if ink.mono || ink.frame { 0.25 * size } else { 0.1 * size };
+            let radius = if ink.mono || ink.frame {
+                0.25 * size
+            } else {
+                0.1 * size
+            };
             ctx.set_paint(colour(ground));
             ctx.fill_path(&RoundedRect::from_rect(r, radius).to_path(0.1));
             if ink.frame {
@@ -199,15 +246,30 @@ fn draw_layout(ctx: &mut RenderContext, res: &mut Resources, layout: &Layout<Ink
                     let (x0, x1) = (g.offset() as f64, (g.offset() + g.advance()) as f64);
                     let base = g.baseline() as f64;
                     ctx.set_transform(Affine::translate((ox, oy)));
-                    let skew = run.synthesis().skew().map(|a| Affine::skew((a as f64).to_radians().tan(), 0.0));
+                    let skew = run
+                        .synthesis()
+                        .skew()
+                        .map(|a| Affine::skew((a as f64).to_radians().tan(), 0.0));
                     ctx.set_paint(colour(ink.color));
                     let font = run.font();
-                    let coords: Vec<i16> = run.normalized_coords().iter().map(|c| c.to_bits()).collect();
-                    let mut b = ctx.glyph_run(res, font).font_size(run.font_size()).hint(false).normalized_coords(&coords);
+                    let coords: Vec<i16> = run
+                        .normalized_coords()
+                        .iter()
+                        .map(|c| c.to_bits())
+                        .collect();
+                    let mut b = ctx
+                        .glyph_run(res, font)
+                        .font_size(run.font_size())
+                        .hint(false)
+                        .normalized_coords(&coords);
                     if let Some(s) = skew {
                         b = b.glyph_transform(s);
                     }
-                    let _ = b.fill_glyphs(g.positioned_glyphs().map(|gl| vello_cpu::Glyph { id: gl.id, x: gl.x, y: gl.y }));
+                    let _ = b.fill_glyphs(g.positioned_glyphs().map(|gl| vello_cpu::Glyph {
+                        id: gl.id,
+                        x: gl.x,
+                        y: gl.y,
+                    }));
                     if ink.underline {
                         let t = (rm.underline_size as f64).max(0.06 * size);
                         let y = base - rm.underline_offset as f64;
@@ -222,23 +284,63 @@ fn draw_layout(ctx: &mut RenderContext, res: &mut Resources, layout: &Layout<Ink
                     }
                 }
                 PositionedLayoutItem::InlineBox(bx) => match attach.get(bx.id as usize) {
-                    Some(Attach::Pic(p)) => draw_pic(ctx, p, ox + bx.x as f64, oy + bx.y as f64, bx.width as f64, bx.height as f64),
+                    Some(Attach::Pic(p)) => draw_pic(
+                        ctx,
+                        p,
+                        ox + bx.x as f64,
+                        oy + bx.y as f64,
+                        bx.width as f64,
+                        bx.height as f64,
+                    ),
                     Some(Attach::Ruby { base, reading }) => {
                         let (base, reading) = (&base.layout, &reading.layout);
                         let bxx = ox + bx.x as f64;
                         let bxy = oy + bx.y as f64;
                         let w = bx.width as f64;
-                        draw_layout(ctx, res, base, &[], bxx + (w - base.width() as f64) / 2.0, bxy, h);
+                        draw_layout(
+                            ctx,
+                            res,
+                            base,
+                            &[],
+                            bxx + (w - base.width() as f64) / 2.0,
+                            bxy,
+                            h,
+                        );
                         // The reading sits just over the base's ink.
-                        let size = base.lines().next().and_then(|l| l.runs().next().map(|r| r.font_size())).unwrap_or(16.0) as f64;
+                        let size = base
+                            .lines()
+                            .next()
+                            .and_then(|l| l.runs().next().map(|r| r.font_size()))
+                            .unwrap_or(16.0) as f64;
                         let base_line = base.first_baseline().unwrap_or(0.0) as f64;
                         let reading_base = reading.first_baseline().unwrap_or(0.0) as f64;
                         let target = bxy + base_line - 0.92 * size - 0.08 * size;
-                        draw_layout(ctx, res, reading, &[], bxx + (w - reading.width() as f64) / 2.0, target - reading_base, h);
+                        draw_layout(
+                            ctx,
+                            res,
+                            reading,
+                            &[],
+                            bxx + (w - reading.width() as f64) / 2.0,
+                            target - reading_base,
+                            h,
+                        );
                     }
-                    Some(Attach::Note { first, second, size, baseline }) => {
+                    Some(Attach::Note {
+                        first,
+                        second,
+                        size,
+                        baseline,
+                    }) => {
                         for (down, small) in note_lines(first, second, *size, *baseline) {
-                            draw_layout(ctx, res, &small.layout, &[], ox + bx.x as f64, oy + (bx.y + down) as f64, h);
+                            draw_layout(
+                                ctx,
+                                res,
+                                &small.layout,
+                                &[],
+                                ox + bx.x as f64,
+                                oy + (bx.y + down) as f64,
+                                h,
+                            );
                         }
                     }
                     Some(Attach::Cell) | None => {}

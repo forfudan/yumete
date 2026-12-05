@@ -49,7 +49,11 @@ pub fn faults_in(text: &str) -> Vec<Fault> {
                 None => 0,
             };
             let detail = err.message().lines().next().unwrap_or_default().to_string();
-            vec![Fault { line, fatal: true, said: detail }]
+            vec![Fault {
+                line,
+                fatal: true,
+                said: detail,
+            }]
         }
         Ok(raw) => {
             // **Both halves of the loader's own checking.** `complain_about`
@@ -61,7 +65,11 @@ pub fn faults_in(text: &str) -> Vec<Fault> {
             Config::complain_about(&raw, &mut said);
             let _ = raw.into_config_saying(&mut said);
             said.into_iter()
-                .map(|said| Fault { line: line_for(text, &said), fatal: false, said })
+                .map(|said| Fault {
+                    line: line_for(text, &said),
+                    fatal: false,
+                    said,
+                })
                 .collect()
         }
     }
@@ -74,7 +82,12 @@ pub fn faults_in(text: &str) -> Vec<Fault> {
 pub fn unread(text: &str) -> Option<(usize, String)> {
     let err = toml::from_str::<RawConfig>(text).err()?;
     let line = err.span().map_or(0, |at| line_at(text, at.start));
-    let said: Vec<&str> = err.message().lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let said: Vec<&str> = err
+        .message()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     Some((line, said.join("; ")))
 }
 
@@ -84,13 +97,23 @@ pub fn unread(text: &str) -> Option<(usize, String)> {
 pub fn said_of(table: &str, key: &str, value: &toml_edit::Value) -> Vec<String> {
     let mut doc = toml_edit::DocumentMut::new();
     let mut parts = table.split('.');
-    let Some(first) = parts.next() else { return Vec::new() };
-    let mut t = doc.entry(first).or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()));
+    let Some(first) = parts.next() else {
+        return Vec::new();
+    };
+    let mut t = doc
+        .entry(first)
+        .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()));
     for part in parts {
-        let Some(inner) = t.as_table_mut() else { return Vec::new() };
-        t = inner.entry(part).or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()));
+        let Some(inner) = t.as_table_mut() else {
+            return Vec::new();
+        };
+        t = inner
+            .entry(part)
+            .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()));
     }
-    let Some(inner) = t.as_table_mut() else { return Vec::new() };
+    let Some(inner) = t.as_table_mut() else {
+        return Vec::new();
+    };
     inner.insert(key, toml_edit::Item::Value(value.clone()));
     let text = doc.to_string();
     if let Some((_, said)) = unread(&text) {
@@ -109,12 +132,16 @@ pub fn said_of(table: &str, key: &str, value: &toml_edit::Value) -> Vec<String> 
 /// the front end (`yumete_tui::settings::complaints`) and are written in the
 /// same shape; they would otherwise have to guess.
 pub fn line_for(text: &str, said: &str) -> usize {
-    let Some((table, key)) = addressed(said) else { return 0 };
+    let Some((table, key)) = addressed(said) else {
+        return 0;
+    };
     // Warning: **`ImDocument`, not `DocumentMut`** (measured): the mutable
     // document drops every span on the way in, so `Key::span()` is `None` for
     // all of them and every warning would land on line 0 — which looks like
     // 「this whole file」 and is the one thing a warning must not say.
-    let Ok(doc) = toml_edit::ImDocument::parse(text) else { return 0 };
+    let Ok(doc) = toml_edit::ImDocument::parse(text) else {
+        return 0;
+    };
     let mut item = doc.as_item();
     for part in table.split('.') {
         let Some(next) = item.get(part) else { return 0 };

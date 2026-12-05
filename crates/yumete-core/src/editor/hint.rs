@@ -3,9 +3,9 @@
 //! What the keys mean from where the cursor is standing, one line of it.
 
 use super::*;
-use yumete_cjk::actions::{NormalCmd, PlaceCmd};
 use crate::input::Key;
 use yumete_cjk::actions::Place;
+use yumete_cjk::actions::{NormalCmd, PlaceCmd};
 
 /// **The six keys a sidebar walks by**, as its hint row writes them: a row,
 /// a page, the two ends.
@@ -36,7 +36,11 @@ fn back_to_text_key() -> &'static str {
 fn float_paging_keys() -> String {
     use super::places::hint_key;
     let pair = |a: Key, b: Key| format!("{}/{}", hint_key(a), hint_key(b));
-    format!("{} {}", pair(Key::Ctrl('d'), Key::Ctrl('u')), pair(Key::PageDown, Key::PageUp))
+    format!(
+        "{} {}",
+        pair(Key::Ctrl('d'), Key::Ctrl('u')),
+        pair(Key::PageDown, Key::PageUp)
+    )
 }
 
 impl Editor {
@@ -50,11 +54,18 @@ impl Editor {
             return None;
         }
         let cell = |spec: &[(Key, PlaceCmd)], says: String| {
-            self.place_hint(Place::Picker, spec).map(|keys| format!("{keys} {says}"))
+            self.place_hint(Place::Picker, spec)
+                .map(|keys| format!("{keys} {says}"))
         };
         let cells: Vec<String> = [
-            cell(&[(Key::Enter, PlaceCmd::Confirm)], say!("hint.picker.keep-filter")),
-            cell(&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.picker.cancel-search")),
+            cell(
+                &[(Key::Enter, PlaceCmd::Confirm)],
+                say!("hint.picker.keep-filter"),
+            ),
+            cell(
+                &[(Key::Esc, PlaceCmd::NormalMode)],
+                say!("hint.picker.cancel-search"),
+            ),
         ]
         .into_iter()
         .flatten()
@@ -70,7 +81,10 @@ impl Editor {
     fn vim_motion_list() -> String {
         // The table's own order, which groups them the way a reader learnt
         // them (words, then the line, then down the page, then find).
-        let mut out: Vec<&str> = yumete_cjk::keymap::VIM_MOTIONS.iter().map(|(k, _)| *k).collect();
+        let mut out: Vec<&str> = yumete_cjk::keymap::VIM_MOTIONS
+            .iter()
+            .map(|(k, _)| *k)
+            .collect();
         // Warning: **The table is not the whole truth**: what
         // `vim_operator_key` actually asks is [`crate::vim::step_for`], and
         // that match arm takes more than `VIM_MOTIONS` lists. `h`/`l`/`␣` are
@@ -80,7 +94,9 @@ impl Editor {
         // `vim_operator_key` because the editor remembers which find it was;
         // `s` is vim-surround's; `/` `?` `n` `N` `gn` `gN` ask the last
         // search, which the editor keeps too.
-        out.extend(["h", "l", "␣", "ge", "gE", ";", ",", "/", "?", "n", "N", "gn", "gN", "s"]);
+        out.extend([
+            "h", "l", "␣", "ge", "gE", ";", ",", "/", "?", "n", "N", "gn", "gN", "s",
+        ]);
         out.join(" ")
     }
 
@@ -126,17 +142,26 @@ impl Editor {
                     _ => say!("hint.sidebar.move"),
                 };
                 let sidebar = |spec: &[(Key, PlaceCmd)], says: String| {
-                    self.place_hint(Place::Sidebar, spec).map(|keys| (keys.into(), says))
+                    self.place_hint(Place::Sidebar, spec)
+                        .map(|keys| (keys.into(), says))
                 };
-                return Hint::Keys(what, [
+                return Hint::Keys(
+                    what,
+                    [
                         // Warning: **`J K g G` 也寫上**。
                         // 它們在這一格上真的管用，而通用那一行一格就寫得下
                         // `j k J K g G`——只寫 `j k` 是漏報。
                         sidebar(WALKING, walk),
                         // Warning: **`w` 也要寫上**，而它也要真的管用（見
                         // `info_command`）——兩件事是一起的。
-                        sidebar(&[(Key::Char('w'), PlaceCmd::CycleSidebarWidth)], say!("hint.sidebar.width")),
-                        sidebar(&[(Key::Char('q'), PlaceCmd::LeaveSidebar)], say!("hint.to-the-text")),
+                        sidebar(
+                            &[(Key::Char('w'), PlaceCmd::CycleSidebarWidth)],
+                            say!("hint.sidebar.width"),
+                        ),
+                        sidebar(
+                            &[(Key::Char('q'), PlaceCmd::LeaveSidebar)],
+                            say!("hint.to-the-text"),
+                        ),
                         Some((back_to_text_key().into(), say!("hint.sidebar.back-to-text"))),
                     ]
                     .into_iter()
@@ -144,23 +169,33 @@ impl Editor {
                     // **改動那一格多兩個自己的鍵**。擺在最前面：這一
                     // 格是為它們開的，而通用那幾個每一扇都有。
                     .chain(match self.info_in_this_sidebar(side) {
-                        Some(crate::sidebar::Info::Change) => {
-                            [
-                                sidebar(&[(Key::Char('u'), PlaceCmd::RestoreChange)], say!("hint.change.restore")),
-                                sidebar(&[(Key::Char('y'), PlaceCmd::YankOldText)], say!("hint.change.yank")),
-                            ]
+                        Some(crate::sidebar::Info::Change) => [
+                            sidebar(
+                                &[(Key::Char('u'), PlaceCmd::RestoreChange)],
+                                say!("hint.change.restore"),
+                            ),
+                            sidebar(
+                                &[(Key::Char('y'), PlaceCmd::YankOldText)],
+                                say!("hint.change.yank"),
+                            ),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .collect(),
+                        Some(crate::sidebar::Info::Dictionary)
+                            if self.character_info_text().is_some() =>
+                        {
+                            sidebar(
+                                &[(Key::Char('y'), PlaceCmd::YankOldText)],
+                                say!("hint.character-info.yank"),
+                            )
                             .into_iter()
-                            .flatten()
                             .collect()
-                        }
-                        Some(crate::sidebar::Info::Dictionary) if self.character_info_text().is_some() => {
-                            sidebar(&[(Key::Char('y'), PlaceCmd::YankOldText)], say!("hint.character-info.yank"))
-                                .into_iter()
-                                .collect()
                         }
                         _ => Vec::new(),
                     })
-                    .collect::<Vec<_>>());
+                    .collect::<Vec<_>>(),
+                );
             }
         }
         // **In the box, before anything about the panel around it** (#419):
@@ -202,15 +237,28 @@ impl Editor {
             // no text to open has no `Enter` to name.
             use crate::picker::Item;
             use crate::versions::HistoryMode;
-            let version = matches!(picker.chosen(), Some(Item::Version(..) | Item::UndoState(..) | Item::Commit(..)));
-            let enter = match (picker.chosen(), self.history_enter_compares(), self.history_mode()) {
-                (Some(Item::UndoState(..)), ..) => self.history_list_is_live().then(|| say!("hint.picker.go-to-state")),
+            let version = matches!(
+                picker.chosen(),
+                Some(Item::Version(..) | Item::UndoState(..) | Item::Commit(..))
+            );
+            let enter = match (
+                picker.chosen(),
+                self.history_enter_compares(),
+                self.history_mode(),
+            ) {
+                (Some(Item::UndoState(..)), ..) => self
+                    .history_list_is_live()
+                    .then(|| say!("hint.picker.go-to-state")),
                 (Some(Item::Version(..) | Item::Commit(..)), None, _) => None,
-                (Some(Item::Version(..) | Item::Commit(..)), Some(false), _) => Some(say!("hint.picker.open-beside")),
+                (Some(Item::Version(..) | Item::Commit(..)), Some(false), _) => {
+                    Some(say!("hint.picker.open-beside"))
+                }
                 (Some(Item::Version(..) | Item::Commit(..)), Some(true), HistoryMode::Changes) => {
                     Some(say!("hint.picker.compare-before"))
                 }
-                (Some(Item::Version(..) | Item::Commit(..)), Some(true), _) => Some(say!("hint.picker.compare-now")),
+                (Some(Item::Version(..) | Item::Commit(..)), Some(true), _) => {
+                    Some(say!("hint.picker.compare-now"))
+                }
                 _ => Some(say!("hint.picker.open")),
             };
             let enter = match searching {
@@ -218,7 +266,10 @@ impl Editor {
                 false => enter,
             };
             let walk: &[(Key, PlaceCmd)] = match listing {
-                true => &[(Key::Char('j'), PlaceCmd::MoveLineDown), (Key::Char('k'), PlaceCmd::MoveLineUp)],
+                true => &[
+                    (Key::Char('j'), PlaceCmd::MoveLineDown),
+                    (Key::Char('k'), PlaceCmd::MoveLineUp),
+                ],
                 false => &[
                     (Key::Tab, PlaceCmd::NextEntry),
                     (Key::BackTab, PlaceCmd::PrevEntry),
@@ -228,23 +279,43 @@ impl Editor {
             };
             // **三種讀法只在歷史版本那一扇寫**：這一格只說 `A-p` 換讀法，眼下是哪一種
             // 寫在挑選器的標題上——標題是每一種寬度都畫得出的那一行。
-            let reading = self.history_list_is_live().then(|| say!("hint.picker.next-reading"));
+            let reading = self
+                .history_list_is_live()
+                .then(|| say!("hint.picker.next-reading"));
             // **The way out is never the cell a narrow row cuts.** With the
             // keys on the list, the keys that close it come right after
             // `Enter`; while a filter is typed, `Esc` that gives the list back does. A
             // picker that is typed into keeps `Esc` last, as it always had.
             let (leave, says): (&[(Key, PlaceCmd)], String) = match (listing, searching) {
-                (true, _) => (&[(Key::Esc, PlaceCmd::NormalMode), (Key::Char('q'), PlaceCmd::NormalMode)], say!("hint.close")),
-                (false, true) => (&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.picker.cancel-search")),
+                (true, _) => (
+                    &[
+                        (Key::Esc, PlaceCmd::NormalMode),
+                        (Key::Char('q'), PlaceCmd::NormalMode),
+                    ],
+                    say!("hint.close"),
+                ),
+                (false, true) => (
+                    &[(Key::Esc, PlaceCmd::NormalMode)],
+                    say!("hint.picker.cancel-search"),
+                ),
                 (false, false) => (&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.close")),
             };
             let leave_early = listing || searching;
             let mut keys: KeyRows = [
                 enter.and_then(|says| picker_keys(&[(Key::Enter, PlaceCmd::Confirm)], says)),
-                leave_early.then(|| picker_keys(leave, says.clone())).flatten(),
-                reading.and_then(|says| picker_keys(&[(Key::Alt('p'), PlaceCmd::CycleHistoryMode)], says)),
+                leave_early
+                    .then(|| picker_keys(leave, says.clone()))
+                    .flatten(),
+                reading.and_then(|says| {
+                    picker_keys(&[(Key::Alt('p'), PlaceCmd::CycleHistoryMode)], says)
+                }),
                 listing
-                    .then(|| picker_keys(&[(Key::Char('/'), PlaceCmd::FilterEntries)], say!("hint.picker.search")))
+                    .then(|| {
+                        picker_keys(
+                            &[(Key::Char('/'), PlaceCmd::FilterEntries)],
+                            say!("hint.picker.search"),
+                        )
+                    })
                     .flatten(),
                 picker_keys(walk, say!("hint.sidebar.move")),
             ]
@@ -273,7 +344,10 @@ impl Editor {
             }
             if listing && self.picker_stands_on_a_file() {
                 keys.extend(picker_keys(
-                    &[(Key::Char('v'), PlaceCmd::EntryHistoryChanges), (Key::Char('V'), PlaceCmd::EntryHistoryDiff)],
+                    &[
+                        (Key::Char('v'), PlaceCmd::EntryHistoryChanges),
+                        (Key::Char('V'), PlaceCmd::EntryHistoryDiff),
+                    ],
                     say!("hint.picker.entry-history"),
                 ));
             }
@@ -281,20 +355,32 @@ impl Editor {
             // walk the list, so a narrow row cuts them before those: with the
             // list whole `c` is `/` and `x` has nothing to clear.
             if self.picker_filter().is_some() {
-                keys.extend(picker_keys(&[(Key::Char('x'), PlaceCmd::ClearFilter)], say!("hint.picker.clear-filter")));
-                keys.extend(picker_keys(&[(Key::Char('c'), PlaceCmd::NewFilter)], say!("hint.picker.new-filter")));
+                keys.extend(picker_keys(
+                    &[(Key::Char('x'), PlaceCmd::ClearFilter)],
+                    say!("hint.picker.clear-filter"),
+                ));
+                keys.extend(picker_keys(
+                    &[(Key::Char('c'), PlaceCmd::NewFilter)],
+                    say!("hint.picker.new-filter"),
+                ));
             }
             // **`d` and `r` where the highlight is on a file or folder on
             // disk, `a` where there is a folder to make one in**: in a
             // picker of buffers, versions or places they do nothing.
             if listing && self.picked_on_disk().is_some() {
                 keys.extend(picker_keys(
-                    &[(Key::Char('d'), PlaceCmd::TrashEntry), (Key::Char('r'), PlaceCmd::RenameEntry)],
+                    &[
+                        (Key::Char('d'), PlaceCmd::TrashEntry),
+                        (Key::Char('r'), PlaceCmd::RenameEntry),
+                    ],
                     say!("hint.picker.trash-rename"),
                 ));
             }
             if listing && self.picker_folder_for_new().is_some() {
-                keys.extend(picker_keys(&[(Key::Char('a'), PlaceCmd::NewEntry)], say!("hint.picker.new-entry")));
+                keys.extend(picker_keys(
+                    &[(Key::Char('a'), PlaceCmd::NewEntry)],
+                    say!("hint.picker.new-entry"),
+                ));
             }
             // **跳過哪些，只在走磁碟那幾扇寫**。緩衝區、百科、粘貼那幾扇没有篩子，
             // `A-h` 在那裏什麼都不做——没綁的鍵不許寫進提示行。
@@ -305,19 +391,31 @@ impl Editor {
                     (true, false) => say!("hint.picker.skip-ignored"),
                     (true, true) => say!("hint.picker.search-everything"),
                 };
-                keys.extend(picker_keys(&[(Key::Alt('h'), PlaceCmd::CycleHiddenFiles)], skipping));
+                keys.extend(picker_keys(
+                    &[(Key::Alt('h'), PlaceCmd::CycleHiddenFiles)],
+                    skipping,
+                ));
             }
             // **放回一整版，只在歷史版本那一扇寫，而且那一行得有正文可放**——別的挑選器裏、
             // 没有正文的那一行上，那個鍵什麼都不做。
             if version && self.history_row_has_text() {
-                keys.extend(picker_keys(&[(Key::Alt('r'), PlaceCmd::RestoreVersion)], say!("hint.picker.restore-version")));
+                keys.extend(picker_keys(
+                    &[(Key::Alt('r'), PlaceCmd::RestoreVersion)],
+                    say!("hint.picker.restore-version"),
+                ));
             }
             // **The paging keys are named where the preview has a page to
             // turn**: more rows than its pane, or a page already turned.
             if self.picker_preview_pages() {
                 let paging: &[(Key, PlaceCmd)] = match listing {
-                    true => &[(Key::Char('J'), PlaceCmd::PagePreviewDown), (Key::Char('K'), PlaceCmd::PagePreviewUp)],
-                    false => &[(Key::Ctrl('f'), PlaceCmd::PagePreviewDown), (Key::Ctrl('b'), PlaceCmd::PagePreviewUp)],
+                    true => &[
+                        (Key::Char('J'), PlaceCmd::PagePreviewDown),
+                        (Key::Char('K'), PlaceCmd::PagePreviewUp),
+                    ],
+                    false => &[
+                        (Key::Ctrl('f'), PlaceCmd::PagePreviewDown),
+                        (Key::Ctrl('b'), PlaceCmd::PagePreviewUp),
+                    ],
                 };
                 keys.extend(picker_keys(paging, say!("hint.picker.page-preview")));
             }
@@ -331,14 +429,30 @@ impl Editor {
             // 全部換。人還在框裏打「換成什麼」的時候，正是他要問這句話的時候，
             // 所以不能等鍵回到面板之後纔說 `r R`。
             let field = |spec: &[(Key, PlaceCmd)], says: String| {
-                self.place_hint(Place::Field, spec).map(|keys| (keys.into(), says))
+                self.place_hint(Place::Field, spec)
+                    .map(|keys| (keys.into(), says))
             };
             let keys = [
-                field(&[(Key::Enter, PlaceCmd::Confirm)], say!("hint.search.go-look")),
-                field(&[(Key::Up, PlaceCmd::MoveLineUp), (Key::Down, PlaceCmd::MoveLineDown)], say!("hint.search.next-cell")),
-                field(&[(Key::Esc, PlaceCmd::NormalMode)], say!("hint.search.out-of-the-box")),
+                field(
+                    &[(Key::Enter, PlaceCmd::Confirm)],
+                    say!("hint.search.go-look"),
+                ),
+                field(
+                    &[
+                        (Key::Up, PlaceCmd::MoveLineUp),
+                        (Key::Down, PlaceCmd::MoveLineDown),
+                    ],
+                    say!("hint.search.next-cell"),
+                ),
+                field(
+                    &[(Key::Esc, PlaceCmd::NormalMode)],
+                    say!("hint.search.out-of-the-box"),
+                ),
             ];
-            return Hint::Keys(say!("label.panel.search"), keys.into_iter().flatten().collect());
+            return Hint::Keys(
+                say!("label.panel.search"),
+                keys.into_iter().flatten().collect(),
+            );
         }
         // Warning: **這一行不拿來預覽**，空出來寫按鍵提示。預覽在正文裏：`jk` 走一步，正文就跳過去、選
         // 區蓋上去（`Editor::show_hit`）。這一行再寫那一處前後的句子就是同一句話說
@@ -359,7 +473,9 @@ impl Editor {
                 //
                 // Warning: **`u 撤銷` 一個字都不寫**：讀者知道 `u` 是撤銷，它是常駐的。
                 // 這一行是硬砍的，常駐的鍵佔着一格就是把別的擠出畫面。
-                if self.search().replacing && self.search().field == crate::search_panel::Field::Results {
+                if self.search().replacing
+                    && self.search().field == crate::search_panel::Field::Results
+                {
                     // Warning: **`r` 說的是站着的這一行**：檔名那一行上它換整個檔，
                     // 命中那一行上它換那一處。讀者站在哪一行，編輯器自己看得見。
                     match self.search().row() {
@@ -422,24 +538,40 @@ impl Editor {
             // 六個鍵一格：`j k` 一行、`J K` 半頁、`g G` 兩頭。只寫 `j k` 的話，
             // 另外四個管用卻没人知道。
             let sidebar = |spec: &[(Key, PlaceCmd)], says: String| {
-                self.place_hint(Place::Sidebar, spec).map(|keys| (keys.into(), says))
+                self.place_hint(Place::Sidebar, spec)
+                    .map(|keys| (keys.into(), says))
             };
             let mut keys: KeyRows = sidebar(WALKING, walking).into_iter().collect();
             if self.panel(side).map(|p| p.view()) == Some(crate::sidebar::View::Links) {
-                keys.extend(sidebar(&[(Key::Char('v'), PlaceCmd::ToggleLinksGraph)], say!("hint.sidebar.links-look")));
+                keys.extend(sidebar(
+                    &[(Key::Char('v'), PlaceCmd::ToggleLinksGraph)],
+                    say!("hint.sidebar.links-look"),
+                ));
             }
             if self.panel(side).map(|p| p.view()) == Some(crate::sidebar::View::Explorer) {
                 keys.extend(sidebar(
-                    &[(Key::Char('m'), PlaceCmd::DiffMarkEntry), (Key::Char('M'), PlaceCmd::DiffMarkedEntry)],
+                    &[
+                        (Key::Char('m'), PlaceCmd::DiffMarkEntry),
+                        (Key::Char('M'), PlaceCmd::DiffMarkedEntry),
+                    ],
                     say!("hint.sidebar.compare"),
                 ));
             }
             keys.extend(
                 [
-                    sidebar(&[(Key::Tab, PlaceCmd::NextSidebarView)], say!("hint.sidebar.other-view")),
-                    sidebar(&[(Key::Char('w'), PlaceCmd::CycleSidebarWidth)], say!("hint.sidebar.width")),
+                    sidebar(
+                        &[(Key::Tab, PlaceCmd::NextSidebarView)],
+                        say!("hint.sidebar.other-view"),
+                    ),
+                    sidebar(
+                        &[(Key::Char('w'), PlaceCmd::CycleSidebarWidth)],
+                        say!("hint.sidebar.width"),
+                    ),
                     Some((back_to_text_key().into(), say!("hint.sidebar.back-to-text"))),
-                    sidebar(&[(Key::Char('q'), PlaceCmd::LeaveSidebar)], say!("hint.to-the-text")),
+                    sidebar(
+                        &[(Key::Char('q'), PlaceCmd::LeaveSidebar)],
+                        say!("hint.to-the-text"),
+                    ),
                 ]
                 .into_iter()
                 .flatten(),
@@ -456,14 +588,16 @@ impl Editor {
         // worth saying: it is the one place `gd` has an answer that the reader
         // could not guess from the page.
         if self.mode == Mode::Normal && self.note_tag_at_cursor().is_some() {
-            return Hint::Keys(say!("hint.footnote"), vec![
-                ("gd".into(), say!("hint.footnote.show-or-write")),
-            ]);
+            return Hint::Keys(
+                say!("hint.footnote"),
+                vec![("gd".into(), say!("hint.footnote.show-or-write"))],
+            );
         }
         match self.mode {
             Mode::Ruby if self.ruby_target.is_some() => {
                 let prompt = |spec: &[(Key, PlaceCmd)], says: String| {
-                    self.place_hint(Place::Prompt, spec).map(|keys| (keys.into(), says))
+                    self.place_hint(Place::Prompt, spec)
+                        .map(|keys| (keys.into(), says))
                 };
                 let keys = [
                     prompt(&[(Key::Enter, PlaceCmd::Confirm)], say!("hint.keep-it")),
@@ -473,7 +607,13 @@ impl Editor {
             }
             // The one key worth saying inside a cell — without it a person
             // types a value, presses Esc, walks right and types the next.
-            Mode::Insert if self.insert_bounds().is_some() => Hint::Keys(say!("hint.table.in-a-cell"), vec![("Tab".into(), say!("hint.table.next-cell")), ("S-Tab".into(), say!("hint.table.previous-cell"))]),
+            Mode::Insert if self.insert_bounds().is_some() => Hint::Keys(
+                say!("hint.table.in-a-cell"),
+                vec![
+                    ("Tab".into(), say!("hint.table.next-cell")),
+                    ("S-Tab".into(), say!("hint.table.previous-cell")),
+                ],
+            ),
             Mode::Normal if self.table_here() => {
                 // Three keys, and every one of them is a key the reader could
                 // not have guessed: `t` opens the rest of the table's keys,
@@ -506,15 +646,21 @@ impl Editor {
                     true => say!("hint.table.in-a-cell"),
                     false => say!("label.table"),
                 };
-                Hint::Keys(where_at, [crossing, vec![
-                    // 表格組在 `空格 t`。
-                    ("\u{2423}t".into(), say!("hint.table.menu")),
-                    ("Tab".into(), say!("hint.table.next-cell")),
-                    // **這一行的記錄去邊欄**。浮窗那一個是
-                    // 小寫的 `空格 i`，與別的四種信息同一條規矩——大寫進邊欄。
-                    ("\u{2423}I".into(), say!("hint.table.into-the-sidebar")),
-                ]]
-                .concat())
+                Hint::Keys(
+                    where_at,
+                    [
+                        crossing,
+                        vec![
+                            // 表格組在 `空格 t`。
+                            ("\u{2423}t".into(), say!("hint.table.menu")),
+                            ("Tab".into(), say!("hint.table.next-cell")),
+                            // **這一行的記錄去邊欄**。浮窗那一個是
+                            // 小寫的 `空格 i`，與別的四種信息同一條規矩——大寫進邊欄。
+                            ("\u{2423}I".into(), say!("hint.table.into-the-sidebar")),
+                        ],
+                    ]
+                    .concat(),
+                )
             }
             _ => self.the_way_back_to_the_list(),
         }
@@ -542,10 +688,18 @@ impl Editor {
         // 翻頁那一半只在四個鍵真翻得動它的時候寫（`info_paging_room`，鍵問的也
         // 是這一句），所以這一行寫着的鍵按下去不會翻了正文。兩半是兩句話，用
         // ` · ` 接，同邊欄那一行（`sidebar_keys`）：浮窗的底邊只留數字。
-        let paging = self.info_paging_room().map(|_| say!("info.page-it", float_paging_keys()));
+        let paging = self
+            .info_paging_room()
+            .map(|_| say!("info.page-it", float_paging_keys()));
         if self.info_afloat().is_some() {
             let into = say!("info.into-the-sidebar", self.the_key_into_the_info_panel());
-            return Hint::Says([Some(into), paging].into_iter().flatten().collect::<Vec<_>>().join(" · "));
+            return Hint::Says(
+                [Some(into), paging]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            );
         }
         if !self.search_panel_is_open() {
             // **邊欄擺着信息、鍵在正文裏**：四個鍵翻的是那一格，同一句話。
@@ -563,7 +717,10 @@ impl Editor {
         ]);
         let rows = [
             walk.map(|keys| (keys.into(), say!("hint.search.walk-the-hits"))),
-            Some((back_to_text_key().into(), say!("hint.search.back-to-the-list"))),
+            Some((
+                back_to_text_key().into(),
+                say!("hint.search.back-to-the-list"),
+            )),
         ];
         Hint::Keys(title, rows.into_iter().flatten().collect())
     }
@@ -650,11 +807,18 @@ impl Editor {
                     Some(f) => say!("hint.vim-operator-more", op, f),
                 }));
             }
-            Pending::Find(_) => (say!("hint.find"), vec![("".into(), say!("hint.type-a-character"))]),
-            Pending::Replace => (say!("hint.overwrite"), vec![("".into(), say!("hint.type-a-character-to-overwrite"))]),
-            Pending::Confirm => {
-                (say!("hint.confirm.title"), Self::said(Self::CONFIRM_KEYS.iter().copied()))
-            }
+            Pending::Find(_) => (
+                say!("hint.find"),
+                vec![("".into(), say!("hint.type-a-character"))],
+            ),
+            Pending::Replace => (
+                say!("hint.overwrite"),
+                vec![("".into(), say!("hint.type-a-character-to-overwrite"))],
+            ),
+            Pending::Confirm => (
+                say!("hint.confirm.title"),
+                Self::said(Self::CONFIRM_KEYS.iter().copied()),
+            ),
             // **每一格裝着什麼，就畫什麼**，同 helix。
             //
             // 說明——「a–z 哪一個」——回答不了任何人的問題：a 是哪一個？哪一個
@@ -671,7 +835,10 @@ impl Editor {
                 let mut rows: KeyRows = named
                     .into_iter()
                     .map(|name| {
-                        (name.to_string().into(), Self::register_preview(&self.held(*name)))
+                        (
+                            name.to_string().into(),
+                            Self::register_preview(&self.held(*name)),
+                        )
                     })
                     .collect();
                 rows.push(("#".into(), say!("hint.register.hash")));
@@ -709,13 +876,21 @@ impl Editor {
                 say!("hint.match.take-off"),
                 Self::pair_rows(&[("m", "hint.obj.nearest-pair"), ("k", "hint.obj.markup")]),
             ),
-            Pending::SurroundFrom if self.keymap_rules().vim_surround => (say!("hint.change"), super::surround::off_rows()),
-            Pending::SurroundFrom => (say!("hint.change"), Self::pair_rows(&[("m", "hint.obj.nearest-pair")])),
+            Pending::SurroundFrom if self.keymap_rules().vim_surround => {
+                (say!("hint.change"), super::surround::off_rows())
+            }
+            Pending::SurroundFrom => (
+                say!("hint.change"),
+                Self::pair_rows(&[("m", "hint.obj.nearest-pair")]),
+            ),
             Pending::SurroundTo(_) if self.keymap_rules().vim_surround => {
                 (say!("hint.change-to"), super::surround::put_rows())
             }
             Pending::SurroundTo(_) => (say!("hint.change-to"), Self::made_rows()),
-            Pending::Mark => (say!("hint.mark.set-here"), vec![("a–z".into(), say!("hint.mark.name-it"))]),
+            Pending::Mark => (
+                say!("hint.mark.set-here"),
+                vec![("a–z".into(), say!("hint.mark.name-it"))],
+            ),
             // **哪幾個字母記過位置，分別記在哪**（同 `"` 那一張）。
             //
             // 一個標記存的是位置而不是文字，所以右邊印的是「檔名 第幾行」。這一層
@@ -820,14 +995,18 @@ impl Editor {
         let Key::Char(c) = key else { return false };
         let waits = matches!(
             self.pending,
-            Pending::Surround | Pending::SurroundOff | Pending::SurroundFrom | Pending::SurroundTo(_)
+            Pending::Surround
+                | Pending::SurroundOff
+                | Pending::SurroundFrom
+                | Pending::SurroundTo(_)
         );
         if !waits || !c.is_ascii_alphabetic() {
             return false;
         }
         let mut buf = [0; 4];
         let c: &str = c.encode_utf8(&mut buf);
-        self.pending_menu().is_some_and(|(_, rows)| rows.iter().any(|(keys, _)| keys.split(' ').any(|k| k == c)))
+        self.pending_menu()
+            .is_some_and(|(_, rows)| rows.iter().any(|(keys, _)| keys.split(' ').any(|k| k == c)))
     }
 
     pub fn pending_menu(&self) -> Option<(String, KeyRows)> {

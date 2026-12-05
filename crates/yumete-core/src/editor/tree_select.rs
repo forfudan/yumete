@@ -79,7 +79,8 @@ impl Editor {
         // selections still hold the ones they grew from.
         if step == TreeStep::Shrink {
             if let Some(before) = self.grown_from.pop() {
-                let now: Vec<(usize, usize)> = self.sel.iter().map(|one| self.drawn(*one)).collect();
+                let now: Vec<(usize, usize)> =
+                    self.sel.iter().map(|one| self.drawn(*one)).collect();
                 let inside = before.iter().all(|one| {
                     let (from, to) = self.drawn(*one);
                     now.iter().any(|&(a, b)| a <= from && to <= b)
@@ -175,7 +176,10 @@ impl Editor {
                 }
                 TreeStep::AllChildren => named_children(&mut cursor),
             };
-            let spans = spans.into_iter().map(|(a, b)| (here.char_at(a), here.char_at(b))).collect();
+            let spans = spans
+                .into_iter()
+                .map(|(a, b)| (here.char_at(a), here.char_at(b)))
+                .collect();
             out.push((i, spans));
         }
         out
@@ -197,10 +201,15 @@ impl Editor {
                 .iter()
                 .map(|one| match self.prose_bound(one, forward) {
                     Some(head) => {
-                        let head = head.min(self.current_buffer().rope().len_chars().saturating_sub(1));
+                        let head =
+                            head.min(self.current_buffer().rope().len_chars().saturating_sub(1));
                         match extend {
                             true => Range { head, ..*one },
-                            false => Range { anchor: head, head, ..*one },
+                            false => Range {
+                                anchor: head,
+                                head,
+                                ..*one
+                            },
                         }
                     }
                     None => *one,
@@ -218,7 +227,11 @@ impl Editor {
             .map(|one| {
                 let (from, to) = self.drawn(*one);
                 let (start, end) = (here.byte_at(from), here.byte_at(to));
-                let Some(mut node) = here.tree.root_node().named_descendant_for_byte_range(start, end) else {
+                let Some(mut node) = here
+                    .tree
+                    .root_node()
+                    .named_descendant_for_byte_range(start, end)
+                else {
                     return *one;
                 };
                 let head = match forward {
@@ -237,7 +250,11 @@ impl Editor {
                 let head = head.min(rope.len_chars().saturating_sub(1));
                 match extend {
                     true => Range { head, ..*one },
-                    false => Range { anchor: head, head, ..*one },
+                    false => Range {
+                        anchor: head,
+                        head,
+                        ..*one
+                    },
                 }
             })
             .collect();

@@ -144,8 +144,7 @@ pub fn key(seed: u128) -> String {
 
 /// Plain base64, no line breaks — twelve lines rather than a dependency.
 pub(crate) fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for group in bytes.chunks(3) {
         let mut packed = 0u32;
@@ -161,7 +160,6 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
     }
     out
 }
-
 
 // ---- The page window: tinymist through the language server ----------------
 //
@@ -202,7 +200,9 @@ pub fn version_of(text: &str) -> Option<(u32, u32, u32)> {
 /// `serverInfo` said; a tinymist that said nothing is older than the version
 /// that started saying it, and so too old.
 pub fn new_enough(version: Option<&str>) -> bool {
-    version.and_then(version_of).is_some_and(|v| v >= LEAST_TINYMIST)
+    version
+        .and_then(version_of)
+        .is_some_and(|v| v >= LEAST_TINYMIST)
 }
 
 /// **The name of a preview's task inside tinymist**: one task
@@ -238,7 +238,11 @@ pub fn start_preview_arguments(task: &str, main: &Path) -> String {
 /// task answers on its data plane with where that text is on the page. The
 /// numbers count as [`panel_scroll_to`]'s do.
 pub fn scroll_preview_arguments(task: &str, path: &Path, line: usize, character: usize) -> String {
-    format!(r#"[{},{}]"#, json_string(task), panel_scroll_to(path, line, character))
+    format!(
+        r#"[{},{}]"#,
+        json_string(task),
+        panel_scroll_to(path, line, character)
+    )
 }
 
 /// **`tinymist.doKillPreview`'s arguments**: the task to stop.
@@ -355,7 +359,9 @@ impl Incoming {
         let masked = buf[1] & 0x80 != 0;
         let (length, mut at) = match buf[1] & 0x7F {
             126 if buf.len() >= 4 => (u16::from_be_bytes([buf[2], buf[3]]) as usize, 4),
-            127 if buf.len() >= 10 => (u64::from_be_bytes(buf[2..10].try_into().ok()?) as usize, 10),
+            127 if buf.len() >= 10 => {
+                (u64::from_be_bytes(buf[2..10].try_into().ok()?) as usize, 10)
+            }
             126 | 127 => return None,
             n => (n as usize, 2),
         };
@@ -373,7 +379,9 @@ impl Incoming {
         }
         let mut body = buf[at..at + length].to_vec();
         if let Some(mask) = mask {
-            body.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+            body.iter_mut()
+                .enumerate()
+                .for_each(|(i, b)| *b ^= mask[i % 4]);
         }
         self.buf.drain(..at + length);
         Some((fin, opcode, body))
@@ -419,7 +427,9 @@ impl Refresh {
 
     fn quiet_since(&self, now: std::time::Instant) -> Option<std::time::Duration> {
         let (_, at) = self.edited?;
-        Self::QUIET.checked_sub(now.saturating_duration_since(at)).filter(|left| !left.is_zero())
+        Self::QUIET
+            .checked_sub(now.saturating_duration_since(at))
+            .filter(|left| !left.is_zero())
     }
 
     /// **Whether to ask for `want` now.**
@@ -518,22 +528,42 @@ mod tests {
         );
         assert_eq!(kill_preview_arguments(&task), r#"["yumete-7"]"#);
         // **Two previews, two tasks**: each tab names its own.
-        assert_ne!(start_preview_arguments(&task_id(7), main), start_preview_arguments(&task_id(8), main));
+        assert_ne!(
+            start_preview_arguments(&task_id(7), main),
+            start_preview_arguments(&task_id(8), main)
+        );
         for made in [
             export_png_arguments(main, 1, 72),
             start_preview_arguments(&task, main),
             scroll_preview_arguments(&task, main, 0, 0),
             kill_preview_arguments(&task),
         ] {
-            assert!(serde_json::from_str::<serde_json::Value>(&made).is_ok(), "{made}");
+            assert!(
+                serde_json::from_str::<serde_json::Value>(&made).is_ok(),
+                "{made}"
+            );
         }
     }
 
     #[test]
     fn a_jump_says_the_page_and_the_point() {
-        assert_eq!(jump("jump,16 49.94 476.19"), Some(Jump { page: 16, x: 49.94, y: 476.19 }));
+        assert_eq!(
+            jump("jump,16 49.94 476.19"),
+            Some(Jump {
+                page: 16,
+                x: 49.94,
+                y: 476.19
+            })
+        );
         // Text that lands twice: the first place.
-        assert_eq!(jump("jump,3 1 2,4 5 6"), Some(Jump { page: 3, x: 1.0, y: 2.0 }));
+        assert_eq!(
+            jump("jump,3 1 2,4 5 6"),
+            Some(Jump {
+                page: 3,
+                x: 1.0,
+                y: 2.0
+            })
+        );
         assert_eq!(jump("viewport,3 1 2"), None);
         assert_eq!(jump("jump,"), None);
         assert_eq!(jump("jump,0 1 2"), None, "pages count from 1");
@@ -543,8 +573,19 @@ mod tests {
 
     #[test]
     fn base64_comes_back_to_the_bytes_it_was() {
-        for bytes in [&b""[..], b"f", b"fo", b"foo", b"foobar", &[0xff, 0xfe, 0xfd, 0, 1]] {
-            assert_eq!(decode_base64(&base64(bytes)).as_deref(), Some(bytes), "{bytes:?}");
+        for bytes in [
+            &b""[..],
+            b"f",
+            b"fo",
+            b"foo",
+            b"foobar",
+            &[0xff, 0xfe, 0xfd, 0, 1],
+        ] {
+            assert_eq!(
+                decode_base64(&base64(bytes)).as_deref(),
+                Some(bytes),
+                "{bytes:?}"
+            );
         }
         assert_eq!(decode_base64("Zm9v"), Some(b"foo".to_vec()));
         assert_eq!(decode_base64("Zg"), Some(b"f".to_vec()), "unpadded");
@@ -597,7 +638,12 @@ mod tests {
     }
 
     fn want(page: usize, ppi: u32, text: u64) -> Want {
-        Want { main: "/a.typ".into(), page, ppi, text }
+        Want {
+            main: "/a.typ".into(),
+            page,
+            ppi,
+            text,
+        }
     }
 
     /// **The refresh**: one question out at a time, a new page at once, new
@@ -612,7 +658,11 @@ mod tests {
         refresh.ask(want(1, 144, 0));
         assert!(!refresh.due(&want(1, 144, 0), t0), "one at a time");
         assert!(!refresh.due(&want(2, 144, 0), t0), "even for another page");
-        assert_eq!(refresh.wake_in(&want(2, 144, 0), t0), None, "the answer rings");
+        assert_eq!(
+            refresh.wake_in(&want(2, 144, 0), t0),
+            None,
+            "the answer rings"
+        );
         refresh.answered();
         assert!(!refresh.due(&want(1, 144, 0), ms(1)), "it is showing");
         // Another page, or another size: at once.
@@ -621,11 +671,20 @@ mod tests {
         // Typing: the server has new text, and the hand is still moving.
         refresh.edited(1, ms(10));
         assert!(!refresh.due(&want(1, 144, 1), ms(100)));
-        assert_eq!(refresh.wake_in(&want(1, 144, 1), ms(100)), Some(std::time::Duration::from_millis(210)));
+        assert_eq!(
+            refresh.wake_in(&want(1, 144, 1), ms(100)),
+            Some(std::time::Duration::from_millis(210))
+        );
         refresh.edited(2, ms(200));
-        assert!(!refresh.due(&want(1, 144, 2), ms(400)), "every key restarts the wait");
+        assert!(
+            !refresh.due(&want(1, 144, 2), ms(400)),
+            "every key restarts the wait"
+        );
         refresh.edited(2, ms(450));
-        assert!(refresh.due(&want(1, 144, 2), ms(500)), "the same text is no new edit");
+        assert!(
+            refresh.due(&want(1, 144, 2), ms(500)),
+            "the same text is no new edit"
+        );
         refresh.ask(want(1, 144, 2));
         // A failure is shown too, and not asked for again until something
         // changes.
@@ -636,7 +695,10 @@ mod tests {
         refresh.lost();
         assert!(refresh.due(&want(3, 144, 2), ms(901)));
         refresh.forget();
-        assert!(refresh.due(&want(1, 144, 2), ms(902)), "forgotten: ask again");
+        assert!(
+            refresh.due(&want(1, 144, 2), ms(902)),
+            "forgotten: ask again"
+        );
     }
 
     /// The three length forms, and that the mask really is applied.
@@ -671,7 +733,11 @@ mod tests {
         let text = "第一章\n那年冬天，天很冷。\n";
         let mask = [0xDE, 0xAD, 0xBE, 0xEF];
         let sent = frame(text, mask);
-        let body: Vec<u8> = sent[6..].iter().enumerate().map(|(i, b)| b ^ mask[i % 4]).collect();
+        let body: Vec<u8> = sent[6..]
+            .iter()
+            .enumerate()
+            .map(|(i, b)| b ^ mask[i % 4])
+            .collect();
         assert_eq!(String::from_utf8(body).unwrap(), text);
     }
 
@@ -695,7 +761,9 @@ mod tests {
 
     #[test]
     fn only_a_hundred_and_one_counts_as_yes() {
-        assert!(accepted("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"));
+        assert!(accepted(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+        ));
         assert!(!accepted("HTTP/1.1 200 OK\r\n"));
         assert!(!accepted("HTTP/1.1 400 Bad Request\r\n"));
         assert!(!accepted(""));
@@ -724,10 +792,7 @@ mod tests {
     /// The message the whole feature is for, and that the text is escaped.
     #[test]
     fn the_text_of_a_buffer_goes_over_as_one_json_string() {
-        let said = update_memory_files(
-            Path::new("/書/第一章.typ"),
-            "= 一\n他說「好」。\t\\n",
-        );
+        let said = update_memory_files(Path::new("/書/第一章.typ"), "= 一\n他說「好」。\t\\n");
         assert_eq!(
             said,
             r#"{"event":"updateMemoryFiles","files":{"/書/第一章.typ":"= 一\n他說「好」。\t\\n"}}"#

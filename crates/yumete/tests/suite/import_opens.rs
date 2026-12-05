@@ -10,7 +10,8 @@ use std::process::Command;
 
 /// A directory of this test's own, emptied first so a rerun starts clean.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("yumete-import-opens-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("yumete-import-opens-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -40,7 +41,10 @@ fn an_import_opens_unsaved_and_w_writes_it() {
     let ours = home.join("config").join("yumete").join("config.toml");
 
     let frame = import(&home, "");
-    assert!(frame.contains("scrolloff = 7"), "the import is on the page:\n{frame}");
+    assert!(
+        frame.contains("scrolloff = 7"),
+        "the import is on the page:\n{frame}"
+    );
     assert!(frame.contains("[+]"), "changed, not written:\n{frame}");
     assert!(!ours.exists(), "nothing written before :w");
 
@@ -48,14 +52,25 @@ fn an_import_opens_unsaved_and_w_writes_it() {
     let written = std::fs::read_to_string(&ours).expect(":w writes the config");
     assert!(written.contains("scrolloff = 7"), "{written}");
     assert!(written.starts_with("# Imported from helix"), "{written}");
-    assert_eq!(std::fs::read_to_string(&helix).unwrap(), HELIX, "helix's config is only read");
+    assert_eq!(
+        std::fs::read_to_string(&helix).unwrap(),
+        HELIX,
+        "helix's config is only read"
+    );
 
     // **With a config there, the import goes beside it**, and :w writes
     // that file, never the config.
     let frame = import(&home, ":w\\n");
-    let beside = home.join("config").join("yumete").join("config.imported.toml");
+    let beside = home
+        .join("config")
+        .join("yumete")
+        .join("config.imported.toml");
     assert!(frame.contains("scrolloff = 7"), "{frame}");
-    assert_eq!(std::fs::read_to_string(&ours).unwrap(), written, "the config is left as it was");
+    assert_eq!(
+        std::fs::read_to_string(&ours).unwrap(),
+        written,
+        "the config is left as it was"
+    );
     let second = std::fs::read_to_string(&beside).expect(":w writes the file beside it");
     assert!(second.contains("config.toml was already there"), "{second}");
     let _ = std::fs::remove_dir_all(&home);

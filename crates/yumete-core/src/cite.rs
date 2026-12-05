@@ -14,14 +14,26 @@ pub fn bibtex_entries(text: &str) -> Vec<(String, String)> {
     let mut rest = text;
     while let Some(at) = rest.find('@') {
         rest = &rest[at + 1..];
-        let kind: String = rest.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        let kind: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .collect();
         // `@comment`, `@string` and `@preamble` hold no entry.
-        if kind.is_empty() || matches!(kind.to_ascii_lowercase().as_str(), "comment" | "string" | "preamble") {
+        if kind.is_empty()
+            || matches!(
+                kind.to_ascii_lowercase().as_str(),
+                "comment" | "string" | "preamble"
+            )
+        {
             continue;
         }
         let after = rest[kind.len()..].trim_start();
-        let Some(body) = after.strip_prefix(['{', '(']) else { continue };
-        let Some(comma) = body.find(',') else { continue };
+        let Some(body) = after.strip_prefix(['{', '(']) else {
+            continue;
+        };
+        let Some(comma) = body.find(',') else {
+            continue;
+        };
         let key = body[..comma].trim();
         if key.is_empty() || key.contains(char::is_whitespace) {
             continue;
@@ -106,7 +118,12 @@ pub fn hayagriva_entries(text: &str) -> Vec<(String, String)> {
 /// one path or a YAML list.
 pub fn named_bibliographies(text: &str, typst: bool) -> Vec<String> {
     let quoted = |s: &str| -> Vec<String> {
-        s.split('"').skip(1).step_by(2).map(str::to_string).filter(|p| !p.is_empty()).collect()
+        s.split('"')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_string)
+            .filter(|p| !p.is_empty())
+            .collect()
     };
     match typst {
         // The first argument only — one path, or a list of them in its own
@@ -126,7 +143,9 @@ pub fn named_bibliographies(text: &str, typst: bool) -> Vec<String> {
             })
             .collect(),
         false => {
-            let Some(front) = text.strip_prefix("---\n") else { return Vec::new() };
+            let Some(front) = text.strip_prefix("---\n") else {
+                return Vec::new();
+            };
             let front = &front[..front.find("\n---").unwrap_or(0)];
             let mut out = Vec::new();
             let mut in_list = false;
@@ -137,13 +156,18 @@ pub fn named_bibliographies(text: &str, typst: bool) -> Vec<String> {
                         true => in_list = true,
                         false => {
                             let list = value.trim_start_matches('[').trim_end_matches(']');
-                            out.extend(list.split(',').map(|p| p.trim().trim_matches(['"', '\'']).to_string()));
+                            out.extend(
+                                list.split(',')
+                                    .map(|p| p.trim().trim_matches(['"', '\'']).to_string()),
+                            );
                         }
                     }
                     continue;
                 }
                 match (in_list, line.trim_start().strip_prefix("- ")) {
-                    (true, Some(item)) => out.push(item.trim().trim_matches(['"', '\'']).to_string()),
+                    (true, Some(item)) => {
+                        out.push(item.trim().trim_matches(['"', '\'']).to_string())
+                    }
                     _ => in_list = false,
                 }
             }
@@ -161,8 +185,13 @@ pub fn typst_labels(text: &str) -> Vec<String> {
         let Some(end) = rest.find('>') else { continue };
         let name = &rest[..end];
         let fits = !name.is_empty()
-            && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'))
-            && name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_');
+            && name
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'))
+            && name
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphabetic() || c == '_');
         if fits && !out.iter().any(|seen: &String| seen == name) {
             out.push(name.to_string());
         }
@@ -181,7 +210,10 @@ mod tests {
             bibtex_entries(bib),
             vec![
                 ("knuth84".to_string(), "Literate Programming".to_string()),
-                ("lamport94".to_string(), "LaTeX: A Document Preparation System".to_string()),
+                (
+                    "lamport94".to_string(),
+                    "LaTeX: A Document Preparation System".to_string()
+                ),
                 ("bare".to_string(), String::new()),
             ]
         );
@@ -193,7 +225,10 @@ mod tests {
         assert_eq!(
             hayagriva_entries(yml),
             vec![
-                ("harry".to_string(), "Harry Potter and the Order of the Phoenix".to_string()),
+                (
+                    "harry".to_string(),
+                    "Harry Potter and the Order of the Phoenix".to_string()
+                ),
                 ("electronic".to_string(), "Science: A Thing".to_string()),
             ]
         );
@@ -201,16 +236,31 @@ mod tests {
 
     #[test]
     fn the_named_files_are_found_in_both_syntaxes() {
-        assert_eq!(named_bibliographies("= T\n#bibliography(\"refs.bib\")\n", true), vec!["refs.bib"]);
         assert_eq!(
-            named_bibliographies("#bibliography((\"a.bib\", \"b.yml\"), style: \"apa\")\n", true),
+            named_bibliographies("= T\n#bibliography(\"refs.bib\")\n", true),
+            vec!["refs.bib"]
+        );
+        assert_eq!(
+            named_bibliographies(
+                "#bibliography((\"a.bib\", \"b.yml\"), style: \"apa\")\n",
+                true
+            ),
             vec!["a.bib", "b.yml"],
             "the style is not a file"
         );
-        assert_eq!(named_bibliographies("#bibliography(\"refs.bib\", style: \"apa\")\n", true), vec!["refs.bib"]);
-        assert_eq!(named_bibliographies("---\ntitle: X\nbibliography: refs.bib\n---\nText\n", false), vec!["refs.bib"]);
         assert_eq!(
-            named_bibliographies("---\nbibliography:\n  - a.bib\n  - \"b.json\"\nlang: en\n---\n", false),
+            named_bibliographies("#bibliography(\"refs.bib\", style: \"apa\")\n", true),
+            vec!["refs.bib"]
+        );
+        assert_eq!(
+            named_bibliographies("---\ntitle: X\nbibliography: refs.bib\n---\nText\n", false),
+            vec!["refs.bib"]
+        );
+        assert_eq!(
+            named_bibliographies(
+                "---\nbibliography:\n  - a.bib\n  - \"b.json\"\nlang: en\n---\n",
+                false
+            ),
             vec!["a.bib", "b.json"]
         );
         assert!(named_bibliographies("No front matter\nbibliography: x.bib\n", false).is_empty());
@@ -218,6 +268,9 @@ mod tests {
 
     #[test]
     fn typst_labels_are_found_once() {
-        assert_eq!(typst_labels("= Intro <intro>\n$ x $ <eq:one>\n@intro and <intro> again; a < b > c\n"), vec!["intro", "eq:one"]);
+        assert_eq!(
+            typst_labels("= Intro <intro>\n$ x $ <eq:one>\n@intro and <intro> again; a < b > c\n"),
+            vec!["intro", "eq:one"]
+        );
     }
 }

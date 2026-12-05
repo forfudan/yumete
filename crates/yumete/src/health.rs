@@ -18,7 +18,10 @@ use std::process::ExitCode;
 use yumete_core::say;
 
 /// Run it: print, and answer the exit status.
-pub fn run(what: Option<&str>, force_language: Option<yumete_core::messages::Language>) -> ExitCode {
+pub fn run(
+    what: Option<&str>,
+    force_language: Option<yumete_core::messages::Language>,
+) -> ExitCode {
     let here = std::env::current_dir().unwrap_or_default();
     let root = yumete_core::editor::book_root_of(&here);
     let (config, problems) = yumete_config::Config::load_reporting_from(&root);
@@ -30,7 +33,8 @@ pub fn run(what: Option<&str>, force_language: Option<yumete_core::messages::Lan
     if !config.ime.data_dirs.is_empty() {
         yumete_config::set_data_dirs(config.ime.data_dirs.clone());
     }
-    let which = |language: &str, command: &str| yumete_tui::server::where_is(language, command, &here);
+    let which =
+        |language: &str, command: &str| yumete_tui::server::where_is(language, command, &here);
     let out = match what.unwrap_or("all") {
         "all" => {
             let mut out = setup(&root, &problems);
@@ -73,7 +77,11 @@ fn setup(root: &Path, problems: &[String]) -> String {
         (true, true) => say!("cli.health-config-reads"),
         (true, false) => String::new(),
     };
-    let _ = writeln!(out, "{} {state}", say!("cli.health-config", global.display()));
+    let _ = writeln!(
+        out,
+        "{} {state}",
+        say!("cli.health-config", global.display())
+    );
     let local = yumete_config::local_config_path(root)
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| say!("cli.health-none"));
@@ -98,7 +106,9 @@ fn setup(root: &Path, problems: &[String]) -> String {
 /// so what can differ between machines is only the reading.
 fn clipboard(which: &dyn Fn(&str, &str) -> Option<PathBuf>) -> String {
     let readers = yumete_tui::CLIPBOARD_READERS;
-    let found = readers.iter().find_map(|(program, _)| which("", program).map(|_| *program));
+    let found = readers
+        .iter()
+        .find_map(|(program, _)| which("", program).map(|_| *program));
     let line = match found {
         Some(program) => say!("cli.health-clipboard", program),
         None => {
@@ -117,7 +127,11 @@ fn tools(which: &dyn Fn(&str, &str) -> Option<PathBuf>) -> String {
         ("typst", say!("cli.health-typst")),
         ("pandoc", say!("cli.health-pandoc")),
     ] {
-        let _ = writeln!(out, "  {}  {for_what}", found_line(command, which("", command)));
+        let _ = writeln!(
+            out,
+            "  {}  {for_what}",
+            found_line(command, which("", command))
+        );
     }
     out
 }
@@ -137,7 +151,10 @@ fn tables() -> String {
             Some(yumete_ime::TableFound::Disk(path)) => format!("✓ {name}: {}", path.display()),
             Some(yumete_ime::TableFound::Carried) => format!(
                 "✓ {name}: {}",
-                say!("cli.health-ime-carried", yumete_ime::builtin_version().unwrap_or("?"))
+                say!(
+                    "cli.health-ime-carried",
+                    yumete_ime::builtin_version().unwrap_or("?")
+                )
             ),
             None => format!("✘ {name}: {}", say!("cli.health-ime-missing")),
         };
@@ -156,11 +173,17 @@ fn languages(
         Some(language) => format!("{}\n", say!("cli.health-lsp-for", language)),
         None => format!("{}\n", say!("cli.health-lsp")),
     };
-    let mut names: Vec<&String> = config.lsp.keys().filter(|l| only.is_none_or(|o| o == l.as_str())).collect();
+    let mut names: Vec<&String> = config
+        .lsp
+        .keys()
+        .filter(|l| only.is_none_or(|o| o == l.as_str()))
+        .collect();
     names.sort();
     for language in names {
-        let servers: Vec<&yumete_config::Server> =
-            config.lsp[language].iter().filter(|s| !s.command.is_empty()).collect();
+        let servers: Vec<&yumete_config::Server> = config.lsp[language]
+            .iter()
+            .filter(|s| !s.command.is_empty())
+            .collect();
         let lead = match only {
             Some(_) => String::new(),
             None => format!("{language}  "),
@@ -169,7 +192,11 @@ fn languages(
             let _ = writeln!(out, "  {lead}{}", say!("cli.health-lsp-none"));
         }
         for server in servers {
-            let _ = writeln!(out, "  {lead}{}", found_line(&server.command, which(language, &server.command)));
+            let _ = writeln!(
+                out,
+                "  {lead}{}",
+                found_line(&server.command, which(language, &server.command))
+            );
         }
     }
     out
@@ -185,10 +212,16 @@ mod tests {
             language.to_string(),
             commands
                 .iter()
-                .map(|c| yumete_config::Server { command: c.to_string(), ..Default::default() })
+                .map(|c| yumete_config::Server {
+                    command: c.to_string(),
+                    ..Default::default()
+                })
                 .collect(),
         );
-        yumete_config::Config { lsp, ..Default::default() }
+        yumete_config::Config {
+            lsp,
+            ..Default::default()
+        }
     }
 
     /// **Found and not found, each on its own line, under its language**:
@@ -198,15 +231,29 @@ mod tests {
     #[test]
     fn a_language_lists_each_server_and_whether_it_is_found() {
         let config = config_with("python", &["fastcheck", "slowcheck"]);
-        let which = |_: &str, command: &str| (command == "fastcheck").then(|| PathBuf::from("/opt/bin/fastcheck"));
+        let which = |_: &str, command: &str| {
+            (command == "fastcheck").then(|| PathBuf::from("/opt/bin/fastcheck"))
+        };
         let said = languages(&config, None, &which);
-        assert!(said.contains("\n  python  ✓ fastcheck: /opt/bin/fastcheck\n"), "{said}");
-        let missing = said.lines().find(|l| l.contains("slowcheck")).expect("a line for it");
+        assert!(
+            said.contains("\n  python  ✓ fastcheck: /opt/bin/fastcheck\n"),
+            "{said}"
+        );
+        let missing = said
+            .lines()
+            .find(|l| l.contains("slowcheck"))
+            .expect("a line for it");
         assert!(missing.starts_with("  python  ✘ "), "{said}");
         // Named alone, the rows drop the language: the heading says it.
         let alone = languages(&config, Some("python"), &which);
-        assert!(alone.lines().next().is_some_and(|l| l.contains("python")), "{alone}");
-        assert!(alone.contains("\n  ✓ fastcheck: /opt/bin/fastcheck\n"), "{alone}");
+        assert!(
+            alone.lines().next().is_some_and(|l| l.contains("python")),
+            "{alone}"
+        );
+        assert!(
+            alone.contains("\n  ✓ fastcheck: /opt/bin/fastcheck\n"),
+            "{alone}"
+        );
     }
 
     /// An entry turned off (an empty command) still has a line.
@@ -214,8 +261,17 @@ mod tests {
     fn a_language_turned_off_still_has_its_line() {
         let config = config_with("markdown", &[""]);
         let said = languages(&config, None, &|_: &str, _: &str| None);
-        assert_eq!(said.lines().filter(|l| l.starts_with("  markdown  ")).count(), 1, "{said}");
-        assert!(!said.contains('✓') && !said.contains('✘'), "nothing was looked for: {said}");
+        assert_eq!(
+            said.lines()
+                .filter(|l| l.starts_with("  markdown  "))
+                .count(),
+            1,
+            "{said}"
+        );
+        assert!(
+            !said.contains('✓') && !said.contains('✘'),
+            "nothing was looked for: {said}"
+        );
     }
 
     /// The clipboard names the first reader installed, or every one it
@@ -224,7 +280,11 @@ mod tests {
     fn the_clipboard_names_its_reader_or_what_it_looked_for() {
         let none = clipboard(&|_: &str, _: &str| None);
         assert!(none.contains("pbpaste, wl-paste, xclip, xsel"), "{none}");
-        let some = clipboard(&|_: &str, c: &str| (c == "xclip").then(|| PathBuf::from("/usr/bin/xclip")));
-        assert!(some.contains("xclip") && !some.contains("pbpaste"), "{some}");
+        let some =
+            clipboard(&|_: &str, c: &str| (c == "xclip").then(|| PathBuf::from("/usr/bin/xclip")));
+        assert!(
+            some.contains("xclip") && !some.contains("pbpaste"),
+            "{some}"
+        );
     }
 }

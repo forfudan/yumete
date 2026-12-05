@@ -14,7 +14,11 @@ fn the_scrollbar_mark_is_one_cell_under_either_width() {
     let mark = '\u{2590}';
     assert_eq!(char_width(mark), 1);
     set_ambiguous_wide(true);
-    assert_eq!(char_width(mark), 1, "one cell with ambiguous characters wide");
+    assert_eq!(
+        char_width(mark),
+        1,
+        "one cell with ambiguous characters wide"
+    );
     assert!(!needs_a_second_cell(mark));
     assert_eq!(char_width('\u{258c}'), 2, "where the left half is two");
 }

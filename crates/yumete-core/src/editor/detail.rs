@@ -211,7 +211,10 @@ impl Editor {
             crate::markdown::Kind::Comment => Some(Detail {
                 title: say!("detail.comment"),
                 here: String::new(),
-                rows: vec![(String::new(), Some(text.trim_matches('%').trim().to_string()))],
+                rows: vec![(
+                    String::new(),
+                    Some(text.trim_matches('%').trim().to_string()),
+                )],
                 links: Vec::new(),
             }),
             _ => {
@@ -342,7 +345,8 @@ impl Editor {
             return;
         }
         let word = |at: usize| {
-            rope.get_char(at).is_some_and(|c| c.is_alphanumeric() || c == '_')
+            rope.get_char(at)
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
         };
         let head = bounded && word(from) && (from == 0 || !word(from - 1));
         let tail = bounded && to > 0 && word(to - 1) && !word(to);
@@ -389,7 +393,9 @@ impl Editor {
         if !whole && self.as_vim() && (self.extend || self.block.is_some()) {
             return self.extend_to_the_word_inside(back, count);
         }
-        let Some((pattern, needle, begins)) = self.what_to_look_for(whole, false) else { return };
+        let Some((pattern, needle, begins)) = self.what_to_look_for(whole, false) else {
+            return;
+        };
         let spans = self.every_match(&pattern);
         // **vim's goes there even when it is the only one**: the search
         // wraps round to it, so the cursor lands on its start and Visual
@@ -472,7 +478,11 @@ impl Editor {
     /// `word`, else the word under the cursor, `whole` with `\b` at its
     /// Latin edges; the pattern, the text, and where the thing looked for
     /// begins.
-    pub(super) fn what_to_look_for(&mut self, whole: bool, word: bool) -> Option<(String, String, usize)> {
+    pub(super) fn what_to_look_for(
+        &mut self,
+        whole: bool,
+        word: bool,
+    ) -> Option<(String, String, usize)> {
         let rope = self.current_buffer().rope();
         let (from, to) = self.selection();
         // Warning: **一個字寬的「選區」是光標，不是選中**。這個編輯器裏每一次移動
@@ -498,7 +508,12 @@ impl Editor {
                 // 它），所以這一行的註釋「which is what `w` would have taken」
                 // 是真的。
                 let line = rope.char_to_line(self.sel.head());
-                let words = crate::motion::line_words(rope, line, self.word_grain(), self.segmenter.as_ref());
+                let words = crate::motion::line_words(
+                    rope,
+                    line,
+                    self.word_grain(),
+                    self.segmenter.as_ref(),
+                );
                 let here = self.sel.head();
                 match words.iter().find(|&&(a, b)| (a..b).contains(&here)) {
                     Some(&(a, b)) => {
@@ -507,7 +522,9 @@ impl Editor {
                     }
                     None => {
                         begins = here;
-                        rope.get_char(here).map(|c| c.to_string()).unwrap_or_default()
+                        rope.get_char(here)
+                            .map(|c| c.to_string())
+                            .unwrap_or_default()
                     }
                 }
             }
@@ -527,14 +544,19 @@ impl Editor {
         // cross lines here, so text on both sides of a break is not looked
         // for at all, and Visual ends as nvim's `*` ends it.
         let at_line_end = match visual && selected {
-            true => needle.strip_suffix('\n').map(|text| text.strip_suffix('\r').unwrap_or(text).to_string()),
+            true => needle
+                .strip_suffix('\n')
+                .map(|text| text.strip_suffix('\r').unwrap_or(text).to_string()),
             false => None,
         };
         let needle = at_line_end.clone().unwrap_or(needle);
         if needle.is_empty() || needle.contains('\n') {
             self.status = match needle.is_empty() {
                 true => say!("find.nothing-here-to-look-for"),
-                false => say!("find.not-found", needle.replace('\r', "").replace('\n', "\\n")),
+                false => say!(
+                    "find.not-found",
+                    needle.replace('\r', "").replace('\n', "\\n")
+                ),
             };
             if visual {
                 self.vim_leave_visual();
@@ -545,15 +567,27 @@ impl Editor {
         // `the` does not stop inside `then`. The ends that are Latin letters
         // or digits take `\b`; a Chinese word has no such edge, so it matches
         // as written. A selection is looked for exactly as selected.
-        let edge = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || (c.is_alphabetic() && !yumete_cjk::is_han(c)));
+        let edge = |c: Option<char>| {
+            c.is_some_and(|c| {
+                c.is_ascii_alphanumeric() || (c.is_alphabetic() && !yumete_cjk::is_han(c))
+            })
+        };
         let pattern = match selected || !whole {
             true if at_line_end.is_some() => format!("{}(?m:$)", regex::escape(&needle)),
             true => regex::escape(&needle),
             false => format!(
                 "{}{}{}",
-                if edge(needle.chars().next()) { "\\b" } else { "" },
+                if edge(needle.chars().next()) {
+                    "\\b"
+                } else {
+                    ""
+                },
                 regex::escape(&needle),
-                if edge(needle.chars().last()) { "\\b" } else { "" },
+                if edge(needle.chars().last()) {
+                    "\\b"
+                } else {
+                    ""
+                },
             ),
         };
         Some((pattern, needle, begins))

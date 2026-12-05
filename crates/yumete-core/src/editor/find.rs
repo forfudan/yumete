@@ -4,9 +4,9 @@
 //! panel's *state* is [`crate::search_panel`]; drawing it is the front end's.
 
 use super::*;
-use yumete_cjk::actions::PlaceCmd;
 use crate::search_panel::{Case, Field, Hit, Where, AROUND};
 use std::path::{Path, PathBuf};
+use yumete_cjk::actions::PlaceCmd;
 
 impl Editor {
     /// The search panel, for the front end to draw.
@@ -19,7 +19,11 @@ impl Editor {
         crate::search_panel::Mark {
             buffer: self.current_buffer().id(),
             revision: self.current_buffer().revision(),
-            every: self.buffers.iter().map(|b| b.revision()).fold(0, u64::wrapping_add),
+            every: self
+                .buffers
+                .iter()
+                .map(|b| b.revision())
+                .fold(0, u64::wrapping_add),
         }
     }
 
@@ -32,7 +36,10 @@ impl Editor {
     /// 面板拿它畫那句「按 Enter 重新查找」，`Enter` 拿它決定先跑還是直接去。
     pub fn search_is_stale(&self) -> bool {
         self.search.stale
-            || self.search.looked_at.is_some_and(|mark| mark != self.search_mark())
+            || self
+                .search
+                .looked_at
+                .is_some_and(|mark| mark != self.search_mark())
     }
 
     /// **同屏別的那幾處命中**，`(起, 止)` 是全文字符偏移，不含站着的那一處。
@@ -73,7 +80,9 @@ impl Editor {
                     .and_then(|p| std::fs::canonicalize(p).ok())
                     .zip(std::fs::canonicalize(root).ok())
                     .and_then(|(full, root)| {
-                        full.strip_prefix(&root).ok().map(std::path::Path::to_path_buf)
+                        full.strip_prefix(&root)
+                            .ok()
+                            .map(std::path::Path::to_path_buf)
                     });
                 // 眼前這一份不在那個根底下，那些命中一處都不屬於它。
                 match under {
@@ -93,9 +102,9 @@ impl Editor {
 
     /// 這一節有没有一扇搜索面板開着。
     pub(super) fn search_panel_is_open(&self) -> bool {
-        crate::sidebar::Side::BOTH.iter().any(|side| {
-            self.panel(*side).map(|p| p.view()) == Some(crate::sidebar::View::Search)
-        })
+        crate::sidebar::Side::BOTH
+            .iter()
+            .any(|side| self.panel(*side).map(|p| p.view()) == Some(crate::sidebar::View::Search))
     }
 
     /// The pattern `n` and `N` are walking — the panel writes it too (#419).
@@ -429,7 +438,11 @@ impl Editor {
         // 相對的緩衝區路徑按[工作路徑][`Editor::working_dir`]算，同 `:open`。
         let here = self.working_dir();
         match self.current_buffer().path() {
-            Some(path) => here.join(path).parent().map(Path::to_path_buf).unwrap_or(here),
+            Some(path) => here
+                .join(path)
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or(here),
             None => here,
         }
     }
@@ -852,7 +865,9 @@ impl Editor {
             // **`Esc` 在結果名單上是「退一步」**：vi 用戶最確定的那一個鍵，在這一格
             // 不許什麼都不做。退到搜索框上，再按一次就没有別的可退了，那時它是下面那
             // 一支。
-            PlaceCmd::NormalMode if self.mode == Mode::Normal && self.search.field == Field::Results => {
+            PlaceCmd::NormalMode
+                if self.mode == Mode::Normal && self.search.field == Field::Results =>
+            {
                 self.search.stand_on(Field::Query);
             }
             PlaceCmd::NormalMode => {
@@ -932,7 +947,8 @@ impl Editor {
             //
             // Warning: **它永遠打不了字**：指定文件夾只能用命令進來，進來
             // 之後面板裏改不了，所以 `takes_text()` 在這一格上恆假。
-            PlaceCmd::CollapseEntry | PlaceCmd::ExpandEntry if self.search.field == Field::Scope && !self.search.takes_text() =>
+            PlaceCmd::CollapseEntry | PlaceCmd::ExpandEntry
+                if self.search.field == Field::Scope && !self.search.takes_text() =>
             {
                 self.step_the_scope();
             }
@@ -986,7 +1002,9 @@ impl Editor {
             //
             // Warning: **空格翻不動開關**。面板裏光禿禿的空格是開空格選單——它在
             // `keys.rs` 那一層就被收走了，根本到不了這裏。
-            PlaceCmd::OpenEntry if self.search.field == Field::Results && !self.search_is_stale() => {
+            PlaceCmd::OpenEntry
+                if self.search.field == Field::Results && !self.search_is_stale() =>
+            {
                 self.go_to_hit();
             }
             PlaceCmd::OpenEntry => self.look_again(),
@@ -1060,7 +1078,9 @@ impl Editor {
                     // 按鍵數一樣（都是一下 `y`），差的是**會不會真的讀它**——狀態欄那一行和
                     // 「已保存」共用一個位置，一天按過十幾次，手比眼睛快。中央窗是減速帶，
                     // 不是多一步。判準是「是不是整個檔全換」，不是「動得多不多」。
-                    Some(crate::search_panel::Row::File { path, buffer, hits, .. }) => {
+                    Some(crate::search_panel::Row::File {
+                        path, buffer, hits, ..
+                    }) => {
                         let name = path.display().to_string();
                         self.replace_this_file = Some((path, buffer));
                         self.query = Some(self.replace_file_query(hits, &name));
@@ -1512,7 +1532,9 @@ impl Editor {
     /// 2. **動的只有眼前這一份**（`every` 的增量等於 `revision` 的增量）。別處也動
     ///    了就交給整趟重搜，它知道怎麼把別人的那幾段也擺對。
     pub fn refresh_the_edited_file(&mut self) {
-        let Some(was) = self.search.looked_at else { return };
+        let Some(was) = self.search.looked_at else {
+            return;
+        };
         // `stale` 是「框裏的詞改了、而這個範圍不邊打邊搜」，那件事等 Enter。
         if self.search.stale || !self.search_panel_is_open() {
             return;
@@ -1565,7 +1587,8 @@ impl Editor {
         let run = self.the_run_of(&mine);
         let was = run.clone().map_or(0, |r| r.len());
         let others = self.search.hits.len() - was;
-        let (fresh, total) = self.scan_the_open_one(&look, &mine, self.search.most().saturating_sub(others));
+        let (fresh, total) =
+            self.scan_the_open_one(&look, &mine, self.search.most().saturating_sub(others));
         // 砍過就接不回去：後面漏了哪些没人知道。整趟重跑，它自己會把數擺對。
         //
         // `self.search.total - was` 是「別人一共有幾處」：名單没被砍過的時候，每一
@@ -1619,8 +1642,10 @@ impl Editor {
     /// 所以同一個檔名的那幾處永遠是連續的一段——只重搜一份就是把這一段換掉。
     fn the_run_of(&self, mine: &Option<PathBuf>) -> Option<std::ops::Range<usize>> {
         let first = self.search.hits.iter().position(|hit| &hit.file == mine)?;
-        let len =
-            self.search.hits[first..].iter().take_while(|hit| &hit.file == mine).count();
+        let len = self.search.hits[first..]
+            .iter()
+            .take_while(|hit| &hit.file == mine)
+            .count();
         Some(first..first + len)
     }
 
@@ -1748,7 +1773,11 @@ impl Editor {
                 None => self.buffers[index].display_name(),
             },
         };
-        match self.replaced_in.iter_mut().find(|had| had.buffer == one.buffer) {
+        match self
+            .replaced_in
+            .iter_mut()
+            .find(|had| had.buffer == one.buffer)
+        {
             // 同一份在一批裏換第二次（`r` 一處、再 `R` 全部）：深度記新的那個，
             // 處數**加上去**——問的是「這一份一共換掉了幾處」。
             Some(had) => {
@@ -1829,9 +1858,18 @@ impl Editor {
             title: say!("write.oversize-title"),
             body: say!("search.abort-what", at),
             choices: vec![
-                crate::editor::Answer { key: 'y', label: say!("search.abort-keep") },
-                crate::editor::Answer { key: 'u', label: say!("search.abort-undo") },
-                crate::editor::Answer { key: 'n', label: say!("search.abort-go-on") },
+                crate::editor::Answer {
+                    key: 'y',
+                    label: say!("search.abort-keep"),
+                },
+                crate::editor::Answer {
+                    key: 'u',
+                    label: say!("search.abort-undo"),
+                },
+                crate::editor::Answer {
+                    key: 'n',
+                    label: say!("search.abort-go-on"),
+                },
             ],
             what: crate::editor::Asking::AbortTheReplace,
             about: None,
@@ -1859,7 +1897,9 @@ impl Editor {
     /// Warning: **這一支裏没有取消**。所以它不讀鍵，也不必管「做了一半
     /// 被打斷」——它要麼接着做，要麼做完。
     pub fn run_a_batch_of_replacing(&mut self) {
-        let Some(mut at) = self.owed_replace else { return };
+        let Some(mut at) = self.owed_replace else {
+            return;
+        };
         let files = std::mem::take(&mut self.replace_queue);
         let began = std::time::Instant::now();
         while at < files.len() {
@@ -1910,8 +1950,14 @@ impl Editor {
             title: say!("write.oversize-title"),
             body: say!("search.replace-file-sure", hits, name),
             choices: vec![
-                crate::editor::Answer { key: 'y', label: say!("search.replace-all-go") },
-                crate::editor::Answer { key: 'n', label: say!("search.replace-all-no") },
+                crate::editor::Answer {
+                    key: 'y',
+                    label: say!("search.replace-all-go"),
+                },
+                crate::editor::Answer {
+                    key: 'n',
+                    label: say!("search.replace-all-no"),
+                },
             ],
             what: crate::editor::Asking::ReplaceEverywhere,
             about: None,
@@ -1935,8 +1981,12 @@ impl Editor {
                 .position(|(f, b)| f == file && *b == buffer)
                 .unwrap_or(usize::MAX)
         };
-        self.search.hits.sort_by_key(|hit| rank(&hit.file, hit.buffer));
-        self.search.files.sort_by_key(|(file, buffer)| rank(file, *buffer));
+        self.search
+            .hits
+            .sort_by_key(|hit| rank(&hit.file, hit.buffer));
+        self.search
+            .files
+            .sort_by_key(|(file, buffer)| rank(file, *buffer));
     }
 
     fn replace_everything_query(&self) -> crate::editor::Query {
@@ -1957,8 +2007,14 @@ impl Editor {
             title: say!("write.oversize-title"),
             body: say!("search.replace-all-what", files, hits),
             choices: vec![
-                crate::editor::Answer { key: 'y', label: say!("search.replace-all-go") },
-                crate::editor::Answer { key: 'n', label: say!("search.replace-all-no") },
+                crate::editor::Answer {
+                    key: 'y',
+                    label: say!("search.replace-all-go"),
+                },
+                crate::editor::Answer {
+                    key: 'n',
+                    label: say!("search.replace-all-no"),
+                },
             ],
             what: crate::editor::Asking::ReplaceEverywhere,
             about: None,
@@ -2133,11 +2189,9 @@ impl Editor {
         // 檔叫一次這支，三千個檔就是四百五十萬次 `realpath`。「先按名字比、比不中再
         // 問」省不下來——比不中正是常態。真名問一次就記住（[`Editor::real_path`]），
         // 同一個 `R` **101 秒 → 73 秒**。
-        if let Some(i) = self
-            .buffers
-            .iter()
-            .position(|b| b.path().and_then(|p| self.real_path(p)).as_deref() == Some(full.as_path()))
-        {
+        if let Some(i) = self.buffers.iter().position(|b| {
+            b.path().and_then(|p| self.real_path(p)).as_deref() == Some(full.as_path())
+        }) {
             return Some(i);
         }
         // Warning: **盤上没有這個檔就別開**。`Buffer::open`
@@ -2269,7 +2323,7 @@ impl Editor {
     /// 重搜一趟，而**眼睛停在原處**。
     ///
     /// 記的是那一處命中本身，不是它排第幾。
-        //
+    //
     ///
     /// 重搜一趟會 `selected = 0` 並且 `folded.clear()`（見 `search_now`），所以
     /// 重搜之後的行號和重搜之前**根本不是同一套**：折起來的檔全展開了，而剛換掉
@@ -2342,11 +2396,7 @@ impl Editor {
     ///
     /// 剛換掉的那一處已經不在名單上了，所以站的是**它原來那個位置之後**的頭一處
     /// ——換完一處接着換下一處，本來就是這個手勢。
-    fn stand_on_that_hit(
-        &mut self,
-        was: Option<(Option<PathBuf>, usize, usize)>,
-        stood_at: usize,
-    ) {
+    fn stand_on_that_hit(&mut self, was: Option<(Option<PathBuf>, usize, usize)>, stood_at: usize) {
         self.search.selected = match was {
             Some((file, line, column)) => self
                 .search
@@ -2418,14 +2468,21 @@ impl Editor {
 
     /// 中央那一扇「撤銷全部替換？」。
     fn undo_the_replace_query(&self) -> crate::editor::Query {
-        let mut choices =
-            vec![crate::editor::Answer { key: 'y', label: say!("search.undo-all-go") }];
+        let mut choices = vec![crate::editor::Answer {
+            key: 'y',
+            label: say!("search.undo-all-go"),
+        }];
         // 眼前這一份在這一批裏，纔給「只撤銷這一個」。
         if let Some(name) = self.this_file_in_the_batch() {
-            choices
-                .push(crate::editor::Answer { key: 'o', label: say!("search.undo-all-one", name) });
+            choices.push(crate::editor::Answer {
+                key: 'o',
+                label: say!("search.undo-all-one", name),
+            });
         }
-        choices.push(crate::editor::Answer { key: 'n', label: say!("search.undo-all-no") });
+        choices.push(crate::editor::Answer {
+            key: 'n',
+            label: say!("search.undo-all-no"),
+        });
         crate::editor::Query {
             // 和替換那一扇、`:w` 那一扇同一個標題：「這一下動得比你想的多」。
             title: say!("write.oversize-title"),
@@ -2452,7 +2509,10 @@ impl Editor {
     /// 回來的——你本來就在那一章裏寫着。不在這一批裏就不給那顆按鈕。
     pub(super) fn this_file_in_the_batch(&self) -> Option<String> {
         let id = self.current_buffer().id();
-        self.replaced_in.iter().find(|one| one.buffer == id).map(|one| one.name.clone())
+        self.replaced_in
+            .iter()
+            .find(|one| one.buffer == id)
+            .map(|one| one.name.clone())
     }
 
     /// **撤回記在案的那一批**——`only` ＝ 只撤名字是它的那一份。
@@ -2473,7 +2533,9 @@ impl Editor {
                 keep.push(one);
                 continue;
             }
-            let Some(index) = self.buffer_with(one.buffer) else { continue };
+            let Some(index) = self.buffer_with(one.buffer) else {
+                continue;
+            };
             if self.buffers[index].undo_depth() != one.depth {
                 moved.push(one.name);
                 continue;
@@ -2629,13 +2691,17 @@ impl Editor {
             let line = hit.line.min(rope.len_lines().saturating_sub(1));
             let head = rope.line_to_char(line);
             let text: String = rope.line(line).chars().collect();
-            match self.looker().and_then(|look| look.spans(&text).get(hit.nth).copied()) {
+            match self
+                .looker()
+                .and_then(|look| look.spans(&text).get(hit.nth).copied())
+            {
                 Some((a, b)) => (head + a, head + b),
                 None => (head, head),
             }
         };
         self.sel.set_anchor(at);
-        self.sel.set_head(motion::prev_grapheme(self.current_buffer().rope(), end.max(at)).max(at));
+        self.sel
+            .set_head(motion::prev_grapheme(self.current_buffer().rope(), end.max(at)).max(at));
         self.extend = false;
         self.refresh_goal_column();
         // A hit off the page is shown in the middle, as helix's global search.
@@ -2655,7 +2721,11 @@ impl Editor {
         // 也就不再先跑——跳過去落在改動前的那個位置上。改動次數之和没動纔是
         // 「什麼都没改」。
         let now = self.search_mark();
-        if self.search.looked_at.is_none_or(|was| was.every == now.every) {
+        if self
+            .search
+            .looked_at
+            .is_none_or(|was| was.every == now.every)
+        {
             self.search.looked_at = Some(now);
         }
         true
@@ -2713,7 +2783,10 @@ impl Editor {
             });
             let _ = say.send((
                 generation,
-                Found::Done { cut: walked.cut, own_output: walked.own_output },
+                Found::Done {
+                    cut: walked.cut,
+                    own_output: walked.own_output,
+                },
             ));
         });
         self.searching = Some(crate::editor::Searching {
@@ -2760,7 +2833,9 @@ impl Editor {
 
     /// 主循環閒着的時候隔多久醒一次來收（和 `vcs_due_in` 那幾個同一條路）。
     pub fn searching_due_in(&self) -> Option<std::time::Duration> {
-        self.searching.as_ref().map(|_| std::time::Duration::from_millis(40))
+        self.searching
+            .as_ref()
+            .map(|_| std::time::Duration::from_millis(40))
     }
 
     /// **收一批回來**，每一幀叫一次。
@@ -2777,7 +2852,9 @@ impl Editor {
         let mut first_hit = false;
         // 一次收一批就走，別把一幀的時間全花在這裏。
         for _ in 0..4096 {
-            let Ok((which, found)) = one.heard.try_recv() else { break };
+            let Ok((which, found)) = one.heard.try_recv() else {
+                break;
+            };
             // 上一趟的殘響。
             if which != generation {
                 continue;
@@ -2855,7 +2932,14 @@ fn look_in_one_file(
     path: &std::path::Path,
     each: &mut dyn FnMut(Found) -> bool,
 ) -> bool {
-    let Hunt { sniff, root, look, unsaved, here, going } = *hunt;
+    let Hunt {
+        sniff,
+        root,
+        look,
+        unsaved,
+        here,
+        going,
+    } = *hunt;
     // 在這裏探頭（並行那一條上就是每雙手自己探自己的）。
     if sniff && crate::editor::looks_binary(path) {
         return true;
@@ -2877,7 +2961,11 @@ fn look_in_one_file(
         Ok(rel) => rel.to_path_buf(),
         Err(_) => std::fs::canonicalize(root)
             .ok()
-            .and_then(|real| full.strip_prefix(&real).ok().map(std::path::Path::to_path_buf))
+            .and_then(|real| {
+                full.strip_prefix(&real)
+                    .ok()
+                    .map(std::path::Path::to_path_buf)
+            })
             .unwrap_or_else(|| path.to_path_buf()),
     };
     // **Say where we are before reading it**, not after: the file about to
@@ -2899,8 +2987,16 @@ fn look_in_one_file(
         Some(text) => {
             for (line, text) in text.split_inclusive('\n').enumerate() {
                 if !take_the_line(
-                    look, &shown, text, line, None, &mut at, &mut found, &mut unkept,
-                    &mut sink, &mut stopped,
+                    look,
+                    &shown,
+                    text,
+                    line,
+                    None,
+                    &mut at,
+                    &mut found,
+                    &mut unkept,
+                    &mut sink,
+                    &mut stopped,
                 ) {
                     break;
                 }
@@ -2911,7 +3007,9 @@ fn look_in_one_file(
         // 壞的字節當場換成替代字符，不丟整個檔；二進制那些早在走查裏按 NUL
         // 攔掉了（`looks_binary`）。
         None => {
-            let Ok(file) = std::fs::File::open(path) else { return true };
+            let Ok(file) = std::fs::File::open(path) else {
+                return true;
+            };
             let mut reader = std::io::BufReader::new(file);
             let mut raw = Vec::new();
             let mut line = 0usize;
@@ -2923,8 +3021,16 @@ fn look_in_one_file(
                 }
                 let text = String::from_utf8_lossy(&raw);
                 if !take_the_line(
-                    look, &shown, &text, line, None, &mut at, &mut found, &mut unkept,
-                    &mut sink, &mut stopped,
+                    look,
+                    &shown,
+                    &text,
+                    line,
+                    None,
+                    &mut at,
+                    &mut found,
+                    &mut unkept,
+                    &mut sink,
+                    &mut stopped,
                 ) {
                     break;
                 }
@@ -2945,7 +3051,10 @@ fn look_in_one_file(
 /// 5.1 秒，單線程的走查 36 秒——**追平了 rg 的單線程**，差的七倍全在這裏。走查那一層自己留在主線程上（光走名字 2.37 秒），與工人並行地跑，所以
 /// 它不是地板。
 fn hands() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(16)
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(16)
 }
 
 /// **頭幾個檔照舊一個一個來**，名單的次序因此是穩的。
@@ -2995,30 +3104,28 @@ fn walk_and_search(
         for say in pens.drain(..) {
             let take = &take;
             let quit = &quit;
-            team.spawn(move || {
-                loop {
-                    if quit.load(std::sync::atomic::Ordering::Relaxed) {
-                        break;
-                    }
-                    let Ok(path) = ({
-                        let held = take.lock().expect("the queue");
-                        held.recv()
-                    }) else {
-                        break;
-                    };
-                    let mut batch = Vec::new();
-                    let mut keep = |one: Found| {
-                        batch.push(one);
-                        true
-                    };
-                    let more = look_in_one_file(hunt, &path, &mut keep);
-                    if !batch.is_empty() && say.send(batch).is_err() {
-                        break;
-                    }
-                    if !more {
-                        quit.store(true, std::sync::atomic::Ordering::Relaxed);
-                        break;
-                    }
+            team.spawn(move || loop {
+                if quit.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                let Ok(path) = ({
+                    let held = take.lock().expect("the queue");
+                    held.recv()
+                }) else {
+                    break;
+                };
+                let mut batch = Vec::new();
+                let mut keep = |one: Found| {
+                    batch.push(one);
+                    true
+                };
+                let more = look_in_one_file(hunt, &path, &mut keep);
+                if !batch.is_empty() && say.send(batch).is_err() {
+                    break;
+                }
+                if !more {
+                    quit.store(true, std::sync::atomic::Ordering::Relaxed);
+                    break;
                 }
             });
         }
@@ -3086,7 +3193,10 @@ pub(crate) enum Found {
     /// 一個**有**命中的檔，照走到的次序。
     File(std::path::PathBuf),
     /// 走完了（或者被叫停了）。
-    Done { cut: bool, own_output: Option<String> },
+    Done {
+        cut: bool,
+        own_output: Option<String>,
+    },
 }
 
 /// **一行，問一遍，命中當場交出去** —— 流式搜索的那一格。
@@ -3207,7 +3317,11 @@ pub(super) enum How {
     /// A regular expression, flags and all (`search_pattern`).
     Pattern(Regex),
     /// The 模糊 switch: [`crate::nearby`], which counts in characters.
-    Nearby { needle: Vec<char>, fold: bool, shapes: bool },
+    Nearby {
+        needle: Vec<char>,
+        fold: bool,
+        shapes: bool,
+    },
 }
 
 impl Look {
@@ -3236,7 +3350,9 @@ impl Look {
         let grown = match &self.how {
             How::Pattern(re) => match re.captures(matched) {
                 Some(caps)
-                    if caps.get(0).is_some_and(|m| m.start() == 0 && m.end() == matched.len()) =>
+                    if caps
+                        .get(0)
+                        .is_some_and(|m| m.start() == 0 && m.end() == matched.len()) =>
                 {
                     let mut out = String::new();
                     caps.expand(with, &mut out);
@@ -3261,9 +3377,17 @@ impl Look {
     /// A pattern with `\zs` or `\ze` matched more than the text it
     /// replaces, so its groups are found again in the line, not in the
     /// matched text alone; `$0` is the text replaced, as vim's `&` is.
-    pub(super) fn expand_each(&self, line: &str, picks: &[(usize, usize)], with: &str) -> Vec<String> {
+    pub(super) fn expand_each(
+        &self,
+        line: &str,
+        picks: &[(usize, usize)],
+        with: &str,
+    ) -> Vec<String> {
         let (How::Pattern(re), Some(marks)) = (&self.how, &self.marks) else {
-            return picks.iter().map(|&(from, to)| self.expand(&line[from..to], with)).collect();
+            return picks
+                .iter()
+                .map(|&(from, to)| self.expand(&line[from..to], with))
+                .collect();
         };
         let walked = marks.walk(re, line);
         let mut next = 0;
@@ -3272,7 +3396,9 @@ impl Look {
             .map(|&(from, to)| {
                 // Both run in the order of the line, so the match a pick names
                 // is at or after the last one found.
-                let found = walked[next..].iter().position(|&(_, a, b)| (a, b) == (from, to));
+                let found = walked[next..]
+                    .iter()
+                    .position(|&(_, a, b)| (a, b) == (from, to));
                 let Some(caps) = found.map(|i| {
                     next += i + 1;
                     &walked[next - 1].0
@@ -3305,12 +3431,24 @@ impl Look {
     /// from `at` alone.
     pub(super) fn find_from(&self, text: &str, at: usize) -> Option<(usize, usize, usize)> {
         match (&self.how, &self.marks, &self.said) {
-            (How::Pattern(re), None, None) => re.find_at(text, at).map(|m| (m.start(), m.start(), m.end())),
+            (How::Pattern(re), None, None) => re
+                .find_at(text, at)
+                .map(|m| (m.start(), m.start(), m.end())),
             (How::Pattern(re), Some(marks), None) => {
                 let caps = re.captures_at(text, at)?;
                 let whole = caps.get(0)?;
-                let start = marks.starts.iter().rev().find_map(|&i| caps.get(i)).map_or(whole.start(), |m| m.start());
-                let end = marks.ends.iter().rev().find_map(|&i| caps.get(i)).map_or(whole.end(), |m| m.start());
+                let start = marks
+                    .starts
+                    .iter()
+                    .rev()
+                    .find_map(|&i| caps.get(i))
+                    .map_or(whole.start(), |m| m.start());
+                let end = marks
+                    .ends
+                    .iter()
+                    .rev()
+                    .find_map(|&i| caps.get(i))
+                    .map_or(whole.end(), |m| m.start());
                 Some((whole.start(), start, end.max(start)))
             }
             _ => {
@@ -3335,8 +3473,18 @@ impl Look {
                 .into_iter()
                 .map(|(_, a, b)| (chars.at(a), chars.at(b)))
                 .collect(),
-            (How::Pattern(re), None) => re.find_iter(text).map(|m| (chars.at(m.start()), chars.at(m.end()))).collect(),
-            (How::Nearby { needle, fold, shapes }, _) => {
+            (How::Pattern(re), None) => re
+                .find_iter(text)
+                .map(|m| (chars.at(m.start()), chars.at(m.end())))
+                .collect(),
+            (
+                How::Nearby {
+                    needle,
+                    fold,
+                    shapes,
+                },
+                _,
+            ) => {
                 let hay: Vec<char> = text.chars().collect();
                 crate::nearby::spans(&hay, needle, *fold, *shapes)
             }
@@ -3433,7 +3581,11 @@ pub(super) struct Marks {
 impl Marks {
     /// The marks in a compiled pattern; `None` when it has none.
     pub(super) fn of(re: &Regex) -> Option<Marks> {
-        let mut marks = Marks { starts: Vec::new(), ends: Vec::new(), groups: Vec::new() };
+        let mut marks = Marks {
+            starts: Vec::new(),
+            ends: Vec::new(),
+            groups: Vec::new(),
+        };
         for (i, name) in re.capture_names().enumerate().skip(1) {
             match name {
                 Some(name) if name.starts_with(START_MARK) => marks.starts.push(i),
@@ -3449,14 +3601,30 @@ impl Marks {
     /// one character on from an empty one, and none starts at the line's
     /// end after a match (vim's `searchit` with `cpoptions` `c`). A mark
     /// set twice counts where it was set last.
-    pub(super) fn walk<'t>(&self, re: &Regex, text: &'t str) -> Vec<(regex::Captures<'t>, usize, usize)> {
+    pub(super) fn walk<'t>(
+        &self,
+        re: &Regex,
+        text: &'t str,
+    ) -> Vec<(regex::Captures<'t>, usize, usize)> {
         let mut out = Vec::new();
         let mut at = 0;
         while at <= text.len() && (out.is_empty() || at < text.len()) {
-            let Some(caps) = re.captures_at(text, at) else { break };
+            let Some(caps) = re.captures_at(text, at) else {
+                break;
+            };
             let Some(whole) = caps.get(0) else { break };
-            let start = self.starts.iter().rev().find_map(|&i| caps.get(i)).map_or(whole.start(), |m| m.start());
-            let end = self.ends.iter().rev().find_map(|&i| caps.get(i)).map_or(whole.end(), |m| m.start());
+            let start = self
+                .starts
+                .iter()
+                .rev()
+                .find_map(|&i| caps.get(i))
+                .map_or(whole.start(), |m| m.start());
+            let end = self
+                .ends
+                .iter()
+                .rev()
+                .find_map(|&i| caps.get(i))
+                .map_or(whole.end(), |m| m.start());
             let end = end.max(start);
             at = match end > start {
                 true => end,
@@ -3527,7 +3695,11 @@ pub(super) struct CharCount<'t> {
 
 impl<'t> CharCount<'t> {
     pub(super) fn new(text: &'t str) -> Self {
-        CharCount { text, byte: 0, chars: 0 }
+        CharCount {
+            text,
+            byte: 0,
+            chars: 0,
+        }
     }
 
     /// The characters before byte `at`, a character boundary.
@@ -3545,9 +3717,11 @@ impl<'t> CharCount<'t> {
 ///
 /// 一次算好，省得每換一處都從頭數一遍——一本書裏幾百處，逐處數就是平方。
 fn byte_cuts(text: &str) -> Vec<usize> {
-    text.char_indices().map(|(i, _)| i).chain(std::iter::once(text.len())).collect()
+    text.char_indices()
+        .map(|(i, _)| i)
+        .chain(std::iter::once(text.len()))
+        .collect()
 }
-
 
 /// **換上去的那一段，跟着換下來的那一段寫**。
 ///

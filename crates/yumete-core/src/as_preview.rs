@@ -125,7 +125,12 @@ pub const TOKENS: [Token; 17] = [
 /// `c` laid over `ground` at `alpha` (0 to 1): a tint that stays opaque.
 pub fn tint(c: Rgba, ground: Rgba, alpha: f32) -> Rgba {
     let mix = |a: u8, b: u8| (a as f32 * alpha + b as f32 * (1.0 - alpha)).round() as u8;
-    [mix(c[0], ground[0]), mix(c[1], ground[1]), mix(c[2], ground[2]), 0xff]
+    [
+        mix(c[0], ground[0]),
+        mix(c[1], ground[1]),
+        mix(c[2], ground[2]),
+        0xff,
+    ]
 }
 
 /// **One of GitHub's two Markdown palettes**, as `github-markdown-css` and
@@ -152,7 +157,21 @@ struct Github {
 
 impl Github {
     fn colours(self) -> Colours {
-        let Github { text, muted, background, link, code_inline, code_block, border, highlight, caret, callouts, ground, error, code } = self;
+        let Github {
+            text,
+            muted,
+            background,
+            link,
+            code_inline,
+            code_block,
+            border,
+            highlight,
+            caret,
+            callouts,
+            ground,
+            error,
+            code,
+        } = self;
         Colours {
             background,
             text,
@@ -183,7 +202,11 @@ impl Github {
 
 /// GitHub's code colours, by token: plain text in the writing's ink and
 /// comments set back.
-fn github_syntax(text: Rgba, muted: Rgba, [keyword, function, kind, string, constant, tag]: [Rgba; 6]) -> Vec<(Token, Rgba)> {
+fn github_syntax(
+    text: Rgba,
+    muted: Rgba,
+    [keyword, function, kind, string, constant, tag]: [Rgba; 6],
+) -> Vec<(Token, Rgba)> {
     TOKENS
         .iter()
         .map(|&t| {
@@ -193,7 +216,11 @@ fn github_syntax(text: Rgba, muted: Rgba, [keyword, function, kind, string, cons
                 Token::Function | Token::BuiltinFunction => function,
                 Token::Type | Token::Builtin => kind,
                 Token::String => string,
-                Token::Escape | Token::Constant | Token::Number | Token::Property | Token::Attribute => constant,
+                Token::Escape
+                | Token::Constant
+                | Token::Number
+                | Token::Property
+                | Token::Attribute => constant,
                 Token::Comment => muted,
                 Token::Tag => tag,
             };
@@ -218,7 +245,13 @@ impl Colours {
             border: [0xd1, 0xd9, 0xe0, 0xff],
             highlight: [0xff, 0xf8, 0xc5, 0xff],
             caret: [0x9a, 0x67, 0x00, 0xff],
-            callouts: [[0x09, 0x69, 0xda, 0xff], [0x1a, 0x7f, 0x37, 0xff], [0x82, 0x50, 0xdf, 0xff], [0x9a, 0x67, 0x00, 0xff], [0xd1, 0x24, 0x2f, 0xff]],
+            callouts: [
+                [0x09, 0x69, 0xda, 0xff],
+                [0x1a, 0x7f, 0x37, 0xff],
+                [0x82, 0x50, 0xdf, 0xff],
+                [0x9a, 0x67, 0x00, 0xff],
+                [0xd1, 0x24, 0x2f, 0xff],
+            ],
             ground: 0.10,
             error: [0xd1, 0x24, 0x2f, 0xff],
             code: [
@@ -246,7 +279,13 @@ impl Colours {
             border: [0x3d, 0x44, 0x4d, 0xff],
             highlight: [0x5c, 0x4a, 0x14, 0xff],
             caret: [0xdc, 0xaa, 0x4c, 0xff],
-            callouts: [[0x44, 0x93, 0xf8, 0xff], [0x3f, 0xb9, 0x50, 0xff], [0xab, 0x7d, 0xf8, 0xff], [0xd2, 0x99, 0x22, 0xff], [0xf8, 0x51, 0x49, 0xff]],
+            callouts: [
+                [0x44, 0x93, 0xf8, 0xff],
+                [0x3f, 0xb9, 0x50, 0xff],
+                [0xab, 0x7d, 0xf8, 0xff],
+                [0xd2, 0x99, 0x22, 0xff],
+                [0xf8, 0x51, 0x49, 0xff],
+            ],
             ground: 0.16,
             error: [0xf8, 0x51, 0x49, 0xff],
             code: [
@@ -356,10 +395,13 @@ pub struct Line {
 /// are set aside wherever they stand ([`Line::left_out`]).
 pub fn read_line(line: &str) -> Result<Line, String> {
     let export_word = |piece: &str| {
-        crate::export::WORDS.iter().any(|w| piece == *w || (w.ends_with('=') && piece.starts_with(w)))
+        crate::export::WORDS
+            .iter()
+            .any(|w| piece == *w || (w.ends_with('=') && piece.starts_with(w)))
     };
-    let (left_out, pieces): (Vec<String>, Vec<String>) =
-        crate::export::split_words(line)?.into_iter().partition(|piece| export_word(piece));
+    let (left_out, pieces): (Vec<String>, Vec<String>) = crate::export::split_words(line)?
+        .into_iter()
+        .partition(|piece| export_word(piece));
     let mut pieces = pieces.iter();
     let (mut format, mut path) = (None, None);
     if let Some(first) = pieces.next() {
@@ -375,9 +417,16 @@ pub fn read_line(line: &str) -> Result<Line, String> {
         path = Some(crate::export::unquoted(next));
     }
     if let Some(extra) = pieces.next() {
-        return Err(say!("export.words-after-path", path.unwrap_or_else(|| extra.clone())));
+        return Err(say!(
+            "export.words-after-path",
+            path.unwrap_or_else(|| extra.clone())
+        ));
     }
-    Ok(Line { format, path, left_out })
+    Ok(Line {
+        format,
+        path,
+        left_out,
+    })
 }
 
 /// **A callout's title when none is written**, as the preview gives it: an
@@ -391,7 +440,10 @@ pub fn callout_title(name: &str, kind: usize, fenced: bool) -> String {
         (false, _) => {
             let lower = name.to_lowercase();
             let mut chars = lower.chars();
-            chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+            chars
+                .next()
+                .map(|c| c.to_uppercase().chain(chars).collect())
+                .unwrap_or_default()
         }
     }
 }
@@ -426,7 +478,13 @@ pub(crate) fn painted_code(language: crate::code::Language, lines: &[String]) ->
     let mut out = Vec::with_capacity(lines.len());
     for (k, line) in lines.iter().enumerate() {
         let chars: Vec<char> = line.chars().collect();
-        let piece = |a: usize, b: usize| escape_html(&chars[a.min(chars.len())..b.min(chars.len())].iter().collect::<String>());
+        let piece = |a: usize, b: usize| {
+            escape_html(
+                &chars[a.min(chars.len())..b.min(chars.len())]
+                    .iter()
+                    .collect::<String>(),
+            )
+        };
         let mut row = String::new();
         let mut at = 0;
         for span in painted.get(k).map(Vec::as_slice).unwrap_or(&[]) {
@@ -439,7 +497,11 @@ pub(crate) fn painted_code(language: crate::code::Language, lines: &[String]) ->
             }
             match span.kind {
                 crate::markdown::Kind::Token(token) if token != Token::Plain => {
-                    row.push_str(&format!("<span class=\"t-{}\">{}</span>", token_class(token), piece(start, span.end)));
+                    row.push_str(&format!(
+                        "<span class=\"t-{}\">{}</span>",
+                        token_class(token),
+                        piece(start, span.end)
+                    ));
                 }
                 _ => row.push_str(&piece(start, span.end)),
             }
@@ -457,7 +519,13 @@ pub(crate) fn painted_code(language: crate::code::Language, lines: &[String]) ->
 fn css(c: Rgba) -> String {
     match c[3] {
         255 => format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]),
-        a => format!("rgba({}, {}, {}, {:.3})", c[0], c[1], c[2], a as f32 / 255.0),
+        a => format!(
+            "rgba({}, {}, {}, {:.3})",
+            c[0],
+            c[1],
+            c[2],
+            a as f32 / 255.0
+        ),
     }
 }
 
@@ -469,7 +537,9 @@ fn is_dark(c: Rgba) -> bool {
 /// A font list with nothing in it that could end the rule or the `<style>`
 /// it is written in.
 fn fonts(list: &str) -> String {
-    list.chars().filter(|c| !matches!(c, ';' | '{' | '}' | '<' | '>')).collect()
+    list.chars()
+        .filter(|c| !matches!(c, ';' | '{' | '}' | '<' | '>'))
+        .collect()
 }
 
 /// **The preview's stylesheet**: GitHub's Markdown look in the preview's
@@ -480,9 +550,16 @@ pub fn stylesheet(look: &Look, vertical: bool, hanging: bool) -> String {
     let c = &look.colours;
     let f = &look.faces;
     let mut out = String::new();
-    let scheme = if is_dark(c.background) { "dark" } else { "light" };
+    let scheme = if is_dark(c.background) {
+        "dark"
+    } else {
+        "light"
+    };
     out.push_str(&format!(":root {{ color-scheme: {scheme}; }}\n"));
-    out.push_str(&format!("html {{ background: {}; font-size: {BODY_PX}px; }}\n", css(c.background)));
+    out.push_str(&format!(
+        "html {{ background: {}; font-size: {BODY_PX}px; }}\n",
+        css(c.background)
+    ));
     // `text-spacing-trim`: two full-width marks side by side give up the
     // blank half between them, as the preview squeezes them; no space is
     // added between 漢字 and Latin, as the preview adds none.
@@ -492,14 +569,23 @@ pub fn stylesheet(look: &Look, vertical: bool, hanging: bool) -> String {
         text = css(c.text),
         sans = fonts(&f.sans),
     ));
-    out.push_str("@media (max-width: 499.98px) { body { padding-left: 14px; padding-right: 14px; } }\n");
+    out.push_str(
+        "@media (max-width: 499.98px) { body { padding-left: 14px; padding-right: 14px; } }\n",
+    );
     out.push_str("body > :first-child { margin-block-start: 0; }\n");
     out.push_str("p { margin-block: 0 16px; margin-inline: 0; }\n");
     out.push_str(&format!("h1, h2, h3, h4, h5, h6 {{ margin-block: 24px 16px; margin-inline: 0; font-weight: 600; line-height: {HEADING_LINE_HEIGHT}; }}\n"));
     for (k, size) in HEADING_SIZES.iter().enumerate() {
-        out.push_str(&format!("h{} {{ font-size: {size}em; color: {}; }}\n", k + 1, css(c.headings[k])));
+        out.push_str(&format!(
+            "h{} {{ font-size: {size}em; color: {}; }}\n",
+            k + 1,
+            css(c.headings[k])
+        ));
     }
-    out.push_str(&format!("h1, h2 {{ padding-block-end: 0.3em; border-block-end: 1px solid {}; }}\n", css(c.border)));
+    out.push_str(&format!(
+        "h1, h2 {{ padding-block-end: 0.3em; border-block-end: 1px solid {}; }}\n",
+        css(c.border)
+    ));
     out.push_str("strong, b { font-weight: 600; }\n:is(h1, h2, h3, h4, h5, h6) :is(strong, b) { font-weight: 800; }\n");
     // **Emphasised 漢字 in a 楷體, its Latin in italics**, as
     // the preview sets them. A browser's `system-ui` brings its own CJK face,
@@ -513,7 +599,15 @@ pub fn stylesheet(look: &Look, vertical: bool, hanging: bool) -> String {
     let emphasis = match kai.is_empty() {
         true => fonts(&f.emphasis),
         false => {
-            let src: Vec<String> = kai.iter().flat_map(|name| [format!("local(\"{name}\")"), format!("local(\"{name} Regular\")")]).collect();
+            let src: Vec<String> = kai
+                .iter()
+                .flat_map(|name| {
+                    [
+                        format!("local(\"{name}\")"),
+                        format!("local(\"{name} Regular\")"),
+                    ]
+                })
+                .collect();
             out.push_str(&format!(
                 "@font-face {{ font-family: \"Han Emphasis\"; src: {}; unicode-range: U+2E80-2FDF, U+3005-3007, U+3021-3029, U+3038-303B, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+20000-3134F; }}\n",
                 src.join(", ")
@@ -521,16 +615,27 @@ pub fn stylesheet(look: &Look, vertical: bool, hanging: bool) -> String {
             format!("\"Han Emphasis\", {}", fonts(&f.emphasis))
         }
     };
-    out.push_str(&format!("em, i {{ font-style: italic; font-family: {emphasis}; }}\n"));
+    out.push_str(&format!(
+        "em, i {{ font-style: italic; font-family: {emphasis}; }}\n"
+    ));
     // Bold and italic take the theme's colours in the writing only.
     let set_off = ":is(h1, h2, h3, h4, h5, h6, blockquote, .footnotes, .callout-title, th)";
     if let Some(strong) = c.strong {
-        out.push_str(&format!("strong, b {{ color: {}; }}\n{set_off} :is(strong, b) {{ color: inherit; }}\n", css(strong)));
+        out.push_str(&format!(
+            "strong, b {{ color: {}; }}\n{set_off} :is(strong, b) {{ color: inherit; }}\n",
+            css(strong)
+        ));
     }
     if let Some(emphasis) = c.emphasis {
-        out.push_str(&format!("em, i {{ color: {}; }}\n{set_off} :is(em, i) {{ color: inherit; }}\n", css(emphasis)));
+        out.push_str(&format!(
+            "em, i {{ color: {}; }}\n{set_off} :is(em, i) {{ color: inherit; }}\n",
+            css(emphasis)
+        ));
     }
-    out.push_str(&format!("a {{ color: {}; text-decoration: none; }}\n", css(c.link)));
+    out.push_str(&format!(
+        "a {{ color: {}; text-decoration: none; }}\n",
+        css(c.link)
+    ));
     out.push_str(&format!(
         "code, kbd, samp {{ font-family: {mono}; font-size: 0.85em; }}\n\
          code {{ background: {ground}; color: {ink}; padding: 0; border-radius: 0.25em; box-shadow: 0.2em 0 0 {ground}, -0.2em 0 0 {ground}; }}\n\
@@ -604,7 +709,10 @@ pub fn stylesheet(look: &Look, vertical: bool, hanging: bool) -> String {
         css(c.muted)
     ));
     // Quotes, dashes and ellipses between 漢字, in the CJK face.
-    out.push_str(&format!(".cjk {{ font-family: {}; }}\n", fonts(&f.cjk_first)));
+    out.push_str(&format!(
+        ".cjk {{ font-family: {}; }}\n",
+        fonts(&f.cjk_first)
+    ));
     if vertical {
         out.push_str(&vertical_rules(look, hanging));
     }
@@ -620,7 +728,11 @@ pub(crate) fn structure_rules(c: &Colours) -> String {
     let mut out = String::new();
     for (token, colour) in &c.syntax {
         if *colour != c.text {
-            out.push_str(&format!(".t-{} {{ color: {}; }}\n", token_class(*token), css(*colour)));
+            out.push_str(&format!(
+                ".t-{} {{ color: {}; }}\n",
+                token_class(*token),
+                css(*colour)
+            ));
         }
     }
     // Callouts: GitHub's alert, a bar in its colour and the title in it; a
@@ -637,7 +749,11 @@ pub(crate) fn structure_rules(c: &Colours) -> String {
             5 => (c.muted, c.code_block),
             k => (c.callouts[k], c.callout_grounds[k]),
         };
-        out.push_str(&format!(".callout.{class} {{ --callout: {}; --ground: {}; }}\n", css(colour), css(ground)));
+        out.push_str(&format!(
+            ".callout.{class} {{ --callout: {}; --ground: {}; }}\n",
+            css(colour),
+            css(ground)
+        ));
     }
     out.push_str(&format!(
         ".front-matter {{ margin-block: 0 24px; margin-inline: 0; padding: 8px; border: 1px solid {}; border-radius: 6px; background: none; color: {}; font-size: 0.8em; line-height: 1.45; white-space: pre-wrap; }}\n",
@@ -671,7 +787,9 @@ fn vertical_rules(look: &Look, hanging: bool) -> String {
     out.push_str(&format!(
         "body {{ writing-mode: vertical-rl; text-orientation: mixed; line-break: strict; text-align: justify; padding: 20px 26px 24px; line-height: {COLUMN_PITCH}; }}\n"
     ));
-    out.push_str("@media (max-width: 499.98px) { body { padding-left: 26px; padding-right: 26px; } }\n");
+    out.push_str(
+        "@media (max-width: 499.98px) { body { padding-left: 26px; padding-right: 26px; } }\n",
+    );
     if hanging {
         out.push_str("body { hanging-punctuation: allow-end; }\n");
     }
@@ -722,7 +840,18 @@ fn vertical_rules(look: &Look, hanging: bool) -> String {
 /// Punctuation that Chinese and Latin share, drawn differently by each:
 /// quotes, the ellipsis, dashes and the middle dot.
 fn cjk_punctuation(c: char) -> bool {
-    matches!(c, '\u{2018}' | '\u{2019}' | '\u{201C}' | '\u{201D}' | '\u{2026}' | '\u{2014}' | '\u{2015}' | '\u{00B7}' | '\u{22EF}')
+    matches!(
+        c,
+        '\u{2018}'
+            | '\u{2019}'
+            | '\u{201C}'
+            | '\u{201D}'
+            | '\u{2026}'
+            | '\u{2014}'
+            | '\u{2015}'
+            | '\u{00B7}'
+            | '\u{22EF}'
+    )
 }
 
 /// **Quotes, dashes and ellipses between 漢字 in the CJK face**, as the
@@ -738,8 +867,15 @@ fn cjk_marks(text: &str) -> String {
             out.push(c);
             continue;
         }
-        let before = chars[..k].iter().rev().copied().find(|c| !cjk_punctuation(*c) && !c.is_whitespace());
-        let after = chars[k + 1..].iter().copied().find(|c| !cjk_punctuation(*c) && !c.is_whitespace());
+        let before = chars[..k]
+            .iter()
+            .rev()
+            .copied()
+            .find(|c| !cjk_punctuation(*c) && !c.is_whitespace());
+        let after = chars[k + 1..]
+            .iter()
+            .copied()
+            .find(|c| !cjk_punctuation(*c) && !c.is_whitespace());
         match before.is_some_and(wide) || after.is_some_and(wide) {
             true => out.push_str(&format!("<span class=\"cjk\">{c}</span>")),
             false => out.push(c),
@@ -762,11 +898,17 @@ pub fn html(text: &str, style: &Style) -> String {
         _ => look.lang.as_str(),
     };
     let mut out = String::new();
-    out.push_str(&format!("<!doctype html>\n<html lang=\"{tag}\">\n<meta charset=\"utf-8\">\n"));
+    out.push_str(&format!(
+        "<!doctype html>\n<html lang=\"{tag}\">\n<meta charset=\"utf-8\">\n"
+    ));
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     out.push_str(&format!("<title>{}</title>\n", escape_html(&style.title)));
     out.push_str("<style>\n");
-    out.push_str(&stylesheet(look, style.settings.vertical, style.settings.hanging));
+    out.push_str(&stylesheet(
+        look,
+        style.settings.vertical,
+        style.settings.hanging,
+    ));
     out.push_str(&crate::export::print_rules(style));
     out.push_str("</style>\n");
     let body = crate::export::html_body(&text, style, lang);
@@ -793,7 +935,14 @@ pub(crate) fn test_look() -> Look {
             background: [0x12, 0x34, 0x56, 255],
             text: [0xfe, 0xdc, 0xba, 255],
             muted: grey(0x81),
-            headings: [[0xa1, 0x01, 0x01, 255], grey(0x82), grey(0x83), grey(0x84), grey(0x85), grey(0x86)],
+            headings: [
+                [0xa1, 0x01, 0x01, 255],
+                grey(0x82),
+                grey(0x83),
+                grey(0x84),
+                grey(0x85),
+                grey(0x86),
+            ],
             strong: Some([0xb2, 0x02, 0x02, 255]),
             emphasis: None,
             link: [0x03, 0x03, 0xc3, 255],
@@ -809,10 +958,19 @@ pub(crate) fn test_look() -> Look {
             highlight: grey(0x90),
             caret: grey(0x90),
             list_marker: grey(0x91),
-            callouts: [[0x0a, 0x0b, 0x0c, 255], grey(0x92), grey(0x93), grey(0x94), grey(0x95)],
+            callouts: [
+                [0x0a, 0x0b, 0x0c, 255],
+                grey(0x92),
+                grey(0x93),
+                grey(0x94),
+                grey(0x95),
+            ],
             callout_grounds: [grey(0x96), grey(0x97), grey(0x98), grey(0x99), grey(0x9a)],
             error: grey(0x9b),
-            syntax: vec![(Token::Keyword, [0xd4, 0x04, 0x04, 255]), (Token::Plain, [0xfe, 0xdc, 0xba, 255])],
+            syntax: vec![
+                (Token::Keyword, [0xd4, 0x04, 0x04, 255]),
+                (Token::Plain, [0xfe, 0xdc, 0xba, 255]),
+            ],
         },
     }
 }
@@ -823,7 +981,10 @@ mod tests {
 
     fn style(vertical: bool) -> Style {
         Style {
-            settings: crate::export::Settings { vertical, ..Default::default() },
+            settings: crate::export::Settings {
+                vertical,
+                ..Default::default()
+            },
             title: "樣張.md".to_string(),
             source: crate::syntax::Syntax::Markdown,
             base: None,
@@ -837,17 +998,38 @@ mod tests {
     /// the CJK face for the quotes between 漢字.
     #[test]
     fn the_page_wears_the_preview_s_colours_and_faces() {
-        let out = html("# 標題
+        let out = html(
+            "# 標題
 
 一段**粗的**話，“引號”在這裏。
-", &style(false));
-        assert!(out.starts_with("<!doctype html>\n<html lang=\"zh-Hans\">"), "{out}");
-        for found in ["background: #123456", "color: #fedcba", "h1 { font-size: 2em; color: #a10101; }", "strong, b { color: #b20202; }", "font-family: 'Test Sans', 'Test CJK', sans-serif", "src: local(\"Test Kai\"), local(\"Test Kai Regular\")", "font-family: \"Han Emphasis\", 'Test Kai'", "font-family: 'Test Mono'"] {
+",
+            &style(false),
+        );
+        assert!(
+            out.starts_with("<!doctype html>\n<html lang=\"zh-Hans\">"),
+            "{out}"
+        );
+        for found in [
+            "background: #123456",
+            "color: #fedcba",
+            "h1 { font-size: 2em; color: #a10101; }",
+            "strong, b { color: #b20202; }",
+            "font-family: 'Test Sans', 'Test CJK', sans-serif",
+            "src: local(\"Test Kai\"), local(\"Test Kai Regular\")",
+            "font-family: \"Han Emphasis\", 'Test Kai'",
+            "font-family: 'Test Mono'",
+        ] {
             assert!(out.contains(found), "{found} in {out}");
         }
-        assert!(out.contains("<span class=\"cjk\">“</span>引號<span class=\"cjk\">”</span>"), "{out}");
+        assert!(
+            out.contains("<span class=\"cjk\">“</span>引號<span class=\"cjk\">”</span>"),
+            "{out}"
+        );
         assert!(!out.contains("writing-mode"), "across the page: {out}");
-        assert!(!out.contains("text-indent: 2em"), "the preview indents no paragraph across the page: {out}");
+        assert!(
+            !out.contains("text-indent: 2em"),
+            "the preview indents no paragraph across the page: {out}"
+        );
     }
 
     /// **YFM as the preview reads it**: an alert and a container are
@@ -857,20 +1039,43 @@ mod tests {
     fn callouts_code_links_and_captions_as_the_preview_draws_them() {
         let text = "---\ntitle: 樣張\n---\n\n> [!NOTE]\n> 留意這一句。\n\n::: tip 小提示\n容器裏的話。\n:::\n\n看[這裏](https://example.com/a \"題\")。\n\n```rust\nfn main() {}\n```\n\nTable: 兩座城\n\n| 城 | 人 |\n| --- | --- |\n| 甲 | 1 |\n";
         let out = html(text, &style(false));
-        assert!(out.contains("<pre class=\"front-matter\">title: 樣張</pre>"), "{out}");
+        assert!(
+            out.contains("<pre class=\"front-matter\">title: 樣張</pre>"),
+            "{out}"
+        );
         assert!(out.contains("<div class=\"callout note\">\n<p class=\"callout-title\">Note</p>\n<p>留意這一句。</p>"), "{out}");
-        assert!(out.contains("<div class=\"callout fenced tip\">\n<p class=\"callout-title\">小提示</p>"), "{out}");
+        assert!(
+            out.contains(
+                "<div class=\"callout fenced tip\">\n<p class=\"callout-title\">小提示</p>"
+            ),
+            "{out}"
+        );
         assert!(out.contains(".callout.note { --callout: #0a0b0c;"), "{out}");
-        assert!(out.contains("<a href=\"https://example.com/a\">這裏</a>"), "{out}");
+        assert!(
+            out.contains("<a href=\"https://example.com/a\">這裏</a>"),
+            "{out}"
+        );
         assert!(out.contains("<span class=\"t-keyword\">fn</span>"), "{out}");
-        assert!(out.contains(".t-keyword { color: #d40404; }") && !out.contains(".t-plain"), "{out}");
-        assert!(out.contains("<table>\n<caption>兩座城</caption>") && !out.contains("Table:"), "{out}");
-        assert!(out.contains("caption { caption-side: top; text-align: start; font-size: 0.9em;"), "{out}");
+        assert!(
+            out.contains(".t-keyword { color: #d40404; }") && !out.contains(".t-plain"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<table>\n<caption>兩座城</caption>") && !out.contains("Table:"),
+            "{out}"
+        );
+        assert!(
+            out.contains("caption { caption-side: top; text-align: start; font-size: 0.9em;"),
+            "{out}"
+        );
         // Down the page the caption runs beside the table, as the preview sets it.
         let out = html(text, &style(true));
         assert!(out.contains("<caption>兩座城</caption>"), "{out}");
         assert!(out.contains("html { writing-mode: vertical-rl; }"), "{out}");
-        assert!(out.contains(&format!("line-height: {COLUMN_PITCH}")), "{out}");
+        assert!(
+            out.contains(&format!("line-height: {COLUMN_PITCH}")),
+            "{out}"
+        );
     }
 
     /// **Every link the preview draws is a link on the page**: an
@@ -892,8 +1097,14 @@ mod tests {
         ] {
             assert!(out.contains(found), "{found} in {out}");
         }
-        assert!(!out.contains("[ref]:"), "the definition is not shown: {out}");
-        assert!(out.contains("[ref] https://example.net/code"), "code is code: {out}");
+        assert!(
+            !out.contains("[ref]:"),
+            "the definition is not shown: {out}"
+        );
+        assert!(
+            out.contains("[ref] https://example.net/code"),
+            "code is code: {out}"
+        );
     }
 
     /// **`:export html` has the same structure**: callouts,
@@ -906,7 +1117,11 @@ mod tests {
         plain.look = None;
         let page = crate::export::export(text, crate::export::Format::Html, &plain);
         let preview = html(text, &style(false));
-        let body = |page: &str| page[page.find("</style>").unwrap()..].replace("<span class=\"cjk\">", "").replace("</span>", "");
+        let body = |page: &str| {
+            page[page.find("</style>").unwrap()..]
+                .replace("<span class=\"cjk\">", "")
+                .replace("</span>", "")
+        };
         assert_eq!(body(&page), body(&preview), "one structure, two looks");
         for found in [
             "<pre class=\"front-matter\">title: 樣張</pre>",
@@ -930,16 +1145,32 @@ mod tests {
     #[test]
     fn a_formula_takes_the_ink_of_its_quote() {
         static INKS: std::sync::Mutex<Vec<[u8; 3]>> = std::sync::Mutex::new(Vec::new());
-        fn painter(_: &str, _: bool, _: bool, ink: [u8; 3]) -> Result<crate::export::Formula, String> {
+        fn painter(
+            _: &str,
+            _: bool,
+            _: bool,
+            ink: [u8; 3],
+        ) -> Result<crate::export::Formula, String> {
             INKS.lock().unwrap().push(ink);
-            Ok(crate::export::Formula { png: vec![1], width: 1.0, height: 1.0, depth: 0.0 })
+            Ok(crate::export::Formula {
+                png: vec![1],
+                width: 1.0,
+                height: 1.0,
+                depth: 0.0,
+            })
         }
         let mut s = style(false);
         s.painter = Some(painter);
-        html("正文 $a$。\n\n> 引文 $b$。\n\n注[^1]。\n\n[^1]: 腳注 $c$。\n", &s);
+        html(
+            "正文 $a$。\n\n> 引文 $b$。\n\n注[^1]。\n\n[^1]: 腳注 $c$。\n",
+            &s,
+        );
         let c = test_look().colours;
         let rgb = |x: Rgba| [x[0], x[1], x[2]];
-        assert_eq!(*INKS.lock().unwrap(), vec![rgb(c.text), rgb(c.quote), rgb(c.muted)]);
+        assert_eq!(
+            *INKS.lock().unwrap(),
+            vec![rgb(c.text), rgb(c.quote), rgb(c.muted)]
+        );
     }
 
     #[test]
@@ -947,8 +1178,14 @@ mod tests {
         let read = |line: &str| read_line(line).map(|l| (l.format, l.path));
         assert_eq!(read("").unwrap(), (None, None));
         assert_eq!(read("html").unwrap(), (Some("html".into()), None));
-        assert_eq!(read("out/a.html").unwrap(), (None, Some("out/a.html".into())));
-        assert_eq!(read("pdf \"my book.pdf\"").unwrap(), (Some("pdf".into()), Some("my book.pdf".into())));
+        assert_eq!(
+            read("out/a.html").unwrap(),
+            (None, Some("out/a.html".into()))
+        );
+        assert_eq!(
+            read("pdf \"my book.pdf\"").unwrap(),
+            (Some("pdf".into()), Some("my book.pdf".into()))
+        );
         assert_eq!(read("docx").unwrap(), (Some("docx".into()), None));
         assert!(read("a.html b.html").is_err());
     }

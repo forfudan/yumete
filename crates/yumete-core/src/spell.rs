@@ -66,13 +66,21 @@ pub fn misses<L: Clone>(
         if ok {
             continue;
         }
-        let word = word.strip_suffix("'s").filter(|w| !w.is_empty()).unwrap_or(&word).to_string();
+        let word = word
+            .strip_suffix("'s")
+            .filter(|w| !w.is_empty())
+            .unwrap_or(&word)
+            .to_string();
         let key = word.to_lowercase();
         match at.get(&key) {
             Some(&i) => found[i].count += 1,
             None => {
                 at.insert(key, found.len());
-                found.push(Miss { at: place, word, count: 1 });
+                found.push(Miss {
+                    at: place,
+                    word,
+                    count: 1,
+                });
             }
         }
     }
@@ -82,7 +90,10 @@ pub fn misses<L: Clone>(
 /// Whether the dictionary knows `word`, or the word a possessive `'s` was
 /// added to: the list carries `parser` but not every `parser's`.
 pub fn knows(dict: &spellbook::Dictionary, word: &str) -> bool {
-    dict.check(word) || word.strip_suffix("'s").is_some_and(|base| !base.is_empty() && dict.check(base))
+    dict.check(word)
+        || word
+            .strip_suffix("'s")
+            .is_some_and(|base| !base.is_empty() && dict.check(base))
 }
 
 /// The words of `.yumete/words.txt`, in the form [`misses`] compares them.
@@ -95,7 +106,11 @@ pub fn accepted<'a>(entries: impl IntoIterator<Item = &'a str>) -> HashSet<Strin
         .flat_map(|entry| {
             entry
                 .split(|c: char| !(latin_letter(c) || is_apostrophe(c)))
-                .map(|w| w.trim_matches(is_apostrophe).replace('’', "'").to_lowercase())
+                .map(|w| {
+                    w.trim_matches(is_apostrophe)
+                        .replace('’', "'")
+                        .to_lowercase()
+                })
                 .filter(|w| !w.is_empty())
                 .collect::<Vec<_>>()
         })
@@ -106,7 +121,10 @@ pub fn accepted<'a>(entries: impl IntoIterator<Item = &'a str>) -> HashSet<Strin
 /// possessive `'s`.
 pub fn is_accepted(list: &HashSet<String>, word: &str) -> bool {
     let folded = word.to_lowercase();
-    list.contains(&folded) || folded.strip_suffix("'s").is_some_and(|base| list.contains(base))
+    list.contains(&folded)
+        || folded
+            .strip_suffix("'s")
+            .is_some_and(|base| list.contains(base))
 }
 
 /// Every word of `text` the dictionary is asked about, with its line, in
@@ -172,7 +190,11 @@ fn front_matter_end(lines: &[&str]) -> Option<usize> {
         "+++" => &["+++"],
         _ => return None,
     };
-    lines.iter().skip(1).position(|l| closers.contains(&l.trim_end())).map(|i| i + 1)
+    lines
+        .iter()
+        .skip(1)
+        .position(|l| closers.contains(&l.trim_end()))
+        .map(|i| i + 1)
 }
 
 /// `[label]: target` — a link's address on a line of its own. A footnote's
@@ -184,7 +206,8 @@ fn reference_definition(trimmed: &str) -> bool {
     if rest.starts_with('^') {
         return false;
     }
-    rest.find("]:").is_some_and(|end| end > 0 && !rest[..end].contains('['))
+    rest.find("]:")
+        .is_some_and(|end| end > 0 && !rest[..end].contains('['))
 }
 
 fn blank(chars: &mut [char], from: usize, to: usize) {
@@ -194,7 +217,11 @@ fn blank(chars: &mut [char], from: usize, to: usize) {
 }
 
 fn find(chars: &[char], from: usize, want: char) -> Option<usize> {
-    chars.get(from..)?.iter().position(|&c| c == want).map(|i| from + i)
+    chars
+        .get(from..)?
+        .iter()
+        .position(|&c| c == want)
+        .map(|i| from + i)
 }
 
 /// Inline maths, link targets and HTML tags, each blanked to spaces.
@@ -206,7 +233,8 @@ fn blank_markup(chars: &mut [char]) {
             // `$x+y$`: a `$` with text right after it, closed by one with text
             // right before it, so `$5 and $10` is left alone.
             '$' if next.is_some_and(|c| !c.is_whitespace() && c != '$') => {
-                let close = (at + 2..chars.len()).find(|&j| chars[j] == '$' && !chars[j - 1].is_whitespace());
+                let close = (at + 2..chars.len())
+                    .find(|&j| chars[j] == '$' && !chars[j - 1].is_whitespace());
                 if let Some(close) = close {
                     blank(chars, at, close);
                     at = close + 1;
@@ -223,7 +251,9 @@ fn blank_markup(chars: &mut [char]) {
             }
             // `[[target]]`, `[[target|label]]`: the page, not the label.
             '[' if next == Some('[') => {
-                let close = (at + 2..chars.len()).find(|&j| chars[j] == '|' || (chars[j] == ']' && chars.get(j + 1) == Some(&']')));
+                let close = (at + 2..chars.len()).find(|&j| {
+                    chars[j] == '|' || (chars[j] == ']' && chars.get(j + 1) == Some(&']'))
+                });
                 if let Some(close) = close {
                     blank(chars, at, close);
                     at = close + 1;
@@ -253,12 +283,16 @@ fn blank_addresses(chars: &mut [char]) {
             at += 1;
             continue;
         }
-        let end = (at..chars.len()).find(|&j| !in_chunk(chars[j])).unwrap_or(chars.len());
+        let end = (at..chars.len())
+            .find(|&j| !in_chunk(chars[j]))
+            .unwrap_or(chars.len());
         let chunk: String = chars[at..end].iter().collect();
-        let mail = chars[at..end]
-            .iter()
-            .enumerate()
-            .any(|(i, &c)| c == '@' && i > 0 && chars[at + i - 1].is_alphanumeric() && chars.get(at + i + 1).is_some_and(|c| c.is_alphanumeric()));
+        let mail = chars[at..end].iter().enumerate().any(|(i, &c)| {
+            c == '@'
+                && i > 0
+                && chars[at + i - 1].is_alphanumeric()
+                && chars.get(at + i + 1).is_some_and(|c| c.is_alphanumeric())
+        });
         if chunk.contains("://") || chunk.starts_with("www.") || mail {
             blank(chars, at, end - 1);
         }
@@ -296,7 +330,9 @@ fn words_in(chars: &[char]) -> Vec<String> {
             continue;
         }
         let start = at;
-        let end = (at..chars.len()).find(|&j| !word_char(chars[j])).unwrap_or(chars.len());
+        let end = (at..chars.len())
+            .find(|&j| !word_char(chars[j]))
+            .unwrap_or(chars.len());
         at = end;
         let before = start.checked_sub(1).map(|i| chars[i]);
         let after = chars.get(end).copied();
@@ -304,7 +340,9 @@ fn words_in(chars: &[char]) -> Vec<String> {
         if before.is_some_and(|c| matches!(c, '\\' | '#' | '@' | '&')) {
             continue;
         }
-        if before.is_some_and(|c| JOINERS.contains(&c)) && alnum(start.checked_sub(2).and_then(|i| chars.get(i))) {
+        if before.is_some_and(|c| JOINERS.contains(&c))
+            && alnum(start.checked_sub(2).and_then(|i| chars.get(i)))
+        {
             continue;
         }
         if after.is_some_and(|c| JOINERS.contains(&c)) && alnum(chars.get(end + 1)) {
@@ -316,7 +354,10 @@ fn words_in(chars: &[char]) -> Vec<String> {
         if rest.iter().all(|&c| c == '\'') {
             continue;
         }
-        if word.chars().any(|c| c.is_ascii_digit() || (c.is_alphabetic() && c as u32 >= 0x0250)) {
+        if word
+            .chars()
+            .any(|c| c.is_ascii_digit() || (c.is_alphabetic() && c as u32 >= 0x0250))
+        {
             continue;
         }
         if rest.iter().any(|c| c.is_uppercase()) {
@@ -364,26 +405,41 @@ mod tests {
     #[test]
     fn link_targets_tags_urls_and_mail_are_not_words() {
         let text = "a [nice lnik](chaptre-two.md) and [[Pgae|lable]]\n<span class=\"wrogn\">ok</span>\nsee https://exmaple.com/pth or www.exmaple.org and someone@exmaple.com\n[ref]: ./some/pth\n";
-        assert_eq!(just_words(text), ["nice", "lnik", "and", "lable", "ok", "see", "or", "and"]);
+        assert_eq!(
+            just_words(text),
+            ["nice", "lnik", "and", "lable", "ok", "see", "or", "and"]
+        );
     }
 
     #[test]
     fn acronyms_inner_capitals_digits_and_joined_names_pass() {
         let text = "JSON LaTeX iPhone UTF8 x86 config.toml src/main snake_case \\frac #set @smith &nbsp; I a";
         assert!(just_words(text).is_empty(), "{:?}", just_words(text));
-        assert_eq!(just_words("End.Next _emph_ 'quoted' dogs' don’t"), ["emph", "quoted", "dogs", "don't"]);
+        assert_eq!(
+            just_words("End.Next _emph_ 'quoted' dogs' don’t"),
+            ["emph", "quoted", "dogs", "don't"]
+        );
     }
 
     #[test]
     fn one_row_per_word_counted_in_any_capitalisation() {
-        let found = misses(words("Teh cat.\nteh dog, teh's end.\nLondon and london.\n"), |w| {
-            !matches!(w, "Teh" | "teh" | "teh's" | "london")
-        });
+        let found = misses(
+            words("Teh cat.\nteh dog, teh's end.\nLondon and london.\n"),
+            |w| !matches!(w, "Teh" | "teh" | "teh's" | "london"),
+        );
         assert_eq!(
             found,
             [
-                Miss { at: 0, word: "Teh".to_string(), count: 3 },
-                Miss { at: 2, word: "london".to_string(), count: 1 },
+                Miss {
+                    at: 0,
+                    word: "Teh".to_string(),
+                    count: 3
+                },
+                Miss {
+                    at: 2,
+                    word: "london".to_string(),
+                    count: 1
+                },
             ]
         );
     }
@@ -391,7 +447,11 @@ mod tests {
     #[test]
     fn words_txt_entries_accept_every_latin_word_in_them() {
         let list = accepted(["Jean-Luc Picard", "青石镇", "yumete"]);
-        assert!(is_accepted(&list, "Picard") && is_accepted(&list, "luc") && is_accepted(&list, "Yumete's"));
+        assert!(
+            is_accepted(&list, "Picard")
+                && is_accepted(&list, "luc")
+                && is_accepted(&list, "Yumete's")
+        );
         assert!(!is_accepted(&list, "Picardy"));
     }
 }

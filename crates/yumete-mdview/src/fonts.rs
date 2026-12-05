@@ -21,14 +21,23 @@ pub enum Han {
 impl Han {
     /// From a language tag: `zh-Hant`, `zh-TW`, `zh_HK`, `ja`, `zh-CN`…
     pub fn from_tag(tag: &str) -> Option<Han> {
-        let tag = tag.trim().trim_matches(['"', '\'']).to_ascii_lowercase().replace('_', "-");
+        let tag = tag
+            .trim()
+            .trim_matches(['"', '\''])
+            .to_ascii_lowercase()
+            .replace('_', "-");
         let parts: Vec<&str> = tag.split('-').collect();
         match parts.first().copied()? {
             "ja" | "jp" => Some(Han::Japanese),
-            "zh" | "cmn" | "yue" | "lzh" => Some(match parts[1..].iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo")) {
-                true => Han::Traditional,
-                false => Han::Simplified,
-            }),
+            "zh" | "cmn" | "yue" | "lzh" => Some(
+                match parts[1..]
+                    .iter()
+                    .any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo"))
+                {
+                    true => Han::Traditional,
+                    false => Han::Simplified,
+                },
+            ),
             _ => None,
         }
     }
@@ -59,8 +68,12 @@ const TRADITIONAL: &str = "們這個說為來時國會對過還學發問開麼�
 pub fn han_of(text: &str) -> Han {
     // Looked up in a set, and only the first 20,000 漢字 read: the answer is
     // settled long before that, and this runs on every edit.
-    static SETS: std::sync::OnceLock<(std::collections::HashSet<char>, std::collections::HashSet<char>)> = std::sync::OnceLock::new();
-    let (s_only, t_only) = SETS.get_or_init(|| (SIMPLIFIED.chars().collect(), TRADITIONAL.chars().collect()));
+    static SETS: std::sync::OnceLock<(
+        std::collections::HashSet<char>,
+        std::collections::HashSet<char>,
+    )> = std::sync::OnceLock::new();
+    let (s_only, t_only) =
+        SETS.get_or_init(|| (SIMPLIFIED.chars().collect(), TRADITIONAL.chars().collect()));
     let (mut kana, mut han, mut simplified, mut traditional) = (0usize, 0usize, 0usize, 0usize);
     for c in text.chars() {
         match c {
@@ -134,7 +147,20 @@ pub(crate) fn kai(han: Han) -> &'static str {
 /// since on Linux it may be a CJK face of the wrong hand. `None` for a list
 /// that names nothing.
 fn split_list(list: &str) -> Option<(String, String)> {
-    const GENERIC: &[&str] = &["serif", "sans-serif", "monospace", "cursive", "fantasy", "math", "emoji", "fangsong", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded"];
+    const GENERIC: &[&str] = &[
+        "serif",
+        "sans-serif",
+        "monospace",
+        "cursive",
+        "fantasy",
+        "math",
+        "emoji",
+        "fangsong",
+        "ui-serif",
+        "ui-sans-serif",
+        "ui-monospace",
+        "ui-rounded",
+    ];
     let (mut named, mut generic): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for item in list.split(',').map(str::trim).filter(|i| !i.is_empty()) {
         let bare = item.to_ascii_lowercase();
@@ -167,10 +193,17 @@ fn split_list(list: &str) -> Option<(String, String)> {
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub(crate) fn find_unmatched(fonts: &mut parley::FontContext, stacks: &[&str]) {
     let mut read: std::collections::HashSet<std::path::PathBuf> = std::collections::HashSet::new();
-    for name in stacks.iter().flat_map(|s| s.split(',')).map(|n| n.trim().trim_matches(['\'', '"'])) {
+    for name in stacks
+        .iter()
+        .flat_map(|s| s.split(','))
+        .map(|n| n.trim().trim_matches(['\'', '"']))
+    {
         // A name fontique does not know at all is not installed, and one it
         // finds needs nothing; only one known but not matched is listed.
-        if name.is_empty() || fonts.collection.family_id(name).is_none() || fonts.collection.family_by_name(name).is_some() {
+        if name.is_empty()
+            || fonts.collection.family_id(name).is_none()
+            || fonts.collection.family_by_name(name).is_some()
+        {
             continue;
         }
         for file in listed_files(name) {
@@ -179,11 +212,17 @@ pub(crate) fn find_unmatched(fonts: &mut parley::FontContext, stacks: &[&str]) {
             }
             // Mapped, not read: a CJK collection is twenty megabytes a
             // weight, and only the glyphs drawn are ever looked at.
-            let Ok(opened) = std::fs::File::open(&file) else { continue };
+            let Ok(opened) = std::fs::File::open(&file) else {
+                continue;
+            };
             // SAFETY: a font file the system installed, mapped read-only; it
             // is not written to while a preview is open.
-            let Ok(mapped) = (unsafe { memmap2::Mmap::map(&opened) }) else { continue };
-            fonts.collection.register_fonts(fontique::Blob::new(std::sync::Arc::new(mapped)), None);
+            let Ok(mapped) = (unsafe { memmap2::Mmap::map(&opened) }) else {
+                continue;
+            };
+            fonts
+                .collection
+                .register_fonts(fontique::Blob::new(std::sync::Arc::new(mapped)), None);
         }
     }
 }
@@ -203,7 +242,9 @@ fn listed_files(family: &str) -> Vec<std::path::PathBuf> {
     use fontconfig_sys::constants::{FC_FAMILY, FC_FILE};
     use fontconfig_sys::statics::{LIB, LIB_RESULT};
     use std::os::unix::ffi::OsStrExt;
-    let Ok(name) = std::ffi::CString::new(family) else { return Vec::new() };
+    let Ok(name) = std::ffi::CString::new(family) else {
+        return Vec::new();
+    };
     if LIB_RESULT.is_err() {
         return Vec::new();
     }
@@ -246,19 +287,45 @@ fn listed_files(family: &str) -> Vec<std::path::PathBuf> {
 /// with an empty one the system's own faces are asked for.
 pub(crate) fn families(han: Han, list: &str) -> Families {
     let (latin, latin_mono, emoji) = if cfg!(target_os = "macos") {
-        ("system-ui", "'SF Mono', Menlo, Monaco", "'Apple Color Emoji'")
+        (
+            "system-ui",
+            "'SF Mono', Menlo, Monaco",
+            "'Apple Color Emoji'",
+        )
     } else if cfg!(target_os = "windows") {
-        ("'Segoe UI'", "'Cascadia Mono', Consolas", "'Segoe UI Emoji'")
+        (
+            "'Segoe UI'",
+            "'Cascadia Mono', Consolas",
+            "'Segoe UI Emoji'",
+        )
     } else {
-        ("system-ui, 'Noto Sans', 'DejaVu Sans'", "'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono'", "'Noto Color Emoji'")
+        (
+            "system-ui, 'Noto Sans', 'DejaVu Sans'",
+            "'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono'",
+            "'Noto Color Emoji'",
+        )
     };
     let cjk = cjk(han);
     let (named, generic) = split_list(list).unwrap_or_else(|| (latin.to_string(), String::new()));
-    let join = |parts: &[&str]| parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(", ");
+    let join = |parts: &[&str]| {
+        parts
+            .iter()
+            .filter(|p| !p.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     Families {
         sans: join(&[&named, cjk, &generic, emoji, "sans-serif"]),
         mono: format!("{latin_mono}, {cjk}, {emoji}, monospace"),
-        emphasis: join(&[&named, kai(han).trim_end_matches([',', ' ']), cjk, &generic, emoji, "sans-serif"]),
+        emphasis: join(&[
+            &named,
+            kai(han).trim_end_matches([',', ' ']),
+            cjk,
+            &generic,
+            emoji,
+            "sans-serif",
+        ]),
         cjk_first: join(&[cjk, &named, &generic, "sans-serif"]),
     }
 }
@@ -272,9 +339,14 @@ mod tests {
     #[test]
     fn a_family_fontconfig_knows_is_listed_by_its_files() {
         let mut fonts = parley::FontContext::new();
-        let Some(name) = fonts.collection.family_names().next().map(str::to_string) else { return };
+        let Some(name) = fonts.collection.family_names().next().map(str::to_string) else {
+            return;
+        };
         let files = super::listed_files(&name);
-        assert!(!files.is_empty(), "{name} is installed, so fontconfig lists its files");
+        assert!(
+            !files.is_empty(),
+            "{name} is installed, so fontconfig lists its files"
+        );
         assert!(files.iter().all(|f| f.exists()), "{files:?}");
         assert!(super::listed_files("No Such Family Anywhere").is_empty());
     }
@@ -283,8 +355,14 @@ mod tests {
 
     #[test]
     fn a_document_says_which_hand_it_is_in() {
-        assert_eq!(han_of("这是一份用来检查渲染预览的样张，我们说的话。"), Han::Simplified);
-        assert_eq!(han_of("常見輸入法測評數據。本文只是呈現輸入法的客觀測評數據，不能用來作爲唯一標準。"), Han::Traditional);
+        assert_eq!(
+            han_of("这是一份用来检查渲染预览的样张，我们说的话。"),
+            Han::Simplified
+        );
+        assert_eq!(
+            han_of("常見輸入法測評數據。本文只是呈現輸入法的客觀測評數據，不能用來作爲唯一標準。"),
+            Han::Traditional
+        );
         assert_eq!(han_of("吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。"), Han::Japanese);
         // A few readings in ruby do not make a Chinese page Japanese.
         assert_eq!(han_of("这一段说的是<ruby>夢<rt>ゆめ</rt></ruby>，我们会用很多很多的汉字来写这段话，这样才对。"), Han::Simplified);
@@ -304,7 +382,11 @@ mod tests {
 
     #[test]
     fn each_hand_has_its_own_faces() {
-        let (s, t, j) = (families(Han::Simplified, ""), families(Han::Traditional, ""), families(Han::Japanese, ""));
+        let (s, t, j) = (
+            families(Han::Simplified, ""),
+            families(Han::Traditional, ""),
+            families(Han::Japanese, ""),
+        );
         assert_ne!(s.sans, t.sans);
         assert_ne!(t.sans, j.sans);
         assert!(s.emphasis.contains("Kai") && !j.emphasis.contains("Kai"));
@@ -318,12 +400,36 @@ mod tests {
     fn the_font_list_comes_first_and_its_generics_after_the_cjk_face() {
         let list = "-apple-system, BlinkMacSystemFont, \"Segoe WPC\", \"Segoe UI\", system-ui, \"Ubuntu\", \"Droid Sans\", sans-serif";
         let t = families(Han::Traditional, list);
-        assert!(t.sans.starts_with("system-ui, \"Segoe WPC\", \"Segoe UI\", \"Ubuntu\", \"Droid Sans\", "), "{}", t.sans);
-        let at = |name: &str| t.sans.find(name).unwrap_or_else(|| panic!("{name} in {}", t.sans));
-        assert!(at("Droid Sans") < at(cjk(Han::Traditional)) && at(cjk(Han::Traditional)) < at("sans-serif"));
-        assert!(t.emphasis.starts_with("system-ui") && t.emphasis.contains("Kai"), "{}", t.emphasis);
+        assert!(
+            t.sans.starts_with(
+                "system-ui, \"Segoe WPC\", \"Segoe UI\", \"Ubuntu\", \"Droid Sans\", "
+            ),
+            "{}",
+            t.sans
+        );
+        let at = |name: &str| {
+            t.sans
+                .find(name)
+                .unwrap_or_else(|| panic!("{name} in {}", t.sans))
+        };
+        assert!(
+            at("Droid Sans") < at(cjk(Han::Traditional))
+                && at(cjk(Han::Traditional)) < at("sans-serif")
+        );
+        assert!(
+            t.emphasis.starts_with("system-ui") && t.emphasis.contains("Kai"),
+            "{}",
+            t.emphasis
+        );
         let serif = families(Han::Simplified, "'LXGW WenKai', serif");
-        assert!(serif.sans.starts_with("'LXGW WenKai', ") && serif.sans.contains(", serif, "), "{}", serif.sans);
-        assert_eq!(families(Han::Simplified, " ").sans, families(Han::Simplified, "").sans);
+        assert!(
+            serif.sans.starts_with("'LXGW WenKai', ") && serif.sans.contains(", serif, "),
+            "{}",
+            serif.sans
+        );
+        assert_eq!(
+            families(Han::Simplified, " ").sans,
+            families(Han::Simplified, "").sans
+        );
     }
 }

@@ -19,9 +19,9 @@
 //! written before it does.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use crate::input::Key;
@@ -116,10 +116,18 @@ pub fn note(head: &str, body: &str) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else {
+    let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    else {
         return;
     };
-    let _ = writeln!(file, "── {when}  {head}  yumete {}", env!("CARGO_PKG_VERSION"));
+    let _ = writeln!(
+        file,
+        "── {when}  {head}  yumete {}",
+        env!("CARGO_PKG_VERSION")
+    );
     for line in body.lines() {
         let _ = writeln!(file, "   {line}");
     }
@@ -147,7 +155,10 @@ fn report(what: &str) -> String {
     // wrong, and ruinous anywhere a test would reach it. So the capture is the
     // only thing this function does that [`compose`] does not, and the test
     // reads `compose` (#300: the cost belongs on the failure path).
-    compose(what, &std::backtrace::Backtrace::force_capture().to_string())
+    compose(
+        what,
+        &std::backtrace::Backtrace::force_capture().to_string(),
+    )
 }
 
 /// The report's shape, with the backtrace handed in rather than captured.
@@ -305,9 +316,16 @@ mod tests {
         note("panic", "and again");
         log_on_this_thread(None);
         let said = std::fs::read_to_string(&at).expect("the log was created, parents and all");
-        assert_eq!(said.matches("── ").count(), 2, "appended, not replaced: {said}");
+        assert_eq!(
+            said.matches("── ").count(),
+            2,
+            "appended, not replaced: {said}"
+        );
         assert!(said.contains("something gave way"), "{said}");
-        assert!(said.contains(env!("CARGO_PKG_VERSION")), "the build is named: {said}");
+        assert!(
+            said.contains(env!("CARGO_PKG_VERSION")),
+            "the build is named: {said}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

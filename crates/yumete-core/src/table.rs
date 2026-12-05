@@ -187,14 +187,17 @@ impl Schema {
             return Ok(None);
         };
         let Some(resource) = resources.iter().find(|r| {
-            r.get("path").and_then(|p| p.as_str()).is_some_and(|p| {
-                p == file || Path::new(p).file_name().is_some_and(|n| n == file)
-            })
+            r.get("path")
+                .and_then(|p| p.as_str())
+                .is_some_and(|p| p == file || Path::new(p).file_name().is_some_and(|n| n == file))
         }) else {
             return Ok(None);
         };
         let dialect = resource.get("dialect");
-        let delimiter = match dialect.and_then(|d| d.get("delimiter")).and_then(|d| d.as_str()) {
+        let delimiter = match dialect
+            .and_then(|d| d.get("delimiter"))
+            .and_then(|d| d.as_str())
+        {
             None => ',',
             Some(d) if d.chars().count() == 1 && !"\n\r".contains(d) => d.chars().next().unwrap(),
             Some(d) if "\n\r".contains(d) => {
@@ -245,7 +248,9 @@ impl Schema {
         let key = match resource.get("schema").and_then(|s| s.get("primaryKey")) {
             None | Some(serde_json::Value::Null) => None,
             Some(serde_json::Value::String(k)) => Some(k.clone()),
-            Some(serde_json::Value::Array(list)) => list.first().and_then(|k| k.as_str()).map(str::to_string),
+            Some(serde_json::Value::Array(list)) => {
+                list.first().and_then(|k| k.as_str()).map(str::to_string)
+            }
             Some(other) => return Err(format!("primaryKey must name a field, not {other}")),
         };
         if let Some(key) = &key {
@@ -374,7 +379,12 @@ pub fn schema_for_reporting(path: &Path) -> (Option<(PathBuf, Schema)>, Vec<Stri
 /// dialect, so a comma-separated file with a header says nothing about
 /// either. The package's `name` and `$schema` are what other tools require
 /// of one; they are written when missing and never changed when present.
-pub fn datapackage_with(existing: Option<&str>, folder: &str, file: &str, schema: &Schema) -> Result<String, String> {
+pub fn datapackage_with(
+    existing: Option<&str>,
+    folder: &str,
+    file: &str,
+    schema: &Schema,
+) -> Result<String, String> {
     use serde_json::{json, Map, Value};
     let mut package: Value = match existing {
         Some(text) => serde_json::from_str(text).map_err(|e| format!("{DATAPACKAGE}: {e}"))?,
@@ -433,7 +443,10 @@ pub fn datapackage_with(existing: Option<&str>, folder: &str, file: &str, schema
     if !schema.header {
         dialect.insert("header".into(), json!(false));
     }
-    let stem = Path::new(file).file_stem().and_then(|s| s.to_str()).unwrap_or(file);
+    let stem = Path::new(file)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(file);
     let mut resource = Map::new();
     resource.insert("name".into(), json!(slug(stem)));
     resource.insert("path".into(), json!(file));
@@ -442,13 +455,14 @@ pub fn datapackage_with(existing: Option<&str>, folder: &str, file: &str, schema
     }
     resource.insert("schema".into(), Value::Object(table));
     let resource = Value::Object(resource);
-    let resources = object
-        .entry("resources")
-        .or_insert_with(|| json!([]));
+    let resources = object.entry("resources").or_insert_with(|| json!([]));
     let Some(list) = resources.as_array_mut() else {
         return Err(format!("{DATAPACKAGE}: resources is not a list"));
     };
-    match list.iter().position(|r| r.get("path").and_then(|p| p.as_str()) == Some(file)) {
+    match list
+        .iter()
+        .position(|r| r.get("path").and_then(|p| p.as_str()) == Some(file))
+    {
         Some(at) => list[at] = resource,
         None => list.push(resource),
     }
@@ -747,7 +761,8 @@ impl Shape {
 /// or a 漢字 is a cell's content, a space is never a delimiter by guess (see
 /// `GUESSES`), and `"` is the quote that protects a delimiter.
 pub fn may_cut(c: char) -> bool {
-    BLOCK_GUESSES.contains(&c) || !(c.is_alphanumeric() || c.is_whitespace() || c.is_control() || c == '"')
+    BLOCK_GUESSES.contains(&c)
+        || !(c.is_alphanumeric() || c.is_whitespace() || c.is_control() || c == '"')
 }
 
 /// 一個分隔符的名字：`tab`、`space`、`comma`、`semicolon`，或者它自己。
@@ -836,7 +851,9 @@ mod tests {
     /// A quoted comma is not a delimiter.
     #[test]
     fn a_quoted_comma_does_not_count_against_the_grid() {
-        let lines: Vec<String> = ["name,city", "A,\"x, y\"", "B,\"line1", "line2\""].map(String::from).to_vec();
+        let lines: Vec<String> = ["name,city", "A,\"x, y\"", "B,\"line1", "line2\""]
+            .map(String::from)
+            .to_vec();
         assert_eq!(sniff(&lines), Some(','));
     }
 
@@ -869,22 +886,35 @@ mod tests {
         assert_eq!(s.delimiter, ',');
         assert!(s.header);
         assert_eq!(s.columns[0].heading(), "字", "the title, when there is one");
-        assert_eq!(s.columns[2].heading(), "ids_g", "the name, when there is not");
+        assert_eq!(
+            s.columns[2].heading(),
+            "ids_g",
+            "the name, when there is not"
+        );
         assert_eq!(s.columns[3].kind, Kind::Int, "a Frictionless type");
         assert_eq!(s.index_of("ids_y"), Some(1));
         assert_eq!(s.key.as_deref(), Some("char"), "primaryKey names a row");
         assert!(
-            Schema::from_datapackage(DIVISION, "something_else.csv").unwrap().is_none(),
+            Schema::from_datapackage(DIVISION, "something_else.csv")
+                .unwrap()
+                .is_none(),
             "a file the package does not list"
         );
-        assert!(Schema::from_datapackage(DIVISION, "other.csv").unwrap().is_some(), "by file name");
+        assert!(
+            Schema::from_datapackage(DIVISION, "other.csv")
+                .unwrap()
+                .is_some(),
+            "by file name"
+        );
     }
 
     #[test]
     fn a_datapackage_that_does_not_add_up_says_so_rather_than_half_working() {
         let bad = |body: &str| Schema::from_datapackage(body, "a.csv").unwrap_err();
         assert!(bad("{").contains("datapackage.json"));
-        assert!(bad(r#"{"resources":[{"path":"a.csv","schema":{"fields":[]}}]}"#).contains("no fields"));
+        assert!(
+            bad(r#"{"resources":[{"path":"a.csv","schema":{"fields":[]}}]}"#).contains("no fields")
+        );
         assert!(bad(r#"{"resources":[{"path":"a.csv","dialect":{"delimiter":"::"},"schema":{"fields":[{"name":"c"}]}}]}"#)
             .contains("one character"));
         assert!(bad(r#"{"resources":[{"path":"a.csv","dialect":{"delimiter":"\n"},"schema":{"fields":[{"name":"c"}]}}]}"#)
@@ -907,16 +937,23 @@ mod tests {
     fn a_datapackage_is_written_beside_the_data_and_keeps_its_neighbours() {
         let s = Schema::from_header("char\tids_y\n", '\t');
         let fresh = datapackage_with(None, "division", "d.tsv", &s).unwrap();
-        let back = Schema::from_datapackage(&fresh, "d.tsv").unwrap().expect("listed");
+        let back = Schema::from_datapackage(&fresh, "d.tsv")
+            .unwrap()
+            .expect("listed");
         assert_eq!(back.delimiter, '\t');
         assert_eq!(back.columns.len(), 2);
-        assert!(fresh.contains("\"name\": \"division\"") && fresh.contains("$schema"), "{fresh}");
+        assert!(
+            fresh.contains("\"name\": \"division\"") && fresh.contains("$schema"),
+            "{fresh}"
+        );
         // A second file joins the package; the first stays as it was.
         let mut other = Schema::numbered(3, ';');
         other.key = Some("1".to_string());
         let both = datapackage_with(Some(&fresh), "division", "e.csv", &other).unwrap();
         assert!(Schema::from_datapackage(&both, "d.tsv").unwrap().is_some());
-        let e = Schema::from_datapackage(&both, "e.csv").unwrap().expect("listed");
+        let e = Schema::from_datapackage(&both, "e.csv")
+            .unwrap()
+            .expect("listed");
         assert!(!e.header && e.delimiter == ';' && e.key.as_deref() == Some("1"));
         // Written again, a file replaces its own resource rather than doubling it.
         let again = datapackage_with(Some(&both), "division", "e.csv", &other).unwrap();
@@ -937,7 +974,11 @@ mod tests {
         assert_eq!(cell_text(line, spans[4]), "末");
         // Counted in characters, not bytes, because that is what a rope indexes
         // by — 「一」 is three bytes and one character.
-        assert_eq!(spans[1], (2, 5), "⿰木目 is three characters and nine bytes");
+        assert_eq!(
+            spans[1],
+            (2, 5),
+            "⿰木目 is three characters and nine bytes"
+        );
 
         // The line ending is not part of the last cell.
         assert_eq!(cell_text("甲,乙\r\n", cells("甲,乙\r\n", ',')[1]), "乙");

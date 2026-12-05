@@ -56,7 +56,12 @@ impl Editor {
         let full = Self::expand_tilde(typed.trim());
         let target = match full.is_absolute() {
             true => tidy(&full),
-            false => tidy(&from.parent().map_or_else(|| self.working_dir(), Path::to_path_buf).join(full)),
+            false => tidy(
+                &from
+                    .parent()
+                    .map_or_else(|| self.working_dir(), Path::to_path_buf)
+                    .join(full),
+            ),
         };
         let shown = Self::shown_beside(from, &target);
         if target == from {
@@ -83,7 +88,10 @@ impl Editor {
     /// found however their paths are spelt ([`Self::place_of`]).
     fn rename_folder(&mut self, from: &Path, target: &Path, shown: &str) -> bool {
         let folder = Self::place_of(from);
-        if let Some(open) = self.buffers.iter().find(|b| b.path().is_some_and(|p| Self::place_of(p).starts_with(&folder))) {
+        if let Some(open) = self.buffers.iter().find(|b| {
+            b.path()
+                .is_some_and(|p| Self::place_of(p).starts_with(&folder))
+        }) {
             self.status = say!("file.rename-folder-open", open.display_name());
             return false;
         }
@@ -110,7 +118,13 @@ impl Editor {
 
     /// The rename itself, of a file `holder` (if any) is the buffer of, to
     /// `target`.
-    fn rename_held(&mut self, old: &Path, holder: Option<usize>, target: &Path, force: bool) -> bool {
+    fn rename_held(
+        &mut self,
+        old: &Path,
+        holder: Option<usize>,
+        target: &Path,
+        force: bool,
+    ) -> bool {
         if holder.is_some_and(|i| self.buffers[i].is_readonly()) {
             self.status = say!("readonly.refused");
             return false;
@@ -122,7 +136,10 @@ impl Editor {
         }
         if let Some(which) = self.buffer_holding(target) {
             if Some(which) != holder {
-                self.status = say!("file.rename-open-elsewhere", self.buffers[which].display_name());
+                self.status = say!(
+                    "file.rename-open-elsewhere",
+                    self.buffers[which].display_name()
+                );
                 return false;
             }
         }
@@ -140,7 +157,11 @@ impl Editor {
         // Asked before the move: the history's place is worked out from the
         // file's real path, which the old name no longer has afterwards.
         let old_real = self.real(old);
-        let shelf_from = self.history_refused().is_none().then(|| self.history_place(old)).flatten();
+        let shelf_from = self
+            .history_refused()
+            .is_none()
+            .then(|| self.history_place(old))
+            .flatten();
         let moved = target
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty() && !parent.is_dir())
@@ -250,7 +271,10 @@ fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 fn copy_then_remove(from: &Path, to: &Path) -> std::io::Result<()> {
-    let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = to
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let passing = to.with_file_name(format!(".{name}.{}.moving", std::process::id()));
     if let Err(why) = std::fs::copy(from, &passing).and_then(|_| std::fs::remove_file(from)) {
         let _ = std::fs::remove_file(&passing);
@@ -293,15 +317,29 @@ mod tests {
         let id = ed.current_buffer().id();
         ed.execute("mv 序章.md").unwrap();
         let moved = dir.join("卷一").join("序章.md");
-        assert_eq!(ed.current_buffer().path(), Some(moved.as_path()), "{}", ed.status());
-        assert_eq!(ed.current_buffer().id(), id, "the same buffer, not a new one");
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(moved.as_path()),
+            "{}",
+            ed.status()
+        );
+        assert_eq!(
+            ed.current_buffer().id(),
+            id,
+            "the same buffer, not a new one"
+        );
         assert_eq!(ed.buffers.len(), 1);
         assert!(!file.exists());
         assert_eq!(std::fs::read_to_string(&moved).unwrap(), "第一段。\n");
         assert!(ed.status().contains("序章.md"), "{}", ed.status());
         // The long name is the same command.
         ed.execute("file-rename ../尾声.md").unwrap();
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("尾声.md").as_path()), "{}", ed.status());
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("尾声.md").as_path()),
+            "{}",
+            ed.status()
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -311,7 +349,11 @@ mod tests {
         let mut ed = Editor::new();
         ed.open_file(&file).unwrap();
         ed.execute("mv 第二部/草稿/第一章.md").unwrap();
-        let deep = dir.join("卷一").join("第二部").join("草稿").join("第一章.md");
+        let deep = dir
+            .join("卷一")
+            .join("第二部")
+            .join("草稿")
+            .join("第一章.md");
         assert!(deep.is_file(), "{}", ed.status());
         assert_eq!(ed.current_buffer().path(), Some(deep.as_path()));
         // A closing slash names a folder, made if it is not there.
@@ -321,7 +363,11 @@ mod tests {
         // An existing folder without the slash, as helix.
         std::fs::create_dir_all(dir.join("卷三")).unwrap();
         ed.execute("mv ../卷三").unwrap();
-        assert!(dir.join("卷三").join("第一章.md").is_file(), "{}", ed.status());
+        assert!(
+            dir.join("卷三").join("第一章.md").is_file(),
+            "{}",
+            ed.status()
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -353,7 +399,11 @@ mod tests {
         ed.open_file(&other).unwrap();
         ed.open_file(&file).unwrap();
         ed.execute("mv! 第二章.md").unwrap();
-        assert!(file.exists() && ed.current_buffer().path() == Some(file.as_path()), "{}", ed.status());
+        assert!(
+            file.exists() && ed.current_buffer().path() == Some(file.as_path()),
+            "{}",
+            ed.status()
+        );
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "别的。\n");
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -368,9 +418,17 @@ mod tests {
         let moved = dir.join("卷一").join("序章.md");
         assert!(ed.current_buffer().is_modified(), "a rename is not a save");
         assert!(ed.current_buffer().text().contains("没存。"));
-        assert_eq!(std::fs::read_to_string(&moved).unwrap(), "第一段。\n", "the disk has the saved text");
+        assert_eq!(
+            std::fs::read_to_string(&moved).unwrap(),
+            "第一段。\n",
+            "the disk has the saved text"
+        );
         ed.execute("w").unwrap();
-        assert!(std::fs::read_to_string(&moved).unwrap().contains("没存。"), "{}", ed.status());
+        assert!(
+            std::fs::read_to_string(&moved).unwrap().contains("没存。"),
+            "{}",
+            ed.status()
+        );
         assert!(!file.exists(), "the save went to the new name");
         // Undo still reaches back past the rename.
         ed.on_key(Key::Char('u'));
@@ -385,10 +443,18 @@ mod tests {
         ed.open_file(&file).unwrap();
         append(&mut ed, "没存。");
         ed.current_buffer_mut().write_swap().unwrap();
-        let before = ed.current_buffer().recovery_copy().map(Path::to_path_buf).unwrap();
+        let before = ed
+            .current_buffer()
+            .recovery_copy()
+            .map(Path::to_path_buf)
+            .unwrap();
         assert!(before.is_file());
         ed.execute("mv 序章.md").unwrap();
-        let after = ed.current_buffer().recovery_copy().map(Path::to_path_buf).unwrap();
+        let after = ed
+            .current_buffer()
+            .recovery_copy()
+            .map(Path::to_path_buf)
+            .unwrap();
         assert!(!before.exists(), "the old name's copy is gone");
         assert!(after.is_file());
         let name = after.file_name().unwrap().to_string_lossy().into_owned();
@@ -406,7 +472,11 @@ mod tests {
         ed.open_file(&file).unwrap();
         append(&mut ed, "一。");
         ed.execute("w").unwrap();
-        assert!(crate::versions::Shelf::of(&store, "卷一/第一章.md").exists(), "{}", ed.status());
+        assert!(
+            crate::versions::Shelf::of(&store, "卷一/第一章.md").exists(),
+            "{}",
+            ed.status()
+        );
         ed.execute("mv ../卷二/序章.md").unwrap();
         assert!(!crate::versions::Shelf::of(&store, "卷一/第一章.md").exists());
         let shelf = crate::versions::Shelf::of(&store, "卷二/序章.md");
@@ -416,7 +486,10 @@ mod tests {
         ed.execute("w").unwrap();
         let all = shelf.versions();
         assert_eq!(all.len(), 2, "the history carries on: {}", ed.status());
-        assert_eq!((all[0].path.as_str(), all[1].path.as_str()), ("卷一/第一章.md", "卷二/序章.md"));
+        assert_eq!(
+            (all[0].path.as_str(), all[1].path.as_str()),
+            ("卷一/第一章.md", "卷二/序章.md")
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -439,7 +512,12 @@ mod tests {
         append(&mut ed, "改。");
         ed.execute("w").unwrap();
         assert!(crate::versions::Shelf::of(&store, "卷一/序章.md").exists());
-        assert_eq!(crate::versions::Shelf::of(&store, "卷一/副本.md").versions().len(), 1);
+        assert_eq!(
+            crate::versions::Shelf::of(&store, "卷一/副本.md")
+                .versions()
+                .len(),
+            1
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -452,7 +530,12 @@ mod tests {
         ed.execute("mv 序章.md").unwrap();
         ed.on_key(Key::Ctrl('w'));
         ed.on_key(Key::Char('w'));
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("卷一").join("序章.md").as_path()), "{}", ed.status());
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("卷一").join("序章.md").as_path()),
+            "{}",
+            ed.status()
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -469,7 +552,11 @@ mod tests {
         assert_eq!(ed.recent_files(None), vec![file.clone()]);
         ed.execute("mv 序章.md").unwrap();
         let moved = dir.join("卷一").join("序章.md");
-        assert_eq!(ed.recent_files(None), vec![moved.clone()], "before the session is written again");
+        assert_eq!(
+            ed.recent_files(None),
+            vec![moved.clone()],
+            "before the session is written again"
+        );
         // The session (`ye -r`) is written from the buffers, so it says the
         // new name too.
         ed.save_session();
@@ -505,8 +592,15 @@ mod tests {
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
-        assert!(names.contains(&"Note.md".to_string()) && !names.contains(&"note.md".to_string()), "{names:?} {}", ed.status());
-        assert_eq!(ed.current_buffer().path(), Some(dir.join("卷一").join("Note.md").as_path()));
+        assert!(
+            names.contains(&"Note.md".to_string()) && !names.contains(&"note.md".to_string()),
+            "{names:?} {}",
+            ed.status()
+        );
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(dir.join("卷一").join("Note.md").as_path())
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -518,10 +612,19 @@ mod tests {
         ed.open_file(&fresh).unwrap();
         ed.execute("mv 卷二/新章.md").unwrap();
         let named = dir.join("卷一").join("卷二").join("新章.md");
-        assert_eq!(ed.current_buffer().path(), Some(named.as_path()), "{}", ed.status());
+        assert_eq!(
+            ed.current_buffer().path(),
+            Some(named.as_path()),
+            "{}",
+            ed.status()
+        );
         assert!(!named.exists(), "nothing was written");
         ed.execute("w").unwrap();
-        assert!(named.is_file(), "the folder is there for the first save: {}", ed.status());
+        assert!(
+            named.is_file(),
+            "the folder is there for the first save: {}",
+            ed.status()
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -533,8 +636,17 @@ mod tests {
         copy_then_remove(&file, &to).unwrap();
         assert!(!file.exists());
         assert_eq!(std::fs::read_to_string(&to).unwrap(), "第一段。\n");
-        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
-        assert!(!left.iter().any(|n| n.to_string_lossy().ends_with(".moving")), "{left:?}");
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert!(
+            !left
+                .iter()
+                .any(|n| n.to_string_lossy().ends_with(".moving")),
+            "{left:?}"
+        );
         // A source that cannot be read leaves the target as it was.
         assert!(copy_then_remove(&dir.join("没有.md"), &to).is_err());
         assert_eq!(std::fs::read_to_string(&to).unwrap(), "第一段。\n");

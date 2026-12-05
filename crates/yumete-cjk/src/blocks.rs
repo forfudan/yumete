@@ -68,7 +68,11 @@ pub static BLOCKS: &[(u32, u32, &str)] = &[
     (0x1760, 0x177F, "Tagbanwa"),
     (0x1780, 0x17FF, "Khmer"),
     (0x1800, 0x18AF, "Mongolian"),
-    (0x18B0, 0x18FF, "Unified Canadian Aboriginal Syllabics Extended"),
+    (
+        0x18B0,
+        0x18FF,
+        "Unified Canadian Aboriginal Syllabics Extended",
+    ),
     (0x1900, 0x194F, "Limbu"),
     (0x1950, 0x197F, "Tai Le"),
     (0x1980, 0x19DF, "New Tai Lue"),
@@ -262,7 +266,11 @@ pub static BLOCKS: &[(u32, u32, &str)] = &[
     (0x119A0, 0x119FF, "Nandinagari"),
     (0x11A00, 0x11A4F, "Zanabazar Square"),
     (0x11A50, 0x11AAF, "Soyombo"),
-    (0x11AB0, 0x11ABF, "Unified Canadian Aboriginal Syllabics Extended-A"),
+    (
+        0x11AB0,
+        0x11ABF,
+        "Unified Canadian Aboriginal Syllabics Extended-A",
+    ),
     (0x11AC0, 0x11AFF, "Pau Cin Hau"),
     (0x11B00, 0x11B5F, "Devanagari Extended-A"),
     (0x11B60, 0x11B7F, "Sharada Supplement"),
@@ -401,7 +409,11 @@ pub fn name(c: char) -> Option<String> {
 /// Its bytes in UTF-8, as two lowercase hex digits each: `e9 98 bb`.
 pub fn utf8_bytes(c: char) -> String {
     let mut buf = [0u8; 4];
-    c.encode_utf8(&mut buf).bytes().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
+    c.encode_utf8(&mut buf)
+        .bytes()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -412,7 +424,10 @@ mod tests {
     fn a_character_knows_which_block_it_came_from() {
         assert_eq!(block_of('\u{4E00}'), Some("CJK Unified Ideographs"));
         assert_eq!(block_of('a'), Some("Basic Latin"));
-        assert_eq!(block_of('\u{2FF0}'), Some("Ideographic Description Characters"));
+        assert_eq!(
+            block_of('\u{2FF0}'),
+            Some("Ideographic Description Characters")
+        );
         assert_eq!(block_of('\u{E000}'), Some("Private Use Area"));
         assert_eq!(block_of('\u{3042}'), Some("Hiragana"));
         // The far end of the code space, where a novel's rarest 字 live.
@@ -446,9 +461,16 @@ mod tests {
     #[test]
     fn a_character_is_named_as_the_standard_names_it() {
         assert_eq!(name('a').as_deref(), Some("LATIN SMALL LETTER A"));
-        assert_eq!(name('\u{963B}').as_deref(), Some("CJK UNIFIED IDEOGRAPH-963B"));
+        assert_eq!(
+            name('\u{963B}').as_deref(),
+            Some("CJK UNIFIED IDEOGRAPH-963B")
+        );
         assert_eq!(name('\u{FE0F}').as_deref(), Some("VARIATION SELECTOR-16"));
-        assert_eq!(name('\u{E000}'), None, "a private-use code point has no name");
+        assert_eq!(
+            name('\u{E000}'),
+            None,
+            "a private-use code point has no name"
+        );
     }
 
     #[test]

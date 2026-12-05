@@ -121,14 +121,20 @@ fn text_width(text: &str, tab: usize) -> usize {
 
 /// A line's display width.
 fn width(rope: &crate::Rope, tab: usize, line: usize) -> usize {
-    cells(rope, tab, line).last().map(|&(_, c, w)| c + w).unwrap_or(0)
+    cells(rope, tab, line)
+        .last()
+        .map(|&(_, c, w)| c + w)
+        .unwrap_or(0)
 }
 
 /// Line and display column of `pos`, and the width of the character there.
 fn place(rope: &crate::Rope, tab: usize, pos: usize) -> (usize, usize, usize) {
     let pos = pos.min(rope.len_chars());
     let line = rope.char_to_line(pos);
-    match cells(rope, tab, line).into_iter().find(|&(at, _, _)| at == pos) {
+    match cells(rope, tab, line)
+        .into_iter()
+        .find(|&(at, _, _)| at == pos)
+    {
         // At least one: a caret on a zero-width character still marks a column.
         Some((_, column, w)) => (line, column, w.max(1)),
         None => (line, width(rope, tab, line), 1),
@@ -150,7 +156,14 @@ fn at_column(rope: &crate::Rope, tab: usize, line: usize, column: usize) -> usiz
 /// of its columns inside the block (as nvim 0.12.5 does: `ll C-v l j y` on
 /// `abcd` over `a中b` takes `cd` and ` b`). A mark on a cut letter goes with
 /// it. `right` is inclusive, `usize::MAX` after `$`.
-fn piece_text(rope: &crate::Rope, tab: usize, line: usize, piece: std::ops::Range<usize>, left: usize, right: usize) -> String {
+fn piece_text(
+    rope: &crate::Rope,
+    tab: usize,
+    line: usize,
+    piece: std::ops::Range<usize>,
+    left: usize,
+    right: usize,
+) -> String {
     let mut out = String::new();
     let mut cut_at = None;
     for (at, column, wide) in cells(rope, tab, line) {
@@ -212,9 +225,18 @@ impl super::Editor {
         let (first, last, left, right) = self.block_shape(block);
         let across = match block.to_line_end {
             true => 0,
-            false => at_column(rope, self.tab_stop(), first, right).saturating_sub(at_column(rope, self.tab_stop(), first, left)),
+            false => at_column(rope, self.tab_stop(), first, right).saturating_sub(at_column(
+                rope,
+                self.tab_stop(),
+                first,
+                left,
+            )),
         };
-        Size { down: last - first, across, to_line_end: block.to_line_end }
+        Size {
+            down: last - first,
+            across,
+            to_line_end: block.to_line_end,
+        }
     }
 
     /// Draw the block: one selection per line, the cursor's line primary.
@@ -227,7 +249,10 @@ impl super::Editor {
             self.sel = Selections::one(Range::at(block.cursor));
             return;
         }
-        let which = pieces.iter().position(|&(line, _, _)| line == here).unwrap_or(0);
+        let which = pieces
+            .iter()
+            .position(|&(line, _, _)| line == here)
+            .unwrap_or(0);
         let ranges = pieces
             .iter()
             .map(|&(_, a, b)| Range::new(a, motion::prev_grapheme(&rope, b).max(a)))
@@ -258,7 +283,12 @@ impl super::Editor {
                 // `$ C-v j d` takes each line to its end.
                 let goal = self.sel.primary().goal;
                 let to_line_end = goal == Some(super::keys::LINE_END_GOAL);
-                self.block = Some(Block { anchor, cursor: at, to_line_end, goal });
+                self.block = Some(Block {
+                    anchor,
+                    cursor: at,
+                    to_line_end,
+                    goal,
+                });
                 self.show_block();
             }
         }
@@ -283,15 +313,30 @@ impl super::Editor {
     /// column, or at its line's end when the line is shorter.
     pub(super) fn block_corner_at(&self, (line, column): (usize, usize)) -> usize {
         let rope = self.current_buffer().rope();
-        at_column(rope, self.tab_stop(), line.min(motion::last_line(rope)), column)
+        at_column(
+            rope,
+            self.tab_stop(),
+            line.min(motion::last_line(rope)),
+            column,
+        )
     }
 
     /// **`gv` after a block**: the same block again.
-    pub(super) fn reselect_block(&mut self, anchor: (usize, usize), cursor: (usize, usize), to_line_end: bool) {
+    pub(super) fn reselect_block(
+        &mut self,
+        anchor: (usize, usize),
+        cursor: (usize, usize),
+        to_line_end: bool,
+    ) {
         let (anchor, cursor) = (self.block_corner_at(anchor), self.block_corner_at(cursor));
         self.extend = false;
         self.vim_lines = false;
-        self.block = Some(Block { anchor, cursor, to_line_end, goal: None });
+        self.block = Some(Block {
+            anchor,
+            cursor,
+            to_line_end,
+            goal: None,
+        });
         self.show_block();
     }
 
@@ -346,18 +391,29 @@ impl super::Editor {
             }
             return;
         }
-        let quiet = self.pending == Pending::None && self.alias_held.is_empty() && self.count.is_none();
-        if self.pending == Pending::None && self.alias_held.is_empty() && matches!(key, Key::Char('*' | '#')) {
+        let quiet =
+            self.pending == Pending::None && self.alias_held.is_empty() && self.count.is_none();
+        if self.pending == Pending::None
+            && self.alias_held.is_empty()
+            && matches!(key, Key::Char('*' | '#'))
+        {
             return self.search_for_the_block(block, key == Key::Char('*'));
         }
         if quiet {
             let (first, _, left, _) = self.block_shape(block);
             let top_left = at_column(self.current_buffer().rope(), self.tab_stop(), first, left);
             match key {
-                Key::Esc | Key::Ctrl('v') | Key::Ctrl('c') => return self.leave_block(block.cursor),
+                Key::Esc | Key::Ctrl('v') | Key::Ctrl('c') => {
+                    return self.leave_block(block.cursor)
+                }
                 Key::Char(c @ ('v' | 'V')) => return self.block_to_visual(block, c == 'V'),
                 Key::Char('o') => {
-                    self.block = Some(Block { anchor: block.cursor, cursor: block.anchor, goal: None, ..block });
+                    self.block = Some(Block {
+                        anchor: block.cursor,
+                        cursor: block.anchor,
+                        goal: None,
+                        ..block
+                    });
                     return self.show_block();
                 }
                 // The other corner on the same line: the columns trade places
@@ -369,18 +425,32 @@ impl super::Editor {
                     let (la, ca, _) = place(rope, tab, block.anchor);
                     let (lc, cc, _) = place(rope, tab, block.cursor);
                     let (left, right) = (ca.min(cc), ca.max(cc));
-                    let (mut anchor, mut cursor) = (at_column(rope, tab, la, left), at_column(rope, tab, lc, right));
+                    let (mut anchor, mut cursor) = (
+                        at_column(rope, tab, la, left),
+                        at_column(rope, tab, lc, right),
+                    );
                     if cursor == block.cursor {
-                        (anchor, cursor) = (at_column(rope, tab, la, right), at_column(rope, tab, lc, left));
+                        (anchor, cursor) = (
+                            at_column(rope, tab, la, right),
+                            at_column(rope, tab, lc, left),
+                        );
                     }
-                    self.block = Some(Block { anchor, cursor, goal: None, ..block });
+                    self.block = Some(Block {
+                        anchor,
+                        cursor,
+                        goal: None,
+                        ..block
+                    });
                     return self.show_block();
                 }
                 // `D` takes the block's lines to their ends, and `X` and `Y`
                 // are `d` and `y` here (vim's `v_visop`).
                 Key::Char('d' | 'x' | 'D' | 'X') => {
                     let block = match key {
-                        Key::Char('D') => Block { to_line_end: true, ..block },
+                        Key::Char('D') => Block {
+                            to_line_end: true,
+                            ..block
+                        },
                         _ => block,
                     };
                     let size = self.block_size(block);
@@ -394,7 +464,9 @@ impl super::Editor {
                     return self.leave_block(top_left);
                 }
                 // vim-surround's `xmap S` holds in a block too.
-                Key::Char('S') if self.keymap_rules().vim_surround => return self.begin_block_surround(block),
+                Key::Char('S') if self.keymap_rules().vim_surround => {
+                    return self.begin_block_surround(block)
+                }
                 // `R` and `S` change the block's whole lines (vim's
                 // `v_visop`), as `V` then `c` would: `.` repeats it over as
                 // many lines and `u` comes back where it would after `V`.
@@ -408,7 +480,10 @@ impl super::Editor {
                 }
                 Key::Char('c' | 's' | 'C') => {
                     let block = match key {
-                        Key::Char('C') => Block { to_line_end: true, ..block },
+                        Key::Char('C') => Block {
+                            to_line_end: true,
+                            ..block
+                        },
                         _ => block,
                     };
                     // Measured before the cut: the corners are positions, and
@@ -442,17 +517,24 @@ impl super::Editor {
                     return;
                 }
                 Key::Char('~') => {
-                    return self.block_change(block, Rewrite::Whole(|s| {
-                        s.chars()
-                            .map(|c| match c.is_uppercase() {
-                                true => c.to_lowercase().collect::<String>(),
-                                false => c.to_uppercase().collect(),
-                            })
-                            .collect()
-                    }))
+                    return self.block_change(
+                        block,
+                        Rewrite::Whole(|s| {
+                            s.chars()
+                                .map(|c| match c.is_uppercase() {
+                                    true => c.to_lowercase().collect::<String>(),
+                                    false => c.to_uppercase().collect(),
+                                })
+                                .collect()
+                        }),
+                    )
                 }
-                Key::Char('u') => return self.block_change(block, Rewrite::Whole(|s| s.to_lowercase())),
-                Key::Char('U') => return self.block_change(block, Rewrite::Whole(|s| s.to_uppercase())),
+                Key::Char('u') => {
+                    return self.block_change(block, Rewrite::Whole(|s| s.to_lowercase()))
+                }
+                Key::Char('U') => {
+                    return self.block_change(block, Rewrite::Whole(|s| s.to_uppercase()))
+                }
                 Key::Char('>') | Key::Char('<') => {
                     self.block_shift(block, key == Key::Char('>'));
                     return self.leave_block(top_left);
@@ -521,11 +603,17 @@ impl super::Editor {
         // back from past the line's end**, where vim's corner stands after
         // `$`, so its first step lands on the last character.
         let leftward = self.pending == Pending::None && matches!(key, Key::Char('h') | Key::Left);
-        let at = match block.cursor == corner_end && block.cursor > rope.line_to_char(corner_line) && !leftward {
+        let at = match block.cursor == corner_end
+            && block.cursor > rope.line_to_char(corner_line)
+            && !leftward
+        {
             true => motion::prev_grapheme(rope, block.cursor),
             false => block.cursor,
         };
-        self.sel = Selections::one(Range { goal: block.goal, ..Range::at(at) });
+        self.sel = Selections::one(Range {
+            goal: block.goal,
+            ..Range::at(at)
+        });
         self.extend = false;
         let before = self.current_buffer().revision();
         self.on_normal_key(key);
@@ -536,19 +624,29 @@ impl super::Editor {
         // A digit of a count waits for its motion; `0` with none is one.
         let vertical = matches!(
             key,
-            Key::Char('j' | 'k' | 'G' | 'g') | Key::Up | Key::Down | Key::Ctrl('d' | 'u' | 'f' | 'b')
+            Key::Char('j' | 'k' | 'G' | 'g')
+                | Key::Up
+                | Key::Down
+                | Key::Ctrl('d' | 'u' | 'f' | 'b')
         ) || matches!(key, Key::Char(c) if c.is_ascii_digit() && self.count.is_some());
         let stays_at_the_end = vertical || key == Key::Char('$');
         let rope = self.current_buffer().rope();
         let head = self.sel.head().min(rope.len_chars());
         let line = rope.char_to_line(head);
-        let (start, end) = (rope.line_to_char(line), motion::line_end(rope, rope.line_to_char(line)));
+        let (start, end) = (
+            rope.line_to_char(line),
+            motion::line_end(rope, rope.line_to_char(line)),
+        );
         let wide = width(rope, self.tab_stop(), line);
         let goal = self.sel.primary().goal;
         let unmoved = !rightward && !vertical && head == at && key != Key::Char('$');
         let (cursor, goal) = match (rightward, vertical, goal) {
             // `l` that could not step on, from the line's last character.
-            (true, _, _) if head == at && end > start && motion::next_grapheme(rope, head) == end => (end, Some(wide)),
+            (true, _, _)
+                if head == at && end > start && motion::next_grapheme(rope, head) == end =>
+            {
+                (end, Some(wide))
+            }
             // A key that did not move the cursor (`"a`, a count's digit)
             // leaves the corner where it stood, past the line's end too.
             (false, false, _) if unmoved => (block.cursor, block.goal),
@@ -560,7 +658,8 @@ impl super::Editor {
         if let Some(b) = self.block.as_mut() {
             b.cursor = cursor;
             b.goal = goal;
-            b.to_line_end = key == Key::Char('$') || (b.to_line_end && (stays_at_the_end || unmoved));
+            b.to_line_end =
+                key == Key::Char('$') || (b.to_line_end && (stays_at_the_end || unmoved));
         }
         self.show_block();
     }
@@ -659,7 +758,8 @@ impl super::Editor {
             let line = rope.char_to_line(at);
             (line, rope.char_to_byte(at) - rope.line_to_byte(line))
         };
-        let ((anchor_line, anchor_col), (line, col)) = (byte_place(block.anchor), byte_place(block.cursor));
+        let ((anchor_line, anchor_col), (line, col)) =
+            (byte_place(block.anchor), byte_place(block.cursor));
         self.leave_block(block.cursor);
         if texts.iter().all(|text| text.is_empty()) {
             self.status = say!("find.nothing-here-to-look-for");
@@ -668,7 +768,11 @@ impl super::Editor {
         if !forward && (line > anchor_line || col > anchor_col) {
             count += 1;
         }
-        self.last_search = texts.iter().map(|text| regex::escape(text)).collect::<Vec<_>>().join("\n");
+        self.last_search = texts
+            .iter()
+            .map(|text| regex::escape(text))
+            .collect::<Vec<_>>()
+            .join("\n");
         self.search_forward = forward;
         self.hits = None;
         self.remember_jump();
@@ -692,7 +796,12 @@ impl super::Editor {
         // After `$` the block is as wide as its widest piece (nvim pads
         // `C-v j $ y` of `abc` and `d` to three columns).
         let block_width = match block.to_line_end {
-            true => texts.iter().flatten().map(|text| text_width(text, tab)).max().unwrap_or(0),
+            true => texts
+                .iter()
+                .flatten()
+                .map(|text| text_width(text, tab))
+                .max()
+                .unwrap_or(0),
             false => right + 1 - left,
         };
         let texts: Vec<String> = texts
@@ -700,7 +809,9 @@ impl super::Editor {
             .zip(first..=last)
             .map(|(text, line)| match text {
                 Some(text) => text,
-                None if width(rope, tab, line) < left => " ".repeat(block_width + usize::from(block.to_line_end)),
+                None if width(rope, tab, line) < left => {
+                    " ".repeat(block_width + usize::from(block.to_line_end))
+                }
                 None => String::new(),
             })
             .collect();
@@ -721,7 +832,12 @@ impl super::Editor {
         let grouping = self.current_buffer_mut().begin_undo_group();
         for (line, a, b) in self.block_pieces(block).into_iter().rev() {
             let cells = cells(self.current_buffer().rope(), self.tab_stop(), line);
-            let column = |at: usize| cells.iter().find(|&&(pos, _, _)| pos == at).map(|&(_, c, w)| (c, w));
+            let column = |at: usize| {
+                cells
+                    .iter()
+                    .find(|&&(pos, _, _)| pos == at)
+                    .map(|&(_, c, w)| (c, w))
+            };
             let before = column(a).map_or(0, |(c, _)| left.saturating_sub(c));
             let after = match (block.to_line_end, column(b - 1)) {
                 (false, Some((c, w))) => (c + w).saturating_sub(right + 1),
@@ -750,7 +866,9 @@ impl super::Editor {
                 Rewrite::Each(c) => old
                     .chars()
                     .flat_map(|was| {
-                        let n = (yumete_cjk::char_width(was).max(1) / yumete_cjk::char_width(*c).max(1)).max(1);
+                        let n = (yumete_cjk::char_width(was).max(1)
+                            / yumete_cjk::char_width(*c).max(1))
+                        .max(1);
                         std::iter::repeat_n(*c, n)
                     })
                     .collect(),
@@ -772,23 +890,41 @@ impl super::Editor {
     fn begin_block_surround(&mut self, block: Block) {
         let (first, _, left, _) = self.block_shape(block);
         let corner = at_column(self.current_buffer().rope(), self.tab_stop(), first, left);
-        let pieces = self.block_pieces(block).into_iter().map(|(_, a, b)| (a, b)).collect();
+        let pieces = self
+            .block_pieces(block)
+            .into_iter()
+            .map(|(_, a, b)| (a, b))
+            .collect();
         let size = self.block_size(block);
-        self.surround_around = super::surround::Around::Block { pieces, corner, size };
+        self.surround_around = super::surround::Around::Block {
+            pieces,
+            corner,
+            size,
+        };
         self.pending = Pending::Surround;
     }
 
     /// Each piece between `open` and `close`, the bottom line first; the
     /// cursor on the block's top-left corner, where the first opener is.
     /// A line that does not reach the block is left alone.
-    pub(super) fn surround_block(&mut self, pieces: &[(usize, usize)], corner: usize, size: Size, open: &str, close: &str, typed: &str) {
+    pub(super) fn surround_block(
+        &mut self,
+        pieces: &[(usize, usize)],
+        corner: usize,
+        size: Size,
+        open: &str,
+        close: &str,
+        typed: &str,
+    ) {
         self.block = None;
         self.snapshot();
         let grouping = self.current_buffer_mut().begin_undo_group();
         for &(a, b) in pieces.iter().rev() {
             let done = {
                 let buffer = self.current_buffer_mut();
-                buffer.insert(b, close).and_then(|()| buffer.insert(a, open))
+                buffer
+                    .insert(b, close)
+                    .and_then(|()| buffer.insert(a, open))
             };
             if !self.applied(done) {
                 break;
@@ -835,7 +971,13 @@ impl super::Editor {
     }
 
     /// Start typing on the block's first line, to be copied down on `Esc`.
-    fn begin_block_insert(&mut self, size: Size, shape: (usize, usize, usize, usize), kind: Lay, op: char) {
+    fn begin_block_insert(
+        &mut self,
+        size: Size,
+        shape: (usize, usize, usize, usize),
+        kind: Lay,
+        op: char,
+    ) {
         let (first, last, left, right) = shape;
         let rope = self.current_buffer().rope().clone();
         let column = match kind {
@@ -870,7 +1012,14 @@ impl super::Editor {
         self.block = None;
         self.sel = Selections::one(Range::at(start));
         self.enter_insert();
-        self.block_insert = Some(BlockInsert { first, last, column, start, left, kind });
+        self.block_insert = Some(BlockInsert {
+            first,
+            last,
+            column,
+            start,
+            left,
+            kind,
+        });
         self.block_op = Some((size, op));
     }
 
@@ -879,7 +1028,9 @@ impl super::Editor {
     ///
     /// `caret` is where the caret stood when `Esc` came, before it stepped back.
     pub(super) fn finish_block_insert(&mut self, caret: usize) {
-        let Some(insert) = self.block_insert.take() else { return };
+        let Some(insert) = self.block_insert.take() else {
+            return;
+        };
         let op = self.block_op.take();
         let rope = self.current_buffer().rope().clone();
         let typed: String = match caret >= insert.start
@@ -894,7 +1045,10 @@ impl super::Editor {
         // typed: `A(x` copies `(x` to the other lines.
         let typed = {
             let owed = self.closers_owed(&typed);
-            let after: String = rope.chars_at(caret.min(rope.len_chars())).take(owed.chars().count()).collect();
+            let after: String = rope
+                .chars_at(caret.min(rope.len_chars()))
+                .take(owed.chars().count())
+                .collect();
             match !owed.is_empty() && after == owed {
                 true => format!("{typed}{owed}"),
                 false => typed,
@@ -915,9 +1069,15 @@ impl super::Editor {
                 let end = motion::line_end(&rope, rope.line_to_char(line));
                 let (at, pad) = match insert.kind {
                     Lay::Before if wide < insert.column => continue,
-                    Lay::Before => (at_column(&rope, self.tab_stop(), line, insert.column), String::new()),
+                    Lay::Before => (
+                        at_column(&rope, self.tab_stop(), line, insert.column),
+                        String::new(),
+                    ),
                     Lay::After if wide < insert.column => (end, " ".repeat(insert.column - wide)),
-                    Lay::After => (at_column(&rope, self.tab_stop(), line, insert.column), String::new()),
+                    Lay::After => (
+                        at_column(&rope, self.tab_stop(), line, insert.column),
+                        String::new(),
+                    ),
                     Lay::AtEnd => (end, String::new()),
                 };
                 if !self.edit_insert(at, &format!("{pad}{typed}")) {
@@ -1025,8 +1185,14 @@ impl super::Editor {
             }
             let wide = width(&rope, self.tab_stop(), target);
             let (at, pad) = match wide < column {
-                true => (motion::line_end(&rope, rope.line_to_char(target)), " ".repeat(column - wide)),
-                false => (at_column(&rope, self.tab_stop(), target, column), String::new()),
+                true => (
+                    motion::line_end(&rope, rope.line_to_char(target)),
+                    " ".repeat(column - wide),
+                ),
+                false => (
+                    at_column(&rope, self.tab_stop(), target, column),
+                    String::new(),
+                ),
             };
             // **A short piece is padded out to the block's width where text
             // follows it**, so that text keeps one column on every line
@@ -1043,7 +1209,8 @@ impl super::Editor {
         // `` `[ `` on the first character put, `` `] `` on the last line's
         // last, its padding among them (vim's `do_put`).
         if let (Some(start), Some(end)) = (first, past) {
-            self.current_buffer_mut().set_change_span(start, end.saturating_sub(1).max(start));
+            self.current_buffer_mut()
+                .set_change_span(start, end.saturating_sub(1).max(start));
         }
         let rope = self.current_buffer().rope().clone();
         let at = match (std::mem::take(&mut self.paste_goes_past), past) {
@@ -1082,14 +1249,17 @@ impl super::Editor {
         let put = match self.held_block(named) {
             Some((pieces, width)) => Put::Block(pieces, width),
             None => {
-                let kind = named.filter(|n| n.is_ascii_alphanumeric()).map_or('"', |n| n.to_ascii_lowercase());
+                let kind = named
+                    .filter(|n| n.is_ascii_alphanumeric())
+                    .map_or('"', |n| n.to_ascii_lowercase());
                 let text = self.recall();
                 if text.is_empty() {
                     // Still takes the block, as Visual `p` from an empty
                     // register takes a selection (`vim_visual_key`).
                     if !matches!(named, Some('+' | '*')) && self.as_vim() {
                         let (first, _, left, _) = self.block_shape(block);
-                        let top_left = at_column(self.current_buffer().rope(), self.tab_stop(), first, left);
+                        let top_left =
+                            at_column(self.current_buffer().rope(), self.tab_stop(), first, left);
                         let size = self.block_size(block);
                         self.pending_register = (key == 'P').then_some('_');
                         self.block_yank(block, false);
@@ -1150,7 +1320,12 @@ impl super::Editor {
         }
         self.current_buffer_mut().end_undo_group(grouping);
         if let Some((start, end)) = self.current_buffer().change_span() {
-            let put = self.block_corners(Block { anchor: start, cursor: end, to_line_end: block.to_line_end, goal: None });
+            let put = self.block_corners(Block {
+                anchor: start,
+                cursor: end,
+                to_line_end: block.to_line_end,
+                goal: None,
+            });
             self.current_buffer_mut().settle_selection(put);
         }
     }
@@ -1179,7 +1354,8 @@ impl super::Editor {
         let end = at + text.chars().count();
         // The first line's copy is the change vim names (`` `] `` on its
         // last character), not the lines below.
-        self.current_buffer_mut().set_change_span(at, end.saturating_sub(1).max(at));
+        self.current_buffer_mut()
+            .set_change_span(at, end.saturating_sub(1).max(at));
         let to = match go_past {
             true => self.just_past_the_put(end, false),
             false => motion::prev_grapheme(self.current_buffer().rope(), end).max(at),

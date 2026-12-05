@@ -102,7 +102,11 @@ struct Row {
 
 impl Row {
     fn plain(text: String) -> Self {
-        Row { text, note: None, dim: false }
+        Row {
+            text,
+            note: None,
+            dim: false,
+        }
     }
 
     /// How wide the row wants to be, note and all.
@@ -221,8 +225,7 @@ fn draw_list(
         // column is only as wide as its own longest row, so this is the
         // careful answer, and the careful answer is the one that does not move.
         let (total, widest) = whole.unwrap_or((items.len(), cap));
-        let across = (room / widest.saturating_add(2).max(1))
-            .clamp(1, MENU_COLUMNS);
+        let across = (room / widest.saturating_add(2).max(1)).clamp(1, MENU_COLUMNS);
         // …and then as deep as those columns need to be to hold the whole
         // list, up to half the window. Eight rows was a number that happened
         // to suit forty-seven commands; this is the rule that number was
@@ -237,8 +240,8 @@ fn draw_list(
         // is a taste rule; this one is arithmetic, and it is load-bearing:
         // the panel is `deep + 2` rows, and one row too many does not clip —
         // the guard below returns `None` and **nothing is drawn at all**.
-        let deep = deep.min((area.height.min(bottom.saturating_sub(area.y)) as usize)
-            .saturating_sub(2))
+        let deep = deep
+            .min((area.height.min(bottom.saturating_sub(area.y)) as usize).saturating_sub(2))
             .max(1);
         (lay(deep, 0), deep)
     } else {
@@ -344,24 +347,34 @@ fn draw_list(
     // The same ring, at the same rung, with its name in the same corner as the
     // which-key panel's: two panels that open in the same place and do the
     // same kind of thing should not look like two different programs.
-    let inside = crate::chrome::draw(frame, menu, &crate::chrome::Ring {
-        open_sides: false,
-        // 計數寫在下邊框上，省一行——標題寫在上邊框上，同一個辦法。
-        foot: match footer.is_empty() {
-            true => None,
-            false => Some((
-                footer.to_string(),
-                Style::default().fg(ink.quiet()).bg(crate::chrome::panel_ground(ink)),
+    let inside = crate::chrome::draw(
+        frame,
+        menu,
+        &crate::chrome::Ring {
+            open_sides: false,
+            // 計數寫在下邊框上，省一行——標題寫在上邊框上，同一個辦法。
+            foot: match footer.is_empty() {
+                true => None,
+                false => Some((
+                    footer.to_string(),
+                    Style::default()
+                        .fg(ink.quiet())
+                        .bg(crate::chrome::panel_ground(ink)),
+                )),
+            },
+            rounded,
+            border: Style::default()
+                .fg(ink.rule())
+                .bg(crate::chrome::panel_ground(ink)),
+            ground: Style::default().bg(crate::chrome::panel_ground(ink)),
+            title: Some((
+                title.to_string(),
+                Style::default()
+                    .fg(ink.gold())
+                    .bg(crate::chrome::panel_ground(ink)),
             )),
         },
-        rounded,
-        border: Style::default().fg(ink.rule()).bg(crate::chrome::panel_ground(ink)),
-        ground: Style::default().bg(crate::chrome::panel_ground(ink)),
-        title: Some((
-            title.to_string(),
-            Style::default().fg(ink.gold()).bg(crate::chrome::panel_ground(ink)),
-        )),
-    });
+    );
 
     // Warning: **The body sets no ground of its own**: text on it is
     // transparent, whatever is beneath shows through. The ring has already
@@ -372,7 +385,9 @@ fn draw_list(
     let ground = Style::default();
     let text = ground.fg(ink.text());
     let quiet = ground.fg(ink.quiet());
-    let on = Style::default().bg(ink.text()).fg(crate::chrome::panel_ground(ink));
+    let on = Style::default()
+        .bg(ink.text())
+        .fg(crate::chrome::panel_ground(ink));
 
     let buf = frame.buffer_mut();
     let limit = inside.x + inside.width;
@@ -398,7 +413,9 @@ fn draw_list(
         }
         if ruled {
             let y = menu.y + 1 + said.len() as u16;
-            let rule = Style::default().fg(ink.rule()).bg(crate::chrome::panel_ground(ink));
+            let rule = Style::default()
+                .fg(ink.rule())
+                .bg(crate::chrome::panel_ground(ink));
             // 圓角方角共用這一對：圓的只圓在四個角上。
             crate::chrome::cross_rule(buf, menu, y, rule);
         }
@@ -460,11 +477,18 @@ pub(crate) fn draw_search_hint(
     }
     let ink = crate::theme::Palette::of(config);
     // `A-j` is the prompt's `toggle_wide_search`, named as it is bound.
-    let wide = editor.place_keys_written(yumete_core::actions::Place::Prompt, yumete_core::actions::PlaceCmd::ToggleWideSearch);
-    let about: Vec<String> = [Some(say!("ui.search-is-a-regex")), Some(say!("ui.search-smart-case")), wide.map(|k| say!("ui.search-wild", k))]
-        .into_iter()
-        .flatten()
-        .collect();
+    let wide = editor.place_keys_written(
+        yumete_core::actions::Place::Prompt,
+        yumete_core::actions::PlaceCmd::ToggleWideSearch,
+    );
+    let about: Vec<String> = [
+        Some(say!("ui.search-is-a-regex")),
+        Some(say!("ui.search-smart-case")),
+        wide.map(|k| say!("ui.search-wild", k)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     // 面板的名字不帶提示行那個冒號：`ui.prompt-search` 是**畫在打的字前面**的那一
     // 截（「搜索:」），而環上那個名字和「命令」並排，不帶標點。
     let label = editor.prompt_label().unwrap_or_else(|| prefix.to_string());
@@ -518,7 +542,8 @@ fn draw_shell_offers(
     // Under the word being completed, not the caret: Tab rewrites the word,
     // and a float that followed the caret would jump with every candidate.
     // Two cells back for the `› `, so the names line up with it.
-    let x = (area.x + (yumete_cjk::str_width(&label) + yumete_cjk::str_width(&lead)) as u16).saturating_sub(2);
+    let x = (area.x + (yumete_cjk::str_width(&label) + yumete_cjk::str_width(&lead)) as u16)
+        .saturating_sub(2);
     // Its last row just above the status line, which stays in sight.
     crate::completion::draw_rows(
         frame,
@@ -562,7 +587,9 @@ pub(crate) fn draw_command_menu(
     };
     // Tab's pick is inked; without one nothing is, because the drawn text on
     // the command line is already saying what the guess is.
-    let highlight = selected.filter(|_| !matches.is_empty()).map(|i| i.min(matches.len() - 1));
+    let highlight = selected
+        .filter(|_| !matches.is_empty())
+        .map(|i| i.min(matches.len() - 1));
     let focus = highlight.unwrap_or(0);
     // **猜出來的那幾條跟在後面，淡一點。** 前綴配中的那些是 ⇥
     // 走得到的；這幾條只是說「你要的也許是這個」，走不到，所以顏色也不一樣。
@@ -604,40 +631,46 @@ pub(crate) fn draw_command_menu(
     let typed = editor.prompt().map(|(_, t)| t).unwrap_or_default();
     let about: Vec<String> = {
         match yumete_core::command::about_the_line(typed) {
-        // 什麼都沒打：不畫說明，也不畫那道橫線。
-        Err(None) => Vec::new(),
-        // 打了一個不存在的命令：照編輯器按下 Enter 時說的那一句說。
-        Err(Some(name)) => vec![say!("cmd.no-such-command", &name)],
-        Ok(what) => {
-            // 一支函數，它的一個參數，哪裏不對——三句話，由上而下。
-            let mut lines = vec![yumete_core::messages::say(what.help, &[])];
-            if let Some(word) = what.word {
-                lines.push(yumete_core::messages::say(word, &[]));
+            // 什麼都沒打：不畫說明，也不畫那道橫線。
+            Err(None) => Vec::new(),
+            // 打了一個不存在的命令：照編輯器按下 Enter 時說的那一句說。
+            Err(Some(name)) => vec![say!("cmd.no-such-command", &name)],
+            Ok(what) => {
+                // 一支函數，它的一個參數，哪裏不對——三句話，由上而下。
+                let mut lines = vec![yumete_core::messages::say(what.help, &[])];
+                if let Some(word) = what.word {
+                    lines.push(yumete_core::messages::say(word, &[]));
+                }
+                if let Some(wrong) = &what.wrong {
+                    lines.push(wrong.clone());
+                }
+                if let Some(spelt) = &what.spelt {
+                    lines.push(say!("ui.command-aliases", spelt));
+                }
+                // 跑不動的理由也在這裏，自成一行：它說的是**這一條**，不是單子。
+                let unmet: Vec<String> = editor
+                    .unmet_needs(what.needs)
+                    .iter()
+                    .map(|need| need.says())
+                    .collect();
+                if !unmet.is_empty() {
+                    lines.push(say!(
+                        "ui.needs-these-first",
+                        unmet.join(&say!("label.comma"))
+                    ));
+                }
+                // **A shell line says its own keys, a line apiece**: two things
+                // can be on it at once, the list and the grey guess, and each
+                // has its key. The panel may be this deep: whoever is on this
+                // line is reading here, not the page.
+                if yumete_core::command::shell_start(typed).is_some() {
+                    lines.push(say!("ui.shell-line-keys.complete"));
+                    lines.push(say!("ui.shell-line-keys.take"));
+                    lines.push(say!("ui.shell-line-keys.history"));
+                    lines.push(say!("ui.shell-line-keys.run"));
+                }
+                lines
             }
-            if let Some(wrong) = &what.wrong {
-                lines.push(wrong.clone());
-            }
-            if let Some(spelt) = &what.spelt {
-                lines.push(say!("ui.command-aliases", spelt));
-            }
-            // 跑不動的理由也在這裏，自成一行：它說的是**這一條**，不是單子。
-            let unmet: Vec<String> =
-                editor.unmet_needs(what.needs).iter().map(|need| need.says()).collect();
-            if !unmet.is_empty() {
-                lines.push(say!("ui.needs-these-first", unmet.join(&say!("label.comma"))));
-            }
-            // **A shell line says its own keys, a line apiece**: two things
-            // can be on it at once, the list and the grey guess, and each
-            // has its key. The panel may be this deep: whoever is on this
-            // line is reading here, not the page.
-            if yumete_core::command::shell_start(typed).is_some() {
-                lines.push(say!("ui.shell-line-keys.complete"));
-                lines.push(say!("ui.shell-line-keys.take"));
-                lines.push(say!("ui.shell-line-keys.history"));
-                lines.push(say!("ui.shell-line-keys.run"));
-            }
-            lines
-        }
         }
     };
     // **一條都配不中、可是有話要說**：`:view-wrap-width 10` 的 `10` 不在
@@ -657,7 +690,9 @@ pub(crate) fn draw_command_menu(
     // a line that names a command, not one still empty or misspelt.
     let state = match about.is_empty() {
         true => None,
-        false => editor.switch_state(typed).or_else(|| switch_held_here(typed, config, ime)),
+        false => editor
+            .switch_state(typed)
+            .or_else(|| switch_held_here(typed, config, ime)),
     };
     let title = say!("ui.commands");
     let menu = draw_list(
@@ -692,7 +727,11 @@ pub(crate) fn draw_command_menu(
 /// the core cannot see the theme's fill or the input method.
 fn switch_held_here(line: &str, config: &Config, ime: &ImeSession) -> Option<bool> {
     use yumete_core::command::Command;
-    let head = line.strip_prefix(':').unwrap_or(line).split_whitespace().next()?;
+    let head = line
+        .strip_prefix(':')
+        .unwrap_or(line)
+        .split_whitespace()
+        .next()?;
     match yumete_core::command::parse(head).ok()? {
         Command::ThemeFill(_) => Some(crate::theme::fill_in_force(config)),
         Command::Yume(_) => Some(ime.holding_the_keys()),
@@ -757,7 +796,7 @@ pub(crate) fn draw_lookfor_menu(
                 columns: false,
                 title: &say!("ui.lookfor"),
                 cap: LOOKFOR_WIDTH as usize,
-            whole: None,
+                whole: None,
             },
         );
         return None;
@@ -774,10 +813,18 @@ pub(crate) fn draw_lookfor_menu(
     let items: Vec<Row> = found
         .iter()
         .map(|hit| {
-            let name = format!("{}{}", hit.leading(), hit.written_with(|n| editor.keys_now(n)));
+            let name = format!(
+                "{}{}",
+                hit.leading(),
+                hit.written_with(|n| editor.keys_now(n))
+            );
             let said = yumete_core::messages::say(hit.help(), &[]);
             let left = room.saturating_sub(yumete_cjk::str_width(&name) + NOTE_GAP);
-            Row { text: name, note: Some(elide(&said, left)), dim: false }
+            Row {
+                text: name,
+                note: Some(elide(&said, left)),
+                dim: false,
+            }
         })
         .collect();
     // What ⇥ will do with the highlighted row, spelled out. The one thing a
@@ -788,8 +835,7 @@ pub(crate) fn draw_lookfor_menu(
     let footer = say!("ui.lookfor-take", &count);
     // **挑中的那一條，說明寫全**（和 `:` 那一扇同一個形狀）。行裏那
     // 一截是截過的——`…` 收尾的正是最值得讀完的那幾條，所以塊裏寫整句。
-    let about: Vec<String> =
-        vec![yumete_core::messages::say(found[focus].help(), &[])];
+    let about: Vec<String> = vec![yumete_core::messages::say(found[focus].help(), &[])];
     let title = say!("ui.lookfor");
     draw_list(
         frame,
@@ -829,17 +875,29 @@ mod fit_tests {
     use super::*;
 
     fn row(buf: &ratatui::buffer::Buffer, y: u16) -> String {
-        buffer_to_text(buf).lines().nth(y as usize).unwrap_or_default().trim_end().to_string()
+        buffer_to_text(buf)
+            .lines()
+            .nth(y as usize)
+            .unwrap_or_default()
+            .trim_end()
+            .to_string()
     }
 
     /// **What does not fit ends with a `…`**, inside the room it was given.
     #[test]
     fn elide_ends_a_cut_with_the_mark_and_stays_inside_the_room() {
-        assert_eq!(elide("雪下得早", 8), "雪下得早", "it fits: nothing is cut, nothing is said");
+        assert_eq!(
+            elide("雪下得早", 8),
+            "雪下得早",
+            "it fits: nothing is cut, nothing is said"
+        );
         for room in 3..12 {
             let cut = elide("山路斷了，她在門口站着", room);
             assert!(cut.ends_with('…'), "{room}: {cut:?}");
-            assert!(yumete_cjk::str_width(&cut) <= room, "{room}: {cut:?} runs past the room");
+            assert!(
+                yumete_cjk::str_width(&cut) <= room,
+                "{room}: {cut:?} runs past the room"
+            );
         }
         // A wide character that would straddle the edge goes whole, not half.
         assert_eq!(elide("山路斷了", 6), "山路…");
@@ -853,13 +911,20 @@ mod fit_tests {
         let mut fit = cut.clone();
         put_text(&mut cut, 0, 0, 12, text, Style::default());
         let after = put_fit(&mut fit, 0, 0, 12, text, Style::default());
-        assert_eq!(row(&cut, 0), "a sentence l", "put_text cuts at the edge, unmarked");
+        assert_eq!(
+            row(&cut, 0),
+            "a sentence l",
+            "put_text cuts at the edge, unmarked"
+        );
         assert_eq!(row(&fit, 0), "a sentence …");
         assert_eq!(after, 12, "and it hands back the cell after the mark");
         // What fits is drawn exactly as put_text draws it.
         let mut a = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 16, 1));
         let mut b = a.clone();
-        assert_eq!(put_text(&mut a, 2, 0, 12, "冬天", Style::default()), put_fit(&mut b, 2, 0, 12, "冬天", Style::default()));
+        assert_eq!(
+            put_text(&mut a, 2, 0, 12, "冬天", Style::default()),
+            put_fit(&mut b, 2, 0, 12, "冬天", Style::default())
+        );
         assert_eq!(a, b);
     }
 
@@ -904,7 +969,10 @@ mod fit_tests {
             })
             .unwrap();
         let text = buffer_to_text(terminal.backend().buffer());
-        let line = text.lines().find(|l| l.contains("a-command")).unwrap_or_default();
+        let line = text
+            .lines()
+            .find(|l| l.contains("a-command"))
+            .unwrap_or_default();
         assert!(line.contains('…'), "the cut is not marked:\n{text}");
         assert!(!line.contains("on-and-on"), "{text}");
     }

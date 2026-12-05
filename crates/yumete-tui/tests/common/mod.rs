@@ -137,17 +137,29 @@ pub fn is_stroke(c: char) -> bool {
 pub fn rings_are_rectangles(text: &str) -> Result<usize, String> {
     let lines: Vec<&str> = text.lines().collect();
     let rows: Vec<Vec<(usize, char)>> = lines.iter().map(|l| cells(l)).collect();
-    let at = |y: usize, x: usize| rows.get(y).and_then(|r| r.iter().find(|&&(n, _)| n == x)).map(|&(_, c)| c);
+    let at = |y: usize, x: usize| {
+        rows.get(y)
+            .and_then(|r| r.iter().find(|&&(n, _)| n == x))
+            .map(|&(_, c)| c)
+    };
     let mut found = 0;
     for (top, row) in rows.iter().enumerate() {
         for &(left, c) in row {
             if !matches!(c, '╭' | '┌' | '╔') {
                 continue;
             }
-            let Some(&(right, _)) = row.iter().find(|&&(n, d)| n > left && matches!(d, '╮' | '┐' | '╗')) else {
-                return Err(format!("the ring at ({left}, {top}) has no top-right corner in {:?}", lines[top]));
+            let Some(&(right, _)) = row
+                .iter()
+                .find(|&&(n, d)| n > left && matches!(d, '╮' | '┐' | '╗'))
+            else {
+                return Err(format!(
+                    "the ring at ({left}, {top}) has no top-right corner in {:?}",
+                    lines[top]
+                ));
             };
-            let Some(bottom) = (top + 1..rows.len()).find(|&y| matches!(at(y, left), Some('╰' | '└' | '╚'))) else {
+            let Some(bottom) =
+                (top + 1..rows.len()).find(|&y| matches!(at(y, left), Some('╰' | '└' | '╚')))
+            else {
                 return Err(format!("the ring at ({left}, {top}) has no bottom"));
             };
             let end = right + yumete_cjk::char_width(at(top, right).unwrap_or(' '));
@@ -165,23 +177,38 @@ pub fn rings_are_rectangles(text: &str) -> Result<usize, String> {
                     }
                 }
                 // A glyph just left of the ring may reach into it too.
-                let inside: Vec<(usize, char)> = rows[y].iter().copied().filter(|&(n, _)| n + 2 > left && n < end).collect();
+                let inside: Vec<(usize, char)> = rows[y]
+                    .iter()
+                    .copied()
+                    .filter(|&(n, _)| n + 2 > left && n < end)
+                    .collect();
                 for (i, &(n, c)) in inside.iter().enumerate() {
                     if c == ' ' {
                         continue;
                     }
                     let reaches = n + yumete_cjk::char_width(c);
-                    if let Some(&(m, d)) = inside[i + 1..].iter().find(|&&(m, d)| m < reaches && d != ' ') {
-                        return Err(format!("{c:?} at {n} paints over {d:?} at {m} in {:?}", lines[y]));
+                    if let Some(&(m, d)) = inside[i + 1..]
+                        .iter()
+                        .find(|&&(m, d)| m < reaches && d != ' ')
+                    {
+                        return Err(format!(
+                            "{c:?} at {n} paints over {d:?} at {m} in {:?}",
+                            lines[y]
+                        ));
                     }
                 }
             }
             // The top and bottom rules reach their right corners: something
             // other than ground covers the cell before each.
             for y in [top, bottom] {
-                let reaches = rows[y].iter().any(|&(n, c)| c != ' ' && n < right && n + yumete_cjk::char_width(c) >= right);
+                let reaches = rows[y]
+                    .iter()
+                    .any(|&(n, c)| c != ' ' && n < right && n + yumete_cjk::char_width(c) >= right);
                 if !reaches {
-                    return Err(format!("row {y} of the ring at ({left}, {top}) stops short of its corner in {:?}", lines[y]));
+                    return Err(format!(
+                        "row {y} of the ring at ({left}, {top}) stops short of its corner in {:?}",
+                        lines[y]
+                    ));
                 }
             }
             if !matches!(at(bottom, right), Some('╯' | '┘' | '╝')) {

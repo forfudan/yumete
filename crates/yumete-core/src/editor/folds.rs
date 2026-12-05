@@ -60,7 +60,15 @@ pub(super) struct FoldView {
 /// What the folds are worked out from: the buffer and its revision, the
 /// window, the folds opened and closed, whether headings fold, the syntax,
 /// and in a side-by-side diff both texts' revisions.
-type FoldKey = (u64, u64, u64, u64, bool, crate::syntax::Syntax, Option<DiffKey>);
+type FoldKey = (
+    u64,
+    u64,
+    u64,
+    u64,
+    bool,
+    crate::syntax::Syntax,
+    Option<DiffKey>,
+);
 
 impl Editor {
     /// The folds this window has in this buffer, worked out when the buffer,
@@ -68,14 +76,23 @@ impl Editor {
     pub(super) fn fold_view(&self) -> std::cell::Ref<'_, FoldView> {
         let buffer = self.current_buffer();
         let headings = self.heading_folds && self.lists_here();
-        let key = (buffer.id(), buffer.revision(), self.folds_window(), self.fold_generation, headings, buffer.syntax(), self.diff_key());
+        let key = (
+            buffer.id(),
+            buffer.revision(),
+            self.folds_window(),
+            self.fold_generation,
+            headings,
+            buffer.syntax(),
+            self.diff_key(),
+        );
         // **The outline waits for Normal mode**: while typing, a view that
         // differs only by the edit stands, so a key typed does not rebuild the
         // book's outline. Not when a fold is closed: lines typed above it
         // would move what it hides.
         let stale = self.fold_view.borrow().as_ref().is_none_or(|view| {
             let only_typed = view.key.0 == key.0
-                && (view.key.2, view.key.3, view.key.4, view.key.5, view.key.6) == (key.2, key.3, key.4, key.5, key.6)
+                && (view.key.2, view.key.3, view.key.4, view.key.5, view.key.6)
+                    == (key.2, key.3, key.4, key.5, key.6)
                 && self.mode == crate::input::Mode::Insert
                 && view.shut.is_empty();
             view.key != key && !only_typed
@@ -84,7 +101,9 @@ impl Editor {
             let view = self.work_out_folds(key, headings);
             *self.fold_view.borrow_mut() = Some(view);
         }
-        std::cell::Ref::map(self.fold_view.borrow(), |view| view.as_ref().expect("filled above"))
+        std::cell::Ref::map(self.fold_view.borrow(), |view| {
+            view.as_ref().expect("filled above")
+        })
     }
 
     /// The window whose folds are asked about: the one being drawn while
@@ -101,9 +120,19 @@ impl Editor {
             let runs = self.diff_fold_runs().unwrap_or_default();
             let spans = runs
                 .into_iter()
-                .map(|(first, last, closed, old)| FoldSpan { first, last, closed, of: FoldOf::Diff(old), depth: 1 })
+                .map(|(first, last, closed, old)| FoldSpan {
+                    first,
+                    last,
+                    closed,
+                    of: FoldOf::Diff(old),
+                    depth: 1,
+                })
                 .collect::<Vec<_>>();
-            let shut = spans.iter().filter(|s| s.closed).map(|s| (s.first, s.last)).collect();
+            let shut = spans
+                .iter()
+                .filter(|s| s.closed)
+                .map(|s| (s.first, s.last))
+                .collect();
             return FoldView { key, spans, shut };
         }
         let buffer = self.current_buffer();
@@ -115,8 +144,18 @@ impl Editor {
         if headings {
             for (line, _, start, end) in self.prose_sections() {
                 let last = line_of(end.saturating_sub(1).max(start));
-                let closed = set.is_some_and(|s| s.closed_headings.iter().any(|(at, text)| heading_is(rope, line, *at, text)));
-                spans.push(FoldSpan { first: line, last, closed, of: FoldOf::Heading(line), depth: 0 });
+                let closed = set.is_some_and(|s| {
+                    s.closed_headings
+                        .iter()
+                        .any(|(at, text)| heading_is(rope, line, *at, text))
+                });
+                spans.push(FoldSpan {
+                    first: line,
+                    last,
+                    closed,
+                    of: FoldOf::Heading(line),
+                    depth: 0,
+                });
             }
         }
         if let Some(set) = set {
@@ -157,13 +196,16 @@ impl Editor {
     pub(super) fn shut_around(&self, line: usize) -> Option<(usize, usize)> {
         let view = self.fold_view();
         let at = view.shut.partition_point(|&(first, _)| first <= line);
-        at.checked_sub(1).map(|i| view.shut[i]).filter(|&(_, last)| line <= last)
+        at.checked_sub(1)
+            .map(|i| view.shut[i])
+            .filter(|&(_, last)| line <= last)
     }
 
     /// Whether `line` is inside a closed fold and not its first line, so not
     /// on the page.
     pub fn fold_hides(&self, line: usize) -> bool {
-        self.shut_around(line).is_some_and(|(first, _)| line > first)
+        self.shut_around(line)
+            .is_some_and(|(first, _)| line > first)
     }
 
     /// Every closed fold of this window in this buffer, as its first and
@@ -176,13 +218,19 @@ impl Editor {
     /// Whether `line` is the first line of a closed fold: drawn as the
     /// fold's own line.
     pub fn fold_head(&self, line: usize) -> bool {
-        self.shut_around(line).is_some_and(|(first, _)| line == first)
+        self.shut_around(line)
+            .is_some_and(|(first, _)| line == first)
     }
 
     /// A closed fold's first line, all of it off the page: the span that
     /// says so, or `None` for any other line.
     pub(super) fn fold_head_hides(&self, line: usize) -> Option<Vec<(usize, usize)>> {
-        self.fold_head(line).then(|| vec![(0, crate::zong::line_chars(self.current_buffer().rope(), line).len())])
+        self.fold_head(line).then(|| {
+            vec![(
+                0,
+                crate::zong::line_chars(self.current_buffer().rope(), line).len(),
+            )]
+        })
     }
 
     /// The width a fold's line fills, as the front end last said (the text
@@ -202,7 +250,9 @@ impl Editor {
             .spans
             .iter()
             .find(|s| (s.first, s.last) == (first, last))
-            .map_or((1, false), |s| (s.depth, matches!(s.of, FoldOf::Heading(..))));
+            .map_or((1, false), |s| {
+                (s.depth, matches!(s.of, FoldOf::Heading(..)))
+            });
         // **A diff's run says how many unchanged lines it hides**: what the
         // lines say is the same on both sides, and not why they are folded.
         if self.diff_in_view() {
@@ -296,7 +346,11 @@ impl Editor {
         if self.mode == Mode::Insert && self.sel.is_plural() {
             let rope = self.current_buffer().rope();
             let len = rope.len_chars();
-            let lines: Vec<usize> = self.sel.secondaries().map(|r| rope.char_to_line(r.head.min(len))).collect();
+            let lines: Vec<usize> = self
+                .sel
+                .secondaries()
+                .map(|r| rope.char_to_line(r.head.min(len)))
+                .collect();
             for line in lines {
                 if self.shut_around(line).is_some() {
                     self.open_folds_at(line, usize::MAX);
@@ -304,7 +358,9 @@ impl Editor {
             }
         }
         let line = self.cursor_line();
-        let Some((first, _)) = self.shut_around(line) else { return };
+        let Some((first, _)) = self.shut_around(line) else {
+            return;
+        };
         // Typing on a closed fold's line opens it, as vim's Insert does.
         if line == first && self.mode != Mode::Insert {
             return;
@@ -351,7 +407,9 @@ impl Editor {
             return;
         }
         let line = self.cursor_line();
-        let Some((first, last)) = self.shut_around(line) else { return };
+        let Some((first, last)) = self.shut_around(line) else {
+            return;
+        };
         match cmd {
             C::MoveCharLeft
             | C::MoveCharRight
@@ -375,7 +433,10 @@ impl Editor {
                     self.sel.set_anchor(at);
                 }
             }
-            C::JumpNextWordStart | C::JumpNextLongWordStart | C::JumpNextWordEnd | C::JumpNextLongWordEnd => {
+            C::JumpNextWordStart
+            | C::JumpNextLongWordStart
+            | C::JumpNextWordEnd
+            | C::JumpNextLongWordEnd => {
                 let rope = self.current_buffer().rope();
                 let at = crate::motion::line_last(rope, rope.line_to_char(last));
                 self.sel.set_head(at);
@@ -395,7 +456,9 @@ impl Editor {
     /// **The cursor to the line a closed fold hides it on**, for an edit
     /// made there; `closed` keeps the fold closed over it after.
     pub(super) fn stand_where_hidden(&mut self, closed: bool) {
-        let Some(at) = self.hidden_place() else { return };
+        let Some(at) = self.hidden_place() else {
+            return;
+        };
         self.fold_return = None;
         self.sel.set_head(at);
         self.sel.set_anchor(at);
@@ -411,8 +474,10 @@ impl Editor {
         let rope = self.current_buffer().rope();
         let at = at.min(rope.len_chars());
         let drawn = rope.line_to_char(first.min(rope.len_lines().saturating_sub(1)));
-        (buffer == self.current_buffer().id() && self.sel.head() == drawn && self.fold_hides(rope.char_to_line(at)))
-            .then_some(at)
+        (buffer == self.current_buffer().id()
+            && self.sel.head() == drawn
+            && self.fold_hides(rope.char_to_line(at)))
+        .then_some(at)
     }
 
     /// The cursor's line as the fold keys read it: the hidden one, when a
@@ -443,12 +508,17 @@ impl Editor {
     /// The place `G` left inside a fold, back when that fold opens with the
     /// cursor still on its line.
     fn cursor_back_into_the_fold(&mut self) {
-        let Some((buffer, first, at)) = self.fold_return else { return };
+        let Some((buffer, first, at)) = self.fold_return else {
+            return;
+        };
         if buffer != self.current_buffer().id() || self.cursor_line() != first {
             self.fold_return = None;
             return;
         }
-        let line = self.current_buffer().rope().char_to_line(at.min(self.current_buffer().rope().len_chars()));
+        let line = self
+            .current_buffer()
+            .rope()
+            .char_to_line(at.min(self.current_buffer().rope().len_chars()));
         if !self.fold_hides(line) {
             self.fold_return = None;
             self.set_cursor(at.min(self.current_buffer().rope().len_chars()));
@@ -472,7 +542,8 @@ impl Editor {
                 let set: &mut FoldSet = self.current_buffer_mut().folds_mut(window);
                 // A place whose heading went (deleted, rewritten) is let go.
                 set.closed_headings.retain(|(a, t)| {
-                    !(*a == at && *t == text) && heading_is(&rope, rope.char_to_line((*a).min(rope.len_chars())), *a, t)
+                    !(*a == at && *t == text)
+                        && heading_is(&rope, rope.char_to_line((*a).min(rope.len_chars())), *a, t)
                 });
                 if closed {
                     set.closed_headings.push((at, text));
@@ -485,7 +556,12 @@ impl Editor {
     /// The folds holding the cursor's line, outermost first.
     fn folds_here(&self) -> Vec<FoldSpan> {
         let line = self.fold_cursor_line();
-        self.fold_view().spans.iter().filter(|s| s.holds(line)).cloned().collect()
+        self.fold_view()
+            .spans
+            .iter()
+            .filter(|s| s.holds(line))
+            .cloned()
+            .collect()
     }
 
     // ---- vim's keys -------------------------------------------------------
@@ -505,7 +581,12 @@ impl Editor {
         if here.is_empty() {
             return self.no_fold_here();
         }
-        let open: Vec<FoldOf> = here.iter().rev().filter(|s| !s.closed).map(|s| s.of.clone()).collect();
+        let open: Vec<FoldOf> = here
+            .iter()
+            .rev()
+            .filter(|s| !s.closed)
+            .map(|s| s.of.clone())
+            .collect();
         let take = if all { usize::MAX } else { count.max(1) };
         for of in open.into_iter().take(take) {
             self.set_fold_closed(&of, true);
@@ -532,11 +613,22 @@ impl Editor {
     /// `zR` opens every fold, `zM` closes every one.
     pub(super) fn fold_all(&mut self, closed: bool) {
         let hidden = self.hidden_place();
-        let all: Vec<FoldOf> = self.fold_view().spans.iter().map(|s| s.of.clone()).collect();
+        let all: Vec<FoldOf> = self
+            .fold_view()
+            .spans
+            .iter()
+            .map(|s| s.of.clone())
+            .collect();
         for of in &all {
             self.set_fold_closed(of, closed);
         }
-        let deepest = self.fold_view().spans.iter().map(|s| s.depth).max().unwrap_or(0);
+        let deepest = self
+            .fold_view()
+            .spans
+            .iter()
+            .map(|s| s.depth)
+            .max()
+            .unwrap_or(0);
         self.keep_fold_level(if closed { 0 } else { deepest });
         if closed {
             self.fold_stays_closed = true;
@@ -550,7 +642,10 @@ impl Editor {
     /// does — not on the fold's first line.
     fn back_where_hidden(&mut self, hidden: Option<usize>) {
         let Some(at) = hidden else { return };
-        let line = self.current_buffer().rope().char_to_line(at.min(self.current_buffer().rope().len_chars()));
+        let line = self
+            .current_buffer()
+            .rope()
+            .char_to_line(at.min(self.current_buffer().rope().len_chars()));
         if !self.fold_hides(line) {
             self.fold_return = None;
             self.sel.set_head(at);
@@ -569,10 +664,19 @@ impl Editor {
         let (now, deepest) = {
             let view = self.fold_view();
             let deepest = view.spans.iter().map(|s| s.depth).max().unwrap_or(0);
-            let shallowest_closed = view.spans.iter().filter(|s| s.closed).map(|s| s.depth).min();
+            let shallowest_closed = view
+                .spans
+                .iter()
+                .filter(|s| s.closed)
+                .map(|s| s.depth)
+                .min();
             // The level `zm` `zr` last set, as vim keeps 'foldlevel'; before
             // any, where the folds stand.
-            (kept.unwrap_or_else(|| shallowest_closed.map_or(deepest, |d| d - 1)).min(deepest), deepest)
+            (
+                kept.unwrap_or_else(|| shallowest_closed.map_or(deepest, |d| d - 1))
+                    .min(deepest),
+                deepest,
+            )
         };
         if deepest == 0 {
             return self.no_fold_here();
@@ -591,7 +695,12 @@ impl Editor {
 
     /// Every fold deeper than `level` closed, every other open.
     fn apply_fold_level(&mut self, level: usize) {
-        let all: Vec<(FoldOf, usize)> = self.fold_view().spans.iter().map(|s| (s.of.clone(), s.depth)).collect();
+        let all: Vec<(FoldOf, usize)> = self
+            .fold_view()
+            .spans
+            .iter()
+            .map(|s| (s.of.clone(), s.depth))
+            .collect();
         for (of, depth) in all {
             self.set_fold_closed(&of, depth > level);
         }
@@ -613,12 +722,19 @@ impl Editor {
         let window = self.live;
         let (level, deepest) = {
             let v = self.fold_view();
-            (self.current_buffer().folds(window).and_then(|s| s.level), v.spans.iter().map(|s| s.depth).max().unwrap_or(0))
+            (
+                self.current_buffer().folds(window).and_then(|s| s.level),
+                v.spans.iter().map(|s| s.depth).max().unwrap_or(0),
+            )
         };
         if deepest == 0 {
             return self.no_fold_here();
         }
-        if self.current_buffer().folds(window).is_some_and(|s| s.disabled) {
+        if self
+            .current_buffer()
+            .folds(window)
+            .is_some_and(|s| s.disabled)
+        {
             self.current_buffer_mut().folds_mut(window).disabled = false;
             self.fold_generation += 1;
         }
@@ -647,7 +763,11 @@ impl Editor {
     /// 'foldenable'.
     fn uncover_disabled(&mut self) {
         let window = self.live;
-        if self.current_buffer().folds(window).is_some_and(|s| s.disabled) {
+        if self
+            .current_buffer()
+            .folds(window)
+            .is_some_and(|s| s.disabled)
+        {
             self.current_buffer_mut().folds_mut(window).disabled = false;
             self.fold_generation += 1;
         }
@@ -658,7 +778,10 @@ impl Editor {
     pub(super) fn fold_selection(&mut self) {
         let (from, to) = self.selection();
         let rope = self.current_buffer().rope();
-        let (first, last) = (rope.char_to_line(from), rope.char_to_line(to.saturating_sub(1).max(from)));
+        let (first, last) = (
+            rope.char_to_line(from),
+            rope.char_to_line(to.saturating_sub(1).max(from)),
+        );
         self.extend = false;
         self.fold_lines(first, last);
     }
@@ -684,14 +807,22 @@ impl Editor {
     pub(super) fn fold_delete(&mut self, which: FoldDelete) {
         let here = self.folds_here();
         let ids: Vec<u64> = match which {
-            FoldDelete::Innermost => here.iter().rev().filter_map(|s| match s.of {
-                FoldOf::Manual(id) => Some(id),
-                _ => None,
-            }).take(1).collect(),
-            FoldDelete::Here => here.iter().filter_map(|s| match s.of {
-                FoldOf::Manual(id) => Some(id),
-                _ => None,
-            }).collect(),
+            FoldDelete::Innermost => here
+                .iter()
+                .rev()
+                .filter_map(|s| match s.of {
+                    FoldOf::Manual(id) => Some(id),
+                    _ => None,
+                })
+                .take(1)
+                .collect(),
+            FoldDelete::Here => here
+                .iter()
+                .filter_map(|s| match s.of {
+                    FoldOf::Manual(id) => Some(id),
+                    _ => None,
+                })
+                .collect(),
             FoldDelete::All => Vec::new(),
         };
         let window = self.live;
@@ -725,10 +856,23 @@ impl Editor {
         for _ in 0..count.max(1) {
             let next = {
                 let view = self.fold_view();
-                let seen = |s: &&FoldSpan| !view.shut.iter().any(|&(f, l)| f < s.first && s.first <= l);
+                let seen =
+                    |s: &&FoldSpan| !view.shut.iter().any(|&(f, l)| f < s.first && s.first <= l);
                 match down {
-                    true => view.spans.iter().filter(seen).map(|s| s.first).filter(|&f| f > line).min(),
-                    false => view.spans.iter().filter(seen).map(|s| s.last).filter(|&l| l < line).max(),
+                    true => view
+                        .spans
+                        .iter()
+                        .filter(seen)
+                        .map(|s| s.first)
+                        .filter(|&f| f > line)
+                        .min(),
+                    false => view
+                        .spans
+                        .iter()
+                        .filter(seen)
+                        .map(|s| s.last)
+                        .filter(|&l| l < line)
+                        .max(),
                 }
             };
             match next {
@@ -746,8 +890,16 @@ impl Editor {
     /// already there, of the one holding that.
     pub(super) fn fold_edge(&mut self, end: bool) {
         let line = self.cursor_line();
-        let here: Vec<FoldSpan> = self.folds_here().into_iter().filter(|s| !s.closed).collect();
-        let target = here.iter().rev().map(|s| if end { s.last } else { s.first }).find(|&l| l != line);
+        let here: Vec<FoldSpan> = self
+            .folds_here()
+            .into_iter()
+            .filter(|s| !s.closed)
+            .collect();
+        let target = here
+            .iter()
+            .rev()
+            .map(|s| if end { s.last } else { s.first })
+            .find(|&l| l != line);
         if let Some(to) = target {
             let at = self.current_buffer().rope().line_to_char(to);
             self.set_cursor(at);
@@ -799,7 +951,10 @@ pub(super) enum FoldDelete {
 /// kept ([`crate::fold::FoldSet::closed_headings`]).
 pub(super) fn heading_place(rope: &crate::Rope, line: usize) -> (usize, String) {
     let line = line.min(rope.len_lines().saturating_sub(1));
-    (rope.line_to_char(line), rope.line(line).to_string().trim_end().to_string())
+    (
+        rope.line_to_char(line),
+        rope.line(line).to_string().trim_end().to_string(),
+    )
 }
 
 /// Whether the heading on `line` is the one kept as `at` and `text`.

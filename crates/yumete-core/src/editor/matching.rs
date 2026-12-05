@@ -113,8 +113,16 @@ impl Editor {
     }
 
     pub(super) fn goto_percent(&mut self, count: usize, cx: super::normal::Cx) {
-        let Some(line) = self.percent_line(count) else { return };
-        self.acting(true, |e| e.cmd_goto_line(super::normal::Cx { count: line, operator_count: Some(line), ..cx }));
+        let Some(line) = self.percent_line(count) else {
+            return;
+        };
+        self.acting(true, |e| {
+            e.cmd_goto_line(super::normal::Cx {
+                count: line,
+                operator_count: Some(line),
+                ..cx
+            })
+        });
     }
 
     /// **vim's `%`** (`:h %`): the bracket under the cursor, or
@@ -230,7 +238,11 @@ impl Editor {
                 return self.vim_visual_words(what, around, count);
             }
         }
-        let span = self.run_motion(motion::Motion::Object { what, around, count });
+        let span = self.run_motion(motion::Motion::Object {
+            what,
+            around,
+            count,
+        });
         if span == motion::Span::Missed {
             self.status = match what {
                 motion::Object::Word { .. } => say!("edit.no-word-here"),
@@ -330,7 +342,11 @@ impl Editor {
         // One unit, `iw`'s, at `at`: its first and last character.
         let unit = |ed: &mut Self, at: usize| -> Option<(usize, usize)> {
             ed.sel = crate::selection::Selections::one(crate::selection::Range::at(at));
-            let span = ed.run_motion(motion::Motion::Object { what, around: false, count: 1 });
+            let span = ed.run_motion(motion::Motion::Object {
+                what,
+                around: false,
+                count: 1,
+            });
             match span {
                 motion::Span::Over { anchor, head } => Some((anchor.min(head), anchor.max(head))),
                 _ => None,
@@ -377,7 +393,10 @@ impl Editor {
                 break;
             };
             let on_blank = blank(probe);
-            at = match back { false => last, true => first };
+            at = match back {
+                false => last,
+                true => first,
+            };
             if around {
                 // The second unit of `aw`: blanks after a word, a word after blanks.
                 let next = match back {
@@ -386,7 +405,10 @@ impl Editor {
                 };
                 if let Some(next) = next.filter(|&n| !breaks(n) && blank(n) != on_blank) {
                     if let Some((first, last)) = unit(self, next) {
-                        at = match back { false => last, true => first };
+                        at = match back {
+                            false => last,
+                            true => first,
+                        };
                     }
                 }
             }
@@ -451,7 +473,9 @@ impl Editor {
         self.diff_gutter = true;
         self.refresh_vcs(!gutter);
         let tracked = self.vcs.contains_key(&id);
-        let found = self.change_here().map(|run| (run.at.start, run.at.end, run.how.is_cut()));
+        let found = self
+            .change_here()
+            .map(|run| (run.at.start, run.at.end, run.how.is_cut()));
         if !gutter {
             self.diff_gutter = false;
             self.vcs.remove(&id);
@@ -533,7 +557,12 @@ impl Editor {
 
     /// **跳到下一段/上一段註釋**（`]c`/`[c`，helix 的
     /// `goto_next_comment`）。到頭繞回去，同 `]g`。
-    pub(super) fn go_to_object_nearby(&mut self, forward: bool, want: crate::code::Object, count: usize) {
+    pub(super) fn go_to_object_nearby(
+        &mut self,
+        forward: bool,
+        want: crate::code::Object,
+        count: usize,
+    ) {
         let spans = self.objects_here(want);
         if spans.is_empty() {
             self.status = match want {
@@ -559,8 +588,16 @@ impl Editor {
         let mut to = spans[0];
         for _ in 0..count.max(1) {
             to = match forward {
-                true => spans.iter().copied().find(|&(s, _)| s > here).unwrap_or(spans[0]),
-                false => spans.iter().copied().rfind(|&(s, _)| s < here).unwrap_or(spans[spans.len() - 1]),
+                true => spans
+                    .iter()
+                    .copied()
+                    .find(|&(s, _)| s > here)
+                    .unwrap_or(spans[0]),
+                false => spans
+                    .iter()
+                    .copied()
+                    .rfind(|&(s, _)| s < here)
+                    .unwrap_or(spans[spans.len() - 1]),
             };
             here = to.0;
         }
@@ -586,7 +623,11 @@ impl Editor {
     /// 只看**這一份**的診斷：`空格 d` 那張單子是整個項目的，而這一對是「在這一頁
     /// 上走」，同 `]g`、`]f`。
     pub(super) fn go_to_problem(&mut self, forward: bool, edge: bool) {
-        let Some(path) = self.current_buffer().path().map(std::path::Path::to_path_buf) else {
+        let Some(path) = self
+            .current_buffer()
+            .path()
+            .map(std::path::Path::to_path_buf)
+        else {
             self.status = say!("code.no-problems");
             return;
         };
@@ -606,10 +647,16 @@ impl Editor {
         let to = match (edge, forward) {
             (true, true) => lines[lines.len() - 1],
             (true, false) => lines[0],
-            (false, true) => lines.iter().copied().find(|&l| l > here).unwrap_or(lines[0]),
-            (false, false) => {
-                lines.iter().copied().rfind(|&l| l < here).unwrap_or(lines[lines.len() - 1])
-            }
+            (false, true) => lines
+                .iter()
+                .copied()
+                .find(|&l| l > here)
+                .unwrap_or(lines[0]),
+            (false, false) => lines
+                .iter()
+                .copied()
+                .rfind(|&l| l < here)
+                .unwrap_or(lines[lines.len() - 1]),
         };
         self.remember_jump();
         self.goto_line(to + 1);
@@ -661,15 +708,28 @@ impl Editor {
         let step = nth.max(1) - 1;
         if !vim {
             if rows.len() < height {
-                let more = self.with_page_measure(self.wrap_width().unwrap_or(crate::wrap::NO_WRAP), |rope, m| {
-                    let last = rows[rows.len() - 1];
-                    let open = rope.len_lines().saturating_sub(1);
-                    let follows = last.ends_line && last.line + 1 == open && motion::last_line(rope) < open;
-                    match follows {
-                        true => crate::wrap::rows_from(rope, crate::wrap::Anchor { line: open, index_in_line: 0 }, m, 1),
-                        false => Vec::new(),
-                    }
-                });
+                let more = self.with_page_measure(
+                    self.wrap_width().unwrap_or(crate::wrap::NO_WRAP),
+                    |rope, m| {
+                        let last = rows[rows.len() - 1];
+                        let open = rope.len_lines().saturating_sub(1);
+                        let follows = last.ends_line
+                            && last.line + 1 == open
+                            && motion::last_line(rope) < open;
+                        match follows {
+                            true => crate::wrap::rows_from(
+                                rope,
+                                crate::wrap::Anchor {
+                                    line: open,
+                                    index_in_line: 0,
+                                },
+                                m,
+                                1,
+                            ),
+                            false => Vec::new(),
+                        }
+                    },
+                );
                 rows.extend(more);
             }
             let last = rows.len() - 1;
@@ -694,7 +754,10 @@ impl Editor {
             'L' => last.saturating_sub(step).min(last.saturating_sub(below)),
             _ => last / 2,
         };
-        let at = at.max(above).min(last.saturating_sub(below).max(above)).min(last);
+        let at = at
+            .max(above)
+            .min(last.saturating_sub(below).max(above))
+            .min(last);
         Some(rows[at].line)
     }
 
@@ -752,7 +815,10 @@ impl Editor {
                 line -= 1;
             }
             let rows = crate::wrap::row_count_in_line(rope, line, m);
-            crate::wrap::Anchor { line, index_in_line: rows_in.min(rows.saturating_sub(1)) }
+            crate::wrap::Anchor {
+                line,
+                index_in_line: rows_in.min(rows.saturating_sub(1)),
+            }
         });
     }
 
@@ -773,7 +839,12 @@ impl Editor {
     fn scroll_the_page_with(
         &mut self,
         down: Option<bool>,
-        top_of: impl FnOnce(&ropey::Rope, crate::wrap::Anchor, crate::wrap::Measure, usize) -> crate::wrap::Anchor,
+        top_of: impl FnOnce(
+            &ropey::Rope,
+            crate::wrap::Anchor,
+            crate::wrap::Measure,
+            usize,
+        ) -> crate::wrap::Anchor,
     ) {
         let Some(rows) = self.page_rows() else { return };
         let height = self.window_rows(rows.len());
@@ -788,7 +859,10 @@ impl Editor {
         let width = self.wrap_width().unwrap_or(crate::wrap::NO_WRAP);
         let moved = self.with_page_measure(width, |rope, m| {
             use crate::wrap::{distance, position, rows_from, Anchor};
-            let was = Anchor { line: rows[0].line, index_in_line: rows[0].index_in_line };
+            let was = Anchor {
+                line: rows[0].line,
+                index_in_line: rows[0].index_in_line,
+            };
             // **vim's view stops with the file's last line at its top** (nvim:
             // `G` then `C-e` until it stands); the empty line after a closing
             // newline is no row of vim's. helix's goes on to that line, which
@@ -808,7 +882,8 @@ impl Editor {
             let page = rows_from(rope, top, m, height);
             // A jump pushes the cursor down from the top edge when it is
             // above that edge's row, up from the bottom edge otherwise.
-            let down = down.unwrap_or_else(|| page.get(above).is_some_and(|edge| head < edge.start));
+            let down =
+                down.unwrap_or_else(|| page.get(above).is_some_and(|edge| head < edge.start));
             // **A page with fewer rows than the margin pushes the cursor to
             // its last row**: helix's cursor goes to the file's end, the
             // empty line after a closing newline (`scroll` clamps the row it
@@ -816,13 +891,27 @@ impl Editor {
             // vim's stays on the file's last line, inside scrolloff, as nvim's
             // `cursor_correct` keeps none at the file's end.
             let shown = match vim {
-                true => page.iter().take_while(|r| Anchor { line: r.line, index_in_line: r.index_in_line } <= end).count().max(1),
+                true => page
+                    .iter()
+                    .take_while(|r| {
+                        Anchor {
+                            line: r.line,
+                            index_in_line: r.index_in_line,
+                        } <= end
+                    })
+                    .count()
+                    .max(1),
                 false => page.len(),
             };
             let edged = &page[..shown.min(page.len())];
             // …and keeps none below it there either (`Gzt` then `C-y`
             // leaves the cursor on the last line).
-            let ends = edged.last().is_some_and(|r| Anchor { line: r.line, index_in_line: r.index_in_line } >= end);
+            let ends = edged.last().is_some_and(|r| {
+                Anchor {
+                    line: r.line,
+                    index_in_line: r.index_in_line,
+                } >= end
+            });
             let below = if vim && ends { 0 } else { below };
             let edge = match down {
                 true => edged.get(above).or(edged.last()),
@@ -840,7 +929,9 @@ impl Editor {
                         true => {
                             let goal = crate::wrap::column_of(rope, head, m);
                             let mut at = edge.start;
-                            while at + 1 < edge.end && crate::wrap::column_of(rope, at + 1, m) <= goal {
+                            while at + 1 < edge.end
+                                && crate::wrap::column_of(rope, at + 1, m) <= goal
+                            {
                                 at += 1;
                             }
                             at
@@ -851,7 +942,10 @@ impl Editor {
             }
             let at = Anchor::from(position(rope, to, m));
             let row = distance(rope, top, at, m, height + 1).unwrap_or(0);
-            let span = (page.first().map_or(0, |r| r.start), page.last().map_or(0, |r| r.end));
+            let span = (
+                page.first().map_or(0, |r| r.start),
+                page.last().map_or(0, |r| r.end),
+            );
             Some((to, row, span))
         });
         let Some((to, row, span)) = moved else { return };
@@ -887,12 +981,18 @@ impl Editor {
             if to <= from || from > rope.len_chars() {
                 return false;
             }
-            let anchor = |z: &zong::Zong| zong::Anchor { line: z.line, index_in_line: z.index_in_line };
+            let anchor = |z: &zong::Zong| zong::Anchor {
+                line: z.line,
+                index_in_line: z.index_in_line,
+            };
             // The 縱 drawn, found by which 縱 the span ends with rather than
             // how far each reaches: a wrapped table row's first 縱 spans the
             // whole row ([`zong::page_of`]).
             let shown = zong::page_of(rope, (from, to), grid, self.page_columns.max(1));
-            let was = shown.first().map_or_else(|| zong::Anchor::from(zong::position(rope, from, grid)), anchor);
+            let was = shown.first().map_or_else(
+                || zong::Anchor::from(zong::position(rope, from, grid)),
+                anchor,
+            );
             let height = shown.len().max(1);
             let (above, below) = match vim {
                 true => self.vim_margins(height),
@@ -902,7 +1002,9 @@ impl Editor {
                 }
             };
             let top = match onward {
-                true => zong::zongs_from(rope, was, grid, n.max(1) + 1).last().map_or(was, anchor),
+                true => zong::zongs_from(rope, was, grid, n.max(1) + 1)
+                    .last()
+                    .map_or(was, anchor),
                 false => zong::retreat(rope, was, grid, n.max(1)),
             };
             // Nothing to scroll moves nothing under vim, as `C-y` at the top.
@@ -924,7 +1026,14 @@ impl Editor {
                     };
                     if pushed {
                         to = match vim {
-                            true => zong::at_slot(rope, at, self.sel.goal_slot().unwrap_or_else(|| zong::slot_of(rope, head, grid)), grid),
+                            true => zong::at_slot(
+                                rope,
+                                at,
+                                self.sel
+                                    .goal_slot()
+                                    .unwrap_or_else(|| zong::slot_of(rope, head, grid)),
+                                grid,
+                            ),
                             false => edge.start,
                         };
                     }
@@ -935,7 +1044,9 @@ impl Editor {
                 Some((to, row, span))
             }
         };
-        let Some((to, row, span)) = moved else { return true };
+        let Some((to, row, span)) = moved else {
+            return true;
+        };
         if to != head {
             let slot = self.sel.goal_slot();
             self.move_head(to);
@@ -966,7 +1077,10 @@ impl Editor {
                 line -= 1;
             }
             let count = zong::zong_count_in_line(rope, line, grid);
-            zong::Anchor { line, index_in_line: zongs_in.min(count.saturating_sub(1)) }
+            zong::Anchor {
+                line,
+                index_in_line: zongs_in.min(count.saturating_sub(1)),
+            }
         })
     }
 
@@ -985,7 +1099,10 @@ impl Editor {
     /// edge it fell past, the span the page will show written back as a
     /// guess, and where the cursor stands on it aimed at. `false` before a
     /// page has been drawn.
-    fn jump_the_zongs(&mut self, top_of: impl FnOnce(&ropey::Rope, zong::Grid, usize) -> zong::Anchor) -> bool {
+    fn jump_the_zongs(
+        &mut self,
+        top_of: impl FnOnce(&ropey::Rope, zong::Grid, usize) -> zong::Anchor,
+    ) -> bool {
         let (from, to) = self.page_span;
         let vim = self.keymap_rules().vim_scrolling;
         let head = self.sel.head();
@@ -999,8 +1116,13 @@ impl Editor {
             if to <= from || from > rope.len_chars() {
                 return false;
             }
-            let anchor = |z: &zong::Zong| zong::Anchor { line: z.line, index_in_line: z.index_in_line };
-            let height = zong::page_of(rope, (from, to), grid, self.page_columns.max(1)).len().max(1);
+            let anchor = |z: &zong::Zong| zong::Anchor {
+                line: z.line,
+                index_in_line: z.index_in_line,
+            };
+            let height = zong::page_of(rope, (from, to), grid, self.page_columns.max(1))
+                .len()
+                .max(1);
             let (above, below) = match vim {
                 true => self.vim_margins(height),
                 false => {
@@ -1021,7 +1143,10 @@ impl Editor {
             let to = match edge {
                 None => head,
                 Some(edge) if vim => {
-                    let slot = self.sel.goal_slot().unwrap_or_else(|| zong::slot_of(rope, head, grid));
+                    let slot = self
+                        .sel
+                        .goal_slot()
+                        .unwrap_or_else(|| zong::slot_of(rope, head, grid));
                     zong::at_slot(rope, anchor(edge), slot, grid)
                 }
                 Some(edge) => edge.start,
@@ -1075,14 +1200,26 @@ impl Editor {
     /// and the cursor goes to the new top line (`CTRL-F`) or the last one
     /// (`CTRL-B`), its column kept, then in by scrolloff. With nothing to
     /// scroll only the scrolloff moves it.
-    fn vim_turn_a_page(&mut self, down: bool, count: usize, rows: &[crate::wrap::Row], height: usize) {
+    fn vim_turn_a_page(
+        &mut self,
+        down: bool,
+        count: usize,
+        rows: &[crate::wrap::Row],
+        height: usize,
+    ) {
         let head = self.sel.head();
         let wanted = self.sel.goal();
         let width = self.wrap_width().unwrap_or(crate::wrap::NO_WRAP);
         let moved = self.with_page_measure(width, |rope, m| {
             use crate::wrap::{advance, retreat, rows_from, Anchor};
-            let top = Anchor { line: rows[0].line, index_in_line: rows[0].index_in_line };
-            let last = rows.last().map_or(top, |r| Anchor { line: r.line, index_in_line: r.index_in_line });
+            let top = Anchor {
+                line: rows[0].line,
+                index_in_line: rows[0].index_in_line,
+            };
+            let last = rows.last().map_or(top, |r| Anchor {
+                line: r.line,
+                index_in_line: r.index_in_line,
+            });
             let end = last_row(rope, m);
             let at_the_end = last >= end;
             let at_the_start = top == Anchor::default();
@@ -1119,10 +1256,15 @@ impl Editor {
                 (false, false) => page.len().checked_sub(1)?,
             };
             let goal = wanted.unwrap_or_else(|| self.standing_column(rope, head, m));
-            let span = (page.first().map_or(0, |r| r.start), page.last().map_or(0, |r| r.end));
+            let span = (
+                page.first().map_or(0, |r| r.start),
+                page.last().map_or(0, |r| r.end),
+            );
             Some((row, page.len(), span, new_top == Anchor::default(), goal))
         });
-        let Some((row, shown, span, from_the_start, goal)) = moved else { return };
+        let Some((row, shown, span, from_the_start, goal)) = moved else {
+            return;
+        };
         let ends_here = shown < height || span.1 >= self.last_row_end();
         let row = self.kept_off_the_edges(row, shown, height, from_the_start, ends_here);
         let mut to = self.on_page_row(span.0, row, goal);
@@ -1135,7 +1277,10 @@ impl Editor {
         // the top takes the cursor to its end, wanting that column after
         // (nvim 0.12, measured).
         if let (0, false, Some(w)) = (row, from_the_start, self.wrap_width()) {
-            let so = self.scrolloff_asked.get().unwrap_or(self.scrolloff_seen.get());
+            let so = self
+                .scrolloff_asked
+                .get()
+                .unwrap_or(self.scrolloff_seen.get());
             let rope = self.current_buffer().rope();
             let size = self.line_column(motion::line_end(rope, to));
             let col = self.with_page_measure(w, |rope, m| crate::wrap::column_of(rope, to, m));
@@ -1157,11 +1302,19 @@ impl Editor {
     /// that moves on a row's width at a time. `None` where it stays. (The
     /// rule's other half, for a column past the window's last row, has
     /// nothing to do here: a column here is one row's.)
-    fn column_past_scrolloff(col: usize, size: usize, so: usize, height: usize, width: usize) -> Option<usize> {
+    fn column_past_scrolloff(
+        col: usize,
+        size: usize,
+        so: usize,
+        height: usize,
+        width: usize,
+    ) -> Option<usize> {
         if so == 0 || width == 0 {
             return None;
         }
-        let mut so_cols = so.saturating_mul(width).min(height.saturating_sub(1) * width / 2);
+        let mut so_cols = so
+            .saturating_mul(width)
+            .min(height.saturating_sub(1) * width / 2);
         while so_cols > size && so_cols >= 2 * width {
             so_cols -= width;
         }
@@ -1205,49 +1358,70 @@ impl Editor {
         // would never scroll, and a cursor sent below that short page would go
         // back to its first line.
         let shows_the_end = self.page_span.1 >= self.last_row_end();
-        let (to, row, shown, span, from_the_start, goal) = self.with_page_measure(width, |rope, m| {
-            use crate::wrap::{advance, distance, position, retreat, rows_from, Anchor};
-            let top = Anchor { line: rows[0].line, index_in_line: rows[0].index_in_line };
-            // Never past the end: the view goes as far as puts the file's
-            // last row at the bottom, and no further when it shows that row.
-            let new_top = match down {
-                true => {
-                    let end = last_row(rope, m);
-                    let room = match rows.last().filter(|_| !shows_the_end) {
-                        Some(r) => {
-                            let bottom = Anchor { line: r.line, index_in_line: r.index_in_line };
-                            distance(rope, bottom, advance(rope, bottom, m, n).min(end), m, n).unwrap_or(0)
-                        }
-                        None => 0,
-                    };
-                    advance(rope, top, m, room)
-                }
-                false => retreat(rope, top, m, n),
-            };
-            let cursor = Anchor::from(position(rope, head, m));
-            let goes_to = match down {
-                true => advance(rope, cursor, m, n).min(last_row(rope, m)),
-                false => retreat(rope, cursor, m, n),
-            };
-            let mut page = rows_from(rope, new_top, m, height);
-            page.retain(|r| r.line <= motion::last_line(rope));
-            let goal = wanted.unwrap_or_else(|| self.standing_column(rope, head, m));
-            let (row, to) = match distance(rope, new_top, goes_to, m, height) {
-                Some(row) if row < page.len() => {
-                    let r = &page[row];
-                    let mut to = r.start;
-                    while to + 1 < r.end && crate::wrap::column_of(rope, to + 1, m) <= goal {
-                        to += 1;
+        let (to, row, shown, span, from_the_start, goal) =
+            self.with_page_measure(width, |rope, m| {
+                use crate::wrap::{advance, distance, position, retreat, rows_from, Anchor};
+                let top = Anchor {
+                    line: rows[0].line,
+                    index_in_line: rows[0].index_in_line,
+                };
+                // Never past the end: the view goes as far as puts the file's
+                // last row at the bottom, and no further when it shows that row.
+                let new_top = match down {
+                    true => {
+                        let end = last_row(rope, m);
+                        let room = match rows.last().filter(|_| !shows_the_end) {
+                            Some(r) => {
+                                let bottom = Anchor {
+                                    line: r.line,
+                                    index_in_line: r.index_in_line,
+                                };
+                                distance(rope, bottom, advance(rope, bottom, m, n).min(end), m, n)
+                                    .unwrap_or(0)
+                            }
+                            None => 0,
+                        };
+                        advance(rope, top, m, room)
                     }
-                    (row, to)
-                }
-                // Off the page: kept to its edge below.
-                Some(_) => (page.len().saturating_sub(1), page.last().map_or(head, |r| r.start)),
-                None => (0, page.first().map_or(head, |r| r.start)),
-            };
-            let span = (page.first().map_or(0, |r| r.start), page.last().map_or(0, |r| r.end));
-            (to, row, page.len(), span, new_top == Anchor::default(), goal)
-        });
+                    false => retreat(rope, top, m, n),
+                };
+                let cursor = Anchor::from(position(rope, head, m));
+                let goes_to = match down {
+                    true => advance(rope, cursor, m, n).min(last_row(rope, m)),
+                    false => retreat(rope, cursor, m, n),
+                };
+                let mut page = rows_from(rope, new_top, m, height);
+                page.retain(|r| r.line <= motion::last_line(rope));
+                let goal = wanted.unwrap_or_else(|| self.standing_column(rope, head, m));
+                let (row, to) = match distance(rope, new_top, goes_to, m, height) {
+                    Some(row) if row < page.len() => {
+                        let r = &page[row];
+                        let mut to = r.start;
+                        while to + 1 < r.end && crate::wrap::column_of(rope, to + 1, m) <= goal {
+                            to += 1;
+                        }
+                        (row, to)
+                    }
+                    // Off the page: kept to its edge below.
+                    Some(_) => (
+                        page.len().saturating_sub(1),
+                        page.last().map_or(head, |r| r.start),
+                    ),
+                    None => (0, page.first().map_or(head, |r| r.start)),
+                };
+                let span = (
+                    page.first().map_or(0, |r| r.start),
+                    page.last().map_or(0, |r| r.end),
+                );
+                (
+                    to,
+                    row,
+                    page.len(),
+                    span,
+                    new_top == Anchor::default(),
+                    goal,
+                )
+            });
         let ends_here = shown < height || span.1 >= self.last_row_end();
         let kept = self.kept_off_the_edges(row, shown, height, from_the_start, ends_here);
         let to = match kept == row {
@@ -1273,12 +1447,21 @@ impl Editor {
     /// The row the cursor may sit on, scrolloff rows in from either edge of
     /// the page, as nvim's `cursor_correct`: no room is kept above when the
     /// page starts the file, nor below when it ends it.
-    fn kept_off_the_edges(&self, row: usize, shown: usize, height: usize, starts: bool, ends: bool) -> usize {
+    fn kept_off_the_edges(
+        &self,
+        row: usize,
+        shown: usize,
+        height: usize,
+        starts: bool,
+        ends: bool,
+    ) -> usize {
         let (above, below) = self.vim_margins(height);
         let above = if starts { 0 } else { above };
         let below = if ends { 0 } else { below };
         let lowest = shown.saturating_sub(1).saturating_sub(below);
-        row.max(above).min(lowest.max(above)).min(shown.saturating_sub(1))
+        row.max(above)
+            .min(lowest.max(above))
+            .min(shown.saturating_sub(1))
     }
 
     /// **The rows vim keeps above and below the cursor** on a page of
@@ -1287,7 +1470,10 @@ impl Editor {
     /// one above until they meet, so with scrolloff 5 on six rows the cursor
     /// sits on the third, not the fourth (as nvim's `C-b` `C-y` `L` do).
     pub(super) fn vim_margins(&self, height: usize) -> (usize, usize) {
-        let so = self.scrolloff_asked.get().unwrap_or(self.scrolloff_seen.get());
+        let so = self
+            .scrolloff_asked
+            .get()
+            .unwrap_or(self.scrolloff_seen.get());
         (so.min(height.saturating_sub(1) / 2), so.min(height / 2))
     }
 
@@ -1310,7 +1496,12 @@ impl Editor {
     ///
     /// A centred cursor near the file's end sits lower, so the page is
     /// filled down to the last line.
-    pub fn vim_landing_row(height: usize, so: usize, landing: crate::editor::Landing, after: usize) -> usize {
+    pub fn vim_landing_row(
+        height: usize,
+        so: usize,
+        landing: crate::editor::Landing,
+        after: usize,
+    ) -> usize {
         use crate::editor::Landing;
         let last = height.saturating_sub(1);
         let centred = |more_above: bool| {
@@ -1361,7 +1552,9 @@ impl Editor {
             use crate::wrap::{position, rows_from, Anchor};
             let start = Anchor::from(position(rope, top, m));
             let rows = rows_from(rope, start, m, row + 1);
-            let Some(r) = rows.get(row).or(rows.last()) else { return top };
+            let Some(r) = rows.get(row).or(rows.last()) else {
+                return top;
+            };
             let mut to = r.start;
             while to + 1 < r.end && crate::wrap::column_of(rope, to + 1, m) <= goal {
                 to += 1;
@@ -1374,7 +1567,9 @@ impl Editor {
     /// first as a jump, the column kept (`nv_zet`, measured in nvim). helix's
     /// take no count.
     pub(super) fn vim_aim_at_line(&mut self, count: Option<usize>) {
-        let Some(n) = count.filter(|_| self.keymap_rules().vim_scrolling) else { return };
+        let Some(n) = count.filter(|_| self.keymap_rules().vim_scrolling) else {
+            return;
+        };
         let rope = self.current_buffer().rope();
         let line = n.saturating_sub(1).min(motion::last_line(rope));
         let here = rope.char_to_line(self.sel.head());
@@ -1407,7 +1602,9 @@ impl Editor {
         let line = match (down, count, first, last) {
             (true, Some(_), ..) => None,
             (true, None, _, Some(last)) => Some((last + 1).min(end)),
-            (false, Some(n), Some(first), Some(last)) => Some(n.saturating_sub(1).min(end).saturating_sub(last - first)),
+            (false, Some(n), Some(first), Some(last)) => {
+                Some(n.saturating_sub(1).min(end).saturating_sub(last - first))
+            }
             (false, None, Some(first), _) => Some(first.saturating_sub(1)),
             _ => None,
         };
@@ -1434,7 +1631,11 @@ impl Editor {
         let rope = self.current_buffer().rope();
         let first = motion::line_first_non_blank(rope, pos);
         let (start, end) = (motion::line_start(rope, pos), motion::line_end(rope, pos));
-        let blanks = end > start && rope.slice(start..end).chars().all(|c| c == ' ' || c == '\t');
+        let blanks = end > start
+            && rope
+                .slice(start..end)
+                .chars()
+                .all(|c| c == ' ' || c == '\t');
         match self.keymap_rules().caret_off_newline && first == start && blanks {
             true => motion::line_last(rope, pos),
             false => first,
@@ -1513,7 +1714,9 @@ impl Editor {
     }
 
     pub(super) fn go_to_screen(&mut self, which: char, nth: usize) {
-        let Some(line) = self.screen_line_kept(which, nth) else { return };
+        let Some(line) = self.screen_line_kept(which, nth) else {
+            return;
+        };
         // vim's `H` `M` `L` are jumps; helix's `gt` `gc` `gb` are not.
         if !self.keymap_rules().vim_scrolling {
             self.jumped = true;
@@ -1540,15 +1743,25 @@ impl Editor {
     /// (`getvcol`), so `0` on a tab-indented line and then `k` or `gg`
     /// lands under the tab's end (as in nvim).
     fn stands_at_tab_end(&self, rope: &ropey::Rope, head: usize) -> bool {
-        self.keymap_rules().caret_off_newline && self.mode == Mode::Normal && !self.extend && rope.get_char(head) == Some('\t')
+        self.keymap_rules().caret_off_newline
+            && self.mode == Mode::Normal
+            && !self.extend
+            && rope.get_char(head) == Some('\t')
     }
 
     /// The column the cursor at `head` stands at in the page's measure `m`
     /// (see [`Self::stands_at_tab_end`]).
-    pub(super) fn standing_column(&self, rope: &ropey::Rope, head: usize, m: crate::wrap::Measure) -> usize {
+    pub(super) fn standing_column(
+        &self,
+        rope: &ropey::Rope,
+        head: usize,
+        m: crate::wrap::Measure,
+    ) -> usize {
         let at = crate::wrap::column_of(rope, head, m);
         match self.stands_at_tab_end(rope, head) {
-            true => crate::wrap::column_of(rope, head + 1, m).saturating_sub(1).max(at),
+            true => crate::wrap::column_of(rope, head + 1, m)
+                .saturating_sub(1)
+                .max(at),
             false => at,
         }
     }
@@ -1560,7 +1773,10 @@ impl Editor {
         let start = rope.line_to_char(rope.char_to_line(pos));
         let ts = self.tab_stop();
         // Up to the grapheme the cursor is on, with room for its marks.
-        let text: String = rope.slice(start..(pos + 64).min(motion::line_end(rope, start))).chars().collect();
+        let text: String = rope
+            .slice(start..(pos + 64).min(motion::line_end(rope, start)))
+            .chars()
+            .collect();
         let (mut col, mut at) = (0, start);
         for g in yumete_cjk::graphemes(&text) {
             let w = match g {
@@ -1637,7 +1853,8 @@ impl Editor {
     /// The column vim's line jumps keep, `None` where they do not: helix's,
     /// and in a table's grid or cell, where the cell is the place.
     pub(super) fn line_jump_keeps(&self) -> Option<usize> {
-        (self.as_vim() && !self.grid_has_the_pane() && self.cell_far_wall().is_none()).then(|| self.column_wanted())
+        (self.as_vim() && !self.grid_has_the_pane() && self.cell_far_wall().is_none())
+            .then(|| self.column_wanted())
     }
 
     /// **跳到下一個/上一個函數或類**（`]f`/`[f`/`]c`/`[c`）。
@@ -1771,7 +1988,10 @@ impl Editor {
                 }
             }
         }
-        motion::Span::Over { anchor, head: head.max(anchor) }
+        motion::Span::Over {
+            anchor,
+            head: head.max(anchor),
+        }
     }
 
     /// **光標底下那一段 Markdown 標記**（`mi k`/`ma k`）。
@@ -1821,14 +2041,19 @@ impl Editor {
         let Some(construct) = runs
             .iter()
             .filter(|span| (span.start..span.end).contains(&at))
-            .filter(|span| runs.iter().any(|s| s.construct == span.construct && takes(s.kind)))
+            .filter(|span| {
+                runs.iter()
+                    .any(|s| s.construct == span.construct && takes(s.kind))
+            })
             .max_by_key(|span| span.start)
             .map(|span| span.construct)
         else {
             return motion::Span::Missed;
         };
-        let group: Vec<&crate::markdown::Span> =
-            runs.iter().filter(|span| span.construct == construct).collect();
+        let group: Vec<&crate::markdown::Span> = runs
+            .iter()
+            .filter(|span| span.construct == construct)
+            .collect();
         let (from, to) = match around {
             true => (
                 group.iter().map(|span| span.start).min().unwrap_or(at),
@@ -1843,7 +2068,10 @@ impl Editor {
             }
         };
         let (anchor, head) = (start + from, start + to.saturating_sub(1).max(from));
-        motion::Span::Over { anchor, head: head.max(anchor) }
+        motion::Span::Over {
+            anchor,
+            head: head.max(anchor),
+        }
     }
 
     /// **光標所在的那一句**（`mi s`/`ma s`，vim 的 `cis`/`das`）。
@@ -1932,7 +2160,10 @@ impl Editor {
                     false => {
                         let (anchor, head) =
                             (start + from, start + end.saturating_sub(1).max(from));
-                        return motion::Span::Over { anchor, head: head.max(anchor) };
+                        return motion::Span::Over {
+                            anchor,
+                            head: head.max(anchor),
+                        };
                     }
                 }
             }
@@ -1964,8 +2195,7 @@ impl Editor {
                 while end > from && chars[end - 1] == '\n' {
                     end -= 1;
                 }
-                let trails =
-                    end > from && chars[end - 1].is_whitespace() && chars[end - 1] != '\n';
+                let trails = end > from && chars[end - 1].is_whitespace() && chars[end - 1] != '\n';
                 if !trails {
                     while from > 0 && chars[from - 1].is_whitespace() && chars[from - 1] != '\n' {
                         from -= 1;
@@ -1988,7 +2218,10 @@ impl Editor {
             }
         }
         let (anchor, head) = (start + from, start + end.saturating_sub(1).max(from));
-        motion::Span::Over { anchor, head: head.max(anchor) }
+        motion::Span::Over {
+            anchor,
+            head: head.max(anchor),
+        }
     }
 
     /// **`mi u`/`ma u` — the clause the caret is in**: the run
@@ -2062,7 +2295,10 @@ impl Editor {
             }
         }
         let (anchor, head) = (start + from, start + end - 1);
-        motion::Span::Over { anchor, head: head.max(anchor) }
+        motion::Span::Over {
+            anchor,
+            head: head.max(anchor),
+        }
     }
 
     /// 光標底下那個**段落**（vim 的 `dip`/`dap`，B5）。
@@ -2114,7 +2350,10 @@ impl Editor {
             true => rope.line_to_char(end + 1).saturating_sub(1),
             false => motion::line_last(rope, rope.line_to_char(end)),
         };
-        motion::Span::Over { anchor: rope.line_to_char(first), head: tail }
+        motion::Span::Over {
+            anchor: rope.line_to_char(first),
+            head: tail,
+        }
     }
 
     /// **vim's `ip` and `ap` after an operator** (`current_par`), `count`
@@ -2132,7 +2371,10 @@ impl Editor {
             true => rope.line_to_char(end + 1).saturating_sub(1),
             false => motion::line_last(rope, rope.line_to_char(end)),
         };
-        motion::Span::Over { anchor: rope.line_to_char(first), head: tail }
+        motion::Span::Over {
+            anchor: rope.line_to_char(first),
+            head: tail,
+        }
     }
 
     /// 光標底下那個**詞**（`mi w`/`ma w`）。vim 的 keymap 走
@@ -2159,9 +2401,10 @@ impl Editor {
         // takes the object up to and including where that walk ends.
         if self.keymap_rules().vim_text_objects {
             return match self.vim_word_object(around, big, count) {
-                Ok(VimWordObject { start, end, .. }) => {
-                    motion::Span::Over { anchor: start.min(end), head: start.max(end) }
-                }
+                Ok(VimWordObject { start, end, .. }) => motion::Span::Over {
+                    anchor: start.min(end),
+                    head: start.max(end),
+                },
                 Err(_) => motion::Span::Missed,
             };
         }
@@ -2180,7 +2423,10 @@ impl Editor {
             false => self.word_grain(),
         };
         let words = crate::motion::line_words(&rope, line, grain, self.segmenter.as_ref());
-        let here = words.iter().find(|&&(a, b)| (a..b).contains(&self.sel.head())).copied();
+        let here = words
+            .iter()
+            .find(|&&(a, b)| (a..b).contains(&self.sel.head()))
+            .copied();
         let Some((from, to)) = here.or_else(|| {
             // **停在空白上的時候，那一串空白就是「詞」**——vim 的規矩，而這裏
             // 特別要緊：`w` 走完光標正停在詞後面那個空格上（本編輯器的 `w` 連
@@ -2216,12 +2462,9 @@ impl Editor {
                 let bline = rope.char_to_line(b.min(rope.len_chars()));
                 let ahead = match bline == line {
                     true => words.clone(),
-                    false => crate::motion::line_words(
-                        &rope,
-                        bline,
-                        grain,
-                        self.segmenter.as_ref(),
-                    ),
+                    false => {
+                        crate::motion::line_words(&rope, bline, grain, self.segmenter.as_ref())
+                    }
                 };
                 if let Some(&(_, end)) = ahead.iter().find(|&&(s, _)| s >= b) {
                     b = end;
@@ -2275,16 +2518,10 @@ impl Editor {
             }
             // 單位可能落在下一行上，所以每一趟都問「`at` 在哪一行」。
             let at_line = rope.char_to_line(at);
-            let at_end = rope.line_to_char(at_line)
-                + crate::zong::line_chars(&rope, at_line).len();
+            let at_end = rope.line_to_char(at_line) + crate::zong::line_chars(&rope, at_line).len();
             let ahead = match at_line == line {
                 true => words.clone(),
-                false => crate::motion::line_words(
-                    &rope,
-                    at_line,
-                    grain,
-                    self.segmenter.as_ref(),
-                ),
+                false => crate::motion::line_words(&rope, at_line, grain, self.segmenter.as_ref()),
             };
             let mut end = match rope.char(at).is_whitespace() {
                 true => {
@@ -2332,7 +2569,10 @@ impl Editor {
                 a -= 1;
             }
         }
-        motion::Span::Over { anchor: a, head: b.max(a) }
+        motion::Span::Over {
+            anchor: a,
+            head: b.max(a),
+        }
     }
 
     /// **vim's `iw`/`aw`/`iW`/`aW`**, step for step as vim's `current_word`
@@ -2412,7 +2652,11 @@ impl Editor {
             }
             w.p = end;
         }
-        Ok(VimWordObject { start, end: w.p, inclusive })
+        Ok(VimWordObject {
+            start,
+            end: w.p,
+            inclusive,
+        })
     }
 
     /// Wrap the selection in the pair named by `c` (`ms`).
@@ -2451,7 +2695,9 @@ impl Editor {
         let done = {
             let buffer = self.current_buffer_mut();
             // The closer first, so writing it cannot shift the opener.
-            buffer.insert(end, close).and_then(|()| buffer.insert(start, open))
+            buffer
+                .insert(end, close)
+                .and_then(|()| buffer.insert(start, open))
         };
         if !self.applied(done) {
             return;
@@ -2468,7 +2714,8 @@ impl Editor {
         // and `` `] `` on the closer, the last character it put.
         if self.keymap_rules().vim_surround {
             self.sel.set_head(start);
-            self.current_buffer_mut().set_change_span(start, end + marks - 1);
+            self.current_buffer_mut()
+                .set_change_span(start, end + marks - 1);
         }
         self.clamp_cursor();
     }
@@ -2483,10 +2730,19 @@ impl Editor {
     /// `mdm` on `[字](網址)` takes only `[` and `]` and leaves `字(網址)`, as
     /// helix's does, and `mdk` takes the link.
     pub(super) fn markup_around_the_cursor(&self) -> Option<(usize, usize, usize, usize)> {
-        match (self.markup_object_span(true), self.markup_object_span(false)) {
+        match (
+            self.markup_object_span(true),
+            self.markup_object_span(false),
+        ) {
             (
-                motion::Span::Over { anchor: out, head: out_end },
-                motion::Span::Over { anchor: inn, head: inn_end },
+                motion::Span::Over {
+                    anchor: out,
+                    head: out_end,
+                },
+                motion::Span::Over {
+                    anchor: inn,
+                    head: inn_end,
+                },
             ) if out < inn || out_end > inn_end => Some((out, inn, inn_end + 1, out_end + 1)),
             // The same width both ways: this construct has no marks to take.
             _ => None,
@@ -2531,7 +2787,8 @@ impl Editor {
             // Marks rarely nest, and a count is not theirs to read.
             return self.markup_around_the_cursor();
         }
-        self.pair_to_change(which, count).map(|(open, close)| (open, open + 1, close, close + 1))
+        self.pair_to_change(which, count)
+            .map(|(open, close)| (open, open + 1, close, close + 1))
     }
 
     /// The pair `md`/`mr` act on: the two characters' positions — the
@@ -2559,7 +2816,9 @@ impl Editor {
             ch => super::pair_family(ch)
                 .into_iter()
                 .filter_map(|(open, close)| match open == close {
-                    true => super::quoted(rope, here, open).filter(|&(a, b)| a <= here && here <= b),
+                    true => {
+                        super::quoted(rope, here, open).filter(|&(a, b)| a <= here && here <= b)
+                    }
                     false => surrounding(rope, here, open, close),
                 })
                 .max_by_key(|&(open, _)| open),
@@ -2688,7 +2947,9 @@ impl Editor {
         let done = {
             let buffer = self.current_buffer_mut();
             // The closer first, so removing it cannot shift the opener.
-            buffer.remove(inn_end..out_end).and_then(|()| buffer.remove(out..inn))
+            buffer
+                .remove(inn_end..out_end)
+                .and_then(|()| buffer.remove(out..inn))
         };
         if !self.applied(done) {
             return;
@@ -2697,7 +2958,8 @@ impl Editor {
         // where the opener stood, `` `] `` on the text's last character.
         if vim {
             let kept = inn_end - inn;
-            self.current_buffer_mut().set_change_span(out, out + kept.saturating_sub(1));
+            self.current_buffer_mut()
+                .set_change_span(out, out + kept.saturating_sub(1));
             self.set_cursor(out);
             self.clamp_cursor();
             return;
@@ -3290,7 +3552,11 @@ impl Editor {
     /// **The page's measure** at `width`: what is hidden, folded, drawn and
     /// indented, as the renderer lays the rows out, so a key asking about
     /// rows and columns asks about the ones on the screen.
-    pub(super) fn with_page_measure<R>(&self, width: usize, f: impl FnOnce(&ropey::Rope, crate::wrap::Measure) -> R) -> R {
+    pub(super) fn with_page_measure<R>(
+        &self,
+        width: usize,
+        f: impl FnOnce(&ropey::Rope, crate::wrap::Measure) -> R,
+    ) -> R {
         // The filler rows of a side-by-side view are rows `j`, `C-d` and `G`
         // walk past (#518); none outside one.
         let pads = |line: usize| self.diff_pads(width, line);
@@ -3300,7 +3566,11 @@ impl Editor {
 
     /// [`Self::with_page_measure`] without the filler rows: each line's own
     /// rows, which are what the filler rows are worked out from.
-    pub(super) fn with_bare_measure<R>(&self, width: usize, f: impl FnOnce(&ropey::Rope, crate::wrap::Measure) -> R) -> R {
+    pub(super) fn with_bare_measure<R>(
+        &self,
+        width: usize,
+        f: impl FnOnce(&ropey::Rope, crate::wrap::Measure) -> R,
+    ) -> R {
         let hide = |line: usize| self.hidden_on_line(line);
         let fold = |line: usize| self.line_is_folded(line);
         let drawn = |line: usize| self.drawn_on_line(line);
@@ -3311,7 +3581,8 @@ impl Editor {
         let flat = |line: usize| self.table_row_at(line);
         // 一行的前綴寬度索引：不折行的長行上，光標的列
         // 不必每動一下就把前面那一整段逐字素走一遍。
-        let widths = |rope: &ropey::Rope, line: usize, span: usize| self.line_widths(rope, line, span);
+        let widths =
+            |rope: &ropey::Rope, line: usize, span: usize| self.line_widths(rope, line, span);
         let rope = self.current_buffer().rope();
         let m = crate::wrap::Measure::new(width, &hide)
             .with_indent(self.paragraph_indent())
@@ -3342,7 +3613,10 @@ impl Editor {
             let len = motion::line_text(rope, line).chars().count();
             let rows = crate::wrap::rows_of_line(rope, line, m);
             let col = head - start;
-            let i = rows.partition_point(|&(s, _)| s <= col).saturating_sub(1).min(rows.len().saturating_sub(1));
+            let i = rows
+                .partition_point(|&(s, _)| s <= col)
+                .saturating_sub(1)
+                .min(rows.len().saturating_sub(1));
             let (a, b) = rows.get(i).copied().unwrap_or((0, len));
             let (a, b) = (start + a.min(len), start + b.min(len));
             let last = b.saturating_sub(1).max(a);
@@ -3399,19 +3673,19 @@ impl Editor {
                 false => self.wrap_width().unwrap_or(crate::wrap::NO_WRAP),
             };
             self.with_page_measure(width, |rope, m| {
-            // Warning: **目標列現在在這一段自己身上**（#405）。没記過就現算一次——新長出來
-            // 的選區、剛從別處跳過來的光標都會落到這一支上。
-            //
-            // Warning: **算完要記回去**：`j` 自己不叫 `refresh_goal_column`（那正是它保得住
-            // 目標列的原因），所以這裏不記的話，下一次 `j` 又從**已經被壓到行尾的**那
-            // 一列現算，連按兩下就再也回不到原來那一列了。
-            let goal = self.sel.goal();
-            let goal = goal.unwrap_or_else(|| self.standing_column(rope, self.sel.head(), m));
-            let pos = match up {
-                true => crate::wrap::prev_row(rope, self.sel.head(), m, goal),
-                false => crate::wrap::next_row(rope, self.sel.head(), m, goal),
-            };
-            (pos, goal)
+                // Warning: **目標列現在在這一段自己身上**（#405）。没記過就現算一次——新長出來
+                // 的選區、剛從別處跳過來的光標都會落到這一支上。
+                //
+                // Warning: **算完要記回去**：`j` 自己不叫 `refresh_goal_column`（那正是它保得住
+                // 目標列的原因），所以這裏不記的話，下一次 `j` 又從**已經被壓到行尾的**那
+                // 一列現算，連按兩下就再也回不到原來那一列了。
+                let goal = self.sel.goal();
+                let goal = goal.unwrap_or_else(|| self.standing_column(rope, self.sel.head(), m));
+                let pos = match up {
+                    true => crate::wrap::prev_row(rope, self.sel.head(), m, goal),
+                    false => crate::wrap::next_row(rope, self.sel.head(), m, goal),
+                };
+                (pos, goal)
             })
         };
         // vim 鍵位下檔尾那條虛行到不了，所以瞄到那裏的 `j` 是一次失手——連目標
@@ -3599,7 +3873,10 @@ impl Editor {
     /// cell, which is nearly every cell. Paging is not here at all: it is not
     /// a [`motion::Motion`].
     fn walled(&self, what: motion::Motion, span: motion::Span) -> motion::Span {
-        if matches!(what, motion::Motion::Line { .. } | motion::Motion::Screen { .. }) {
+        if matches!(
+            what,
+            motion::Motion::Line { .. } | motion::Motion::Screen { .. }
+        ) {
             return span;
         }
         let Some((from, to)) = self.cell_walls() else {
@@ -3698,7 +3975,8 @@ impl Editor {
         // off it onto the line below. Both are a step the clamps would answer
         // by the *file* line, and neither leaves the cell.
         let onto_the_break = rope.get_char(pos) == Some('\n');
-        if !onto_the_break && rope.char_to_line(pos) == rope.char_to_line(here.min(rope.len_chars()))
+        if !onto_the_break
+            && rope.char_to_line(pos) == rope.char_to_line(here.min(rope.len_chars()))
         {
             return None;
         }
@@ -3834,7 +4112,11 @@ impl Editor {
                 }
             }
             motion::Motion::WordBack(grain) => motion::word_back(rope, self.sel.head(), grain, seg),
-            motion::Motion::Find { forward, target, till } => {
+            motion::Motion::Find {
+                forward,
+                target,
+                till,
+            } => {
                 let across = !self.keymap_rules().find_in_line;
                 motion::find_char(rope, self.sel.head(), forward, target, till, nth, across)
             }
@@ -3931,18 +4213,26 @@ impl Editor {
                     _ => motion::Span::Missed,
                 }
             }
-            motion::Motion::Object { what: motion::Object::Word { big }, around, count } => {
-                self.word_object_span(around, big, count)
-            }
-            motion::Motion::Object { what: motion::Object::Markup, around, .. } => {
-                self.markup_object_span(around)
-            }
-            motion::Motion::Object { what: motion::Object::Sentence, around, .. } => {
-                self.sentence_object_span(around)
-            }
-            motion::Motion::Object { what: motion::Object::Clause, around, .. } => {
-                self.clause_object_span(around)
-            }
+            motion::Motion::Object {
+                what: motion::Object::Word { big },
+                around,
+                count,
+            } => self.word_object_span(around, big, count),
+            motion::Motion::Object {
+                what: motion::Object::Markup,
+                around,
+                ..
+            } => self.markup_object_span(around),
+            motion::Motion::Object {
+                what: motion::Object::Sentence,
+                around,
+                ..
+            } => self.sentence_object_span(around),
+            motion::Motion::Object {
+                what: motion::Object::Clause,
+                around,
+                ..
+            } => self.clause_object_span(around),
             motion::Motion::Object {
                 what: motion::Object::Pair { open, close },
                 around,
@@ -3950,28 +4240,35 @@ impl Editor {
             } => self.pair_span(open, close, around, count),
             // With a count, the count-th pair out of **any** kind (helix's
             // `2mim`): `f[a(b)c]` on `b` is `[…]`, not a second `(`.
-            motion::Motion::Object { what: motion::Object::NearestPair, around, count } => {
-                match (count, self.nearest_pair_chars()) {
-                    (1, Some((open, close))) => self.pair_span(open, close, around, 1),
-                    (_, Some(_)) => match self.pair_to_change('m', count) {
-                        Some((start, end)) => {
-                            let (anchor, head) = match around {
-                                true => (start, end),
-                                false => (start + 1, end.saturating_sub(1)),
-                            };
-                            motion::Span::Over { anchor, head: head.max(anchor) }
+            motion::Motion::Object {
+                what: motion::Object::NearestPair,
+                around,
+                count,
+            } => match (count, self.nearest_pair_chars()) {
+                (1, Some((open, close))) => self.pair_span(open, close, around, 1),
+                (_, Some(_)) => match self.pair_to_change('m', count) {
+                    Some((start, end)) => {
+                        let (anchor, head) = match around {
+                            true => (start, end),
+                            false => (start + 1, end.saturating_sub(1)),
+                        };
+                        motion::Span::Over {
+                            anchor,
+                            head: head.max(anchor),
                         }
-                        None => motion::Span::Missed,
-                    },
-                    (_, None) => motion::Span::Missed,
-                }
-            }
-            motion::Motion::Object { what: motion::Object::Paragraph, around, count } => {
-                match self.keymap_rules().vim_text_objects {
-                    true => self.vim_paragraph_span(around, count),
-                    false => self.paragraph_span(around),
-                }
-            }
+                    }
+                    None => motion::Span::Missed,
+                },
+                (_, None) => motion::Span::Missed,
+            },
+            motion::Motion::Object {
+                what: motion::Object::Paragraph,
+                around,
+                count,
+            } => match self.keymap_rules().vim_text_objects {
+                true => self.vim_paragraph_span(around, count),
+                false => self.paragraph_span(around),
+            },
         }
     }
 
@@ -4004,8 +4301,6 @@ impl Editor {
             motion::Span::Missed => {}
         }
     }
-
-
 
     /// Step forward one word, selecting it (`w` / `W`).
     ///
@@ -4081,7 +4376,14 @@ impl<'a> VimWalker<'a> {
     ) -> Self {
         let last = motion::last_line(rope);
         let p = at.min(motion::line_end(rope, rope.line_to_char(last)));
-        VimWalker { rope, grain, seg, last, words: Default::default(), p }
+        VimWalker {
+            rope,
+            grain,
+            seg,
+            last,
+            words: Default::default(),
+            p,
+        }
     }
 
     fn line(&self) -> usize {
@@ -4271,7 +4573,10 @@ fn last_row(rope: &ropey::Rope, m: crate::wrap::Measure) -> crate::wrap::Anchor 
     while line > 0 && m.folded(line) {
         line -= 1;
     }
-    crate::wrap::Anchor { line, index_in_line: crate::wrap::row_count_in_line(rope, line, m).saturating_sub(1) }
+    crate::wrap::Anchor {
+        line,
+        index_in_line: crate::wrap::row_count_in_line(rope, line, m).saturating_sub(1),
+    }
 }
 
 /// **vim's `current_par`** over `count` paragraphs from line `cursor`: the
@@ -4279,7 +4584,12 @@ fn last_row(rope: &ropey::Rope, m: crate::wrap::Measure) -> crate::wrap::Anchor 
 /// count asks, `ap` taking the blank lines after each (or, with none after
 /// the last, those before the first), as the first and last line. `None`
 /// when the count runs off the file, which vim's motion fails on.
-fn vim_paragraph_lines(rope: &ropey::Rope, cursor: isize, around: bool, count: usize) -> Option<(isize, isize)> {
+fn vim_paragraph_lines(
+    rope: &ropey::Rope,
+    cursor: isize,
+    around: bool,
+    count: usize,
+) -> Option<(isize, isize)> {
     let last = motion::last_line(rope) as isize;
     let white = |line: isize| rope.line(line as usize).to_string().trim().is_empty();
     let count = count.max(1);
@@ -4338,14 +4648,42 @@ mod tests {
     /// **三族括號各問一次**，兩頭都認：站在開的那一半上往後找，站在閉的那一半上往前找。
     #[test]
     fn the_partner_of_the_bracket_under_the_cursor() {
-        assert_eq!(at_char("a(bc)d", 1).matching_bracket(), Some(4), "( 的另一半");
-        assert_eq!(at_char("a(bc)d", 4).matching_bracket(), Some(1), ") 的另一半");
-        assert_eq!(at_char("a[bc]d", 1).matching_bracket(), Some(4), "[ 的另一半");
-        assert_eq!(at_char("a[bc]d", 4).matching_bracket(), Some(1), "] 的另一半");
-        assert_eq!(at_char("a{bc}d", 1).matching_bracket(), Some(4), "花括號的另一半");
-        assert_eq!(at_char("a{bc}d", 4).matching_bracket(), Some(1), "花括號，從閉的那一半");
+        assert_eq!(
+            at_char("a(bc)d", 1).matching_bracket(),
+            Some(4),
+            "( 的另一半"
+        );
+        assert_eq!(
+            at_char("a(bc)d", 4).matching_bracket(),
+            Some(1),
+            ") 的另一半"
+        );
+        assert_eq!(
+            at_char("a[bc]d", 1).matching_bracket(),
+            Some(4),
+            "[ 的另一半"
+        );
+        assert_eq!(
+            at_char("a[bc]d", 4).matching_bracket(),
+            Some(1),
+            "] 的另一半"
+        );
+        assert_eq!(
+            at_char("a{bc}d", 1).matching_bracket(),
+            Some(4),
+            "花括號的另一半"
+        );
+        assert_eq!(
+            at_char("a{bc}d", 4).matching_bracket(),
+            Some(1),
+            "花括號，從閉的那一半"
+        );
         // 中文稿子裏的括號也一樣——`PAIRS` 十九對全收。
-        assert_eq!(at_char("他說（不）了", 2).matching_bracket(), Some(4), "全角括號的另一半");
+        assert_eq!(
+            at_char("他說（不）了", 2).matching_bracket(),
+            Some(4),
+            "全角括號的另一半"
+        );
     }
 
     /// **巢狀的數層數**：外面那一對配外面那一對。
@@ -4354,28 +4692,52 @@ mod tests {
         // 套着的：(a(b)c)
         let text = "(a(b)c)";
         assert_eq!(at_char(text, 0).matching_bracket(), Some(6), "外層");
-        assert_eq!(at_char(text, 6).matching_bracket(), Some(0), "外層，從閉的那一半數回去");
+        assert_eq!(
+            at_char(text, 6).matching_bracket(),
+            Some(0),
+            "外層，從閉的那一半數回去"
+        );
         assert_eq!(at_char(text, 2).matching_bracket(), Some(4), "內層");
-        assert_eq!(at_char(text, 4).matching_bracket(), Some(2), "內層，從閉的那一半數回去");
+        assert_eq!(
+            at_char(text, 4).matching_bracket(),
+            Some(2),
+            "內層，從閉的那一半數回去"
+        );
         // 並排的：((a)(b))——第 1 格那個 `(` 配的是第 3 格，不是最外面那一個。
         let text = "((a)(b))";
         assert_eq!(at_char(text, 0).matching_bracket(), Some(7), "最外層");
         assert_eq!(at_char(text, 1).matching_bracket(), Some(3), "並排的第一對");
         assert_eq!(at_char(text, 4).matching_bracket(), Some(6), "並排的第二對");
-        assert_eq!(at_char(text, 7).matching_bracket(), Some(0), "從最外面那一半數回去");
+        assert_eq!(
+            at_char(text, 7).matching_bracket(),
+            Some(0),
+            "從最外面那一半數回去"
+        );
     }
 
     /// **光標不在括號上就什麼都不說。** 這一條是整件事的閘：答了就有一格被塗成金的。
     #[test]
     fn an_ordinary_character_has_no_partner() {
         assert_eq!(at_char("a(bc)d", 0).matching_bracket(), None, "字母 a");
-        assert_eq!(at_char("a(bc)d", 2).matching_bracket(), None, "括號裏面的 b");
+        assert_eq!(
+            at_char("a(bc)d", 2).matching_bracket(),
+            None,
+            "括號裏面的 b"
+        );
         assert_eq!(at_char("a(bc)d", 5).matching_bracket(), None, "字母 d");
         assert_eq!(at_char("", 0).matching_bracket(), None, "空緩衝");
         // 配不上的括號也没有另一半——掃到底，答 `None`。
-        assert_eq!(at_char("a(bc", 1).matching_bracket(), None, "没有閉的那一半");
+        assert_eq!(
+            at_char("a(bc", 1).matching_bracket(),
+            None,
+            "没有閉的那一半"
+        );
         // 引號的兩半長得一樣，說不出另一半在哪一邊（見那一支的 Warning）。
-        assert_eq!(at_char("a\"bc\"d", 1).matching_bracket(), None, "半角雙引號");
+        assert_eq!(
+            at_char("a\"bc\"d", 1).matching_bracket(),
+            None,
+            "半角雙引號"
+        );
     }
 
     /// **量一量：最壞的那一檔有多貴。**

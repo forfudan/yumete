@@ -54,12 +54,17 @@ fn the_notice_names_commands_the_editor_still_has() {
         r":format\n",
     ] {
         let said = notice(&path, keys);
-        assert!(!said.is_empty(), "{keys} should have been dropped and said so");
+        assert!(
+            !said.is_empty(),
+            "{keys} should have been dropped and said so"
+        );
         // The names it prints, `:` to the end of the word. A name may be one
         // of two on a row (「`:format / :run`」), so every one is read.
         for name in said.split(':').skip(1) {
-            let name: String =
-                name.chars().take_while(|c| c.is_ascii_lowercase() || *c == '-').collect();
+            let name: String = name
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '-')
+                .collect();
             if name.len() < 2 {
                 continue;
             }

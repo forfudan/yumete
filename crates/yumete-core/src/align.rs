@@ -191,8 +191,14 @@ impl Alignment {
                 .filter(|(_, b)| !b.changed)
                 .filter_map(|(i, b)| {
                     let from = if i > 0 { CONTEXT } else { 0 };
-                    let to = b.old.len().saturating_sub(if i < last { CONTEXT } else { 0 });
-                    (to >= from + FOLD_LEAST).then(|| Run { old: b.old.start + from..b.old.start + to, new: b.new.start + from..b.new.start + to })
+                    let to = b
+                        .old
+                        .len()
+                        .saturating_sub(if i < last { CONTEXT } else { 0 });
+                    (to >= from + FOLD_LEAST).then(|| Run {
+                        old: b.old.start + from..b.old.start + to,
+                        new: b.new.start + from..b.new.start + to,
+                    })
                 })
                 .collect()
         })
@@ -270,7 +276,10 @@ impl Alignment {
                     change.old.end = block.old.end;
                     change.new.end = block.new.end;
                 }
-                (true, _, _) => out.push(Change { old: block.old.clone(), new: block.new.clone() }),
+                (true, _, _) => out.push(Change {
+                    old: block.old.clone(),
+                    new: block.new.clone(),
+                }),
                 _ => {}
             }
             last_changed = block.changed;
@@ -282,7 +291,9 @@ impl Alignment {
     /// block, the line as far into a changed one (or its last), the place of
     /// a change the other side has no lines of.
     pub fn twin_line(&self, side: Side, line: usize) -> usize {
-        let Some(b) = self.block_of(side, line) else { return line };
+        let Some(b) = self.block_of(side, line) else {
+            return line;
+        };
         let block = &self.blocks[b];
         let (mine, theirs) = (block.on(side), block.on(side.other()));
         theirs.start + (line - mine.start).min(theirs.len().saturating_sub(1))
@@ -293,7 +304,12 @@ impl Alignment {
     /// The difference to the other side's height when this line ends its
     /// block (or its pair, in an unchanged block), plus the whole height of
     /// every following block this side has no lines in.
-    pub fn pads_after(&self, side: Side, line: usize, rows: &dyn Fn(Side, usize) -> usize) -> usize {
+    pub fn pads_after(
+        &self,
+        side: Side,
+        line: usize,
+        rows: &dyn Fn(Side, usize) -> usize,
+    ) -> usize {
         self.pads(side, line, rows, true)
     }
 
@@ -302,12 +318,25 @@ impl Alignment {
     /// only where a caret shows one's markup, and measuring every line of
     /// both texts to find that row or two would cost what the whole
     /// estimate costs.
-    pub fn change_pads_after(&self, side: Side, line: usize, rows: &dyn Fn(Side, usize) -> usize) -> usize {
+    pub fn change_pads_after(
+        &self,
+        side: Side,
+        line: usize,
+        rows: &dyn Fn(Side, usize) -> usize,
+    ) -> usize {
         self.pads(side, line, rows, false)
     }
 
-    fn pads(&self, side: Side, line: usize, rows: &dyn Fn(Side, usize) -> usize, unchanged: bool) -> usize {
-        let Some(b) = self.block_of(side, line) else { return 0 };
+    fn pads(
+        &self,
+        side: Side,
+        line: usize,
+        rows: &dyn Fn(Side, usize) -> usize,
+        unchanged: bool,
+    ) -> usize {
+        let Some(b) = self.block_of(side, line) else {
+            return 0;
+        };
         let block = &self.blocks[b];
         let mine = block.on(side);
         let ends = line + 1 == mine.end;
@@ -327,7 +356,13 @@ impl Alignment {
     }
 
     /// The part of [`Self::pads_after`] that levels `line`'s own block.
-    fn own_pad(&self, b: usize, side: Side, line: usize, rows: &dyn Fn(Side, usize) -> usize) -> usize {
+    fn own_pad(
+        &self,
+        b: usize,
+        side: Side,
+        line: usize,
+        rows: &dyn Fn(Side, usize) -> usize,
+    ) -> usize {
         let block = &self.blocks[b];
         let mine = block.on(side);
         let theirs = block.on(side.other());
@@ -361,7 +396,13 @@ impl Alignment {
     /// `(line, index)` on the other side; walking `offset` rows on from it
     /// with the other side's own measure lands on the twin row, because each
     /// block takes the same rows on both sides.
-    pub fn twin(&self, side: Side, line: usize, index: usize, rows: &dyn Fn(Side, usize) -> usize) -> ((usize, usize), usize) {
+    pub fn twin(
+        &self,
+        side: Side,
+        line: usize,
+        index: usize,
+        rows: &dyn Fn(Side, usize) -> usize,
+    ) -> ((usize, usize), usize) {
         let other = side.other();
         let lead_mine = match line {
             0 => self.lead(side, rows),
@@ -396,13 +437,21 @@ impl Alignment {
             .iter()
             .rposition(|x| !x.on(other).is_empty())
             .map_or(0, |i| i + 1);
-        let skipped: usize = self.blocks[first_of_run..b].iter().map(|x| sum(x.on(side), side, rows)).sum();
+        let skipped: usize = self.blocks[first_of_run..b]
+            .iter()
+            .map(|x| sum(x.on(side), side, rows))
+            .sum();
         match theirs.start {
             0 => ((0, skipped), offset),
             start => {
                 let above = start - 1;
                 let index = match self.block_of(other, above) {
-                    Some(pb) => lead_of(above) + rows(other, above) + self.own_pad(pb, other, above, rows) + skipped,
+                    Some(pb) => {
+                        lead_of(above)
+                            + rows(other, above)
+                            + self.own_pad(pb, other, above, rows)
+                            + skipped
+                    }
                     None => skipped,
                 };
                 ((above, index), offset)
@@ -428,7 +477,13 @@ pub struct Window {
 /// across an edge is cut there, since its lines pair one to one; the rest is
 /// aligned afresh. A changed block across or beside an edge goes in with
 /// the rest, since how its lines pair is the token diff's answer.
-pub fn respliced(prev: &Alignment, old: &[&str], new: &[&str], window: Window, segment: &dyn Fn(&str) -> Vec<(usize, usize)>) -> Alignment {
+pub fn respliced(
+    prev: &Alignment,
+    old: &[&str],
+    new: &[&str],
+    window: Window,
+    segment: &dyn Fn(&str) -> Vec<(usize, usize)>,
+) -> Alignment {
     let (head_o, head_n) = (window.old.0, window.new.0);
     let (end_o, end_n) = (window.was.0 - window.old.1, window.was.1 - window.new.1);
     // Unchanged blocks cut at the four edges.
@@ -441,19 +496,34 @@ pub fn respliced(prev: &Alignment, old: &[&str], new: &[&str], window: Window, s
         let mut cuts: Vec<usize> = [head_o, end_o]
             .iter()
             .filter_map(|&e| e.checked_sub(b.old.start))
-            .chain([head_n, end_n].iter().filter_map(|&e| e.checked_sub(b.new.start)))
+            .chain(
+                [head_n, end_n]
+                    .iter()
+                    .filter_map(|&e| e.checked_sub(b.new.start)),
+            )
             .filter(|&k| k > 0 && k < b.old.len())
             .collect();
         cuts.sort_unstable();
         cuts.dedup();
         let mut from = 0;
         for k in cuts.into_iter().chain(std::iter::once(b.old.len())) {
-            blocks.push(Block { old: b.old.start + from..b.old.start + k, new: b.new.start + from..b.new.start + k, changed: false });
+            blocks.push(Block {
+                old: b.old.start + from..b.old.start + k,
+                new: b.new.start + from..b.new.start + k,
+                changed: false,
+            });
             from = k;
         }
     }
-    let head = blocks.iter().take_while(|b| b.old.end <= head_o && b.new.end <= head_n).count();
-    let mut tail = blocks[head..].iter().rev().take_while(|b| b.old.start >= end_o && b.new.start >= end_n).count();
+    let head = blocks
+        .iter()
+        .take_while(|b| b.old.end <= head_o && b.new.end <= head_n)
+        .count();
+    let mut tail = blocks[head..]
+        .iter()
+        .rev()
+        .take_while(|b| b.old.start >= end_o && b.new.start >= end_n)
+        .count();
     // A change touching the edited stretch is aligned again with it: the
     // edit can change how its lines pair.
     let mut head = head;
@@ -463,22 +533,46 @@ pub fn respliced(prev: &Alignment, old: &[&str], new: &[&str], window: Window, s
     while tail > 0 && blocks[blocks.len() - tail].changed {
         tail -= 1;
     }
-    let (a, c) = blocks[..head].last().map_or((0, 0), |b| (b.old.end, b.new.end));
-    let (b_was, d_was) = blocks[blocks.len() - tail..].first().map_or(window.was, |b| (b.old.start, b.new.start));
+    let (a, c) = blocks[..head]
+        .last()
+        .map_or((0, 0), |b| (b.old.end, b.new.end));
+    let (b_was, d_was) = blocks[blocks.len() - tail..]
+        .first()
+        .map_or(window.was, |b| (b.old.start, b.new.start));
     let shift = |at: usize, was: usize, now: usize| (at + now).checked_sub(was);
-    let (Some(b_now), Some(d_now)) = (shift(b_was, window.was.0, old.len()), shift(d_was, window.was.1, new.len())) else {
+    let (Some(b_now), Some(d_now)) = (
+        shift(b_was, window.was.0, old.len()),
+        shift(d_was, window.was.1, new.len()),
+    ) else {
         return align(old, new, segment);
     };
     if b_now < a || d_now < c {
         return align(old, new, segment);
     }
     let middle = align(&old[a..b_now], &new[c..d_now], segment);
-    let mut out = Alignment { far: prev.far, ..Alignment::default() };
+    let mut out = Alignment {
+        far: prev.far,
+        ..Alignment::default()
+    };
     out.blocks.extend_from_slice(&blocks[..head]);
-    out.blocks.extend(middle.blocks.iter().map(|m| Block { old: m.old.start + a..m.old.end + a, new: m.new.start + c..m.new.end + c, changed: m.changed }));
-    let (dn_o, dn_n) = (b_now as isize - b_was as isize, d_now as isize - d_was as isize);
-    let moved = |r: &Range<usize>, by: isize| (r.start as isize + by) as usize..(r.end as isize + by) as usize;
-    out.blocks.extend(blocks[blocks.len() - tail..].iter().map(|t| Block { old: moved(&t.old, dn_o), new: moved(&t.new, dn_n), changed: t.changed }));
+    out.blocks.extend(middle.blocks.iter().map(|m| Block {
+        old: m.old.start + a..m.old.end + a,
+        new: m.new.start + c..m.new.end + c,
+        changed: m.changed,
+    }));
+    let (dn_o, dn_n) = (
+        b_now as isize - b_was as isize,
+        d_now as isize - d_was as isize,
+    );
+    let moved = |r: &Range<usize>, by: isize| {
+        (r.start as isize + by) as usize..(r.end as isize + by) as usize
+    };
+    out.blocks
+        .extend(blocks[blocks.len() - tail..].iter().map(|t| Block {
+            old: moved(&t.old, dn_o),
+            new: moved(&t.new, dn_n),
+            changed: t.changed,
+        }));
     for (&(side, line), marks) in &prev.marks {
         let (edge, end, by) = match side {
             Side::Old => (a, b_was, dn_o),
@@ -487,7 +581,8 @@ pub fn respliced(prev: &Alignment, old: &[&str], new: &[&str], window: Window, s
         if line < edge {
             out.marks.insert((side, line), marks.clone());
         } else if line >= end {
-            out.marks.insert((side, (line as isize + by) as usize), marks.clone());
+            out.marks
+                .insert((side, (line as isize + by) as usize), marks.clone());
         }
     }
     for (&(side, line), marks) in &middle.marks {
@@ -502,7 +597,12 @@ pub fn respliced(prev: &Alignment, old: &[&str], new: &[&str], window: Window, s
     let mut merged: Vec<Block> = Vec::with_capacity(out.blocks.len());
     for b in out.blocks.drain(..) {
         match merged.last_mut() {
-            Some(last) if !last.changed && !b.changed && last.old.end == b.old.start && last.new.end == b.new.start => {
+            Some(last)
+                if !last.changed
+                    && !b.changed
+                    && last.old.end == b.old.start
+                    && last.new.end == b.new.start =>
+            {
                 last.old.end = b.old.end;
                 last.new.end = b.new.end;
             }
@@ -546,17 +646,33 @@ impl Token<'_> {
 /// `lines[range]` cut into the words `segment` finds, one token per
 /// character it skips, and a break between lines — [`crate::diff::tokens`],
 /// with each token's place kept.
-fn tokens<'a>(lines: &[&'a str], range: Range<usize>, segment: &dyn Fn(&str) -> Vec<(usize, usize)>) -> Vec<Token<'a>> {
+fn tokens<'a>(
+    lines: &[&'a str],
+    range: Range<usize>,
+    segment: &dyn Fn(&str) -> Vec<(usize, usize)>,
+) -> Vec<Token<'a>> {
     let mut out = Vec::new();
     for line in range.clone() {
         let text = lines[line];
         if line > range.start {
             let end = lines[line - 1].chars().count();
-            out.push(Token { text: "\n", line: line - 1, from: end, to: end });
+            out.push(Token {
+                text: "\n",
+                line: line - 1,
+                from: end,
+                to: end,
+            });
         }
         let chars: Vec<(usize, char)> = text.char_indices().collect();
         let byte = |i: usize| chars.get(i).map_or(text.len(), |c| c.0);
-        let mut push = |from: usize, to: usize| out.push(Token { text: &text[byte(from)..byte(to)], line, from, to });
+        let mut push = |from: usize, to: usize| {
+            out.push(Token {
+                text: &text[byte(from)..byte(to)],
+                line,
+                from,
+                to,
+            })
+        };
         let mut at = 0usize;
         for (ws, we) in segment(text) {
             if ws >= chars.len() || we > chars.len() || ws >= we || ws < at {
@@ -584,7 +700,11 @@ fn bare(line: &str) -> &str {
 }
 
 /// **Align two texts**, given as their lines (split at `\n`).
-pub fn align(old: &[&str], new: &[&str], segment: &dyn Fn(&str) -> Vec<(usize, usize)>) -> Alignment {
+pub fn align(
+    old: &[&str],
+    new: &[&str],
+    segment: &dyn Fn(&str) -> Vec<(usize, usize)>,
+) -> Alignment {
     align_anchored(old, new, &[], segment)
 }
 
@@ -593,7 +713,12 @@ pub fn align(old: &[&str], new: &[&str], segment: &dyn Fn(&str) -> Vec<(usize, u
 /// level, and the texts are cut there and each stretch between compared on
 /// its own, as vim's `'diffanchors'` cuts them. Pairs out of reach, or out of
 /// order with one before them, are passed over.
-pub fn align_anchored(old: &[&str], new: &[&str], anchors: &[(usize, usize)], segment: &dyn Fn(&str) -> Vec<(usize, usize)>) -> Alignment {
+pub fn align_anchored(
+    old: &[&str],
+    new: &[&str],
+    anchors: &[(usize, usize)],
+    segment: &dyn Fn(&str) -> Vec<(usize, usize)>,
+) -> Alignment {
     let old: Vec<&str> = old.iter().map(|l| bare(l)).collect();
     let new: Vec<&str> = new.iter().map(|l| bare(l)).collect();
     let mut out = Alignment::default();
@@ -609,13 +734,27 @@ pub fn align_anchored(old: &[&str], new: &[&str], anchors: &[(usize, usize)], se
     }
     cuts.push((old.len(), new.len()));
     for w in cuts.windows(2) {
-        stretch(&old, &new, w[0].0..w[1].0, w[0].1..w[1].1, segment, &mut out, &mut matched, &mut total);
+        stretch(
+            &old,
+            &new,
+            w[0].0..w[1].0,
+            w[0].1..w[1].1,
+            segment,
+            &mut out,
+            &mut matched,
+            &mut total,
+        );
     }
     // Two stretches unchanged where they meet are one block.
     let mut merged: Vec<Block> = Vec::with_capacity(out.blocks.len());
     for b in out.blocks.drain(..) {
         match merged.last_mut() {
-            Some(last) if !last.changed && !b.changed && last.old.end == b.old.start && last.new.end == b.new.start => {
+            Some(last)
+                if !last.changed
+                    && !b.changed
+                    && last.old.end == b.old.start
+                    && last.new.end == b.new.start =>
+            {
                 last.old.end = b.old.end;
                 last.new.end = b.new.end;
             }
@@ -650,12 +789,21 @@ fn stretch(
     let mut diff = Diff::compute(Algorithm::Histogram, &input);
     diff.postprocess_lines(&input);
     let (mut o, mut n) = (a.start, b.start);
-    let same = |from: usize, to: usize, n: usize, out: &mut Alignment, matched: &mut usize, total: &mut usize| {
+    let same = |from: usize,
+                to: usize,
+                n: usize,
+                out: &mut Alignment,
+                matched: &mut usize,
+                total: &mut usize| {
         if to > from {
             let chars: usize = old[from..to].iter().map(|l| l.chars().count()).sum();
             *matched += 2 * chars;
             *total += 2 * chars;
-            out.blocks.push(Block { old: from..to, new: n..n + (to - from), changed: false });
+            out.blocks.push(Block {
+                old: from..to,
+                new: n..n + (to - from),
+                changed: false,
+            });
         }
     };
     for hunk in diff.hunks() {
@@ -681,16 +829,26 @@ fn pair(
     segment: &dyn Fn(&str) -> Vec<(usize, usize)>,
     out: &mut Alignment,
 ) -> (usize, usize) {
-    let chars = |lines: &[&str], r: &Range<usize>| -> usize { lines[r.clone()].iter().map(|l| l.chars().count()).sum() };
+    let chars = |lines: &[&str], r: &Range<usize>| -> usize {
+        lines[r.clone()].iter().map(|l| l.chars().count()).sum()
+    };
     let total = chars(old, &a) + chars(new, &b);
     if a.is_empty() || b.is_empty() {
-        out.blocks.push(Block { old: a, new: b, changed: true });
+        out.blocks.push(Block {
+            old: a,
+            new: b,
+            changed: true,
+        });
         return (0, total);
     }
     let ta = tokens(old, a.clone(), segment);
     let tb = tokens(new, b.clone(), segment);
     if ta.len() > TOKEN_CAP || tb.len() > TOKEN_CAP {
-        out.blocks.push(Block { old: a, new: b, changed: true });
+        out.blocks.push(Block {
+            old: a,
+            new: b,
+            changed: true,
+        });
         return (0, total);
     }
     let mut input: InternedInput<&str> = InternedInput::default();
@@ -714,7 +872,10 @@ fn pair(
     let cut = |i: usize, j: usize, cuts: &mut Vec<(usize, usize)>| {
         if i < ta.len() && j < tb.len() && starts(&ta, i) && starts(&tb, j) {
             let at = (line_at(&ta, i, &a), line_at(&tb, j, &b));
-            if cuts.last().is_none_or(|&last| last.0 < at.0 || last.1 < at.1) {
+            if cuts
+                .last()
+                .is_none_or(|&last| last.0 < at.0 || last.1 < at.1)
+            {
                 cuts.push(at);
             }
         }
@@ -757,13 +918,20 @@ fn pair(
     };
     let (shared_a, shared_b) = (shared(&ta, &gone), shared(&tb, &came));
     let first_shared = |lines: &HashMap<usize, (usize, usize)>, range: Range<usize>| {
-        range.into_iter().find(|l| lines.get(l).is_some_and(|&(m, t)| m as f64 >= PAIRED * t as f64))
+        range.into_iter().find(|l| {
+            lines
+                .get(l)
+                .is_some_and(|&(m, t)| m as f64 >= PAIRED * t as f64)
+        })
     };
     let mut refined: Vec<(usize, usize)> = Vec::with_capacity(cuts.len());
     for w in cuts.windows(2) {
         let (s, e) = (w[0], w[1]);
         refined.push(s);
-        if let (Some(l), Some(m)) = (first_shared(&shared_a, s.0..e.0), first_shared(&shared_b, s.1..e.1)) {
+        if let (Some(l), Some(m)) = (
+            first_shared(&shared_a, s.0..e.0),
+            first_shared(&shared_b, s.1..e.1),
+        ) {
             if (l, m) != s {
                 refined.push((l, m));
             }
@@ -801,15 +969,40 @@ fn pair(
     // two texts happen to share, and it would part the new lines with filler
     // rows; without it a rewritten passage's lines stay together, the shorter
     // side padded after them.
-    let keep: Vec<bool> = (0..cuts.len()).map(|k| k == 0 || k + 1 == cuts.len() || marked[k - 1] || marked[k]).collect();
-    let marked: Vec<bool> = (0..marked.len()).filter(|&k| keep[k]).map(|k| marked[k]).collect();
-    let cuts: Vec<(usize, usize)> = cuts.iter().zip(&keep).filter(|(_, &k)| k).map(|(c, _)| *c).collect();
+    let keep: Vec<bool> = (0..cuts.len())
+        .map(|k| k == 0 || k + 1 == cuts.len() || marked[k - 1] || marked[k])
+        .collect();
+    let marked: Vec<bool> = (0..marked.len())
+        .filter(|&k| keep[k])
+        .map(|k| marked[k])
+        .collect();
+    let cuts: Vec<(usize, usize)> = cuts
+        .iter()
+        .zip(&keep)
+        .filter(|(_, &k)| k)
+        .map(|(c, _)| *c)
+        .collect();
     for w in cuts.windows(2) {
-        out.blocks.push(Block { old: w[0].0..w[1].0, new: w[0].1..w[1].1, changed: true });
+        out.blocks.push(Block {
+            old: w[0].0..w[1].0,
+            new: w[0].1..w[1].1,
+            changed: true,
+        });
     }
 
     // The word marks: the changed runs of the token diff, tidied.
-    let runs = tidy(&ta, &tb, diff.hunks().map(|h| (h.before.start as usize..h.before.end as usize, h.after.start as usize..h.after.end as usize)).collect());
+    let runs = tidy(
+        &ta,
+        &tb,
+        diff.hunks()
+            .map(|h| {
+                (
+                    h.before.start as usize..h.before.end as usize,
+                    h.after.start as usize..h.after.end as usize,
+                )
+            })
+            .collect(),
+    );
     let mut breaks: Vec<((Side, usize), usize)> = Vec::new();
     for (before, after) in &runs {
         line_breaks(&ta, &tb, before.clone(), after.clone(), &mut breaks);
@@ -821,7 +1014,9 @@ fn pair(
                 if t.is_break() || t.from == t.to {
                     continue;
                 }
-                let from = t.from.max(if t.line == range.2 .0 { range.2 .1 } else { 0 });
+                let from = t
+                    .from
+                    .max(if t.line == range.2 .0 { range.2 .1 } else { 0 });
                 let to = match t.line == range.3 .0 {
                     true => t.to.min(range.3 .1),
                     false => t.to,
@@ -859,15 +1054,25 @@ fn pair(
 /// the cut falls, where its run starts. Only a run of nothing but breaks
 /// and spaces is a cut: breaks that come with words are lines put in or
 /// reworked, and a word changed at a cut is marked where it stands already.
-fn line_breaks(ta: &[Token], tb: &[Token], before: Range<usize>, after: Range<usize>, out: &mut Vec<((Side, usize), usize)>) {
-    let count = |ts: &[Token], r: &Range<usize>| ts[r.clone()].iter().filter(|t| t.is_break()).count();
+fn line_breaks(
+    ta: &[Token],
+    tb: &[Token],
+    before: Range<usize>,
+    after: Range<usize>,
+    out: &mut Vec<((Side, usize), usize)>,
+) {
+    let count =
+        |ts: &[Token], r: &Range<usize>| ts[r.clone()].iter().filter(|t| t.is_break()).count();
     let (has, there, other, here, side) = match (count(ta, &before), count(tb, &after)) {
         (0, 0) => return,
         (_, 0) => (ta, before, tb, after, Side::Old),
         (0, _) => (tb, after, ta, before, Side::New),
         _ => return,
     };
-    if !has[there.clone()].iter().all(|t| t.is_break() || t.text.trim().is_empty()) {
+    if !has[there.clone()]
+        .iter()
+        .all(|t| t.is_break() || t.text.trim().is_empty())
+    {
         return;
     }
     // Where the other side's run starts: its first token, or past the last.
@@ -889,8 +1094,13 @@ fn line_breaks(ta: &[Token], tb: &[Token], before: Range<usize>, after: Range<us
 /// characters, never bytes: two 漢字 are six bytes. A line break between them
 /// keeps them apart.
 #[allow(clippy::type_complexity)]
-fn tidy(ta: &[Token], tb: &[Token], hunks: Vec<(Range<usize>, Range<usize>)>) -> Vec<(Range<usize>, Range<usize>)> {
-    let width = |ts: &[Token], r: &Range<usize>| -> usize { ts[r.clone()].iter().map(Token::chars).sum() };
+fn tidy(
+    ta: &[Token],
+    tb: &[Token],
+    hunks: Vec<(Range<usize>, Range<usize>)>,
+) -> Vec<(Range<usize>, Range<usize>)> {
+    let width =
+        |ts: &[Token], r: &Range<usize>| -> usize { ts[r.clone()].iter().map(Token::chars).sum() };
     let mut out: Vec<(Range<usize>, Range<usize>)> = Vec::new();
     for (before, after) in hunks {
         if let Some((last_b, last_a)) = out.last_mut() {
@@ -925,14 +1135,21 @@ fn narrowed(
     after: Range<usize>,
 ) -> ((usize, usize, Place, Place), (usize, usize, Place, Place)) {
     let whole = |ts: &[Token], r: &Range<usize>| -> (usize, usize, Place, Place) {
-        let first = ts.get(r.start).map_or((usize::MAX, 0), |t| (t.line, t.from));
-        let last = r.end.checked_sub(1).and_then(|e| ts.get(e)).map_or((usize::MAX, usize::MAX), |t| (t.line, t.to));
+        let first = ts
+            .get(r.start)
+            .map_or((usize::MAX, 0), |t| (t.line, t.from));
+        let last = r
+            .end
+            .checked_sub(1)
+            .and_then(|e| ts.get(e))
+            .map_or((usize::MAX, usize::MAX), |t| (t.line, t.to));
         (r.start, r.end, first, last)
     };
     let (wa, wb) = (whole(ta, &before), whole(tb, &after));
     let text = |ts: &[Token], r: &Range<usize>| -> Option<String> {
         let ts = &ts[r.clone()];
-        (!ts.is_empty() && ts.iter().all(|t| !t.is_break() && t.line == ts[0].line)).then(|| ts.iter().map(|t| t.text).collect())
+        (!ts.is_empty() && ts.iter().all(|t| !t.is_break() && t.line == ts[0].line))
+            .then(|| ts.iter().map(|t| t.text).collect())
     };
     let (Some(x), Some(y)) = (text(ta, &before), text(tb, &after)) else {
         return (wa, wb);
@@ -942,7 +1159,12 @@ fn narrowed(
         return (wa, wb);
     }
     let head = x.iter().zip(&y).take_while(|(p, q)| p == q).count();
-    let tail = x[head..].iter().rev().zip(y[head..].iter().rev()).take_while(|(p, q)| p == q).count();
+    let tail = x[head..]
+        .iter()
+        .rev()
+        .zip(y[head..].iter().rev())
+        .take_while(|(p, q)| p == q)
+        .count();
     let cut = |w: (usize, usize, Place, Place), len: usize| -> (usize, usize, Place, Place) {
         let (line, from) = w.2;
         (w.0, w.1, (line, from + head), (line, from + len - tail))
@@ -1004,9 +1226,16 @@ mod tests {
     fn an_edited_line_stands_beside_its_old_self() {
         let old = "the kettle sang\nthe tea went cold\nthe cat slept\n";
         let new = "the kettle sang\nthe tea went quite cold\nthe cat slept\n";
-        assert_eq!(blocks(old, new), vec![(0..1, 0..1, false), (1..2, 1..2, true), (2..4, 2..4, false)]);
+        assert_eq!(
+            blocks(old, new),
+            vec![(0..1, 0..1, false), (1..2, 1..2, true), (2..4, 2..4, false)]
+        );
         let al = align(&lines(old), &lines(new), &words);
-        assert_eq!(al.line(Side::New, 1), LineState::Changed(&one(13..19)), "only the added word is marked");
+        assert_eq!(
+            al.line(Side::New, 1),
+            LineState::Changed(&one(13..19)),
+            "only the added word is marked"
+        );
         assert_eq!(al.line(Side::Old, 1), LineState::Changed(&[]));
         assert_eq!(al.line(Side::New, 0), LineState::Same);
     }
@@ -1015,21 +1244,30 @@ mod tests {
     fn an_inserted_line_has_nothing_beside_it() {
         let old = "one bird\nthree birds\n";
         let new = "one bird\ntwo birds\nthree birds\n";
-        assert_eq!(blocks(old, new), vec![(0..1, 0..1, false), (1..1, 1..2, true), (1..3, 2..4, false)]);
+        assert_eq!(
+            blocks(old, new),
+            vec![(0..1, 0..1, false), (1..1, 1..2, true), (1..3, 2..4, false)]
+        );
     }
 
     #[test]
     fn a_removed_line_and_an_edited_one_are_two_blocks() {
         let old = "a dusty road\nthe river ran fast\nevening\n";
         let new = "the river ran slow\nevening\n";
-        assert_eq!(blocks(old, new), vec![(0..1, 0..0, true), (1..2, 0..1, true), (2..4, 1..3, false)]);
+        assert_eq!(
+            blocks(old, new),
+            vec![(0..1, 0..0, true), (1..2, 0..1, true), (2..4, 1..3, false)]
+        );
     }
 
     #[test]
     fn a_split_paragraph_sits_beside_the_one_it_was() {
         let old = "rain fell all night and the roads flooded by morning\nend\n";
         let new = "rain fell all night\nand the roads flooded by morning\nend\n";
-        assert_eq!(blocks(old, new), vec![(0..1, 0..2, true), (1..3, 2..4, false)]);
+        assert_eq!(
+            blocks(old, new),
+            vec![(0..1, 0..2, true), (1..3, 2..4, false)]
+        );
     }
 
     #[test]
@@ -1038,18 +1276,34 @@ mod tests {
         let new = "rain fell all night\nand the roads flooded by morning\nend\n";
         // The space the break took the place of is marked too.
         let split = align(&lines(old), &lines(new), &words);
-        assert_eq!(split.line(Side::Old, 0), LineState::Changed(&[19..19, 19..20]));
+        assert_eq!(
+            split.line(Side::Old, 0),
+            LineState::Changed(&[19..19, 19..20])
+        );
         assert_eq!(split.line(Side::New, 0), LineState::Changed(&one(19..19)));
         assert_eq!(split.line(Side::New, 1), LineState::Changed(&[]));
         let joined = align(&lines(new), &lines(old), &words);
         assert_eq!(joined.line(Side::Old, 0), LineState::Changed(&one(19..19)));
-        assert_eq!(joined.line(Side::New, 0), LineState::Changed(&[19..19, 19..20]));
-        let cjk = align(&lines("他走了。她留下。\n"), &lines("他走了。\n她留下。\n"), &words);
+        assert_eq!(
+            joined.line(Side::New, 0),
+            LineState::Changed(&[19..19, 19..20])
+        );
+        let cjk = align(
+            &lines("他走了。她留下。\n"),
+            &lines("他走了。\n她留下。\n"),
+            &words,
+        );
         assert_eq!(cjk.line(Side::Old, 0), LineState::Changed(&one(4..4)));
         assert_eq!(cjk.line(Side::New, 0), LineState::Changed(&one(4..4)));
         // A line put in beside an edit is no cut.
-        let put_in = align(&lines("the gate creaked\nend\n"), &lines("the gate groaned\na new line\nend\n"), &words);
-        assert!(!matches!(put_in.line(Side::Old, 0), LineState::Changed(m) if m.iter().any(|r| r.is_empty())));
+        let put_in = align(
+            &lines("the gate creaked\nend\n"),
+            &lines("the gate groaned\na new line\nend\n"),
+            &words,
+        );
+        assert!(
+            !matches!(put_in.line(Side::Old, 0), LineState::Changed(m) if m.iter().any(|r| r.is_empty()))
+        );
     }
 
     #[test]
@@ -1057,11 +1311,23 @@ mod tests {
         let old = lines("intro\nfn parse() {\n    read the input\n}\nmiddle part\nend\n");
         let new = lines("intro\nmiddle part\nfn parse() {\n    read every input\n}\nend\n");
         let al = align_anchored(&old, &new, &[(1, 2)], &words);
-        assert!(al.blocks().iter().any(|b| b.old.start == 1 && b.new.start == 2), "{:?}", al.blocks());
+        assert!(
+            al.blocks()
+                .iter()
+                .any(|b| b.old.start == 1 && b.new.start == 2),
+            "{:?}",
+            al.blocks()
+        );
         // Out of reach, or out of order with one before it: passed over.
         let al = align_anchored(&old, &new, &[(1, 2), (0, 4), (99, 1)], &words);
-        assert!(al.blocks().iter().any(|b| b.old.start == 1 && b.new.start == 2));
-        assert_eq!(align_anchored(&old, &new, &[], &words).blocks(), align(&old, &new, &words).blocks());
+        assert!(al
+            .blocks()
+            .iter()
+            .any(|b| b.old.start == 1 && b.new.start == 2));
+        assert_eq!(
+            align_anchored(&old, &new, &[], &words).blocks(),
+            align(&old, &new, &words).blocks()
+        );
     }
 
     #[test]
@@ -1082,7 +1348,10 @@ mod tests {
         let changed: Vec<_> = blocks(old, new).into_iter().filter(|b| b.2).collect();
         // The edited `var … = lu(A)` beside its old self, the new `return`
         // on the very next row: no filler rows between the two new lines.
-        assert_eq!(changed, vec![(1..4, 1..1, true), (4..5, 1..2, true), (5..9, 2..3, true)]);
+        assert_eq!(
+            changed,
+            vec![(1..4, 1..1, true), (4..5, 1..2, true), (5..9, 2..3, true)]
+        );
     }
 
     #[test]
@@ -1100,7 +1369,11 @@ mod tests {
         let old = "x\nthe red cat sat on the mat today\n";
         let new = "x\nthe big dog sat on the mat today\n";
         let al = align(&lines(old), &lines(new), &words);
-        assert_eq!(al.line(Side::New, 1), LineState::Changed(&one(4..11)), "「big dog」, not two marks");
+        assert_eq!(
+            al.line(Side::New, 1),
+            LineState::Changed(&one(4..11)),
+            "「big dog」, not two marks"
+        );
     }
 
     #[test]
@@ -1118,7 +1391,11 @@ mod tests {
 
     #[test]
     fn unrelated_texts_are_far_and_unmarked() {
-        let al = align(&lines("alpha beta gamma\ndelta"), &lines("one two three\nfour"), &words);
+        let al = align(
+            &lines("alpha beta gamma\ndelta"),
+            &lines("one two three\nfour"),
+            &words,
+        );
         assert!(al.is_far());
         assert_eq!(al.line(Side::New, 0), LineState::Same);
     }
@@ -1133,12 +1410,22 @@ mod tests {
         let old = "a dusty road\nthe river ran fast\nevening\n";
         let new = "the river ran slow\nevening\n";
         let al = align(&lines(old), &lines(new), &words);
-        assert_eq!(al.changes(), vec![Change { old: 0..2, new: 0..1 }]);
+        assert_eq!(
+            al.changes(),
+            vec![Change {
+                old: 0..2,
+                new: 0..1
+            }]
+        );
     }
 
     /// Heights: every line one row, except the ones named.
     fn rows_with(tall: &'static [(Side, usize, usize)]) -> impl Fn(Side, usize) -> usize {
-        move |side, line| tall.iter().find(|t| t.0 == side && t.1 == line).map_or(1, |t| t.2)
+        move |side, line| {
+            tall.iter()
+                .find(|t| t.0 == side && t.1 == line)
+                .map_or(1, |t| t.2)
+        }
     }
 
     #[test]
@@ -1148,7 +1435,11 @@ mod tests {
         let new = "same\nend";
         let al = align(&lines(old), &lines(new), &words);
         let rows = rows_with(&[(Side::Old, 1, 3)]);
-        assert_eq!(al.pads_after(Side::New, 0, &rows), 3, "the removed line's three rows");
+        assert_eq!(
+            al.pads_after(Side::New, 0, &rows),
+            3,
+            "the removed line's three rows"
+        );
         assert_eq!(al.pads_after(Side::Old, 0, &rows), 0);
         assert_eq!(al.pads_after(Side::Old, 1, &rows), 0);
     }
@@ -1192,8 +1483,18 @@ mod tests {
             let prev = align(&old, &b, &words);
             let head = b.iter().zip(&a).take_while(|(x, y)| x == y).count();
             let room = b.len().min(a.len()) - head;
-            let tail = b.iter().rev().zip(a.iter().rev()).take(room).take_while(|(x, y)| x == y).count();
-            let window = Window { was: (old.len(), b.len()), old: (old.len(), 0), new: (head, tail) };
+            let tail = b
+                .iter()
+                .rev()
+                .zip(a.iter().rev())
+                .take(room)
+                .take_while(|(x, y)| x == y)
+                .count();
+            let window = Window {
+                was: (old.len(), b.len()),
+                old: (old.len(), 0),
+                new: (head, tail),
+            };
             let local = respliced(&prev, &old, &a, window, &words);
             let whole = align(&old, &a, &words);
             assert_eq!(local.blocks(), whole.blocks(), "{after:?}");
@@ -1208,9 +1509,17 @@ mod tests {
         let al = align(&lines(old), &lines(new), &words);
         assert_eq!(al.moved(Side::Old, 1), Some(3));
         assert_eq!(al.moved(Side::New, 3), Some(1));
-        assert_eq!(al.moved(Side::Old, 0), None, "an unchanged line is not moved");
+        assert_eq!(
+            al.moved(Side::Old, 0),
+            None,
+            "an unchanged line is not moved"
+        );
         // A short line is in too many places to say where it went.
-        let al = align(&lines("a\nok\nb\nc\nd\n"), &lines("a\nb\nc\nok\nd\n"), &words);
+        let al = align(
+            &lines("a\nok\nb\nc\nd\n"),
+            &lines("a\nb\nc\nok\nd\n"),
+            &words,
+        );
         assert_eq!(al.moved(Side::New, 3), None);
     }
 
@@ -1223,12 +1532,28 @@ mod tests {
         let al = align(&lines(&old), &lines(&new), &words);
         // Three lines kept above and below the change at 15; none above the
         // first line or below the last.
-        assert_eq!(al.folds(), &[Run { old: 0..12, new: 0..12 }, Run { old: 19..30, new: 19..30 }]);
+        assert_eq!(
+            al.folds(),
+            &[
+                Run {
+                    old: 0..12,
+                    new: 0..12
+                },
+                Run {
+                    old: 19..30,
+                    new: 19..30
+                }
+            ]
+        );
         assert_eq!(al.fold_of(Side::New, 11), Some(0));
         assert_eq!(al.fold_of(Side::New, 12), None);
         assert_eq!(al.fold_of(Side::Old, 25), Some(1));
         // A run too short to be worth a row stays.
-        let al = align(&lines("a\nb\nc\nd\nx\ne"), &lines("a\nb\nc\nd\ny\ne"), &words);
+        let al = align(
+            &lines("a\nb\nc\nd\nx\ne"),
+            &lines("a\nb\nc\nd\ny\ne"),
+            &words,
+        );
         assert_eq!(al.folds(), &[]);
     }
 

@@ -11,10 +11,11 @@ use yumete_config::faults::faults_in;
 #[test]
 fn the_complaint_lists_the_names_in_english() {
     yumete_cjk::set_speaks_english(true);
-    let problems: Vec<String> = faults_in("[editor]\ntabs = \"maybe\"\n[keys]\npreset = \"emacs\"\n")
-        .into_iter()
-        .map(|f| f.said)
-        .collect();
+    let problems: Vec<String> =
+        faults_in("[editor]\ntabs = \"maybe\"\n[keys]\npreset = \"emacs\"\n")
+            .into_iter()
+            .map(|f| f.said)
+            .collect();
     assert_eq!(
         problems,
         [

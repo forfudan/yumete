@@ -61,7 +61,10 @@ pub const CJK_FONTS: &[&str] = &[
 
 /// The first CJK font in [`CJK_FONTS`] this system has.
 pub fn cjk_font() -> Option<&'static str> {
-    CJK_FONTS.iter().copied().find(|p| std::path::Path::new(p).is_file())
+    CJK_FONTS
+        .iter()
+        .copied()
+        .find(|p| std::path::Path::new(p).is_file())
 }
 
 /// **Tell RaTeX which font to set 漢字 in**: the one the Typst formulas use,
@@ -103,11 +106,17 @@ pub fn render(tex: &str, display: bool, ink: Ink, size: f32) -> Result<Picture, 
 /// **[`render`], and where the formula's baseline is**: pixels from the
 /// picture's top, so a formula in a line of proportional type can sit on
 /// the line's baseline (the rendered Markdown preview, `yumete-mdview`).
-pub fn render_on_baseline(tex: &str, display: bool, ink: Ink, size: f32) -> Result<(Picture, f32), String> {
+pub fn render_on_baseline(
+    tex: &str,
+    display: bool,
+    ink: Ink,
+    size: f32,
+) -> Result<(Picture, f32), String> {
     let (size, padding) = (size.max(4.0), (size / 8.0).clamp(1.0, 4.0));
     let (png, [_, height, _]) = draw(tex, display, ink, size, padding, 1.0)?;
     let baseline = padding + height as f32 * size;
-    let (width, height) = crate::graphics::png_size(&png).ok_or_else(|| "no picture came back".to_string())?;
+    let (width, height) =
+        crate::graphics::png_size(&png).ok_or_else(|| "no picture came back".to_string())?;
     Ok((Picture { png, width, height }, baseline))
 }
 
@@ -123,17 +132,33 @@ pub fn render_on_baseline(tex: &str, display: bool, ink: Ink, size: f32) -> Resu
 /// it is then shown — as wide as it was tall and as tall as it was wide —
 /// so the page shows an ordinary picture and turns nothing itself, which
 /// every browser and reader app does alike.
-pub fn for_export(tex: &str, display: bool, turned: bool, ink: [u8; 3]) -> Result<yumete_core::export::Formula, String> {
+pub fn for_export(
+    tex: &str,
+    display: bool,
+    turned: bool,
+    ink: [u8; 3],
+) -> Result<yumete_core::export::Formula, String> {
     const SIZE: f32 = 40.0;
     const PAD: f32 = 1.0;
     const SCALE: f64 = 1.1;
-    let (png, [width, height, depth]) = draw(tex, display, (ink[0], ink[1], ink[2]), SIZE, PAD, 3.0)?;
+    let (png, [width, height, depth]) =
+        draw(tex, display, (ink[0], ink[1], ink[2]), SIZE, PAD, 3.0)?;
     let pad = f64::from(PAD / SIZE);
-    let (width, height, depth) = ((width + 2.0 * pad) * SCALE, (height + depth + 2.0 * pad) * SCALE, (depth + pad) * SCALE);
+    let (width, height, depth) = (
+        (width + 2.0 * pad) * SCALE,
+        (height + depth + 2.0 * pad) * SCALE,
+        (depth + pad) * SCALE,
+    );
     Ok(match turned {
-        false => yumete_core::export::Formula { png, width, height, depth },
+        false => yumete_core::export::Formula {
+            png,
+            width,
+            height,
+            depth,
+        },
         true => yumete_core::export::Formula {
-            png: turn_clockwise(&png).ok_or_else(|| "the picture could not be turned".to_string())?,
+            png: turn_clockwise(&png)
+                .ok_or_else(|| "the picture could not be turned".to_string())?,
             width: height,
             height: width,
             depth,
@@ -188,19 +213,40 @@ fn turn_clockwise(png: &[u8]) -> Option<Vec<u8>> {
 /// The PNG, and the formula's width and how far it reaches above and below
 /// its baseline, in `em`; `padding` pixels of clear ground round it, all of
 /// it `dpr` times.
-fn draw(tex: &str, display: bool, ink: Ink, size: f32, padding: f32, dpr: f32) -> Result<(Vec<u8>, [f64; 3]), String> {
+fn draw(
+    tex: &str,
+    display: bool,
+    ink: Ink,
+    size: f32,
+    padding: f32,
+    dpr: f32,
+) -> Result<(Vec<u8>, [f64; 3]), String> {
     use ratex_types::color::Color;
     use ratex_types::math_style::MathStyle;
     let tex = tex.trim();
     if tex.is_empty() {
         return Err("empty formula".to_string());
     }
-    let colour = Color { r: ink.0 as f32 / 255.0, g: ink.1 as f32 / 255.0, b: ink.2 as f32 / 255.0, a: 1.0 };
-    let style = if display { MathStyle::Display } else { MathStyle::Text };
+    let colour = Color {
+        r: ink.0 as f32 / 255.0,
+        g: ink.1 as f32 / 255.0,
+        b: ink.2 as f32 / 255.0,
+        a: 1.0,
+    };
+    let style = if display {
+        MathStyle::Display
+    } else {
+        MathStyle::Text
+    };
     let options = ratex_render::RenderOptions {
         font_size: size,
         padding,
-        background_color: Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
+        background_color: Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.0,
+        },
         font_dir: String::new(),
         device_pixel_ratio: dpr,
     };
@@ -208,11 +254,14 @@ fn draw(tex: &str, display: bool, ink: Ink, size: f32, padding: f32, dpr: f32) -
         QUIET_PANIC.with(|q| q.set(true));
         let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let ast = ratex_parser::parser::parse(tex).map_err(|e| e.to_string())?;
-            let layout = ratex_layout::LayoutOptions::default().with_style(style).with_color(colour);
+            let layout = ratex_layout::LayoutOptions::default()
+                .with_style(style)
+                .with_color(colour);
             let laid = ratex_layout::layout(&ast, &layout);
             ratex_layout::validate_layout(&laid)?;
             let list = ratex_layout::to_display_list(&laid);
-            ratex_render::render_to_png(&list, &options).map(|png| (png, [list.width, list.height, list.depth]))
+            ratex_render::render_to_png(&list, &options)
+                .map(|png| (png, [list.width, list.height, list.depth]))
         }));
         QUIET_PANIC.with(|q| q.set(false));
         made
@@ -267,7 +316,9 @@ fn quietly<T>(tex: &str, f: impl FnOnce() -> T) -> T {
         drop(held);
         return f();
     }
-    let Some(away) = Away::start() else { return f() };
+    let Some(away) = Away::start() else {
+        return f();
+    };
     if !tex.is_ascii() {
         let _ = ratex_unicode_font::unicode_font_data_ref();
         let _ = ratex_unicode_font::fallback_font_data_ref();
@@ -314,7 +365,12 @@ fn private_file() -> Option<std::fs::File> {
     static N: AtomicU64 = AtomicU64::new(0);
     let n = N.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!("yumete-tex-{}-{n}.txt", std::process::id()));
-    let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .ok()?;
     // Unlinked at once on Unix: the file lives on through the descriptor.
     #[cfg(unix)]
     let _ = std::fs::remove_file(&path);
@@ -347,7 +403,11 @@ impl Away {
                 libc::close(saved);
                 return None;
             }
-            Some(Away { file, saved, done: false })
+            Some(Away {
+                file,
+                saved,
+                done: false,
+            })
         }
     }
 
@@ -365,7 +425,11 @@ impl Away {
             if SetStdHandle(STD_ERROR_HANDLE, file.as_raw_handle() as _) == 0 {
                 return None;
             }
-            Some(Away { file, saved, done: false })
+            Some(Away {
+                file,
+                saved,
+                done: false,
+            })
         }
     }
 
@@ -390,7 +454,10 @@ impl Away {
         #[cfg(windows)]
         // SAFETY: `saved` is the handle `start` read.
         unsafe {
-            windows_sys::Win32::System::Console::SetStdHandle(windows_sys::Win32::System::Console::STD_ERROR_HANDLE, self.saved);
+            windows_sys::Win32::System::Console::SetStdHandle(
+                windows_sys::Win32::System::Console::STD_ERROR_HANDLE,
+                self.saved,
+            );
         }
     }
 
@@ -423,9 +490,18 @@ impl Drop for Away {
 pub struct Ratex;
 
 impl yumete_mdview::Formulas for Ratex {
-    fn draw(&self, tex: &str, display: bool, ink: [u8; 3], size: f32) -> Result<yumete_mdview::Formula, String> {
+    fn draw(
+        &self,
+        tex: &str,
+        display: bool,
+        ink: [u8; 3],
+        size: f32,
+    ) -> Result<yumete_mdview::Formula, String> {
         let (picture, baseline) = render_on_baseline(tex, display, (ink[0], ink[1], ink[2]), size)?;
-        Ok(yumete_mdview::Formula { png: picture.png, baseline })
+        Ok(yumete_mdview::Formula {
+            png: picture.png,
+            baseline,
+        })
     }
 }
 
@@ -482,7 +558,9 @@ impl Shelf {
             None => self.order.push_back(key.clone()),
         }
         while self.order.len() > KEPT || (self.bytes > KEPT_BYTES && self.order.len() > 1) {
-            let Some(old) = self.order.pop_front() else { break };
+            let Some(old) = self.order.pop_front() else {
+                break;
+            };
             if let Some(gone) = self.made.remove(&old) {
                 self.bytes -= cost(&old, &gone);
             }
@@ -515,10 +593,22 @@ mod tests {
     #[test]
     fn a_formula_comes_back_as_a_picture() {
         let inline = render(r"x^2", false, INK, 20.0).expect("x^2");
-        let display = render(r"\sum_{k=1}^{n} k = \frac{n(n+1)}{2}", true, INK, 20.0).expect("a sum");
-        assert!(inline.width > 5 && inline.height > 5, "{}×{}", inline.width, inline.height);
-        assert!(display.height > inline.height, "set on its own it is taller");
-        assert_eq!(crate::graphics::png_size(&display.png), Some((display.width, display.height)));
+        let display =
+            render(r"\sum_{k=1}^{n} k = \frac{n(n+1)}{2}", true, INK, 20.0).expect("a sum");
+        assert!(
+            inline.width > 5 && inline.height > 5,
+            "{}×{}",
+            inline.width,
+            inline.height
+        );
+        assert!(
+            display.height > inline.height,
+            "set on its own it is taller"
+        );
+        assert_eq!(
+            crate::graphics::png_size(&display.png),
+            Some((display.width, display.height))
+        );
         // Bigger type, a bigger picture.
         let big = render(r"x^2", false, INK, 40.0).unwrap();
         assert!(big.width > inline.width && big.height > inline.height);
@@ -530,9 +620,17 @@ mod tests {
     #[test]
     fn a_formula_says_where_its_baseline_is() {
         let (up, base_up) = render_on_baseline(r"x^2", false, INK, 20.0).unwrap();
-        assert!(base_up > up.height as f32 / 2.0 && base_up <= up.height as f32, "{base_up} in {}", up.height);
+        assert!(
+            base_up > up.height as f32 / 2.0 && base_up <= up.height as f32,
+            "{base_up} in {}",
+            up.height
+        );
         let (down, base_down) = render_on_baseline(r"y_1", false, INK, 20.0).unwrap();
-        assert!(base_down < down.height as f32 - 2.0, "{base_down} in {}", down.height);
+        assert!(
+            base_down < down.height as f32 - 2.0,
+            "{base_down} in {}",
+            down.height
+        );
     }
 
     /// **A formula for an HTML export** is measured in `em` of
@@ -546,7 +644,10 @@ mod tests {
         let (_, tall) = crate::graphics::png_size(&x.png).expect("a PNG");
         // 1.1 of an em of text is one em of the 40-pixel drawing, three times.
         let shown = x.height / 1.1 * 40.0 * 3.0;
-        assert!((f64::from(tall) - shown).abs() <= 2.0, "{tall} pixels for {shown}");
+        assert!(
+            (f64::from(tall) - shown).abs() <= 2.0,
+            "{tall} pixels for {shown}"
+        );
         let frac = for_export(r"\frac{a}{b}", true, false, [0, 0, 0]).unwrap();
         assert!(frac.height > x.height && frac.depth > x.depth);
         assert!(for_export(r"\frac{a", false, false, [0, 0, 0]).is_err());
@@ -568,10 +669,16 @@ mod tests {
             let mut encoder = png::Encoder::new(&mut made, 1, 2);
             encoder.set_color(png::ColorType::Rgb);
             encoder.set_depth(png::BitDepth::Eight);
-            encoder.write_header().unwrap().write_image_data(&[255, 0, 0, 0, 0, 255]).unwrap();
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&[255, 0, 0, 0, 0, 255])
+                .unwrap();
         }
         let turned = turn_clockwise(&made).unwrap();
-        let mut reader = png::Decoder::new(std::io::Cursor::new(&turned)).read_info().unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(&turned))
+            .read_info()
+            .unwrap();
         let mut buf = vec![0; reader.output_buffer_size()];
         let frame = reader.next_frame(&mut buf).unwrap();
         assert_eq!((frame.width, frame.height), (2, 1));
@@ -582,13 +689,21 @@ mod tests {
     /// argument never closed, an empty one.
     #[test]
     fn a_broken_formula_says_what_is_wrong() {
-        for tex in [r"\nosuchcommand{x}", r"\frac{a}{", "", "   ", r"\begin{matrix} a", "}}}"] {
+        for tex in [
+            r"\nosuchcommand{x}",
+            r"\frac{a}{",
+            "",
+            "   ",
+            r"\begin{matrix} a",
+            "}}}",
+        ] {
             match render(tex, true, INK, 20.0) {
                 Err(why) => assert!(!why.is_empty(), "{tex:?}"),
                 Ok(_) => panic!("{tex:?} drew"),
             }
         }
-        assert!(tidy("ParseError: Undefined control sequence: \\foo").starts_with("Undefined control sequence"));
+        assert!(tidy("ParseError: Undefined control sequence: \\foo")
+            .starts_with("Undefined control sequence"));
     }
 
     /// **The shelf keeps to a budget in bytes as well as in formulas**: big
@@ -596,15 +711,30 @@ mod tests {
     /// 512, and the newest stays however big it is.
     #[test]
     fn the_shelf_keeps_to_a_budget_in_bytes() {
-        let key = |n: usize| Key { tex: format!("x_{{{n}}}"), display: true, ink: INK, size: 200 };
-        let pic = |bytes: usize| Ok(Arc::new(Picture { png: vec![0; bytes], width: 1, height: 1 }));
+        let key = |n: usize| Key {
+            tex: format!("x_{{{n}}}"),
+            display: true,
+            ink: INK,
+            size: 200,
+        };
+        let pic = |bytes: usize| {
+            Ok(Arc::new(Picture {
+                png: vec![0; bytes],
+                width: 1,
+                height: 1,
+            }))
+        };
         let mut shelf = Shelf::default();
         for n in 0..600 {
             shelf.keep(&key(n), &pic(2 << 20));
             assert!(shelf.bytes <= KEPT_BYTES, "{n}: {}", shelf.bytes);
         }
         assert_eq!(shelf.made.len(), shelf.order.len());
-        assert!(shelf.made.len() < 20 && shelf.made.contains_key(&key(599)), "{}", shelf.made.len());
+        assert!(
+            shelf.made.len() < 20 && shelf.made.contains_key(&key(599)),
+            "{}",
+            shelf.made.len()
+        );
         let mut shelf = Shelf::default();
         for n in 0..600 {
             shelf.keep(&key(n), &pic(100));
@@ -619,11 +749,23 @@ mod tests {
 
     #[test]
     fn a_drawn_formula_is_kept() {
-        let key = Key { tex: r"\alpha+\beta".to_string(), display: false, ink: INK, size: 200 };
+        let key = Key {
+            tex: r"\alpha+\beta".to_string(),
+            display: false,
+            ink: INK,
+            size: 200,
+        };
         let first = picture(&key).unwrap();
         let again = picture(&key).unwrap();
         assert!(Arc::ptr_eq(&first, &again), "drawn once");
-        assert_ne!(key.hash(), Key { size: 210, ..key.clone() }.hash());
+        assert_ne!(
+            key.hash(),
+            Key {
+                size: 210,
+                ..key.clone()
+            }
+            .hash()
+        );
     }
 
     /// **Once RaTeX has looked for its fonts no render touches standard
@@ -647,7 +789,11 @@ mod tests {
         });
         let mut looked = 0;
         while !drawing.is_finished() {
-            assert_eq!(stat(), own, "standard error pointed away after {looked} looks");
+            assert_eq!(
+                stat(),
+                own,
+                "standard error pointed away after {looked} looks"
+            );
             looked += 1;
         }
         drawing.join().unwrap();
@@ -667,7 +813,12 @@ mod tests {
         }
         let me = std::env::current_exe().unwrap();
         let out = std::process::Command::new(me)
-            .args(["--exact", "tex::tests::a_formula_writes_nothing_to_standard_error", "--nocapture", "--test-threads=1"])
+            .args([
+                "--exact",
+                "tex::tests::a_formula_writes_nothing_to_standard_error",
+                "--nocapture",
+                "--test-threads=1",
+            ])
             .env("YUMETE_TEX_STDERR_CHILD", "1")
             .output()
             .unwrap();

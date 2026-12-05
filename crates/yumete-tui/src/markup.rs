@@ -23,7 +23,9 @@ pub(crate) fn markup_style_in(
             .find(|s| s.kind == Kind::HeadingMark)
             .map_or(1, |mark| mark.end - mark.start)
             .clamp(1, 6);
-        let colour = ink.pinned(|p| p.headings[level - 1]).unwrap_or_else(|| ink.text());
+        let colour = ink
+            .pinned(|p| p.headings[level - 1])
+            .unwrap_or_else(|| ink.text());
         return match span.kind {
             Kind::Heading => Style::default().fg(colour).add_modifier(Modifier::BOLD),
             // Gruvbox's `#`s are punctuation grey whatever the level.
@@ -51,7 +53,9 @@ pub(crate) fn markup_style_in(
     // (`code_mark`, below).
     if span.kind == Kind::Marker
         && !ink.borrowed()
-        && all.iter().any(|s| s.construct == span.construct && s.kind == Kind::Code)
+        && all
+            .iter()
+            .any(|s| s.construct == span.construct && s.kind == Kind::Code)
     {
         return markup_style(Kind::Code, ink);
     }
@@ -97,7 +101,13 @@ pub(crate) fn markup_style_at(
         _ => return style,
     };
     match ink.prose(|p| p.bold_italic) {
-        Some(both) if all.iter().any(|r| r.kind == other && r.start <= at && at < r.end) => style.fg(both),
+        Some(both)
+            if all
+                .iter()
+                .any(|r| r.kind == other && r.start <= at && at < r.end) =>
+        {
+            style.fg(both)
+        }
         _ => style,
     }
 }
@@ -125,7 +135,7 @@ pub(crate) fn comment_tag_styles(
     runs: &[yumete_core::markdown::Span],
     ink: crate::theme::Palette,
 ) -> Vec<(usize, usize, Style)> {
-    use yumete_core::code::{Token, TagLevel};
+    use yumete_core::code::{TagLevel, Token};
     use yumete_core::markdown::Kind;
     let comment = |kind: Kind| matches!(kind, Kind::Comment | Kind::Token(Token::Comment));
     if !runs.iter().any(|r| comment(r.kind)) {
@@ -142,9 +152,17 @@ pub(crate) fn comment_tag_styles(
                 TagLevel::Info => ink.azure(),
                 TagLevel::Hint => ink.furniture(),
             };
-            out.push((a + tag.name.start, a + tag.name.end, Style::default().fg(colour).add_modifier(Modifier::BOLD)));
+            out.push((
+                a + tag.name.start,
+                a + tag.name.end,
+                Style::default().fg(colour).add_modifier(Modifier::BOLD),
+            ));
             if let Some(user) = tag.user {
-                out.push((a + user.start, a + user.end, markup_style(Kind::Token(Token::Constant), ink)));
+                out.push((
+                    a + user.start,
+                    a + user.end,
+                    markup_style(Kind::Token(Token::Constant), ink),
+                ));
             }
         }
     }
@@ -305,10 +323,7 @@ pub(crate) fn markup_style(kind: yumete_core::markdown::Kind, ink: crate::theme:
             None => Style::default().add_modifier(Modifier::ITALIC),
         },
         // 一至三品: a literal, to be read character for character.
-        Kind::Code => filled(
-            Style::default().fg(ink.purple()),
-            yumete_config::rung::BAND,
-        ),
+        Kind::Code => filled(Style::default().fg(ink.purple()), yumete_config::rung::BAND),
         // **公式和代碼是同一種東西**：一個要逐字讀的字面。同一個紫，**但沒有那塊
         // 底色**——一段公式常常佔半行，給它一塊底等於在正文裏開一個方塊；而代碼
         // 是行內的一小截，那塊底正是它的邊界。
@@ -404,7 +419,9 @@ pub(crate) fn markup_style(kind: yumete_core::markdown::Kind, ink: crate::theme:
                     Token::Operator => pin(|p| p.operator),
                     Token::Punctuation => pin(|p| p.punctuation),
                     Token::Number => pin(|p| p.number),
-                    Token::Parameter => leaning(pin(|p| p.parameter), italic(|p| p.parameter_italic)),
+                    Token::Parameter => {
+                        leaning(pin(|p| p.parameter), italic(|p| p.parameter_italic))
+                    }
                     Token::Keyword => pin(|p| p.keyword),
                     Token::Builtin => leaning(pin(|p| p.this), italic(|p| p.this_italic)),
                     Token::Function => leaning(pin(|p| p.function), italic(|p| p.function_italic)),
@@ -414,7 +431,9 @@ pub(crate) fn markup_style(kind: yumete_core::markdown::Kind, ink: crate::theme:
                     ),
                     Token::Escape => pin(|p| p.escape),
                     Token::Property => pin(|p| p.property),
-                    Token::Attribute => leaning(pin(|p| p.attribute), italic(|p| p.attribute_italic)),
+                    Token::Attribute => {
+                        leaning(pin(|p| p.attribute), italic(|p| p.attribute_italic))
+                    }
                     Token::Type => leaning(pin(|p| p.types), italic(|p| p.types_italic)),
                     Token::String => pin(|p| p.string),
                     Token::Tag => pin(|p| p.tag),
@@ -483,9 +502,9 @@ pub(crate) fn table_row_depth(nth: usize) -> Option<i32> {
         // character, so nothing there moves — and the callout's own wash inside
         // a `:::`, which is what makes the band read as part of the block
         // instead of a patch stuck on it.
-        n if n % 2 == 0 => {
-            Some(i32::from(yumete_config::rung::PAPER - yumete_config::rung::WORD_TINT))
-        }
+        n if n % 2 == 0 => Some(i32::from(
+            yumete_config::rung::PAPER - yumete_config::rung::WORD_TINT,
+        )),
         _ => None,
     }
 }
@@ -502,7 +521,9 @@ fn inked(
 ) -> Style {
     match (inside, ink.fill()) {
         (Some(callout), _) => Style::default().bg(ink.washed(wash_of(callout))).fg(colour),
-        (None, true) => Style::default().bg(ink.at(yumete_config::rung::BAND)).fg(colour),
+        (None, true) => Style::default()
+            .bg(ink.at(yumete_config::rung::BAND))
+            .fg(colour),
         (None, false) => Style::default().fg(colour),
     }
 }
@@ -539,7 +560,8 @@ fn wash_of(callout: yumete_core::markdown::Callout) -> crate::theme::Accent {
 /// anything else here is the factory's `respect`.
 pub(crate) fn copy_rule(config: &Config) -> yumete_core::editor::CopyRule {
     yumete_core::editor::CopyRule {
-        case: yumete_core::editor::CopyCase::parse(&config.editor.selection_highlight_case).unwrap_or_default(),
+        case: yumete_core::editor::CopyCase::parse(&config.editor.selection_highlight_case)
+            .unwrap_or_default(),
         glyphs: config.editor.selection_highlight_glyphs,
     }
 }
@@ -560,13 +582,18 @@ impl BlankMarks {
     /// running width setting would draw in other than one cell falls back to
     /// the factory's, as the indent guide's does.
     pub(crate) fn of(config: &Config, peek: bool, selected: Vec<(usize, usize)>) -> Self {
-        let glyph = |written: &str, factory: char| match (yumete_cjk::str_width(written), written.chars().next()) {
+        let glyph = |written: &str, factory: char| match (
+            yumete_cjk::str_width(written),
+            written.chars().next(),
+        ) {
             (1, Some(c)) if written.chars().count() == 1 => c,
             _ => factory,
         };
         let show = match peek {
             true => yumete_core::whitespace::Show::Off,
-            false => yumete_core::whitespace::Show::parse(&config.editor.whitespace).unwrap_or_default(),
+            false => {
+                yumete_core::whitespace::Show::parse(&config.editor.whitespace).unwrap_or_default()
+            }
         };
         BlankMarks {
             show,
@@ -581,13 +608,28 @@ impl BlankMarks {
     /// character is still one the reader made, and the secondaries. A bare
     /// cursor outside `v` marks nothing. A peek marks no blanks at all
     /// ([`Self::of`]).
-    pub(crate) fn selections(editor: &Editor, has_selection: bool, primary: (usize, usize), secondary: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    pub(crate) fn selections(
+        editor: &Editor,
+        has_selection: bool,
+        primary: (usize, usize),
+        secondary: &[(usize, usize)],
+    ) -> Vec<(usize, usize)> {
         let chosen = has_selection || (editor.is_extending() && editor.mode() == Mode::Normal);
-        chosen.then_some(primary).into_iter().chain(secondary.iter().copied()).collect()
+        chosen
+            .then_some(primary)
+            .into_iter()
+            .chain(secondary.iter().copied())
+            .collect()
     }
 
     /// The blanks of `from..to` on `line` to mark, as rope indices.
-    pub(crate) fn on(&self, rope: &yumete_core::Rope, line: usize, from: usize, to: usize) -> Vec<usize> {
+    pub(crate) fn on(
+        &self,
+        rope: &yumete_core::Rope,
+        line: usize,
+        from: usize,
+        to: usize,
+    ) -> Vec<usize> {
         yumete_core::whitespace::marks(rope, line, from, to, self.show, &self.selected)
     }
 }
@@ -597,7 +639,10 @@ impl BlankMarks {
 /// Blocks colour the *row*, inline runs colour the characters, and the two
 /// compose — a bold word inside a `::: warning` keeps its bold and gains the
 /// container's ground.
-pub(crate) fn block_style(block: yumete_core::markdown::Block, ink: crate::theme::Palette) -> Option<Style> {
+pub(crate) fn block_style(
+    block: yumete_core::markdown::Block,
+    ink: crate::theme::Palette,
+) -> Option<Style> {
     use yumete_core::conflict::Side;
     use yumete_core::markdown::Block;
     // **The four callouts are four 品色** (#459), in the order the ranks
@@ -650,15 +695,21 @@ pub(crate) fn block_style(block: yumete_core::markdown::Block, ink: crate::theme
         // A borrowed theme's quote is its `markup.quote`, and its fence is the
         // text colour — One Dark Pro has no rule for a fence's body.
         Block::Quote { inside } if ink.borrowed() => {
-            let style = inked(ink.pinned(|p| p.quote).unwrap_or_else(|| ink.green()), inside, ink);
+            let style = inked(
+                ink.pinned(|p| p.quote).unwrap_or_else(|| ink.green()),
+                inside,
+                ink,
+            );
             Some(match ink.pinned_says(|p| p.quote_italic) {
                 true => style.add_modifier(Modifier::ITALIC),
                 false => style,
             })
         }
-        Block::Code { inside } if ink.borrowed() => {
-            Some(inked(ink.pinned(|p| p.plain).unwrap_or_else(|| ink.text()), inside, ink))
-        }
+        Block::Code { inside } if ink.borrowed() => Some(inked(
+            ink.pinned(|p| p.plain).unwrap_or_else(|| ink.text()),
+            inside,
+            ink,
+        )),
         Block::Quote { inside } => Some(inked(ink.green(), inside, ink)),
         Block::Code { inside } => Some(inked(ink.purple(), inside, ink)),
         // A callout keeps its ground whatever `:theme-fill` says: 「這是一塊」

@@ -53,7 +53,11 @@ impl Counting {
             Counting::Arabic => n.to_string(),
             Counting::Chinese => chinese(n, &EVERYDAY, ['千', '百', '十'], traditional, false),
             Counting::Financial => {
-                let digits = if traditional { &FINANCIAL_TRAD } else { &FINANCIAL_SIMPLE };
+                let digits = if traditional {
+                    &FINANCIAL_TRAD
+                } else {
+                    &FINANCIAL_SIMPLE
+                };
                 chinese(n, digits, ['仟', '佰', '拾'], traditional, true)
             }
             Counting::LowerLatin => latin(n, b'a'),
@@ -85,8 +89,14 @@ impl Counting {
             Counting::Arabic => text.parse().ok(),
             Counting::Chinese | Counting::Financial => read_chinese(text),
             Counting::LowerLatin | Counting::UpperLatin => {
-                let base = if self == Counting::LowerLatin { b'a' } else { b'A' };
-                text.bytes().try_fold(0u64, |n, b| n.checked_mul(26)?.checked_add(u64::from(b - base) + 1))
+                let base = if self == Counting::LowerLatin {
+                    b'a'
+                } else {
+                    b'A'
+                };
+                text.bytes().try_fold(0u64, |n, b| {
+                    n.checked_mul(26)?.checked_add(u64::from(b - base) + 1)
+                })
             }
             Counting::LowerRoman | Counting::UpperRoman => {
                 let n = read_roman(&text.to_uppercase())?;
@@ -98,12 +108,25 @@ impl Counting {
 }
 
 /// `n` in Chinese numerals, four digits to a group under 万 and 亿.
-fn chinese(n: u64, digits: &[char; 10], units: [char; 3], traditional: bool, financial: bool) -> String {
+fn chinese(
+    n: u64,
+    digits: &[char; 10],
+    units: [char; 3],
+    traditional: bool,
+    financial: bool,
+) -> String {
     if n == 0 {
         return digits[0].to_string();
     }
-    let groups = [(n / 100_000_000) % 10_000, (n / 10_000) % 10_000, n % 10_000];
-    let big = [if traditional { '億' } else { '亿' }, if traditional { '萬' } else { '万' }];
+    let groups = [
+        (n / 100_000_000) % 10_000,
+        (n / 10_000) % 10_000,
+        n % 10_000,
+    ];
+    let big = [
+        if traditional { '億' } else { '亿' },
+        if traditional { '萬' } else { '万' },
+    ];
     let mut out = String::new();
     // Anything above a hundred million million is past what a heading counts.
     if n >= 1_000_000_000_000 {
@@ -119,7 +142,12 @@ fn chinese(n: u64, digits: &[char; 10], units: [char; 3], traditional: bool, fin
             out.push('零');
         }
         zero = false;
-        let place = [group / 1000, (group / 100) % 10, (group / 10) % 10, group % 10];
+        let place = [
+            group / 1000,
+            (group / 100) % 10,
+            (group / 10) % 10,
+            group % 10,
+        ];
         let mut gap = false;
         let mut said = false;
         for (p, &d) in place.iter().enumerate() {
@@ -179,7 +207,11 @@ fn read_chinese(text: &str) -> Option<u64> {
                 part = None;
             }
             '万' | '萬' | '亿' | '億' => {
-                let unit = if matches!(c, '万' | '萬') { 10_000 } else { 100_000_000 };
+                let unit = if matches!(c, '万' | '萬') {
+                    10_000
+                } else {
+                    100_000_000
+                };
                 // 萬 alone is ten thousand, as 十 alone is ten.
                 let lead = total + section + part.unwrap_or(0);
                 total = if lead == 0 && part.is_none() { 1 } else { lead } * unit;
@@ -273,12 +305,22 @@ pub fn first_number(text: &str) -> Vec<u64> {
         })
         .collect();
     let systems = [Counting::Arabic, Counting::Chinese, Counting::Financial];
-    let Some(start) = chars.iter().position(|&c| systems.iter().any(|s| s.spells(c))) else { return Vec::new() };
-    let Some(system) = systems.into_iter().find(|s| s.spells(chars[start])) else { return Vec::new() };
+    let Some(start) = chars
+        .iter()
+        .position(|&c| systems.iter().any(|s| s.spells(c)))
+    else {
+        return Vec::new();
+    };
+    let Some(system) = systems.into_iter().find(|s| s.spells(chars[start])) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     let mut at = start;
     loop {
-        let run: String = chars[at..].iter().take_while(|&&c| system.spells(c)).collect();
+        let run: String = chars[at..]
+            .iter()
+            .take_while(|&&c| system.spells(c))
+            .collect();
         match system.read(&run) {
             Some(n) => out.push(n),
             None => break,
@@ -301,7 +343,21 @@ mod tests {
         let w = |n| Counting::Chinese.write(n, false);
         assert_eq!(
             [1, 10, 11, 19, 20, 21, 100, 103, 110, 1000, 1005, 10_000, 10_500].map(w),
-            ["一", "十", "十一", "十九", "二十", "二十一", "一百", "一百零三", "一百一十", "一千", "一千零五", "一万", "一万零五百"]
+            [
+                "一",
+                "十",
+                "十一",
+                "十九",
+                "二十",
+                "二十一",
+                "一百",
+                "一百零三",
+                "一百一十",
+                "一千",
+                "一千零五",
+                "一万",
+                "一万零五百"
+            ]
         );
         assert_eq!(w(0), "〇");
         assert_eq!(Counting::Chinese.write(10_000, true), "一萬");
@@ -310,7 +366,10 @@ mod tests {
     #[test]
     fn financial_forms_say_every_one_and_follow_the_script() {
         let w = |n| Counting::Financial.write(n, false);
-        assert_eq!([11, 20, 103, 110].map(w), ["壹拾壹", "贰拾", "壹佰零叁", "壹佰壹拾"]);
+        assert_eq!(
+            [11, 20, 103, 110].map(w),
+            ["壹拾壹", "贰拾", "壹佰零叁", "壹佰壹拾"]
+        );
         assert_eq!(w(0), "零");
         assert_eq!(Counting::Financial.write(236, true), "貳佰參拾陸");
     }
@@ -326,9 +385,19 @@ mod tests {
             Counting::LowerRoman,
             Counting::UpperRoman,
         ] {
-            for n in [1, 2, 9, 10, 11, 19, 20, 26, 27, 99, 100, 103, 110, 999, 1000, 3999] {
-                assert_eq!(system.read(&system.write(n, false)), Some(n), "{system:?} {n}");
-                assert_eq!(system.read(&system.write(n, true)), Some(n), "{system:?} {n} traditional");
+            for n in [
+                1, 2, 9, 10, 11, 19, 20, 26, 27, 99, 100, 103, 110, 999, 1000, 3999,
+            ] {
+                assert_eq!(
+                    system.read(&system.write(n, false)),
+                    Some(n),
+                    "{system:?} {n}"
+                );
+                assert_eq!(
+                    system.read(&system.write(n, true)),
+                    Some(n),
+                    "{system:?} {n} traditional"
+                );
             }
         }
         assert_eq!(Counting::Chinese.read("一十一"), Some(11));

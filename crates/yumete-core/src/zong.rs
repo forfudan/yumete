@@ -223,7 +223,10 @@ impl<'a> Grid<'a> {
     /// The same grid with **no table measured** — what a table is measured
     /// through, so that measuring one can never ask for its own answer.
     pub fn without_bands(self) -> Grid<'a> {
-        Grid { bands: NOTHING_MEASURED, ..self }
+        Grid {
+            bands: NOTHING_MEASURED,
+            ..self
+        }
     }
 
     /// **Everything about the grid that changes how a line is laid out**, save
@@ -803,7 +806,12 @@ fn push_plain(
                     slots.push(Slot {
                         start: opened_at,
                         end: at,
-                        text: rotate(&chars[opened_at..at.min(chars.len())].iter().collect::<String>(), grid.forms),
+                        text: rotate(
+                            &chars[opened_at..at.min(chars.len())]
+                                .iter()
+                                .collect::<String>(),
+                            grid.forms,
+                        ),
                         ruby: None,
                         mark: None,
                         ink: None,
@@ -998,7 +1006,11 @@ fn push_ruby(
     // As it reads: a reading per character (`qì|xiàng` in the brace form)
     // is drawn with a space where the bar is.
     let reading: Vec<char> = match grid.readings {
-        true => group.reading_of(chars).replace(crate::ruby::SPLIT, " ").chars().collect(),
+        true => group
+            .reading_of(chars)
+            .replace(crate::ruby::SPLIT, " ")
+            .chars()
+            .collect(),
         false => Vec::new(),
     };
     let is_hidden = |at: usize| hidden.iter().any(|&(a, b)| at >= a && at < b);
@@ -1068,7 +1080,10 @@ fn push_ruby(
             Some(&(a, b)) => (
                 a,
                 b,
-                (a..b).filter(|&i| !is_hidden(i)).map(|i| chars[i]).collect::<String>(),
+                (a..b)
+                    .filter(|&i| !is_hidden(i))
+                    .map(|i| chars[i])
+                    .collect::<String>(),
             ),
             // A padding row stands for no characters of its own. It still has to
             // sit in document order — or the rows stop being sorted and nothing
@@ -1087,7 +1102,10 @@ fn push_ruby(
             start,
             end,
             text: rotate(&body, grid.forms),
-            ruby: row.checked_sub(reading_top).and_then(|i| reading.get(i)).copied(),
+            ruby: row
+                .checked_sub(reading_top)
+                .and_then(|i| reading.get(i))
+                .copied(),
             mark: None,
             ink: None,
         });
@@ -1157,7 +1175,9 @@ fn rotate(body: &str, forms: Forms) -> String {
     let mapped = match forms {
         Forms::Source => None,
         Forms::Marks => yumete_cjk::vertical_form(c),
-        Forms::Quotes => yumete_cjk::vertical_form(c).or_else(|| yumete_cjk::vertical_quote_form(c)),
+        Forms::Quotes => {
+            yumete_cjk::vertical_form(c).or_else(|| yumete_cjk::vertical_quote_form(c))
+        }
     };
     match mapped {
         Some(m) => m.to_string(),
@@ -1423,7 +1443,9 @@ impl Laid {
         }
         (
             self.slots.get(first).map_or(0, |s| s.start),
-            last.checked_sub(1).and_then(|i| self.slots.get(i)).map_or(0, |s| s.end),
+            last.checked_sub(1)
+                .and_then(|i| self.slots.get(i))
+                .map_or(0, |s| s.end),
         )
     }
 
@@ -1674,7 +1696,9 @@ fn walls_of(text: &str, slots: &[Slot], forms: Forms) -> Vec<(usize, usize)> {
     let mut walls: Vec<(usize, usize)> = crate::mdtable::pipes_from(text, false)
         .into_iter()
         .filter_map(|col| {
-            let at = slots.iter().position(|s| !s.is_drawn() && s.start <= col && col < s.end)?;
+            let at = slots
+                .iter()
+                .position(|s| !s.is_drawn() && s.start <= col && col < s.end)?;
             (slots[at].text == bar).then_some((at, col))
         })
         .collect();
@@ -1750,7 +1774,10 @@ fn units(run: &[Slot]) -> Vec<std::ops::Range<usize>> {
 /// diff marks — those come and go without the table changing, and a band
 /// that deepened under them would redraw every row of it.
 fn counts_toward_depth(slot: &Slot) -> bool {
-    !matches!(slot.ink, Some(crate::drawn::Ink::Typed | crate::drawn::Ink::DiffBreak))
+    !matches!(
+        slot.ink,
+        Some(crate::drawn::Ink::Typed | crate::drawn::Ink::DiffBreak)
+    )
 }
 
 /// One row's stretches as the page lays them out: how many slots each takes,
@@ -1765,7 +1792,11 @@ fn row_bands(rope: &Rope, line: usize, grid: Grid) -> (Vec<usize>, Vec<usize>) {
         .map(|r| {
             let run = &slots[r];
             let count = |s: &[Slot]| s.iter().filter(|s| counts_toward_depth(s)).count();
-            let least = units(run).into_iter().map(|u| count(&run[u])).max().unwrap_or(0);
+            let least = units(run)
+                .into_iter()
+                .map(|u| count(&run[u]))
+                .max()
+                .unwrap_or(0);
             (count(run), least)
         })
         .unzip()
@@ -1835,7 +1866,11 @@ fn pieces(
         // One step of the breaker, from here: it looks no further than the
         // band and the slot after it.
         let window = &run[at..at + depth + 1];
-        let cut = at + zong_breaks(chars, window, depth, groups, hidden, false).get(1).copied().unwrap_or(depth);
+        let cut = at
+            + zong_breaks(chars, window, depth, groups, hidden, false)
+                .get(1)
+                .copied()
+                .unwrap_or(depth);
         let to = between
             .iter()
             .rev()
@@ -1957,7 +1992,8 @@ fn turned_row(
         mark: None,
         ink: Some(crate::drawn::Ink::Padding),
     };
-    let mut laid: Vec<Slot> = Vec::with_capacity(slots.len() + wide * (walls.len() + bands.depths.iter().sum::<usize>()));
+    let mut laid: Vec<Slot> =
+        Vec::with_capacity(slots.len() + wide * (walls.len() + bands.depths.iter().sum::<usize>()));
     let mut stretch: Vec<usize> = Vec::with_capacity(laid.capacity());
     let mut breaks = Vec::with_capacity(wide);
     for j in 0..wide {
@@ -2010,15 +2046,31 @@ fn turned_row(
             }
         }
     }
-    let end = slots.iter().filter(|s| holds_text(s)).map(|s| s.end).max().unwrap_or(0);
-    let last = laid.iter().position(|s| holds_text(s) && s.end == end).unwrap_or(0);
+    let end = slots
+        .iter()
+        .filter(|s| holds_text(s))
+        .map(|s| s.end)
+        .max()
+        .unwrap_or(0);
+    let last = laid
+        .iter()
+        .position(|s| holds_text(s) && s.end == end)
+        .unwrap_or(0);
     let tail = breaks.partition_point(|&b| b <= last).saturating_sub(1);
     let off = |at: usize| hidden.iter().any(|&(a, b)| a <= at && at < b);
-    let landing = laid.iter().map(|s| (s.start..s.end).find(|&at| !off(at)).unwrap_or(s.start)).collect();
+    let landing = laid
+        .iter()
+        .map(|s| (s.start..s.end).find(|&at| !off(at)).unwrap_or(s.start))
+        .collect();
     Laid {
         slots: std::rc::Rc::new(laid),
         breaks: std::rc::Rc::new(breaks),
-        turned: Some(std::rc::Rc::new(Turned { stretch, landing, tail, end })),
+        turned: Some(std::rc::Rc::new(Turned {
+            stretch,
+            landing,
+            tail,
+            end,
+        })),
     }
 }
 
@@ -2044,7 +2096,10 @@ fn zong_span(breaks: &[usize], total: usize, index: usize) -> (usize, usize) {
 pub fn zong_rows(text: &str, zong_len: usize) -> Vec<String> {
     let rope = Rope::from_str(text);
     let grid = Grid::plain(zong_len, Dialects::NONE);
-    let from = Anchor { line: 0, index_in_line: 0 };
+    let from = Anchor {
+        line: 0,
+        index_in_line: 0,
+    };
     // A cap, not a guess: past a few thousand 縱 nothing can be read anyway,
     // and the caller cuts to what its box holds long before this.
     zongs_from(&rope, from, grid, 4096)
@@ -2694,7 +2749,10 @@ mod tests {
             ..Grid::default()
         };
         for mark in ['—', '…'] {
-            let rope = Rope::from_str(&format!("{}\n", std::iter::repeat_n(mark, 25).collect::<String>()));
+            let rope = Rope::from_str(&format!(
+                "{}\n",
+                std::iter::repeat_n(mark, 25).collect::<String>()
+            ));
             let zongs = layout(&rope, grid);
             assert_eq!(zongs[0].slots, 10, "{mark} 填滿第一縱");
             assert_eq!(zongs[1].slots, 10, "{mark} 填滿第二縱");
@@ -2791,8 +2849,15 @@ mod tests {
     fn only_prose_is_indented() {
         let grid = Grid { indent: 2, ..G };
         for line in [
-            "# 第一章", "- 一項", "+ 一項", "> 引文", "| a | b |", "```", "~~~",
-            "[^1]: 一條腳註", "  已經縮進了",
+            "# 第一章",
+            "- 一項",
+            "+ 一項",
+            "> 引文",
+            "| a | b |",
+            "```",
+            "~~~",
+            "[^1]: 一條腳註",
+            "  已經縮進了",
         ] {
             let slots = line_slots_in(line, grid, &[]);
             assert!(
@@ -2804,7 +2869,10 @@ mod tests {
         assert!(line_slots_in("", grid, &[]).is_empty());
         // …but a paragraph may perfectly well open with a link.
         let slots = line_slots_in("[書名](a.md) 是這樣寫的。", grid, &[]);
-        assert!(slots[0].text.is_empty() && slots[1].text.is_empty(), "{slots:?}");
+        assert!(
+            slots[0].text.is_empty() && slots[1].text.is_empty(),
+            "{slots:?}"
+        );
     }
 
     #[test]
@@ -2937,7 +3005,15 @@ mod tests {
         // right answer for a grid built by hand and the wrong one for a page.
         let grid = Grid { zong_len: 24, ..G }.with_stamp(1);
         reset_layout_count();
-        let page = zongs_from(&r, Anchor { line: 0, index_in_line: 0 }, grid, 40);
+        let page = zongs_from(
+            &r,
+            Anchor {
+                line: 0,
+                index_in_line: 0,
+            },
+            grid,
+            40,
+        );
         for zong in &page {
             let _ = zong_slots(&r, zong, grid);
         }
@@ -3415,7 +3491,13 @@ mod tests {
             // 標點旁置 makes the reading take the rows *above* the base
             // outright, so every ruby group has padding rows — with it on, a
             // one-character reading is not the safe case either.
-            for grid in [RUBY, Grid { hanging: true, ..RUBY }] {
+            for grid in [
+                RUBY,
+                Grid {
+                    hanging: true,
+                    ..RUBY
+                },
+            ] {
                 let slots = line_slots_in(line, grid, &hidden);
                 let n = line.chars().count();
                 for at in 0..n {
@@ -3455,10 +3537,7 @@ mod tests {
                 .map(|s| s.mark)
                 .collect()
         };
-        assert!(
-            mark_of("那年冬天。").contains(&Some('｡')),
-            "the 。 hangs"
-        );
+        assert!(mark_of("那年冬天。").contains(&Some('｡')), "the 。 hangs");
         assert!(
             mark_of("那年**冬天**。").contains(&Some('｡')),
             "…and it still hangs when there is markup on the page"
@@ -3477,7 +3556,10 @@ mod tests {
                 .filter_map(|s| s.text.chars().next())
                 .collect()
         };
-        for line in ["一二三四五六七八九十甲乙。丙丁戊己", "一二三四五六七八九十甲**乙**。丙丁戊己"] {
+        for line in [
+            "一二三四五六七八九十甲乙。丙丁戊己",
+            "一二三四五六七八九十甲**乙**。丙丁戊己",
+        ] {
             let heads = opens_with(line, 12);
             assert!(
                 !heads.contains(&'︒') && !heads.contains(&'。'),
@@ -3544,8 +3626,10 @@ mod tests {
     /// `”’` free to open a column, thirteen times on one page of 論語集解.
     #[test]
     fn the_marks_that_may_not_open_a_line_are_the_ones_clreq_names() {
-        for c in ['、', '，', '。', '：', '；', '！', '？', '」', '』', '”', '’',
-                  '）', '〕', '】', '》', '〉', '·', '—', '…', '～'] {
+        for c in [
+            '、', '，', '。', '：', '；', '！', '？', '」', '』', '”', '’', '）', '〕', '】', '》',
+            '〉', '·', '—', '…', '～',
+        ] {
             assert!(
                 crate::wrap::forbidden_at_row_start(c),
                 "{c} may not open a line (clreq §6.1.1)"
@@ -3603,7 +3687,10 @@ mod tests {
             G,
             Grid { hanging: true, ..G },
             RUBY,
-            Grid { hanging: true, ..RUBY },
+            Grid {
+                hanging: true,
+                ..RUBY
+            },
             Grid {
                 hanging: true,
                 tatechuyoko: TATECHUYOKO_CLASSIC,
@@ -3668,7 +3755,12 @@ mod tests {
             "{} of {} lines:\n{}",
             broken.len(),
             lines.len(),
-            broken.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
+            broken
+                .iter()
+                .take(8)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
         );
     }
 
@@ -3733,7 +3825,10 @@ mod tests {
         // beside it (#231) — a row is a row either way, and one of the two
         // leaves a hole in the column.
         assert_eq!(marks, [Some('｡'), Some('､'), None, Some('｢'), None]);
-        assert_eq!(slots[4].text, "﹂", "the bracket is in the square, not the margin");
+        assert_eq!(
+            slots[4].text, "﹂",
+            "the bracket is in the square, not the margin"
+        );
         for mark in marks.into_iter().flatten() {
             assert_eq!(yumete_cjk::char_width(mark), 1, "{mark} must be one cell");
         }
@@ -3840,10 +3935,8 @@ mod tests {
     /// and `,」` into a manuscript set in Chinese.
     #[test]
     fn only_the_marks_with_a_true_narrow_form_share_a_square() {
-        for (line, want) in [
-            ("春。」", vec!["春", "｡｣"]),
-            ("春、」", vec!["春", "､｣"]),
-        ] {
+        for (line, want) in [("春。」", vec!["春", "｡｣"]), ("春、」", vec!["春", "､｣"])]
+        {
             let slots = line_slots_in(line, G.with_hanging(true), &[]);
             let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
             assert_eq!(bodies, want, "{line}");
@@ -3854,7 +3947,10 @@ mod tests {
             let slots = line_slots_in(line, G.with_hanging(true), &[]);
             assert_eq!(slots.len(), 3, "{line}: a square each");
             assert_eq!(slots[0].text, "春");
-            assert_eq!(slots[0].mark, None, "{line}: it came back out of the margin");
+            assert_eq!(
+                slots[0].mark, None,
+                "{line}: it came back out of the margin"
+            );
             assert_eq!(slots[1].text, second.to_string(), "{line}");
             assert_eq!(slots[2].text, "﹂", "{line}");
             assert!(
@@ -3862,7 +3958,9 @@ mod tests {
                 "{line}: 連續標點不作懸掛"
             );
             assert!(
-                !slots.iter().any(|s| s.text.chars().any(|c| c.is_ascii_punctuation())),
+                !slots
+                    .iter()
+                    .any(|s| s.text.chars().any(|c| c.is_ascii_punctuation())),
                 "{line}: no ASCII mark in a Chinese manuscript: {slots:?}"
             );
         }
@@ -3876,7 +3974,11 @@ mod tests {
     /// The reading gives way upward, leaving the base's own row for a mark.
     #[test]
     fn a_reading_moves_above_its_base_when_marks_hang() {
-        let slots = line_slots_in("<ruby>漢<rt>hàn</rt></ruby>。", RUBY.with_hanging(true), &[]);
+        let slots = line_slots_in(
+            "<ruby>漢<rt>hàn</rt></ruby>。",
+            RUBY.with_hanging(true),
+            &[],
+        );
         let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(bodies, ["", "", "", "漢"], "three rows of space, then 漢");
         assert_eq!(
@@ -3899,8 +4001,14 @@ mod tests {
         let folds = |line: usize| line == 1;
         let folded_grid = plain.with_folds(&folds);
         assert!(!folded(&rope, 1, plain), "…unless the page says to fold");
-        assert!(folded(&rope, 1, folded_grid), "the one between two paragraphs");
-        assert!(!folded(&rope, 3, folded_grid), "two blanks are a scene break");
+        assert!(
+            folded(&rope, 1, folded_grid),
+            "the one between two paragraphs"
+        );
+        assert!(
+            !folded(&rope, 3, folded_grid),
+            "two blanks are a scene break"
+        );
         assert!(!folded(&rope, 4, folded_grid));
         // …and the page skips it: the 縱 run 0, 2, … with no column for line
         // 1, while the scene break keeps both of its.
@@ -4005,14 +4113,27 @@ mod forms_tests {
     #[test]
     fn the_render_level_decides_the_vertical_forms() {
         let texts = |forms: Forms| -> Vec<String> {
-            line_slots_in("他说：“走。”", Grid::plain(20, Dialects::NONE).with_forms(forms), &[])
-                .into_iter()
-                .map(|s| s.text)
-                .collect()
+            line_slots_in(
+                "他说：“走。”",
+                Grid::plain(20, Dialects::NONE).with_forms(forms),
+                &[],
+            )
+            .into_iter()
+            .map(|s| s.text)
+            .collect()
         };
-        assert_eq!(texts(Forms::Source), ["他", "说", "：", "“", "走", "。", "”"]);
-        assert_eq!(texts(Forms::Marks), ["他", "说", "︓", "“", "走", "︒", "”"]);
-        assert_eq!(texts(Forms::Quotes), ["他", "说", "︓", "﹃", "走", "︒", "﹄"]);
+        assert_eq!(
+            texts(Forms::Source),
+            ["他", "说", "：", "“", "走", "。", "”"]
+        );
+        assert_eq!(
+            texts(Forms::Marks),
+            ["他", "说", "︓", "“", "走", "︒", "”"]
+        );
+        assert_eq!(
+            texts(Forms::Quotes),
+            ["他", "说", "︓", "﹃", "走", "︒", "﹄"]
+        );
     }
 }
 
@@ -4041,12 +4162,27 @@ mod turned_tables {
     /// measured as one table with these column `aligns`, and hand the grid to
     /// `f`. The source is written without cushions: nothing is hidden unless
     /// `base` says so.
-    fn with_table<T>(text: &str, base: Grid, room: usize, aligns: &[Align], f: impl FnOnce(&Rope, Grid) -> T) -> T {
+    fn with_table<T>(
+        text: &str,
+        base: Grid,
+        room: usize,
+        aligns: &[Align],
+        f: impl FnOnce(&Rope, Grid) -> T,
+    ) -> T {
         let rope = Rope::from_str(text);
         let rows = |line: usize| is_row(&rope, line);
-        let bands = table_bands(&rope, (0..rope.len_lines()).filter(|&l| is_row(&rope, l)), base, room, aligns);
+        let bands = table_bands(
+            &rope,
+            (0..rope.len_lines()).filter(|&l| is_row(&rope, l)),
+            base,
+            room,
+            aligns,
+        );
         let measured = Measured(Rc::new(bands));
-        let grid = base.with_zong_len(room).with_turned_tables(&rows).with_bands(&measured);
+        let grid = base
+            .with_zong_len(room)
+            .with_turned_tables(&rows)
+            .with_bands(&measured);
         f(&rope, grid)
     }
 
@@ -4058,18 +4194,26 @@ mod turned_tables {
                 .filter(|&line| is_row(rope, line))
                 .map(|line| {
                     let count = zong_count_in_line(rope, line, grid);
-                    zongs_from(rope, Anchor { line, index_in_line: 0 }, grid, count)
-                        .iter()
-                        .map(|z| {
-                            zong_slots(rope, z, grid)
-                                .iter()
-                                .map(|s| match (s.ink, s.text.as_str()) {
-                                    (Some(Ink::Padding), " ") => "·".to_string(),
-                                    (_, t) => t.to_string(),
-                                })
-                                .collect()
-                        })
-                        .collect()
+                    zongs_from(
+                        rope,
+                        Anchor {
+                            line,
+                            index_in_line: 0,
+                        },
+                        grid,
+                        count,
+                    )
+                    .iter()
+                    .map(|z| {
+                        zong_slots(rope, z, grid)
+                            .iter()
+                            .map(|s| match (s.ink, s.text.as_str()) {
+                                (Some(Ink::Padding), " ") => "·".to_string(),
+                                (_, t) => t.to_string(),
+                            })
+                            .collect()
+                    })
+                    .collect()
                 })
                 .collect()
         })
@@ -4080,7 +4224,13 @@ mod turned_tables {
         picture
             .iter()
             .flatten()
-            .map(|z| z.chars().enumerate().filter(|&(_, c)| c == '|').map(|(i, _)| i).collect())
+            .map(|z| {
+                z.chars()
+                    .enumerate()
+                    .filter(|&(_, c)| c == '|')
+                    .map(|(i, _)| i)
+                    .collect()
+            })
             .collect()
     }
 
@@ -4091,7 +4241,11 @@ mod turned_tables {
         let table = "|甲|乙乙乙|\n|-|-|\n|一二三|四|\n";
         assert_eq!(
             picture(table, G, 32, &[]),
-            [vec!["|甲··|乙乙乙|"], vec!["|---|---|"], vec!["|一二三|四··|"]]
+            [
+                vec!["|甲··|乙乙乙|"],
+                vec!["|---|---|"],
+                vec!["|一二三|四··|"]
+            ]
         );
     }
 
@@ -4121,7 +4275,14 @@ mod turned_tables {
     #[test]
     fn bands_wrap_into_as_many_pieces_as_each_needs() {
         let page = picture("|甲乙丙丁戊己庚|子丑寅卯辰巳午未申酉|\n", G, 12, &[]);
-        assert_eq!(page, [vec!["|甲乙丙|子丑寅卯辰巳|", "|丁戊己|午未申酉··|", "|庚··|······|"]]);
+        assert_eq!(
+            page,
+            [vec![
+                "|甲乙丙|子丑寅卯辰巳|",
+                "|丁戊己|午未申酉··|",
+                "|庚··|······|"
+            ]]
+        );
     }
 
     /// **A column's alignment holds inside a band that wraps**: each piece
@@ -4151,7 +4312,12 @@ mod turned_tables {
         let rope = Rope::from_str("|春|花開，鳥鳴。|\n");
         assert_eq!(row_bands(&rope, 0, G.with_hanging(true)).0, [0, 1, 4, 0]);
         assert_eq!(row_bands(&rope, 0, G).0, [0, 1, 6, 0]);
-        let page = picture("|春|花開，鳥鳴。|\n|夏|蟬|\n", G.with_hanging(true), 32, &[]);
+        let page = picture(
+            "|春|花開，鳥鳴。|\n|夏|蟬|\n",
+            G.with_hanging(true),
+            32,
+            &[],
+        );
         assert_eq!(page, [vec!["|春|花開鳥鳴|"], vec!["|夏|蟬···|"]]);
     }
 
@@ -4177,7 +4343,10 @@ mod turned_tables {
                 Run::new(4, "␊", Ink::DiffBreak),
             ]
         };
-        assert_eq!(row_bands(&rope, 0, G.with_drawn(&runs)), (vec![0, 1, 4, 0], vec![0, 1, 4, 0]));
+        assert_eq!(
+            row_bands(&rope, 0, G.with_drawn(&runs)),
+            (vec![0, 1, 4, 0], vec![0, 1, 4, 0])
+        );
     }
 
     /// **What the writer is typing never deepens a band, and never makes a
@@ -4188,7 +4357,10 @@ mod turned_tables {
     fn a_candidate_in_a_squeezed_band_keeps_the_walls_where_they_are() {
         let table = "|年|事|\n|-|-|\n|一九一一|辛亥革命爆發於武昌|\n";
         let typed = |line: usize| match line {
-            2 => vec![Run::new(7, "候補", Ink::Typed), Run::new(10, "⁽¹⁾", Ink::Footnote)],
+            2 => vec![
+                Run::new(7, "候補", Ink::Typed),
+                Run::new(10, "⁽¹⁾", Ink::Footnote),
+            ],
             _ => Vec::new(),
         };
         let mark = |line: usize| match line {
@@ -4201,7 +4373,11 @@ mod turned_tables {
         assert!(room(&with), "{with:?}");
         let walls = walls(&with);
         assert!(walls.iter().all(|w| *w == walls[0]), "{with:?}");
-        assert_eq!(walls[0], self::walls(&without)[0], "the candidate moved no wall");
+        assert_eq!(
+            walls[0],
+            self::walls(&without)[0],
+            "the candidate moved no wall"
+        );
     }
 
     /// The bands' depths, as the room is shared out.
@@ -4209,7 +4385,11 @@ mod turned_tables {
     fn short_bands_keep_their_depth_and_long_ones_share_the_rest() {
         let ones = [0, 1, 1, 0];
         assert_eq!(band_depths(&[0, 4, 3, 0], &ones, 20), [0, 4, 3, 0]);
-        assert_eq!(band_depths(&[0, 4, 3, 0], &ones, 10), [0, 4, 3, 0], "walls and all, exactly the room");
+        assert_eq!(
+            band_depths(&[0, 4, 3, 0], &ones, 10),
+            [0, 4, 3, 0],
+            "walls and all, exactly the room"
+        );
         assert_eq!(band_depths(&[0, 4, 9, 0], &ones, 10), [0, 4, 3, 0]);
         assert_eq!(band_depths(&[0, 6, 30, 0], &ones, 20), [0, 6, 11, 0]);
         // In proportion, and what the rounding leaves goes to the band that
@@ -4217,15 +4397,25 @@ mod turned_tables {
         assert_eq!(band_depths(&[0, 7, 10, 0], &ones, 12), [0, 3, 6, 0]);
         // Still too long: every band gives way toward one slot, and below
         // that the row runs long.
-        assert_eq!(band_depths(&[0, 20, 3, 3, 3, 0], &[0, 1, 1, 1, 1, 0], 13), [0, 2, 2, 2, 2, 0]);
-        assert_eq!(band_depths(&[0, 5, 5, 5, 0], &[0, 1, 1, 1, 0], 6), [0, 1, 1, 1, 0]);
+        assert_eq!(
+            band_depths(&[0, 20, 3, 3, 3, 0], &[0, 1, 1, 1, 1, 0], 13),
+            [0, 2, 2, 2, 2, 0]
+        );
+        assert_eq!(
+            band_depths(&[0, 5, 5, 5, 0], &[0, 1, 1, 1, 0], 6),
+            [0, 1, 1, 1, 0]
+        );
     }
 
     /// No band gives way below the longest run it cannot part.
     #[test]
     fn a_band_keeps_room_for_its_longest_run() {
         assert_eq!(band_depths(&[0, 6, 6, 0], &[0, 1, 4, 0], 10), [0, 3, 4, 0]);
-        assert_eq!(band_depths(&[0, 6, 6, 0], &[0, 1, 4, 0], 6), [0, 1, 4, 0], "and runs long when even that does not fit");
+        assert_eq!(
+            band_depths(&[0, 6, 6, 0], &[0, 1, 4, 0], 6),
+            [0, 1, 4, 0],
+            "and runs long when even that does not fit"
+        );
     }
 
     /// The promise, over many shapes: never deeper than wanted nor shallower
@@ -4235,13 +4425,20 @@ mod turned_tables {
     fn the_bands_fit_the_room_whenever_they_can() {
         let mut seed = 7u64;
         let mut next = |most: u64| {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((seed >> 33) % most) as usize
         };
         for _ in 0..2000 {
             let n = 1 + next(6);
-            let natural: Vec<usize> = (0..n + 2).map(|i| if i == 0 || i == n + 1 { 0 } else { next(40) }).collect();
-            let least: Vec<usize> = natural.iter().map(|&w| if w == 0 { 0 } else { 1 + next(w as u64) }).collect();
+            let natural: Vec<usize> = (0..n + 2)
+                .map(|i| if i == 0 || i == n + 1 { 0 } else { next(40) })
+                .collect();
+            let least: Vec<usize> = natural
+                .iter()
+                .map(|&w| if w == 0 { 0 } else { 1 + next(w as u64) })
+                .collect();
             let room = next(60);
             let depths = band_depths(&natural, &least, room);
             assert_eq!(depths.len(), natural.len());
@@ -4250,7 +4447,10 @@ mod turned_tables {
             }
             let walls = natural.len() - 1;
             if least.iter().sum::<usize>() + walls <= room {
-                assert!(depths.iter().sum::<usize>() + walls <= room, "{natural:?} {least:?} {room}: {depths:?}");
+                assert!(
+                    depths.iter().sum::<usize>() + walls <= room,
+                    "{natural:?} {least:?} {room}: {depths:?}"
+                );
             }
         }
     }
@@ -4268,24 +4468,57 @@ mod turned_tables {
             for line in 0..rope.len_lines() {
                 let start = rope.line_to_char(line);
                 let count = zong_count_in_line(rope, line, grid);
-                let zongs = zongs_from(rope, Anchor { line, index_in_line: 0 }, grid, count);
+                let zongs = zongs_from(
+                    rope,
+                    Anchor {
+                        line,
+                        index_in_line: 0,
+                    },
+                    grid,
+                    count,
+                );
                 for col in 0..line_text(rope, line).chars().count() {
                     let p = position(rope, start + col, grid);
                     assert_eq!(p.line, line);
                     let z = zongs[p.index_in_line];
                     let row = &zong_slots(rope, &z, grid)[p.slot];
-                    assert!(!row.is_drawn() && row.start <= col && col < row.end, "{text:?} line {line} col {col}: {row:?}");
-                    assert!(z.start <= start + col && start + col < z.end, "{text:?} line {line} col {col}: {z:?}");
+                    assert!(
+                        !row.is_drawn() && row.start <= col && col < row.end,
+                        "{text:?} line {line} col {col}: {row:?}"
+                    );
+                    assert!(
+                        z.start <= start + col && start + col < z.end,
+                        "{text:?} line {line} col {col}: {z:?}"
+                    );
                 }
                 for (j, z) in zongs.iter().enumerate() {
                     every.push((line, j));
                     if line + 1 < rope.len_lines() {
-                        assert!(z.start < z.end, "{text:?} line {line} 縱 {j} holds no character");
+                        assert!(
+                            z.start < z.end,
+                            "{text:?} line {line} 縱 {j} holds no character"
+                        );
                     }
-                    assert_eq!(position(rope, z.start, grid).index_in_line, j, "{text:?} line {line}: {z:?}");
+                    assert_eq!(
+                        position(rope, z.start, grid).index_in_line,
+                        j,
+                        "{text:?} line {line}: {z:?}"
+                    );
                     for slot in 0..=z.slots {
-                        let at = at_slot(rope, Anchor { line, index_in_line: j }, slot, grid);
-                        assert_eq!(position(rope, at, grid).index_in_line, j, "{text:?} line {line} 縱 {j} slot {slot}");
+                        let at = at_slot(
+                            rope,
+                            Anchor {
+                                line,
+                                index_in_line: j,
+                            },
+                            slot,
+                            grid,
+                        );
+                        assert_eq!(
+                            position(rope, at, grid).index_in_line,
+                            j,
+                            "{text:?} line {line} 縱 {j} slot {slot}"
+                        );
                     }
                 }
             }
@@ -4323,11 +4556,25 @@ mod turned_tables {
         walkable("|年|事|\n|-|-|\n|一九一一|辛亥革命爆發於武昌|\n|一九一二|民國|\n|甲乙丙丁戊己庚|子丑寅卯辰巳午未申酉|\n", G, 10);
         // The end-of-line caret sits on the spare row past the closing wall,
         // in the row's first 縱.
-        with_table("|一九一一|辛亥革命爆發於武昌|\n", G, 8, &[], |rope, grid| {
-            let end = position(rope, line_text(rope, 0).chars().count(), grid);
-            let first = zongs_from(rope, Anchor { line: 0, index_in_line: 0 }, grid, 1)[0];
-            assert_eq!((end.index_in_line, end.slot), (0, first.slots));
-        });
+        with_table(
+            "|一九一一|辛亥革命爆發於武昌|\n",
+            G,
+            8,
+            &[],
+            |rope, grid| {
+                let end = position(rope, line_text(rope, 0).chars().count(), grid);
+                let first = zongs_from(
+                    rope,
+                    Anchor {
+                        line: 0,
+                        index_in_line: 0,
+                    },
+                    grid,
+                    1,
+                )[0];
+                assert_eq!((end.index_in_line, end.slot), (0, first.slots));
+            },
+        );
     }
 
     /// **Nothing that stands for no character is parted from one**, so no 縱
@@ -4337,7 +4584,11 @@ mod turned_tables {
     #[test]
     fn a_tab_a_footnote_mark_and_a_reading_stay_with_their_characters() {
         let tabs = |_: usize| vec![Run::new(8, "   ", Ink::Tab), Run::new(9, "   ", Ink::Tab)];
-        walkable("|甲|乙|丙|丁|\n|-|-|-|-|\n|天|洪|辰|暑\t\t往|\n", G.with_drawn(&tabs), 12);
+        walkable(
+            "|甲|乙|丙|丁|\n|-|-|-|-|\n|天|洪|辰|暑\t\t往|\n",
+            G.with_drawn(&tabs),
+            12,
+        );
         let hidden = |line: usize| match line {
             2 => vec![(11, 15)],
             _ => Vec::new(),
@@ -4346,8 +4597,16 @@ mod turned_tables {
             2 => vec![Run::new(11, "⁽¹⁾", Ink::Footnote)],
             _ => Vec::new(),
         };
-        walkable("|甲|乙|丙|丁|\n|-|-|-|-|\n|天|洪|辰|暑往秋冬[^1]|\n", G.with_hidden(&hidden).with_drawn(&mark), 12);
-        walkable("|年|事|\n|-|-|\n|甲|說<ruby>漢<rt>ㄏㄢˋ</rt></ruby>字的讀音|\n", RUBY, 9);
+        walkable(
+            "|甲|乙|丙|丁|\n|-|-|-|-|\n|天|洪|辰|暑往秋冬[^1]|\n",
+            G.with_hidden(&hidden).with_drawn(&mark),
+            12,
+        );
+        walkable(
+            "|年|事|\n|-|-|\n|甲|說<ruby>漢<rt>ㄏㄢˋ</rt></ruby>字的讀音|\n",
+            RUBY,
+            9,
+        );
     }
 
     /// **A page's span names its 縱**: cut a run of 縱 anywhere — inside a
@@ -4369,14 +4628,20 @@ mod turned_tables {
                     for z in page {
                         for s in zong_slots(rope, z, grid).iter().filter(|s| holds_text(s)) {
                             let at = rope.line_to_char(z.line) + s.start;
-                            assert!(drawn.iter().any(|&(a, b)| a <= at && at < b), "{from}..{to}: {at} is drawn");
+                            assert!(
+                                drawn.iter().any(|&(a, b)| a <= at && at < b),
+                                "{from}..{to}: {at} is drawn"
+                            );
                         }
                     }
                     let off: Vec<&Zong> = all.iter().filter(|z| !page.contains(z)).collect();
                     for z in off {
                         for s in zong_slots(rope, z, grid).iter().filter(|s| holds_text(s)) {
                             let at = rope.line_to_char(z.line) + s.start;
-                            assert!(!drawn.iter().any(|&(a, b)| a <= at && at < b), "{from}..{to}: {at} is not drawn");
+                            assert!(
+                                !drawn.iter().any(|&(a, b)| a <= at && at < b),
+                                "{from}..{to}: {at} is not drawn"
+                            );
                         }
                     }
                 }
@@ -4390,7 +4655,15 @@ mod turned_tables {
     fn a_click_on_padding_lands_in_the_same_band() {
         let table = "|年|事|\n|-|-|\n|一九一一|辛亥革命爆發於武昌|\n";
         with_table(table, G, 10, &[], |rope, grid| {
-            let row = zongs_from(rope, Anchor { line: 2, index_in_line: 1 }, grid, 1)[0];
+            let row = zongs_from(
+                rope,
+                Anchor {
+                    line: 2,
+                    index_in_line: 1,
+                },
+                grid,
+                1,
+            )[0];
             let start = rope.line_to_char(2);
             let line: Vec<char> = line_text(rope, 2).chars().collect();
             let hit = |slot: usize| line[char_in(rope, &row, slot, grid) - start];

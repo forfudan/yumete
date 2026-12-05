@@ -15,7 +15,10 @@ fn fields_of(source: &str, what: &str) -> Vec<String> {
         Some(at) => at,
         None => panic!("找不到 struct {what}"),
     };
-    let end = source[start..].find("\n}").map(|n| start + n).unwrap_or(source.len());
+    let end = source[start..]
+        .find("\n}")
+        .map(|n| start + n)
+        .unwrap_or(source.len());
     // A `#[serde(flatten)]` field is not a key of its own: it holds the
     // keys no other field names (`[keys]`'s modes that do not exist).
     let mut flattened = false;
@@ -30,7 +33,9 @@ fn fields_of(source: &str, what: &str) -> Vec<String> {
             // `    名字: 類型,` —— 屬性、註釋、嵌套都不是這個形狀。
             let (name, _) = name.split_once(':')?;
             let ok = !name.is_empty()
-                && name.chars().all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit());
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit());
             ok.then(|| name.to_string())
         })
         .collect()
@@ -76,8 +81,13 @@ fn the_six_tables_are_every_table_that_has_a_shape() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"),
     )
     .expect("yumete-config/src/lib.rs");
-    let start = source.find("\nstruct RawConfig {").expect("struct RawConfig");
-    let end = source[start..].find("\n}").map(|n| start + n).unwrap_or(source.len());
+    let start = source
+        .find("\nstruct RawConfig {")
+        .expect("struct RawConfig");
+    let end = source[start..]
+        .find("\n}")
+        .map(|n| start + n)
+        .unwrap_or(source.len());
     let shaped: Vec<String> = source[start..end]
         .lines()
         .filter_map(|line| {
@@ -86,9 +96,15 @@ fn the_six_tables_are_every_table_that_has_a_shape() {
             ty.starts_with("Raw").then(|| name.to_string())
         })
         .collect();
-    assert!(shaped.len() >= 5, "一個帶形狀的表都没讀出來——`RawConfig` 的寫法變了？");
+    assert!(
+        shaped.len() >= 5,
+        "一個帶形狀的表都没讀出來——`RawConfig` 的寫法變了？"
+    );
     let walked = ["editor", "theme", "panel", "ime", "keys", "export"];
-    let missed: Vec<&String> = shaped.iter().filter(|t| !walked.contains(&t.as_str())).collect();
+    let missed: Vec<&String> = shaped
+        .iter()
+        .filter(|t| !walked.contains(&t.as_str()))
+        .collect();
     assert!(
         missed.is_empty(),
         "`RawConfig` 多了帶形狀的表而 `every_key` 没走它：{missed:?}\n         走它（把表名加進 `every_key`），那張表底下的每個鍵纔算有人管。"
@@ -122,7 +138,10 @@ fn every_key_is_either_in_the_panel_or_accounted_for() {
         .chain(LATER.iter().map(|s| s.to_string()))
         .chain(NOT_IN_THE_PANEL.iter().map(|s| s.to_string()))
         .collect();
-    let missing: Vec<String> = every_key().into_iter().filter(|k| !spoken.contains(k)).collect();
+    let missing: Vec<String> = every_key()
+        .into_iter()
+        .filter(|k| !spoken.contains(k))
+        .collect();
     assert!(
         missing.is_empty(),
         "這幾個設定没人管——放進 SETTINGS（做了）、LATER（還没輪到）或 \
@@ -147,7 +166,11 @@ fn nothing_is_listed_twice() {
             twice.push(path);
         }
     }
-    assert!(twice.is_empty(), "同一個鍵列了兩遍：\n  {}", twice.join("\n  "));
+    assert!(
+        twice.is_empty(),
+        "同一個鍵列了兩遍：\n  {}",
+        twice.join("\n  ")
+    );
 }
 
 /// 取值域是**抄 `into_config`** 的，所以至少要自洽。
@@ -156,10 +179,18 @@ fn every_range_is_a_range() {
     use yumete_config::settings_ui::{Kind, SETTINGS};
     for setting in SETTINGS {
         if let Kind::Count { low, high, .. } = setting.kind {
-            assert!(low <= high, "{} 的範圍是反的：{low}..{high}", setting.path());
+            assert!(
+                low <= high,
+                "{} 的範圍是反的：{low}..{high}",
+                setting.path()
+            );
         }
         if let Kind::Pick(choices) = setting.kind {
-            assert!(choices.len() >= 2, "{} 只有一個選項，那不是幾選一", setting.path());
+            assert!(
+                choices.len() >= 2,
+                "{} 只有一個選項，那不是幾選一",
+                setting.path()
+            );
         }
     }
 }
@@ -283,14 +314,21 @@ fn every_theme_colour_lands_and_every_theme_has_it() {
     for setting in THEME_COLOURS {
         assert_eq!(setting.kind, Kind::Colour);
         // Named by a message of its own, tagged by its key.
-        assert_eq!(setting.label, format!("settings.theme.colour.{}", setting.key.replace('_', "-")));
+        assert_eq!(
+            setting.label,
+            format!("settings.theme.colour.{}", setting.key.replace('_', "-"))
+        );
         assert_ne!(
             Config::from_toml(&one(setting, r##""#010203""##)),
             nothing_said(),
             "{} set to #010203 changed nothing",
             setting.path()
         );
-        assert!(ThemeConfig::default().colour(setting.key).is_some(), "{}", setting.path());
+        assert!(
+            ThemeConfig::default().colour(setting.key).is_some(),
+            "{}",
+            setting.path()
+        );
     }
 }
 
@@ -308,7 +346,15 @@ fn every_value_the_panel_can_set_is_its_own() {
     use yumete_config::settings_ui::{Kind, SETTINGS};
     use yumete_config::Config;
     for setting in SETTINGS {
-        let Kind::Count { low, high, zero, off } = setting.kind else { continue };
+        let Kind::Count {
+            low,
+            high,
+            zero,
+            off,
+        } = setting.kind
+        else {
+            continue;
+        };
         // 域：`low..=high`，再加上 0 —— **只有 `low > 0` 的時候**。
         //
         // Warning: **`zero` 有兩種意思，這裏要分開。** `zong_length` 的 0 在域**外面**
@@ -348,13 +394,20 @@ fn every_factory_value_parses_as_the_kind_it_says_it_is() {
     use yumete_config::settings_ui::{Kind, SETTINGS};
     for setting in SETTINGS {
         let one = format!("v = {}\n", setting.factory);
-        let read: toml::Value = toml::from_str(&one)
-            .unwrap_or_else(|e| panic!("{} 的出廠值 {} 讀不出來：{e}", setting.path(), setting.factory));
+        let read: toml::Value = toml::from_str(&one).unwrap_or_else(|e| {
+            panic!(
+                "{} 的出廠值 {} 讀不出來：{e}",
+                setting.path(),
+                setting.factory
+            )
+        });
         let v = read.get("v").expect("v");
         let fits = match setting.kind {
             Kind::Tick => v.is_bool(),
             Kind::Count { .. } => v.is_integer(),
-            Kind::Columns { .. } => v.as_array().is_some_and(|a| a.iter().all(toml::Value::is_integer)),
+            Kind::Columns { .. } => v
+                .as_array()
+                .is_some_and(|a| a.iter().all(toml::Value::is_integer)),
             Kind::Pick(_) | Kind::PickOr(_) | Kind::Text | Kind::Colour => v.is_str(),
             Kind::Page => v.is_table(),
         };
@@ -430,7 +483,10 @@ fn every_count_the_panel_declares_is_held_coming_in() {
     use yumete_config::settings_ui::{Kind, SETTINGS};
     let mut loose = Vec::new();
     for one in SETTINGS {
-        let Kind::Count { low, high, zero, .. } = one.kind else {
+        let Kind::Count {
+            low, high, zero, ..
+        } = one.kind
+        else {
             continue;
         };
         for (what, value) in [("上界", high + 1), ("下界", low.saturating_sub(1))] {

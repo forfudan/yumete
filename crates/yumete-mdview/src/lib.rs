@@ -26,8 +26,8 @@
 
 mod cache;
 mod caret;
-mod jiazhu;
 pub mod fonts;
+mod jiazhu;
 pub mod look;
 pub mod parse;
 pub mod theme;
@@ -115,7 +115,12 @@ impl Picture {
             image::codecs::png::CompressionType::Fast,
             image::codecs::png::FilterType::Adaptive,
         );
-        let _ = encoder.write_image(&self.rgba, self.width, self.height, image::ExtendedColorType::Rgba8);
+        let _ = encoder.write_image(
+            &self.rgba,
+            self.width,
+            self.height,
+            image::ExtendedColorType::Rgba8,
+        );
         out
     }
 }
@@ -181,7 +186,10 @@ impl Preview {
         self.blocks = parse::parse_with(text, &mut self.parse_cache);
         // The writing system: the front matter's `lang` if it gives one,
         // else what the text itself is written in.
-        let han = self.han_override.or_else(|| declared_han(&self.blocks)).unwrap_or_else(|| fonts::han_of(text));
+        let han = self
+            .han_override
+            .or_else(|| declared_han(&self.blocks))
+            .unwrap_or_else(|| fonts::han_of(text));
         if han != self.engine.han {
             self.engine.han = han;
             self.cache.clear();
@@ -205,7 +213,8 @@ impl Preview {
 
     /// Whether the page's quotes turn, by the export's rule.
     fn read_language(&mut self, text: &str) {
-        let quotes = yumete_core::export::corners_quotes(yumete_core::export::document_language(text));
+        let quotes =
+            yumete_core::export::corners_quotes(yumete_core::export::document_language(text));
         if quotes != self.engine.quotes {
             self.engine.quotes = quotes;
             self.cache.clear();
@@ -317,7 +326,11 @@ impl Preview {
     /// The side margin, the top margin and the bottom margin.
     fn padding(&self) -> (f32, f32, f32) {
         let s = self.engine.scale;
-        let side = if (self.width as f32) < 500.0 * s { 14.0 * s } else { 26.0 * s };
+        let side = if (self.width as f32) < 500.0 * s {
+            14.0 * s
+        } else {
+            26.0 * s
+        };
         (side, 16.0 * s, 32.0 * s)
     }
 
@@ -329,7 +342,10 @@ impl Preview {
         let (side, top, bottom) = self.padding();
         let column = self.width as f32 - 2.0 * side;
         let mut fresh: HashMap<u64, Arc<Laid>> = HashMap::with_capacity(self.blocks.len());
-        let mut stats = Stats { blocks: self.blocks.len(), ..Stats::default() };
+        let mut stats = Stats {
+            blocks: self.blocks.len(),
+            ..Stats::default()
+        };
         self.placed.clear();
         self.marks.clear();
         let mut y = top;
@@ -342,7 +358,11 @@ impl Preview {
             let block = &self.blocks[main];
             let lines = (self.blocks[span.0].lines.0, self.blocks[span.1].lines.1);
             let moved = rebased(block, block.lines.0);
-            let caption: Option<Vec<parse::Inline>> = caption.map(|c| c.into_iter().map(|r| parse::Inline { line: 0, ..r }).collect());
+            let caption: Option<Vec<parse::Inline>> = caption.map(|c| {
+                c.into_iter()
+                    .map(|r| parse::Inline { line: 0, ..r })
+                    .collect()
+            });
             let mut h = std::collections::hash_map::DefaultHasher::new();
             moved.hash(&mut h);
             caption.hash(&mut h);
@@ -369,7 +389,12 @@ impl Preview {
             for &(my, line) in &laid.marks {
                 self.marks.push((y + my, shift + line));
             }
-            self.placed.push(Placed { y, lines, shift, laid: laid.clone() });
+            self.placed.push(Placed {
+                y,
+                lines,
+                shift,
+                laid: laid.clone(),
+            });
             y += laid.height;
             below = laid.bottom;
             fresh.insert(key, laid);
@@ -387,13 +412,16 @@ impl Preview {
     /// paragraph just before or after a table), and the blocks the two span.
     fn captioned(&self, k: usize) -> (usize, Option<Vec<parse::Inline>>, (usize, usize)) {
         let block = &self.blocks[k];
-        let is_table = |b: Option<&Block>| matches!(b.map(|b| &b.kind), Some(parse::BlockKind::Table { .. }));
+        let is_table =
+            |b: Option<&Block>| matches!(b.map(|b| &b.kind), Some(parse::BlockKind::Table { .. }));
         match vertical::caption_of(block) {
             Some(c) if is_table(self.blocks.get(k + 1)) => (k + 1, Some(c), (k, k + 1)),
-            _ if is_table(Some(block)) => match self.blocks.get(k + 1).and_then(vertical::caption_of) {
-                Some(c) if !is_table(self.blocks.get(k + 2)) => (k, Some(c), (k, k + 1)),
-                _ => (k, None, (k, k)),
-            },
+            _ if is_table(Some(block)) => {
+                match self.blocks.get(k + 1).and_then(vertical::caption_of) {
+                    Some(c) if !is_table(self.blocks.get(k + 2)) => (k, Some(c), (k, k + 1)),
+                    _ => (k, None, (k, k)),
+                }
+            }
             _ => (k, None, (k, k)),
         }
     }
@@ -405,11 +433,27 @@ impl Preview {
         let t = Instant::now();
         let s = self.engine.scale;
         let (side, top, bottom) = (26.0 * s, 20.0 * s, 24.0 * s);
-        let height = if self.view_height == 0 { self.width * 7 / 5 } else { self.view_height } as f32;
-        let page = vertical::Page { top, len: (height - top - bottom).max(4.0 * self.engine.base()), width: self.width as f32 };
-        let key_of_page = (page.len.to_bits(), page.width.to_bits(), s.to_bits(), self.engine.vertical.map_or(0, |v| v.key()));
+        let height = if self.view_height == 0 {
+            self.width * 7 / 5
+        } else {
+            self.view_height
+        } as f32;
+        let page = vertical::Page {
+            top,
+            len: (height - top - bottom).max(4.0 * self.engine.base()),
+            width: self.width as f32,
+        };
+        let key_of_page = (
+            page.len.to_bits(),
+            page.width.to_bits(),
+            s.to_bits(),
+            self.engine.vertical.map_or(0, |v| v.key()),
+        );
         let mut fresh: HashMap<u64, Arc<Laid>> = HashMap::with_capacity(self.blocks.len());
-        let mut stats = Stats { blocks: self.blocks.len(), ..Stats::default() };
+        let mut stats = Stats {
+            blocks: self.blocks.len(),
+            ..Stats::default()
+        };
         self.placed.clear();
         self.marks.clear();
         let mut u = side;
@@ -423,7 +467,11 @@ impl Preview {
             let moved = rebased(block, block.lines.0);
             // The caption is counted as the table's first line, so a table
             // that only moved keeps its layout.
-            let caption: Option<Vec<parse::Inline>> = caption.map(|c| c.into_iter().map(|r| parse::Inline { line: 0, ..r }).collect());
+            let caption: Option<Vec<parse::Inline>> = caption.map(|c| {
+                c.into_iter()
+                    .map(|r| parse::Inline { line: 0, ..r })
+                    .collect()
+            });
             let mut h = std::collections::hash_map::DefaultHasher::new();
             moved.hash(&mut h);
             caption.hash(&mut h);
@@ -451,7 +499,12 @@ impl Preview {
             for &(mu, line) in &laid.marks {
                 self.marks.push((u + mu, shift + line));
             }
-            self.placed.push(Placed { y: u, lines, shift, laid: laid.clone() });
+            self.placed.push(Placed {
+                y: u,
+                lines,
+                shift,
+                laid: laid.clone(),
+            });
             u += laid.height;
             after = laid.bottom;
             fresh.insert(key, laid);
@@ -486,10 +539,18 @@ impl Preview {
     pub fn caret(&self, line: usize, character: usize) -> Option<Caret> {
         let vertical = self.vertical();
         // The footnotes come last whatever lines they stand on.
-        self.placed.iter().filter(|p| p.lines.0 <= line && line <= p.lines.1).find_map(|p| {
-            let c = p.laid.caret(line.checked_sub(p.shift)?, character, vertical)?;
-            Some(Caret { line: p.y + c.line, ..c })
-        })
+        self.placed
+            .iter()
+            .filter(|p| p.lines.0 <= line && line <= p.lines.1)
+            .find_map(|p| {
+                let c = p
+                    .laid
+                    .caret(line.checked_sub(p.shift)?, character, vertical)?;
+                Some(Caret {
+                    line: p.y + c.line,
+                    ..c
+                })
+            })
     }
 
     /// **Where character `character` of source line `line` is shown**: the
@@ -497,7 +558,8 @@ impl Preview {
     /// paragraph is followed to its own line, not to the paragraph's first.
     /// Falls back to the line's top where no visual line of text says.
     pub fn y_for_character(&self, line: usize, character: usize) -> f32 {
-        self.caret(line, character).map_or_else(|| self.y_for_line(line), |c| c.line)
+        self.caret(line, character)
+            .map_or_else(|| self.y_for_line(line), |c| c.line)
     }
 
     /// **The visual line holding character `character` of source line
@@ -533,7 +595,11 @@ impl Preview {
     pub fn visible_text(&self, top: f32, height: f32) -> String {
         let mut out = String::new();
         if self.vertical() {
-            for p in self.placed.iter().filter(|p| p.y + p.laid.height >= top && p.y <= top + height) {
+            for p in self
+                .placed
+                .iter()
+                .filter(|p| p.y + p.laid.height >= top && p.y <= top + height)
+            {
                 for (at, words) in &p.laid.cols {
                     if p.y + at >= top - 1.0 && p.y + at <= top + height {
                         out.push_str(words);
@@ -543,7 +609,11 @@ impl Preview {
             }
             return out;
         }
-        for p in self.placed.iter().filter(|p| p.y + p.laid.height >= top && p.y <= top + height) {
+        for p in self
+            .placed
+            .iter()
+            .filter(|p| p.y + p.laid.height >= top && p.y <= top + height)
+        {
             for item in &p.laid.items {
                 if let layout::Item::Text { y, text, .. } = item {
                     let at = p.y + y;
@@ -564,12 +634,26 @@ impl Preview {
     /// read off the line's own height.
     pub fn line_span_of(&self, line: usize) -> Option<(f32, f32)> {
         // A list item's marker and its words both mark the same top.
-        let mut tops: Vec<f32> = self.marks.iter().filter(|m| m.1 == line).map(|m| m.0).collect();
+        let mut tops: Vec<f32> = self
+            .marks
+            .iter()
+            .filter(|m| m.1 == line)
+            .map(|m| m.0)
+            .collect();
         tops.sort_by(f32::total_cmp);
         tops.dedup_by(|a, b| (*a - *b).abs() < 0.5);
         let (&first, &last) = (tops.first()?, tops.last()?);
-        let next = self.marks.iter().map(|m| m.0).filter(|&y| y > last).fold(f32::INFINITY, f32::min);
-        let next = if next.is_finite() { next } else { self.size().1 };
+        let next = self
+            .marks
+            .iter()
+            .map(|m| m.0)
+            .filter(|&y| y > last)
+            .fold(f32::INFINITY, f32::min);
+        let next = if next.is_finite() {
+            next
+        } else {
+            self.size().1
+        };
         let height = match tops.len() {
             1 => next - last,
             n => (last - first) / (n - 1) as f32,
@@ -595,7 +679,9 @@ impl Preview {
         let h = height.clamp(1, u16::MAX as u32) as u16;
         let w = self.width.min(u16::MAX as u32) as u16;
         let along = if self.vertical() { w as f32 } else { h as f32 };
-        let first = self.placed.partition_point(|p| p.y + p.laid.height < top - 64.0);
+        let first = self
+            .placed
+            .partition_point(|p| p.y + p.laid.height < top - 64.0);
         let end = top + along + 64.0;
         let vertical = self.vertical();
         let shown: Vec<(vello_cpu::kurbo::Vec2, &Laid)> = self.placed[first..]
@@ -609,8 +695,14 @@ impl Preview {
                 (off, p.laid.as_ref())
             })
             .collect();
-        let rgba = self.painter.paint(&shown, self.engine.theme.background, w, h);
-        Picture { width: w as u32, height: h as u32, rgba }
+        let rgba = self
+            .painter
+            .paint(&shown, self.engine.theme.background, w, h);
+        Picture {
+            width: w as u32,
+            height: h as u32,
+            rgba,
+        }
     }
 }
 
@@ -620,7 +712,9 @@ pub(crate) fn declared_han(blocks: &[Block]) -> Option<fonts::Han> {
     blocks.first().and_then(|b| match &b.kind {
         parse::BlockKind::FrontMatter(lines) => lines.iter().find_map(|l| {
             let (key, value) = l.split_once(':')?;
-            matches!(key.trim(), "lang" | "language" | "locale").then(|| fonts::Han::from_tag(value)).flatten()
+            matches!(key.trim(), "lang" | "language" | "locale")
+                .then(|| fonts::Han::from_tag(value))
+                .flatten()
         }),
         _ => None,
     })

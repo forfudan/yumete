@@ -87,7 +87,10 @@ fn four_punctuations_one_table() {
 /// `to` deliberately does not do.
 #[test]
 fn the_levels_mean_the_same_thing_whatever_the_punctuation() {
-    for text in ["ch,錐\nlongcode,蜘\nbk,裘\n", "|ch|錐|\n|longcode|蜘|\n|bk|裘|\n"] {
+    for text in [
+        "ch,錐\nlongcode,蜘\nbk,裘\n",
+        "|ch|錐|\n|longcode|蜘|\n|bk|裘|\n",
+    ] {
         let mut ed = typed(text);
 
         press(&mut ed, " to");
@@ -141,7 +144,10 @@ fn a_table_is_measured_over_what_is_on_the_page() {
     // A table shorter than the page is measured whole.
     assert_eq!(measured_window(10, 40, 20, 0, 60), (10, 40));
     // A file-sized one is measured over the page and no more.
-    assert_eq!(measured_window(0, 124_082, 60_000, 59_990, 40), (59_990, 60_030));
+    assert_eq!(
+        measured_window(0, 124_082, 60_000, 59_990, 40),
+        (59_990, 60_030)
+    );
     // …and never past the table it is measuring.
     assert_eq!(measured_window(0, 124_082, 10, 0, 40), (0, 40));
     assert_eq!(measured_window(0, 100, 90, 80, 40), (80, 100));
@@ -154,14 +160,23 @@ fn a_table_is_measured_over_what_is_on_the_page() {
     // so what it costs is the height of the page and not the size of the file.
     for (at, top) in [(5, 60_000), (60_000, 5), (0, 124_082), (124_082, 0), (7, 9)] {
         let (first, last) = measured_window(0, 124_082, at, top, 40);
-        assert!(first <= at && at <= last, "{at} from {top}: {first}..={last}");
-        assert!(last - first <= 40, "{at} from {top}: {first}..={last} is not a page");
+        assert!(
+            first <= at && at <= last,
+            "{at} from {top}: {first}..={last}"
+        );
+        assert!(
+            last - first <= 40,
+            "{at} from {top}: {first}..={last} is not a page"
+        );
     }
     // The row asked about is always in the window, which is what makes the
     // answer an answer at all.
     for (at, top) in [(0, 0), (1, 0), (500, 480), (124_082, 124_050)] {
         let (first, last) = measured_window(0, 124_082, at, top, 40);
-        assert!(first <= at && at <= last, "{at} from {top}: {first}..={last}");
+        assert!(
+            first <= at && at <= last,
+            "{at} from {top}: {first}..={last}"
+        );
     }
 }
 
@@ -243,7 +258,10 @@ fn the_page_keeps_nothing_of_a_table_off_it() {
     );
     // And `t w` is not a key here at all — it cannot put anything off the page.
     press(&mut ed, " tw");
-    assert!(ed.cell_hidden_on_line(3).is_empty(), "nor after asking for it");
+    assert!(
+        ed.cell_hidden_on_line(3).is_empty(),
+        "nor after asking for it"
+    );
 
     // So `l` through the padding moves the caret and the column together, which
     // is all #379 ever asked for.
@@ -269,5 +287,9 @@ fn the_caret_still_walks_into_markup_that_opens_for_it() {
     for _ in 0..4 {
         ed.on_key(Key::Char('l'));
     }
-    assert_eq!(ed.cursor() - start, 4, "one press, one character, into the `**`");
+    assert_eq!(
+        ed.cursor() - start,
+        4,
+        "one press, one character, into the `**`"
+    );
 }

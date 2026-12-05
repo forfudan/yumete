@@ -186,7 +186,9 @@ impl Index {
         let mut keys: Vec<(u64, u32)> = Vec::new();
         words.each_common(at_least, &mut |word, _| {
             let chars: Vec<char> = word.chars().collect();
-            if !(2..=LONGEST).contains(&chars.len()) || !chars.iter().all(|&c| yumete_cjk::is_han(c)) {
+            if !(2..=LONGEST).contains(&chars.len())
+                || !chars.iter().all(|&c| yumete_cjk::is_han(c))
+            {
                 return;
             }
             let at = list.len() as u32;
@@ -207,14 +209,17 @@ impl Index {
         let hash = key(window, blank);
         let from = self.keys.partition_point(|k| k.0 < hash);
         let window: Vec<char> = window.to_vec();
-        self.keys[from..].iter().take_while(move |k| k.0 == hash).filter_map(move |&(_, v)| {
-            let (at, b) = ((v >> 2) as usize, (v & 3) as usize);
-            let word = &self.words[at];
-            let same = b == blank
-                && word.get(window.len()).is_none_or(|&c| c == '\0')
-                && (0..window.len()).all(|i| i == blank || word[i] == window[i]);
-            (same && word[blank] != window[blank]).then_some(word[blank])
-        })
+        self.keys[from..]
+            .iter()
+            .take_while(move |k| k.0 == hash)
+            .filter_map(move |&(_, v)| {
+                let (at, b) = ((v >> 2) as usize, (v & 3) as usize);
+                let word = &self.words[at];
+                let same = b == blank
+                    && word.get(window.len()).is_none_or(|&c| c == '\0')
+                    && (0..window.len()).all(|i| i == blank || word[i] == window[i]);
+                (same && word[blank] != window[blank]).then_some(word[blank])
+            })
     }
 }
 
@@ -226,7 +231,11 @@ fn on_side(ch: char, side: Option<crate::glyphs::Script>) -> char {
         Some(own) if own != side => {
             let other: Vec<char> = crate::glyphs::shapes(ch)
                 .chars()
-                .filter(|&c| c != ch && crate::glyphs::script(c) == Some(side) && crate::glyphs::related(c, ch))
+                .filter(|&c| {
+                    c != ch
+                        && crate::glyphs::script(c) == Some(side)
+                        && crate::glyphs::related(c, ch)
+                })
                 .collect();
             match other.as_slice() {
                 [one] => *one,
@@ -286,7 +295,13 @@ impl<'a, W: Words> Typos<'a, W> {
         if index.words.is_empty() {
             return None;
         }
-        Some(Typos { words, read, sounds: RefCell::new(HashMap::new()), index, unseen: top - UNSEEN })
+        Some(Typos {
+            words,
+            read,
+            sounds: RefCell::new(HashMap::new()),
+            index,
+            unseen: top - UNSEEN,
+        })
     }
 
     /// Every likely slip in `texts`, as `(which text, slip)` in reading order.
@@ -310,9 +325,12 @@ impl<'a, W: Words> Typos<'a, W> {
         }
         let mut seen: HashMap<String, usize> = HashMap::new();
         out.retain(|(_, typo)| {
-            let times = *seen
-                .entry(typo.written.clone())
-                .or_insert_with(|| texts.iter().map(|t| t.matches(typo.written.as_str()).count()).sum());
+            let times = *seen.entry(typo.written.clone()).or_insert_with(|| {
+                texts
+                    .iter()
+                    .map(|t| t.matches(typo.written.as_str()).count())
+                    .sum()
+            });
             times < REPEATED
         });
         out
@@ -331,7 +349,9 @@ impl<'a, W: Words> Typos<'a, W> {
                     at += 1;
                     continue;
                 }
-                let end = (at..chars.len()).find(|&j| !yumete_cjk::is_han(chars[j])).unwrap_or(chars.len());
+                let end = (at..chars.len())
+                    .find(|&j| !yumete_cjk::is_han(chars[j]))
+                    .unwrap_or(chars.len());
                 let run = &chars[at..end];
                 for (column, len, wanted) in self.run(run, names, side) {
                     out.push(Typo {
@@ -349,7 +369,11 @@ impl<'a, W: Words> Typos<'a, W> {
 
     /// A character's first reading.
     fn sound(&self, ch: char) -> Option<String> {
-        self.sounds.borrow_mut().entry(ch).or_insert_with(|| (self.read)(ch)).clone()
+        self.sounds
+            .borrow_mut()
+            .entry(ch)
+            .or_insert_with(|| (self.read)(ch))
+            .clone()
     }
 
     /// The slips in one run of 漢字: `(column, length, suggestions)`. One
@@ -406,7 +430,9 @@ impl<'a, W: Words> Typos<'a, W> {
                 if LEFT_ALONE.contains(&here) || (len == 2 && !alone[from + k]) {
                     continue;
                 }
-                let Some(sound) = self.sound(here) else { continue };
+                let Some(sound) = self.sound(here) else {
+                    continue;
+                };
                 for with in self.index.near(window, k) {
                     if LEFT_ALONE.contains(&with)
                         || crate::glyphs::related(with, here)
@@ -442,7 +468,11 @@ impl<'a, W: Words> Typos<'a, W> {
             if found.is_empty() {
                 continue;
             }
-            found.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.at.cmp(&y.1.at)).then(x.1.with.cmp(&y.1.with)));
+            found.sort_by(|x, y| {
+                y.0.total_cmp(&x.0)
+                    .then(x.1.at.cmp(&y.1.at))
+                    .then(x.1.with.cmp(&y.1.with))
+            });
             // 勵 → 厉 is 勵 → 厲 written on the other side: say it on the
             // text's own, once.
             let mut wanted: Vec<String> = Vec::new();
@@ -534,7 +564,10 @@ mod tests {
     impl Table {
         fn new(rows: &[(&str, f64)]) -> Table {
             let total: f64 = rows.iter().map(|r| r.1).sum();
-            Table(rows.iter().map(|(w, n)| (w.to_string(), *n)).collect(), total)
+            Table(
+                rows.iter().map(|(w, n)| (w.to_string(), *n)).collect(),
+                total,
+            )
         }
     }
 
@@ -546,7 +579,9 @@ mod tests {
             self.0.get(word).map(|n| (n / self.1).ln())
         }
         fn extends(&self, prefix: &str) -> bool {
-            self.0.keys().any(|w| w.len() > prefix.len() && w.starts_with(prefix))
+            self.0
+                .keys()
+                .any(|w| w.len() > prefix.len() && w.starts_with(prefix))
         }
         fn each_common(&self, at_least: f64, each: &mut dyn FnMut(&str, f64)) {
             for word in self.0.keys() {
@@ -623,7 +658,11 @@ mod tests {
 
     fn check(text: &str, words: &Table, names: &[String]) -> Vec<Typo> {
         let typos = Typos::new(words, &reading).expect("的 has a count");
-        typos.check(&[text], names).into_iter().map(|(_, t)| t).collect()
+        typos
+            .check(&[text], names)
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect()
     }
 
     fn typos(text: &str) -> Vec<Typo> {
@@ -635,11 +674,19 @@ mod tests {
         let found = typos("大家再接再勵，繼續努力。\n");
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].written, "再接再勵");
-        assert_eq!(found[0].wanted, ["再接再厲"], "the traditional spelling, as the line is");
+        assert_eq!(
+            found[0].wanted,
+            ["再接再厲"],
+            "the traditional spelling, as the line is"
+        );
         assert_eq!((found[0].line, found[0].column), (0, 2));
         let simple = typos("大家再接再励，继续努力。\n");
         assert_eq!(simple.len(), 1, "{simple:?}");
-        assert_eq!(simple[0].wanted, ["再接再厉"], "and the simplified one here");
+        assert_eq!(
+            simple[0].wanted,
+            ["再接再厉"],
+            "and the simplified one here"
+        );
     }
 
     #[test]
@@ -659,7 +706,10 @@ mod tests {
     #[test]
     fn de_and_zai_are_left_alone() {
         assert!(typos("快樂的跑，快樂得跑，快樂地跑。\n").is_empty());
-        assert!(typos("在接再厲。\n").is_empty(), "在 for 再 is not asked about");
+        assert!(
+            typos("在接再厲。\n").is_empty(),
+            "在 for 再 is not asked about"
+        );
     }
 
     /// 我是 is 我 + 是, which is far likelier than 我市.

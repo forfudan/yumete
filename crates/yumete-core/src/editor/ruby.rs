@@ -177,7 +177,8 @@ impl Editor {
                 from.insert(each);
             }
         }
-        let Some((formatted, left)) = reformat_prose(&text, &self.lines_of_code(), dialect, from) else {
+        let Some((formatted, left)) = reformat_prose(&text, &self.lines_of_code(), dialect, from)
+        else {
             self.status = say!("ruby.already-in-that-form", dialect.name());
             return;
         };
@@ -295,7 +296,9 @@ impl Editor {
         }
         let place = yumete_cjk::actions::Place::Prompt;
         match self.commands_in(place, key) {
-            Some(commands) => self.run_in_place(place, &commands, |e, name| e.reading_command(name)),
+            Some(commands) => {
+                self.run_in_place(place, &commands, |e, name| e.reading_command(name))
+            }
             None => {
                 if let Key::Char(c) = key {
                     self.type_into_prompt(c);
@@ -340,7 +343,11 @@ impl Editor {
             return;
         }
         let (span, base, dialect) = match target {
-            RubyTarget::Existing { span, base, dialect } => (span, base, Some(dialect)),
+            RubyTarget::Existing {
+                span,
+                base,
+                dialect,
+            } => (span, base, Some(dialect)),
             RubyTarget::New { span } => (span, span, None),
         };
         let rope = self.current_buffer().rope();
@@ -349,13 +356,20 @@ impl Editor {
         }
         // The base as it reads: written again, it is escaped again.
         let raw: String = rope.slice(base.0..base.1).chars().collect();
-        let base_chars: Vec<char> = dialect.map_or(raw.clone(), |d| d.unescape(&raw)).chars().collect();
+        let base_chars: Vec<char> = dialect
+            .map_or(raw.clone(), |d| d.unescape(&raw))
+            .chars()
+            .collect();
         // An empty reading is how an annotation is removed: what is left is the
         // base, with the markup gone.
         let text = if reading.is_empty() {
             base_chars.iter().collect()
         } else {
-            crate::ruby::markup(&base_chars, reading, dialect.unwrap_or_else(|| self.ruby_configured().writer()))
+            crate::ruby::markup(
+                &base_chars,
+                reading,
+                dialect.unwrap_or_else(|| self.ruby_configured().writer()),
+            )
         };
 
         // A reading is text, and text going into a row obeys the row's rule:
@@ -437,7 +451,9 @@ impl Editor {
         // (`:h redo-register`), so `"1p..` walks back through the deletes.
         if self.as_vim() {
             if let [Key::Char('"'), Key::Char(n @ '1'..='8'), rest @ ..] = keys.as_slice() {
-                let command = rest.iter().find(|k| !matches!(k, Key::Char(c) if c.is_ascii_digit()));
+                let command = rest
+                    .iter()
+                    .find(|k| !matches!(k, Key::Char(c) if c.is_ascii_digit()));
                 if matches!(command, Some(Key::Char('p' | 'P'))) {
                     let next = (*n as u8 + 1) as char;
                     self.last_edit_keys[1] = Key::Char(next);
@@ -498,7 +514,12 @@ impl Editor {
 /// the document into single lines would hide it from the parser. The cut is
 /// made only where prose meets code, which is the one place a group cannot
 /// reach across.
-fn reformat_prose(text: &str, code: &[bool], dialect: Dialect, from: Dialects) -> Option<(String, usize)> {
+fn reformat_prose(
+    text: &str,
+    code: &[bool],
+    dialect: Dialect,
+    from: Dialects,
+) -> Option<(String, usize)> {
     let mut runs: Vec<(bool, String)> = Vec::new();
     for (line, written) in text.split_inclusive('\n').enumerate() {
         let is_code = code.get(line).copied().unwrap_or(false);
@@ -546,16 +567,27 @@ mod brace_tests {
     #[test]
     fn a_bare_spelling_turns_round_what_is_read() {
         let mut ed = Editor::new();
-        ed.current_buffer_mut().set_syntax_by_hand(crate::syntax::Syntax::Markdown);
-        let _ = ed.current_buffer_mut().replace(0..0, "山顶的{气象站|qìxiàngzhàn}。");
+        ed.current_buffer_mut()
+            .set_syntax_by_hand(crate::syntax::Syntax::Markdown);
+        let _ = ed
+            .current_buffer_mut()
+            .replace(0..0, "山顶的{气象站|qìxiàngzhàn}。");
         ed.execute(":ruby-render basic").unwrap();
         assert!(ed.ruby_configured().contains(Dialect::Markdown) && ed.ruby().is_empty());
         for dialect in [Dialect::Markdown, Dialect::Html] {
             ed.execute(&format!(":ruby-{}", dialect.name())).unwrap();
-            assert!(!ed.ruby_configured().contains(dialect), "{dialect:?} off: {}", ed.status());
+            assert!(
+                !ed.ruby_configured().contains(dialect),
+                "{dialect:?} off: {}",
+                ed.status()
+            );
             assert!(ed.ruby().is_empty(), "nothing drawn");
             ed.execute(&format!(":ruby-{}", dialect.name())).unwrap();
-            assert!(ed.ruby().contains(dialect), "{dialect:?} on and drawn: {}", ed.status());
+            assert!(
+                ed.ruby().contains(dialect),
+                "{dialect:?} on and drawn: {}",
+                ed.status()
+            );
             ed.execute(":ruby-render basic").unwrap();
         }
     }
@@ -564,7 +596,10 @@ mod brace_tests {
     /// `:ruby-markdown` on, off, and bare to flip.
     #[test]
     fn the_brace_form_is_read_in_markdown_and_where_asked() {
-        let mut ed = with("山顶的{气象站|qìxiàngzhàn}。", crate::syntax::Syntax::Markdown);
+        let mut ed = with(
+            "山顶的{气象站|qìxiàngzhàn}。",
+            crate::syntax::Syntax::Markdown,
+        );
         let found = ed.readings_on_line(0);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].dialect, Dialect::Markdown);
@@ -574,7 +609,10 @@ mod brace_tests {
         assert_eq!(ed.readings_on_line(0).len(), 1, "{}", ed.status());
 
         let mut ed = with("let f = {a|b};", crate::syntax::Syntax::Typst);
-        assert!(ed.readings_on_line(0).is_empty(), "a Typst file's braces are its own");
+        assert!(
+            ed.readings_on_line(0).is_empty(),
+            "a Typst file's braces are its own"
+        );
         ed.execute(":ruby-markdown on").unwrap();
         assert_eq!(ed.readings_on_line(0).len(), 1);
         // The level, assigned outright, gives the file its own say back.
@@ -588,35 +626,64 @@ mod brace_tests {
     /// wall, is refused too.
     #[test]
     fn a_reading_in_braces_goes_into_a_table_cell() {
-        let mut ed = with("| 月份 | 备注 |\n| --- | --- |\n| 七月 | 雨多 |\n", crate::syntax::Syntax::Markdown);
+        let mut ed = with(
+            "| 月份 | 备注 |\n| --- | --- |\n| 七月 | 雨多 |\n",
+            crate::syntax::Syntax::Markdown,
+        );
         ed.sel.set_anchor(26);
         ed.sel.set_head(26);
         assert!(ed.enter_table(), "{}", ed.status());
-        let at = ed.current_buffer().text().find("雨多").map(|b| ed.current_buffer().text()[..b].chars().count()).unwrap();
+        let at = ed
+            .current_buffer()
+            .text()
+            .find("雨多")
+            .map(|b| ed.current_buffer().text()[..b].chars().count())
+            .unwrap();
         assert_eq!(ed.cell_refuses_text_at(Some(at), "{雨|yǔ}"), None);
         assert!(ed.cell_refuses_text_at(Some(at), "|").is_some());
         let _ = ed.current_buffer_mut().replace(at..at + 1, "{雨|yǔ}");
         let close = at + 5;
-        assert!(ed.cell_refuses_cut(close..close + 1).is_some(), "the bar would open a cell");
-        assert_eq!(ed.cell_refuses_cut(at + 2..at + 3), None, "without its bar the reading is the cell's text");
-        assert_eq!(ed.cell_refuses_cut(at..at + 6), None, "the whole reading goes");
+        assert!(
+            ed.cell_refuses_cut(close..close + 1).is_some(),
+            "the bar would open a cell"
+        );
+        assert_eq!(
+            ed.cell_refuses_cut(at + 2..at + 3),
+            None,
+            "without its bar the reading is the cell's text"
+        );
+        assert_eq!(
+            ed.cell_refuses_cut(at..at + 6),
+            None,
+            "the whole reading goes"
+        );
     }
 
     /// `:ruby-format markdown` writes every reading as braces, and back; the
     /// reading under the cursor opens as it reads.
     #[test]
     fn readings_are_rewritten_into_braces_and_edited_there() {
-        let mut ed = with("看<ruby>雨<rt>yǔ</rt></ruby>和#ruby(\"雪\", \"xuě\")", crate::syntax::Syntax::Markdown);
+        let mut ed = with(
+            "看<ruby>雨<rt>yǔ</rt></ruby>和#ruby(\"雪\", \"xuě\")",
+            crate::syntax::Syntax::Markdown,
+        );
         ed.execute(":ruby-format markdown").unwrap();
         assert_eq!(ed.current_buffer().text(), "看{雨|yǔ}和{雪|xuě}");
         ed.execute(":ruby-format html").unwrap();
-        assert_eq!(ed.current_buffer().text(), "看<ruby>雨<rt>yǔ</rt></ruby>和<ruby>雪<rt>xuě</rt></ruby>");
+        assert_eq!(
+            ed.current_buffer().text(),
+            "看<ruby>雨<rt>yǔ</rt></ruby>和<ruby>雪<rt>xuě</rt></ruby>"
+        );
 
         let mut ed = with("{气象|qì|xiàng}站", crate::syntax::Syntax::Markdown);
         ed.execute(":ruby").unwrap();
         assert_eq!(ed.command_line, "qì|xiàng");
         ed.command_line = "qì|xiāng".to_string();
         ed.on_key(Key::Enter);
-        assert_eq!(ed.current_buffer().text(), "{气象|qì|xiāng}站", "the spelling it was written in");
+        assert_eq!(
+            ed.current_buffer().text(),
+            "{气象|qì|xiāng}站",
+            "the spelling it was written in"
+        );
     }
 }

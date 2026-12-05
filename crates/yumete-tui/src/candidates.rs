@@ -19,7 +19,8 @@ pub fn want_page_size(n: usize) {
 /// command run the same clamp a frame early. 0 means no frame has been fitted
 /// yet (every test that calls [`menu_size`] directly), and then there is no
 /// window to clamp against.
-pub(crate) static PANEL_ROOM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub(crate) static PANEL_ROOM: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 
 /// **把頁夾到上一幀畫得下的那麼大**（#516）。
 ///
@@ -235,8 +236,16 @@ pub(crate) fn draw_candidate_panel(
     if !shortcut.is_empty() {
         let room = area.width.saturating_sub(4).min(56);
         let head = Some(say!("ime.shortcut"));
-        let rows = shortcut_lines(&shortcut, room).into_iter().map(PanelRow::from).collect();
-        let what = Floating { head, rows, lit: None, keep_off_the_caret: false };
+        let rows = shortcut_lines(&shortcut, room)
+            .into_iter()
+            .map(PanelRow::from)
+            .collect();
+        let what = Floating {
+            head,
+            rows,
+            lit: None,
+            keep_off_the_caret: false,
+        };
         return draw_panel_rows(frame, config, area, cursor_x, cursor_y, what);
     }
 
@@ -256,7 +265,11 @@ pub(crate) fn draw_candidate_panel(
 
 /// The box's candidate rows, in a window `width` cells wide: the marker, the
 /// candidate and the keys still owed, then its annotation.
-pub(crate) fn candidate_rows(config: &Config, candidates: &[Candidate], width: u16) -> Vec<PanelRow> {
+pub(crate) fn candidate_rows(
+    config: &Config,
+    candidates: &[Candidate],
+    width: u16,
+) -> Vec<PanelRow> {
     // The same markers the vertical panel uses: `[panel] markers` is one
     // setting, and a reader who set 圈碼 does not want ASCII digits back the
     // moment they switch to horizontal.
@@ -319,7 +332,11 @@ const CANDIDATE_GAP: usize = 2;
 /// The mark is `[panel] markers`, the same setting the box uses — a reader who
 /// set 圈碼 does not want ASCII digits back because the list moved to the foot.
 fn candidate_cell(config: &Config, i: usize, text: &str) -> String {
-    format!("{} {}", vertical::index_mark(&config.panel.markers, i), text)
+    format!(
+        "{} {}",
+        vertical::index_mark(&config.panel.markers, i),
+        text
+    )
 }
 
 /// **How many of these candidates fit on one row `width` cells wide.**
@@ -387,9 +404,14 @@ pub(crate) fn draw_candidate_row(
     let mut used = 0usize;
     if !code.is_empty() {
         used = yumete_cjk::str_width(&code);
-        spans.push(Span::styled(code, Style::default().bg(skin.paper()).fg(skin.helper())));
+        spans.push(Span::styled(
+            code,
+            Style::default().bg(skin.paper()).fg(skin.helper()),
+        ));
     }
-    let chosen = Style::default().bg(skin.highlight()).fg(skin.on_highlight());
+    let chosen = Style::default()
+        .bg(skin.highlight())
+        .fg(skin.on_highlight());
     for (i, cand) in candidates.iter().enumerate() {
         let cell = candidate_cell(config, i, &cand.text);
         // The number a step back, as in the box; the highlighted cell is one
@@ -422,7 +444,11 @@ pub(crate) fn draw_candidate_row(
             used += gap;
         }
         used += yumete_cjk::str_width(&cell);
-        spans.extend(parts.into_iter().map(|(text, style)| Span::styled(text, style)));
+        spans.extend(
+            parts
+                .into_iter()
+                .map(|(text, style)| Span::styled(text, style)),
+        );
     }
     // **先把那一行擦乾淨**：`Paragraph` 的 `style` 只改樣式不改字符（ratatui 的
     // `set_style`），於是 [`draw_command`] 已經寫在這一行上的東西——鍵位提示、
@@ -510,7 +536,10 @@ impl PanelRow {
         self.0.push((text, tone));
     }
     fn width(&self) -> usize {
-        self.0.iter().map(|(text, _)| yumete_cjk::str_width(text)).sum()
+        self.0
+            .iter()
+            .map(|(text, _)| yumete_cjk::str_width(text))
+            .sum()
     }
     /// The row as it reads, without its colours.
     pub(crate) fn text(&self) -> String {
@@ -558,7 +587,12 @@ pub(crate) fn draw_panel_rows(
     cursor_y: u16,
     what: Floating,
 ) {
-    let Floating { mut head, rows, lit, keep_off_the_caret } = what;
+    let Floating {
+        mut head,
+        rows,
+        lit,
+        keep_off_the_caret,
+    } = what;
     let skin = vertical::Skin::from(config);
     // Size the panel to its content (plus borders), clamped to the text area.
     let content_w = rows
@@ -677,7 +711,9 @@ pub(crate) fn draw_panel_rows(
         }
     }
     let ground = Style::default().bg(skin.paper()).fg(skin.text());
-    let chosen = Style::default().bg(skin.highlight()).fg(skin.on_highlight());
+    let chosen = Style::default()
+        .bg(skin.highlight())
+        .fg(skin.on_highlight());
     let tone = |tone: Tone| match tone {
         Tone::Text => ground,
         Tone::Quiet => ground.fg(skin.helper()),
@@ -694,23 +730,37 @@ pub(crate) fn draw_panel_rows(
             // as its own row: the rows are of every length, and a bar that
             // stops where the text stops reads as part of the text.
             let pad = room.saturating_sub(row.width());
-            Line::from(Span::styled(format!("{}{}", row.text(), " ".repeat(pad)), chosen))
+            Line::from(Span::styled(
+                format!("{}{}", row.text(), " ".repeat(pad)),
+                chosen,
+            ))
         } else {
-            let spans: Vec<Span> = row.0.into_iter().map(|(text, t)| Span::styled(text, tone(t))).collect();
+            let spans: Vec<Span> = row
+                .0
+                .into_iter()
+                .map(|(text, t)| Span::styled(text, tone(t)))
+                .collect();
             Line::from(spans)
         };
         lines.push(line);
     }
 
-    let inner = crate::chrome::draw(frame, panel, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        border: Style::default().fg(skin.border()).bg(skin.paper()),
-        ground,
-        title: None,
-    });
+    let inner = crate::chrome::draw(
+        frame,
+        panel,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            border: Style::default().fg(skin.border()).bg(skin.paper()),
+            ground,
+            title: None,
+        },
+    );
     // The rows go inside the ring rather than through a `Paragraph`'s own
     // block: the ring is `chrome`'s, and one thing should draw it.
-    frame.render_widget(Paragraph::new(with_room_for_wide_glyphs(lines)).style(ground), inner);
+    frame.render_widget(
+        Paragraph::new(with_room_for_wide_glyphs(lines)).style(ground),
+        inner,
+    );
 }

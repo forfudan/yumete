@@ -151,13 +151,17 @@ pub const EXAMPLES: &[Example] = &[
 ];
 
 /// The note at the top of every written file.
-const NOTE: &str = "Written by `ye --docgen`. Do not edit: change the editor or the example and regenerate.";
+const NOTE: &str =
+    "Written by `ye --docgen`. Do not edit: change the editor or the example and regenerate.";
 
 /// Write `screen.css` into `dir`, and each example into `dir/<code>/screens/`
 /// for every language, removing the pictures of examples that are gone.
 pub fn write(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    std::fs::write(dir.join("screen.css"), format!("/* {NOTE} */\n\n{}", yumete_tui::shot_html::CSS))?;
+    std::fs::write(
+        dir.join("screen.css"),
+        format!("/* {NOTE} */\n\n{}", yumete_tui::shot_html::CSS),
+    )?;
     for (n, code) in LANGUAGES.iter().enumerate() {
         let at = dir.join(code).join("screens");
         std::fs::create_dir_all(&at)?;
@@ -175,7 +179,10 @@ pub fn write(dir: &Path) -> std::io::Result<()> {
         }
         for example in EXAMPLES {
             let html = yumete_tui::shot_html::with_label(&shot(example, code)?, example.label[n]);
-            std::fs::write(at.join(format!("{}.html", example.name)), format!("<!-- {NOTE} -->\n{html}"))?;
+            std::fs::write(
+                at.join(format!("{}.html", example.name)),
+                format!("<!-- {NOTE} -->\n{html}"),
+            )?;
         }
     }
     Ok(())
@@ -183,7 +190,11 @@ pub fn write(dir: &Path) -> std::io::Result<()> {
 
 /// One example photographed in one language: the grid, without its sheet.
 pub fn shot(example: &Example, code: &str) -> std::io::Result<String> {
-    let home = std::env::temp_dir().join(format!("yumete-docgen-{}-{}-{code}", std::process::id(), example.name));
+    let home = std::env::temp_dir().join(format!(
+        "yumete-docgen-{}-{}-{code}",
+        std::process::id(),
+        example.name
+    ));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home)?;
     let taken = take(example, code, &home);
@@ -208,11 +219,21 @@ fn take(example: &Example, code: &str, home: &Path) -> std::io::Result<String> {
     if let Some((name, mode)) = example.theme {
         let config = home.join("config").join("yumete");
         std::fs::create_dir_all(&config)?;
-        std::fs::write(config.join("config.toml"), format!("[theme]\nname = \"{name}\"\nmode = \"{mode}\"\n"))?;
+        std::fs::write(
+            config.join("config.toml"),
+            format!("[theme]\nname = \"{name}\"\nmode = \"{mode}\"\n"),
+        )?;
     }
     // Nothing of this machine's: no configuration, no session, and no data
     // from the disk, not even what is installed system-wide.
-    for name in ["YUMETE_DATA_DIR", "YUME_DATA_DIR", "YUME_DATADIR", "APPDATA", "LOCALAPPDATA", "HOMEBREW_PREFIX"] {
+    for name in [
+        "YUMETE_DATA_DIR",
+        "YUME_DATA_DIR",
+        "YUME_DATADIR",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "HOMEBREW_PREFIX",
+    ] {
         run.env_remove(name);
     }
     run.env("YUMETE_NO_INSTALLED_DATA", "1")

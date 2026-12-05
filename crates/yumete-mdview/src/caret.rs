@@ -59,16 +59,32 @@ pub(crate) struct Piece {
 /// **The pieces of `run`**, whose text `drawn` stands at byte `at` of the
 /// text being laid out (an inline box puts none).
 pub(crate) fn pieces_of(run: &Inline, at: usize, drawn: &str, shows: Shows, out: &mut Vec<Piece>) {
-    let Some(&(_, first)) = run.cols.first() else { return };
+    let Some(&(_, first)) = run.cols.first() else {
+        return;
+    };
     if shows != Shows::Chars {
-        out.push(Piece { bytes: at..at + drawn.len(), line: run.line, col: first, shows });
+        out.push(Piece {
+            bytes: at..at + drawn.len(),
+            line: run.line,
+            col: first,
+            shows,
+        });
         return;
     }
-    let byte: Vec<usize> = drawn.char_indices().map(|(b, _)| b).chain(std::iter::once(drawn.len())).collect();
+    let byte: Vec<usize> = drawn
+        .char_indices()
+        .map(|(b, _)| b)
+        .chain(std::iter::once(drawn.len()))
+        .collect();
     let chars = byte.len() - 1;
     for (n, &(from, col)) in run.cols.iter().enumerate() {
         let to = run.cols.get(n + 1).map_or(chars, |next| next.0);
-        out.push(Piece { bytes: at + byte[from.min(chars)]..at + byte[to.min(chars)], line: run.line, col, shows });
+        out.push(Piece {
+            bytes: at + byte[from.min(chars)]..at + byte[to.min(chars)],
+            line: run.line,
+            col,
+            shows,
+        });
     }
 }
 
@@ -92,10 +108,26 @@ pub(crate) struct Stop {
 /// `from` and `to` down a column at `along`, `thick` wide. A unit drawn as
 /// one thing without text of its own (a picture) is `boxed`, the n-th box.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn stops_of(pieces: &[Piece], text: &str, range: Range<usize>, boxed: Option<u64>, (along, thick): (f32, f32), (from, to): (f32, f32), out: &mut Vec<Stop>) {
+pub(crate) fn stops_of(
+    pieces: &[Piece],
+    text: &str,
+    range: Range<usize>,
+    boxed: Option<u64>,
+    (along, thick): (f32, f32),
+    (from, to): (f32, f32),
+    out: &mut Vec<Stop>,
+) {
     if let Some(id) = boxed {
         if let Some(p) = pieces.iter().find(|p| p.shows == Shows::Box(id)) {
-            out.push(Stop { line: p.line, col: p.col, len: 0, along, thick, from, to });
+            out.push(Stop {
+                line: p.line,
+                col: p.col,
+                len: 0,
+                along,
+                thick,
+                from,
+                to,
+            });
         }
         return;
     }
@@ -115,7 +147,15 @@ pub(crate) fn stops_of(pieces: &[Piece], text: &str, range: Range<usize>, boxed:
             Shows::Chars => (p.col + chars(p.bytes.start..a), chars(a..b)),
             _ => (p.col, 0),
         };
-        out.push(Stop { line: p.line, col, len, along, thick, from: place(a), to: place(b) });
+        out.push(Stop {
+            line: p.line,
+            col,
+            len,
+            along,
+            thick,
+            from: place(a),
+            to: place(b),
+        });
     }
 }
 
@@ -133,11 +173,20 @@ pub(crate) fn nearest(stretches: &[(usize, usize)], q: usize) -> Option<(usize, 
     let from = stretches.iter().map(|s| s.0).filter(|&c| c <= q).max();
     let first = from.and_then(|c| stretches.iter().position(|s| s.0 == c));
     let before = from.and_then(|c| stretches.iter().rposition(|s| s.0 == c));
-    let after = stretches.iter().enumerate().filter(|(_, s)| s.0 > q).min_by_key(|(_, s)| s.0).map(|(k, _)| k);
+    let after = stretches
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.0 > q)
+        .min_by_key(|(_, s)| s.0)
+        .map(|(k, _)| k);
     let last = |k: usize| stretches[k].0 + stretches[k].1.max(1) - 1;
     match (before, after) {
-        (Some(b), _) if stretches[b].1 == 0 && stretches[b].0 == q => Some((first.unwrap_or(b), 0, false)),
-        (Some(b), Some(a)) if q - last(b) < stretches[a].0 - q => Some((b, stretches[b].1.saturating_sub(1), true)),
+        (Some(b), _) if stretches[b].1 == 0 && stretches[b].0 == q => {
+            Some((first.unwrap_or(b), 0, false))
+        }
+        (Some(b), Some(a)) if q - last(b) < stretches[a].0 - q => {
+            Some((b, stretches[b].1.saturating_sub(1), true))
+        }
         (_, Some(a)) => Some((a, 0, false)),
         (Some(b), None) => Some((b, stretches[b].1.saturating_sub(1), true)),
         (None, None) => None,
@@ -155,35 +204,62 @@ impl Laid {
             let (k, n, after) = nearest(&stretches, character)?;
             let s = mine[k];
             let place = (n + usize::from(after)) as f32 / s.len.max(1) as f32;
-            return Some(Caret { line: s.along, thickness: s.thick, at: s.from + (s.to - s.from) * place });
+            return Some(Caret {
+                line: s.along,
+                thickness: s.thick,
+                at: s.from + (s.to - s.from) * place,
+            });
         }
         let mut mine: Vec<(f32, f32, &crate::layout::Text, &Piece)> = Vec::new();
         for item in &self.items {
             if let Item::Text { x, y, text } = item {
-                mine.extend(text.pieces.iter().filter(|p| p.line == line).map(|p| (*x, *y, text.as_ref(), p)));
+                mine.extend(
+                    text.pieces
+                        .iter()
+                        .filter(|p| p.line == line)
+                        .map(|p| (*x, *y, text.as_ref(), p)),
+                );
             }
         }
         let length = |t: &crate::layout::Text, p: &Piece| match p.shows {
-            Shows::Chars => t.string.get(p.bytes.clone()).map_or(0, |s| s.chars().count()),
+            Shows::Chars => t
+                .string
+                .get(p.bytes.clone())
+                .map_or(0, |s| s.chars().count()),
             _ => 0,
         };
-        let stretches: Vec<(usize, usize)> = mine.iter().map(|(_, _, t, p)| (p.col, length(t, p))).collect();
+        let stretches: Vec<(usize, usize)> = mine
+            .iter()
+            .map(|(_, _, t, p)| (p.col, length(t, p)))
+            .collect();
         let (k, n, after) = nearest(&stretches, character)?;
         let (x, y, t, p) = mine[k];
         let (top, thickness, at) = match p.shows {
             // A note is left after its last cell.
-            Shows::Box(id) => inline_box(&t.layout, if after { t.last_box(id) } else { id }, after)?,
+            Shows::Box(id) => {
+                inline_box(&t.layout, if after { t.last_box(id) } else { id }, after)?
+            }
             Shows::Whole if after => {
-                let last = t.string[p.bytes.clone()].char_indices().last().map_or(p.bytes.start, |(b, _)| p.bytes.start + b);
+                let last = t.string[p.bytes.clone()]
+                    .char_indices()
+                    .last()
+                    .map_or(p.bytes.start, |(b, _)| p.bytes.start + b);
                 spot(&t.layout, &t.string, last, true)?
             }
             Shows::Whole => spot(&t.layout, &t.string, p.bytes.start, false)?,
             Shows::Chars => {
-                let byte = t.string[p.bytes.clone()].char_indices().nth(n).map_or(p.bytes.end, |(b, _)| p.bytes.start + b);
+                let byte = t.string[p.bytes.clone()]
+                    .char_indices()
+                    .nth(n)
+                    .map_or(p.bytes.end, |(b, _)| p.bytes.start + b);
                 spot(&t.layout, &t.string, byte, after)?
             }
         };
-        Some(Caret { line: y + top, thickness, at: x + at })
+        Some(Caret {
+            line: y + top,
+            thickness,
+            at: x + at,
+        })
     }
 }
 
@@ -194,10 +270,18 @@ impl Laid {
 fn spot(layout: &Layout<Ink>, text: &str, byte: usize, after: bool) -> Option<(f32, f32, f32)> {
     let forward = (byte..=text.len()).filter(|&b| text.is_char_boundary(b));
     let backward = (0..byte).rev().filter(|&b| text.is_char_boundary(b));
-    let (b, cluster) = forward.chain(backward).take(16).find_map(|b| parley::Cluster::from_byte_index(layout, b).map(|c| (b, c)))?;
+    let (b, cluster) = forward
+        .chain(backward)
+        .take(16)
+        .find_map(|b| parley::Cluster::from_byte_index(layout, b).map(|c| (b, c)))?;
     let line = cluster.line();
     let m = line.metrics();
-    let x = cluster.visual_offset()? + if after && b <= byte { cluster.advance() } else { 0.0 };
+    let x = cluster.visual_offset()?
+        + if after && b <= byte {
+            cluster.advance()
+        } else {
+            0.0
+        };
     Some((m.block_min_coord, m.block_max_coord - m.block_min_coord, x))
 }
 
@@ -207,9 +291,11 @@ fn inline_box(layout: &Layout<Ink>, id: u64, after: bool) -> Option<(f32, f32, f
     layout.lines().find_map(|line| {
         let m = line.metrics();
         line.items().find_map(|item| match item {
-            PositionedLayoutItem::InlineBox(b) if b.id == id => {
-                Some((m.block_min_coord, m.block_max_coord - m.block_min_coord, b.x + if after { b.width } else { 0.0 }))
-            }
+            PositionedLayoutItem::InlineBox(b) if b.id == id => Some((
+                m.block_min_coord,
+                m.block_max_coord - m.block_min_coord,
+                b.x + if after { b.width } else { 0.0 },
+            )),
             _ => None,
         })
     })
@@ -227,11 +313,27 @@ mod tests {
         // `ab **cd** e`: "ab " 0..3, "cd" 5..7, " e" 9..11.
         let s = [(0, 3), (5, 2), (9, 2)];
         assert_eq!(nearest(&s, 1), Some((0, 1, false)));
-        assert_eq!(nearest(&s, 3), Some((0, 2, true)), "the first `*`: after the space");
-        assert_eq!(nearest(&s, 4), Some((1, 0, false)), "the second `*`: before `c`");
-        assert_eq!(nearest(&s, 7), Some((1, 1, true)), "a closing `*`: after `d`");
+        assert_eq!(
+            nearest(&s, 3),
+            Some((0, 2, true)),
+            "the first `*`: after the space"
+        );
+        assert_eq!(
+            nearest(&s, 4),
+            Some((1, 0, false)),
+            "the second `*`: before `c`"
+        );
+        assert_eq!(
+            nearest(&s, 7),
+            Some((1, 1, true)),
+            "a closing `*`: after `d`"
+        );
         assert_eq!(nearest(&s, 8), Some((2, 0, false)));
-        assert_eq!(nearest(&s, 40), Some((2, 1, true)), "past the end: after the last");
+        assert_eq!(
+            nearest(&s, 40),
+            Some((2, 1, true)),
+            "past the end: after the last"
+        );
         // One thing drawn (a formula) shows its own column.
         assert_eq!(nearest(&[(0, 2), (2, 0), (9, 1)], 2), Some((1, 0, false)));
         assert_eq!(nearest(&[], 2), None);
@@ -244,11 +346,17 @@ mod tests {
         let run = Inline {
             line: 3,
             cols: vec![(0, 2), (2, 9)],
-            kind: crate::parse::InlineKind::Text { text: "汉字ab".into(), marks: Default::default() },
+            kind: crate::parse::InlineKind::Text {
+                text: "汉字ab".into(),
+                marks: Default::default(),
+            },
         };
         let mut out = Vec::new();
         pieces_of(&run, 10, "汉字ab", Shows::Chars, &mut out);
-        let got: Vec<(Range<usize>, usize, usize)> = out.iter().map(|p| (p.bytes.clone(), p.line, p.col)).collect();
+        let got: Vec<(Range<usize>, usize, usize)> = out
+            .iter()
+            .map(|p| (p.bytes.clone(), p.line, p.col))
+            .collect();
         assert_eq!(got, [(10..16, 3, 2), (16..18, 3, 9)]);
     }
 }

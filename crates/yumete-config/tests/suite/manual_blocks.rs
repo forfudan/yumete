@@ -47,9 +47,17 @@ fn blocks(text: &str) -> Vec<(usize, String)> {
 fn every_config_block_in_the_manual_parses() {
     let found: Vec<(String, usize, String)> = site::pages()
         .into_iter()
-        .flat_map(|(page, text)| blocks(&text).into_iter().map(move |(at, body)| (page.clone(), at, body)))
+        .flat_map(|(page, text)| {
+            blocks(&text)
+                .into_iter()
+                .map(move |(at, body)| (page.clone(), at, body))
+        })
         .collect();
-    assert!(found.len() > 10, "only {} toml blocks read out of the manual", found.len());
+    assert!(
+        found.len() > 10,
+        "only {} toml blocks read out of the manual",
+        found.len()
+    );
 
     let mut wrong = Vec::new();
     let mut checked = 0;
@@ -61,11 +69,7 @@ fn every_config_block_in_the_manual_parses() {
             // manual is allowed to print a value it is warning about; a block
             // that does not parse is never on purpose.
             if fault.fatal {
-                wrong.push(format!(
-                    "  {page}:{}: {}",
-                    at + fault.line,
-                    fault.said
-                ));
+                wrong.push(format!("  {page}:{}: {}", at + fault.line, fault.said));
             }
         }
     }

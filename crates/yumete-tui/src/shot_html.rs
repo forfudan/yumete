@@ -121,7 +121,12 @@ fn box_arms(symbol: &str) -> Option<String> {
                 b'0' => ("kx", code[2]),
                 _ => ("ky", code[0]),
             };
-            let _ = write!(out, "<b class=\"{way}{}\" style=\"--n:{}\"></b>", weight(w), n as char);
+            let _ = write!(
+                out,
+                "<b class=\"{way}{}\" style=\"--n:{}\"></b>",
+                weight(w),
+                n as char
+            );
         }
         None if code.contains(&b'3') => out = double_lines(code),
         None => {
@@ -153,17 +158,31 @@ fn double_lines(code: &[u8]) -> String {
     let mut out = String::new();
     for (offset, from, to) in lines_along(l, r, across, u, d, down) {
         // A pixel into the next cell, as every horizontal line does.
-        let left = from.map_or("0".to_string(), |k| format!("calc(50% + {}*var(--line))", k - 0.5));
-        let right = to.map_or("-1px".to_string(), |k| format!("calc(50% - {}*var(--line))", k + 0.5));
+        let left = from.map_or("0".to_string(), |k| {
+            format!("calc(50% + {}*var(--line))", k - 0.5)
+        });
+        let right = to.map_or("-1px".to_string(), |k| {
+            format!("calc(50% - {}*var(--line))", k + 0.5)
+        });
         let top = format!("calc(50% + {}*var(--line))", offset - 0.5);
-        let _ = write!(out, "<b class=\"s\" style=\"left:{left};right:{right};top:{top};height:var(--line)\"></b>");
+        let _ = write!(
+            out,
+            "<b class=\"s\" style=\"left:{left};right:{right};top:{top};height:var(--line)\"></b>"
+        );
     }
     for (offset, from, to) in lines_along(u, d, down, l, r, across) {
-        let top = from.map_or("0".to_string(), |k| format!("calc(50% + {}*var(--line))", k - 0.5));
+        let top = from.map_or("0".to_string(), |k| {
+            format!("calc(50% + {}*var(--line))", k - 0.5)
+        });
         // A pixel into the row below, as every vertical line does.
-        let bottom = to.map_or("-1px".to_string(), |k| format!("calc(50% - {}*var(--line))", k + 0.5));
+        let bottom = to.map_or("-1px".to_string(), |k| {
+            format!("calc(50% - {}*var(--line))", k + 0.5)
+        });
         let left = format!("calc(50% + {}*var(--line))", offset - 0.5);
-        let _ = write!(out, "<b class=\"s\" style=\"top:{top};bottom:{bottom};left:{left};width:var(--line)\"></b>");
+        let _ = write!(
+            out,
+            "<b class=\"s\" style=\"top:{top};bottom:{bottom};left:{left};width:var(--line)\"></b>"
+        );
     }
     out
 }
@@ -172,7 +191,14 @@ fn double_lines(code: &[u8]) -> String {
 /// where it starts and ends, in lines from the middle (`None` is the cell's
 /// edge). `back` and `ahead` are the arms on this axis (left and right, or up
 /// and down), `side` and `other` the arms across it, before and after.
-fn lines_along(back: bool, ahead: bool, weight: u8, side: bool, other: bool, across: u8) -> Vec<(f64, Option<f64>, Option<f64>)> {
+fn lines_along(
+    back: bool,
+    ahead: bool,
+    weight: u8,
+    side: bool,
+    other: bool,
+    across: u8,
+) -> Vec<(f64, Option<f64>, Option<f64>)> {
     if !back && !ahead {
         return Vec::new();
     }
@@ -200,11 +226,23 @@ fn lines_along(back: bool, ahead: bool, weight: u8, side: bool, other: bool, acr
             }
             (true, true) => lines.push((offset, None, None)),
             (true, false) => {
-                let end = if near { -step } else if far { step } else { 0.0 };
+                let end = if near {
+                    -step
+                } else if far {
+                    step
+                } else {
+                    0.0
+                };
                 lines.push((offset, None, Some(end)));
             }
             _ => {
-                let start = if near { step } else if far { -step } else { 0.0 };
+                let start = if near {
+                    step
+                } else if far {
+                    -step
+                } else {
+                    0.0
+                };
                 lines.push((offset, Some(start), None));
             }
         }
@@ -267,7 +305,9 @@ fn hex(c: Option<Color>, fallback: &str) -> String {
 }
 
 fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// How a run of cells is inked: colour, weight, slant, and the rule under it.
@@ -352,7 +392,10 @@ fn grid_with(buffer: &Buffer, second_cell: &dyn Fn(char) -> bool) -> String {
             // (#287) are styles, not characters, so an underlined blank is
             // still drawn.
             let under = style.add_modifier.contains(Modifier::UNDERLINED).then(|| {
-                (hex(style.underline_color, &fg), style.add_modifier.contains(crate::backend::DOTTED))
+                (
+                    hex(style.underline_color, &fg),
+                    style.add_modifier.contains(crate::backend::DOTTED),
+                )
             });
             if !symbol.trim().is_empty() || under.is_some() {
                 let ink = Ink {
@@ -377,7 +420,10 @@ fn grid_with(buffer: &Buffer, second_cell: &dyn Fn(char) -> bool) -> String {
                     None => "",
                 };
                 // An Ambiguous character in one cell: a font that draws it narrow.
-                let font = match (private, class.is_none() && w == 1 && yumete_cjk::is_ambiguous(symbol)) {
+                let font = match (
+                    private,
+                    class.is_none() && w == 1 && yumete_cjk::is_ambiguous(symbol),
+                ) {
                     (true, _) => "p",
                     (false, true) => "n",
                     (false, false) => "",
@@ -409,7 +455,10 @@ fn grid_with(buffer: &Buffer, second_cell: &dyn Fn(char) -> bool) -> String {
         }
         body.push_str("<div class=\"row\">");
         for (colour, at, width) in &runs {
-            let _ = write!(body, "<b style=\"--x:{at};--w:{width};background:{colour}\"></b>");
+            let _ = write!(
+                body,
+                "<b style=\"--x:{at};--w:{width};background:{colour}\"></b>"
+            );
         }
         body.push_str(&cells);
         body.push_str("</div>\n");
@@ -418,7 +467,9 @@ fn grid_with(buffer: &Buffer, second_cell: &dyn Fn(char) -> bool) -> String {
     while lines.last().is_some_and(|l| l.is_empty()) {
         lines.pop();
     }
-    let label = escape(&lines.join("\n")).replace('"', "&quot;").replace('\n', "&#10;");
+    let label = escape(&lines.join("\n"))
+        .replace('"', "&quot;")
+        .replace('\n', "&#10;");
     format!(
         "<div class=\"yumete-shot\" role=\"img\" aria-label=\"{label}\" \
          style=\"--cols:{cols};--rows:{rows};--ground:{ground}\"><div>\n{body}</div></div>\n"
@@ -434,7 +485,12 @@ pub fn with_label(html: &str, label: &str) -> String {
         return html.to_string();
     };
     let end = html[at..].find('"').map_or(html.len(), |n| at + n);
-    format!("{}{}{}", &html[..at], escape(label).replace('"', "&quot;"), &html[end..])
+    format!(
+        "{}{}{}",
+        &html[..at],
+        escape(label).replace('"', "&quot;"),
+        &html[end..]
+    )
 }
 
 /// **What is wrong with a shot's grid**, empty when nothing is: every row
@@ -444,13 +500,20 @@ pub fn with_label(html: &str, label: &str) -> String {
 pub fn faults(html: &str) -> Vec<String> {
     let attr = |s: &str, name: &str| -> Option<u32> {
         let at = s.find(&format!("--{name}:"))? + name.len() + 3;
-        s[at..].split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+        s[at..]
+            .split(|c: char| !c.is_ascii_digit())
+            .next()?
+            .parse()
+            .ok()
     };
     let mut faults = Vec::new();
     let (Some(cols), Some(rows)) = (attr(html, "cols"), attr(html, "rows")) else {
         return vec!["no --cols or --rows on the root".to_string()];
     };
-    let drawn: Vec<&str> = html.lines().filter(|l| l.starts_with("<div class=\"row\">")).collect();
+    let drawn: Vec<&str> = html
+        .lines()
+        .filter(|l| l.starts_with("<div class=\"row\">"))
+        .collect();
     if drawn.len() as u32 != rows {
         faults.push(format!("{} rows drawn, --rows is {rows}", drawn.len()));
     }
@@ -477,7 +540,10 @@ pub fn faults(html: &str) -> Vec<String> {
                 faults.push(format!("row {n}: the cell at {x} runs past the edge"));
             }
             end = x + w;
-            let inside = cell.split_once('>').map(|(_, rest)| rest).unwrap_or_default();
+            let inside = cell
+                .split_once('>')
+                .map(|(_, rest)| rest)
+                .unwrap_or_default();
             if cell.contains("class=\"bx") {
                 if !inside.starts_with("<b class=") {
                     faults.push(format!("row {n}: the box cell at {x} has no arms"));
@@ -506,10 +572,19 @@ pub(crate) mod tests {
     }
 
     fn buffer(rows: &[&str]) -> Buffer {
-        let width = rows.iter().map(|r| yumete_cjk::drawn_width(r)).max().unwrap_or(0) as u16;
+        let width = rows
+            .iter()
+            .map(|r| yumete_cjk::drawn_width(r))
+            .max()
+            .unwrap_or(0) as u16;
         let mut buffer = Buffer::empty(Rect::new(0, 0, width, rows.len() as u16));
         for (y, row) in rows.iter().enumerate() {
-            buffer.set_string(0, y as u16, row, Style::default().fg(Color::Rgb(0xD2, 0xCE, 0xC4)));
+            buffer.set_string(
+                0,
+                y as u16,
+                row,
+                Style::default().fg(Color::Rgb(0xD2, 0xCE, 0xC4)),
+            );
         }
         buffer
     }
@@ -520,20 +595,41 @@ pub(crate) mod tests {
         let html = grid(&frame);
         check(&html);
         assert!(html.contains("<i style=\"--x:2;--w:2\">春</i>"), "{html}");
-        assert!(html.contains("<b class=\"a dr\"></b>"), "╭ is a rounded corner");
-        assert!(html.contains("<b class=\"u h\"></b><b class=\"d h\"></b>"), "┃ is heavy");
+        assert!(
+            html.contains("<b class=\"a dr\"></b>"),
+            "╭ is a rounded corner"
+        );
+        assert!(
+            html.contains("<b class=\"u h\"></b><b class=\"d h\"></b>"),
+            "┃ is heavy"
+        );
         assert!(html.contains("<b class=\"s\" style="), "═ is double");
-        assert!(html.contains("<b class=\"kx\" style=\"--n:3\"></b>"), "┄ is three dashes");
-        assert!(html.contains("aria-label=\"╭─春江─╮&#10;│潮水 ┃│&#10;╰══┄┄═╯\""), "{html}");
+        assert!(
+            html.contains("<b class=\"kx\" style=\"--n:3\"></b>"),
+            "┄ is three dashes"
+        );
+        assert!(
+            html.contains("aria-label=\"╭─春江─╮&#10;│潮水 ┃│&#10;╰══┄┄═╯\""),
+            "{html}"
+        );
     }
 
     #[test]
     fn blocks_are_drawn_and_diagonals_left_to_the_font() {
         let html = grid(&buffer(&["█▄▌╱"]));
         check(&html);
-        assert!(html.contains("<i class=\"bk\" style=\"--x:0\"><b></b></i>"), "{html}");
-        assert!(html.contains("<b style=\"top:50%\"></b>"), "▄ is the lower half");
-        assert!(html.contains("<b style=\"right:50%\"></b>"), "▌ is the left half");
+        assert!(
+            html.contains("<i class=\"bk\" style=\"--x:0\"><b></b></i>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<b style=\"top:50%\"></b>"),
+            "▄ is the lower half"
+        );
+        assert!(
+            html.contains("<b style=\"right:50%\"></b>"),
+            "▌ is the left half"
+        );
         assert!(html.contains(">╱</i>"), "a diagonal is the font's");
     }
 
@@ -543,18 +639,34 @@ pub(crate) mod tests {
     fn a_character_the_editor_padded_is_one_cell_two_wide() {
         let html = grid(&buffer(&["\u{F766} 江"]));
         check(&html);
-        assert!(html.contains("<i class=\"p\" style=\"--x:0;--w:2\">\u{F766}</i>"), "{html}");
+        assert!(
+            html.contains("<i class=\"p\" style=\"--x:0;--w:2\">\u{F766}</i>"),
+            "{html}"
+        );
         assert!(html.contains("<i style=\"--x:2;--w:2\">江</i>"), "{html}");
-        assert!(html.contains("aria-label=\"\u{F766}江\""), "the pad is not read out");
+        assert!(
+            html.contains("aria-label=\"\u{F766}江\""),
+            "the pad is not read out"
+        );
         // Under `ambiguous_width = "wide"` the editor pads `─` and `…` too.
-        let wide = |c: char| yumete_cjk::is_private_use(c) || yumete_cjk::is_ambiguous(&c.to_string());
+        let wide =
+            |c: char| yumete_cjk::is_private_use(c) || yumete_cjk::is_ambiguous(&c.to_string());
         let html = grid_with(&buffer(&["─ ─ … a"]), &wide);
         check(&html);
-        assert!(html.contains("<i class=\"bx\" style=\"--x:2;--w:2\">"), "a rule stays one line: {html}");
-        assert!(html.contains("<i style=\"--x:4;--w:2\">…</i>"), "no narrow font for a wide one: {html}");
+        assert!(
+            html.contains("<i class=\"bx\" style=\"--x:2;--w:2\">"),
+            "a rule stays one line: {html}"
+        );
+        assert!(
+            html.contains("<i style=\"--x:4;--w:2\">…</i>"),
+            "no narrow font for a wide one: {html}"
+        );
         // …and by default `…` is one cell, in a font that draws it narrow.
         let html = grid(&buffer(&["… a"]));
-        assert!(html.contains("<i class=\"n\" style=\"--x:0\">…</i>"), "{html}");
+        assert!(
+            html.contains("<i class=\"n\" style=\"--x:0\">…</i>"),
+            "{html}"
+        );
     }
 
     /// The placed bars of a double-line cell, horizontal ones first.
@@ -574,18 +686,36 @@ pub(crate) mod tests {
     fn double_lines_meet_as_corners_and_junctions() {
         let corner = bars('╔');
         assert_eq!(corner.len(), 4, "{corner:?}");
-        let starts = |bar: &str, with: &str| assert!(bar.starts_with(with), "{bar} does not start with {with}");
-        starts(&corner[0], "left:calc(50% + -1.5*var(--line));right:-1px;top:calc(50% + -1.5*var(--line))");
-        starts(&corner[1], "left:calc(50% + 0.5*var(--line));right:-1px;top:calc(50% + 0.5*var(--line))");
-        starts(&corner[2], "top:calc(50% + -1.5*var(--line));bottom:-1px;left:calc(50% + -1.5*var(--line))");
-        starts(&corner[3], "top:calc(50% + 0.5*var(--line));bottom:-1px;left:calc(50% + 0.5*var(--line))");
+        let starts = |bar: &str, with: &str| {
+            assert!(bar.starts_with(with), "{bar} does not start with {with}")
+        };
+        starts(
+            &corner[0],
+            "left:calc(50% + -1.5*var(--line));right:-1px;top:calc(50% + -1.5*var(--line))",
+        );
+        starts(
+            &corner[1],
+            "left:calc(50% + 0.5*var(--line));right:-1px;top:calc(50% + 0.5*var(--line))",
+        );
+        starts(
+            &corner[2],
+            "top:calc(50% + -1.5*var(--line));bottom:-1px;left:calc(50% + -1.5*var(--line))",
+        );
+        starts(
+            &corner[3],
+            "top:calc(50% + 0.5*var(--line));bottom:-1px;left:calc(50% + 0.5*var(--line))",
+        );
         let tee = bars('╦');
         assert_eq!(tee.len(), 5, "one through, two cut, two down: {tee:?}");
         starts(&tee[0], "left:0;right:-1px;");
         assert_eq!(bars('╬').len(), 8, "four corners");
         assert_eq!(bars('═').len(), 2);
         assert_eq!(bars('║').len(), 2);
-        assert_eq!(bars('╠').len(), 5, "two lines out, the left line through, the right one cut");
+        assert_eq!(
+            bars('╠').len(),
+            5,
+            "two lines out, the left line through, the right one cut"
+        );
         let html = grid(&buffer(&["╔═╦═╗", "║ ║ ║", "╠═╬═╣", "╚═╩═╝"]));
         check(&html);
     }
@@ -593,7 +723,10 @@ pub(crate) mod tests {
     #[test]
     fn a_label_replaces_the_rows() {
         let html = with_label(&grid(&buffer(&["╭─╮"])), "A \"box\" & more");
-        assert!(html.contains("aria-label=\"A &quot;box&quot; &amp; more\" style="), "{html}");
+        assert!(
+            html.contains("aria-label=\"A &quot;box&quot; &amp; more\" style="),
+            "{html}"
+        );
     }
 
     #[test]
@@ -601,6 +734,9 @@ pub(crate) mod tests {
         let page = standalone(&buffer(&["a"]));
         assert!(page.starts_with("<style>") && page.contains("container-type: inline-size"));
         assert!(without_sheet(&page).starts_with("<div class=\"yumete-shot\""));
-        assert!(CSS.contains("LXGW WenKai Mono") && CSS.contains("monospace"), "the sheet names the 2:1 fonts");
+        assert!(
+            CSS.contains("LXGW WenKai Mono") && CSS.contains("monospace"),
+            "the sheet names the 2:1 fonts"
+        );
     }
 }

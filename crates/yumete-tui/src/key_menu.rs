@@ -87,7 +87,13 @@ pub struct Pending {
 
 impl Default for KeyMenu {
     fn default() -> KeyMenu {
-        KeyMenu { live: false, wait: Wait::After(Duration::ZERO), timing: None, since: None, shown: false }
+        KeyMenu {
+            live: false,
+            wait: Wait::After(Duration::ZERO),
+            timing: None,
+            since: None,
+            shown: false,
+        }
     }
 }
 
@@ -138,7 +144,9 @@ impl KeyMenu {
         match wait {
             Wait::Never => false,
             Wait::After(_) if self.shown => true,
-            Wait::After(wait) => self.since.is_some_and(|t| now.saturating_duration_since(t) >= wait),
+            Wait::After(wait) => self
+                .since
+                .is_some_and(|t| now.saturating_duration_since(t) >= wait),
         }
     }
 
@@ -150,18 +158,24 @@ impl KeyMenu {
     /// How long until the menu is due, while a level is still waiting for
     /// it; nothing once its wait has run out, drawn or not.
     pub fn due_in(&self, now: Instant) -> Option<Duration> {
-        let Wait::After(wait) = self.wait else { return None };
+        let Wait::After(wait) = self.wait else {
+            return None;
+        };
         if !self.live || self.shown || self.timing.is_none() {
             return None;
         }
-        Some(wait.saturating_sub(now.saturating_duration_since(self.since?))).filter(|left| !left.is_zero())
+        Some(wait.saturating_sub(now.saturating_duration_since(self.since?)))
+            .filter(|left| !left.is_zero())
     }
 }
 
 /// **What the editor has half-pressed**, as the key menu's clock reads it
 /// (`crate::key_menu`): what has been typed so far, and this step's menu.
 pub(crate) fn half_pressed(editor: &Editor) -> crate::key_menu::Pending {
-    crate::key_menu::Pending { typed: editor.typed_so_far(), menu: editor.pending_menu().map(|(title, _)| title) }
+    crate::key_menu::Pending {
+        typed: editor.typed_so_far(),
+        menu: editor.pending_menu().map(|(title, _)| title),
+    }
 }
 
 /// The **which-key panel**: what the half-pressed key can be finished with.
@@ -188,22 +202,34 @@ pub(crate) fn draw_which_key(
 ) -> Option<Rect> {
     let (title, keys) = editor.pending_menu()?;
     let vertical = editor.layout() == WritingLayout::Vertical;
-    panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
-        stand: panel::Stand::Corner,
-        accent: None,
+    panel::draw(
+        frame,
+        config,
+        area,
+        bottom,
+        caret,
+        vertical,
+        &panel::Panel {
+            stand: panel::Stand::Corner,
+            accent: None,
             reading: false,
             scroll: 0,
-        title,
-        lede: None,
-        entry: false,
-        body: panel::Body::Keys(keys.into_iter().map(|(k, what)| (k.to_string(), what)).collect()),
-        tag: None,
-        which: None,
-        typing: false,
-        marked: false,
-        vertical_text: false,
-        code: Vec::new(),
-    })
+            title,
+            lede: None,
+            entry: false,
+            body: panel::Body::Keys(
+                keys.into_iter()
+                    .map(|(k, what)| (k.to_string(), what))
+                    .collect(),
+            ),
+            tag: None,
+            which: None,
+            typing: false,
+            marked: false,
+            vertical_text: false,
+            code: Vec::new(),
+        },
+    )
 }
 
 #[cfg(test)]
@@ -211,11 +237,17 @@ mod tests {
     use super::*;
 
     fn level(typed: &str) -> Pending {
-        Pending { typed: typed.to_string(), menu: Some(format!("menu of {typed}")) }
+        Pending {
+            typed: typed.to_string(),
+            menu: Some(format!("menu of {typed}")),
+        }
     }
 
     fn step(typed: &str) -> Pending {
-        Pending { typed: typed.to_string(), menu: None }
+        Pending {
+            typed: typed.to_string(),
+            menu: None,
+        }
     }
 
     fn ended() -> Pending {
@@ -240,12 +272,18 @@ mod tests {
         clock.configure(500);
         clock.follow(level(" "), t);
         assert!(!clock.wanted(t + Duration::from_millis(499), 500));
-        assert_eq!(clock.due_in(t + Duration::from_millis(200)), Some(Duration::from_millis(300)));
+        assert_eq!(
+            clock.due_in(t + Duration::from_millis(200)),
+            Some(Duration::from_millis(300))
+        );
         // `空格 z` inside the wait: the sequence ends and nothing was drawn.
         clock.follow(ended(), t + Duration::from_millis(150));
         assert_eq!(clock.due_in(t + Duration::from_millis(150)), None);
         clock.follow(level(" "), t + Duration::from_millis(1000));
-        assert!(!clock.wanted(t + Duration::from_millis(1400), 500), "a new sequence waits afresh");
+        assert!(
+            !clock.wanted(t + Duration::from_millis(1400), 500),
+            "a new sequence waits afresh"
+        );
         assert!(clock.wanted(t + Duration::from_millis(1500), 500));
     }
 
@@ -271,7 +309,10 @@ mod tests {
         assert!(clock.wanted(later, 500));
         clock.drawn(true);
         clock.follow(level(" ,"), later);
-        assert!(clock.wanted(later, 500), "a deeper level needs no second wait");
+        assert!(
+            clock.wanted(later, 500),
+            "a deeper level needs no second wait"
+        );
         assert_eq!(clock.due_in(later), None);
     }
 
@@ -297,13 +338,24 @@ mod tests {
         let mut clock = KeyMenu::default();
         clock.configure(500);
         clock.follow(level(":\u{12}"), t);
-        assert_eq!(clock.due_in(t + Duration::from_millis(100)), Some(Duration::from_millis(400)));
+        assert_eq!(
+            clock.due_in(t + Duration::from_millis(100)),
+            Some(Duration::from_millis(400))
+        );
         // The wait runs out and the frame finds no room for the menu.
         let later = t + Duration::from_millis(500);
         assert!(clock.wanted(later, 500));
         clock.drawn(false);
-        assert_eq!(clock.due_in(later), None, "no alarm is owed once the wait is over");
-        assert_eq!(clock.due_in(later + Duration::from_secs(3)), None, "nor ever again for this level");
+        assert_eq!(
+            clock.due_in(later),
+            None,
+            "no alarm is owed once the wait is over"
+        );
+        assert_eq!(
+            clock.due_in(later + Duration::from_secs(3)),
+            None,
+            "nor ever again for this level"
+        );
         // Still wanted, so the menu is drawn the first time there is room.
         assert!(clock.wanted(later + Duration::from_secs(3), 500));
     }
@@ -324,11 +376,17 @@ mod tests {
         assert_eq!(clock.due_in(up), None);
         // A group key in the same sequence: its menu comes at once.
         clock.follow(level("\"ag"), up + Duration::from_millis(10));
-        assert!(clock.wanted(up + Duration::from_millis(10), 500), "the menu was seen in this sequence");
+        assert!(
+            clock.wanted(up + Duration::from_millis(10), 500),
+            "the menu was seen in this sequence"
+        );
         // Esc, then the same group key again: a new sequence, a new wait,
         // though the level looks the same as before.
         clock.follow(ended(), up + Duration::from_millis(20));
         clock.follow(level("\"ag"), up + Duration::from_millis(30));
-        assert!(!clock.wanted(up + Duration::from_millis(30), 500), "a new sequence waits afresh");
+        assert!(
+            !clock.wanted(up + Duration::from_millis(30), 500),
+            "a new sequence waits afresh"
+        );
     }
 }

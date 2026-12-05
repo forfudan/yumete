@@ -26,12 +26,18 @@ fn word(tag: &str) -> String {
 fn header(columns: &[&str]) -> String {
     let named: Vec<String> = columns
         .iter()
-        .map(|c| match c.starts_with("docgen.") || c.starts_with("keys.") {
-            true => word(c),
-            false => c.to_string(),
-        })
+        .map(
+            |c| match c.starts_with("docgen.") || c.starts_with("keys.") {
+                true => word(c),
+                false => c.to_string(),
+            },
+        )
         .collect();
-    format!("| {} |\n|{}\n", named.join(" | "), " --- |".repeat(columns.len()))
+    format!(
+        "| {} |\n|{}\n",
+        named.join(" | "),
+        " --- |".repeat(columns.len())
+    )
 }
 
 /// A table cell: one line, its pipes escaped.
@@ -85,7 +91,10 @@ fn what_runs(run: &str) -> String {
             Some(yumete_core::actions::Bound::Named(action)) => say(action.help, &[]),
             Some(yumete_core::actions::Bound::Command(line)) => code(&format!(":{line}")),
             Some(yumete_core::actions::Bound::Keys(keys)) => {
-                yumete_core::say!("docgen.as-keys", code(&keys_written(&presses(&keys.replace("{n}", "")))))
+                yumete_core::say!(
+                    "docgen.as-keys",
+                    code(&keys_written(&presses(&keys.replace("{n}", ""))))
+                )
             }
             None => one.to_string(),
         })
@@ -111,7 +120,9 @@ fn by_run(keys: &[yumete_core::editor::DocKey]) -> Vec<(Vec<String>, String)> {
 fn menu_keys(menu: &DocKeyMenu) -> (String, impl Fn(&str) -> String) {
     let way_in = menu.opened_by.first().cloned().unwrap_or_default();
     let prefix = keys_written(&way_in);
-    let together = way_in.iter().all(|k| k.chars().count() == 1 && k != " " && key_part(k) == *k);
+    let together = way_in
+        .iter()
+        .all(|k| k.chars().count() == 1 && k != " " && key_part(k) == *k);
     let gap = if together { "" } else { " " };
     let written = prefix.clone();
     (prefix, move |row: &str| match row.trim() {
@@ -131,7 +142,10 @@ fn menu_keys(menu: &DocKeyMenu) -> (String, impl Fn(&str) -> String) {
 
 /// The flavour with nothing on: the keymap as upstream has it.
 fn no_flavor() -> Flavor {
-    Flavor { level: FlavorLevel::Off, items: Default::default() }
+    Flavor {
+        level: FlavorLevel::Off,
+        items: Default::default(),
+    }
 }
 
 /// What a keymap calls a selection being extended.
@@ -145,12 +159,27 @@ fn select_mode(preset: KeyPreset) -> String {
 /// **One keymap's page**: its keys with the flavour off, so
 /// the page is helix's or vim's and nothing of yumete's on top.
 fn keymap(preset: KeyPreset) -> String {
-    let DocKeymap { normal, select, insert, menus } = Editor::keymap_for_docs(preset, no_flavor());
+    let DocKeymap {
+        normal,
+        select,
+        insert,
+        menus,
+    } = Editor::keymap_for_docs(preset, no_flavor());
     let mut out = String::new();
     let keys_table = |out: &mut String, title: &str, keys: &[yumete_core::editor::DocKey]| {
-        let _ = write!(out, "## {title}\n\n{}", header(&["docgen.key", "docgen.what-it-does", "docgen.command"]));
+        let _ = write!(
+            out,
+            "## {title}\n\n{}",
+            header(&["docgen.key", "docgen.what-it-does", "docgen.command"])
+        );
         for (written, run) in by_run(keys) {
-            let _ = writeln!(out, "| {} | {} | {} |", written.join(" "), cell(&what_runs(&run)), code(&cell(&run)));
+            let _ = writeln!(
+                out,
+                "| {} | {} | {} |",
+                written.join(" "),
+                cell(&what_runs(&run)),
+                code(&cell(&run))
+            );
         }
         out.push('\n');
     };
@@ -159,7 +188,11 @@ fn keymap(preset: KeyPreset) -> String {
     keys_table(&mut out, &word("docgen.insert-mode"), &insert);
     for menu in &menus {
         let (_, row_keys) = menu_keys(menu);
-        let ways: Vec<String> = menu.opened_by.iter().map(|k| code(&keys_written(k))).collect();
+        let ways: Vec<String> = menu
+            .opened_by
+            .iter()
+            .map(|k| code(&keys_written(k)))
+            .collect();
         let _ = write!(
             out,
             "## {} ({})\n\n{}",
@@ -187,7 +220,10 @@ fn key_part(part: &str) -> String {
         return "Space".to_string();
     }
     // `A-<enter>` is written `A-Enter`, as `A-d` is.
-    if let Some(named) = spelled.strip_prefix("A-").filter(|rest| rest.starts_with('<')) {
+    if let Some(named) = spelled
+        .strip_prefix("A-")
+        .filter(|rest| rest.starts_with('<'))
+    {
         return format!("A-{}", key_part_named(named));
     }
     key_part_named(spelled)
@@ -201,7 +237,10 @@ fn key_part_named(spelled: &str) -> String {
         Some("S-tab") => "S-Tab".to_string(),
         Some(name) => {
             let mut chars = name.chars();
-            chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect())
+                .unwrap_or_default()
         }
         None => spelled.to_string(),
     }
@@ -214,14 +253,21 @@ fn keys_written(keys: &[String]) -> String {
     let plain = |part: &String, key: &String| part == key && key.chars().count() == 1;
     // After a one-letter group key the space bar is `␣` (`]␣`), as the
     // keymap page writes it: `] Space` would read as `]`, then `S`.
-    if parts.first().zip(keys.first()).is_some_and(|(part, key)| plain(part, key)) {
+    if parts
+        .first()
+        .zip(keys.first())
+        .is_some_and(|(part, key)| plain(part, key))
+    {
         for (part, key) in parts.iter_mut().zip(keys).skip(1) {
             if key == " " {
                 *part = "␣".to_string();
             }
         }
     }
-    let together = parts.iter().zip(keys).all(|(part, key)| plain(part, key) || (part == "␣" && key == " "));
+    let together = parts
+        .iter()
+        .zip(keys)
+        .all(|(part, key)| plain(part, key) || (part == "␣" && key == " "));
     match together {
         true => parts.concat(),
         false => parts.join(" "),
@@ -232,7 +278,13 @@ fn keys_written(keys: &[String]) -> String {
 /// under helix's keymap, under vim's, and in Insert mode (step 7 of the
 /// keymap plan): so every key the editor has is on the site.
 fn actions() -> String {
-    let mut out = header(&["docgen.command", "docgen.what-it-does", "helix", "vim", "docgen.insert"]);
+    let mut out = header(&[
+        "docgen.command",
+        "docgen.what-it-does",
+        "helix",
+        "vim",
+        "docgen.insert",
+    ]);
     let column = |keys: &[Vec<String>]| -> String {
         // `C-j` and Enter are one byte, and so are `C-i` and Tab: listed once.
         let mut written: Vec<String> = Vec::new();
@@ -253,15 +305,35 @@ fn actions() -> String {
             column(&insert),
         );
     }
-    let _ = write!(out, "\n### {}\n\n{}", word("docgen.vim-plays-head"), header(&["docgen.key", "docgen.plays"]));
+    let _ = write!(
+        out,
+        "\n### {}\n\n{}",
+        word("docgen.vim-plays-head"),
+        header(&["docgen.key", "docgen.plays"])
+    );
     for (key, run) in yumete_core::editor::Editor::vim_runs_for_docs() {
-        let _ = writeln!(out, "| {} | {} |", code(&cell(&keys_written(&[key]))), code(&cell(&run)));
+        let _ = writeln!(
+            out,
+            "| {} | {} |",
+            code(&cell(&keys_written(&[key]))),
+            code(&cell(&run))
+        );
     }
     // A table's grid: what each key means there, by command (`[keys.table]`).
-    let _ = write!(out, "\n### {}\n\n{}", word("docgen.table-grid-head"), header(&["docgen.key", "docgen.command"]));
+    let _ = write!(
+        out,
+        "\n### {}\n\n{}",
+        word("docgen.table-grid-head"),
+        header(&["docgen.key", "docgen.command"])
+    );
     for (key, names) in yumete_core::editor::Editor::table_keys_for_docs() {
         let names: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
-        let _ = writeln!(out, "| {} | {} |", code(&cell(&keys_written(&[key]))), names.join(" "));
+        let _ = writeln!(
+            out,
+            "| {} | {} |",
+            code(&cell(&keys_written(&[key]))),
+            names.join(" ")
+        );
     }
     // A prompt's, a picker's and a sidebar's (step 9), each under its table.
     for (place, rows) in yumete_core::editor::Editor::place_commands_for_docs() {
@@ -273,10 +345,15 @@ fn actions() -> String {
         );
         for (name, help, keys) in rows {
             let keys: Vec<Vec<String>> = keys.into_iter().map(|k| vec![k]).collect();
-            let _ = writeln!(out, "| `{name}` | {} | {} |", cell(&say(help, &[])), column(&keys));
+            let _ = writeln!(
+                out,
+                "| `{name}` | {} | {} |",
+                cell(&say(help, &[])),
+                column(&keys)
+            );
         }
     }
-        // **The rules**: the editing model each keymap brings, chosen as a set.
+    // **The rules**: the editing model each keymap brings, chosen as a set.
     let _ = write!(
         out,
         "\n### {}\n\n{}\n\n{}",
@@ -285,7 +362,12 @@ fn actions() -> String {
         header(&["keys.rules-name", "keys.actions-what", "helix", "vim"]),
     );
     let tick = |on: bool| if on { "✓" } else { "" };
-    for ((name, help, helix), (_, _, vim)) in KeyPreset::Helix.rules().list().iter().zip(KeyPreset::Vim.rules().list().iter()) {
+    for ((name, help, helix), (_, _, vim)) in KeyPreset::Helix
+        .rules()
+        .list()
+        .iter()
+        .zip(KeyPreset::Vim.rules().list().iter())
+    {
         let _ = writeln!(
             out,
             "| `{name}` | {} | {} | {} |",
@@ -305,7 +387,9 @@ fn presses(spelled: &str) -> Vec<String> {
     let mut chars = internal.chars();
     while let Some(c) = chars.next() {
         match c {
-            yumete_core::actions::ALT => out.push(chars.next().map(|n| format!("{c}{n}")).unwrap_or_default()),
+            yumete_core::actions::ALT => {
+                out.push(chars.next().map(|n| format!("{c}{n}")).unwrap_or_default())
+            }
             c => out.push(c.to_string()),
         }
     }
@@ -323,12 +407,26 @@ struct Listed {
 }
 
 fn listed(preset: KeyPreset, flavor: Flavor) -> Vec<Listed> {
-    let DocKeymap { normal, select, insert, menus } = Editor::keymap_for_docs(preset, flavor);
+    let DocKeymap {
+        normal,
+        select,
+        insert,
+        menus,
+    } = Editor::keymap_for_docs(preset, flavor);
     let mut out = Vec::new();
-    for (place, keys) in [(word("docgen.normal-mode"), &normal), (select_mode(preset), &select), (word("docgen.insert-mode"), &insert)] {
+    for (place, keys) in [
+        (word("docgen.normal-mode"), &normal),
+        (select_mode(preset), &select),
+        (word("docgen.insert-mode"), &insert),
+    ] {
         for key in keys {
             let pressed = keys_written(&key.keys);
-            out.push(Listed { place: place.clone(), within: pressed.clone(), pressed, what: what_runs(&key.run) });
+            out.push(Listed {
+                place: place.clone(),
+                within: pressed.clone(),
+                pressed,
+                what: what_runs(&key.run),
+            });
         }
     }
     // A menu's rows are compared within it: `vim_space_menu` moves the
@@ -361,8 +459,12 @@ fn item_changes(item: FlavorItem, preset: KeyPreset) -> Vec<[String; 4]> {
     let mut out: Vec<[String; 4]> = Vec::new();
     // A menu's note (no key of its own) is the menu's, not the item's.
     let (on, off): (Vec<Listed>, Vec<Listed>) = (
-        on.into_iter().filter(|row| !row.within.is_empty()).collect(),
-        off.into_iter().filter(|row| !row.within.is_empty()).collect(),
+        on.into_iter()
+            .filter(|row| !row.within.is_empty())
+            .collect(),
+        off.into_iter()
+            .filter(|row| !row.within.is_empty())
+            .collect(),
     );
     for row in &on {
         let before = off.iter().find(|o| same_key(o, row));
@@ -370,10 +472,20 @@ fn item_changes(item: FlavorItem, preset: KeyPreset) -> Vec<[String; 4]> {
             continue;
         }
         let before = before.map(|o| o.what.clone()).unwrap_or_default();
-        out.push([row.place.clone(), row.pressed.clone(), row.what.clone(), before]);
+        out.push([
+            row.place.clone(),
+            row.pressed.clone(),
+            row.what.clone(),
+            before,
+        ]);
     }
     for row in off.iter().filter(|o| !on.iter().any(|r| same_key(r, o))) {
-        out.push([row.place.clone(), row.pressed.clone(), String::new(), row.what.clone()]);
+        out.push([
+            row.place.clone(),
+            row.pressed.clone(),
+            String::new(),
+            row.what.clone(),
+        ]);
     }
     out
 }
@@ -385,13 +497,27 @@ fn flavor() -> String {
     let mut out = String::new();
     let keys_under = |item: FlavorItem, preset: KeyPreset| -> String {
         match item.info().keymaps.contains(&preset) {
-            true => item.keys_under(preset).iter().map(|k| code(&cell(&keys_written(&presses(k))))).collect::<Vec<_>>().join(" "),
+            true => item
+                .keys_under(preset)
+                .iter()
+                .map(|k| code(&cell(&keys_written(&presses(k)))))
+                .collect::<Vec<_>>()
+                .join(" "),
             false => "—".to_string(),
         }
     };
     for level in [FlavorLevel::Basic, FlavorLevel::Full] {
-        let _ = write!(out, "## `{}`\n\n{}", level.name(), header(&["docgen.item", "helix", "vim", "docgen.what-it-does"]));
-        for item in FlavorItem::ALL.iter().copied().filter(|i| i.info().level == level && !i.by_name()) {
+        let _ = write!(
+            out,
+            "## `{}`\n\n{}",
+            level.name(),
+            header(&["docgen.item", "helix", "vim", "docgen.what-it-does"])
+        );
+        for item in FlavorItem::ALL
+            .iter()
+            .copied()
+            .filter(|i| i.info().level == level && !i.by_name())
+        {
             let _ = writeln!(
                 out,
                 "| [`{id}`](#{id}) | {} | {} | {} |",
@@ -404,7 +530,12 @@ fn flavor() -> String {
         out.push('\n');
     }
     // The items no level turns on, under a heading of their own.
-    let _ = write!(out, "## {}\n\n{}", word("keys.flavor.by-name"), header(&["docgen.item", "helix", "vim", "docgen.what-it-does"]));
+    let _ = write!(
+        out,
+        "## {}\n\n{}",
+        word("keys.flavor.by-name"),
+        header(&["docgen.item", "helix", "vim", "docgen.what-it-does"])
+    );
     for item in FlavorItem::ALL.iter().copied().filter(|i| i.by_name()) {
         let _ = writeln!(
             out,
@@ -419,21 +550,41 @@ fn flavor() -> String {
     let _ = write!(out, "## {}\n\n", word("docgen.item-changes-head"));
     for item in FlavorItem::ALL.iter().copied() {
         let info = item.info();
-        let _ = writeln!(out, "### `{}` {{#{}}}\n\n{}\n", info.id, info.id, cell(&say(info.hint, &[])));
-        let per: Vec<(KeyPreset, Vec<[String; 4]>)> =
-            info.keymaps.iter().map(|preset| (*preset, item_changes(item, *preset))).collect();
+        let _ = writeln!(
+            out,
+            "### `{}` {{#{}}}\n\n{}\n",
+            info.id,
+            info.id,
+            cell(&say(info.hint, &[]))
+        );
+        let per: Vec<(KeyPreset, Vec<[String; 4]>)> = info
+            .keymaps
+            .iter()
+            .map(|preset| (*preset, item_changes(item, *preset)))
+            .collect();
         if per.iter().all(|(_, rows)| rows.is_empty()) {
             let _ = write!(out, "{}\n\n", word("docgen.keys-only"));
             continue;
         }
         let table = |out: &mut String, rows: &[[String; 4]]| {
-            out.push_str(&header(&["docgen.where", "docgen.key", "docgen.with-item", "docgen.without-item"]));
+            out.push_str(&header(&[
+                "docgen.where",
+                "docgen.key",
+                "docgen.with-item",
+                "docgen.without-item",
+            ]));
             for [place, key, on, off] in rows {
                 let key = match key.is_empty() {
                     true => String::new(),
                     false => code(&cell(key)),
                 };
-                let _ = writeln!(out, "| {} | {key} | {} | {} |", cell(place), cell(on), cell(off));
+                let _ = writeln!(
+                    out,
+                    "| {} | {key} | {} | {} |",
+                    cell(place),
+                    cell(on),
+                    cell(off)
+                );
             }
             out.push('\n');
         };
@@ -442,7 +593,11 @@ fn flavor() -> String {
             [(_, a), (_, b)] if a == b => table(&mut out, a),
             several => {
                 for (preset, rows) in several {
-                    let _ = writeln!(out, "{}\n", yumete_core::say!("docgen.under", preset.name()));
+                    let _ = writeln!(
+                        out,
+                        "{}\n",
+                        yumete_core::say!("docgen.under", preset.name())
+                    );
                     match rows.is_empty() {
                         true => {
                             let _ = write!(out, "{}\n\n", word("docgen.keys-only"));
@@ -470,13 +625,28 @@ fn settings() -> String {
             let choices = match s.kind {
                 Kind::Pick(ways) | Kind::PickOr(ways) => format!(
                     " ({})",
-                    ways.iter().map(|c| format!("`{}` {}", c.word, say(c.label, &[]))).collect::<Vec<_>>().join(", ")
+                    ways.iter()
+                        .map(|c| format!("`{}` {}", c.word, say(c.label, &[])))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
-                Kind::Count { low, high, zero: Some(zero), off: Some(off) } => {
+                Kind::Count {
+                    low,
+                    high,
+                    zero: Some(zero),
+                    off: Some(off),
+                } => {
                     format!(" ({low}–{high}; {}; {})", say(zero, &[]), say(off, &[]))
                 }
-                Kind::Count { low, high, zero: Some(zero), .. } => format!(" ({low}–{high}; {})", say(zero, &[])),
-                Kind::Count { low, high, .. } | Kind::Columns { low, high } => format!(" ({low}–{high})"),
+                Kind::Count {
+                    low,
+                    high,
+                    zero: Some(zero),
+                    ..
+                } => format!(" ({low}–{high}; {})", say(zero, &[])),
+                Kind::Count { low, high, .. } | Kind::Columns { low, high } => {
+                    format!(" ({low}–{high})")
+                }
                 _ => String::new(),
             };
             let _ = writeln!(
@@ -502,7 +672,12 @@ fn languages() -> String {
         let name = language.name();
         let server = servers
             .get(name)
-            .map(|list| list.iter().map(|s| format!("`{}`", s.command)).collect::<Vec<_>>().join(", "))
+            .map(|list| {
+                list.iter()
+                    .map(|s| format!("`{}`", s.command))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
             .unwrap_or_default();
         let _ = writeln!(out, "| {name} | `{name}` | {server} |");
     }
@@ -512,14 +687,25 @@ fn languages() -> String {
 /// Write every table into `dir/<language>/`, and the pictures of the editor
 /// beside them ([`screens`]).
 pub fn write(dir: &Path) -> std::io::Result<()> {
-    for (code, language) in [("en", Language::English), ("zht", Language::Traditional), ("zhs", Language::Simplified)] {
+    for (code, language) in [
+        ("en", Language::English),
+        ("zht", Language::Traditional),
+        ("zhs", Language::Simplified),
+    ] {
         set_language(language);
         let at = dir.join(code);
         std::fs::create_dir_all(&at)?;
-        let note = "<!-- Written by `ye --docgen`. Do not edit: change the editor and regenerate. -->\n\n";
+        let note =
+            "<!-- Written by `ye --docgen`. Do not edit: change the editor and regenerate. -->\n\n";
         std::fs::write(at.join("commands.md"), format!("{note}{}", commands()))?;
-        std::fs::write(at.join("keymap-helix.md"), format!("{note}{}", keymap(KeyPreset::Helix)))?;
-        std::fs::write(at.join("keymap-vim.md"), format!("{note}{}", keymap(KeyPreset::Vim)))?;
+        std::fs::write(
+            at.join("keymap-helix.md"),
+            format!("{note}{}", keymap(KeyPreset::Helix)),
+        )?;
+        std::fs::write(
+            at.join("keymap-vim.md"),
+            format!("{note}{}", keymap(KeyPreset::Vim)),
+        )?;
         std::fs::write(at.join("actions.md"), format!("{note}{}", actions()))?;
         std::fs::write(at.join("settings.md"), format!("{note}{}", settings()))?;
         std::fs::write(at.join("flavor.md"), format!("{note}{}", flavor()))?;

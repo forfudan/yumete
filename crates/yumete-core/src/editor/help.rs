@@ -70,10 +70,7 @@ impl Editor {
                 (say!("help.commands.title"), Self::help_commands())
             }
             other => {
-                self.status = say!(
-                    "help.no-such-section",
-                    other
-                );
+                self.status = say!("help.no-such-section", other);
                 return;
             }
         };
@@ -86,9 +83,11 @@ impl Editor {
     /// The keys a writer uses in the first hour, drawn from what is bound.
     pub(super) fn help_common(&self) -> String {
         let mut out = String::new();
-        out.push_str("# yumete
+        out.push_str(
+            "# yumete
 
-");
+",
+        );
         out.push_str(&format!("{}\n\n", say!("help.self-reported")));
         // **窗口要多大**：推薦窗口大小 80×24，寫在 help 裏。擺不下側面板的時候 `空格 /` 會當場退回行內搜索並說一句，而那一句
         // 說的是此刻；這一行說的是往後。
@@ -96,14 +95,18 @@ impl Editor {
         out.push_str(&format!("## {}\n\n", say!("help.common.motion-title")));
         for (keys, what) in COMMON_MOTION {
             let what = crate::messages::say(what, &[]);
-            out.push_str(&format!("- `{keys}` — {what}
-"));
+            out.push_str(&format!(
+                "- `{keys}` — {what}
+"
+            ));
         }
         out.push_str(&format!("\n## {}\n\n", say!("help.common.editing-title")));
         for (keys, what) in COMMON_EDITING {
             let what = crate::messages::say(what, &[]);
-            out.push_str(&format!("- `{keys}` — {what}
-"));
+            out.push_str(&format!(
+                "- `{keys}` — {what}
+"
+            ));
         }
         out.push_str(&format!("\n## {}\n\n", say!("help.common.space-title")));
         for (key, what) in super::groups::SPACE.menu(&super::groups::Context::for_docs()) {
@@ -130,20 +133,31 @@ impl Editor {
         for (keys, what) in [
             (":yume", say!("help.chinese.toggle-ime")),
             (":yume-scheme", say!("help.chinese.switch-scheme")),
-            (":yume-annotation double", say!("help.chinese.chaifen-under-candidates")),
+            (
+                ":yume-annotation double",
+                say!("help.chinese.chaifen-under-candidates"),
+            ),
             ("w b e", say!("help.chinese.word-boundaries")),
             (":word-mark tint", say!("help.chinese.word-tint")),
-            (":word-list-reload", say!("help.chinese.reload-project-words")),
+            (
+                ":word-list-reload",
+                say!("help.chinese.reload-project-words"),
+            ),
             (":word-habit", say!("help.chinese.habit-words")),
             (":ruby", say!("help.chinese.annotate-reading")),
-            (":ruby-format html", say!("help.chinese.unify-reading-spelling")),
+            (
+                ":ruby-format html",
+                say!("help.chinese.unify-reading-spelling"),
+            ),
             (":render full", say!("render.wysiwyg")),
             (":indent 2", say!("help.chinese.first-line-indent")),
             (":view-hanging", say!("help.chinese.hung-punctuation")),
             (":count", say!("help.chinese.count")),
         ] {
-            out.push_str(&format!("- `{keys}` — {what}
-"));
+            out.push_str(&format!(
+                "- `{keys}` — {what}
+"
+            ));
         }
         out
     }
@@ -162,8 +176,10 @@ impl Editor {
             (":indent 2", say!("help.vertical.first-line-indent")),
             (":render full", say!("help.vertical.wysiwyg")),
         ] {
-            out.push_str(&format!("- `{keys}` — {what}
-"));
+            out.push_str(&format!(
+                "- `{keys}` — {what}
+"
+            ));
         }
         out
     }
@@ -186,8 +202,10 @@ impl Editor {
             ("␣ty ␣tp", say!("help.table.yank-or-put-column")),
             (":table-rules off", say!("help.table.no-column-rules")),
         ] {
-            out.push_str(&format!("- `{keys}` — {what}
-"));
+            out.push_str(&format!(
+                "- `{keys}` — {what}
+"
+            ));
         }
         out
     }
@@ -265,4 +283,3 @@ pub const COMMON_EDITING: &[(&str, &str)] = &[
     ("Q q", "help.common.macros"),
     ("> <", "help.common.indent"),
 ];
-

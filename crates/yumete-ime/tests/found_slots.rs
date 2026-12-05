@@ -46,14 +46,23 @@ fn a_slot_yume_compiled_is_a_scheme_yumete_can_type() {
     let _ = std::fs::remove_dir_all(&dir);
     // Where macOS keeps them. Windows writes `data/custom`, and
     // both are scanned; one of them is enough to prove the scan.
-    slot(&dir.join("installed"), "a1b2c3d4", "試驗方案", "a 啊\nb 吧 八\n");
+    slot(
+        &dir.join("installed"),
+        "a1b2c3d4",
+        "試驗方案",
+        "a 啊\nb 吧 八\n",
+    );
     // Not a slot: a directory whose name is not eight hex digits, and a slot
     // with no 碼表 in it. Neither may reach the menu — the second is what a
     // half-finished import looks like, and it would show as a nameless row.
     std::fs::create_dir_all(dir.join("installed").join("notes")).unwrap();
     std::fs::create_dir_all(dir.join("installed").join("deadbeef")).unwrap();
 
-    assert_eq!(yumete_ime::discover(std::slice::from_ref(&dir)), 1, "one slot, one scheme");
+    assert_eq!(
+        yumete_ime::discover(std::slice::from_ref(&dir)),
+        1,
+        "one slot, one scheme"
+    );
 
     let tags: Vec<&str> = Scheme::all().iter().map(|s| s.tag()).collect();
     assert_eq!(
@@ -75,7 +84,10 @@ fn a_slot_yume_compiled_is_a_scheme_yumete_can_type() {
         "試驗方案",
         "a menu row cannot say `custom.a1b2c3d4`",
     );
-    assert!(!scheme.is_phonetic(), "a 自定義方案 is compiled from a 碼表");
+    assert!(
+        !scheme.is_phonetic(),
+        "a 自定義方案 is compiled from a 碼表"
+    );
 
     let mut ime = ImeSession::new(scheme, vec![dir.clone()]);
     assert!(ime.available(), "the slot's 碼表 is what makes it typable");

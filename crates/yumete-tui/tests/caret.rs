@@ -44,5 +44,8 @@ fn the_caret_is_the_ink_in_both_moods() {
     let light = sum(rgb(Palette::of(&config).selection()));
     theme::set_dark(true);
     let dark = sum(rgb(Palette::of(&config).selection()));
-    assert!(light > dark, "淺色頁的選區（{light}）要比深色頁的（{dark}）亮");
+    assert!(
+        light > dark,
+        "淺色頁的選區（{light}）要比深色頁的（{dark}）亮"
+    );
 }

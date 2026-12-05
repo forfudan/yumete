@@ -30,8 +30,8 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 pub use yumete_cjk::{
-    Flavor, FlavorItem, FlavorLevel, KeyPreset, Layout, Margin, DEFAULT_ZONG_GAP, DEFAULT_ZONG_LENGTH, TATECHUYOKO_CLASSIC,
-    TATECHUYOKO_MAX,
+    Flavor, FlavorItem, FlavorLevel, KeyPreset, Layout, Margin, DEFAULT_ZONG_GAP,
+    DEFAULT_ZONG_LENGTH, TATECHUYOKO_CLASSIC, TATECHUYOKO_MAX,
 };
 
 /// **LazyVim's keys laid out in yumete's config, one copy**.
@@ -666,7 +666,10 @@ fn screenshot_command() -> String {
         ("scrot", "scrot -o \"${YUMETE_SHOT:?}\""),
         ("import", "import -window root \"${YUMETE_SHOT:?}\""),
         // the desktops' own
-        ("gnome-screenshot", "gnome-screenshot -f \"${YUMETE_SHOT:?}\""),
+        (
+            "gnome-screenshot",
+            "gnome-screenshot -f \"${YUMETE_SHOT:?}\"",
+        ),
         ("spectacle", "spectacle -b -n -o \"${YUMETE_SHOT:?}\""),
     ];
     first_installed(TOOLS).unwrap_or_default()
@@ -971,7 +974,9 @@ pub const SCROLLBAR_MARK_WORDS: &[&str] = &["search", "listing", "changes", "pro
 /// The words `[ime] word_show` takes.
 pub const WORD_SHOW_WORDS: &[&str] = &["two", "three", "four", "longer", "whitelist"];
 /// The charsets a lane may be, yume's named seven.
-pub const LANE_WORDS: &[&str] = &["tonggui", "tongfan", "tai", "common", "harmonic", "guji", "gang"];
+pub const LANE_WORDS: &[&str] = &[
+    "tonggui", "tongfan", "tai", "common", "harmonic", "guji", "gang",
+];
 
 /// **One annotation mode**: a name and the fields it shows beside each
 /// candidate. yume's own idea: a mode is a set of ticks, and
@@ -988,8 +993,16 @@ pub struct AnnotationMode {
 /// The fields an annotation can show, in the order the engine draws them:
 /// 拆分 · 全息拆分 · 編碼 · 拼音 · 簡繁 · 字義 · 字集 · 統一碼. The words are
 /// yume's own (`CommentFields::NAMES`), so a mode means the same thing there.
-pub const ANNOTATION_FIELDS: [&str; 8] =
-    ["chaifen", "full_chaifen", "code", "reading", "simp_trad", "note", "charset", "unicode"];
+pub const ANNOTATION_FIELDS: [&str; 8] = [
+    "chaifen",
+    "full_chaifen",
+    "code",
+    "reading",
+    "simp_trad",
+    "note",
+    "charset",
+    "unicode",
+];
 
 /// Each field and the message that names it.
 const ANNOTATION_FIELD_LABELS: [(&str, &str); 8] = [
@@ -1015,7 +1028,18 @@ pub fn annotation_field_label(field: &str) -> &'static str {
 /// yume's two modes, as it ships them (`CommentFields::MULTI`, `::DOUBLE`):
 /// 多重 is every field but 全息拆分, 二重 the 拆分 and its code.
 pub const FACTORY_ANNOTATION_MODES: [(&str, &[&str]); 2] = [
-    ("multi", &["chaifen", "code", "reading", "simp_trad", "note", "charset", "unicode"]),
+    (
+        "multi",
+        &[
+            "chaifen",
+            "code",
+            "reading",
+            "simp_trad",
+            "note",
+            "charset",
+            "unicode",
+        ],
+    ),
     ("double", &["chaifen", "code"]),
 ];
 
@@ -1023,7 +1047,10 @@ pub const FACTORY_ANNOTATION_MODES: [(&str, &[&str]); 2] = [
 pub fn factory_annotation_modes() -> Vec<AnnotationMode> {
     FACTORY_ANNOTATION_MODES
         .iter()
-        .map(|(name, fields)| AnnotationMode { name: name.to_string(), fields: fields.to_vec() })
+        .map(|(name, fields)| AnnotationMode {
+            name: name.to_string(),
+            fields: fields.to_vec(),
+        })
         .collect()
 }
 
@@ -1035,7 +1062,9 @@ pub(crate) fn annotation_name_usable(name: &str) -> bool {
 
 /// `off` and the mode names, as `[ime] annotation` takes them.
 pub fn annotation_words(modes: &[AnnotationMode]) -> Vec<String> {
-    std::iter::once("off".to_string()).chain(modes.iter().map(|m| m.name.clone())).collect()
+    std::iter::once("off".to_string())
+        .chain(modes.iter().map(|m| m.name.clone()))
+        .collect()
 }
 
 /// `[ime.annotation_modes]` read over the factory modes: a field written by
@@ -1043,22 +1072,28 @@ pub fn annotation_words(modes: &[AnnotationMode]) -> Vec<String> {
 fn annotation_modes_from(table: &toml::Table) -> Vec<AnnotationMode> {
     let mut modes = factory_annotation_modes();
     for (name, ticks) in table {
-        let Some(ticks) = ticks.as_table() else { continue };
+        let Some(ticks) = ticks.as_table() else {
+            continue;
+        };
         if !annotation_name_usable(name) {
             continue;
         }
         let at = match modes.iter().position(|m| &m.name == name) {
             Some(at) => at,
             None => {
-                modes.push(AnnotationMode { name: name.clone(), fields: Vec::new() });
+                modes.push(AnnotationMode {
+                    name: name.clone(),
+                    fields: Vec::new(),
+                });
                 modes.len() - 1
             }
         };
         let mode = &mut modes[at];
         for (field, on) in ticks {
-            let (Some(field), Some(on)) =
-                (ANNOTATION_FIELDS.iter().find(|f| **f == field.as_str()), on.as_bool())
-            else {
+            let (Some(field), Some(on)) = (
+                ANNOTATION_FIELDS.iter().find(|f| **f == field.as_str()),
+                on.as_bool(),
+            ) else {
                 continue;
             };
             mode.fields.retain(|f| f != field);
@@ -1066,7 +1101,8 @@ fn annotation_modes_from(table: &toml::Table) -> Vec<AnnotationMode> {
                 mode.fields.push(field);
             }
         }
-        mode.fields.sort_by_key(|f| ANNOTATION_FIELDS.iter().position(|g| g == f));
+        mode.fields
+            .sort_by_key(|f| ANNOTATION_FIELDS.iter().position(|g| g == f));
     }
     modes
 }
@@ -1947,49 +1983,49 @@ pub struct Pinned {
 /// and One Dark Pro's red for `variable` would turn the page red (helix and
 /// Zed draw them in the text colour too).
 pub const ONE_DARK_PRO: Pinned = Pinned {
-    keyword: (0xC6, 0x78, 0xDD),          // keyword, storage
-    function: (0x61, 0xAF, 0xEF),         // entity.name.function
+    keyword: (0xC6, 0x78, 0xDD),  // keyword, storage
+    function: (0x61, 0xAF, 0xEF), // entity.name.function
     function_italic: false,
     builtin_function: (0x56, 0xB6, 0xC2), // support.function
     builtin_function_italic: false,
-    types: (0xE5, 0xC0, 0x7B),            // entity.name.type, entity.name.class
+    types: (0xE5, 0xC0, 0x7B), // entity.name.type, entity.name.class
     types_italic: false,
-    this: (0xE5, 0xC0, 0x7B),             // variable.language
+    this: (0xE5, 0xC0, 0x7B), // variable.language
     this_italic: false,
-    string: (0x98, 0xC3, 0x79),           // string
-    escape: (0x56, 0xB6, 0xC2),           // constant.character.escape
-    constant: (0xD1, 0x9A, 0x66),         // constant
-    number: (0xD1, 0x9A, 0x66),           // constant.numeric
-    property: (0xE0, 0x6C, 0x75),         // variable.other.property
-    parameter: (0xAB, 0xB2, 0xBF),        // variable.parameter: italic, no colour
+    string: (0x98, 0xC3, 0x79),    // string
+    escape: (0x56, 0xB6, 0xC2),    // constant.character.escape
+    constant: (0xD1, 0x9A, 0x66),  // constant
+    number: (0xD1, 0x9A, 0x66),    // constant.numeric
+    property: (0xE0, 0x6C, 0x75),  // variable.other.property
+    parameter: (0xAB, 0xB2, 0xBF), // variable.parameter: italic, no colour
     parameter_italic: true,
-    tag: (0xE0, 0x6C, 0x75),              // entity.name.tag
-    attribute: (0xD1, 0x9A, 0x66),        // entity.other.attribute-name
+    tag: (0xE0, 0x6C, 0x75),       // entity.name.tag
+    attribute: (0xD1, 0x9A, 0x66), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x7F, 0x84, 0x8E),          // comment (italic)
+    comment: (0x7F, 0x84, 0x8E), // comment (italic)
     comment_italic: true,
-    plain: (0xAB, 0xB2, 0xBF),            // editor.foreground
-    operator: (0xAB, 0xB2, 0xBF),         // keyword.operator
-    punctuation: (0xAB, 0xB2, 0xBF),      // editor.foreground
-    headings: [(0xE0, 0x6C, 0x75); 6],    // markup.heading, its `#`
+    plain: (0xAB, 0xB2, 0xBF),         // editor.foreground
+    operator: (0xAB, 0xB2, 0xBF),      // keyword.operator
+    punctuation: (0xAB, 0xB2, 0xBF),   // editor.foreground
+    headings: [(0xE0, 0x6C, 0x75); 6], // markup.heading, its `#`
     heading_mark: None,
-    bold: (0xD1, 0x9A, 0x66),             // markup.bold
-    bold_mark: (0xD1, 0x9A, 0x66),        // punctuation.definition.bold
-    italic: (0xC6, 0x78, 0xDD),           // markup.italic
-    italic_mark: (0xC6, 0x78, 0xDD),      // punctuation.definition.italic
-    code: (0x98, 0xC3, 0x79),             // markup.inline.raw
-    code_mark: (0xE5, 0xC0, 0x7B),        // punctuation.definition.raw
-    list_mark: (0xE5, 0xC0, 0x7B),        // punctuation.definition.list
-    list_text: (0xAB, 0xB2, 0xBF),        // no rule for markup.list
-    link_text: (0x61, 0xAF, 0xEF),        // string.other.link.title
+    bold: (0xD1, 0x9A, 0x66),        // markup.bold
+    bold_mark: (0xD1, 0x9A, 0x66),   // punctuation.definition.bold
+    italic: (0xC6, 0x78, 0xDD),      // markup.italic
+    italic_mark: (0xC6, 0x78, 0xDD), // punctuation.definition.italic
+    code: (0x98, 0xC3, 0x79),        // markup.inline.raw
+    code_mark: (0xE5, 0xC0, 0x7B),   // punctuation.definition.raw
+    list_mark: (0xE5, 0xC0, 0x7B),   // punctuation.definition.list
+    list_text: (0xAB, 0xB2, 0xBF),   // no rule for markup.list
+    link_text: (0x61, 0xAF, 0xEF),   // string.other.link.title
     link_italic: false,
-    link_bracket: (0xE0, 0x6C, 0x75),     // punctuation.definition.string
-    link_paren: (0xE0, 0x6C, 0x75),       // punctuation.definition.metadata
-    link_address: (0xC6, 0x78, 0xDD),     // markup.underline.link
-    quote: (0x5C, 0x63, 0x70),            // markup.quote, `>` and all
+    link_bracket: (0xE0, 0x6C, 0x75), // punctuation.definition.string
+    link_paren: (0xE0, 0x6C, 0x75),   // punctuation.definition.metadata
+    link_address: (0xC6, 0x78, 0xDD), // markup.underline.link
+    quote: (0x5C, 0x63, 0x70),        // markup.quote, `>` and all
     quote_italic: false,
     quote_mark: (0x5C, 0x63, 0x70),
-    deleted: (0xE0, 0x6C, 0x75),          // markup.deleted
+    deleted: (0xE0, 0x6C, 0x75), // markup.deleted
     deleted_mark: (0xE0, 0x6C, 0x75),
 };
 
@@ -2002,98 +2038,98 @@ pub const ONE_DARK_PRO: Pinned = Pinned {
 /// Variables are the text colour, as for One Dark Pro: GitHub paints
 /// `variable` orange, and with tree-sitter nearly every name is one.
 pub const GITHUB_DARK: Pinned = Pinned {
-    keyword: (0xFF, 0x7B, 0x72),          // keyword, storage
-    function: (0xD2, 0xA8, 0xFF),         // entity.name.function
+    keyword: (0xFF, 0x7B, 0x72),  // keyword, storage
+    function: (0xD2, 0xA8, 0xFF), // entity.name.function
     function_italic: false,
     builtin_function: (0x79, 0xC0, 0xFF), // support
     builtin_function_italic: false,
-    types: (0xFF, 0xA6, 0x57),            // entity.name
+    types: (0xFF, 0xA6, 0x57), // entity.name
     types_italic: false,
-    this: (0x79, 0xC0, 0xFF),             // variable.language
+    this: (0x79, 0xC0, 0xFF), // variable.language
     this_italic: false,
-    string: (0xA5, 0xD6, 0xFF),           // string
-    escape: (0x79, 0xC0, 0xFF),           // constant
-    constant: (0x79, 0xC0, 0xFF),         // constant
-    number: (0x79, 0xC0, 0xFF),           // constant
-    property: (0xE6, 0xED, 0xF3),         // variable.other
-    parameter: (0xFF, 0xA6, 0x57),        // variable (a parameter is one)
+    string: (0xA5, 0xD6, 0xFF),    // string
+    escape: (0x79, 0xC0, 0xFF),    // constant
+    constant: (0x79, 0xC0, 0xFF),  // constant
+    number: (0x79, 0xC0, 0xFF),    // constant
+    property: (0xE6, 0xED, 0xF3),  // variable.other
+    parameter: (0xFF, 0xA6, 0x57), // variable (a parameter is one)
     parameter_italic: false,
-    tag: (0x7E, 0xE7, 0x87),              // entity.name.tag
-    attribute: (0x79, 0xC0, 0xFF),        // entity
+    tag: (0x7E, 0xE7, 0x87),       // entity.name.tag
+    attribute: (0x79, 0xC0, 0xFF), // entity
     attribute_italic: false,
-    comment: (0x8B, 0x94, 0x9E),          // comment (upright)
+    comment: (0x8B, 0x94, 0x9E), // comment (upright)
     comment_italic: false,
-    plain: (0xE6, 0xED, 0xF3),            // editor.foreground
-    operator: (0xFF, 0x7B, 0x72),         // keyword
-    punctuation: (0xE6, 0xED, 0xF3),      // no rule
-    headings: [(0x79, 0xC0, 0xFF); 6],    // markup.heading, `#` and all
+    plain: (0xE6, 0xED, 0xF3),         // editor.foreground
+    operator: (0xFF, 0x7B, 0x72),      // keyword
+    punctuation: (0xE6, 0xED, 0xF3),   // no rule
+    headings: [(0x79, 0xC0, 0xFF); 6], // markup.heading, `#` and all
     heading_mark: None,
-    bold: (0xE6, 0xED, 0xF3),             // markup.bold: weight only
+    bold: (0xE6, 0xED, 0xF3), // markup.bold: weight only
     bold_mark: (0xE6, 0xED, 0xF3),
-    italic: (0xE6, 0xED, 0xF3),           // markup.italic: slant only
+    italic: (0xE6, 0xED, 0xF3), // markup.italic: slant only
     italic_mark: (0xE6, 0xED, 0xF3),
-    code: (0x79, 0xC0, 0xFF),             // markup.inline.raw, backticks and all
+    code: (0x79, 0xC0, 0xFF), // markup.inline.raw, backticks and all
     code_mark: (0x79, 0xC0, 0xFF),
-    list_mark: (0xE6, 0xED, 0xF3),        // no rule
+    list_mark: (0xE6, 0xED, 0xF3), // no rule
     list_text: (0xE6, 0xED, 0xF3),
-    link_text: (0xA5, 0xD6, 0xFF),        // string.other.link
+    link_text: (0xA5, 0xD6, 0xFF), // string.other.link
     link_italic: false,
-    link_bracket: (0xE6, 0xED, 0xF3),     // no rule
-    link_paren: (0xE6, 0xED, 0xF3),       // no rule
-    link_address: (0xE6, 0xED, 0xF3),     // markup.underline: underline only
-    quote: (0x7E, 0xE7, 0x87),            // markup.quote, `>` and all
+    link_bracket: (0xE6, 0xED, 0xF3), // no rule
+    link_paren: (0xE6, 0xED, 0xF3),   // no rule
+    link_address: (0xE6, 0xED, 0xF3), // markup.underline: underline only
+    quote: (0x7E, 0xE7, 0x87),        // markup.quote, `>` and all
     quote_italic: false,
     quote_mark: (0x7E, 0xE7, 0x87),
-    deleted: (0xE6, 0xED, 0xF3),          // markup.strikethrough: no colour
+    deleted: (0xE6, 0xED, 0xF3), // markup.strikethrough: no colour
     deleted_mark: (0xE6, 0xED, 0xF3),
 };
 
 /// **GitHub Light Default**, from `themes/light-default.json` — see
 /// [`GITHUB_DARK`].
 pub const GITHUB_LIGHT: Pinned = Pinned {
-    keyword: (0xCF, 0x22, 0x2E),          // keyword, storage
-    function: (0x82, 0x50, 0xDF),         // entity.name.function
+    keyword: (0xCF, 0x22, 0x2E),  // keyword, storage
+    function: (0x82, 0x50, 0xDF), // entity.name.function
     function_italic: false,
     builtin_function: (0x05, 0x50, 0xAE), // support
     builtin_function_italic: false,
-    types: (0x95, 0x38, 0x00),            // entity.name
+    types: (0x95, 0x38, 0x00), // entity.name
     types_italic: false,
-    this: (0x05, 0x50, 0xAE),             // variable.language
+    this: (0x05, 0x50, 0xAE), // variable.language
     this_italic: false,
-    string: (0x0A, 0x30, 0x69),           // string
-    escape: (0x05, 0x50, 0xAE),           // constant
-    constant: (0x05, 0x50, 0xAE),         // constant
-    number: (0x05, 0x50, 0xAE),           // constant
-    property: (0x1F, 0x23, 0x28),         // variable.other
-    parameter: (0x95, 0x38, 0x00),        // variable (a parameter is one)
+    string: (0x0A, 0x30, 0x69),    // string
+    escape: (0x05, 0x50, 0xAE),    // constant
+    constant: (0x05, 0x50, 0xAE),  // constant
+    number: (0x05, 0x50, 0xAE),    // constant
+    property: (0x1F, 0x23, 0x28),  // variable.other
+    parameter: (0x95, 0x38, 0x00), // variable (a parameter is one)
     parameter_italic: false,
-    tag: (0x11, 0x63, 0x29),              // entity.name.tag
-    attribute: (0x05, 0x50, 0xAE),        // entity
+    tag: (0x11, 0x63, 0x29),       // entity.name.tag
+    attribute: (0x05, 0x50, 0xAE), // entity
     attribute_italic: false,
-    comment: (0x6E, 0x77, 0x81),          // comment (upright)
+    comment: (0x6E, 0x77, 0x81), // comment (upright)
     comment_italic: false,
-    plain: (0x1F, 0x23, 0x28),            // editor.foreground
-    operator: (0xCF, 0x22, 0x2E),         // keyword
-    punctuation: (0x1F, 0x23, 0x28),      // no rule
-    headings: [(0x05, 0x50, 0xAE); 6],    // markup.heading, `#` and all
+    plain: (0x1F, 0x23, 0x28),         // editor.foreground
+    operator: (0xCF, 0x22, 0x2E),      // keyword
+    punctuation: (0x1F, 0x23, 0x28),   // no rule
+    headings: [(0x05, 0x50, 0xAE); 6], // markup.heading, `#` and all
     heading_mark: None,
-    bold: (0x1F, 0x23, 0x28),             // markup.bold: weight only
+    bold: (0x1F, 0x23, 0x28), // markup.bold: weight only
     bold_mark: (0x1F, 0x23, 0x28),
-    italic: (0x1F, 0x23, 0x28),           // markup.italic: slant only
+    italic: (0x1F, 0x23, 0x28), // markup.italic: slant only
     italic_mark: (0x1F, 0x23, 0x28),
-    code: (0x05, 0x50, 0xAE),             // markup.inline.raw, backticks and all
+    code: (0x05, 0x50, 0xAE), // markup.inline.raw, backticks and all
     code_mark: (0x05, 0x50, 0xAE),
-    list_mark: (0x1F, 0x23, 0x28),        // no rule
+    list_mark: (0x1F, 0x23, 0x28), // no rule
     list_text: (0x1F, 0x23, 0x28),
-    link_text: (0x0A, 0x30, 0x69),        // string.other.link
+    link_text: (0x0A, 0x30, 0x69), // string.other.link
     link_italic: false,
-    link_bracket: (0x1F, 0x23, 0x28),     // no rule
-    link_paren: (0x1F, 0x23, 0x28),       // no rule
-    link_address: (0x1F, 0x23, 0x28),     // markup.underline: underline only
-    quote: (0x11, 0x63, 0x29),            // markup.quote, `>` and all
+    link_bracket: (0x1F, 0x23, 0x28), // no rule
+    link_paren: (0x1F, 0x23, 0x28),   // no rule
+    link_address: (0x1F, 0x23, 0x28), // markup.underline: underline only
+    quote: (0x11, 0x63, 0x29),        // markup.quote, `>` and all
     quote_italic: false,
     quote_mark: (0x11, 0x63, 0x29),
-    deleted: (0x1F, 0x23, 0x28),          // markup.strikethrough: no colour
+    deleted: (0x1F, 0x23, 0x28), // markup.strikethrough: no colour
     deleted_mark: (0x1F, 0x23, 0x28),
 };
 
@@ -2107,49 +2143,49 @@ pub const GITHUB_LIGHT: Pinned = Pinned {
 /// bullets' cyan (`beginning.punctuation.definition.quote.markdown`), its words
 /// italic yellow.
 pub const DRACULA: Pinned = Pinned {
-    keyword: (0xFF, 0x79, 0xC6),          // keyword, storage
-    function: (0x50, 0xFA, 0x7B),         // entity.name.function
+    keyword: (0xFF, 0x79, 0xC6),  // keyword, storage
+    function: (0x50, 0xFA, 0x7B), // entity.name.function
     function_italic: false,
     builtin_function: (0x8B, 0xE9, 0xFD), // support (cyan) + support.function (upright)
     builtin_function_italic: false,
-    types: (0x8B, 0xE9, 0xFD),            // entity.name.type (italic)
+    types: (0x8B, 0xE9, 0xFD), // entity.name.type (italic)
     types_italic: true,
-    this: (0xBD, 0x93, 0xF9),             // variable.language (italic)
+    this: (0xBD, 0x93, 0xF9), // variable.language (italic)
     this_italic: true,
-    string: (0xF1, 0xFA, 0x8C),           // string
-    escape: (0xFF, 0x79, 0xC6),           // constant.character.escape
-    constant: (0xBD, 0x93, 0xF9),         // constant
-    number: (0xBD, 0x93, 0xF9),           // constant
-    property: (0xF8, 0xF8, 0xF2),         // variable
-    parameter: (0xFF, 0xB8, 0x6C),        // variable.parameter (italic)
+    string: (0xF1, 0xFA, 0x8C),    // string
+    escape: (0xFF, 0x79, 0xC6),    // constant.character.escape
+    constant: (0xBD, 0x93, 0xF9),  // constant
+    number: (0xBD, 0x93, 0xF9),    // constant
+    property: (0xF8, 0xF8, 0xF2),  // variable
+    parameter: (0xFF, 0xB8, 0x6C), // variable.parameter (italic)
     parameter_italic: true,
-    tag: (0xFF, 0x79, 0xC6),              // entity.name.tag
-    attribute: (0x50, 0xFA, 0x7B),        // entity.other.attribute-name (italic)
+    tag: (0xFF, 0x79, 0xC6),       // entity.name.tag
+    attribute: (0x50, 0xFA, 0x7B), // entity.other.attribute-name (italic)
     attribute_italic: true,
-    comment: (0x62, 0x72, 0xA4),          // comment (upright)
+    comment: (0x62, 0x72, 0xA4), // comment (upright)
     comment_italic: false,
-    plain: (0xF8, 0xF8, 0xF2),            // editor.foreground
-    operator: (0xFF, 0x79, 0xC6),         // keyword
-    punctuation: (0xF8, 0xF8, 0xF2),      // no rule
-    headings: [(0xBD, 0x93, 0xF9); 6],    // markup.heading, `#` and all
+    plain: (0xF8, 0xF8, 0xF2),         // editor.foreground
+    operator: (0xFF, 0x79, 0xC6),      // keyword
+    punctuation: (0xF8, 0xF8, 0xF2),   // no rule
+    headings: [(0xBD, 0x93, 0xF9); 6], // markup.heading, `#` and all
     heading_mark: None,
-    bold: (0xFF, 0xB8, 0x6C),             // markup.bold, marks and all
+    bold: (0xFF, 0xB8, 0x6C), // markup.bold, marks and all
     bold_mark: (0xFF, 0xB8, 0x6C),
-    italic: (0xF1, 0xFA, 0x8C),           // markup.italic, marks and all
+    italic: (0xF1, 0xFA, 0x8C), // markup.italic, marks and all
     italic_mark: (0xF1, 0xFA, 0x8C),
-    code: (0x50, 0xFA, 0x7B),             // markup.inline.raw, backticks and all
+    code: (0x50, 0xFA, 0x7B), // markup.inline.raw, backticks and all
     code_mark: (0x50, 0xFA, 0x7B),
-    list_mark: (0x8B, 0xE9, 0xFD),        // beginning.punctuation.definition.list
-    list_text: (0xF8, 0xF8, 0xF2),        // no rule
-    link_text: (0xFF, 0x79, 0xC6),        // string.other.link.title
+    list_mark: (0x8B, 0xE9, 0xFD), // beginning.punctuation.definition.list
+    list_text: (0xF8, 0xF8, 0xF2), // no rule
+    link_text: (0xFF, 0x79, 0xC6), // string.other.link.title
     link_italic: false,
-    link_bracket: (0xF8, 0xF8, 0xF2),     // no rule
-    link_paren: (0xF8, 0xF8, 0xF2),       // no rule
-    link_address: (0x8B, 0xE9, 0xFD),     // markup.underline.link
-    quote: (0xF1, 0xFA, 0x8C),            // markup.quote (italic)
+    link_bracket: (0xF8, 0xF8, 0xF2), // no rule
+    link_paren: (0xF8, 0xF8, 0xF2),   // no rule
+    link_address: (0x8B, 0xE9, 0xFD), // markup.underline.link
+    quote: (0xF1, 0xFA, 0x8C),        // markup.quote (italic)
     quote_italic: true,
-    quote_mark: (0x8B, 0xE9, 0xFD),       // beginning.punctuation.definition.quote
-    deleted: (0xF8, 0xF8, 0xF2),          // markup.strikethrough: no rule
+    quote_mark: (0x8B, 0xE9, 0xFD), // beginning.punctuation.definition.quote
+    deleted: (0xF8, 0xF8, 0xF2),    // markup.strikethrough: no rule
     deleted_mark: (0xF8, 0xF8, 0xF2),
 };
 
@@ -2167,30 +2203,30 @@ pub const DRACULA: Pinned = Pinned {
 /// A type is `support.type`'s cyan: a class's own name at `class` is
 /// `entity.name`'s `#C0CAF5` there, but most types in a file are uses.
 pub const TOKYO_NIGHT: Pinned = Pinned {
-    keyword: (0xBB, 0x9A, 0xF7),          // keyword, storage.type
-    function: (0x7A, 0xA2, 0xF7),         // entity.name.function
+    keyword: (0xBB, 0x9A, 0xF7),  // keyword, storage.type
+    function: (0x7A, 0xA2, 0xF7), // entity.name.function
     function_italic: false,
     builtin_function: (0x0D, 0xB9, 0xD7), // support.function
     builtin_function_italic: false,
-    types: (0x0D, 0xB9, 0xD7),            // support.type, support.class
+    types: (0x0D, 0xB9, 0xD7), // support.type, support.class
     types_italic: false,
-    this: (0xF7, 0x76, 0x8E),             // variable.language
+    this: (0xF7, 0x76, 0x8E), // variable.language
     this_italic: false,
-    string: (0x9E, 0xCE, 0x6A),           // string
-    escape: (0x89, 0xDD, 0xFF),           // constant.character.escape
-    constant: (0xFF, 0x9E, 0x64),         // constant.language, constant.other
-    number: (0xFF, 0x9E, 0x64),           // constant.numeric
-    property: (0x7D, 0xCF, 0xFF),         // variable.other.property
-    parameter: (0xE0, 0xAF, 0x68),        // variable.parameter
+    string: (0x9E, 0xCE, 0x6A),    // string
+    escape: (0x89, 0xDD, 0xFF),    // constant.character.escape
+    constant: (0xFF, 0x9E, 0x64),  // constant.language, constant.other
+    number: (0xFF, 0x9E, 0x64),    // constant.numeric
+    property: (0x7D, 0xCF, 0xFF),  // variable.other.property
+    parameter: (0xE0, 0xAF, 0x68), // variable.parameter
     parameter_italic: false,
-    tag: (0xF7, 0x76, 0x8E),              // entity.name.tag
-    attribute: (0xBB, 0x9A, 0xF7),        // entity.other.attribute-name
+    tag: (0xF7, 0x76, 0x8E),       // entity.name.tag
+    attribute: (0xBB, 0x9A, 0xF7), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x51, 0x59, 0x7D),          // comment (italic)
+    comment: (0x51, 0x59, 0x7D), // comment (italic)
     comment_italic: true,
-    plain: (0xC0, 0xCA, 0xF5),            // variable
-    operator: (0x89, 0xDD, 0xFF),         // keyword.operator
-    punctuation: (0x89, 0xDD, 0xFF),      // punctuation
+    plain: (0xC0, 0xCA, 0xF5),       // variable
+    operator: (0x89, 0xDD, 0xFF),    // keyword.operator
+    punctuation: (0x89, 0xDD, 0xFF), // punctuation
     headings: [
         (0x89, 0xDD, 0xFF), // heading.1.markdown, `#` and all
         (0x61, 0xBD, 0xF2), // heading.2.markdown
@@ -2200,53 +2236,53 @@ pub const TOKYO_NIGHT: Pinned = Pinned {
         (0x74, 0x7C, 0xA1), // heading.6.markdown
     ],
     heading_mark: None,
-    bold: (0xC0, 0xCA, 0xF5),             // markup.bold, marks and all
+    bold: (0xC0, 0xCA, 0xF5), // markup.bold, marks and all
     bold_mark: (0xC0, 0xCA, 0xF5),
-    italic: (0xC0, 0xCA, 0xF5),           // markup.italic, marks and all
+    italic: (0xC0, 0xCA, 0xF5), // markup.italic, marks and all
     italic_mark: (0xC0, 0xCA, 0xF5),
-    code: (0x89, 0xDD, 0xFF),             // markup.inline.raw.string.markdown
-    code_mark: (0x89, 0xDD, 0xFF),        // punctuation
-    list_mark: (0x89, 0xDD, 0xFF),        // punctuation
-    list_text: (0xA9, 0xB1, 0xD6),        // no rule
-    link_text: (0x73, 0xDA, 0xCA),        // string.other.link
+    code: (0x89, 0xDD, 0xFF),      // markup.inline.raw.string.markdown
+    code_mark: (0x89, 0xDD, 0xFF), // punctuation
+    list_mark: (0x89, 0xDD, 0xFF), // punctuation
+    list_text: (0xA9, 0xB1, 0xD6), // no rule
+    link_text: (0x73, 0xDA, 0xCA), // string.other.link
     link_italic: false,
-    link_bracket: (0x89, 0xDD, 0xFF),     // punctuation
-    link_paren: (0x89, 0xDD, 0xFF),       // punctuation
-    link_address: (0x73, 0xDA, 0xCA),     // markup.underline.link
-    quote: (0xA9, 0xB1, 0xD6),            // markup.quote: italic, no colour
+    link_bracket: (0x89, 0xDD, 0xFF), // punctuation
+    link_paren: (0x89, 0xDD, 0xFF),   // punctuation
+    link_address: (0x73, 0xDA, 0xCA), // markup.underline.link
+    quote: (0xA9, 0xB1, 0xD6),        // markup.quote: italic, no colour
     quote_italic: true,
-    quote_mark: (0x89, 0xDD, 0xFF),       // punctuation
-    deleted: (0xA9, 0xB1, 0xD6),          // markup.strikethrough: no rule
-    deleted_mark: (0x89, 0xDD, 0xFF),     // punctuation
+    quote_mark: (0x89, 0xDD, 0xFF),   // punctuation
+    deleted: (0xA9, 0xB1, 0xD6),      // markup.strikethrough: no rule
+    deleted_mark: (0x89, 0xDD, 0xFF), // punctuation
 };
 
 /// **Tokyo Night Light**, from `themes/tokyo-night-light-color-theme.json` —
 /// see [`TOKYO_NIGHT`]. The same rules, in darker inks.
 pub const TOKYO_NIGHT_LIGHT: Pinned = Pinned {
-    keyword: (0x65, 0x35, 0x9D),          // keyword, storage.type
-    function: (0x29, 0x59, 0xAA),         // entity.name.function
+    keyword: (0x65, 0x35, 0x9D),  // keyword, storage.type
+    function: (0x29, 0x59, 0xAA), // entity.name.function
     function_italic: false,
     builtin_function: (0x00, 0x6C, 0x86), // support.function
     builtin_function_italic: false,
-    types: (0x00, 0x6C, 0x86),            // support.type, support.class
+    types: (0x00, 0x6C, 0x86), // support.type, support.class
     types_italic: false,
-    this: (0x8C, 0x43, 0x51),             // variable.language
+    this: (0x8C, 0x43, 0x51), // variable.language
     this_italic: false,
-    string: (0x38, 0x5F, 0x0D),           // string
-    escape: (0x36, 0x3C, 0x4D),           // constant.character.escape
-    constant: (0x96, 0x50, 0x27),         // constant.language, constant.other
-    number: (0x96, 0x50, 0x27),           // constant.numeric
-    property: (0x0F, 0x4B, 0x6E),         // variable.other.property
-    parameter: (0x8F, 0x5E, 0x15),        // variable.parameter
+    string: (0x38, 0x5F, 0x0D),    // string
+    escape: (0x36, 0x3C, 0x4D),    // constant.character.escape
+    constant: (0x96, 0x50, 0x27),  // constant.language, constant.other
+    number: (0x96, 0x50, 0x27),    // constant.numeric
+    property: (0x0F, 0x4B, 0x6E),  // variable.other.property
+    parameter: (0x8F, 0x5E, 0x15), // variable.parameter
     parameter_italic: false,
-    tag: (0x8C, 0x43, 0x51),              // entity.name.tag
-    attribute: (0x65, 0x35, 0x9D),        // entity.other.attribute-name
+    tag: (0x8C, 0x43, 0x51),       // entity.name.tag
+    attribute: (0x65, 0x35, 0x9D), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x88, 0x8B, 0x94),          // comment (italic)
+    comment: (0x88, 0x8B, 0x94), // comment (italic)
     comment_italic: true,
-    plain: (0x34, 0x3B, 0x58),            // variable
-    operator: (0x00, 0x6C, 0x86),         // keyword.operator
-    punctuation: (0x00, 0x6C, 0x86),      // punctuation
+    plain: (0x34, 0x3B, 0x58),       // variable
+    operator: (0x00, 0x6C, 0x86),    // keyword.operator
+    punctuation: (0x00, 0x6C, 0x86), // punctuation
     headings: [
         (0x36, 0x3C, 0x4D), // heading.1.markdown, `#` and all
         (0x0F, 0x4B, 0x6E), // heading.2.markdown
@@ -2256,24 +2292,24 @@ pub const TOKYO_NIGHT_LIGHT: Pinned = Pinned {
         (0x74, 0x7C, 0xA1), // heading.6.markdown
     ],
     heading_mark: None,
-    bold: (0x34, 0x3B, 0x58),             // markup.bold, marks and all
+    bold: (0x34, 0x3B, 0x58), // markup.bold, marks and all
     bold_mark: (0x34, 0x3B, 0x58),
-    italic: (0x34, 0x3B, 0x58),           // markup.italic, marks and all
+    italic: (0x34, 0x3B, 0x58), // markup.italic, marks and all
     italic_mark: (0x34, 0x3B, 0x58),
-    code: (0x36, 0x3C, 0x4D),             // markup.inline.raw.string.markdown
-    code_mark: (0x00, 0x6C, 0x86),        // punctuation
-    list_mark: (0x00, 0x6C, 0x86),        // punctuation
-    list_text: (0x34, 0x3B, 0x59),        // no rule
-    link_text: (0x33, 0x63, 0x5C),        // string.other.link
+    code: (0x36, 0x3C, 0x4D),      // markup.inline.raw.string.markdown
+    code_mark: (0x00, 0x6C, 0x86), // punctuation
+    list_mark: (0x00, 0x6C, 0x86), // punctuation
+    list_text: (0x34, 0x3B, 0x59), // no rule
+    link_text: (0x33, 0x63, 0x5C), // string.other.link
     link_italic: false,
-    link_bracket: (0x00, 0x6C, 0x86),     // punctuation
-    link_paren: (0x00, 0x6C, 0x86),       // punctuation
-    link_address: (0x33, 0x63, 0x5C),     // markup.underline.link
-    quote: (0x34, 0x3B, 0x59),            // markup.quote: italic, no colour
+    link_bracket: (0x00, 0x6C, 0x86), // punctuation
+    link_paren: (0x00, 0x6C, 0x86),   // punctuation
+    link_address: (0x33, 0x63, 0x5C), // markup.underline.link
+    quote: (0x34, 0x3B, 0x59),        // markup.quote: italic, no colour
     quote_italic: true,
-    quote_mark: (0x00, 0x6C, 0x86),       // punctuation
-    deleted: (0x34, 0x3B, 0x59),          // markup.strikethrough: no rule
-    deleted_mark: (0x00, 0x6C, 0x86),     // punctuation
+    quote_mark: (0x00, 0x6C, 0x86),   // punctuation
+    deleted: (0x34, 0x3B, 0x59),      // markup.strikethrough: no rule
+    deleted_mark: (0x00, 0x6C, 0x86), // punctuation
 };
 
 /// **Catppuccin Mocha**, read off the published extension's
@@ -2287,30 +2323,30 @@ pub const TOKYO_NIGHT_LIGHT: Pinned = Pinned {
 /// `support.type`'s mauve there, and the grammar here does not tell them apart.
 /// Each heading level has its own colour, red at `#` through to lavender.
 pub const CATPPUCCIN_MOCHA: Pinned = Pinned {
-    keyword: (0xCB, 0xA6, 0xF7),          // keyword, storage.type
-    function: (0x89, 0xB4, 0xFA),         // entity.name.function (italic)
+    keyword: (0xCB, 0xA6, 0xF7),  // keyword, storage.type
+    function: (0x89, 0xB4, 0xFA), // entity.name.function (italic)
     function_italic: true,
     builtin_function: (0xFA, 0xB3, 0x87), // support.function (italic)
     builtin_function_italic: true,
-    types: (0xF9, 0xE2, 0xAF),            // entity.name.type (italic)
+    types: (0xF9, 0xE2, 0xAF), // entity.name.type (italic)
     types_italic: true,
-    this: (0xF3, 0x8B, 0xA8),             // variable.language (italic)
+    this: (0xF3, 0x8B, 0xA8), // variable.language (italic)
     this_italic: true,
-    string: (0xA6, 0xE3, 0xA1),           // string
-    escape: (0xF5, 0xC2, 0xE7),           // constant.character.escape
-    constant: (0xFA, 0xB3, 0x87),         // constant.language, constant.other
-    number: (0xFA, 0xB3, 0x87),           // constant.numeric
-    property: (0xCD, 0xD6, 0xF4),         // variable.other.property
-    parameter: (0xEB, 0xA0, 0xAC),        // variable.parameter (italic)
+    string: (0xA6, 0xE3, 0xA1),    // string
+    escape: (0xF5, 0xC2, 0xE7),    // constant.character.escape
+    constant: (0xFA, 0xB3, 0x87),  // constant.language, constant.other
+    number: (0xFA, 0xB3, 0x87),    // constant.numeric
+    property: (0xCD, 0xD6, 0xF4),  // variable.other.property
+    parameter: (0xEB, 0xA0, 0xAC), // variable.parameter (italic)
     parameter_italic: true,
-    tag: (0x89, 0xB4, 0xFA),              // entity.name.tag
-    attribute: (0xF9, 0xE2, 0xAF),        // entity.other.attribute-name
+    tag: (0x89, 0xB4, 0xFA),       // entity.name.tag
+    attribute: (0xF9, 0xE2, 0xAF), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x93, 0x99, 0xB2),          // comment (italic)
+    comment: (0x93, 0x99, 0xB2), // comment (italic)
     comment_italic: true,
-    plain: (0xCD, 0xD6, 0xF4),            // variable.other.readwrite
-    operator: (0x94, 0xE2, 0xD5),         // keyword.operator
-    punctuation: (0x93, 0x99, 0xB2),      // punctuation
+    plain: (0xCD, 0xD6, 0xF4),       // variable.other.readwrite
+    operator: (0x94, 0xE2, 0xD5),    // keyword.operator
+    punctuation: (0x93, 0x99, 0xB2), // punctuation
     headings: [
         (0xF3, 0x8B, 0xA8), // heading.1.markdown, `#` and all
         (0xFA, 0xB3, 0x87), // heading.2.markdown
@@ -2320,53 +2356,53 @@ pub const CATPPUCCIN_MOCHA: Pinned = Pinned {
         (0xB4, 0xBE, 0xFE), // heading.6.markdown
     ],
     heading_mark: None,
-    bold: (0xF3, 0x8B, 0xA8),             // markup.bold
-    bold_mark: (0x93, 0x99, 0xB2),        // punctuation
-    italic: (0xF3, 0x8B, 0xA8),           // markup.italic
-    italic_mark: (0x93, 0x99, 0xB2),      // punctuation
-    code: (0xA6, 0xE3, 0xA1),             // markup.inline.raw, backticks and all
+    bold: (0xF3, 0x8B, 0xA8),        // markup.bold
+    bold_mark: (0x93, 0x99, 0xB2),   // punctuation
+    italic: (0xF3, 0x8B, 0xA8),      // markup.italic
+    italic_mark: (0x93, 0x99, 0xB2), // punctuation
+    code: (0xA6, 0xE3, 0xA1),        // markup.inline.raw, backticks and all
     code_mark: (0xA6, 0xE3, 0xA1),
-    list_mark: (0x94, 0xE2, 0xD5),        // punctuation.definition.list.begin
-    list_text: (0xCD, 0xD6, 0xF4),        // no rule
-    link_text: (0xB4, 0xBE, 0xFE),        // string.other.link.title
+    list_mark: (0x94, 0xE2, 0xD5), // punctuation.definition.list.begin
+    list_text: (0xCD, 0xD6, 0xF4), // no rule
+    link_text: (0xB4, 0xBE, 0xFE), // string.other.link.title
     link_italic: false,
-    link_bracket: (0xB4, 0xBE, 0xFE),     // punctuation.definition.link.title
-    link_paren: (0x93, 0x99, 0xB2),       // punctuation
-    link_address: (0x89, 0xB4, 0xFA),     // markup.underline.link
-    quote: (0xF5, 0xC2, 0xE7),            // markup.quote, no italic
+    link_bracket: (0xB4, 0xBE, 0xFE), // punctuation.definition.link.title
+    link_paren: (0x93, 0x99, 0xB2),   // punctuation
+    link_address: (0x89, 0xB4, 0xFA), // markup.underline.link
+    quote: (0xF5, 0xC2, 0xE7),        // markup.quote, no italic
     quote_italic: false,
-    quote_mark: (0xF5, 0xC2, 0xE7),       // punctuation.definition.quote.begin
-    deleted: (0xA6, 0xAD, 0xC8),          // markup.strikethrough
-    deleted_mark: (0x93, 0x99, 0xB2),     // punctuation
+    quote_mark: (0xF5, 0xC2, 0xE7), // punctuation.definition.quote.begin
+    deleted: (0xA6, 0xAD, 0xC8),    // markup.strikethrough
+    deleted_mark: (0x93, 0x99, 0xB2), // punctuation
 };
 
 /// **Catppuccin Latte**, from `themes/latte.json` — see [`CATPPUCCIN_MOCHA`].
 /// The same rules, in Latte's colours.
 pub const CATPPUCCIN_LATTE: Pinned = Pinned {
-    keyword: (0x88, 0x39, 0xEF),          // keyword, storage.type
-    function: (0x1E, 0x66, 0xF5),         // entity.name.function (italic)
+    keyword: (0x88, 0x39, 0xEF),  // keyword, storage.type
+    function: (0x1E, 0x66, 0xF5), // entity.name.function (italic)
     function_italic: true,
     builtin_function: (0xFE, 0x64, 0x0B), // support.function (italic)
     builtin_function_italic: true,
-    types: (0xDF, 0x8E, 0x1D),            // entity.name.type (italic)
+    types: (0xDF, 0x8E, 0x1D), // entity.name.type (italic)
     types_italic: true,
-    this: (0xD2, 0x0F, 0x39),             // variable.language (italic)
+    this: (0xD2, 0x0F, 0x39), // variable.language (italic)
     this_italic: true,
-    string: (0x40, 0xA0, 0x2B),           // string
-    escape: (0xEA, 0x76, 0xCB),           // constant.character.escape
-    constant: (0xFE, 0x64, 0x0B),         // constant.language, constant.other
-    number: (0xFE, 0x64, 0x0B),           // constant.numeric
-    property: (0x4C, 0x4F, 0x69),         // variable.other.property
-    parameter: (0xE6, 0x45, 0x53),        // variable.parameter (italic)
+    string: (0x40, 0xA0, 0x2B),    // string
+    escape: (0xEA, 0x76, 0xCB),    // constant.character.escape
+    constant: (0xFE, 0x64, 0x0B),  // constant.language, constant.other
+    number: (0xFE, 0x64, 0x0B),    // constant.numeric
+    property: (0x4C, 0x4F, 0x69),  // variable.other.property
+    parameter: (0xE6, 0x45, 0x53), // variable.parameter (italic)
     parameter_italic: true,
-    tag: (0x1E, 0x66, 0xF5),              // entity.name.tag
-    attribute: (0xDF, 0x8E, 0x1D),        // entity.other.attribute-name
+    tag: (0x1E, 0x66, 0xF5),       // entity.name.tag
+    attribute: (0xDF, 0x8E, 0x1D), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x7C, 0x7F, 0x93),          // comment (italic)
+    comment: (0x7C, 0x7F, 0x93), // comment (italic)
     comment_italic: true,
-    plain: (0x4C, 0x4F, 0x69),            // variable.other.readwrite
-    operator: (0x17, 0x92, 0x99),         // keyword.operator
-    punctuation: (0x7C, 0x7F, 0x93),      // punctuation
+    plain: (0x4C, 0x4F, 0x69),       // variable.other.readwrite
+    operator: (0x17, 0x92, 0x99),    // keyword.operator
+    punctuation: (0x7C, 0x7F, 0x93), // punctuation
     headings: [
         (0xD2, 0x0F, 0x39), // heading.1.markdown, `#` and all
         (0xFE, 0x64, 0x0B), // heading.2.markdown
@@ -2376,24 +2412,24 @@ pub const CATPPUCCIN_LATTE: Pinned = Pinned {
         (0x72, 0x87, 0xFD), // heading.6.markdown
     ],
     heading_mark: None,
-    bold: (0xD2, 0x0F, 0x39),             // markup.bold
-    bold_mark: (0x7C, 0x7F, 0x93),        // punctuation
-    italic: (0xD2, 0x0F, 0x39),           // markup.italic
-    italic_mark: (0x7C, 0x7F, 0x93),      // punctuation
-    code: (0x40, 0xA0, 0x2B),             // markup.inline.raw, backticks and all
+    bold: (0xD2, 0x0F, 0x39),        // markup.bold
+    bold_mark: (0x7C, 0x7F, 0x93),   // punctuation
+    italic: (0xD2, 0x0F, 0x39),      // markup.italic
+    italic_mark: (0x7C, 0x7F, 0x93), // punctuation
+    code: (0x40, 0xA0, 0x2B),        // markup.inline.raw, backticks and all
     code_mark: (0x40, 0xA0, 0x2B),
-    list_mark: (0x17, 0x92, 0x99),        // punctuation.definition.list.begin
-    list_text: (0x4C, 0x4F, 0x69),        // no rule
-    link_text: (0x72, 0x87, 0xFD),        // string.other.link.title
+    list_mark: (0x17, 0x92, 0x99), // punctuation.definition.list.begin
+    list_text: (0x4C, 0x4F, 0x69), // no rule
+    link_text: (0x72, 0x87, 0xFD), // string.other.link.title
     link_italic: false,
-    link_bracket: (0x72, 0x87, 0xFD),     // punctuation.definition.link.title
-    link_paren: (0x7C, 0x7F, 0x93),       // punctuation
-    link_address: (0x1E, 0x66, 0xF5),     // markup.underline.link
-    quote: (0xEA, 0x76, 0xCB),            // markup.quote, no italic
+    link_bracket: (0x72, 0x87, 0xFD), // punctuation.definition.link.title
+    link_paren: (0x7C, 0x7F, 0x93),   // punctuation
+    link_address: (0x1E, 0x66, 0xF5), // markup.underline.link
+    quote: (0xEA, 0x76, 0xCB),        // markup.quote, no italic
     quote_italic: false,
-    quote_mark: (0xEA, 0x76, 0xCB),       // punctuation.definition.quote.begin
-    deleted: (0x6C, 0x6F, 0x85),          // markup.strikethrough
-    deleted_mark: (0x7C, 0x7F, 0x93),     // punctuation
+    quote_mark: (0xEA, 0x76, 0xCB), // punctuation.definition.quote.begin
+    deleted: (0x6C, 0x6F, 0x85),    // markup.strikethrough
+    deleted_mark: (0x7C, 0x7F, 0x93), // punctuation
 };
 
 /// **Gruvbox Dark (Medium)**, read off the published extension's
@@ -2407,30 +2443,30 @@ pub const CATPPUCCIN_LATTE: Pinned = Pinned {
 /// text colour, and so does this. A heading's `#`s are punctuation grey at
 /// every level while its title goes red, orange, yellow, green, blue, purple.
 pub const GRUVBOX_DARK: Pinned = Pinned {
-    keyword: (0xFB, 0x49, 0x34),          // keyword, storage.type
-    function: (0x8E, 0xC0, 0x7C),         // entity.name.function
+    keyword: (0xFB, 0x49, 0x34),  // keyword, storage.type
+    function: (0x8E, 0xC0, 0x7C), // entity.name.function
     function_italic: false,
     builtin_function: (0xFE, 0x80, 0x19), // support.function
     builtin_function_italic: false,
-    types: (0xFA, 0xBD, 0x2F),            // entity.name.type, support.type
+    types: (0xFA, 0xBD, 0x2F), // entity.name.type, support.type
     types_italic: false,
-    this: (0xEB, 0xDB, 0xB2),             // variable: the text colour (see above)
+    this: (0xEB, 0xDB, 0xB2), // variable: the text colour (see above)
     this_italic: false,
-    string: (0xB8, 0xBB, 0x26),           // string
-    escape: (0xD3, 0x86, 0x9B),           // constant
-    constant: (0xD3, 0x86, 0x9B),         // constant
-    number: (0xD3, 0x86, 0x9B),           // constant
-    property: (0xEB, 0xDB, 0xB2),         // variable.other: the text colour
-    parameter: (0xEB, 0xDB, 0xB2),        // variable.parameter: the text colour
+    string: (0xB8, 0xBB, 0x26),    // string
+    escape: (0xD3, 0x86, 0x9B),    // constant
+    constant: (0xD3, 0x86, 0x9B),  // constant
+    number: (0xD3, 0x86, 0x9B),    // constant
+    property: (0xEB, 0xDB, 0xB2),  // variable.other: the text colour
+    parameter: (0xEB, 0xDB, 0xB2), // variable.parameter: the text colour
     parameter_italic: false,
-    tag: (0x8E, 0xC0, 0x7C),              // entity.name.tag (bold)
-    attribute: (0xFA, 0xBD, 0x2F),        // entity.other.attribute-name
+    tag: (0x8E, 0xC0, 0x7C),       // entity.name.tag (bold)
+    attribute: (0xFA, 0xBD, 0x2F), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x92, 0x83, 0x74),          // comment (italic)
+    comment: (0x92, 0x83, 0x74), // comment (italic)
     comment_italic: true,
-    plain: (0xEB, 0xDB, 0xB2),            // variable: the text colour
-    operator: (0x8E, 0xC0, 0x7C),         // keyword.operator
-    punctuation: (0xA8, 0x99, 0x84),      // punctuation
+    plain: (0xEB, 0xDB, 0xB2),       // variable: the text colour
+    operator: (0x8E, 0xC0, 0x7C),    // keyword.operator
+    punctuation: (0xA8, 0x99, 0x84), // punctuation
     headings: [
         (0xFB, 0x49, 0x34), // heading.1.markdown
         (0xFE, 0x80, 0x19), // heading.2.markdown
@@ -2440,53 +2476,53 @@ pub const GRUVBOX_DARK: Pinned = Pinned {
         (0xD3, 0x86, 0x9B), // heading.6.markdown
     ],
     heading_mark: Some((0xA8, 0x99, 0x84)), // punctuation, every level
-    bold: (0xFE, 0x80, 0x19),             // markup.bold
-    bold_mark: (0xA8, 0x99, 0x84),        // punctuation
-    italic: (0xEB, 0xDB, 0xB2),           // markup.italic: no colour
-    italic_mark: (0xA8, 0x99, 0x84),      // punctuation
-    code: (0x8E, 0xC0, 0x7C),             // markup.inline.raw
-    code_mark: (0xA8, 0x99, 0x84),        // punctuation
-    list_mark: (0xA8, 0x99, 0x84),        // punctuation
-    list_text: (0xEB, 0xDB, 0xB2),        // no rule
-    link_text: (0x92, 0x83, 0x74),        // string.other.link.title (underlined)
+    bold: (0xFE, 0x80, 0x19),               // markup.bold
+    bold_mark: (0xA8, 0x99, 0x84),          // punctuation
+    italic: (0xEB, 0xDB, 0xB2),             // markup.italic: no colour
+    italic_mark: (0xA8, 0x99, 0x84),        // punctuation
+    code: (0x8E, 0xC0, 0x7C),               // markup.inline.raw
+    code_mark: (0xA8, 0x99, 0x84),          // punctuation
+    list_mark: (0xA8, 0x99, 0x84),          // punctuation
+    list_text: (0xEB, 0xDB, 0xB2),          // no rule
+    link_text: (0x92, 0x83, 0x74),          // string.other.link.title (underlined)
     link_italic: false,
-    link_bracket: (0xA8, 0x99, 0x84),     // punctuation
-    link_paren: (0xA8, 0x99, 0x84),       // punctuation
-    link_address: (0xD3, 0x86, 0x9B),     // markup.underline.link
-    quote: (0xEB, 0xDB, 0xB2),            // markup.quote: no rule
+    link_bracket: (0xA8, 0x99, 0x84), // punctuation
+    link_paren: (0xA8, 0x99, 0x84),   // punctuation
+    link_address: (0xD3, 0x86, 0x9B), // markup.underline.link
+    quote: (0xEB, 0xDB, 0xB2),        // markup.quote: no rule
     quote_italic: false,
-    quote_mark: (0xA8, 0x99, 0x84),       // punctuation
-    deleted: (0xEB, 0xDB, 0xB2),          // markup.strikethrough: no rule
-    deleted_mark: (0xA8, 0x99, 0x84),     // punctuation
+    quote_mark: (0xA8, 0x99, 0x84),   // punctuation
+    deleted: (0xEB, 0xDB, 0xB2),      // markup.strikethrough: no rule
+    deleted_mark: (0xA8, 0x99, 0x84), // punctuation
 };
 
 /// **Gruvbox Light (Medium)**, from `themes/gruvbox-light-medium.json` — see
 /// [`GRUVBOX_DARK`]. The same rules, in the light palette.
 pub const GRUVBOX_LIGHT: Pinned = Pinned {
-    keyword: (0x9D, 0x00, 0x06),          // keyword, storage.type
-    function: (0x42, 0x7B, 0x58),         // entity.name.function
+    keyword: (0x9D, 0x00, 0x06),  // keyword, storage.type
+    function: (0x42, 0x7B, 0x58), // entity.name.function
     function_italic: false,
     builtin_function: (0xAF, 0x3A, 0x03), // support.function
     builtin_function_italic: false,
-    types: (0xB5, 0x76, 0x14),            // entity.name.type, support.type
+    types: (0xB5, 0x76, 0x14), // entity.name.type, support.type
     types_italic: false,
-    this: (0x3C, 0x38, 0x36),             // variable: the text colour (see above)
+    this: (0x3C, 0x38, 0x36), // variable: the text colour (see above)
     this_italic: false,
-    string: (0x79, 0x74, 0x0E),           // string
-    escape: (0x8F, 0x3F, 0x71),           // constant
-    constant: (0x8F, 0x3F, 0x71),         // constant
-    number: (0x8F, 0x3F, 0x71),           // constant
-    property: (0x3C, 0x38, 0x36),         // variable.other: the text colour
-    parameter: (0x3C, 0x38, 0x36),        // variable.parameter: the text colour
+    string: (0x79, 0x74, 0x0E),    // string
+    escape: (0x8F, 0x3F, 0x71),    // constant
+    constant: (0x8F, 0x3F, 0x71),  // constant
+    number: (0x8F, 0x3F, 0x71),    // constant
+    property: (0x3C, 0x38, 0x36),  // variable.other: the text colour
+    parameter: (0x3C, 0x38, 0x36), // variable.parameter: the text colour
     parameter_italic: false,
-    tag: (0x42, 0x7B, 0x58),              // entity.name.tag (bold)
-    attribute: (0xB5, 0x76, 0x14),        // entity.other.attribute-name
+    tag: (0x42, 0x7B, 0x58),       // entity.name.tag (bold)
+    attribute: (0xB5, 0x76, 0x14), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x92, 0x83, 0x74),          // comment (italic)
+    comment: (0x92, 0x83, 0x74), // comment (italic)
     comment_italic: true,
-    plain: (0x3C, 0x38, 0x36),            // variable: the text colour
-    operator: (0x42, 0x7B, 0x58),         // keyword.operator
-    punctuation: (0x7C, 0x6F, 0x64),      // punctuation
+    plain: (0x3C, 0x38, 0x36),       // variable: the text colour
+    operator: (0x42, 0x7B, 0x58),    // keyword.operator
+    punctuation: (0x7C, 0x6F, 0x64), // punctuation
     headings: [
         (0x9D, 0x00, 0x06), // heading.1.markdown
         (0xAF, 0x3A, 0x03), // heading.2.markdown
@@ -2496,24 +2532,24 @@ pub const GRUVBOX_LIGHT: Pinned = Pinned {
         (0x8F, 0x3F, 0x71), // heading.6.markdown
     ],
     heading_mark: Some((0x7C, 0x6F, 0x64)), // punctuation, every level
-    bold: (0xAF, 0x3A, 0x03),             // markup.bold
-    bold_mark: (0x7C, 0x6F, 0x64),        // punctuation
-    italic: (0x3C, 0x38, 0x36),           // markup.italic: no colour
-    italic_mark: (0x7C, 0x6F, 0x64),      // punctuation
-    code: (0x42, 0x7B, 0x58),             // markup.inline.raw
-    code_mark: (0x7C, 0x6F, 0x64),        // punctuation
-    list_mark: (0x7C, 0x6F, 0x64),        // punctuation
-    list_text: (0x3C, 0x38, 0x36),        // no rule
-    link_text: (0x92, 0x83, 0x74),        // string.other.link.title (underlined)
+    bold: (0xAF, 0x3A, 0x03),               // markup.bold
+    bold_mark: (0x7C, 0x6F, 0x64),          // punctuation
+    italic: (0x3C, 0x38, 0x36),             // markup.italic: no colour
+    italic_mark: (0x7C, 0x6F, 0x64),        // punctuation
+    code: (0x42, 0x7B, 0x58),               // markup.inline.raw
+    code_mark: (0x7C, 0x6F, 0x64),          // punctuation
+    list_mark: (0x7C, 0x6F, 0x64),          // punctuation
+    list_text: (0x3C, 0x38, 0x36),          // no rule
+    link_text: (0x92, 0x83, 0x74),          // string.other.link.title (underlined)
     link_italic: false,
-    link_bracket: (0x7C, 0x6F, 0x64),     // punctuation
-    link_paren: (0x7C, 0x6F, 0x64),       // punctuation
-    link_address: (0x8F, 0x3F, 0x71),     // markup.underline.link
-    quote: (0x3C, 0x38, 0x36),            // markup.quote: no rule
+    link_bracket: (0x7C, 0x6F, 0x64), // punctuation
+    link_paren: (0x7C, 0x6F, 0x64),   // punctuation
+    link_address: (0x8F, 0x3F, 0x71), // markup.underline.link
+    quote: (0x3C, 0x38, 0x36),        // markup.quote: no rule
     quote_italic: false,
-    quote_mark: (0x7C, 0x6F, 0x64),       // punctuation
-    deleted: (0x3C, 0x38, 0x36),          // markup.strikethrough: no rule
-    deleted_mark: (0x7C, 0x6F, 0x64),     // punctuation
+    quote_mark: (0x7C, 0x6F, 0x64),   // punctuation
+    deleted: (0x3C, 0x38, 0x36),      // markup.strikethrough: no rule
+    deleted_mark: (0x7C, 0x6F, 0x64), // punctuation
 };
 
 /// **Monokai, as VS Code ships it**, read off
@@ -2530,49 +2566,49 @@ pub const GRUVBOX_LIGHT: Pinned = Pinned {
 /// they are keyword pink; a field is `variable.other.property` (the text
 /// colour), though a JSON key is cyan there.
 pub const MONOKAI: Pinned = Pinned {
-    keyword: (0xF9, 0x26, 0x72),          // keyword, storage
-    function: (0xA6, 0xE2, 0x2E),         // entity.name.function
+    keyword: (0xF9, 0x26, 0x72),  // keyword, storage
+    function: (0xA6, 0xE2, 0x2E), // entity.name.function
     function_italic: false,
     builtin_function: (0x66, 0xD9, 0xEF), // support.function
     builtin_function_italic: false,
-    types: (0x66, 0xD9, 0xEF),            // support.type (italic)
+    types: (0x66, 0xD9, 0xEF), // support.type (italic)
     types_italic: true,
-    this: (0xFD, 0x97, 0x1F),             // variable.language
+    this: (0xFD, 0x97, 0x1F), // variable.language
     this_italic: false,
-    string: (0xE6, 0xDB, 0x74),           // string
-    escape: (0xAE, 0x81, 0xFF),           // constant.character
-    constant: (0xAE, 0x81, 0xFF),         // constant.language
-    number: (0xAE, 0x81, 0xFF),           // constant.numeric
-    property: (0xF8, 0xF8, 0xF2),         // variable.other.property
-    parameter: (0xFD, 0x97, 0x1F),        // variable.parameter (italic)
+    string: (0xE6, 0xDB, 0x74),    // string
+    escape: (0xAE, 0x81, 0xFF),    // constant.character
+    constant: (0xAE, 0x81, 0xFF),  // constant.language
+    number: (0xAE, 0x81, 0xFF),    // constant.numeric
+    property: (0xF8, 0xF8, 0xF2),  // variable.other.property
+    parameter: (0xFD, 0x97, 0x1F), // variable.parameter (italic)
     parameter_italic: true,
-    tag: (0xF9, 0x26, 0x72),              // entity.name.tag
-    attribute: (0xA6, 0xE2, 0x2E),        // entity.other.attribute-name
+    tag: (0xF9, 0x26, 0x72),       // entity.name.tag
+    attribute: (0xA6, 0xE2, 0x2E), // entity.other.attribute-name
     attribute_italic: false,
-    comment: (0x88, 0x84, 0x6F),          // comment (upright)
+    comment: (0x88, 0x84, 0x6F), // comment (upright)
     comment_italic: false,
-    plain: (0xF8, 0xF8, 0xF2),            // editor.foreground
-    operator: (0xF9, 0x26, 0x72),         // keyword.operator
-    punctuation: (0xF8, 0xF8, 0xF2),      // no rule
-    headings: [(0xA6, 0xE2, 0x2E); 6],    // markup.heading, `#` and all
+    plain: (0xF8, 0xF8, 0xF2),         // editor.foreground
+    operator: (0xF9, 0x26, 0x72),      // keyword.operator
+    punctuation: (0xF8, 0xF8, 0xF2),   // no rule
+    headings: [(0xA6, 0xE2, 0x2E); 6], // markup.heading, `#` and all
     heading_mark: None,
-    bold: (0x66, 0xD9, 0xEF),             // markup.bold, marks and all
+    bold: (0x66, 0xD9, 0xEF), // markup.bold, marks and all
     bold_mark: (0x66, 0xD9, 0xEF),
-    italic: (0x66, 0xD9, 0xEF),           // markup.italic, marks and all
+    italic: (0x66, 0xD9, 0xEF), // markup.italic, marks and all
     italic_mark: (0x66, 0xD9, 0xEF),
-    code: (0xFD, 0x97, 0x1F),             // markup.inline.raw, backticks and all
+    code: (0xFD, 0x97, 0x1F), // markup.inline.raw, backticks and all
     code_mark: (0xFD, 0x97, 0x1F),
-    list_mark: (0xE6, 0xDB, 0x74),        // markup.list
+    list_mark: (0xE6, 0xDB, 0x74), // markup.list
     list_text: (0xE6, 0xDB, 0x74),
-    link_text: (0xE6, 0xDB, 0x74),        // string.other.link
+    link_text: (0xE6, 0xDB, 0x74), // string.other.link
     link_italic: false,
-    link_bracket: (0xF8, 0xF8, 0xF2),     // no rule
-    link_paren: (0xF8, 0xF8, 0xF2),       // no rule
-    link_address: (0xF8, 0xF8, 0xF2),     // markup.underline.link: no rule
-    quote: (0xF9, 0x26, 0x72),            // markup.quote, `>` and all
+    link_bracket: (0xF8, 0xF8, 0xF2), // no rule
+    link_paren: (0xF8, 0xF8, 0xF2),   // no rule
+    link_address: (0xF8, 0xF8, 0xF2), // markup.underline.link: no rule
+    quote: (0xF9, 0x26, 0x72),        // markup.quote, `>` and all
     quote_italic: false,
     quote_mark: (0xF9, 0x26, 0x72),
-    deleted: (0xF8, 0xF8, 0xF2),          // markup.strikethrough: no colour
+    deleted: (0xF8, 0xF8, 0xF2), // markup.strikethrough: no colour
     deleted_mark: (0xF8, 0xF8, 0xF2),
 };
 
@@ -2668,22 +2704,38 @@ impl ThemeConfig {
 
     /// 橙 — 朱's second tone, in the mood in force.
     pub fn orange(&self, dark: bool) -> (u8, u8, u8) {
-        if dark { self.orange_dark } else { self.orange_light }
+        if dark {
+            self.orange_dark
+        } else {
+            self.orange_light
+        }
     }
 
     /// 粉 — 紫's second tone, in the mood in force.
     pub fn pink(&self, dark: bool) -> (u8, u8, u8) {
-        if dark { self.pink_dark } else { self.pink_light }
+        if dark {
+            self.pink_dark
+        } else {
+            self.pink_light
+        }
     }
 
     /// 青 — 藍's second tone, in the mood in force.
     pub fn cyan(&self, dark: bool) -> (u8, u8, u8) {
-        if dark { self.cyan_dark } else { self.cyan_light }
+        if dark {
+            self.cyan_dark
+        } else {
+            self.cyan_light
+        }
     }
 
     /// 黃綠 — 綠's second tone, in the mood in force.
     pub fn lime(&self, dark: bool) -> (u8, u8, u8) {
-        if dark { self.lime_dark } else { self.lime_light }
+        if dark {
+            self.lime_dark
+        } else {
+            self.lime_light
+        }
     }
 
     /// A theme by name, or `None` if nothing is called that.
@@ -3442,7 +3494,10 @@ impl Runner {
         }
         // Whole arguments, one substitution each.
         let path = Path::new(file);
-        let dir = path.parent().map(|p| p.display().to_string()).unwrap_or_default();
+        let dir = path
+            .parent()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -3484,7 +3539,11 @@ impl Runner {
     /// rather than a command that runs and does something else.
     pub fn fault(&self) -> Option<String> {
         if self.run.trim().is_empty() {
-            return Some(said("空的命令".to_string(), "空的命令".to_string(), "the command is empty".to_string()));
+            return Some(said(
+                "空的命令".to_string(),
+                "空的命令".to_string(),
+                "the command is empty".to_string(),
+            ));
         }
         if let Some(c) = self.run.chars().find(|c| "|;&<>`$".contains(*c)) {
             return Some(said(
@@ -3497,7 +3556,11 @@ impl Runner {
         while let Some(at) = rest.find('{') {
             let after = &rest[at + 1..];
             let Some(end) = after.find('}') else {
-                return Some(said("{ 没有配对的 }".to_string(), "{ 没有配對的 }".to_string(), "a { with no }".to_string()));
+                return Some(said(
+                    "{ 没有配对的 }".to_string(),
+                    "{ 没有配對的 }".to_string(),
+                    "a { with no }".to_string(),
+                ));
             };
             let name = &after[..end];
             if !["file", "dir", "name"].contains(&name) {
@@ -3510,7 +3573,11 @@ impl Runner {
             rest = &after[end + 1..];
         }
         if self.argv("x").is_none() {
-            return Some(said("引号没有配对".to_string(), "引號没有配對".to_string(), "a quote with no partner".to_string()));
+            return Some(said(
+                "引号没有配对".to_string(),
+                "引號没有配對".to_string(),
+                "a quote with no partner".to_string(),
+            ));
         }
         None
     }
@@ -3532,7 +3599,10 @@ fn one_character(text: &str, narrow: bool) -> bool {
 /// depend on it, and it must not depend on the editor core), so its
 /// complaints carry their own three forms rather than a tag.
 pub(crate) fn said(zhs: String, zht: String, en: String) -> String {
-    match (yumete_cjk::speaks_english(), yumete_cjk::speaks_simplified()) {
+    match (
+        yumete_cjk::speaks_english(),
+        yumete_cjk::speaks_simplified(),
+    ) {
         (true, _) => en,
         (false, true) => zhs,
         (false, false) => zht,
@@ -3577,12 +3647,20 @@ fn check_word<T>(
 
 /// `low` to `high`, as a complaint says a range.
 fn span(low: usize, high: usize) -> String {
-    said(format!("{low} 到 {high}"), format!("{low} 到 {high}"), format!("{low} to {high}"))
+    said(
+        format!("{low} 到 {high}"),
+        format!("{low} 到 {high}"),
+        format!("{low} to {high}"),
+    )
 }
 
 /// 0, or `low` to `high`: a range that 0 also turns off.
 fn zero_or(low: usize, high: usize) -> String {
-    said(format!("0，或者 {low} 到 {high}"), format!("0，或者 {low} 到 {high}"), format!("0, or {low} to {high}"))
+    said(
+        format!("0，或者 {low} 到 {high}"),
+        format!("0，或者 {low} 到 {high}"),
+        format!("0, or {low} to {high}"),
+    )
 }
 
 /// The ways `[ime] commit` is written.
@@ -3592,7 +3670,12 @@ const LINE_NUMBER_NAMES: &[&str] = &["absolute", "relative", "none"];
 /// `[editor] language`: the names, then every spelling each one is known by.
 const LANGUAGES: &[(&str, &[&str])] = &[
     ("auto", &[]),
-    ("zht", &["zh", "tc", "zh-hant", "zh-tw", "chinese", "中文", "繁體", "繁体"]),
+    (
+        "zht",
+        &[
+            "zh", "tc", "zh-hant", "zh-tw", "chinese", "中文", "繁體", "繁体",
+        ],
+    ),
     ("zhs", &["sc", "zh-hans", "zh-cn", "简体", "簡體"]),
     ("en", &["english"]),
 ];
@@ -3716,7 +3799,10 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
     // tables for gopls, rust-analyzer, lua-language-server and
     // typescript-language-server are left out: they set inlay hints, which
     // yumete does not ask for, and typescript's names helix as the host.
-    let with = |server: Server, config: serde_json::Value| Server { config: Some(config), ..server };
+    let with = |server: Server, config: serde_json::Value| Server {
+        config: Some(config),
+        ..server
+    };
     HashMap::from([
         // rust-analyzer comes with rustup and gopls is Go's own: one obvious
         // answer each.
@@ -3731,7 +3817,10 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
         // nothing to a machine without it; and 「jdtls is not installed」 says
         // what to do, where 「no server is configured」 would not. Python and Mojo below keep their own reasons.
         ("ada".to_string(), vec![one("ada_language_server", &[])]),
-        ("bash".to_string(), vec![one("bash-language-server", &["start"])]),
+        (
+            "bash".to_string(),
+            vec![one("bash-language-server", &["start"])],
+        ),
         ("c".to_string(), vec![one("clangd", &[])]),
         ("cpp".to_string(), vec![one("clangd", &[])]),
         (
@@ -3746,14 +3835,26 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
         (
             "html".to_string(),
             vec![
-                with(one("vscode-html-language-server", &["--stdio"]), serde_json::json!({ "provideFormatter": true })),
+                with(
+                    one("vscode-html-language-server", &["--stdio"]),
+                    serde_json::json!({ "provideFormatter": true }),
+                ),
                 one("superhtml", &["lsp"]),
             ],
         ),
         ("java".to_string(), vec![one("jdtls", &[])]),
-        ("javascript".to_string(), vec![one("typescript-language-server", &["--stdio"])]),
-        ("typescript".to_string(), vec![one("typescript-language-server", &["--stdio"])]),
-        ("tsx".to_string(), vec![one("typescript-language-server", &["--stdio"])]),
+        (
+            "javascript".to_string(),
+            vec![one("typescript-language-server", &["--stdio"])],
+        ),
+        (
+            "typescript".to_string(),
+            vec![one("typescript-language-server", &["--stdio"])],
+        ),
+        (
+            "tsx".to_string(),
+            vec![one("typescript-language-server", &["--stdio"])],
+        ),
         (
             "json".to_string(),
             vec![with(
@@ -3763,15 +3864,27 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
         ),
         ("lua".to_string(), vec![one("lua-language-server", &[])]),
         ("pascal".to_string(), vec![one("pasls", &[])]),
-        ("r".to_string(), vec![one("R", &["--vanilla", "--no-echo", "-e", "languageserver::run()"])]),
+        (
+            "r".to_string(),
+            vec![one(
+                "R",
+                &["--vanilla", "--no-echo", "-e", "languageserver::run()"],
+            )],
+        ),
         // taplo's empty table is helix's too.
         (
             "toml".to_string(),
-            vec![with(one("taplo", &["lsp", "stdio"]), serde_json::json!({})), one("tombi", &["lsp"])],
+            vec![
+                with(one("taplo", &["lsp", "stdio"]), serde_json::json!({})),
+                one("tombi", &["lsp"]),
+            ],
         ),
         (
             "yaml".to_string(),
-            vec![one("yaml-language-server", &["--stdio"]), one("ansible-language-server", &["--stdio"])],
+            vec![
+                one("yaml-language-server", &["--stdio"]),
+                one("ansible-language-server", &["--stdio"]),
+            ],
         ),
         // **Mojo 的服務器跟着 Mojo 一起裝**：`mojo-lsp-server` 和 `mojo` 同在
         // pixi 環境的 `bin/` 底下，而 `found_here` 本來就展開
@@ -3784,7 +3897,11 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
         // text file says nothing (the front end keeps quiet about these).
         (
             "markdown".to_string(),
-            vec![one("marksman", &["server"]), one("markdown-oxide", &[]), one("rumdl", &["server"])],
+            vec![
+                one("marksman", &["server"]),
+                one("markdown-oxide", &[]),
+                one("rumdl", &["server"]),
+            ],
         ),
         ("typst".to_string(), vec![one("tinymist", &[])]),
         // Warning: **python 没有那個顯然的答案**，所以它是一串。helix 給 python 列了
@@ -3812,7 +3929,6 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
         ),
     ])
 }
-
 
 /// **How `:export` sets a page**: all of it, and nothing from
 /// the editing window.
@@ -4160,7 +4276,10 @@ impl Config {
         if !session.is_empty() {
             match toml::from_str::<RawConfig>(session) {
                 Ok(parsed) => raw.merge(parsed),
-                Err(err) => problems.push(format!(":set: {}", err.message().lines().next().unwrap_or_default())),
+                Err(err) => problems.push(format!(
+                    ":set: {}",
+                    err.message().lines().next().unwrap_or_default()
+                )),
             }
         }
 
@@ -4229,12 +4348,24 @@ impl Config {
         // which is the failure this whole function exists to end. The value is
         // dropped either way — `into_config` reads it through the same list —
         // and this is where it is said out loud.
-        check_word(problems, "[ime] commit", &raw.ime.commit, |w| commit_is_a_word(w).then_some(()), COMMIT_NAMES);
+        check_word(
+            problems,
+            "[ime] commit",
+            &raw.ime.commit,
+            |w| commit_is_a_word(w).then_some(()),
+            COMMIT_NAMES,
+        );
 
         // A misspelt margin reads as the factory one, which is a setting that
         // silently does nothing — so it is named here.
         let margins: Vec<&str> = Margin::ALL.into_iter().map(|m| m.name()).collect();
-        check_word(problems, "[editor] margin", &raw.editor.margin, Margin::parse, &margins);
+        check_word(
+            problems,
+            "[editor] margin",
+            &raw.editor.margin,
+            Margin::parse,
+            &margins,
+        );
 
         // **打錯的設定要出聲：這二十六格也是**。
         //
@@ -4260,11 +4391,41 @@ impl Config {
                 }
             }
         }
-        check_word(problems, "[theme] ground", &raw.theme.ground, Ground::parse, Ground::NAMES);
-        check_word(problems, "[theme] status_bar", &raw.theme.status_bar, StatusBar::parse, StatusBar::NAMES);
-        check_word(problems, "[editor] layout", &raw.editor.layout, yumete_cjk::Layout::parse, yumete_cjk::Layout::NAMES);
-        check_word(problems, "[editor] tabs", &raw.editor.tabs, Tabs::parse, Tabs::NAMES);
-        check_word(problems, "[editor] icons", &raw.editor.icons, Icons::parse, Icons::NAMES);
+        check_word(
+            problems,
+            "[theme] ground",
+            &raw.theme.ground,
+            Ground::parse,
+            Ground::NAMES,
+        );
+        check_word(
+            problems,
+            "[theme] status_bar",
+            &raw.theme.status_bar,
+            StatusBar::parse,
+            StatusBar::NAMES,
+        );
+        check_word(
+            problems,
+            "[editor] layout",
+            &raw.editor.layout,
+            yumete_cjk::Layout::parse,
+            yumete_cjk::Layout::NAMES,
+        );
+        check_word(
+            problems,
+            "[editor] tabs",
+            &raw.editor.tabs,
+            Tabs::parse,
+            Tabs::NAMES,
+        );
+        check_word(
+            problems,
+            "[editor] icons",
+            &raw.editor.icons,
+            Icons::parse,
+            Icons::NAMES,
+        );
         check_word(
             problems,
             "[editor] word_level",
@@ -4303,7 +4464,13 @@ impl Config {
                 ));
             }
         }
-        check_word(problems, "[theme] mode", &raw.theme.mode, Mode::parse, Mode::NAMES);
+        check_word(
+            problems,
+            "[theme] mode",
+            &raw.theme.mode,
+            Mode::parse,
+            Mode::NAMES,
+        );
         if let Some(word) = raw.editor.line_numbers.as_deref() {
             // ⚠️ `parse_line_numbers` 不回 `Option`——**任何**一個詞都成了
             // `absolute`，所以這一格的判準要寫在這裏。
@@ -4337,7 +4504,13 @@ impl Config {
             },
             &languages,
         );
-        check_word(problems, "[panel] display", &raw.panel.display, PanelDisplay::parse, PanelDisplay::NAMES);
+        check_word(
+            problems,
+            "[panel] display",
+            &raw.panel.display,
+            PanelDisplay::parse,
+            PanelDisplay::NAMES,
+        );
         check_word(
             problems,
             "[panel] inline_preedit",
@@ -4358,7 +4531,11 @@ impl Config {
                 problems.push(one_of("[keys] preset", word, KeyPreset::NAMES));
             }
             Some(toml::Value::String(_)) | None => {}
-            Some(other) => problems.push(one_of("[keys] preset", &other.to_string(), KeyPreset::NAMES)),
+            Some(other) => problems.push(one_of(
+                "[keys] preset",
+                &other.to_string(),
+                KeyPreset::NAMES,
+            )),
         }
         if let Some(other) = raw.keys.inherit.as_ref().filter(|v| !v.is_bool()) {
             problems.push(said(
@@ -4385,7 +4562,11 @@ impl Config {
                 problems.push(one_of("[keys] flavor", word, FlavorLevel::NAMES));
             }
             Some(toml::Value::String(_)) | None => {}
-            Some(other) => problems.push(one_of("[keys] flavor", &other.to_string(), FlavorLevel::NAMES)),
+            Some(other) => problems.push(one_of(
+                "[keys] flavor",
+                &other.to_string(),
+                FlavorLevel::NAMES,
+            )),
         }
         for (id, on) in &raw.keys.flavor_items {
             if FLAVOR_ITEMS_AS_SETTINGS.contains(&id.as_str()) && on.is_bool() {
@@ -4394,9 +4575,18 @@ impl Config {
             if FlavorItem::parse(id).is_none() {
                 let ids = FlavorItem::ids();
                 problems.push(said(
-                    format!("[keys.flavor_items] {id}：没有这一项，只能是 {}", ids.join("、")),
-                    format!("[keys.flavor_items] {id}：没有這一項，只能是 {}", ids.join("、")),
-                    format!("[keys.flavor_items] {id}: no such item; only {}", ids.join(", ")),
+                    format!(
+                        "[keys.flavor_items] {id}：没有这一项，只能是 {}",
+                        ids.join("、")
+                    ),
+                    format!(
+                        "[keys.flavor_items] {id}：没有這一項，只能是 {}",
+                        ids.join("、")
+                    ),
+                    format!(
+                        "[keys.flavor_items] {id}: no such item; only {}",
+                        ids.join(", ")
+                    ),
                 ));
             } else if !on.is_bool() {
                 problems.push(said(
@@ -4494,14 +4684,27 @@ impl Config {
             for (field, on) in ticks {
                 if !ANNOTATION_FIELDS.contains(&field.as_str()) {
                     problems.push(said(
-                        format!("[ime.annotation_modes.{name}] {field}：没有这一栏，只能是 {}", ANNOTATION_FIELDS.join("、")),
-                        format!("[ime.annotation_modes.{name}] {field}：没有這一欄，只能是 {}", ANNOTATION_FIELDS.join("、")),
-                        format!("[ime.annotation_modes.{name}] {field}: no such field; only {}", ANNOTATION_FIELDS.join(", ")),
+                        format!(
+                            "[ime.annotation_modes.{name}] {field}：没有这一栏，只能是 {}",
+                            ANNOTATION_FIELDS.join("、")
+                        ),
+                        format!(
+                            "[ime.annotation_modes.{name}] {field}：没有這一欄，只能是 {}",
+                            ANNOTATION_FIELDS.join("、")
+                        ),
+                        format!(
+                            "[ime.annotation_modes.{name}] {field}: no such field; only {}",
+                            ANNOTATION_FIELDS.join(", ")
+                        ),
                     ));
                 } else if !on.is_bool() {
                     problems.push(said(
-                        format!("[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"),
-                        format!("[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"),
+                        format!(
+                            "[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"
+                        ),
+                        format!(
+                            "[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"
+                        ),
                         format!("[ime.annotation_modes.{name}] {field} = {on}: only true or false"),
                     ));
                 }
@@ -4523,7 +4726,11 @@ impl Config {
                     kind: RunKind::parse(runner.kind.as_deref().unwrap_or("")).unwrap_or_default(),
                 };
                 if RunKind::parse(runner.kind.as_deref().unwrap_or("")).is_none() {
-                    problems.push(one_of(&format!("[language.{language}] {verb}: kind"), runner.kind.as_deref().unwrap_or(""), RunKind::NAMES));
+                    problems.push(one_of(
+                        &format!("[language.{language}] {verb}: kind"),
+                        runner.kind.as_deref().unwrap_or(""),
+                        RunKind::NAMES,
+                    ));
                 } else if let Some(fault) = checked.fault() {
                     problems.push(format!("[language.{language}] {verb}: {fault}"));
                 }
@@ -4569,8 +4776,14 @@ impl Config {
             false => "全局",
         };
         said(
-            format!("{which}配置档出错，使用出厂设置。{}: {detail}", path.display()),
-            format!("{which}配置檔出錯，使用出廠設置。{}: {detail}", path.display()),
+            format!(
+                "{which}配置档出错，使用出厂设置。{}: {detail}",
+                path.display()
+            ),
+            format!(
+                "{which}配置檔出錯，使用出廠設置。{}: {detail}",
+                path.display()
+            ),
             format!(
                 "The {} config file has an error; the factory settings are in use. {}: {detail}",
                 match local {
@@ -4799,7 +5012,9 @@ pub fn set_data_dirs(dirs: Vec<PathBuf>) {
 /// the machine reads.
 fn env_data_dirs() -> Vec<PathBuf> {
     match env::var_os("YUMETE_DATA_DIR") {
-        Some(value) => env::split_paths(&value).filter(|p| !p.as_os_str().is_empty()).collect(),
+        Some(value) => env::split_paths(&value)
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect(),
         None => Vec::new(),
     }
 }
@@ -4854,7 +5069,10 @@ pub fn yume_data_dirs() -> Vec<PathBuf> {
     #[cfg(target_os = "macos")]
     {
         if let Some(home) = home_dir() {
-            let support = home.join("Library").join("Application Support").join("Yume");
+            let support = home
+                .join("Library")
+                .join("Application Support")
+                .join("Yume");
             dirs.push(support.join("data").join("compiled"));
             dirs.push(support);
             dirs.push(mac_bundle(&home.join("Library")));
@@ -4902,7 +5120,11 @@ pub fn yume_user_dir() -> Option<PathBuf> {
     }
     #[cfg(target_os = "macos")]
     {
-        home_dir().map(|home| home.join("Library").join("Application Support").join("Yume"))
+        home_dir().map(|home| {
+            home.join("Library")
+                .join("Application Support")
+                .join("Yume")
+        })
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
@@ -4949,7 +5171,10 @@ fn mac_bundle(library: &Path) -> PathBuf {
 /// `$YUMETE_DATA_DIR`), yumete's own user data dir, what shipped beside the
 /// binary, and finally wherever **yume** installed its own tables.
 pub fn data_search_dirs() -> Vec<PathBuf> {
-    data_search_layers().into_iter().map(|found| found.dir).collect()
+    data_search_layers()
+        .into_iter()
+        .map(|found| found.dir)
+        .collect()
 }
 
 /// Who put a search directory on the list.
@@ -5006,7 +5231,10 @@ pub fn data_search_layers() -> Vec<SearchDir> {
     let mut add = |source: DataSource, dirs: Vec<PathBuf>| {
         found.extend(dirs.into_iter().map(|dir| SearchDir { source, dir }));
     };
-    add(DataSource::Config, NAMED_DATA_DIRS.get().cloned().unwrap_or_default());
+    add(
+        DataSource::Config,
+        NAMED_DATA_DIRS.get().cloned().unwrap_or_default(),
+    );
     add(DataSource::Env, env_data_dirs());
     add(DataSource::Prefix, installed_data_dirs());
     #[cfg(windows)]
@@ -5338,32 +5566,84 @@ struct RawTheme {
 /// file's value is, and the colour of the theme it sets. The check and the
 /// reading both go down this one list, so a key is never checked and then
 /// not read, or read and never checked.
-type ColourKey = (&'static str, fn(&RawTheme) -> &Option<String>, fn(&mut ThemeConfig) -> &mut (u8, u8, u8));
+type ColourKey = (
+    &'static str,
+    fn(&RawTheme) -> &Option<String>,
+    fn(&mut ThemeConfig) -> &mut (u8, u8, u8),
+);
 const COLOUR_KEYS: [ColourKey; 24] = [
     ("ink", |raw| &raw.ink, |theme| &mut theme.dark.ink),
     ("paper", |raw| &raw.paper, |theme| &mut theme.dark.paper),
-    ("ink_light", |raw| &raw.ink_light, |theme| &mut theme.light.ink),
-    ("paper_light", |raw| &raw.paper_light, |theme| &mut theme.light.paper),
+    (
+        "ink_light",
+        |raw| &raw.ink_light,
+        |theme| &mut theme.light.ink,
+    ),
+    (
+        "paper_light",
+        |raw| &raw.paper_light,
+        |theme| &mut theme.light.paper,
+    ),
     ("mark", |raw| &raw.mark, |theme| &mut theme.mark_dark),
-    ("mark_light", |raw| &raw.mark_light, |theme| &mut theme.mark_light),
+    (
+        "mark_light",
+        |raw| &raw.mark_light,
+        |theme| &mut theme.mark_light,
+    ),
     ("gold", |raw| &raw.gold, |theme| &mut theme.gold_dark),
-    ("gold_light", |raw| &raw.gold_light, |theme| &mut theme.gold_light),
+    (
+        "gold_light",
+        |raw| &raw.gold_light,
+        |theme| &mut theme.gold_light,
+    ),
     ("purple", |raw| &raw.purple, |theme| &mut theme.purple_dark),
-    ("purple_light", |raw| &raw.purple_light, |theme| &mut theme.purple_light),
+    (
+        "purple_light",
+        |raw| &raw.purple_light,
+        |theme| &mut theme.purple_light,
+    ),
     ("green", |raw| &raw.green, |theme| &mut theme.green_dark),
-    ("green_light", |raw| &raw.green_light, |theme| &mut theme.green_light),
+    (
+        "green_light",
+        |raw| &raw.green_light,
+        |theme| &mut theme.green_light,
+    ),
     ("azure", |raw| &raw.azure, |theme| &mut theme.azure_dark),
-    ("azure_light", |raw| &raw.azure_light, |theme| &mut theme.azure_light),
+    (
+        "azure_light",
+        |raw| &raw.azure_light,
+        |theme| &mut theme.azure_light,
+    ),
     ("amber", |raw| &raw.amber, |theme| &mut theme.amber_dark),
-    ("amber_light", |raw| &raw.amber_light, |theme| &mut theme.amber_light),
+    (
+        "amber_light",
+        |raw| &raw.amber_light,
+        |theme| &mut theme.amber_light,
+    ),
     ("orange", |raw| &raw.orange, |theme| &mut theme.orange_dark),
-    ("orange_light", |raw| &raw.orange_light, |theme| &mut theme.orange_light),
+    (
+        "orange_light",
+        |raw| &raw.orange_light,
+        |theme| &mut theme.orange_light,
+    ),
     ("pink", |raw| &raw.pink, |theme| &mut theme.pink_dark),
-    ("pink_light", |raw| &raw.pink_light, |theme| &mut theme.pink_light),
+    (
+        "pink_light",
+        |raw| &raw.pink_light,
+        |theme| &mut theme.pink_light,
+    ),
     ("cyan", |raw| &raw.cyan, |theme| &mut theme.cyan_dark),
-    ("cyan_light", |raw| &raw.cyan_light, |theme| &mut theme.cyan_light),
+    (
+        "cyan_light",
+        |raw| &raw.cyan_light,
+        |theme| &mut theme.cyan_light,
+    ),
     ("lime", |raw| &raw.lime, |theme| &mut theme.lime_dark),
-    ("lime_light", |raw| &raw.lime_light, |theme| &mut theme.lime_light),
+    (
+        "lime_light",
+        |raw| &raw.lime_light,
+        |theme| &mut theme.lime_light,
+    ),
 ];
 
 /// `[keys]`: a table per mode, each read line by line (step 5 of the
@@ -5429,7 +5709,10 @@ struct RawKeymapKeys {
 
 impl RawKeymapKeys {
     fn is_empty(&self) -> bool {
-        self.normal.is_empty() && self.select.is_empty() && self.insert.is_empty() && self.strays.is_empty()
+        self.normal.is_empty()
+            && self.select.is_empty()
+            && self.insert.is_empty()
+            && self.strays.is_empty()
     }
 }
 
@@ -5468,27 +5751,122 @@ macro_rules! take {
 impl RawConfig {
     /// Overlay `other` onto `self`, field by field (later wins; keymaps extend).
     fn merge(&mut self, other: RawConfig) {
-        let RawConfig { editor, theme, panel, ime, syntax: by_name, keys, export, language: runners, lsp: servers } =
-            other;
-        overlay!(self.editor, editor, RawEditor {
-            tab_width, indent_width, line_numbers, scrolloff, wheel_step, mouse, picker_browse,
-            mouse_hover, mouse_hover_text, mouse_hover_delay, line_number_fill, diff_gutter, diff_fold,
-            end_of_line_diagnostics, modeline, maths_preview, maths_in_place, preview_fit, preview_theme,
-            preview_vertical, preview_font_family, yank_flash, selection_highlight,
-            selection_highlight_case, selection_highlight_glyphs, heading_folds, block_comment_lines,
-            indent_guides, indent_guides_character, indent_guides_skip_levels, indent_guides_scope,
-            screenshot, indent_hint, auto_pairs, undo_steps, indent_symbol, table_rules, table_cell,
-            table_row_lines, language_key, show_segmentation, word_level, word_mark, vertical_keys,
-            segmentation_threshold, layout, zong_length, indent, pages_vertical, pages_horizontal,
-            session, remember, history, language, zong_gap, word_completion, completion_page_size,
-            signature_help_docs, show_chaifen, show_ruby, ruby_dialects, usage_groups, tatechuyoko,
-            code_highlight, show_line_breaks, hanging_punctuation, soft_wrap, insert_final_newline,
-            which_wrap, autosave, reload_auto, ambiguous_width, tabs, icons, syntax, rulers, tint_past,
-            measure, centre_measure, scrollbar, hud, key_menu_delay, scrollbar_marks, hard_wrap,
-            char_info, status_count, inactive_status, unicode_alarm, whitespace,
-            whitespace_space_character, whitespace_tab_character, command_line, signature,
-            sidebar_buttons, smart_case, fuzzy_search, margin, tab_inserts, paper_ticks,
-        });
+        let RawConfig {
+            editor,
+            theme,
+            panel,
+            ime,
+            syntax: by_name,
+            keys,
+            export,
+            language: runners,
+            lsp: servers,
+        } = other;
+        overlay!(
+            self.editor,
+            editor,
+            RawEditor {
+                tab_width,
+                indent_width,
+                line_numbers,
+                scrolloff,
+                wheel_step,
+                mouse,
+                picker_browse,
+                mouse_hover,
+                mouse_hover_text,
+                mouse_hover_delay,
+                line_number_fill,
+                diff_gutter,
+                diff_fold,
+                end_of_line_diagnostics,
+                modeline,
+                maths_preview,
+                maths_in_place,
+                preview_fit,
+                preview_theme,
+                preview_vertical,
+                preview_font_family,
+                yank_flash,
+                selection_highlight,
+                selection_highlight_case,
+                selection_highlight_glyphs,
+                heading_folds,
+                block_comment_lines,
+                indent_guides,
+                indent_guides_character,
+                indent_guides_skip_levels,
+                indent_guides_scope,
+                screenshot,
+                indent_hint,
+                auto_pairs,
+                undo_steps,
+                indent_symbol,
+                table_rules,
+                table_cell,
+                table_row_lines,
+                language_key,
+                show_segmentation,
+                word_level,
+                word_mark,
+                vertical_keys,
+                segmentation_threshold,
+                layout,
+                zong_length,
+                indent,
+                pages_vertical,
+                pages_horizontal,
+                session,
+                remember,
+                history,
+                language,
+                zong_gap,
+                word_completion,
+                completion_page_size,
+                signature_help_docs,
+                show_chaifen,
+                show_ruby,
+                ruby_dialects,
+                usage_groups,
+                tatechuyoko,
+                code_highlight,
+                show_line_breaks,
+                hanging_punctuation,
+                soft_wrap,
+                insert_final_newline,
+                which_wrap,
+                autosave,
+                reload_auto,
+                ambiguous_width,
+                tabs,
+                icons,
+                syntax,
+                rulers,
+                tint_past,
+                measure,
+                centre_measure,
+                scrollbar,
+                hud,
+                key_menu_delay,
+                scrollbar_marks,
+                hard_wrap,
+                char_info,
+                status_count,
+                inactive_status,
+                unicode_alarm,
+                whitespace,
+                whitespace_space_character,
+                whitespace_tab_character,
+                command_line,
+                signature,
+                sidebar_buttons,
+                smart_case,
+                fuzzy_search,
+                margin,
+                tab_inserts,
+                paper_ticks,
+            }
+        );
         overlay!(self.ime, ime, RawIme {
             scheme, start, commit, data_dirs, system, others, annotation, charset, charset_sort, lanes,
             single_char, sentence_single_char, word_show, learn;
@@ -5525,15 +5903,57 @@ impl RawConfig {
             ink, paper
         });
         let _ = (ink, paper);
-        overlay!(self.export, export, RawExport {
-            vertical, hanging, ruby_html, ruby_typst, ruby_markdown, page, vertical_latin, font_family,
-        });
-        overlay!(self.theme, theme, RawTheme {
-            name, mode, ground, status_bar, ink, paper, ink_light, paper_light, mark, mark_light, gold,
-            gold_light, purple, purple_light, green, green_light, azure, azure_light, amber, amber_light,
-            orange, orange_light, pink, pink_light, cyan, cyan_light, lime, lime_light, fill, inactive,
-            focus,
-        });
+        overlay!(
+            self.export,
+            export,
+            RawExport {
+                vertical,
+                hanging,
+                ruby_html,
+                ruby_typst,
+                ruby_markdown,
+                page,
+                vertical_latin,
+                font_family,
+            }
+        );
+        overlay!(
+            self.theme,
+            theme,
+            RawTheme {
+                name,
+                mode,
+                ground,
+                status_bar,
+                ink,
+                paper,
+                ink_light,
+                paper_light,
+                mark,
+                mark_light,
+                gold,
+                gold_light,
+                purple,
+                purple_light,
+                green,
+                green_light,
+                azure,
+                azure_light,
+                amber,
+                amber_light,
+                orange,
+                orange_light,
+                pink,
+                pink_light,
+                cyan,
+                cyan_light,
+                lime,
+                lime_light,
+                fill,
+                inactive,
+                focus,
+            }
+        );
         overlay!(self.keys, keys, RawKeys {
             preset, flavor, inherit;
             normal, select, insert, table, prompt, picker, picker_list, sidebar, field, preview, helix, vim,
@@ -5552,7 +5972,12 @@ impl RawConfig {
         merge_key_tables(&mut self.keys.field, field);
         merge_key_tables(&mut self.keys.preview, preview);
         for (mine, theirs) in [(&mut self.keys.helix, helix), (&mut self.keys.vim, vim)] {
-            let RawKeymapKeys { normal, select, insert, strays } = theirs;
+            let RawKeymapKeys {
+                normal,
+                select,
+                insert,
+                strays,
+            } = theirs;
             merge_key_tables(&mut mine.normal, normal);
             merge_key_tables(&mut mine.select, select);
             merge_key_tables(&mut mine.insert, insert);
@@ -5575,7 +6000,17 @@ impl RawConfig {
     /// Warning: **`into_config()` 那一支把話丟掉**。它是兩個測試助手的入口
     /// （`from_toml`／`from_sources`），那裏没有人收；真正讀檔的那條路走這一支。
     fn into_config_saying(self, problems: &mut Vec<String>) -> Config {
-        let RawConfig { editor, theme, panel, ime, syntax, keys, export, language, lsp } = self;
+        let RawConfig {
+            editor,
+            theme,
+            panel,
+            ime,
+            syntax,
+            keys,
+            export,
+            language,
+            lsp,
+        } = self;
         let mut config = Config::default();
         // Section by section, in the order their problems are said.
         //
@@ -5646,8 +6081,14 @@ fn rulers_held(problems: &mut Vec<String>, want: Vec<usize>) -> Vec<usize> {
         match (low..=high).contains(&column) {
             true => kept.push(column),
             false => problems.push(said(
-                format!("[editor] rulers：输入的 {column} 不在合法范围 {}", span(low, high)),
-                format!("[editor] rulers：輸入的 {column} 不在合法範圍 {}", span(low, high)),
+                format!(
+                    "[editor] rulers：输入的 {column} 不在合法范围 {}",
+                    span(low, high)
+                ),
+                format!(
+                    "[editor] rulers：輸入的 {column} 不在合法範圍 {}",
+                    span(low, high)
+                ),
                 format!("[editor] rulers: {column} is outside {}", span(low, high)),
             )),
         }
@@ -5711,7 +6152,11 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
             )),
         }
     }
-    if let Some(word) = raw.end_of_line_diagnostics.as_deref().and_then(eol_diagnostics_word) {
+    if let Some(word) = raw
+        .end_of_line_diagnostics
+        .as_deref()
+        .and_then(eol_diagnostics_word)
+    {
         out.end_of_line_diagnostics = word.to_string();
     }
     if let Some(word) = raw.selection_highlight_case.as_deref() {
@@ -5732,8 +6177,13 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         }
     }
     if let Some(skip) = raw.indent_guides_skip_levels {
-        out.indent_guides_skip_levels =
-            held(problems, "[editor] indent_guides_skip_levels", skip, skip.min(8), &span(0, 8));
+        out.indent_guides_skip_levels = held(
+            problems,
+            "[editor] indent_guides_skip_levels",
+            skip,
+            skip.min(8),
+            &span(0, 8),
+        );
     }
     // Unlike `[export] font_family`, an empty list is a value here: it
     // says "the export's", and a layer above may say it over one below.
@@ -5752,7 +6202,11 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
             )),
         }
     }
-    if let Some(level) = raw.word_level.as_deref().and_then(yumete_cjk::WordLevel::parse) {
+    if let Some(level) = raw
+        .word_level
+        .as_deref()
+        .and_then(yumete_cjk::WordLevel::parse)
+    {
         out.word_level = level;
     }
     // `off` is one of the ways; naming a way turns it on.
@@ -5766,7 +6220,11 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         }
         None => {}
     }
-    if let Some(way) = raw.vertical_keys.as_deref().and_then(yumete_cjk::VerticalKeys::parse) {
+    if let Some(way) = raw
+        .vertical_keys
+        .as_deref()
+        .and_then(yumete_cjk::VerticalKeys::parse)
+    {
         out.vertical_keys = way;
     }
     if let Some(layout) = raw.layout {
@@ -5782,10 +6240,22 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         out.indent = held(problems, "[editor] indent", n, n.min(8), &span(0, 8));
     }
     if let Some(n) = raw.pages_vertical {
-        out.pages_vertical = held(problems, "[editor] pages_vertical", n, n.clamp(1, 4), &span(1, 4));
+        out.pages_vertical = held(
+            problems,
+            "[editor] pages_vertical",
+            n,
+            n.clamp(1, 4),
+            &span(1, 4),
+        );
     }
     if let Some(n) = raw.pages_horizontal {
-        out.pages_horizontal = held(problems, "[editor] pages_horizontal", n, n.clamp(1, 4), &span(1, 4));
+        out.pages_horizontal = held(
+            problems,
+            "[editor] pages_horizontal",
+            n,
+            n.clamp(1, 4),
+            &span(1, 4),
+        );
     }
     if let Some(length) = raw.zong_length {
         // Below ~4 a 縱 stops being a column of text; above 64 no terminal
@@ -5795,14 +6265,31 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         // **下界 8，和 `:view-wrap-height` 同一個數**（`MIN_WRAP_WIDTH`）——同一個
         // 設置不許有兩個下界。8 是安全線不是口味：比它窄，一個全角字會被擠到自己那一行上，没完没了。
         let kept = if length == 0 { 0 } else { length.clamp(8, 64) };
-        out.zong_length = held(problems, "[editor] zong_length", length, kept, &zero_or(8, 64));
+        out.zong_length = held(
+            problems,
+            "[editor] zong_length",
+            length,
+            kept,
+            &zero_or(8, 64),
+        );
     }
     if let Some(n) = raw.word_completion {
-        out.word_completion = held(problems, "[editor] word_completion", n, n.min(20), &span(0, 20));
+        out.word_completion = held(
+            problems,
+            "[editor] word_completion",
+            n,
+            n.min(20),
+            &span(0, 20),
+        );
     }
     if let Some(n) = raw.completion_page_size {
-        out.completion_page_size =
-            held(problems, "[editor] completion_page_size", n, n.clamp(1, 20), &span(1, 20));
+        out.completion_page_size = held(
+            problems,
+            "[editor] completion_page_size",
+            n,
+            n.clamp(1, 20),
+            &span(1, 20),
+        );
     }
     if let Some(gap) = raw.zong_gap {
         out.zong_gap = held(problems, "[editor] zong_gap", gap, gap.min(4), &span(0, 4));
@@ -5840,8 +6327,12 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         }
         if bad.iter().any(|c| *c != 's') {
             problems.push(said(
-                format!("[editor] which_wrap = \"{written}\"：出现了不合法字母。只允许 b h l < > ~"),
-                format!("[editor] which_wrap = \"{written}\"：出現了不合法字母。只允許 b h l < > ~"),
+                format!(
+                    "[editor] which_wrap = \"{written}\"：出现了不合法字母。只允许 b h l < > ~"
+                ),
+                format!(
+                    "[editor] which_wrap = \"{written}\"：出現了不合法字母。只允許 b h l < > ~"
+                ),
                 format!("[editor] which_wrap = \"{written}\": only the letters b h l < > ~"),
             ));
         }
@@ -5851,10 +6342,22 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         out.rulers = rulers_held(problems, columns);
     }
     if let Some(column) = raw.tint_past {
-        out.tint_past = held(problems, "[editor] tint_past", column, column.min(400), &span(0, 400));
+        out.tint_past = held(
+            problems,
+            "[editor] tint_past",
+            column,
+            column.min(400),
+            &span(0, 400),
+        );
     }
     if let Some(measure) = raw.measure {
-        out.measure = held(problems, "[editor] measure", measure, measure.min(400), &span(0, 400));
+        out.measure = held(
+            problems,
+            "[editor] measure",
+            measure,
+            measure.min(400),
+            &span(0, 400),
+        );
     }
     // Below zero is one value, never, however it is written; the rest is
     // held to the range the row declares, as any count is.
@@ -5865,11 +6368,19 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         };
     }
     if let Some(words) = raw.scrollbar_marks {
-        out.scrollbar_marks =
-            words.into_iter().filter(|w| SCROLLBAR_MARK_WORDS.contains(&w.as_str())).collect();
+        out.scrollbar_marks = words
+            .into_iter()
+            .filter(|w| SCROLLBAR_MARK_WORDS.contains(&w.as_str()))
+            .collect();
     }
     if let Some(width) = raw.hard_wrap {
-        out.hard_wrap = held(problems, "[editor] hard_wrap", width, width.min(400), &span(0, 400));
+        out.hard_wrap = held(
+            problems,
+            "[editor] hard_wrap",
+            width,
+            width.min(400),
+            &span(0, 400),
+        );
     }
     if let Some(word) = raw.whitespace.as_deref() {
         if WHITESPACE_WORDS.contains(&word) {
@@ -5879,8 +6390,16 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
     // **One character, one cell wide**, as the indent guide's: anything
     // else keeps the factory's.
     for (key, written, kept) in [
-        ("whitespace_space_character", raw.whitespace_space_character, &mut out.whitespace_space_character),
-        ("whitespace_tab_character", raw.whitespace_tab_character, &mut out.whitespace_tab_character),
+        (
+            "whitespace_space_character",
+            raw.whitespace_space_character,
+            &mut out.whitespace_space_character,
+        ),
+        (
+            "whitespace_tab_character",
+            raw.whitespace_tab_character,
+            &mut out.whitespace_tab_character,
+        ),
     ] {
         let Some(character) = written else { continue };
         match one_character(&character, true) {
@@ -5901,7 +6420,13 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         _ => {}
     }
     if let Some(ticks) = raw.paper_ticks {
-        out.paper_ticks = held(problems, "[editor] paper_ticks", ticks, ticks.min(64), &span(0, 64));
+        out.paper_ticks = held(
+            problems,
+            "[editor] paper_ticks",
+            ticks,
+            ticks.min(64),
+            &span(0, 64),
+        );
     }
     if let Some(tabs) = raw.tabs {
         if let Some(parsed) = Tabs::parse(&tabs) {
@@ -5955,7 +6480,11 @@ fn languages_into(
         let named: Vec<Server> = raw
             .into_list()
             .into_iter()
-            .map(|one| Server { command: one.command, args: one.args, config: one.config })
+            .map(|one| Server {
+                command: one.command,
+                args: one.args,
+                config: one.config,
+            })
             .collect();
         servers.insert(language, named);
     }
@@ -5972,7 +6501,10 @@ fn ime_into(raw: RawIme, out: &mut ImeConfig) {
         out.commit = commit_tag(&commit).map(String::from);
     }
     if let Some(dirs) = raw.data_dirs {
-        out.data_dirs = dirs.iter().map(|d| PathBuf::from(expand_tilde(d))).collect();
+        out.data_dirs = dirs
+            .iter()
+            .map(|d| PathBuf::from(expand_tilde(d)))
+            .collect();
     }
     if let Some(system) = raw.system {
         out.system = SystemImePolicy::from_config(&system);
@@ -5985,7 +6517,10 @@ fn ime_into(raw: RawIme, out: &mut ImeConfig) {
     if let Some(word) = raw.charset.filter(|w| CHARSET_WORDS.contains(&w.as_str())) {
         out.charset = word;
     }
-    if let Some(word) = raw.charset_sort.filter(|w| CHARSET_SORT_WORDS.contains(&w.as_str())) {
+    if let Some(word) = raw
+        .charset_sort
+        .filter(|w| CHARSET_SORT_WORDS.contains(&w.as_str()))
+    {
         out.charset_sort = word;
     }
     if let Some(lanes) = raw.lanes {
@@ -5994,16 +6529,23 @@ fn ime_into(raw: RawIme, out: &mut ImeConfig) {
             .filter(|l| LANE_WORDS.contains(&l.as_str()))
             .collect();
     }
-    if let Some(word) = raw.single_char.filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str())) {
+    if let Some(word) = raw
+        .single_char
+        .filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str()))
+    {
         out.single_char = word;
     }
-    if let Some(word) =
-        raw.sentence_single_char.filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str()))
+    if let Some(word) = raw
+        .sentence_single_char
+        .filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str()))
     {
         out.sentence_single_char = word;
     }
     if let Some(words) = raw.word_show {
-        out.word_show = words.into_iter().filter(|w| WORD_SHOW_WORDS.contains(&w.as_str())).collect();
+        out.word_show = words
+            .into_iter()
+            .filter(|w| WORD_SHOW_WORDS.contains(&w.as_str()))
+            .collect();
     }
     out.annotation_modes = annotation_modes_from(&raw.annotation_modes);
     if let Some(word) = raw.annotation {
@@ -6077,7 +6619,10 @@ fn panel_into(raw: RawPanel, out: &mut PanelConfig, problems: &mut Vec<String>) 
             // 一個都不全角的時候不必把同一串字說兩遍。
             let (which_s, which) = match narrow == markers {
                 true => (format!("「{markers}」"), format!("「{markers}」")),
-                false => (format!("「{markers}」里的「{narrow}」"), format!("「{markers}」裏的「{narrow}」")),
+                false => (
+                    format!("「{markers}」里的「{narrow}」"),
+                    format!("「{markers}」裏的「{narrow}」"),
+                ),
             };
             let which_en = match narrow == markers {
                 true => format!("\"{markers}\" is"),
@@ -6102,7 +6647,13 @@ fn panel_into(raw: RawPanel, out: &mut PanelConfig, problems: &mut Vec<String>) 
         // Above nine there is no key left to choose with. **One is allowed**
         // — yume itself allows it, and a page of one is a real setting: the
         // panel then says what Space would commit and nothing else.
-        out.page_size = held(problems, "[panel] page_size", size, size.clamp(1, 9), &span(1, 9));
+        out.page_size = held(
+            problems,
+            "[panel] page_size",
+            size,
+            size.clamp(1, 9),
+            &span(1, 9),
+        );
     }
     // An unknown word leaves the default standing, the way an unknown
     // layout does: a config file is read once, and a typo in it must not
@@ -6176,15 +6727,43 @@ fn keys_into(raw: RawKeys, out: &mut KeyConfig, problems: &mut Vec<String>) {
     // time.
     let mut keys = KeyBindings::default();
     let mut shapes = yumete_cjk::KeyShapes::default();
-    read_key_table("normal", &raw.normal, &mut keys.normal, &mut keys.labels, &mut shapes.normal, problems);
-    read_key_table("select", &raw.select, &mut keys.select, &mut keys.labels, &mut shapes.select, problems);
+    read_key_table(
+        "normal",
+        &raw.normal,
+        &mut keys.normal,
+        &mut keys.labels,
+        &mut shapes.normal,
+        problems,
+    );
+    read_key_table(
+        "select",
+        &raw.select,
+        &mut keys.select,
+        &mut keys.labels,
+        &mut shapes.select,
+        problems,
+    );
     // Insert mode holds a run of keys (`j` of `jk`) without a menu, so a
     // `label` there names nothing, and its
     // tables are runs, not groups.
     let mut no_menu = HashMap::new();
     let mut runs_only = yumete_cjk::KeyShape::default();
-    read_key_table("insert", &raw.insert, &mut keys.insert, &mut no_menu, &mut runs_only, problems);
-    read_key_table("table", &raw.table, &mut keys.table, &mut keys.labels, &mut shapes.table, problems);
+    read_key_table(
+        "insert",
+        &raw.insert,
+        &mut keys.insert,
+        &mut no_menu,
+        &mut runs_only,
+        problems,
+    );
+    read_key_table(
+        "table",
+        &raw.table,
+        &mut keys.table,
+        &mut keys.labels,
+        &mut shapes.table,
+        problems,
+    );
     out.normal = keys.normal;
     out.select = keys.select;
     out.insert = keys.insert;
@@ -6204,8 +6783,22 @@ fn keys_into(raw: RawKeys, out: &mut KeyConfig, problems: &mut Vec<String>) {
     ] {
         let mut labels = HashMap::new();
         let mut shapes = yumete_cjk::KeyShapes::default();
-        read_key_table(&format!("{word}.normal"), &raw.normal, &mut out.normal, &mut labels, &mut shapes.normal, problems);
-        read_key_table(&format!("{word}.select"), &raw.select, &mut out.select, &mut labels, &mut shapes.select, problems);
+        read_key_table(
+            &format!("{word}.normal"),
+            &raw.normal,
+            &mut out.normal,
+            &mut labels,
+            &mut shapes.normal,
+            problems,
+        );
+        read_key_table(
+            &format!("{word}.select"),
+            &raw.select,
+            &mut out.select,
+            &mut labels,
+            &mut shapes.select,
+            problems,
+        );
         let mut runs_only = yumete_cjk::KeyShape::default();
         read_key_table(
             &format!("{word}.insert"),
@@ -6238,7 +6831,12 @@ fn keys_into(raw: RawKeys, out: &mut KeyConfig, problems: &mut Vec<String>) {
             ),
         ));
     }
-    if let Some(level) = raw.flavor.as_ref().and_then(|v| v.as_str()).and_then(FlavorLevel::parse) {
+    if let Some(level) = raw
+        .flavor
+        .as_ref()
+        .and_then(|v| v.as_str())
+        .and_then(FlavorLevel::parse)
+    {
         out.flavor.level = level;
     }
     for (id, on) in &raw.flavor_items {
@@ -6249,7 +6847,12 @@ fn keys_into(raw: RawKeys, out: &mut KeyConfig, problems: &mut Vec<String>) {
     if let Some(on) = raw.inherit.as_ref().and_then(toml::Value::as_bool) {
         out.inherit = on;
     }
-    if let Some(preset) = raw.preset.as_ref().and_then(toml::Value::as_str).and_then(KeyPreset::parse) {
+    if let Some(preset) = raw
+        .preset
+        .as_ref()
+        .and_then(toml::Value::as_str)
+        .and_then(KeyPreset::parse)
+    {
         out.preset = preset;
     }
 }
@@ -6269,7 +6872,9 @@ struct KeyBindings {
 fn merge_key_tables(into: &mut toml::Table, from: toml::Table) {
     for (key, value) in from {
         match (into.get_mut(&key), value) {
-            (Some(toml::Value::Table(mine)), toml::Value::Table(theirs)) => merge_key_tables(mine, theirs),
+            (Some(toml::Value::Table(mine)), toml::Value::Table(theirs)) => {
+                merge_key_tables(mine, theirs)
+            }
             (_, value) => {
                 into.insert(key, value);
             }
@@ -6301,9 +6906,8 @@ pub fn helix_key(key: &str) -> Result<String, ()> {
     let named = match lower.as_str() {
         "ret" | "enter" => Some("enter"),
         "del" | "delete" => Some("delete"),
-        "space" | "tab" | "backspace" | "up" | "down" | "left" | "right" | "home" | "end" | "pageup" | "pagedown" => {
-            Some(lower.as_str())
-        }
+        "space" | "tab" | "backspace" | "up" | "down" | "left" | "right" | "home" | "end"
+        | "pageup" | "pagedown" => Some(lower.as_str()),
         _ => None,
     };
     let single = match lower.as_str() {
@@ -6313,7 +6917,9 @@ pub fn helix_key(key: &str) -> Result<String, ()> {
         _ => None,
     };
     let unbindable = matches!(lower.as_str(), "esc" | "ins" | "insert" | "null")
-        || (lower.len() > 1 && lower.starts_with('f') && lower[1..].chars().all(|c| c.is_ascii_digit()));
+        || (lower.len() > 1
+            && lower.starts_with('f')
+            && lower[1..].chars().all(|c| c.is_ascii_digit()));
     match (named, single) {
         _ if unbindable => Err(()),
         (_, Some(c)) => Ok(format!("{mods}{c}")),
@@ -6359,7 +6965,10 @@ fn read_key_table(
         match value {
             toml::Value::String(one) => Some(vec![one.clone()]),
             toml::Value::Array(many) => {
-                let strings: Option<Vec<String>> = many.iter().map(|v| v.as_str().map(str::to_string)).collect();
+                let strings: Option<Vec<String>> = many
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_string))
+                    .collect();
                 strings.filter(|s| !s.is_empty())
             }
             _ => None,
@@ -6454,14 +7063,29 @@ fn read_key_table(
                     commands
                 }
                 toml::Value::Table(inner) => {
-                    shape.groups.push(yumete_cjk::KeyGroup { path: run.clone(), sticky: false, inherit: true });
+                    shape.groups.push(yumete_cjk::KeyGroup {
+                        path: run.clone(),
+                        sticky: false,
+                        inherit: true,
+                    });
                     shape.order.push(run.clone());
                     // `[keys.normal.space]`: the Space group, not the Space key.
-                    let space = space || (path.is_empty() && yumete_cjk::actions::written(&key_written) == " ");
+                    let space = space
+                        || (path.is_empty() && yumete_cjk::actions::written(&key_written) == " ");
                     if space {
                         shape.in_space_table.insert(run.clone());
                     }
-                    walk(&format!("{header}.{key}"), &run, space, inner, out, labels, shape, spelt, problems);
+                    walk(
+                        &format!("{header}.{key}"),
+                        &run,
+                        space,
+                        inner,
+                        out,
+                        labels,
+                        shape,
+                        spelt,
+                        problems,
+                    );
                     continue;
                 }
                 value => match commands_of(value) {
@@ -6475,7 +7099,10 @@ fn read_key_table(
             if key.is_empty() {
                 continue;
             }
-            match commands.iter().find(|one| yumete_cjk::actions::bound(one).is_none()) {
+            match commands
+                .iter()
+                .find(|one| yumete_cjk::actions::bound(one).is_none())
+            {
                 None => {
                     if space {
                         shape.in_space_table.insert(run.clone());
@@ -6511,7 +7138,17 @@ fn read_key_table(
             }
         }
     }
-    walk(mode, "", false, table, out, labels, shape, &mut HashMap::new(), problems);
+    walk(
+        mode,
+        "",
+        false,
+        table,
+        out,
+        labels,
+        shape,
+        &mut HashMap::new(),
+        problems,
+    );
 }
 
 /// **`[keys.prompt]`, `[keys.picker]` or `[keys.sidebar]`, line by line**:
@@ -6531,12 +7168,18 @@ fn read_place_table(
             continue;
         };
         // A run (`gg`) or a nested table: these places have no groups.
-        let one_key = yumete_cjk::actions::written(&run).chars().filter(|&c| c != yumete_cjk::actions::ALT).count() == 1;
+        let one_key = yumete_cjk::actions::written(&run)
+            .chars()
+            .filter(|&c| c != yumete_cjk::actions::ALT)
+            .count()
+            == 1;
         if !one_key || value.is_table() {
             problems.push(said(
                 format!("[keys.{header}] {key}：这张表一行只绑一个键，跳过了"),
                 format!("[keys.{header}] {key}：這張表一行只綁一個鍵，跳過了"),
-                format!("[keys.{header}] {key}: this table binds one key a line, so it was skipped"),
+                format!(
+                    "[keys.{header}] {key}: this table binds one key a line, so it was skipped"
+                ),
             ));
             continue;
         }
@@ -6633,8 +7276,8 @@ mod runner_tests {
         assert_eq!(parse_hex("#1a2B3c"), Some((0x1a, 0x2b, 0x3c)));
         assert_eq!(parse_hex("  1a2b3c  "), Some((0x1a, 0x2b, 0x3c)));
         for bad in [
-            "#aあbc",     // six bytes, four characters — the crash
-            "#あいう",    // nine bytes, three characters
+            "#aあbc",  // six bytes, four characters — the crash
+            "#あいう", // nine bytes, three characters
             "#12345",
             "#1234567",
             "",
@@ -6648,7 +7291,10 @@ mod runner_tests {
 
     #[test]
     fn a_placeholder_is_one_whole_argument() {
-        let r = Runner { run: "tinymist preview --no-open {file}".into(), kind: RunKind::Server };
+        let r = Runner {
+            run: "tinymist preview --no-open {file}".into(),
+            kind: RunKind::Server,
+        };
         // **Nothing in a file name can start a second command**: there is no
         // shell, and the substitution never re-splits.
         let argv = r.argv("/書/第一章;rm -rf ~.md").unwrap();
@@ -6657,7 +7303,10 @@ mod runner_tests {
             ["tinymist", "preview", "--no-open", "/書/第一章;rm -rf ~.md"]
         );
         // A quoted argument stays one argument.
-        let r = Runner { run: "fmt --style \"a b\" {file}".into(), kind: RunKind::Once };
+        let r = Runner {
+            run: "fmt --style \"a b\" {file}".into(),
+            kind: RunKind::Once,
+        };
         assert_eq!(r.argv("x.md").unwrap(), ["fmt", "--style", "a b", "x.md"]);
     }
 
@@ -6672,10 +7321,16 @@ mod runner_tests {
             "fmt \"{file}",
             "   ",
         ] {
-            let r = Runner { run: bad.into(), kind: RunKind::Once };
+            let r = Runner {
+                run: bad.into(),
+                kind: RunKind::Once,
+            };
             assert!(r.fault().is_some(), "{bad:?} should be refused");
         }
-        let good = Runner { run: "rumdl check --fix {file}".into(), kind: RunKind::Once };
+        let good = Runner {
+            run: "rumdl check --fix {file}".into(),
+            kind: RunKind::Once,
+        };
         assert_eq!(good.fault(), None);
     }
 
@@ -6705,10 +7360,33 @@ mod runner_tests {
         assert_eq!(named(&bare, "java"), ["jdtls"]);
         assert_eq!(bare.lsp["tsx"][0].args, ["--stdio"]);
         for language in [
-            "ada", "bash", "c", "cpp", "css", "gas", "go", "html", "java", "javascript", "json", "lua",
-            "mojo", "nasm", "pascal", "python", "r", "rust", "toml", "tsx", "typescript", "yaml",
+            "ada",
+            "bash",
+            "c",
+            "cpp",
+            "css",
+            "gas",
+            "go",
+            "html",
+            "java",
+            "javascript",
+            "json",
+            "lua",
+            "mojo",
+            "nasm",
+            "pascal",
+            "python",
+            "r",
+            "rust",
+            "toml",
+            "tsx",
+            "typescript",
+            "yaml",
         ] {
-            assert!(bare.lsp.contains_key(language), "{language} has helix's server");
+            assert!(
+                bare.lsp.contains_key(language),
+                "{language} has helix's server"
+            );
         }
         // Warning: **python 是一串**：它没有那個顯然的答案（helix 列了五個），填一個
         // 等於替人在五個裏猜一個。
@@ -6717,10 +7395,21 @@ mod runner_tests {
         // 符號一律回 `null`——它聲稱 `hoverProvider: true`，可它的 hover 只解釋
         // 自己的規則碼。照 helix 那個次序它排第二，同時裝了 ruff 和 pylsp 的機器
         // 就挑中前者，按 `空格 k` 什麽都看不到。
-        assert_eq!(named(&bare, "python"), ["ty", "pylsp", "jedi-language-server", "ruff"]);
-        assert_eq!(bare.lsp["python"][0].args, ["server"], "每個候選帶自己的參數");
+        assert_eq!(
+            named(&bare, "python"),
+            ["ty", "pylsp", "jedi-language-server", "ruff"]
+        );
+        assert_eq!(
+            bare.lsp["python"][0].args,
+            ["server"],
+            "每個候選帶自己的參數"
+        );
         assert!(bare.lsp["python"][1].args.is_empty(), "pylsp 不帶參數");
-        assert_eq!(bare.lsp["python"][3].args, ["server"], "ruff 要 `ruff server`");
+        assert_eq!(
+            bare.lsp["python"][3].args,
+            ["server"],
+            "ruff 要 `ruff server`"
+        );
 
         // 一個的寫法。
         let config = Config::from_toml(
@@ -6744,14 +7433,19 @@ args = [\"--stdio\"]
 command = \"pylsp\"
 ",
         );
-        assert_eq!(named(&several, "python"), ["basedpyright-langserver", "pylsp"]);
+        assert_eq!(
+            named(&several, "python"),
+            ["basedpyright-langserver", "pylsp"]
+        );
         assert_eq!(several.lsp["python"][0].args, ["--stdio"]);
         assert!(several.lsp["python"][1].args.is_empty());
 
         // Warning: **空的命令是「這種語言不要服務器」**，不是「用默認那個」。
-        let off = Config::from_toml("[lsp.rust]
+        let off = Config::from_toml(
+            "[lsp.rust]
 command = \"\"
-");
+",
+        );
         assert!(off.lsp["rust"][0].command.is_empty(), "關掉了");
     }
 
@@ -6763,11 +7457,25 @@ command = \"\"
         // The vscode servers register no formatter without `provideFormatter`.
         for language in ["css", "html", "json"] {
             let first = &bare.lsp[language][0];
-            assert_eq!(first.config.as_ref().map(|c| &c["provideFormatter"]), Some(&serde_json::json!(true)), "{language}");
+            assert_eq!(
+                first.config.as_ref().map(|c| &c["provideFormatter"]),
+                Some(&serde_json::json!(true)),
+                "{language}"
+            );
         }
-        assert_eq!(bare.lsp["json"][0].config.as_ref().unwrap()["json"]["validate"]["enable"], true);
-        assert_eq!(bare.lsp["css"][0].config.as_ref().unwrap()["css"]["validate"]["enable"], true);
-        assert_eq!(bare.lsp["toml"][0].config, Some(serde_json::json!({})), "taplo's empty table, as helix's");
+        assert_eq!(
+            bare.lsp["json"][0].config.as_ref().unwrap()["json"]["validate"]["enable"],
+            true
+        );
+        assert_eq!(
+            bare.lsp["css"][0].config.as_ref().unwrap()["css"]["validate"]["enable"],
+            true
+        );
+        assert_eq!(
+            bare.lsp["toml"][0].config,
+            Some(serde_json::json!({})),
+            "taplo's empty table, as helix's"
+        );
         assert_eq!(bare.lsp["html"][1].config, None, "superhtml has none");
         assert_eq!(bare.lsp["rust"][0].config, None);
 
@@ -6787,7 +7495,9 @@ files = { watcher = \"server\", exclude = [] }
         );
         assert_eq!(
             config.lsp["go"][0].config,
-            Some(serde_json::json!({ "command": ["golangci-lint", "run", "--output.json.path=stdout"] }))
+            Some(
+                serde_json::json!({ "command": ["golangci-lint", "run", "--output.json.path=stdout"] })
+            )
         );
         assert_eq!(
             config.lsp["rust"][0].config,
@@ -6808,13 +7518,20 @@ command = \"superhtml\"
 args = [\"lsp\"]
 ",
         );
-        assert_eq!(several.lsp["html"][0].config, Some(serde_json::json!({ "provideFormatter": false, "n": 2, "x": 1.5 })));
+        assert_eq!(
+            several.lsp["html"][0].config,
+            Some(serde_json::json!({ "provideFormatter": false, "n": 2, "x": 1.5 }))
+        );
         // Warning: **Named is replaced, not merged**: no `config`, none.
         assert_eq!(several.lsp["html"][1].config, None);
-        let plain = Config::from_toml("[lsp.json]\ncommand = \"vscode-json-language-server\"\nargs = [\"--stdio\"]\n");
-        assert_eq!(plain.lsp["json"][0].config, None, "the factory's is not carried into a named entry");
+        let plain = Config::from_toml(
+            "[lsp.json]\ncommand = \"vscode-json-language-server\"\nargs = [\"--stdio\"]\n",
+        );
+        assert_eq!(
+            plain.lsp["json"][0].config, None,
+            "the factory's is not carried into a named entry"
+        );
     }
-
 }
 
 #[cfg(test)]
@@ -6826,10 +7543,17 @@ mod tests {
     fn heading_folds_and_block_comment_lines_are_settings_read_where_they_were() {
         let (c, said) = Config::from_toml_saying("");
         assert!(c.editor.heading_folds && c.editor.block_comment_lines && said.is_empty());
-        let (c, said) = Config::from_toml_saying("[keys.flavor_items]\nheading_folds = false\nblock_comment_lines = false\n");
-        assert!(!c.editor.heading_folds && !c.editor.block_comment_lines, "under [keys.flavor_items]");
+        let (c, said) = Config::from_toml_saying(
+            "[keys.flavor_items]\nheading_folds = false\nblock_comment_lines = false\n",
+        );
+        assert!(
+            !c.editor.heading_folds && !c.editor.block_comment_lines,
+            "under [keys.flavor_items]"
+        );
         assert!(said.is_empty(), "{said:?}");
-        let (c, _) = Config::from_toml_saying("[editor]\nheading_folds = true\n[keys.flavor_items]\nheading_folds = false\n");
+        let (c, _) = Config::from_toml_saying(
+            "[editor]\nheading_folds = true\n[keys.flavor_items]\nheading_folds = false\n",
+        );
         assert!(c.editor.heading_folds, "[editor] wins");
     }
 
@@ -6850,11 +7574,20 @@ mod tests {
             Config::from_toml_saying("[editor]\npages_vertical = 7\npages_horizontal = 0\n");
         assert_eq!(config.editor.pages_vertical, 4);
         assert_eq!(config.editor.pages_horizontal, 1);
-        assert!(problems.iter().any(|p| p.contains("pages_vertical")), "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("pages_horizontal")), "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("pages_vertical")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("pages_horizontal")),
+            "{problems:?}"
+        );
         // The old key is an unknown one now, which the loader reports as the
         // file failing (`describe`).
-        assert!(toml::from_str::<RawConfig>("[editor]\nbands = 2\n").is_err(), "the old key is not read");
+        assert!(
+            toml::from_str::<RawConfig>("[editor]\nbands = 2\n").is_err(),
+            "the old key is not read"
+        );
     }
 
     #[test]
@@ -6872,7 +7605,9 @@ mod tests {
         let cellar = Path::new("/opt/homebrew/Cellar/yumete/0.1.0/bin/yumete");
         assert_eq!(
             prefix_data_dirs(None, Some(cellar)),
-            vec![PathBuf::from("/opt/homebrew/Cellar/yumete/0.1.0/share/yumete")],
+            vec![PathBuf::from(
+                "/opt/homebrew/Cellar/yumete/0.1.0/share/yumete"
+            )],
             "climbing from the cellar cannot reach the shared prefix"
         );
         assert!(
@@ -6901,7 +7636,10 @@ mod tests {
         use super::{shared_data_dirs, PathBuf};
         assert_eq!(
             shared_data_dirs(None),
-            vec![PathBuf::from("/usr/local/share/yume"), PathBuf::from("/usr/share/yume")],
+            vec![
+                PathBuf::from("/usr/local/share/yume"),
+                PathBuf::from("/usr/share/yume")
+            ],
             "unset means the spec's default, not nothing"
         );
         // An empty (or blank) setting is not「這臺機器没有共用目錄」either —
@@ -6909,7 +7647,10 @@ mod tests {
         assert_eq!(shared_data_dirs(Some(" ")), shared_data_dirs(None));
         assert_eq!(
             shared_data_dirs(Some("/opt/share::/usr/share")),
-            vec![PathBuf::from("/opt/share/yume"), PathBuf::from("/usr/share/yume")],
+            vec![
+                PathBuf::from("/opt/share/yume"),
+                PathBuf::from("/usr/share/yume")
+            ],
             "a set list replaces the default, empty entries dropped"
         );
     }
@@ -6923,10 +7664,23 @@ mod tests {
         let (c, said) = Config::from_toml_saying(
             "[keys.vim.normal]\n\"<tab>\" = \"goto_next_buffer\"\n[keys.helix.insert]\nj = { k = \"normal_mode\" }\n[keys.vim.visual]\nx = \"delete_selection\"\n",
         );
-        assert_eq!(c.keys.vim.normal.get("<tab>").map(|v| v[0].as_str()), Some("goto_next_buffer"));
-        assert!(c.keys.helix.normal.is_empty() && c.keys.normal.is_empty(), "not shared, not helix's");
-        assert!(c.keys.helix.insert.contains_key("jk"), "{:?}", c.keys.helix.insert);
-        assert!(said.iter().any(|s| s.contains("[keys.vim.visual]")), "{said:?}");
+        assert_eq!(
+            c.keys.vim.normal.get("<tab>").map(|v| v[0].as_str()),
+            Some("goto_next_buffer")
+        );
+        assert!(
+            c.keys.helix.normal.is_empty() && c.keys.normal.is_empty(),
+            "not shared, not helix's"
+        );
+        assert!(
+            c.keys.helix.insert.contains_key("jk"),
+            "{:?}",
+            c.keys.helix.insert
+        );
+        assert!(
+            said.iter().any(|s| s.contains("[keys.vim.visual]")),
+            "{said:?}"
+        );
     }
 
     #[test]
@@ -6936,7 +7690,10 @@ mod tests {
         assert_eq!(c.editor.tab_width, 8);
         assert_eq!(c.editor.line_numbers, LineNumbers::Absolute);
         assert_eq!(c.editor.scrolloff, 5);
-        assert_eq!(c.theme.name, "ink", "the name is ASCII; 墨香 is what it means");
+        assert_eq!(
+            c.theme.name, "ink",
+            "the name is ASCII; 墨香 is what it means"
+        );
         assert_eq!(c.theme.dark.ink, (0xD2, 0xCE, 0xC4));
         assert!(c.keys.normal.is_empty());
     }
@@ -6971,9 +7728,15 @@ mod tests {
         // it per scheme — a default here would pin 拼音's 整句 onto 靈明.
         assert_eq!(Config::from_toml("").ime.commit, None);
         let commit = |line: &str| Config::from_toml(line).ime.commit;
-        assert_eq!(commit("[ime]\ncommit = \"fluency\"").as_deref(), Some("fluency"));
+        assert_eq!(
+            commit("[ime]\ncommit = \"fluency\"").as_deref(),
+            Some("fluency")
+        );
         // 自動上屏 is what the habit calls 唯一, and it comes out as yume's tag.
-        assert_eq!(commit("[ime]\ncommit = \"auto\"").as_deref(), Some("unique"));
+        assert_eq!(
+            commit("[ime]\ncommit = \"auto\"").as_deref(),
+            Some("unique")
+        );
         // A word that is not one of the three is dropped rather than passed on
         // as something no front end can read.
         assert_eq!(commit("[ime]\ncommit = \"slow\""), None);
@@ -7010,7 +7773,10 @@ mod tests {
         let mut said = Vec::new();
         Config::complain_about(&raw, &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(Config::from_toml(text).editor.selection_highlight_case, "respect");
+        assert_eq!(
+            Config::from_toml(text).editor.selection_highlight_case,
+            "respect"
+        );
     }
 
     /// **Whitespace marks**: off, `⋅` and `⇥` unless written otherwise; its
@@ -7032,9 +7798,17 @@ mod tests {
         Config::complain_about(&raw, &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(Config::from_toml(text).editor.whitespace, "off");
-        let (c, said) = Config::from_toml_saying("[editor]\nwhitespace_space_character = \".\"\nwhitespace_tab_character = \">\"\n");
+        let (c, said) = Config::from_toml_saying(
+            "[editor]\nwhitespace_space_character = \".\"\nwhitespace_tab_character = \">\"\n",
+        );
         assert!(said.is_empty(), "{said:?}");
-        assert_eq!((c.editor.whitespace_space_character.as_str(), c.editor.whitespace_tab_character.as_str()), (".", ">"));
+        assert_eq!(
+            (
+                c.editor.whitespace_space_character.as_str(),
+                c.editor.whitespace_tab_character.as_str()
+            ),
+            (".", ">")
+        );
         // Two characters, none, and one two cells wide are each refused.
         for bad in ["..", "", "\u{6c34}"] {
             let (c, said) = Config::from_toml_saying(&format!(
@@ -7055,7 +7829,10 @@ mod tests {
             let raw: RawConfig = toml::from_str(&text).unwrap();
             let mut said = Vec::new();
             Config::complain_about(&raw, &mut said);
-            (Config::from_toml(&text).editor.end_of_line_diagnostics, said)
+            (
+                Config::from_toml(&text).editor.end_of_line_diagnostics,
+                said,
+            )
         };
         assert_eq!(Config::from_toml("").editor.end_of_line_diagnostics, "off");
         for (word, means) in [
@@ -7091,7 +7868,10 @@ mod tests {
         // vi's join back on `J` without the editor keeping two spellings.
         assert_eq!(c.keys.normal.get("J").map(|v| v[0].as_str()), Some("@kJ"));
         // …and so may the left (#428).
-        assert_eq!(c.keys.normal.get("toolong").map(|v| v[0].as_str()), Some("@x"));
+        assert_eq!(
+            c.keys.normal.get("toolong").map(|v| v[0].as_str()),
+            Some("@x")
+        );
     }
 
     /// **A right-hand side that is none of the three kinds is left out**, not
@@ -7117,17 +7897,31 @@ mod tests {
             "W" = "kJ"
             "#,
         );
-        assert_eq!(c.keys.normal.get("x"), None, "the typo was installed anyway");
-        assert_eq!(c.keys.normal.get("y").map(|v| v[0].as_str()), Some("delete_selection"));
+        assert_eq!(
+            c.keys.normal.get("x"),
+            None,
+            "the typo was installed anyway"
+        );
+        assert_eq!(
+            c.keys.normal.get("y").map(|v| v[0].as_str()),
+            Some("delete_selection")
+        );
         assert_eq!(c.keys.normal.get("z").map(|v| v[0].as_str()), Some("@kJ"));
         // A `:command` is not a name, so an underscore in one is not a typo.
-        assert_eq!(c.keys.normal.get("Z").map(|v| v[0].as_str()), Some(":write_all"));
+        assert_eq!(
+            c.keys.normal.get("Z").map(|v| v[0].as_str()),
+            Some(":write_all")
+        );
         // The two that the underscore test could not tell apart: a typo with no
         // underscore, and keys that forgot to say they were keys.
-        assert_eq!(c.keys.normal.get("w"), None, "`save` is not a name, and not keys either");
+        assert_eq!(
+            c.keys.normal.get("w"),
+            None,
+            "`save` is not a name, and not keys either"
+        );
         assert_eq!(c.keys.normal.get("W"), None, "keys have to say so: \"@kJ\"");
 
-        use yumete_cjk::actions::{Bound, bound};
+        use yumete_cjk::actions::{bound, Bound};
         assert!(bound("delete_slection").is_none());
         assert!(bound("save").is_none(), "the 2026-10-19 case");
         assert!(bound("kJ").is_none(), "bare keys are no longer a kind");
@@ -7152,7 +7946,10 @@ mod tests {
         let said = problems.join("\n");
         assert!(said.contains("不是動作名"), "{said}");
         assert!(said.contains(":keymap-actions"), "{said}");
-        assert!(said.contains("\"@save\""), "the @ form, with their own string: {said}");
+        assert!(
+            said.contains("\"@save\""),
+            "the @ form, with their own string: {said}"
+        );
     }
 
     #[test]
@@ -7174,7 +7971,10 @@ mod tests {
         let raw: RawConfig = toml::from_str("[editor]\nshow_segmentation = false\n").unwrap();
         let mut problems = Vec::new();
         Config::complain_about(&raw, &mut problems);
-        assert!(problems.iter().any(|p| p.contains("word_mark = \"off\"")), "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("word_mark = \"off\"")),
+            "{problems:?}"
+        );
         // A word nobody defined keeps the default rather than refusing the file.
         let c = Config::from_toml("[editor]\nword_level = \"whatever\"\n");
         assert_eq!(c.editor.word_level, yumete_cjk::WordLevel::Balanced);
@@ -7207,7 +8007,11 @@ mod tests {
         assert_eq!(PanelConfig::default().inline_preedit, InlinePreedit::Off);
         let c = Config::from_toml("[panel]\ndisplay = \"box\"\ninline_preedit = \"preview\"\n");
         assert_eq!(c.panel.display, PanelDisplay::Box, "面板照畫");
-        assert_eq!(c.panel.inline_preedit, InlinePreedit::Preview, "而正在打的那一段寫進正文");
+        assert_eq!(
+            c.panel.inline_preedit,
+            InlinePreedit::Preview,
+            "而正在打的那一段寫進正文"
+        );
         // 框不畫、正文裏是首選，是這兩格一起。
         let c = Config::from_toml("[panel]\ndisplay = \"bottom\"\ninline_preedit = \"preview\"\n");
         assert_eq!(
@@ -7270,12 +8074,19 @@ mod tests {
     #[test]
     fn the_vertical_latin_and_the_fonts_of_an_export() {
         let c = Config::from_toml("");
-        assert!(!c.export.vertical && !c.export.hanging && c.export.ruby_html && c.export.ruby_typst);
-        let c2 = Config::from_toml("[export]\nvertical = true\nhanging = true\nruby_html = false\n");
-        assert!(c2.export.vertical && c2.export.hanging && !c2.export.ruby_html && c2.export.ruby_typst);
+        assert!(
+            !c.export.vertical && !c.export.hanging && c.export.ruby_html && c.export.ruby_typst
+        );
+        let c2 =
+            Config::from_toml("[export]\nvertical = true\nhanging = true\nruby_html = false\n");
+        assert!(
+            c2.export.vertical && c2.export.hanging && !c2.export.ruby_html && c2.export.ruby_typst
+        );
         assert_eq!(c.export.vertical_latin, VerticalLatin::Turn);
         assert_eq!(c.export.font_family, DEFAULT_FONT_FAMILY);
-        let c = Config::from_toml("[export]\nvertical_latin = \"jlreq\"\nfont_family = \"'Songti SC', serif\"\n");
+        let c = Config::from_toml(
+            "[export]\nvertical_latin = \"jlreq\"\nfont_family = \"'Songti SC', serif\"\n",
+        );
         assert_eq!(c.export.vertical_latin, VerticalLatin::Jlreq);
         assert_eq!(c.export.font_family, "'Songti SC', serif");
         let c = Config::from_toml("[export]\nvertical_latin = \"sideways\"\nfont_family = \" \"\n");
@@ -7290,9 +8101,13 @@ mod tests {
     fn the_preview_fonts_follow_the_export_while_empty() {
         let c = Config::from_toml("");
         assert_eq!(c.editor.preview_font_family, "");
-        let c = Config::from_toml("[editor]\npreview_font_family = \"'LXGW WenKai Screen', serif\"\n");
+        let c =
+            Config::from_toml("[editor]\npreview_font_family = \"'LXGW WenKai Screen', serif\"\n");
         assert_eq!(c.editor.preview_font_family, "'LXGW WenKai Screen', serif");
-        assert_eq!(c.export.font_family, DEFAULT_FONT_FAMILY, "the export keeps its own");
+        assert_eq!(
+            c.export.font_family, DEFAULT_FONT_FAMILY,
+            "the export keeps its own"
+        );
         let c = Config::from_toml("[editor]\npreview_font_family = \"  \"\n");
         assert_eq!(c.editor.preview_font_family, "", "only spaces is empty");
         let c = Config::from_toml("[editor]\npreview_font_family = \" Kaiti, serif \"\n");
@@ -7361,8 +8176,9 @@ mod tests {
         assert_eq!(c.panel.markers, "①②③");
         // The colours are the theme's: an old `[panel] ink` is
         // read and dropped, and the rest of the file still counts.
-        let (old, said) =
-            Config::from_toml_saying("[theme]\nname = \"github\"\n[panel]\nink = \"#112233\"\npaper = \"#445566\"\n");
+        let (old, said) = Config::from_toml_saying(
+            "[theme]\nname = \"github\"\n[panel]\nink = \"#112233\"\npaper = \"#445566\"\n",
+        );
         assert!(said.is_empty(), "{said:?}");
         assert_eq!(old.theme.name, "github");
         assert_eq!(c.panel.page_size, 5);
@@ -7433,11 +8249,22 @@ mod tests {
     /// none, and a word that names no kind left out.
     #[test]
     fn scrollbar_marks_read_their_four_words() {
-        assert_eq!(Config::from_toml("").editor.scrollbar_marks, ["search", "listing"]);
-        let config = Config::from_toml("[editor]\nscrollbar_marks = [\"changes\", \"colours\", \"problems\"]\n");
+        assert_eq!(
+            Config::from_toml("").editor.scrollbar_marks,
+            ["search", "listing"]
+        );
+        let config = Config::from_toml(
+            "[editor]\nscrollbar_marks = [\"changes\", \"colours\", \"problems\"]\n",
+        );
         assert_eq!(config.editor.scrollbar_marks, ["changes", "problems"]);
-        assert!(Config::from_toml("[editor]\nscrollbar_marks = []\n").editor.scrollbar_marks.is_empty());
-        assert_eq!(SCROLLBAR_MARK_WORDS, ["search", "listing", "changes", "problems"]);
+        assert!(Config::from_toml("[editor]\nscrollbar_marks = []\n")
+            .editor
+            .scrollbar_marks
+            .is_empty());
+        assert_eq!(
+            SCROLLBAR_MARK_WORDS,
+            ["search", "listing", "changes", "problems"]
+        );
     }
 
     /// **`[editor] rulers`**: none out of the box; the columns written, in
@@ -7447,18 +8274,45 @@ mod tests {
     #[test]
     fn rulers_read_as_a_list_of_columns_from_1_to_400() {
         assert!(Config::from_toml("").editor.rulers.is_empty());
-        assert_eq!(Config::from_toml("[editor]\nrulers = [100, 80, 80]\n").editor.rulers, [80, 100]);
-        assert!(Config::from_toml("[editor]\nrulers = []\n").editor.rulers.is_empty());
+        assert_eq!(
+            Config::from_toml("[editor]\nrulers = [100, 80, 80]\n")
+                .editor
+                .rulers,
+            [80, 100]
+        );
+        assert!(Config::from_toml("[editor]\nrulers = []\n")
+            .editor
+            .rulers
+            .is_empty());
         let (c, said) = Config::from_toml_saying("[editor]\nrulers = [0, 72, 400, 401]\n");
         assert_eq!(c.editor.rulers, [72, 400]);
         assert_eq!(said.len(), 2, "{said:?}");
-        assert!(said.iter().all(|s| s.contains("[editor] rulers")), "{said:?}");
-        let c = Config::from_sources(Some("[editor]\nrulers = [80, 100]\n"), Some("[editor]\nrulers = [72]\n"));
+        assert!(
+            said.iter().all(|s| s.contains("[editor] rulers")),
+            "{said:?}"
+        );
+        let c = Config::from_sources(
+            Some("[editor]\nrulers = [80, 100]\n"),
+            Some("[editor]\nrulers = [72]\n"),
+        );
         assert_eq!(c.editor.rulers, [72]);
-        let c = Config::from_sources(Some("[editor]\nrulers = [80, 100]\n"), Some("[editor]\nrulers = []\n"));
-        assert!(c.editor.rulers.is_empty(), "an empty project list clears the global one");
-        let c = Config::from_sources(Some("[editor]\nrulers = [80]\n"), Some("[editor]\nscrolloff = 3\n"));
-        assert_eq!(c.editor.rulers, [80], "a project that does not say keeps the global list");
+        let c = Config::from_sources(
+            Some("[editor]\nrulers = [80, 100]\n"),
+            Some("[editor]\nrulers = []\n"),
+        );
+        assert!(
+            c.editor.rulers.is_empty(),
+            "an empty project list clears the global one"
+        );
+        let c = Config::from_sources(
+            Some("[editor]\nrulers = [80]\n"),
+            Some("[editor]\nscrolloff = 3\n"),
+        );
+        assert_eq!(
+            c.editor.rulers,
+            [80],
+            "a project that does not say keeps the global list"
+        );
     }
 
     /// **`[editor] tint_past`**: one column, 0 for none, held to 0 to 400;
@@ -7467,11 +8321,22 @@ mod tests {
     #[test]
     fn tint_past_is_one_column_and_ruler_is_gone() {
         assert_eq!(Config::from_toml("").editor.tint_past, 0);
-        assert_eq!(Config::from_toml("[editor]\ntint_past = 72\n").editor.tint_past, 72);
+        assert_eq!(
+            Config::from_toml("[editor]\ntint_past = 72\n")
+                .editor
+                .tint_past,
+            72
+        );
         let (c, said) = Config::from_toml_saying("[editor]\ntint_past = 999\n");
         assert_eq!(c.editor.tint_past, 400);
-        assert!(said.iter().any(|s| s.contains("[editor] tint_past")), "{said:?}");
-        assert!(toml::from_str::<RawConfig>("[editor]\nruler = 80\n").is_err(), "an unknown key");
+        assert!(
+            said.iter().any(|s| s.contains("[editor] tint_past")),
+            "{said:?}"
+        );
+        assert!(
+            toml::from_str::<RawConfig>("[editor]\nruler = 80\n").is_err(),
+            "an unknown key"
+        );
     }
 
     /// 單字派: Yume's defaults — 字詞同出 character by character, 嚴格單字 in
@@ -7536,8 +8401,7 @@ mod tests {
             "the input method bundle is a data directory: {dirs:?}"
         );
         assert!(
-            dirs.iter()
-                .any(|d| d.starts_with("/Library/Input Methods")),
+            dirs.iter().any(|d| d.starts_with("/Library/Input Methods")),
             "installed for everyone, too: {dirs:?}"
         );
         assert!(
@@ -7589,7 +8453,10 @@ mod screenshot_tests {
         // 讀得出來就交出來。
         let good = dir.join("good.toml");
         std::fs::write(&good, "[editor]\n").unwrap();
-        assert_eq!(super::Config::read_config(&good), Ok(Some("[editor]\n".to_string())));
+        assert_eq!(
+            super::Config::read_config(&good),
+            Ok(Some("[editor]\n".to_string()))
+        );
 
         // 不是 UTF-8：一句話，帶路徑。
         let bad = dir.join("bad.toml");
@@ -7613,14 +8480,26 @@ mod screenshot_tests {
         std::env::set_var("PATH", &dir);
 
         let tools = [("no-such-thing-a", "A"), ("no-such-thing-b", "B")];
-        assert_eq!(super::first_installed(&tools), None, "none of them is installed");
+        assert_eq!(
+            super::first_installed(&tools),
+            None,
+            "none of them is installed"
+        );
 
         std::fs::write(dir.join("no-such-thing-b"), "").unwrap();
-        assert_eq!(super::first_installed(&tools).as_deref(), Some("B"), "the one that is");
+        assert_eq!(
+            super::first_installed(&tools).as_deref(),
+            Some("B"),
+            "the one that is"
+        );
 
         // …and the order is the list's, not the directory's.
         std::fs::write(dir.join("no-such-thing-a"), "").unwrap();
-        assert_eq!(super::first_installed(&tools).as_deref(), Some("A"), "first in the list");
+        assert_eq!(
+            super::first_installed(&tools).as_deref(),
+            Some("A"),
+            "first in the list"
+        );
 
         match was {
             Some(path) => std::env::set_var("PATH", path),
@@ -7644,8 +8523,7 @@ mod a_typo_is_said_out_loud {
         let nth = std::sync::atomic::AtomicUsize::new(0);
         let said = |text: &str| -> Vec<String> {
             let n = nth.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let dir = std::env::temp_dir()
-                .join(format!("yumete-typo-{}-{n}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("yumete-typo-{}-{n}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(dir.join(".yumete")).expect("a project");
             std::fs::write(dir.join(".yumete/config.toml"), text).expect("the config");
@@ -7660,8 +8538,14 @@ mod a_typo_is_said_out_loud {
             ("[editor]\nambiguous_width = \"wde\"\n", "ambiguous_width"),
             ("[editor]\nlanguage = \"zhh\"\n", "language"),
             ("[panel]\ndisplay = \"ful\"\n", "[panel] display"),
-            ("[panel]\ninline_preedit = \"nowhere\"\n", "[panel] inline_preedit"),
-            ("[export]\nvertical_latin = \"tunr\"\n", "[export] vertical_latin"),
+            (
+                "[panel]\ninline_preedit = \"nowhere\"\n",
+                "[panel] inline_preedit",
+            ),
+            (
+                "[export]\nvertical_latin = \"tunr\"\n",
+                "[export] vertical_latin",
+            ),
         ] {
             let problems = said(text);
             assert!(
@@ -7781,7 +8665,6 @@ mod a_typo_is_said_out_loud {
         assert_eq!(TOKYO_NIGHT.headings[5], (0x74, 0x7C, 0xA1));
     }
 
-
     /// A project's `.yumete/` travels with the manuscript, so it may not
     /// bind keys, and one keymap's own tables are key bindings too.
     #[test]
@@ -7796,9 +8679,20 @@ mod a_typo_is_said_out_loud {
         .expect("the config");
         let (config, problems) = Config::load_reporting_from(&dir);
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(!config.keys.helix.normal.contains_key("F13"), "{:?}", config.keys.helix);
-        assert!(!config.keys.vim.insert.contains_key("F13"), "{:?}", config.keys.vim);
-        assert!(problems.iter().any(|p| p.contains("[keys.normal]")), "{problems:?}");
+        assert!(
+            !config.keys.helix.normal.contains_key("F13"),
+            "{:?}",
+            config.keys.helix
+        );
+        assert!(
+            !config.keys.vim.insert.contains_key("F13"),
+            "{:?}",
+            config.keys.vim
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("[keys.normal]")),
+            "{problems:?}"
+        );
     }
 }
 
@@ -7824,7 +8718,10 @@ mod complaint_names {
             assert!(PanelDisplay::parse(name).is_some(), "display {name}");
         }
         for name in InlinePreedit::NAMES {
-            assert!(InlinePreedit::parse(name).is_some(), "inline_preedit {name}");
+            assert!(
+                InlinePreedit::parse(name).is_some(),
+                "inline_preedit {name}"
+            );
         }
         for name in Mode::NAMES {
             assert!(Mode::parse(name).is_some(), "mode {name}");
@@ -7842,13 +8739,22 @@ mod complaint_names {
             assert!(yumete_cjk::Layout::parse(name).is_some(), "layout {name}");
         }
         for name in yumete_cjk::WordLevel::NAMES {
-            assert!(yumete_cjk::WordLevel::parse(name).is_some(), "word_level {name}");
+            assert!(
+                yumete_cjk::WordLevel::parse(name).is_some(),
+                "word_level {name}"
+            );
         }
         for name in yumete_cjk::WordMark::NAMES {
-            assert!(yumete_cjk::WordMark::parse(name).is_some(), "word_mark {name}");
+            assert!(
+                yumete_cjk::WordMark::parse(name).is_some(),
+                "word_mark {name}"
+            );
         }
         for name in yumete_cjk::VerticalKeys::NAMES {
-            assert!(yumete_cjk::VerticalKeys::parse(name).is_some(), "vertical_keys {name}");
+            assert!(
+                yumete_cjk::VerticalKeys::parse(name).is_some(),
+                "vertical_keys {name}"
+            );
         }
         for name in KeyPreset::NAMES {
             assert!(KeyPreset::parse(name).is_some(), "preset {name}");
@@ -7861,7 +8767,8 @@ mod complaint_names {
         }
         for (name, aliases) in LANGUAGES {
             for word in std::iter::once(name).chain(aliases.iter()) {
-                let faults = crate::faults::faults_in(&format!("[editor]\nlanguage = \"{word}\"\n"));
+                let faults =
+                    crate::faults::faults_in(&format!("[editor]\nlanguage = \"{word}\"\n"));
                 assert!(faults.is_empty(), "language {word}: {faults:?}");
             }
         }
@@ -7873,7 +8780,10 @@ mod complaint_names {
     /// reads back the colour it sets.
     #[test]
     fn every_colour_key_sets_the_colour_it_reads_back() {
-        let page: Vec<&str> = crate::settings_ui::THEME_COLOURS.iter().map(|s| s.key).collect();
+        let page: Vec<&str> = crate::settings_ui::THEME_COLOURS
+            .iter()
+            .map(|s| s.key)
+            .collect();
         let loader: Vec<&str> = COLOUR_KEYS.iter().map(|(key, _, _)| *key).collect();
         assert_eq!(page, loader);
         for (at, (key, _, slot)) in COLOUR_KEYS.iter().enumerate() {
@@ -7890,9 +8800,15 @@ mod complaint_names {
     #[test]
     fn the_complaint_lists_the_names() {
         let said = |text: &str| -> Vec<String> {
-            crate::faults::faults_in(text).into_iter().map(|f| f.said).collect()
+            crate::faults::faults_in(text)
+                .into_iter()
+                .map(|f| f.said)
+                .collect()
         };
-        assert_eq!(said("[editor]\ntabs = \"maybe\"\n"), ["[editor] tabs = \"maybe\" 只能是 auto、always、never"]);
+        assert_eq!(
+            said("[editor]\ntabs = \"maybe\"\n"),
+            ["[editor] tabs = \"maybe\" 只能是 auto、always、never"]
+        );
     }
 }
 
@@ -7935,19 +8851,33 @@ mod key_tables {
             x = "extend_char_right"
             "#,
         );
-        let get = |table: &HashMap<String, Vec<String>>, k: &str| table.get(k).cloned().unwrap_or_default();
+        let get = |table: &HashMap<String, Vec<String>>, k: &str| {
+            table.get(k).cloned().unwrap_or_default()
+        };
         assert_eq!(c.editor.tab_width, 3, "the rest of the file is read");
         assert_eq!(get(&c.keys.normal, "C-s"), [":write"]);
-        assert_eq!(get(&c.keys.normal, "<enter>"), ["open_below", "normal_mode"]);
+        assert_eq!(
+            get(&c.keys.normal, "<enter>"),
+            ["open_below", "normal_mode"]
+        );
         assert_eq!(get(&c.keys.normal, "ga"), ["code_action"]);
         assert_eq!(get(&c.keys.normal, "<space>q"), [":quit"]);
         assert_eq!(get(&c.keys.normal, "<space>f"), ["no_op"]);
         assert_eq!(get(&c.keys.normal, "<space>xa"), [":write"]);
-        assert_eq!(c.keys.labels.get("<space>x").map(String::as_str), Some("My tools"));
+        assert_eq!(
+            c.keys.labels.get("<space>x").map(String::as_str),
+            Some("My tools")
+        );
         assert_eq!(get(&c.keys.select, "C-s"), [":write-all"]);
         assert!(!c.keys.normal.contains_key("zq"));
-        assert!(problems.iter().any(|p| p.contains("[keys.normal.z] q")), "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("[keys.visual]")), "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("[keys.normal.z] q")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("[keys.visual]")),
+            "{problems:?}"
+        );
         assert_eq!(problems.len(), 2, "{problems:?}");
     }
 
@@ -7957,7 +8887,10 @@ mod key_tables {
     /// prompt's command is not the list's, where nothing is typed.
     #[test]
     fn a_pickers_list_reads_its_own_table() {
-        assert!(!Config::default().editor.picker_browse, "off at the factory");
+        assert!(
+            !Config::default().editor.picker_browse,
+            "off at the factory"
+        );
         let (c, problems) = Config::from_toml_saying(
             r#"
             [editor]
@@ -7978,8 +8911,15 @@ mod key_tables {
         assert_eq!(get("s"), ["filter_entries"]);
         assert_eq!(get("H"), [":history"]);
         assert_eq!(get("x"), ["@jj"]);
-        assert_eq!(get("o"), ["open_entry_keep_picker"], "a picker's command is the list's too");
-        assert!(!c.keys.picker_list.contains_key("b"), "a prompt's command is not");
+        assert_eq!(
+            get("o"),
+            ["open_entry_keep_picker"],
+            "a picker's command is the list's too"
+        );
+        assert!(
+            !c.keys.picker_list.contains_key("b"),
+            "a prompt's command is not"
+        );
         assert_eq!(problems.len(), 1, "{problems:?}");
     }
 
@@ -8012,7 +8952,9 @@ mod key_tables {
             x = "delete_selection"
             "#,
         );
-        let get = |table: &HashMap<String, Vec<String>>, k: &str| table.get(k).cloned().unwrap_or_default();
+        let get = |table: &HashMap<String, Vec<String>>, k: &str| {
+            table.get(k).cloned().unwrap_or_default()
+        };
         assert_eq!(get(&c.keys.prompt, "C-b"), ["move_char_left"]);
         assert_eq!(get(&c.keys.prompt, "C-y"), ["@hello"]);
         assert_eq!(get(&c.keys.picker, "C-j"), ["next_entry"]);
@@ -8021,15 +8963,44 @@ mod key_tables {
         assert_eq!(get(&c.keys.sidebar, "C-s"), [":write"]);
         assert_eq!(get(&c.keys.preview, "J"), ["next_page"]);
         assert_eq!(get(&c.keys.preview, "C-h"), ["jump_view_left"]);
-        assert!(!c.keys.preview.contains_key("x"), "a page has no text to delete");
-        assert!(c.keys.inherit, "the reader's keys follow them in at the factory");
-        assert!(!Config::from_toml_saying("[keys]\ninherit = false\n").0.keys.inherit);
-        assert!(!c.keys.picker.contains_key("C-s"), "a Normal command is not a picker's");
-        assert!(c.keys.normal.is_empty(), "nothing goes to the modes' tables");
-        assert!(problems.iter().any(|p| p.contains("save_file")), "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("[keys.sidebar] gg")), "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("[keys.sidebar] z")), "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("delete_selection")), "{problems:?}");
+        assert!(
+            !c.keys.preview.contains_key("x"),
+            "a page has no text to delete"
+        );
+        assert!(
+            c.keys.inherit,
+            "the reader's keys follow them in at the factory"
+        );
+        assert!(
+            !Config::from_toml_saying("[keys]\ninherit = false\n")
+                .0
+                .keys
+                .inherit
+        );
+        assert!(
+            !c.keys.picker.contains_key("C-s"),
+            "a Normal command is not a picker's"
+        );
+        assert!(
+            c.keys.normal.is_empty(),
+            "nothing goes to the modes' tables"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("save_file")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("[keys.sidebar] gg")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("[keys.sidebar] z")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("delete_selection")),
+            "{problems:?}"
+        );
         assert_eq!(problems.len(), 4, "{problems:?}");
     }
 
@@ -8058,10 +9029,18 @@ mod annotation_modes {
              [ime.annotation_modes.double]\nreading = true\nchaifen = false\n\
              [ime.annotation_modes.mine]\nunicode = true\nchaifen = true\n",
         );
-        let names: Vec<&str> = config.ime.annotation_modes.iter().map(|m| m.name.as_str()).collect();
+        let names: Vec<&str> = config
+            .ime
+            .annotation_modes
+            .iter()
+            .map(|m| m.name.as_str())
+            .collect();
         assert_eq!(names, ["multi", "double", "mine"]);
         assert_eq!(config.ime.annotation_modes[1].fields, ["code", "reading"]);
-        assert_eq!(config.ime.annotation_modes[2].fields, ["chaifen", "unicode"]);
+        assert_eq!(
+            config.ime.annotation_modes[2].fields,
+            ["chaifen", "unicode"]
+        );
         assert_eq!(config.ime.annotation, "mine");
         assert_eq!(Config::from_toml("").ime.annotation, "off");
     }
@@ -8086,10 +9065,19 @@ mod annotation_modes {
         let raw: RawConfig = toml::from_str("[editor]\nshow_chaifen = false\n").unwrap();
         let mut said = Vec::new();
         Config::complain_about(&raw, &mut said);
-        assert!(said.iter().any(|s| s.contains("show_chaifen") && !s.contains("double")), "{said:?}");
+        assert!(
+            said.iter()
+                .any(|s| s.contains("show_chaifen") && !s.contains("double")),
+            "{said:?}"
+        );
         // Names the command line and the panel cannot tell apart are skipped.
         let text = "[ime.annotation_modes.next]\ncode = true\n[ime.annotation_modes.\"a.b\"]\ncode = true\n";
-        let names: Vec<String> = Config::from_toml(text).ime.annotation_modes.into_iter().map(|m| m.name).collect();
+        let names: Vec<String> = Config::from_toml(text)
+            .ime
+            .annotation_modes
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
         assert_eq!(names, ["multi", "double"]);
         let raw: RawConfig = toml::from_str(text).unwrap();
         let mut said = Vec::new();
@@ -8101,7 +9089,10 @@ mod annotation_modes {
     #[test]
     fn every_field_has_a_label() {
         for field in ANNOTATION_FIELDS {
-            assert!(annotation_field_label(field).ends_with(&field.replace('_', "-")), "{field}");
+            assert!(
+                annotation_field_label(field).ends_with(&field.replace('_', "-")),
+                "{field}"
+            );
         }
     }
 }
@@ -8126,25 +9117,39 @@ mod helix_key_names {
         assert_eq!(helix_key("dj"), Ok("dj".to_string()));
         assert_eq!(helix_key("C-s"), Ok("C-s".to_string()));
         let (config, said) = {
-            let raw: RawConfig = toml::from_str("[keys.normal]\nesc = \"collapse_selection\"\n").unwrap();
+            let raw: RawConfig =
+                toml::from_str("[keys.normal]\nesc = \"collapse_selection\"\n").unwrap();
             let mut said = Vec::new();
             let config = raw.into_config_saying(&mut said);
             (config, said)
         };
         assert!(said.iter().any(|s| s.contains("esc")), "{said:?}");
-        assert!(config.keys.normal.keys().all(|k| !k.contains('e')), "{:?}", config.keys.normal);
+        assert!(
+            config.keys.normal.keys().all(|k| !k.contains('e')),
+            "{:?}",
+            config.keys.normal
+        );
     }
 
     /// A wrong type under `[keys]` is one line said, not the file refused.
     #[test]
     fn a_wrong_type_under_keys_keeps_the_rest() {
-        let text = "[editor]\nline_numbers = \"relative\"\n\n[keys]\ninherit = \"off\"\npreset = 3\n";
+        let text =
+            "[editor]\nline_numbers = \"relative\"\n\n[keys]\ninherit = \"off\"\npreset = 3\n";
         let config = Config::from_toml(text);
-        assert_eq!(config.editor.line_numbers, Config::from_toml("[editor]\nline_numbers = \"relative\"\n").editor.line_numbers);
+        assert_eq!(
+            config.editor.line_numbers,
+            Config::from_toml("[editor]\nline_numbers = \"relative\"\n")
+                .editor
+                .line_numbers
+        );
         let raw: RawConfig = toml::from_str(text).unwrap();
         let mut said = Vec::new();
         Config::complain_about(&raw, &mut said);
-        assert!(said.iter().any(|s| s.contains("inherit")) && said.iter().any(|s| s.contains("preset")), "{said:?}");
+        assert!(
+            said.iter().any(|s| s.contains("inherit")) && said.iter().any(|s| s.contains("preset")),
+            "{said:?}"
+        );
     }
 }
 
@@ -8183,13 +9188,39 @@ mod key_shapes {
         assert_eq!(paths, ["<space>", "<space>g", "<space>h", "<space>q"]);
         let h = &shape.groups[2];
         assert!(h.sticky && !h.inherit, "{h:?}");
-        assert_eq!(c.keys.normal.get("<space>gg"), Some(&vec![":!lazygit".to_string()]));
-        assert_eq!(shape.says.get("<space>gg").map(String::as_str), Some("lazygit"));
-        assert_eq!(c.keys.labels.get("<space>g").map(String::as_str), Some("git"));
-        let at = |run: &str| shape.order.iter().position(|r| r == run).unwrap_or(usize::MAX);
-        assert!(at("<space>z") < at("<space>,") && at("<space>,") < at("<space>g"), "{:?}", shape.order);
-        assert!(!c.keys.normal.contains_key("<space>hsticky"), "a group word is not a key");
+        assert_eq!(
+            c.keys.normal.get("<space>gg"),
+            Some(&vec![":!lazygit".to_string()])
+        );
+        assert_eq!(
+            shape.says.get("<space>gg").map(String::as_str),
+            Some("lazygit")
+        );
+        assert_eq!(
+            c.keys.labels.get("<space>g").map(String::as_str),
+            Some("git")
+        );
+        let at = |run: &str| {
+            shape
+                .order
+                .iter()
+                .position(|r| r == run)
+                .unwrap_or(usize::MAX)
+        };
+        assert!(
+            at("<space>z") < at("<space>,") && at("<space>,") < at("<space>g"),
+            "{:?}",
+            shape.order
+        );
+        assert!(
+            !c.keys.normal.contains_key("<space>hsticky"),
+            "a group word is not a key"
+        );
         assert_eq!(problems.len(), 2, "{problems:?}");
-        assert!(problems.iter().any(|p| p.contains("sticky")) && problems.iter().any(|p| p.contains("where")), "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("sticky"))
+                && problems.iter().any(|p| p.contains("where")),
+            "{problems:?}"
+        );
     }
 }

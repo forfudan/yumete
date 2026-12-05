@@ -19,13 +19,33 @@ pub fn frame_to_text(
     ime: &ImeSession,
     width: u16,
     height: u16,
-    /* 那扇設置面板，`--keys` 開過的話 */ settings: Option<&yumete_config::panel::Panel>,
+    /* 那扇設置面板，`--keys` 開過的話 */
+    settings: Option<&yumete_config::panel::Panel>,
 ) -> String {
-    frame_to(editor, config, ime, width, height, Form::Text, Pages { settings, genda: None, words: None })
+    frame_to(
+        editor,
+        config,
+        ime,
+        width,
+        height,
+        Form::Text,
+        Pages {
+            settings,
+            genda: None,
+            words: None,
+        },
+    )
 }
 
 /// [`frame_to_text`] with every page `--keys` may have opened over the text.
-pub fn frame_to_text_with(editor: &mut Editor, config: &Config, ime: &ImeSession, width: u16, height: u16, pages: Pages) -> String {
+pub fn frame_to_text_with(
+    editor: &mut Editor,
+    config: &Config,
+    ime: &ImeSession,
+    width: u16,
+    height: u16,
+    pages: Pages,
+) -> String {
     frame_to(editor, config, ime, width, height, Form::Text, pages)
 }
 
@@ -44,7 +64,10 @@ pub fn room_for_the_page(editor: &Editor, config: &Config, width: u16, height: u
         if pane.width == width && pane.height == height {
             break;
         }
-        let grow = |at: u16, want: u16, got: u16| (i32::from(at) + i32::from(want) - i32::from(got)).clamp(1, i32::from(u16::MAX / 4)) as u16;
+        let grow = |at: u16, want: u16, got: u16| {
+            (i32::from(at) + i32::from(want) - i32::from(got)).clamp(1, i32::from(u16::MAX / 4))
+                as u16
+        };
         (w, h) = (grow(w, width, pane.width), grow(h, height, pane.height));
     }
     (w, h)
@@ -66,7 +89,10 @@ pub enum Form {
     /// ground is left to the terminal, trailing blanks and the blank rows past
     /// the end are dropped, and every styled row ends in a reset, so fzf can
     /// cut a row anywhere. No cursor, no screen switching, no build footer.
-    Ansi { width: u16, height: u16 },
+    Ansi {
+        width: u16,
+        height: u16,
+    },
 }
 
 /// **The pages that cover the text while they are open**: the settings
@@ -80,7 +106,11 @@ pub struct Pages<'a> {
 
 impl<'a> From<Option<&'a yumete_config::panel::Panel>> for Pages<'a> {
     fn from(settings: Option<&'a yumete_config::panel::Panel>) -> Self {
-        Pages { settings, genda: None, words: None }
+        Pages {
+            settings,
+            genda: None,
+            words: None,
+        }
     }
 }
 
@@ -99,9 +129,22 @@ pub fn frame_to_html(
     ime: &ImeSession,
     width: u16,
     height: u16,
-    /* 那扇設置面板，`--keys` 開過的話 */ settings: Option<&yumete_config::panel::Panel>,
+    /* 那扇設置面板，`--keys` 開過的話 */
+    settings: Option<&yumete_config::panel::Panel>,
 ) -> String {
-    frame_to(editor, config, ime, width, height, Form::Html, Pages { settings, genda: None, words: None })
+    frame_to(
+        editor,
+        config,
+        ime,
+        width,
+        height,
+        Form::Html,
+        Pages {
+            settings,
+            genda: None,
+            words: None,
+        },
+    )
 }
 
 fn frame_to(
@@ -113,7 +156,10 @@ fn frame_to(
     form: Form,
     pages: Pages,
 ) -> String {
-    let Offscreen { mut terminal, mut seats } = Offscreen::new(width, height);
+    let Offscreen {
+        mut terminal,
+        mut seats,
+    } = Offscreen::new(width, height);
     frame_into(&mut terminal, &mut seats, editor, config, ime, form, pages)
 }
 
@@ -149,14 +195,27 @@ impl Offscreen {
     /// order: measured for the keys, the page fitted, drawn, the span it drew
     /// handed back — and a `gw` or `go` owed by the last key run against
     /// that frame and drawn again, as the loop's `continue` does.
-    pub fn between_keys(&mut self, editor: &mut Editor, config: &Config, ime: &mut ImeSession, pages: Pages) {
+    pub fn between_keys(
+        &mut self,
+        editor: &mut Editor,
+        config: &Config,
+        ime: &mut ImeSession,
+        pages: Pages,
+    ) {
         let (width, height) = self.size();
         loop {
             measure_for_the_keys(editor, config, ime, width, height, &self.seats);
             editor.keep_the_lists_current();
             fit_the_page(ime, editor, config, width, height);
             editor.move_the_problems();
-            offscreen_frame(&mut self.terminal, &mut self.seats, editor, config, ime, pages);
+            offscreen_frame(
+                &mut self.terminal,
+                &mut self.seats,
+                editor,
+                config,
+                ime,
+                pages,
+            );
             if editor.take_owed_jump() {
                 editor.run_owed_jump();
                 continue;
@@ -172,11 +231,26 @@ impl Offscreen {
     /// **The frame to hand out**: the loop's frame before the next key, as
     /// [`Self::between_keys`] draws it, then everything a still picture
     /// must settle that the loop would leave to a later frame.
-    pub fn shot(&mut self, editor: &mut Editor, config: &Config, ime: &mut ImeSession, form: Form, pages: Pages) -> String {
+    pub fn shot(
+        &mut self,
+        editor: &mut Editor,
+        config: &Config,
+        ime: &mut ImeSession,
+        form: Form,
+        pages: Pages,
+    ) -> String {
         let (width, height) = self.size();
         measure_for_the_keys(editor, config, ime, width, height, &self.seats);
         fit_the_page(ime, editor, config, width, height);
-        frame_into(&mut self.terminal, &mut self.seats, editor, config, ime, form, pages)
+        frame_into(
+            &mut self.terminal,
+            &mut self.seats,
+            editor,
+            config,
+            ime,
+            form,
+            pages,
+        )
     }
 }
 
@@ -247,10 +321,13 @@ fn frame_into(
     // 這一支是一幀一趟。而這個倉審前端就是靠拍照，一張會吞字的照片比沒有照片壞。
     if let Some(ch) = editor.take_dictionary_query() {
         let found = ime.glosses(&ch);
-        editor.set_dictionary(&ch, yumete_core::editor::Found {
-            rows: found.rows,
-            divided: found.divided,
-        });
+        editor.set_dictionary(
+            &ch,
+            yumete_core::editor::Found {
+                rows: found.rows,
+                divided: found.divided,
+            },
+        );
     }
     // …and the search that is owed, for the same reason and with the same
     // Warning: : **before the page is measured**, because the sidebar's width is
@@ -307,7 +384,10 @@ fn frame_into(
             Some(yumete_config::panel::local_sheet_path(&editor.root())),
         )
     });
-    let pages = Pages { settings: settings.or(mine.as_ref()), ..pages };
+    let pages = Pages {
+        settings: settings.or(mine.as_ref()),
+        ..pages
+    };
     // **欠着的那一次 `gw` 要先畫一幀纔算得出來**（#406）：落腳點只算屏幕上的，而
     // 哪一段在屏幕上是畫的時候量的。主循環是「畫完 `continue` 再畫一幀」，這一支
     // 沒有下一幀，所以自己先畫一幀丟掉。
@@ -327,9 +407,17 @@ fn frame_into(
     match form {
         Form::Html => buffer_to_html(buffer),
         Form::Text => buffer_to_text(buffer),
-        Form::Ansi { width: most_w, height: most_h } => {
-            let pane = page_areas(editor, config, Rect::new(0, 0, width, height), 0).panes[editor.live_pane()];
-            let pane = Rect { width: pane.width.min(most_w), height: pane.height.min(most_h), ..pane };
+        Form::Ansi {
+            width: most_w,
+            height: most_h,
+        } => {
+            let pane = page_areas(editor, config, Rect::new(0, 0, width, height), 0).panes
+                [editor.live_pane()];
+            let pane = Rect {
+                width: pane.width.min(most_w),
+                height: pane.height.min(most_h),
+                ..pane
+            };
             buffer_to_ansi(buffer, pane)
         }
     }
@@ -342,7 +430,14 @@ fn frame_into(
 /// One function for the loop and for [`Offscreen`], so the keys `--keys`
 /// presses see the same page the keys a person presses do: `C-f` `C-e` `zt`
 /// read the page span from here, and without it they have no view to scroll.
-pub(crate) fn measure_for_the_keys(editor: &mut Editor, config: &Config, ime: &ImeSession, width: u16, height: u16, seats: &Seats) {
+pub(crate) fn measure_for_the_keys(
+    editor: &mut Editor,
+    config: &Config,
+    ime: &ImeSession,
+    width: u16,
+    height: u16,
+    seats: &Seats,
+) {
     // The page's own rectangle, not the terminal's: the command row, the
     // tab bar and the detail panel are not writing, and a 縱 measured
     // against them is one longer than the 縱 on the screen.
@@ -361,7 +456,10 @@ pub(crate) fn measure_for_the_keys(editor: &mut Editor, config: &Config, ime: &I
     // 畫的那一支算得出來，而 `PageUp`/`PageDown` 跑在核心裏。同上一句，
     // 上一幀的答案——窗口沒改大小的話兩幀一樣。
     editor.note_picker_rows(picker_depth(
-        picker_height(Rect { height: areas.floor.max(1), ..Rect::new(0, 0, width, height) }),
+        picker_height(Rect {
+            height: areas.floor.max(1),
+            ..Rect::new(0, 0, width, height)
+        }),
         editor.picker_box_shown(),
     ));
     // **…以及這一頁真畫了哪一段**（#406）：`gw` 的落腳點只算屏幕上的，而
@@ -521,7 +619,9 @@ fn buffer_to_ansi(buffer: &ratatui::buffer::Buffer, area: Rect) -> String {
         let style = cell.style();
         cell.symbol().trim() != ""
             || style.bg != ground
-            || style.add_modifier.intersects(Modifier::REVERSED | Modifier::UNDERLINED | Modifier::CROSSED_OUT)
+            || style
+                .add_modifier
+                .intersects(Modifier::REVERSED | Modifier::UNDERLINED | Modifier::CROSSED_OUT)
     };
     let mut rows: Vec<String> = Vec::new();
     for y in area.y..area.y + area.height {

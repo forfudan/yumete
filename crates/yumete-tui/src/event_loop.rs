@@ -219,24 +219,35 @@ pub fn run(
             system_ime.say_it_again();
         }
         // A value typed in the settings panel's cell is typing too.
-        let typing_in_a_cell =
-            settings.panel.as_ref().and_then(|p| p.cell.as_ref()).is_some_and(|c| c.bar) || genda.typing();
+        let typing_in_a_cell = settings
+            .panel
+            .as_ref()
+            .and_then(|p| p.cell.as_ref())
+            .is_some_and(|c| c.bar)
+            || genda.typing();
         system_ime.want(!(composes_here(editor) || typing_in_a_cell) || yume_has_the_keys);
         // **The hover panel's settings, and never while composing.** The
         // reader passes the pointer's motion on only while one may be wanted.
         let hover_on = config.editor.mouse && config.editor.mouse_hover;
         HOVER_WANTED.store(hover_on, std::sync::atomic::Ordering::Relaxed);
-        viewport.hover.configure(hover_on, std::time::Duration::from_millis(config.editor.mouse_hover_delay as u64));
-        viewport.hover.configure_text(hover_on && config.editor.mouse_hover_text);
+        viewport.hover.configure(
+            hover_on,
+            std::time::Duration::from_millis(config.editor.mouse_hover_delay as u64),
+        );
+        viewport
+            .hover
+            .configure_text(hover_on && config.editor.mouse_hover_text);
         viewport.hover.composing(ime.is_composing());
         viewport.key_menu.configure(config.editor.key_menu_delay);
         // 挑選器只有打字這一層，走的是 `is_prompt()` 那條路，豎線是對的。
         // **Typing a value in the settings panel is typing**: the
         // editor stays in Normal behind the panel, so its mode alone would
         // leave a block over the value being typed.
-        let typing_a_setting = settings.panel.as_ref().is_some_and(|p| {
-            p.typing.is_some() || p.cell.as_ref().is_some_and(|c| c.bar)
-        }) || genda.typing();
+        let typing_a_setting = settings
+            .panel
+            .as_ref()
+            .is_some_and(|p| p.typing.is_some() || p.cell.as_ref().is_some_and(|c| c.bar))
+            || genda.typing();
         let (shown, shape) = caret_now(editor, typing_a_setting);
         if last_mode != Some(shown) {
             let (mode, _) = shown;
@@ -377,7 +388,9 @@ pub fn run(
             // How big a cell is in pixels, for the formula float — asked
             // every frame, so a font made bigger is followed.
             if crate::graphics::support() != crate::graphics::Support::None {
-                if let Ok(window) = ratatui::backend::Backend::window_size(screen.terminal.backend_mut()) {
+                if let Ok(window) =
+                    ratatui::backend::Backend::window_size(screen.terminal.backend_mut())
+                {
                     crate::graphics::note_window(
                         window.columns_rows.width,
                         window.columns_rows.height,
@@ -391,16 +404,31 @@ pub fn run(
             // loop holds the servers and the drawing does not.
             viewport.hover.tick(std::time::Instant::now());
             viewport.hover.servers = viewport.hover.showing().and_then(|_| {
-                crate::hover::server_words(&servers.standing(editor, config), &servers.facts(editor), editor.problem_counts())
+                crate::hover::server_words(
+                    &servers.standing(editor, config),
+                    &servers.facts(editor),
+                    editor.problem_counts(),
+                )
             });
             // **The word of the text under the rested pointer**, asked once
             // the rest is long enough (`[editor] mouse_hover_text`).
             ask_the_text(editor, config, Some(size), &mut viewport, &mut servers);
             tell_the_menus(editor, config, ime);
             let began = std::time::Instant::now();
-            let completed = match screen.terminal
-                .draw(|frame| draw(frame, editor, config, ime, &mut viewport, Pages { settings: settings.panel.as_ref(), genda: Some(&genda), words: Some(&words) }))
-            {
+            let completed = match screen.terminal.draw(|frame| {
+                draw(
+                    frame,
+                    editor,
+                    config,
+                    ime,
+                    &mut viewport,
+                    Pages {
+                        settings: settings.panel.as_ref(),
+                        genda: Some(&genda),
+                        words: Some(&words),
+                    },
+                )
+            }) {
                 Ok(completed) => completed,
                 Err(err) => break Err(err),
             };
@@ -554,7 +582,15 @@ pub fn run(
         // 查的規矩本來就在手上，畫的地方（槽邊的標記、診斷面板）也是現成的。
         config_watch.follow(editor);
         crate::settings::answer_config_check(editor);
-        let server_said_something = take_the_answers(editor, config, &mut servers, &mut viewport.hover, &mut markdown, &mut pages, &mut browser_why);
+        let server_said_something = take_the_answers(
+            editor,
+            config,
+            &mut servers,
+            &mut viewport.hover,
+            &mut markdown,
+            &mut pages,
+            &mut browser_why,
+        );
         // **服務器說了話就回頭再畫一幀。**
         //
         // Warning: **這一輪的畫早就畫完了**：畫在上面（`Stage::Drawing`），問答在這
@@ -595,7 +631,9 @@ pub fn run(
                 editor.diff_due_in(),
                 editor.status_due_in(),
                 // A lit yank goes out on time, with no key to wake the loop.
-                editor.yank_flash_due_in().filter(|_| config.editor.yank_flash),
+                editor
+                    .yank_flash_due_in()
+                    .filter(|_| config.editor.yank_flash),
                 // 跟着光標的那一問（`空格 K`）：光標停穩三百毫秒就該問一句。
                 editor.docs_due_in(),
                 // The signature asked again once the typing has been still.
@@ -639,9 +677,9 @@ pub fn run(
                 // A pager's input that has arrived and is not shown yet.
                 editor.inflow_due_in(),
             ]
-                .into_iter()
-                .flatten()
-                .min()
+            .into_iter()
+            .flatten()
+            .min()
             {
                 None => match events.recv() {
                     Ok(Arrival::Terminal(outcome)) => outcome,
@@ -691,8 +729,19 @@ pub fn run(
             let before = viewport.hover.on_screen();
             // The page's size is wanted only to tell whether the pointer
             // is still on the word a rest is about.
-            let size = viewport.hover.word().and_then(|_| screen.terminal.size().ok());
-            hear_for_the_hover(editor, config, size, &mut viewport, event, pages, std::time::Instant::now());
+            let size = viewport
+                .hover
+                .word()
+                .and_then(|_| screen.terminal.size().ok());
+            hear_for_the_hover(
+                editor,
+                config,
+                size,
+                &mut viewport,
+                event,
+                pages,
+                std::time::Instant::now(),
+            );
             pointer_only = matches!(event, Event::Mouse(m) if m.kind == MouseEventKind::Moved)
                 && !before
                 && viewport.hover.showing().is_none();
@@ -703,7 +752,14 @@ pub fn run(
                 // swallowed so it never reaches the editor.
                 match shift.update(&key) {
                     ShiftResult::Tap(tapped) => {
-                        route_a_shift_tap(ime, editor, &mut settings, &mut genda, &mut borrowed, tapped);
+                        route_a_shift_tap(
+                            ime,
+                            editor,
+                            &mut settings,
+                            &mut genda,
+                            &mut borrowed,
+                            tapped,
+                        );
                         continue;
                     }
                     ShiftResult::Consumed => continue,
@@ -752,10 +808,12 @@ pub fn run(
                         && matches!(code, KeyCode::Char('^' | '6'));
                     let vims_own = caret && !composes_here(editor) && editor.mode() == Mode::Normal;
                     let vims_switch = caret && composes_here(editor);
-                    if !taken && ime.available()
+                    if !taken
+                        && ime.available()
                         && ime.engaged()
                         && !vims_own
-                        && (vims_switch || language_key(config).is_some_and(|k| is_language_key(k, code, mods)))
+                        && (vims_switch
+                            || language_key(config).is_some_and(|k| is_language_key(k, code, mods)))
                     {
                         borrowed.answered_in(editor.mode());
                         match composes_here(editor) {
@@ -768,7 +826,8 @@ pub fn run(
                         }
                         (false, true)
                     } else {
-                        let consumed = !taken && composes_here(editor)
+                        let consumed = !taken
+                            && composes_here(editor)
                             && ime.available()
                             && ime.engaged()
                             && ime_handle(ime, editor, code, mods);
@@ -777,7 +836,9 @@ pub fn run(
                             if let Some(k) = map_key(code, mods) {
                                 // Shift with an arrow, Home or End is a key of
                                 // its own only where the editor selects with it.
-                                let k = match mods.contains(KeyModifiers::SHIFT) && editor.selects_with_shift() {
+                                let k = match mods.contains(KeyModifiers::SHIFT)
+                                    && editor.selects_with_shift()
+                                {
                                     true => k.shifted().unwrap_or(k),
                                     false => k,
                                 };
@@ -804,7 +865,9 @@ pub fn run(
                 // The key menu's clock hears of every key, not only of the
                 // frames drawn: a sequence ended and begun again between two
                 // frames is a new sequence (`crate::key_menu`).
-                viewport.key_menu.follow(half_pressed(editor), std::time::Instant::now());
+                viewport
+                    .key_menu
+                    .follow(half_pressed(editor), std::time::Instant::now());
                 if answered {
                     continue;
                 }
@@ -849,7 +912,10 @@ pub fn run(
                 let pointer = match mouse.kind {
                     MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                         let notches = 1 + drain_the_flick(mouse.kind, &events, &mut inbox);
-                        Some(settings_page::Pointer::Wheel { back: mouse.kind == MouseEventKind::ScrollUp, notches })
+                        Some(settings_page::Pointer::Wheel {
+                            back: mouse.kind == MouseEventKind::ScrollUp,
+                            notches,
+                        })
                     }
                     MouseEventKind::Down(MouseButton::Left) => Some(settings_page::Pointer::Click),
                     _ => None,
@@ -858,7 +924,14 @@ pub fn run(
                     settings.mouse(editor, pointer, mouse.column, mouse.row);
                     // A click on a value in a choice's list writes it, and the
                     // wheel there tries a theme.
-                    reload_and_settle(editor, config, ime, &mut system_ime, &mut settings, &mut was_themed);
+                    reload_and_settle(
+                        editor,
+                        config,
+                        ime,
+                        &mut system_ime,
+                        &mut settings,
+                        &mut was_themed,
+                    );
                 }
             }
             Ok(Event::Mouse(mouse)) => match mouse.kind {
@@ -878,12 +951,27 @@ pub fn run(
                     diag::beat(diag::Stage::Wheel, 0);
                     let notches = 1 + drain_the_flick(mouse.kind, &events, &mut inbox);
                     diag::beat(diag::Stage::Scrolling, notches as u64);
-                    wheel_scroll(editor, config, screen.terminal.size().ok(), &mut viewport, mouse, notches, ime.is_composing());
+                    wheel_scroll(
+                        editor,
+                        config,
+                        screen.terminal.size().ok(),
+                        &mut viewport,
+                        mouse,
+                        notches,
+                        ime.is_composing(),
+                    );
                 }
                 MouseEventKind::Down(MouseButton::Left)
                 | MouseEventKind::Drag(MouseButton::Left)
                 | MouseEventKind::Up(MouseButton::Left) => {
-                    left_button(editor, config, screen.terminal.size().ok(), &mut viewport, &mut pointer, mouse);
+                    left_button(
+                        editor,
+                        config,
+                        screen.terminal.size().ok(),
+                        &mut viewport,
+                        &mut pointer,
+                        mouse,
+                    );
                 }
                 _ => {}
             },
@@ -1031,7 +1119,11 @@ impl Screen {
         // character of the pasted paragraph runs as a command, which is not a
         // paste going wrong so much as an editor running a macro nobody wrote.
         let _ = execute!(stdout(), EnableBracketedPaste);
-        Ok(Screen { terminal: std::mem::ManuallyDrop::new(terminal), enhanced, all_keys: false })
+        Ok(Screen {
+            terminal: std::mem::ManuallyDrop::new(terminal),
+            enhanced,
+            all_keys: false,
+        })
     }
 
     /// Push or pop the level that reports every key, so that it is on the
@@ -1115,7 +1207,12 @@ struct Detection {
 impl Detection {
     fn new() -> Detection {
         let (found_tx, found_rx) = std::sync::mpsc::channel();
-        Detection { found_tx, found_rx, detecting: false, detected: None }
+        Detection {
+            found_tx,
+            found_rx,
+            detecting: false,
+            detected: None,
+        }
     }
 }
 
@@ -1129,7 +1226,12 @@ impl Detection {
 /// and a scan nobody asked for must not take the screen, the
 /// status line or a tab. `:word-discover` is the one that talks.
 fn detect_words(editor: &mut Editor, ime: &ImeSession, detection: &mut Detection) {
-    let Detection { found_tx, found_rx, detecting, detected } = detection;
+    let Detection {
+        found_tx,
+        found_rx,
+        detecting,
+        detected,
+    } = detection;
     if let Some(ask) = editor.take_detect_request() {
         // Warning: **The path, not the name** (#466). `display_name()` is the
         // file name alone, so a novel laid out as `卷一/ch01.md` and
@@ -1165,8 +1267,7 @@ fn detect_words(editor: &mut Editor, ime: &ImeSession, detection: &mut Detection
                 // said. Dropping this sends an empty answer, which the
                 // receiver ignores and which unlatches the flag.
                 let _guard = Unlatch(tx.clone());
-                let joins =
-                    |w: &str| yumete_cjk::Segmenter::segment(&seg, w).len() == 1;
+                let joins = |w: &str| yumete_cjk::Segmenter::segment(&seg, w).len() == 1;
                 // **This file first, and it keeps its half whatever the
                 // folder says** (#453). Two passes rather than one corpus:
                 // read together, a folder's commonest strings take the cap
@@ -1185,8 +1286,7 @@ fn detect_words(editor: &mut Editor, ime: &ImeSession, detection: &mut Detection
                 let mut han = mine;
                 out.truncate(yumete_core::discover::cap(mine));
                 if let Some(folder) = &ask.folder {
-                    let (near, _, near_han) =
-                        yumete_core::editor::detect_words_in(folder, &joins);
+                    let (near, _, near_han) = yumete_core::editor::detect_words_in(folder, &joins);
                     han += near_han;
                     let room = yumete_core::discover::cap(han);
                     for found in near {
@@ -1322,7 +1422,12 @@ struct Answering<'a> {
 /// in its mailbox for what only this side can do — the clipboard, a shell,
 /// a preview, the input method's scheme, a theme — answered after each key.
 /// An error is the terminal failing to draw, and ends the loop.
-fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSession, with: Answering) -> io::Result<()> {
+fn answer_requests(
+    editor: &mut Editor,
+    config: &mut Config,
+    ime: &mut ImeSession,
+    with: Answering,
+) -> io::Result<()> {
     let Answering {
         screen,
         system_ime,
@@ -1355,7 +1460,11 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
     }
 
     if let Some(text) = editor.take_clipboard_request() {
-        let _ = write!(io::stdout(), "\x1b]52;c;{}\x07", graphics::base64(text.as_bytes()));
+        let _ = write!(
+            io::stdout(),
+            "\x1b]52;c;{}\x07",
+            graphics::base64(text.as_bytes())
+        );
         let _ = io::stdout().flush();
     }
     // …and reading it needs the platform, because almost every
@@ -1395,9 +1504,18 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
                 // back first; the next turn of the loop, which is
                 // after that program has finished, takes it again.
                 system_ime.release();
-                match hand_over(&mut screen.terminal, &want.line, events, &editor.working_dir(), screen.enhanced, screen.all_keys, system_ime) {
+                match hand_over(
+                    &mut screen.terminal,
+                    &want.line,
+                    events,
+                    &editor.working_dir(),
+                    screen.enhanced,
+                    screen.all_keys,
+                    system_ime,
+                ) {
                     Ok(status) => editor.set_status(
-                        failed_run(&want.line, &status).unwrap_or_else(|| say!("shell.finished", want.line)),
+                        failed_run(&want.line, &status)
+                            .unwrap_or_else(|| say!("shell.finished", want.line)),
                     ),
                     Err(err) => editor.set_status(say!("shell.cannot-run", err)),
                 }
@@ -1409,7 +1527,13 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
             // opened and the disk looked at again.
             How::Program { dir, chooser } => {
                 system_ime.release();
-                match hand_over_program(&mut screen.terminal, &want.line, &dir, screen.enhanced, screen.all_keys) {
+                match hand_over_program(
+                    &mut screen.terminal,
+                    &want.line,
+                    &dir,
+                    screen.enhanced,
+                    screen.all_keys,
+                ) {
                     Ok(status) => {
                         if let Some(file) = chooser {
                             if let Ok(chosen) = std::fs::read_to_string(&file) {
@@ -1430,11 +1554,7 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
             }
             // Showing you the run: the complaints belong with the
             // answer, since between them they are what happened.
-            How::Capture => match run_capturing(
-                &want.line,
-                None,
-                &editor.working_dir(),
-            ) {
+            How::Capture => match run_capturing(&want.line, None, &editor.working_dir()) {
                 Ok(ran) => {
                     let mut text = ran.said;
                     text.push_str(&ran.complained);
@@ -1446,20 +1566,22 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
             // to touch it. `tr -D ' '` is a typo, and its answer is
             // an error message — replacing a paragraph with that is
             // an edit nobody asked for, undoable or not.
-            How::Pipe(input, put) => match run_capturing(&want.line, Some(&input), &editor.working_dir()) {
-                Ok(ran) if ran.ok => {
-                    // `A-|`（`Put::Nowhere`）是「送出去就算了」：命令
-                    // 跑過了，稿子一個字不動。
-                    if put != yumete_core::editor::Put::Nowhere {
-                        editor.provide_pipe_output(&ran.said, put);
+            How::Pipe(input, put) => {
+                match run_capturing(&want.line, Some(&input), &editor.working_dir()) {
+                    Ok(ran) if ran.ok => {
+                        // `A-|`（`Put::Nowhere`）是「送出去就算了」：命令
+                        // 跑過了，稿子一個字不動。
+                        if put != yumete_core::editor::Put::Nowhere {
+                            editor.provide_pipe_output(&ran.said, put);
+                        }
+                        if !ran.complained.trim().is_empty() {
+                            editor.set_status(say!("shell.replaced-with-complaints", ran.why()));
+                        }
                     }
-                    if !ran.complained.trim().is_empty() {
-                        editor.set_status(say!("shell.replaced-with-complaints", ran.why()));
-                    }
+                    Ok(ran) => editor.set_status(say!("shell.left-alone", ran.why())),
+                    Err(err) => editor.set_status(say!("shell.cannot-run", err)),
                 }
-                Ok(ran) => editor.set_status(say!("shell.left-alone", ran.why())),
-                Err(err) => editor.set_status(say!("shell.cannot-run", err)),
-            },
+            }
             // Same rule as `Pipe`, for the same reason and with
             // more riding on it: opencc exiting non-zero means the
             // conversion did not happen, and a manuscript is not
@@ -1507,7 +1629,12 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
             // draws pictures and tinymist is new enough;
             // otherwise said why, or, from `:preview`, the
             // preview shown in the browser instead.
-            Preview::Window { path, syntax, fallback, locked } => {
+            Preview::Window {
+                path,
+                syntax,
+                fallback,
+                locked,
+            } => {
                 // A Markdown file's own preview: drawn here, so
                 // only the terminal can refuse it.
                 let markdown = syntax == yumete_core::syntax::Syntax::Markdown;
@@ -1519,7 +1646,11 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
                 let kind = yumete_core::buffer::PreviewKind::for_syntax(syntax);
                 match why {
                     None => {
-                        if editor.open_page_window_of(main.clone(), kind, locked).is_some() && !markdown {
+                        if editor
+                            .open_page_window_of(main.clone(), kind, locked)
+                            .is_some()
+                            && !markdown
+                        {
                             if let Some(id) = editor.preview_of(&main) {
                                 pages.opened(id, fallback);
                             }
@@ -1632,7 +1763,9 @@ fn answer_requests(editor: &mut Editor, config: &mut Config, ime: &mut ImeSessio
         // for a tenth of a second (#341).
         if loading_the_table(&tag, ime) {
             editor.set_status(say!("ime.loading"));
-            screen.terminal.draw(|frame| draw(frame, editor, config, ime, viewport, Pages::default()))?;
+            screen
+                .terminal
+                .draw(|frame| draw(frame, editor, config, ime, viewport, Pages::default()))?;
         }
         // `:yume-where` answers with a page, not a line — see
         // `where_report`. Everything else rides `switch_scheme`.
@@ -1738,7 +1871,8 @@ fn reload_and_settle(
     let back = editor.take_config_back();
     if editor.take_config_reload() {
         // 項目配置從**工作路徑**往上找，同啓動那一趟。
-        let (fresh, said) = Config::load_reporting_from_with(&editor.root(), &settings.session_toml());
+        let (fresh, said) =
+            Config::load_reporting_from_with(&editor.root(), &settings.session_toml());
         // **What was said before stays**: pushing a setting can
         // say something of its own (「夾行：按視覺縱」), and it must not cover
         // the settings panel's 「已寫入 …」 on every change.
@@ -1766,11 +1900,8 @@ fn reload_and_settle(
         // 報錯那一路照說不誤，而且蓋過存盤那一句：打錯的設定要出聲，那比
         // 存進哪一份要緊（同 `lib.rs` 載入那一支的規矩）。
         match said.is_empty() {
-            false => editor
-                .set_status(say!("config.reload-said", said.join(&say!("label.comma")))),
-            true if editor.status().is_empty() => {
-                editor.set_status(say!("config.reloaded"))
-            }
+            false => editor.set_status(say!("config.reload-said", said.join(&say!("label.comma")))),
+            true if editor.status().is_empty() => editor.set_status(say!("config.reloaded")),
             true => {}
         }
     }

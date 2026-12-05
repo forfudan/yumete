@@ -82,10 +82,7 @@ impl Editor {
     /// draws every line as prose; this one asks whether a fence is there.
     pub(super) fn scanned_block(&self, line: usize) -> crate::markdown::Block {
         self.scan_blocks();
-        let key = (
-            self.current_buffer().id(),
-            self.current_buffer().revision(),
-        );
+        let key = (self.current_buffer().id(), self.current_buffer().revision());
         match self.block_cache.borrow().as_ref() {
             Some((cached, blocks, _)) if *cached == key => {
                 blocks.get(line).copied().unwrap_or_default()
@@ -204,7 +201,11 @@ impl Editor {
                 blocks.push(crate::markdown::Block::Comment { close });
                 continue;
             }
-            blocks.push(if code { crate::markdown::Block::Prose } else { markdown.feed(head, len) });
+            blocks.push(if code {
+                crate::markdown::Block::Prose
+            } else {
+                markdown.feed(head, len)
+            });
             // Does this line leave a note open? Only a line that holds a mark
             // is read whole, and never inside a fence or the metadata.
             if markdown_syntax && !blocks[line].is_literal() {
@@ -227,10 +228,14 @@ impl Editor {
         // prose: only a rule row on the next line makes a table of it.
         if markdown_syntax {
             let text_of = |i: usize| -> Option<String> {
-                (i < lines).then(|| rope.line(i)).filter(|l| l.chunks().any(|c| c.contains('|'))).map(|l| l.to_string())
+                (i < lines)
+                    .then(|| rope.line(i))
+                    .filter(|l| l.chunks().any(|c| c.contains('|')))
+                    .map(|l| l.to_string())
             };
             let rowish = |i: usize| {
-                text_of(i).is_some_and(|l| crate::mdtable::is_row(&l) || crate::mdtable::has_bar(&l))
+                text_of(i)
+                    .is_some_and(|l| crate::mdtable::is_row(&l) || crate::mdtable::has_bar(&l))
             };
             let mut i = 0;
             while i < blocks.len() {
@@ -263,7 +268,12 @@ impl Editor {
                 &mut blocks,
                 false,
                 |i| rope.line(i).chunks().any(|c| c.contains('$')),
-                |i| rope.line(i).to_string().trim_end_matches(['\n', '\r']).to_string(),
+                |i| {
+                    rope.line(i)
+                        .to_string()
+                        .trim_end_matches(['\n', '\r'])
+                        .to_string()
+                },
             );
         }
         let conflicts = crate::conflict::assemble(marks);
@@ -294,7 +304,11 @@ impl Editor {
         let buffer = self.current_buffer();
         let rope = buffer.rope();
         let lines = rope.len_lines();
-        let was = self.typst_scan.borrow_mut().take().filter(|s| s.buffer == key.0);
+        let was = self
+            .typst_scan
+            .borrow_mut()
+            .take()
+            .filter(|s| s.buffer == key.0);
         let mut scan = TypstScan::empty(key.0, rope.clone());
         // Where to start, what was there before, and from which line on the
         // old answers may be taken again.
@@ -308,14 +322,27 @@ impl Editor {
             // The first line the edit touched, and the last kept state at or
             // above it: what is above that line reads as it did.
             let first = rope.byte_to_line(same.min(new_len));
-            let at = was.states.partition_point(|(l, _)| *l <= first).saturating_sub(1);
+            let at = was
+                .states
+                .partition_point(|(l, _)| *l <= first)
+                .saturating_sub(1);
             if let Some((start, start_state)) = was.states.get(at) {
                 from = *start;
                 state = start_state.clone();
                 scan.raw = was.raw[..from].to_vec();
                 scan.facts = was.facts[..from].to_vec();
-                scan.frames = was.frames.iter().filter(|(l, _)| *l < from).cloned().collect();
-                scan.marks = was.marks.iter().filter(|(l, ..)| *l < from).cloned().collect();
+                scan.frames = was
+                    .frames
+                    .iter()
+                    .filter(|(l, _)| *l < from)
+                    .cloned()
+                    .collect();
+                scan.marks = was
+                    .marks
+                    .iter()
+                    .filter(|(l, ..)| *l < from)
+                    .cloned()
+                    .collect();
                 scan.states = was.states[..at].to_vec();
                 // From the first line that begins in the unchanged end of
                 // the text on, a line is the old text's line `shift` away —
@@ -353,7 +380,9 @@ impl Editor {
             while open.peek().is_some_and(|(l, _)| *l < line) {
                 open.next();
             }
-            let framed = open.peek().is_some_and(|(l, frames)| *l == line && !frames.is_empty());
+            let framed = open
+                .peek()
+                .is_some_and(|(l, frames)| *l == line && !frames.is_empty());
             if scan.facts[line - 1] & MATHS_BLANK != 0
                 && scan.facts[line] & CUT_OPENS != 0
                 && scan.facts[line] & IN_MATHS == 0
@@ -378,7 +407,10 @@ impl Editor {
     /// `#let style(body) = { … }` reads as writing on its own: `set page(…)`
     /// says nothing about being code. The block scan has walked every line
     /// above it in order, so it says.
-    pub(super) fn typst_frames(&self, line: usize) -> Option<std::rc::Rc<[crate::markdown::typst::Frame]>> {
+    pub(super) fn typst_frames(
+        &self,
+        line: usize,
+    ) -> Option<std::rc::Rc<[crate::markdown::typst::Frame]>> {
         if self.current_buffer().syntax() != crate::syntax::Syntax::Typst {
             return None;
         }
@@ -653,20 +685,22 @@ impl Editor {
         //
         // 答案只跟著「正文、製表位寬、藏起來的那幾段、表格的牆」走，四樣都進指紋；
         // 光標走一步不改其中任何一樣，所以一次改動算一遍就夠。
-        let stamp = super::memo::stamp((
-            self.current_buffer().revision(),
-            stop,
-            &hidden,
-            &walls,
-        ));
-        self.tab_memo.or_work_out(self.current_buffer().id(), line, stamp, || {
-            // 「這一行有製表符嗎」也收進備忘裏：那一遍字节掃描不配內存，
-            // 可在一行 1240 萬字的稿子上一幀仍要走好幾遍（折行每量一行就問一次）。
-            if !self.current_buffer().rope().line(line).chunks().any(|c| c.contains('\t')) {
-                return Vec::new();
-            }
-            self.tab_stops_worked_out(line, stop, &hidden, &walls)
-        })
+        let stamp = super::memo::stamp((self.current_buffer().revision(), stop, &hidden, &walls));
+        self.tab_memo
+            .or_work_out(self.current_buffer().id(), line, stamp, || {
+                // 「這一行有製表符嗎」也收進備忘裏：那一遍字节掃描不配內存，
+                // 可在一行 1240 萬字的稿子上一幀仍要走好幾遍（折行每量一行就問一次）。
+                if !self
+                    .current_buffer()
+                    .rope()
+                    .line(line)
+                    .chunks()
+                    .any(|c| c.contains('\t'))
+                {
+                    return Vec::new();
+                }
+                self.tab_stops_worked_out(line, stop, &hidden, &walls)
+            })
     }
 
     /// [`Self::tab_stops_on_line`] 算那一遍的那一半——只在備忘没命中的時候走。
@@ -710,7 +744,13 @@ impl Editor {
                     }
                     column += room;
                 }
-                _ => column += if off { 0 } else { yumete_cjk::grapheme_width(g) },
+                _ => {
+                    column += if off {
+                        0
+                    } else {
+                        yumete_cjk::grapheme_width(g)
+                    }
+                }
             }
             at += g.chars().count();
         }
@@ -764,7 +804,9 @@ impl Editor {
         self.footnote_spans(line)
             .into_iter()
             .filter(|(start, end, _)| !Self::caret_within(caret, *start, *end))
-            .map(|(start, _, mark)| crate::drawn::Run::new(start, mark, crate::drawn::Ink::Footnote))
+            .map(|(start, _, mark)| {
+                crate::drawn::Run::new(start, mark, crate::drawn::Ink::Footnote)
+            })
             .collect()
     }
 
@@ -1106,7 +1148,10 @@ impl Editor {
         let region = crate::mdtable::region(|i| self.line_text(i), line)?;
         // Another revision of this buffer is stale; another buffer's tables
         // are a split's, still on the screen.
-        self.pipe_region.keep((id, revision, region.clone()), |(had, was, _)| *had == id && *was != revision);
+        self.pipe_region
+            .keep((id, revision, region.clone()), |(had, was, _)| {
+                *had == id && *was != revision
+            });
         Some(region)
     }
 
@@ -1133,8 +1178,13 @@ impl Editor {
         // travel with the region rather than with the rows, so a table scrolled
         // past its own rule row keeps them. Flat pages only, so a screenful
         // is the terminal's height.
-        let (first, last) =
-            crate::mdtable::measured_window(region.first, region.last, line, self.page_top, self.page_lines);
+        let (first, last) = crate::mdtable::measured_window(
+            region.first,
+            region.last,
+            line,
+            self.page_top,
+            self.page_lines,
+        );
         region.first = first;
         region.last = last;
         Some(region)
@@ -1184,9 +1234,15 @@ impl Editor {
         // was 15 ms a frame. A line inside the remembered region needs no walk
         // — that is what the region *is*.
         if let Some((cached, work)) = self.pad_cache.borrow().as_ref() {
-            if cached.first <= line && line <= cached.last && *cached == key(cached.first, cached.last)
+            if cached.first <= line
+                && line <= cached.last
+                && *cached == key(cached.first, cached.last)
             {
-                return work.runs.get(line - cached.first).cloned().unwrap_or_default();
+                return work
+                    .runs
+                    .get(line - cached.first)
+                    .cloned()
+                    .unwrap_or_default();
             }
         }
         // **Taken, not borrowed**: the walk below asks the rest of the editor
@@ -1263,7 +1319,15 @@ impl Editor {
             &shown,
         );
         let answer = runs.get(line - region.first).cloned().unwrap_or_default();
-        *self.pad_cache.borrow_mut() = Some((key, PadWork { rows, marks, cols, runs }));
+        *self.pad_cache.borrow_mut() = Some((
+            key,
+            PadWork {
+                rows,
+                marks,
+                cols,
+                runs,
+            },
+        ));
         answer
     }
 
@@ -1284,7 +1348,11 @@ impl Editor {
     /// counted from its first, so the answer for a row is still a function
     /// of the row alone, and a table of fifty thousand rows is not walked
     /// whole on a frame. Two pieces may disagree at their edge.
-    pub(super) fn turned_bands(&self, line: usize, room: usize) -> Option<std::rc::Rc<crate::zong::TableBands>> {
+    pub(super) fn turned_bands(
+        &self,
+        line: usize,
+        room: usize,
+    ) -> Option<std::rc::Rc<crate::zong::TableBands>> {
         let region = self.pipe_region(line)?;
         let first = region.first + (line.checked_sub(region.first)? / BAND_CHUNK) * BAND_CHUNK;
         let last = first.saturating_add(BAND_CHUNK - 1).min(region.last);
@@ -1293,7 +1361,9 @@ impl Editor {
         let folded = |_: usize| false;
         let drawn = |l: usize| self.drawn_runs_unfolded(l);
         let turned = |l: usize| self.line_turns(l);
-        let grid = self.grid_with(&hidden, &folded, &drawn, &turned).without_bands();
+        let grid = self
+            .grid_with(&hidden, &folded, &drawn, &turned)
+            .without_bands();
         // **What the rows are laid out from**: the grid's own key — the list
         // the layout's memo keeps too — and what decides what its closures
         // answer, which the grid cannot see.
@@ -1311,7 +1381,13 @@ impl Editor {
             return Some(bands);
         }
         let rows = (first..=last).filter(|&row| self.line_turns(row));
-        let bands = std::rc::Rc::new(crate::zong::table_bands(buffer.rope(), rows, grid, room, &region.aligns));
+        let bands = std::rc::Rc::new(crate::zong::table_bands(
+            buffer.rope(),
+            rows,
+            grid,
+            room,
+            &region.aligns,
+        ));
         self.band_cache.keep((key, bands.clone()), |_| false);
         Some(bands)
     }
@@ -1568,7 +1644,9 @@ impl Editor {
         match block {
             // A line of a Typst code body is Typst, read from the brackets it
             // begins inside; a raw block is a listing.
-            crate::markdown::Block::Code { .. } if self.typst_frames(line).is_some() => self.markup_line(line),
+            crate::markdown::Block::Code { .. } if self.typst_frames(line).is_some() => {
+                self.markup_line(line)
+            }
             // Not markup either — the code's own grammar, in colour (#420).
             crate::markdown::Block::Code { .. } => self.code_line(line),
             // Inside a note that opened lines above (#288): the note up to its
@@ -1578,7 +1656,12 @@ impl Editor {
             crate::markdown::Block::Math { first, last } => {
                 let text = self.current_buffer().rope().line(line).to_string();
                 let typst = self.current_buffer().syntax() == crate::syntax::Syntax::Typst;
-                crate::markdown::maths_block_spans(text.trim_end_matches(['\n', '\r']), first, last, typst)
+                crate::markdown::maths_block_spans(
+                    text.trim_end_matches(['\n', '\r']),
+                    first,
+                    last,
+                    typst,
+                )
             }
             _ if block.is_literal() => Vec::new(),
             _ => self.markup_line(line),
@@ -1598,7 +1681,13 @@ impl Editor {
         let length = text.chars().count();
         let construct = usize::MAX / 2;
         let Some(at) = close else {
-            return vec![Span { start: 0, end: length, kind: Kind::Comment, construct, depth: 0 }];
+            return vec![Span {
+                start: 0,
+                end: length,
+                kind: Kind::Comment,
+                construct,
+                depth: 0,
+            }];
         };
         let typst = self.current_buffer().syntax() == crate::syntax::Syntax::Typst;
         let closer = match text.chars().nth(at) {
@@ -1609,12 +1698,30 @@ impl Editor {
         let mut out = Vec::new();
         // Typst's `*/` is part of the comment, as its `/*` is.
         if typst {
-            out.push(Span { start: 0, end: after, kind: Kind::Comment, construct, depth: 0 });
+            out.push(Span {
+                start: 0,
+                end: after,
+                kind: Kind::Comment,
+                construct,
+                depth: 0,
+            });
         } else {
             if at > 0 {
-                out.push(Span { start: 0, end: at, kind: Kind::Comment, construct, depth: 0 });
+                out.push(Span {
+                    start: 0,
+                    end: at,
+                    kind: Kind::Comment,
+                    construct,
+                    depth: 0,
+                });
             }
-            out.push(Span { start: at, end: after, kind: Kind::Marker, construct, depth: 0 });
+            out.push(Span {
+                start: at,
+                end: after,
+                kind: Kind::Marker,
+                construct,
+                depth: 0,
+            });
         }
         let rest: String = text.chars().skip(after).collect();
         let runs = match typst {
@@ -1690,10 +1797,14 @@ impl Editor {
                 }
                 // A 夾注 written in HTML is one in every file, as `<ruby>` is
                 // a reading in every file; Markdown's own scan reads it.
-                let noted = |spans: Vec<crate::markdown::Span>| match crate::jiazhu::might_be_in(&text) {
-                    true => crate::jiazhu::with_html_notes(&text.chars().collect::<Vec<char>>(), spans),
-                    false => spans,
-                };
+                let noted =
+                    |spans: Vec<crate::markdown::Span>| match crate::jiazhu::might_be_in(&text) {
+                        true => crate::jiazhu::with_html_notes(
+                            &text.chars().collect::<Vec<char>>(),
+                            spans,
+                        ),
+                        false => spans,
+                    };
                 match self.current_buffer().syntax() {
                     crate::syntax::Syntax::Markdown => crate::markdown::spans(&text),
                     crate::syntax::Syntax::Typst => noted(match self.typst_frames(line) {
@@ -1750,7 +1861,10 @@ impl Editor {
         // 一扇什麼都没有的面板。tree-sitter 那一半這裏本來就有（`mi f`/`mi t`
         // 用的是同一支 `definitions_here`），所以先走它；LSP 的
         // `textDocument/documentSymbol` 還没接，接上之後它優先、這一支當退路。
-        if matches!(self.current_buffer().syntax(), crate::syntax::Syntax::Code(_)) {
+        if matches!(
+            self.current_buffer().syntax(),
+            crate::syntax::Syntax::Code(_)
+        ) {
             return self.code_outline();
         }
         let buffer = self.current_buffer();
@@ -1785,7 +1899,9 @@ impl Editor {
         let mut rows = Vec::new();
         for (line, raw) in here.lines().enumerate() {
             if raw.trim_start().starts_with("#include") {
-                let Some(name) = quoted_path(raw) else { continue };
+                let Some(name) = quoted_path(raw) else {
+                    continue;
+                };
                 let path = root.join(&name);
                 let chapters = std::fs::read_to_string(&path)
                     .map(|text| typst_headings(&text))
@@ -1803,7 +1919,10 @@ impl Editor {
             }
             if raw.starts_with('=') {
                 let level = raw.chars().take_while(|&c| c == '=').count();
-                let title = raw.trim_end_matches(['\n', '\r']).trim_start_matches('=').trim();
+                let title = raw
+                    .trim_end_matches(['\n', '\r'])
+                    .trim_start_matches('=')
+                    .trim();
                 if !title.is_empty() {
                     rows.push(row(PathBuf::new(), level, title, line));
                 }
@@ -1888,8 +2007,7 @@ pub(super) fn marked_outline(
             if let Some(level) = level {
                 let above = rope.line(line - 1).to_string();
                 let title = above.trim_end_matches(['\n', '\r']).trim();
-                if !title.is_empty()
-                    && matches!(block_of(line - 1), crate::markdown::Block::Prose)
+                if !title.is_empty() && matches!(block_of(line - 1), crate::markdown::Block::Prose)
                 {
                     out.push((line - 1, level, title.to_string()));
                     continue;
@@ -1935,7 +2053,13 @@ fn plain_chapters(rope: &ropey::Rope, out: &mut Vec<(usize, usize, String)>) {
             // is otherwise a 120-chapter book with no chapters at all.
             let trimmed = without_navigation(text.trim_end_matches(['\n', '\r']));
             if let Some(head) = chapter_heading(trimmed) {
-                found.push((line, head.depth, trimmed.trim().to_string(), head.key, head.numbered));
+                found.push((
+                    line,
+                    head.depth,
+                    trimmed.trim().to_string(),
+                    head.key,
+                    head.numbered,
+                ));
             }
         }
         // …minus the **table of contents**. 資治通鑑 opens with 294 lines
@@ -1971,9 +2095,8 @@ fn plain_chapters(rope: &ropey::Rope, out: &mut Vec<(usize, usize, String)>) {
         // back to back, every one of its 294 卷. The first try at #390
         // called that a listing and cut the book down to one row.
         const A_LISTING_RUNS: usize = 3;
-        let blank_between = |a: usize, b: usize| {
-            (a + 1..b).all(|l| rope.line(l).to_string().trim().is_empty())
-        };
+        let blank_between =
+            |a: usize, b: usize| (a + 1..b).all(|l| rope.line(l).to_string().trim().is_empty());
         let mut listed = vec![false; found.len()];
         let mut at = 0;
         while at < found.len() {
@@ -1989,7 +2112,10 @@ fn plain_chapters(rope: &ropey::Rope, out: &mut Vec<(usize, usize, String)>) {
         let mut last: Option<String> = None;
         let mut numbered = 0;
         for (n, (line, depth, title, key, is_numbered)) in found.iter().enumerate() {
-            let next = found.get(n + 1).map(|&(l, ..)| l).unwrap_or(rope.len_lines());
+            let next = found
+                .get(n + 1)
+                .map(|&(l, ..)| l)
+                .unwrap_or(rope.len_lines());
             if listed[n] || !writing_under(*line, next) {
                 continue;
             }
@@ -2024,7 +2150,10 @@ fn plain_chapters(rope: &ropey::Rope, out: &mut Vec<(usize, usize, String)>) {
             let mut chapters = Vec::new();
             let mut want = 1;
             for (n, (line, number, title)) in counted.iter().enumerate() {
-                let next = counted.get(n + 1).map(|&(l, ..)| l).unwrap_or(rope.len_lines());
+                let next = counted
+                    .get(n + 1)
+                    .map(|&(l, ..)| l)
+                    .unwrap_or(rope.len_lines());
                 // A table of contents counts 1, 2, 3 too, and would take
                 // the run before the book got to say anything.
                 if *number != want || !writing_under(*line, next) {
@@ -2127,9 +2256,20 @@ fn scan_typst_lines(
                 let to = |l: usize| (l as isize + shift) as usize;
                 scan.raw.extend_from_slice(&was.raw[at..]);
                 scan.facts.extend_from_slice(&was.facts[at..]);
-                scan.frames.extend(was.frames.iter().filter(|(l, _)| *l >= at).map(|(l, f)| (to(*l), f.clone())));
-                scan.marks.extend(was.marks.iter().filter(|(l, ..)| *l >= at).map(|(l, m, s)| (to(*l), *m, s.clone())));
-                scan.states.extend(was.states[met..].iter().map(|(l, s)| (to(*l), s.clone())));
+                scan.frames.extend(
+                    was.frames
+                        .iter()
+                        .filter(|(l, _)| *l >= at)
+                        .map(|(l, f)| (to(*l), f.clone())),
+                );
+                scan.marks.extend(
+                    was.marks
+                        .iter()
+                        .filter(|(l, ..)| *l >= at)
+                        .map(|(l, m, s)| (to(*l), *m, s.clone())),
+                );
+                scan.states
+                    .extend(was.states[met..].iter().map(|(l, s)| (to(*l), s.clone())));
                 return;
             }
         }
@@ -2162,14 +2302,19 @@ fn scan_typst_line(
     // line holding a `$` is copied for it.
     let mut facts = match text.chunks().any(|c| c.contains('$')) {
         true => crate::markdown::maths_facts(text.to_string().trim_end_matches(['\n', '\r']), true),
-        false if head.chars().all(char::is_whitespace)
-            && (len <= crate::markdown::PREFIX || text.chars().all(char::is_whitespace)) =>
+        false
+            if head.chars().all(char::is_whitespace)
+                && (len <= crate::markdown::PREFIX || text.chars().all(char::is_whitespace)) =>
         {
             crate::markdown::MATHS_BLANK
         }
         false => 0,
     };
-    if head.chars().next().is_some_and(|c| !c.is_whitespace() && !matches!(c, ']' | ')' | '}')) {
+    if head
+        .chars()
+        .next()
+        .is_some_and(|c| !c.is_whitespace() && !matches!(c, ']' | ')' | '}'))
+    {
         facts |= CUT_OPENS;
     }
     if state.typst.in_math() {
@@ -2223,7 +2368,9 @@ fn scan_typst_line(
         true => state.typst.frames().to_vec(),
         false => Vec::new(),
     };
-    let block = state.typst.feed_line_ticked(head, len, Some(ticks), || Some(text.to_string()));
+    let block = state
+        .typst
+        .feed_line_ticked(head, len, Some(ticks), || Some(text.to_string()));
     scan.raw.push(block);
     // A line that leaves a raw text open has no note open after it: a `/*`
     // before the raw text would have hidden its backticks.
@@ -2242,7 +2389,11 @@ fn scan_typst_line(
 /// lies, with no copy at all: it is shorter than the opening, so it *is* the
 /// opening, character for character. Everything else — a long paragraph, a
 /// line that straddles two chunks — is copied into `prefix`.
-fn line_head<'r: 'p, 'p>(text: ropey::RopeSlice<'r>, len: usize, prefix: &'p mut String) -> &'p str {
+fn line_head<'r: 'p, 'p>(
+    text: ropey::RopeSlice<'r>,
+    len: usize,
+    prefix: &'p mut String,
+) -> &'p str {
     match text.chunks().next() {
         Some(chunk) if len <= crate::markdown::PREFIX && chunk.len() == text.len_bytes() => chunk,
         _ => {
@@ -2303,7 +2454,13 @@ fn common_suffix(a: &ropey::Rope, b: &ropey::Rope, most: usize) -> usize {
         let n = x.len().min(y.len()).min(most - same);
         let (tail_x, tail_y) = (&x[x.len() - n..], &y[y.len() - n..]);
         if tail_x != tail_y {
-            return same + tail_x.iter().rev().zip(tail_y.iter().rev()).take_while(|(p, q)| p == q).count();
+            return same
+                + tail_x
+                    .iter()
+                    .rev()
+                    .zip(tail_y.iter().rev())
+                    .take_while(|(p, q)| p == q)
+                    .count();
         }
         same += n;
         x = &x[..x.len() - n];

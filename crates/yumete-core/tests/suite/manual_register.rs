@@ -15,11 +15,26 @@
 
 /// Everything that marks a sentence as a log entry rather than documentation.
 const BANNED: &[(&str, &str)] = &[
-    (r"20\d\d-\d\d-\d\d", "a date: when a thing was decided is not the reader's business"),
-    (r"\(#\d{3}\)", "an issue number: the reader cannot open it and does not care"),
-    ("(decided ", "「decided …」: say what it does, not when it was settled"),
-    ("(reported ", "「reported …」: the reader is not the bug tracker"),
-    ("in the original words", "a quotation of the room — no manual of the eight quotes anyone"),
+    (
+        r"20\d\d-\d\d-\d\d",
+        "a date: when a thing was decided is not the reader's business",
+    ),
+    (
+        r"\(#\d{3}\)",
+        "an issue number: the reader cannot open it and does not care",
+    ),
+    (
+        "(decided ",
+        "「decided …」: say what it does, not when it was settled",
+    ),
+    (
+        "(reported ",
+        "「reported …」: the reader is not the bug tracker",
+    ),
+    (
+        "in the original words",
+        "a quotation of the room — no manual of the eight quotes anyone",
+    ),
     ("原話", "a quotation of the room"),
 ];
 
@@ -56,26 +71,26 @@ fn the_manual_dates_nothing_and_quotes_nobody() {
     // English only: the site's Chinese pages are not written yet.
     let mut bad: Vec<String> = Vec::new();
     for (page, text) in site::pages() {
-    let mut fenced = false;
-    for (n, line) in text.lines().enumerate() {
-        if line.trim_start().starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced {
-            continue;
-        }
-        let plain = without_code(line);
-        for (mark, why) in BANNED {
-            let hit = match mark.starts_with("20\\d") || mark.starts_with(r"\(#") {
-                true => regex_lite_hit(mark, &plain),
-                false => plain.contains(mark),
-            };
-            if hit {
-                bad.push(format!("  {page}:{}  {why}\n    {}", n + 1, line.trim()));
+        let mut fenced = false;
+        for (n, line) in text.lines().enumerate() {
+            if line.trim_start().starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            if fenced {
+                continue;
+            }
+            let plain = without_code(line);
+            for (mark, why) in BANNED {
+                let hit = match mark.starts_with("20\\d") || mark.starts_with(r"\(#") {
+                    true => regex_lite_hit(mark, &plain),
+                    false => plain.contains(mark),
+                };
+                if hit {
+                    bad.push(format!("  {page}:{}  {why}\n    {}", n + 1, line.trim()));
+                }
             }
         }
-    }
     }
     assert!(
         bad.is_empty(),
@@ -121,7 +136,10 @@ fn regex_lite_hit(mark: &str, text: &str) -> bool {
 #[test]
 fn the_manual_warns_about_few_enough_things_to_be_believed() {
     const CEILING: usize = 22;
-    let found: usize = site::pages().iter().map(|(_, text)| text.matches("Warning:").count()).sum();
+    let found: usize = site::pages()
+        .iter()
+        .map(|(_, text)| text.matches("Warning:").count())
+        .sum();
     assert!(
         found <= CEILING,
         "{found} `Warning:` blocks in the manual, ceiling {CEILING}. \

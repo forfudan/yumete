@@ -167,7 +167,10 @@ pub(crate) fn data_faults(ime: &ImeSession) -> String {
             magic.expected,
             magic.found
         ),
-        DataFault::Rejected { reason, magic: None } => {
+        DataFault::Rejected {
+            reason,
+            magic: None,
+        } => {
             say!("data.refused", first.file, reason)
         }
         DataFault::Unreadable(why) => say!("data.unreadable", first.file, why),
@@ -197,10 +200,13 @@ pub(crate) fn tell_the_menus(editor: &mut Editor, config: &Config, ime: &ImeSess
     editor.set_front_value("commit", ime.commit_strategy().as_str());
     editor.set_front_value("panel", ime.panel_display().tag());
     editor.set_front_value("inline-preedit", ime.inline_preedit().tag());
-    editor.set_front_value("predict", match ime.prediction_enabled() {
-        true => "on",
-        false => "off",
-    });
+    editor.set_front_value(
+        "predict",
+        match ime.prediction_enabled() {
+            true => "on",
+            false => "off",
+        },
+    );
     editor.set_front_value("scheme", ime.scheme_name());
     editor.set_front_value("menu", ime.page_size().to_string());
     editor.set_front_value("charset", ime.charsets().filter.as_str());
@@ -288,7 +294,11 @@ pub(crate) fn single_char_method(ime: &mut ImeSession, word: &str) -> String {
         true => say!("ime.single-char.copy.sentence"),
         false => say!("ime.single-char.copy.char"),
     };
-    say!("ime.single-char-is", copy, single_char_label(ime.active_single_char()))
+    say!(
+        "ime.single-char-is",
+        copy,
+        single_char_label(ime.active_single_char())
+    )
 }
 
 /// 字集過濾's value in the interface's language: Yume's own names.
@@ -522,7 +532,11 @@ pub(crate) fn where_report(ime: &ImeSession) -> String {
     let layers = yumete_config::data_search_layers();
     if !layers.iter().any(|l| l.source == DataSource::Config) {
         nth += 1;
-        let _ = writeln!(out, "{}", say!("yume.where.layer", nth, say!("yume.where.from.config")));
+        let _ = writeln!(
+            out,
+            "{}",
+            say!("yume.where.layer", nth, say!("yume.where.from.config"))
+        );
         let _ = writeln!(out, "    {}", say!("yume.where.not-named"));
     }
     for found in layers {
@@ -555,9 +569,14 @@ pub(crate) fn where_report(ime: &ImeSession) -> String {
             // Warning: **同一條規矩問兩處**：找得到的與報得出的必須是同一批文件，
             // 否則這張單子會說「沒有」而輸入法明明讀到了（見 `data_paths_in`）。
             .filter_map(|rel| {
-                let path =
-                    yumete_ime::data_paths_in(&found.dir, rel).into_iter().find(|p| p.is_file())?;
-                let shown = path.strip_prefix(&found.dir).unwrap_or(&path).display().to_string();
+                let path = yumete_ime::data_paths_in(&found.dir, rel)
+                    .into_iter()
+                    .find(|p| p.is_file())?;
+                let shown = path
+                    .strip_prefix(&found.dir)
+                    .unwrap_or(&path)
+                    .display()
+                    .to_string();
                 Some(match magic_of(&path) {
                     Some(stamp) => format!("{shown}  {stamp}"),
                     None => shown,
@@ -576,7 +595,11 @@ pub(crate) fn where_report(ime: &ImeSession) -> String {
             }
         }
     }
-    let _ = writeln!(out, "{}", say!("yume.where.layer", nth + 1, say!("yume.where.builtin")));
+    let _ = writeln!(
+        out,
+        "{}",
+        say!("yume.where.layer", nth + 1, say!("yume.where.builtin"))
+    );
     // **一家一行**：二進制裏嵌了幾張（靈明 ＋ 星陳）就報幾行，不寫死一張。
     let built_in = yumete_ime::builtin_tables();
     // **全息拆分表也在裏面。** 它不分方案，所以是自己一行，沒有版
@@ -614,7 +637,10 @@ pub(crate) fn where_report(ime: &ImeSession) -> String {
 fn words_report(out: &mut String, ime: &ImeSession) {
     use std::fmt::Write as _;
     let read = ime.user_files_read();
-    for (own, head) in [(false, say!("yume.where.words-app")), (true, say!("yume.where.words-own"))] {
+    for (own, head) in [
+        (false, say!("yume.where.words-app")),
+        (true, say!("yume.where.words-own")),
+    ] {
         let _ = writeln!(out, "\n{head}");
         let files: Vec<_> = read.iter().filter(|f| f.own == own).collect();
         let root = ime.user_word_roots().and_then(|r| match own {
@@ -658,7 +684,9 @@ fn words_report(out: &mut String, ime: &ImeSession) {
 pub(crate) fn source_said(ime: &ImeSession) -> Option<String> {
     Some(match ime.table_source()? {
         yumete_ime::TableSource::File(path) => path,
-        yumete_ime::TableSource::Builtin(Some(version)) => say!("ime.source.builtin-version", version),
+        yumete_ime::TableSource::Builtin(Some(version)) => {
+            say!("ime.source.builtin-version", version)
+        }
         yumete_ime::TableSource::Builtin(None) => say!("ime.source.builtin"),
         yumete_ime::TableSource::Installed => say!("ime.source.installed"),
     })
@@ -704,14 +732,20 @@ pub(crate) fn switch_scheme(ime: &mut ImeSession, tag: &str, config: &Config) ->
         let head = match ime.available() && ime.single_char_applies() {
             true => format!(
                 "{head} · {}",
-                say!("ime.single-char-state", single_char_label(ime.active_single_char()))
+                say!(
+                    "ime.single-char-state",
+                    single_char_label(ime.active_single_char())
+                )
             ),
             false => head,
         };
         // 內嵌也只在不是出廠那一檔的時候纔報，理由同上：出廠的樣子不用告訴人。
         let head = match ime.inline_preedit() {
             InlinePreedit::Off => head,
-            preedit => format!("{head} · {}", say!("scheme.preedit-is", preedit_name(preedit))),
+            preedit => format!(
+                "{head} · {}",
+                say!("scheme.preedit-is", preedit_name(preedit))
+            ),
         };
         // The one thing `:yume` could not say before #220: a file that is
         // installed and doing nothing. It goes last because it is rare, and it
@@ -758,7 +792,9 @@ pub(crate) fn switch_scheme(ime: &mut ImeSession, tag: &str, config: &Config) ->
                 }
             }
             Err(yumete_ime::TableRefused::Unread(why)) => why,
-            Err(yumete_ime::TableRefused::NoRows(path)) => say!("ime.table-no-rows", path.display()),
+            Err(yumete_ime::TableRefused::NoRows(path)) => {
+                say!("ime.table-no-rows", path.display())
+            }
         };
     }
     // The three states, by name (#290). The lone-Shift tap crosses between
@@ -821,7 +857,10 @@ pub(crate) fn switch_scheme(ime: &mut ImeSession, tag: &str, config: &Config) ->
         let Some(mut full) = ImeSession::builtin(scheme) else {
             return match yumete_ime::builtin_tables().is_empty() {
                 true => say!("ime.no-builtin-table"),
-                false => say!("ime.no-builtin-table-for", scheme.factory_name().unwrap_or(scheme.found_name())),
+                false => say!(
+                    "ime.no-builtin-table-for",
+                    scheme.factory_name().unwrap_or(scheme.found_name())
+                ),
             };
         };
         full.carry_settings_from(ime);
@@ -890,8 +929,11 @@ pub(crate) fn annotate(ime: &mut ImeSession, word: Option<&str>) -> String {
             ime.set_annotation(Some(name));
         }
         Some(name) => {
-            let names: Vec<String> =
-                ime.annotation_modes().iter().map(|m| m.name.clone()).collect();
+            let names: Vec<String> = ime
+                .annotation_modes()
+                .iter()
+                .map(|m| m.name.clone())
+                .collect();
             return say!("annotation.unknown", name, names.join(" "));
         }
     }

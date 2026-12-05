@@ -48,7 +48,8 @@ fn the_same_table_written_with_the_escape_lines_up() {
     assert_eq!(mdtable::torn(&mdtable::parse(&whole)), None);
     assert_ne!(out, whole, "and this one really is laid out");
     assert!(
-        out.iter().all(|l| l.matches('|').count() - l.matches("\\|").count() == 4),
+        out.iter()
+            .all(|l| l.matches('|').count() - l.matches("\\|").count() == 4),
         "three columns, four pipes, every row: {out:?}"
     );
 }

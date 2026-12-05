@@ -115,7 +115,10 @@ pub fn draw(frame: &mut Frame, rect: Rect, ring: &Ring) -> Rect {
     // before the right corner loses its last characters.
     let words = [
         (top, ring.title.as_ref().map(|(t, s)| (format!(" {t}"), *s))),
-        (bottom, ring.foot.as_ref().map(|(t, s)| (format!(" {t} "), *s))),
+        (
+            bottom,
+            ring.foot.as_ref().map(|(t, s)| (format!(" {t} "), *s)),
+        ),
     ];
     for (y, said) in words {
         if let Some((text, style)) = said {
@@ -183,7 +186,14 @@ fn draw_narrow(frame: &mut Frame, rect: Rect, ring: &Ring) -> Rect {
 
 /// A stroke and the blank it paints over, or nothing where the pair would
 /// not fit before `limit`.
-fn stroke(buf: &mut ratatui::buffer::Buffer, x: u16, y: u16, symbol: &str, limit: u16, style: Style) {
+fn stroke(
+    buf: &mut ratatui::buffer::Buffer,
+    x: u16,
+    y: u16,
+    symbol: &str,
+    limit: u16,
+    style: Style,
+) {
     if x + 1 >= limit {
         return;
     }
@@ -210,7 +220,10 @@ fn stroke_cells(rect: Rect) -> u16 {
 /// corners.
 fn ring_shape(rect: Rect, open_sides: bool) -> Rect {
     match stroke_cells(rect) == 2 && !open_sides {
-        true => Rect { width: rect.width - rect.width % 2, ..rect },
+        true => Rect {
+            width: rect.width - rect.width % 2,
+            ..rect
+        },
         false => rect,
     }
 }
@@ -381,7 +394,12 @@ pub enum Anchor {
     /// `keep` 是**要讓開的那一段**，不是光標那一格：`(光標之前幾格, 從光標起算
     /// 幾格)`。橫排往左右量，竪排往上下量。只讓一個格子的話，一個漢字會被蓋掉
     /// 右半邊，而一個好幾個字的詞條被蓋掉大半。
-    Caret { at: (u16, u16), keep: (u16, u16), bottom: u16, vertical: bool },
+    Caret {
+        at: (u16, u16),
+        keep: (u16, u16),
+        bottom: u16,
+        vertical: bool,
+    },
     /// **貼着光標，畫在它下面那一行**。
     ///
     /// 補全那張單子用的是這一個，而不是「光標不在的那個角」——光標底下是慣例，
@@ -438,7 +456,12 @@ pub fn place(area: Rect, want: (u16, u16), anchor: Anchor) -> Option<Rect> {
             let far = area.x + area.width.saturating_sub(width);
             Some(Rect::new(at.0.min(far), y, width, height))
         }
-        Anchor::Caret { at, keep, bottom, vertical } => {
+        Anchor::Caret {
+            at,
+            keep,
+            bottom,
+            vertical,
+        } => {
             // Warning: **The policy caps belong to the caller, this only asks
             // whether it physically fits.** A 竪書 note is two thirds of the
             // page *tall* by design — a half-page refusal here would throw it
@@ -452,8 +475,18 @@ pub fn place(area: Rect, want: (u16, u16), anchor: Anchor) -> Option<Rect> {
             // the caret. The fixed side comes first twice, so the box only
             // leaves it when both of its corners are in the way.
             let corners = match vertical {
-                false => [(right, low), (right, area.y), (area.x, low), (area.x, area.y)],
-                true => [(area.x, low), (right, low), (area.x, area.y), (right, area.y)],
+                false => [
+                    (right, low),
+                    (right, area.y),
+                    (area.x, low),
+                    (area.x, area.y),
+                ],
+                true => [
+                    (area.x, low),
+                    (right, low),
+                    (area.x, area.y),
+                    (right, area.y),
+                ],
             };
             // 「Would this cover the place you are typing」, asked of the whole
             // box rather than of its rows: with the column fixed, a caret at
@@ -477,7 +510,11 @@ pub fn place(area: Rect, want: (u16, u16), anchor: Anchor) -> Option<Rect> {
             // taller than half of it too. Draw it at the first corner anyway:
             // covering the caret is worse than not covering it, and better
             // than drawing nothing at all (the same answer `UnderCaret` gives).
-            let (x, y) = corners.iter().find(|c| !covers(c)).copied().unwrap_or(corners[0]);
+            let (x, y) = corners
+                .iter()
+                .find(|c| !covers(c))
+                .copied()
+                .unwrap_or(corners[0]);
             Some(Rect::new(x, y, width, height))
         }
     }
@@ -507,7 +544,17 @@ mod tests {
         let page = Rect::new(0, 0, 80, 24);
         let bottom = 22;
         let put = |at: (u16, u16), keep: (u16, u16), want: (u16, u16)| {
-            place(page, want, Anchor::Caret { at, keep, bottom, vertical: false }).expect("放得下")
+            place(
+                page,
+                want,
+                Anchor::Caret {
+                    at,
+                    keep,
+                    bottom,
+                    vertical: false,
+                },
+            )
+            .expect("放得下")
         };
         let hits = |b: Rect, from: u16, to: u16, y: u16| {
             b.y <= y && y < b.y + b.height && b.x < to && b.x + b.width > from
@@ -573,8 +620,17 @@ mod tests {
         let page = Rect::new(0, 0, 80, 24);
         let bottom = 22;
         let at = |want, caret, vertical| {
-            let it = place(page, want, Anchor::Caret { at: caret, keep: (0, 1), bottom, vertical })
-                .expect("放得下");
+            let it = place(
+                page,
+                want,
+                Anchor::Caret {
+                    at: caret,
+                    keep: (0, 1),
+                    bottom,
+                    vertical,
+                },
+            )
+            .expect("放得下");
             (it.x, it.y)
         };
         // 橫排：盒子 40 寬擺在右邊就是第 40 欄起，下邊是第 14 行起。

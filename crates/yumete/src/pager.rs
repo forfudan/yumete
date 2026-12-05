@@ -45,7 +45,14 @@ pub enum Plan {
 /// it with no flag: with a pipe on standard input the keys cannot come from
 /// it. A run that is not the editor alone leaves its standard input unread,
 /// since a script's standard input is nobody's text.
-pub fn plan(dash: bool, pager: bool, files: bool, stdin_is_terminal: bool, drawing: bool, alone: bool) -> Plan {
+pub fn plan(
+    dash: bool,
+    pager: bool,
+    files: bool,
+    stdin_is_terminal: bool,
+    drawing: bool,
+    alone: bool,
+) -> Plan {
     if !dash && !pager {
         return match alone && !stdin_is_terminal {
             true => Plan::Piped,
@@ -116,7 +123,11 @@ impl Stream {
     /// said so far, or on nothing.
     pub fn gather(&self, wait: std::time::Duration, most: usize) -> Gathered {
         let deadline = std::time::Instant::now() + wait;
-        let mut got = Gathered { text: String::new(), ink: Vec::new(), ended: false };
+        let mut got = Gathered {
+            text: String::new(),
+            ink: Vec::new(),
+            ended: false,
+        };
         while got.text.len() < most {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             match self.heard.recv_timeout(left) {
@@ -180,7 +191,12 @@ fn the_pipe() -> io::Result<Box<dyn Read + Send>> {
 }
 
 /// Read `source` to its end, or to `keep` bytes, into `send` as [`Flow`]s.
-fn read_into(mut source: impl Read, send: std::sync::mpsc::SyncSender<Flow>, inlet: &Inlet, keep: usize) {
+fn read_into(
+    mut source: impl Read,
+    send: std::sync::mpsc::SyncSender<Flow>,
+    inlet: &Inlet,
+    keep: usize,
+) {
     let tell = |flow: Flow| -> bool {
         let sent = send.send(flow).is_ok();
         inlet.ring();
@@ -277,7 +293,8 @@ pub fn pass_files(files: &[String]) -> Result<(), (String, io::Error)> {
     let mut out = io::stdout().lock();
     for name in files {
         let mut file = std::fs::File::open(name).map_err(|e| (name.clone(), e))?;
-        quiet_on_a_closed_pipe(io::copy(&mut file, &mut out).map(|_| ())).map_err(|e| (name.clone(), e))?;
+        quiet_on_a_closed_pipe(io::copy(&mut file, &mut out).map(|_| ()))
+            .map_err(|e| (name.clone(), e))?;
     }
     quiet_on_a_closed_pipe(out.flush()).map_err(|e| (String::new(), e))
 }
@@ -313,7 +330,10 @@ pub fn without_overstrikes(text: &str) -> String {
         let paired = match (under, over) {
             (Some(under), Some(over)) => {
                 // Two backspaces go back over a character two cells wide.
-                (backs == 1 || (backs == 2 && !under.is_ascii())) && !under.is_control() && !over.is_control() && (under == over || under == '_' || over == '_')
+                (backs == 1 || (backs == 2 && !under.is_ascii()))
+                    && !under.is_control()
+                    && !over.is_control()
+                    && (under == over || under == '_' || over == '_')
             }
             _ => false,
         };
@@ -346,14 +366,20 @@ pub fn take_keys_from_the_terminal() {
         let mut name = [0 as libc::c_char; 256];
         // SAFETY: `isatty` and `ttyname_r` on descriptors this process holds,
         // the latter writing at most `name.len()` bytes into `name`.
-        let found = unsafe { libc::isatty(fd) == 1 && libc::ttyname_r(fd, name.as_mut_ptr(), name.len()) == 0 };
+        let found = unsafe {
+            libc::isatty(fd) == 1 && libc::ttyname_r(fd, name.as_mut_ptr(), name.len()) == 0
+        };
         if !found {
             continue;
         }
         // SAFETY: `ttyname_r` succeeded, so `name` holds a NUL-terminated path.
         let path = unsafe { std::ffi::CStr::from_ptr(name.as_ptr()) };
         let Ok(path) = path.to_str() else { continue };
-        if let Ok(terminal) = std::fs::OpenOptions::new().read(true).write(true).open(path) {
+        if let Ok(terminal) = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+        {
             // SAFETY: both descriptors are open; `dup2` closes the pipe on 0.
             unsafe { libc::dup2(terminal.as_raw_fd(), libc::STDIN_FILENO) };
             return;
@@ -473,13 +499,19 @@ impl Reader {
         }
         match self.runs.last_mut() {
             Some(run) if run.ink == ink && run.end == at => run.end += 1,
-            _ => self.runs.push(InkRun { start: at, end: at + 1, ink }),
+            _ => self.runs.push(InkRun {
+                start: at,
+                end: at + 1,
+                ink,
+            }),
         }
     }
 
     /// The last character read taken back, for an overstrike.
     fn unput(&mut self) {
-        let Some(at) = self.column.checked_sub(1) else { return };
+        let Some(at) = self.column.checked_sub(1) else {
+            return;
+        };
         self.column = at;
         if let Some(run) = self.runs.last_mut() {
             if run.end > at {
@@ -561,7 +593,9 @@ impl Reader {
                         Some(2) => 4,
                         _ => return,
                     };
-                    let Some(args) = codes.get(i..i + take) else { return };
+                    let Some(args) = codes.get(i..i + take) else {
+                        return;
+                    };
                     i += take;
                     self.colour(n, semicolon_shade(args));
                 }
@@ -643,11 +677,18 @@ mod tests {
     /// The runs of `text`'s first line, as `(start, end, ink)`.
     fn runs(text: &str) -> Vec<(usize, usize, Ink)> {
         let (_, lines) = Reader::default().read(text);
-        lines.into_iter().next().map(|(_, r)| r.into_iter().map(|r| (r.start, r.end, r.ink)).collect()).unwrap_or_default()
+        lines
+            .into_iter()
+            .next()
+            .map(|(_, r)| r.into_iter().map(|r| (r.start, r.end, r.ink)).collect())
+            .unwrap_or_default()
     }
 
     fn fg(shade: Shade) -> Ink {
-        Ink { fg: Some(shade), ..Ink::default() }
+        Ink {
+            fg: Some(shade),
+            ..Ink::default()
+        }
     }
 
     #[test]
@@ -655,7 +696,10 @@ mod tests {
         assert_eq!(strip("a\x1b[31mred\x1b[0m b"), "ared b");
         assert_eq!(strip("\x1b[1;38;5;208mx\x1b[m"), "x");
         assert_eq!(strip("\x1b[2K\x1b[10;3Hthere"), "there");
-        assert_eq!(strip("\x1b]8;;https://example.org\x1b\\link\x1b]8;;\x1b\\ text"), "link text");
+        assert_eq!(
+            strip("\x1b]8;;https://example.org\x1b\\link\x1b]8;;\x1b\\ text"),
+            "link text"
+        );
         assert_eq!(strip("\x1b]0;title\x07after"), "after");
         assert_eq!(strip("\x1b(Bplain\x1b=end"), "plainend");
         assert_eq!(strip("cut\x1b"), "cut");
@@ -686,7 +730,10 @@ mod tests {
         assert_eq!(without_overstrikes("\x08start"), "\x08start");
         assert_eq!(without_overstrikes("line\n\x08next"), "line\n\x08next");
         assert_eq!(without_overstrikes("end\x08"), "end\x08");
-        assert_eq!(without_overstrikes("a\x1b[31mred\x1b[0m\tb\r\n"), "a\x1b[31mred\x1b[0m\tb\r\n");
+        assert_eq!(
+            without_overstrikes("a\x1b[31mred\x1b[0m\tb\r\n"),
+            "a\x1b[31mred\x1b[0m\tb\r\n"
+        );
     }
 
     #[test]
@@ -694,41 +741,152 @@ mod tests {
         // (dash, pager, files, stdin is a terminal, drawing, alone)
         assert_eq!(plan(false, false, false, true, true, false), Plan::Editor);
         assert_eq!(plan(true, false, false, false, true, false), Plan::Stdin);
-        assert_eq!(plan(true, false, false, false, false, false), Plan::Stdin, "`ye - | cat` previews it");
-        assert!(matches!(plan(true, false, false, true, true, false), Plan::Refuse(_)), "nothing piped");
-        assert!(matches!(plan(true, false, true, false, true, false), Plan::Refuse(_)), "files beside -");
+        assert_eq!(
+            plan(true, false, false, false, false, false),
+            Plan::Stdin,
+            "`ye - | cat` previews it"
+        );
+        assert!(
+            matches!(plan(true, false, false, true, true, false), Plan::Refuse(_)),
+            "nothing piped"
+        );
+        assert!(
+            matches!(plan(true, false, true, false, true, false), Plan::Refuse(_)),
+            "files beside -"
+        );
         assert_eq!(plan(false, true, false, false, true, false), Plan::Stdin);
-        assert_eq!(plan(false, true, false, false, false, false), Plan::PassStdin);
-        assert!(matches!(plan(false, true, false, true, true, false), Plan::Refuse(_)), "neither");
+        assert_eq!(
+            plan(false, true, false, false, false, false),
+            Plan::PassStdin
+        );
+        assert!(
+            matches!(plan(false, true, false, true, true, false), Plan::Refuse(_)),
+            "neither"
+        );
         assert_eq!(plan(false, true, true, true, true, false), Plan::Files);
-        assert_eq!(plan(false, true, true, false, true, false), Plan::Files, "files win over a pipe");
+        assert_eq!(
+            plan(false, true, true, false, true, false),
+            Plan::Files,
+            "files win over a pipe"
+        );
         assert_eq!(plan(false, true, true, true, false, false), Plan::PassFiles);
         assert_eq!(plan(true, true, false, false, true, false), Plan::Stdin);
-        assert_eq!(plan(false, false, false, false, true, true), Plan::Piped, "`cmd | ye` opens what is piped");
-        assert_eq!(plan(false, false, false, true, true, true), Plan::Editor, "nothing piped");
-        assert_eq!(plan(false, false, true, false, true, false), Plan::Editor, "files named: standard input is left alone");
-        assert_eq!(plan(false, false, false, false, true, false), Plan::Editor, "a picture or a search reads no standard input");
-        assert_eq!(plan(true, false, false, false, true, true), Plan::Stdin, "the flag still says it");
+        assert_eq!(
+            plan(false, false, false, false, true, true),
+            Plan::Piped,
+            "`cmd | ye` opens what is piped"
+        );
+        assert_eq!(
+            plan(false, false, false, true, true, true),
+            Plan::Editor,
+            "nothing piped"
+        );
+        assert_eq!(
+            plan(false, false, true, false, true, false),
+            Plan::Editor,
+            "files named: standard input is left alone"
+        );
+        assert_eq!(
+            plan(false, false, false, false, true, false),
+            Plan::Editor,
+            "a picture or a search reads no standard input"
+        );
+        assert_eq!(
+            plan(true, false, false, false, true, true),
+            Plan::Stdin,
+            "the flag still says it"
+        );
     }
 
     #[test]
     fn each_attribute_is_a_run() {
         let red = fg(Shade::Palette(1));
         assert_eq!(runs("a\x1b[31mred\x1b[0m b"), vec![(1, 4, red)]);
-        assert_eq!(runs("\x1b[1mb\x1b[0m"), vec![(0, 1, Ink { bold: true, ..Ink::default() })]);
-        assert_eq!(runs("\x1b[2md\x1b[0m"), vec![(0, 1, Ink { dim: true, ..Ink::default() })]);
-        assert_eq!(runs("\x1b[3mi\x1b[0m"), vec![(0, 1, Ink { italic: true, ..Ink::default() })]);
-        assert_eq!(runs("\x1b[4mu\x1b[0m"), vec![(0, 1, Ink { underline: true, ..Ink::default() })]);
-        assert_eq!(runs("\x1b[7mr\x1b[0m"), vec![(0, 1, Ink { reverse: true, ..Ink::default() })]);
-        assert_eq!(runs("\x1b[42mg"), vec![(0, 1, Ink { bg: Some(Shade::Palette(2)), ..Ink::default() })]);
+        assert_eq!(
+            runs("\x1b[1mb\x1b[0m"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bold: true,
+                    ..Ink::default()
+                }
+            )]
+        );
+        assert_eq!(
+            runs("\x1b[2md\x1b[0m"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    dim: true,
+                    ..Ink::default()
+                }
+            )]
+        );
+        assert_eq!(
+            runs("\x1b[3mi\x1b[0m"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    italic: true,
+                    ..Ink::default()
+                }
+            )]
+        );
+        assert_eq!(
+            runs("\x1b[4mu\x1b[0m"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    underline: true,
+                    ..Ink::default()
+                }
+            )]
+        );
+        assert_eq!(
+            runs("\x1b[7mr\x1b[0m"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    reverse: true,
+                    ..Ink::default()
+                }
+            )]
+        );
+        assert_eq!(
+            runs("\x1b[42mg"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bg: Some(Shade::Palette(2)),
+                    ..Ink::default()
+                }
+            )]
+        );
         assert_eq!(runs("\x1b[94mb"), vec![(0, 1, fg(Shade::Palette(12)))]);
-        assert_eq!(runs("\x1b[103my"), vec![(0, 1, Ink { bg: Some(Shade::Palette(11)), ..Ink::default() })]);
+        assert_eq!(
+            runs("\x1b[103my"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bg: Some(Shade::Palette(11)),
+                    ..Ink::default()
+                }
+            )]
+        );
         assert_eq!(runs("plain"), vec![], "no colour, no run");
     }
 
     #[test]
     fn each_reset_takes_back_its_own() {
-        let both = runs("\x1b[1;3;4;7;31;42mA\x1b[22mB\x1b[23mC\x1b[24mD\x1b[27mE\x1b[39mF\x1b[49mG");
+        let both =
+            runs("\x1b[1;3;4;7;31;42mA\x1b[22mB\x1b[23mC\x1b[24mD\x1b[27mE\x1b[39mF\x1b[49mG");
         let full = Ink {
             fg: Some(Shade::Palette(1)),
             bg: Some(Shade::Palette(2)),
@@ -738,26 +896,104 @@ mod tests {
             reverse: true,
             ..Ink::default()
         };
-        let b = Ink { bold: false, ..full };
+        let b = Ink {
+            bold: false,
+            ..full
+        };
         let c = Ink { italic: false, ..b };
-        let d = Ink { underline: false, ..c };
-        let e = Ink { reverse: false, ..d };
+        let d = Ink {
+            underline: false,
+            ..c
+        };
+        let e = Ink {
+            reverse: false,
+            ..d
+        };
         let f = Ink { fg: None, ..e };
-        assert_eq!(both, vec![(0, 1, full), (1, 2, b), (2, 3, c), (3, 4, d), (4, 5, e), (5, 6, f)], "G is plain");
-        assert_eq!(runs("\x1b[1;2mx\x1b[22my"), vec![(0, 1, Ink { bold: true, dim: true, ..Ink::default() })]);
-        assert_eq!(runs("\x1b[31mx\x1b[my"), vec![(0, 1, fg(Shade::Palette(1)))], "an empty SGR is 0");
+        assert_eq!(
+            both,
+            vec![
+                (0, 1, full),
+                (1, 2, b),
+                (2, 3, c),
+                (3, 4, d),
+                (4, 5, e),
+                (5, 6, f)
+            ],
+            "G is plain"
+        );
+        assert_eq!(
+            runs("\x1b[1;2mx\x1b[22my"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bold: true,
+                    dim: true,
+                    ..Ink::default()
+                }
+            )]
+        );
+        assert_eq!(
+            runs("\x1b[31mx\x1b[my"),
+            vec![(0, 1, fg(Shade::Palette(1)))],
+            "an empty SGR is 0"
+        );
     }
 
     #[test]
     fn the_256_colours_and_truecolour() {
-        assert_eq!(runs("\x1b[38;5;208mx"), vec![(0, 1, fg(Shade::Palette(208)))]);
-        assert_eq!(runs("\x1b[48;5;17mx"), vec![(0, 1, Ink { bg: Some(Shade::Palette(17)), ..Ink::default() })]);
-        assert_eq!(runs("\x1b[38;2;10;20;30mx"), vec![(0, 1, fg(Shade::Rgb(10, 20, 30)))]);
-        assert_eq!(runs("\x1b[48;2;1;2;3mx"), vec![(0, 1, Ink { bg: Some(Shade::Rgb(1, 2, 3)), ..Ink::default() })]);
+        assert_eq!(
+            runs("\x1b[38;5;208mx"),
+            vec![(0, 1, fg(Shade::Palette(208)))]
+        );
+        assert_eq!(
+            runs("\x1b[48;5;17mx"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bg: Some(Shade::Palette(17)),
+                    ..Ink::default()
+                }
+            )]
+        );
+        assert_eq!(
+            runs("\x1b[38;2;10;20;30mx"),
+            vec![(0, 1, fg(Shade::Rgb(10, 20, 30)))]
+        );
+        assert_eq!(
+            runs("\x1b[48;2;1;2;3mx"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bg: Some(Shade::Rgb(1, 2, 3)),
+                    ..Ink::default()
+                }
+            )]
+        );
         assert_eq!(runs("\x1b[38:5:99mx"), vec![(0, 1, fg(Shade::Palette(99)))]);
-        assert_eq!(runs("\x1b[38:2::4:5:6mx"), vec![(0, 1, fg(Shade::Rgb(4, 5, 6)))]);
-        assert_eq!(runs("\x1b[38:2:7:8:9mx"), vec![(0, 1, fg(Shade::Rgb(7, 8, 9)))]);
-        assert_eq!(runs("\x1b[1;38;5;2;4mx"), vec![(0, 1, Ink { bold: true, underline: true, ..fg(Shade::Palette(2)) })]);
+        assert_eq!(
+            runs("\x1b[38:2::4:5:6mx"),
+            vec![(0, 1, fg(Shade::Rgb(4, 5, 6)))]
+        );
+        assert_eq!(
+            runs("\x1b[38:2:7:8:9mx"),
+            vec![(0, 1, fg(Shade::Rgb(7, 8, 9)))]
+        );
+        assert_eq!(
+            runs("\x1b[1;38;5;2;4mx"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bold: true,
+                    underline: true,
+                    ..fg(Shade::Palette(2))
+                }
+            )]
+        );
     }
 
     #[test]
@@ -778,23 +1014,52 @@ mod tests {
         ] {
             let (text_out, lines) = Reader::default().read(text);
             assert!(!text_out.contains('\x1b'), "{text:?}");
-            assert!(lines.iter().all(|(_, r)| r.iter().all(|r| r.start < r.end)), "{text:?}: {lines:?}");
+            assert!(
+                lines.iter().all(|(_, r)| r.iter().all(|r| r.start < r.end)),
+                "{text:?}: {lines:?}"
+            );
         }
         assert_eq!(runs("\x1b[38;5;300mx"), vec![], "no such colour");
         assert_eq!(runs("\x1b[38;5mx"), vec![], "cut short");
-        assert_eq!(runs("\x1b[4:3mx"), vec![(0, 1, Ink { underline: true, ..Ink::default() })]);
+        assert_eq!(
+            runs("\x1b[4:3mx"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    underline: true,
+                    ..Ink::default()
+                }
+            )]
+        );
     }
 
     #[test]
     fn overstrikes_are_bold_and_underline() {
-        let bold = Ink { bold: true, ..Ink::default() };
-        let under = Ink { underline: true, ..Ink::default() };
+        let bold = Ink {
+            bold: true,
+            ..Ink::default()
+        };
+        let under = Ink {
+            underline: true,
+            ..Ink::default()
+        };
         assert_eq!(runs("b\x08bo\x08ld"), vec![(0, 1, bold)]);
         assert_eq!(runs("x b\x08bo\x08o"), vec![(2, 4, bold)]);
         assert_eq!(runs("_\x08u_\x08n"), vec![(0, 2, under)]);
         assert_eq!(runs("u\x08_n\x08_"), vec![(0, 2, under)]);
         assert_eq!(runs("中\x08\x08中文"), vec![(0, 1, bold)]);
-        assert_eq!(runs("\x1b[31mb\x08b"), vec![(0, 1, Ink { bold: true, ..fg(Shade::Palette(1)) })]);
+        assert_eq!(
+            runs("\x1b[31mb\x08b"),
+            vec![(
+                0,
+                1,
+                Ink {
+                    bold: true,
+                    ..fg(Shade::Palette(1))
+                }
+            )]
+        );
     }
 
     /// Columns count characters, so a run after wide characters starts
@@ -805,7 +1070,27 @@ mod tests {
         assert_eq!(runs("中文\x1b[32m綠色\x1b[0m字"), vec![(2, 4, green)]);
         let (text, lines) = Reader::default().read("一\n二\x1b[32m三\n四\x1b[0m五\n");
         assert_eq!(text, "一\n二三\n四五\n");
-        assert_eq!(lines, vec![(1, vec![InkRun { start: 1, end: 2, ink: green }]), (2, vec![InkRun { start: 0, end: 1, ink: green }])]);
+        assert_eq!(
+            lines,
+            vec![
+                (
+                    1,
+                    vec![InkRun {
+                        start: 1,
+                        end: 2,
+                        ink: green
+                    }]
+                ),
+                (
+                    2,
+                    vec![InkRun {
+                        start: 0,
+                        end: 1,
+                        ink: green
+                    }]
+                )
+            ]
+        );
     }
 
     /// Read in pieces, the pen and the place in the line carry over.
@@ -816,8 +1101,28 @@ mod tests {
         let (a, first) = reader.read("plain\nab\x1b[32mc");
         let (b, second) = reader.read("d\x1b[0me\nf\n");
         assert_eq!(a + &b, "plain\nabcde\nf\n");
-        assert_eq!(first, vec![(1, vec![InkRun { start: 2, end: 3, ink: green }])]);
-        assert_eq!(second, vec![(1, vec![InkRun { start: 3, end: 4, ink: green }])]);
+        assert_eq!(
+            first,
+            vec![(
+                1,
+                vec![InkRun {
+                    start: 2,
+                    end: 3,
+                    ink: green
+                }]
+            )]
+        );
+        assert_eq!(
+            second,
+            vec![(
+                1,
+                vec![InkRun {
+                    start: 3,
+                    end: 4,
+                    ink: green
+                }]
+            )]
+        );
         let mut held = yumete_core::ink::HeldInk::default();
         held.extend(first);
         held.extend(second);
@@ -831,9 +1136,17 @@ mod tests {
         assert_eq!(cut_point(b"one\ntwo", true), 4);
         assert_eq!(cut_point(b"no line yet", false), 0);
         assert_eq!(cut_point(b"no line yet", true), 11);
-        assert_eq!(cut_point(b"text \x1b[3", true), 5, "a sequence not finished waits");
+        assert_eq!(
+            cut_point(b"text \x1b[3", true),
+            5,
+            "a sequence not finished waits"
+        );
         let wide = "字".as_bytes();
-        assert_eq!(cut_point(&[b"ab".as_slice(), &wide[..2]].concat(), true), 2, "half a character waits");
+        assert_eq!(
+            cut_point(&[b"ab".as_slice(), &wide[..2]].concat(), true),
+            2,
+            "half a character waits"
+        );
         assert_eq!(cut_point(&[b"ab".as_slice(), wide].concat(), true), 5);
     }
 
@@ -842,7 +1155,9 @@ mod tests {
 
     impl Read for Slow {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            let Some(piece) = self.0.pop_front() else { return Ok(0) };
+            let Some(piece) = self.0.pop_front() else {
+                return Ok(0);
+            };
             buf[..piece.len()].copy_from_slice(&piece);
             Ok(piece.len())
         }
@@ -861,7 +1176,10 @@ mod tests {
     /// one piece to the next, and an end said.
     #[test]
     fn the_input_is_handed_over_as_it_is_read() {
-        let got = flows(&[b"first \x1b[32mline\n", b"second ", b"half\x1b[0m\n"], KEEP);
+        let got = flows(
+            &[b"first \x1b[32mline\n", b"second ", b"half\x1b[0m\n"],
+            KEEP,
+        );
         let texts: Vec<String> = got
             .iter()
             .filter_map(|f| match f {
@@ -870,7 +1188,11 @@ mod tests {
             })
             .collect();
         assert_eq!(texts.concat(), "first line\nsecond half\n");
-        assert_eq!(texts.len(), 3, "a short read shows what has come: {texts:?}");
+        assert_eq!(
+            texts.len(),
+            3,
+            "a short read shows what has come: {texts:?}"
+        );
         let green = fg(Shade::Palette(2));
         let mut held = yumete_core::ink::HeldInk::default();
         for flow in &got {
@@ -878,8 +1200,29 @@ mod tests {
                 held.extend(ink.clone());
             }
         }
-        assert_eq!(held.on_line(0), &[InkRun { start: 6, end: 10, ink: green }]);
-        assert_eq!(held.on_line(1), &[InkRun { start: 0, end: 7, ink: green }, InkRun { start: 7, end: 11, ink: green }]);
+        assert_eq!(
+            held.on_line(0),
+            &[InkRun {
+                start: 6,
+                end: 10,
+                ink: green
+            }]
+        );
+        assert_eq!(
+            held.on_line(1),
+            &[
+                InkRun {
+                    start: 0,
+                    end: 7,
+                    ink: green
+                },
+                InkRun {
+                    start: 7,
+                    end: 11,
+                    ink: green
+                }
+            ]
+        );
         assert!(matches!(got.last(), Some(Flow::End { cut: None })));
     }
 
@@ -889,7 +1232,10 @@ mod tests {
         let line: &[u8] = b"y\n";
         let many = vec![line; 100];
         let got = flows(&many, 10);
-        assert!(matches!(got.last(), Some(Flow::End { cut: Some(10) })), "{got:?}");
+        assert!(
+            matches!(got.last(), Some(Flow::End { cut: Some(10) })),
+            "{got:?}"
+        );
         assert_eq!(got.len(), 6, "five lines and the end");
     }
 }

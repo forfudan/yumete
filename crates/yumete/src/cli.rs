@@ -27,7 +27,15 @@ pub(crate) const FOR_GREP_ONLY: [&str; 8] = [
 
 /// **The flags that take a value**, written `--grep 霜` or `--grep=霜`; the
 /// value lands in [`Cli::value_of`].
-const VALUE_FLAGS: [&str; 7] = ["--grep", "--files", "--export", "--out", "--import", "--syntax", "--encoding"];
+const VALUE_FLAGS: [&str; 7] = [
+    "--grep",
+    "--files",
+    "--export",
+    "--out",
+    "--import",
+    "--syntax",
+    "--encoding",
+];
 
 /// **The search's switches that take no value** (`--grep`, `--files`), and
 /// what each sets.
@@ -269,7 +277,10 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Cli, ExitCode> {
             owed = Some(flag);
             continue;
         }
-        if let Some((flag, value)) = VALUE_FLAGS.iter().find_map(|&flag| Some((flag, arg.strip_prefix(flag)?.strip_prefix('=')?))) {
+        if let Some((flag, value)) = VALUE_FLAGS
+            .iter()
+            .find_map(|&flag| Some((flag, arg.strip_prefix(flag)?.strip_prefix('=')?)))
+        {
             *cli.value_of(flag) = Some(value.to_string());
             continue;
         }
@@ -416,7 +427,9 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Cli, ExitCode> {
                             // other letters after `G` (`-Gread`) is a glued word.
                             let only_flags = letters.iter().all(|l| "GOu.Rr".contains(*l));
                             if matches!(c, 'R' | 'r') && only_flags {
-                                eprintln!("yumete: '-{c}' stands alone, not in a bundle like '{s}'");
+                                eprintln!(
+                                    "yumete: '-{c}' stands alone, not in a bundle like '{s}'"
+                                );
                                 eprintln!("try 'yumete --help'");
                             } else if i > 0 && letters[0] == 'G' {
                                 let word = &s[2..];
@@ -424,7 +437,9 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Cli, ExitCode> {
                                     "yumete: -G wants its word in the next argument: -G {word}"
                                 );
                             } else if matches!(c, 'R' | 'r') {
-                                eprintln!("yumete: '-{c}' stands alone, not in a bundle like '{s}'");
+                                eprintln!(
+                                    "yumete: '-{c}' stands alone, not in a bundle like '{s}'"
+                                );
                                 eprintln!("try 'yumete --help'");
                             } else if matches!(c, 'g' | 'o') {
                                 let up = c.to_ascii_uppercase();

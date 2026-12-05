@@ -84,7 +84,10 @@ mod tests {
         assert_eq!(of('a', '1'), None);
         assert_eq!(of('_', 'a'), None);
         let keys: Vec<char> = KEYS.replace('_', " ").chars().collect();
-        let given: Vec<f64> = keys.iter().flat_map(|&a| keys.iter().filter_map(move |&b| of(a, b))).collect();
+        let given: Vec<f64> = keys
+            .iter()
+            .flat_map(|&a| keys.iter().filter_map(move |&b| of(a, b)))
+            .collect();
         assert_eq!(given.len(), 783);
         assert!(given.iter().all(|v| (1.0..=2.1).contains(v)));
     }

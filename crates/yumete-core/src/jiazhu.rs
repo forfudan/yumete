@@ -36,8 +36,13 @@ pub(crate) fn html_note(chars: &[char], at: usize, to: usize) -> Option<(usize, 
     let to = to.min(chars.len());
     let (name, open) = opening_tag(chars, at, to)?;
     let named = |i: usize| {
-        name.chars().enumerate().all(|(k, c)| chars.get(i + k).is_some_and(|d| d.to_ascii_lowercase() == c))
-            && chars.get(i + name.len()).is_some_and(|c| c.is_whitespace() || matches!(c, '>' | '/'))
+        name.chars().enumerate().all(|(k, c)| {
+            chars
+                .get(i + k)
+                .is_some_and(|d| d.to_ascii_lowercase() == c)
+        }) && chars
+            .get(i + name.len())
+            .is_some_and(|c| c.is_whitespace() || matches!(c, '>' | '/'))
     };
     let mut deep = 1usize;
     let mut i = open;
@@ -68,7 +73,10 @@ fn opening_tag(chars: &[char], at: usize, to: usize) -> Option<(&'static str, us
     while i < to && chars[i].is_ascii_alphabetic() {
         i += 1;
     }
-    let name: String = chars[at + 1..i].iter().map(char::to_ascii_lowercase).collect();
+    let name: String = chars[at + 1..i]
+        .iter()
+        .map(char::to_ascii_lowercase)
+        .collect();
     let name = ["small", "span"].into_iter().find(|n| *n == name)?;
     let mut noted = false;
     loop {
@@ -82,10 +90,15 @@ fn opening_tag(chars: &[char], at: usize, to: usize) -> Option<(&'static str, us
             _ => return None,
         }
         let attribute = i;
-        while i < to && (chars[i].is_ascii_alphanumeric() || matches!(chars[i], '_' | '.' | ':' | '-')) {
+        while i < to
+            && (chars[i].is_ascii_alphanumeric() || matches!(chars[i], '_' | '.' | ':' | '-'))
+        {
             i += 1;
         }
-        let is_class = chars[attribute..i].iter().map(char::to_ascii_lowercase).eq("class".chars());
+        let is_class = chars[attribute..i]
+            .iter()
+            .map(char::to_ascii_lowercase)
+            .eq("class".chars());
         if chars.get(i).filter(|_| i < to) != Some(&'=') {
             continue;
         }
@@ -128,7 +141,9 @@ pub(crate) fn bracket_note(chars: &[char], at: usize, to: usize) -> Option<(usiz
         match *chars.get(i).filter(|_| i < to)? {
             '\\' if chars.get(i + 1).is_some_and(char::is_ascii_punctuation) => i += 1,
             '`' => {
-                if let Some((_, _, end)) = crate::markdown::code_span(chars, i).filter(|&(_, _, end)| end <= to) {
+                if let Some((_, _, end)) =
+                    crate::markdown::code_span(chars, i).filter(|&(_, _, end)| end <= to)
+                {
                     i = end;
                     continue;
                 }
@@ -169,16 +184,39 @@ pub(crate) fn with_html_notes(chars: &[char], mut spans: Vec<Span>) -> Vec<Span>
             at += 1;
             continue;
         };
-        let holds = |kind: Kind| matches!(kind, Kind::Strong | Kind::Emphasis | Kind::Strike | Kind::Highlight | Kind::Heading | Kind::Link);
+        let holds = |kind: Kind| {
+            matches!(
+                kind,
+                Kind::Strong
+                    | Kind::Emphasis
+                    | Kind::Strike
+                    | Kind::Highlight
+                    | Kind::Heading
+                    | Kind::Link
+            )
+        };
         let fits = spans.iter().all(|s| {
-            s.end <= at || s.start >= end || (s.start >= open && s.end <= close) || (s.start <= at && s.end >= end && holds(s.kind))
+            s.end <= at
+                || s.start >= end
+                || (s.start >= open && s.end <= close)
+                || (s.start <= at && s.end >= end && holds(s.kind))
         });
         if !fits {
             at += 1;
             continue;
         }
-        for (start, end, kind) in [(at, open, Kind::Marker), (open, close, Kind::Jiazhu), (close, end, Kind::Marker)] {
-            spans.push(Span { start, end, kind, construct, depth: 0 });
+        for (start, end, kind) in [
+            (at, open, Kind::Marker),
+            (open, close, Kind::Jiazhu),
+            (close, end, Kind::Marker),
+        ] {
+            spans.push(Span {
+                start,
+                end,
+                kind,
+                construct,
+                depth: 0,
+            });
         }
         construct += 1;
         added = true;
@@ -201,7 +239,12 @@ pub(crate) fn might_be_in(text: &str) -> bool {
 /// mark, which stays with the word it closes.
 pub fn halves(text: &str) -> (String, String) {
     let graphemes: Vec<&str> = yumete_cjk::graphemes(text).collect();
-    let closes = |k: usize| graphemes.get(k).and_then(|g| g.chars().next()).is_some_and(|c| CLOSING.contains(c));
+    let closes = |k: usize| {
+        graphemes
+            .get(k)
+            .and_then(|g| g.chars().next())
+            .is_some_and(|c| CLOSING.contains(c))
+    };
     let mut half = graphemes.len().div_ceil(2);
     while half < graphemes.len() && closes(half) {
         half += 1;
@@ -216,7 +259,11 @@ pub(crate) fn html(text: &str, escape: fn(&str) -> String) -> String {
     let (first, second) = halves(text);
     match first.is_empty() {
         true => String::new(),
-        false => format!("<span class=\"{CLASS}\"><span>{}</span><span>{}</span></span>", escape(&first), escape(&second)),
+        false => format!(
+            "<span class=\"{CLASS}\"><span>{}</span><span>{}</span></span>",
+            escape(&first),
+            escape(&second)
+        ),
     }
 }
 
@@ -274,7 +321,8 @@ pub(crate) const TYPST_CALL: &str = "#jiazhu[";
 /// between them, each as deep as its type whether or not it holds anything,
 /// so the box is one square deep and stands in the square of the text's own
 /// characters.
-pub(crate) const TYPST_DEFINITION: &str = "// yumete writes a note set in two small lines (雙行夾注) as\n\
+pub(crate) const TYPST_DEFINITION: &str =
+    "// yumete writes a note set in two small lines (雙行夾注) as\n\
      // `#jiazhu[first line][second line]`; define it to taste.\n\
      #let jiazhu(first, second) = box(baseline: 0.12em, {\n  \
      set text(size: 0.5em, top-edge: 0.88em, bottom-edge: -0.12em)\n  \
@@ -298,11 +346,27 @@ mod tests {
 
     #[test]
     fn an_html_note_is_a_small_or_a_span_of_the_class() {
-        assert_eq!(note_text("學而時習之<small class=\"jiazhu\">時者以時誦習之</small>不亦說乎").as_deref(), Some("時者以時誦習之"));
-        assert_eq!(note_text("<span class=\"jiazhu\">誦習</span>").as_deref(), Some("誦習"));
-        assert_eq!(note_text("<SMALL CLASS='jiazhu'>誦習</SMALL>").as_deref(), Some("誦習"));
-        assert_eq!(note_text("<span lang=\"zh\" class=\"note jiazhu\">誦習</span>").as_deref(), Some("誦習"));
-        assert_eq!(note_text("<span class=jiazhu>誦習</span>").as_deref(), Some("誦習"));
+        assert_eq!(
+            note_text("學而時習之<small class=\"jiazhu\">時者以時誦習之</small>不亦說乎")
+                .as_deref(),
+            Some("時者以時誦習之")
+        );
+        assert_eq!(
+            note_text("<span class=\"jiazhu\">誦習</span>").as_deref(),
+            Some("誦習")
+        );
+        assert_eq!(
+            note_text("<SMALL CLASS='jiazhu'>誦習</SMALL>").as_deref(),
+            Some("誦習")
+        );
+        assert_eq!(
+            note_text("<span lang=\"zh\" class=\"note jiazhu\">誦習</span>").as_deref(),
+            Some("誦習")
+        );
+        assert_eq!(
+            note_text("<span class=jiazhu>誦習</span>").as_deref(),
+            Some("誦習")
+        );
         // Another class, another element, no class, never closed, empty.
         assert_eq!(note_text("<small class=\"jiazhus\">誦習</small>"), None);
         assert_eq!(note_text("<b class=\"jiazhu\">誦習</b>"), None);
@@ -315,7 +379,8 @@ mod tests {
     #[test]
     fn a_span_inside_a_span_note_does_not_close_it() {
         assert_eq!(
-            note_text("<span class=\"jiazhu\">時者<span lang=\"zh\">以時</span>誦習之</span>後").as_deref(),
+            note_text("<span class=\"jiazhu\">時者<span lang=\"zh\">以時</span>誦習之</span>後")
+                .as_deref(),
             Some("時者<span lang=\"zh\">以時</span>誦習之")
         );
     }
@@ -324,13 +389,29 @@ mod tests {
     fn a_bracket_note_balances_and_takes_one_attribute() {
         let found = |text: &str| {
             let chars = chars(text);
-            bracket_note(&chars, 0, chars.len()).map(|(close, end)| (chars[1..close].iter().collect::<String>(), end))
+            bracket_note(&chars, 0, chars.len())
+                .map(|(close, end)| (chars[1..close].iter().collect::<String>(), end))
         };
-        assert_eq!(found("[時者以時誦習之]{.jiazhu}不亦說乎"), Some(("時者以時誦習之".into(), 18)));
-        assert_eq!(found("[時者[以時]誦習之]{.jiazhu}"), Some(("時者[以時]誦習之".into(), 20)));
-        assert_eq!(found("[時者\\]誦習之]{.jiazhu}"), Some(("時者\\]誦習之".into(), 18)));
-        assert_eq!(found("[時者`]`誦習之]{.jiazhu}"), Some(("時者`]`誦習之".into(), 19)));
-        assert_eq!(found("[時者$a]$誦習之]{.jiazhu}"), Some(("時者$a]$誦習之".into(), 20)));
+        assert_eq!(
+            found("[時者以時誦習之]{.jiazhu}不亦說乎"),
+            Some(("時者以時誦習之".into(), 18))
+        );
+        assert_eq!(
+            found("[時者[以時]誦習之]{.jiazhu}"),
+            Some(("時者[以時]誦習之".into(), 20))
+        );
+        assert_eq!(
+            found("[時者\\]誦習之]{.jiazhu}"),
+            Some(("時者\\]誦習之".into(), 18))
+        );
+        assert_eq!(
+            found("[時者`]`誦習之]{.jiazhu}"),
+            Some(("時者`]`誦習之".into(), 19))
+        );
+        assert_eq!(
+            found("[時者$a]$誦習之]{.jiazhu}"),
+            Some(("時者$a]$誦習之".into(), 20))
+        );
         assert_eq!(found("[時者以時]{.jiazhu .x}"), None);
         assert_eq!(found("[時者以時]{#jiazhu}"), None);
         assert_eq!(found("[時者以時](x)"), None);
@@ -343,13 +424,33 @@ mod tests {
     fn a_note_in_a_plain_file_is_two_markers_and_its_words() {
         let line = chars("學而時習之<small class=\"jiazhu\">時者以時誦習之</small>不亦說乎");
         let spans = with_html_notes(&line, Vec::new());
-        let kinds: Vec<(usize, usize, Kind)> = spans.iter().map(|s| (s.start, s.end, s.kind)).collect();
-        assert_eq!(kinds, vec![(5, 27, Kind::Marker), (27, 34, Kind::Jiazhu), (34, 42, Kind::Marker)]);
+        let kinds: Vec<(usize, usize, Kind)> =
+            spans.iter().map(|s| (s.start, s.end, s.kind)).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                (5, 27, Kind::Marker),
+                (27, 34, Kind::Jiazhu),
+                (34, 42, Kind::Marker)
+            ]
+        );
         assert!(spans.iter().all(|s| s.construct == spans[0].construct));
         // A note cut across by a span of the file's own syntax is left alone.
-        let cut = Span { start: 0, end: 30, kind: Kind::Strong, construct: 1, depth: 0 };
+        let cut = Span {
+            start: 0,
+            end: 30,
+            kind: Kind::Strong,
+            construct: 1,
+            depth: 0,
+        };
         assert_eq!(with_html_notes(&line, vec![cut]), vec![cut]);
-        let literal = Span { start: 0, end: line.len(), kind: Kind::Code, construct: 1, depth: 0 };
+        let literal = Span {
+            start: 0,
+            end: line.len(),
+            kind: Kind::Code,
+            construct: 1,
+            depth: 0,
+        };
         assert_eq!(with_html_notes(&line, vec![literal]), vec![literal]);
     }
 
@@ -372,14 +473,23 @@ mod tests {
 
     #[test]
     fn the_second_line_does_not_begin_with_a_closing_mark() {
-        assert_eq!(halves("時者以時。誦習之"), ("時者以時。".to_string(), "誦習之".to_string()));
-        assert_eq!(halves("時者以」。誦習之也"), ("時者以」。".to_string(), "誦習之也".to_string()));
+        assert_eq!(
+            halves("時者以時。誦習之"),
+            ("時者以時。".to_string(), "誦習之".to_string())
+        );
+        assert_eq!(
+            halves("時者以」。誦習之也"),
+            ("時者以」。".to_string(), "誦習之也".to_string())
+        );
     }
 
     #[test]
     fn a_page_with_a_note_carries_the_script_that_divides_it() {
         let page = script("學而<span class=\"jiazhu\"><span>誦</span><span>習</span></span>");
-        assert!(page.starts_with("<script>\n") && page.ends_with("</script>\n"), "{page}");
+        assert!(
+            page.starts_with("<script>\n") && page.ends_with("</script>\n"),
+            "{page}"
+        );
         assert_eq!(page.matches("</script").count(), 1);
         assert_eq!(script("<p>學而時習之</p>"), "");
     }
@@ -390,7 +500,13 @@ mod tests {
             html("時者以時誦習之", crate::export::escape_html),
             "<span class=\"jiazhu\"><span>時者以時</span><span>誦習之</span></span>"
         );
-        assert_eq!(html("a<b", crate::export::escape_html), "<span class=\"jiazhu\"><span>a&lt;</span><span>b</span></span>");
-        assert_eq!(typst("時者以時誦習之", str::to_string), "#jiazhu[時者以時][誦習之];");
+        assert_eq!(
+            html("a<b", crate::export::escape_html),
+            "<span class=\"jiazhu\"><span>a&lt;</span><span>b</span></span>"
+        );
+        assert_eq!(
+            typst("時者以時誦習之", str::to_string),
+            "#jiazhu[時者以時][誦習之];"
+        );
     }
 }

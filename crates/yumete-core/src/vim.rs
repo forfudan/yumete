@@ -50,15 +50,30 @@ pub struct Step {
 }
 
 const fn step(motion: Motion, reach: Reach) -> Step {
-    Step { motion, reach, asks: false, first_non_blank: false }
+    Step {
+        motion,
+        reach,
+        asks: false,
+        first_non_blank: false,
+    }
 }
 
 const fn asking(motion: Motion, reach: Reach) -> Step {
-    Step { motion, reach, asks: true, first_non_blank: false }
+    Step {
+        motion,
+        reach,
+        asks: true,
+        first_non_blank: false,
+    }
 }
 
 const fn to_first_non_blank(motion: Motion, reach: Reach) -> Step {
-    Step { motion, reach, asks: false, first_non_blank: true }
+    Step {
+        motion,
+        reach,
+        asks: false,
+        first_non_blank: true,
+    }
 }
 
 /// **The motion a key names**, given the grain the editor is set to and the
@@ -116,23 +131,48 @@ pub fn step_for(typed: &str, grain: Grain, told: Option<char>) -> Option<Step> {
         // Warning: **`t` is `f` one short**, and that is a property of the motion,
         // not a patch on the span: vim's `t,` lands *before* the comma, so
         // `dt,` leaves it and `df,` takes it.
-        ("f", None) | ("F", None) | ("t", None) | ("T", None) => {
-            asking(Motion::Find { forward: true, target: ' ', till: false }, Reach::Inclusive)
-        }
-        ("f", Some(c)) => {
-            step(Motion::Find { forward: true, target: c, till: false }, Reach::Inclusive)
-        }
+        ("f", None) | ("F", None) | ("t", None) | ("T", None) => asking(
+            Motion::Find {
+                forward: true,
+                target: ' ',
+                till: false,
+            },
+            Reach::Inclusive,
+        ),
+        ("f", Some(c)) => step(
+            Motion::Find {
+                forward: true,
+                target: c,
+                till: false,
+            },
+            Reach::Inclusive,
+        ),
         // Warning: **往回的那兩個是排他的**（`:h F`、`:h T`），往前的兩個纔是包含
         // 的。`dT,` 緊貼在逗號後面按，vim 什麼都不做；標成包含的話它會刪掉一格。
-        ("F", Some(c)) => {
-            step(Motion::Find { forward: false, target: c, till: false }, Reach::Exclusive)
-        }
-        ("t", Some(c)) => {
-            step(Motion::Find { forward: true, target: c, till: true }, Reach::Inclusive)
-        }
-        ("T", Some(c)) => {
-            step(Motion::Find { forward: false, target: c, till: true }, Reach::Exclusive)
-        }
+        ("F", Some(c)) => step(
+            Motion::Find {
+                forward: false,
+                target: c,
+                till: false,
+            },
+            Reach::Exclusive,
+        ),
+        ("t", Some(c)) => step(
+            Motion::Find {
+                forward: true,
+                target: c,
+                till: true,
+            },
+            Reach::Inclusive,
+        ),
+        ("T", Some(c)) => step(
+            Motion::Find {
+                forward: false,
+                target: c,
+                till: true,
+            },
+            Reach::Exclusive,
+        ),
         // ---- Text objects, which are their own ends ------------------------
         ("i", None) | ("a", None) => asking(
             Motion::Object {
@@ -167,18 +207,30 @@ fn object(c: char, around: bool) -> Option<Motion> {
         // **`b` 和 `B` 是 vim 給括號的兩個別名**：`ib` ＝ `i(`、`iB` ＝ `i{`。落到
         // 底下那一支的話，`b` 不是任何一對的半邊，`dib` 整個不成一個動作——三
         // 個鍵一聲不吭地散掉。
-        'b' => crate::motion::Object::Pair { open: '(', close: ')' },
-        'B' => crate::motion::Object::Pair { open: '{', close: '}' },
+        'b' => crate::motion::Object::Pair {
+            open: '(',
+            close: ')',
+        },
+        'B' => crate::motion::Object::Pair {
+            open: '{',
+            close: '}',
+        },
         c => {
             let (open, close) = crate::editor::pair_for(c)?;
             crate::motion::Object::Pair { open, close }
         }
     };
     // 數目由執行那一頭補上（它纔數得到 `2iw` 的那個 2）。
-    Some(Motion::Object { what, around, count: 1 })
+    Some(Motion::Object {
+        what,
+        around,
+        count: 1,
+    })
 }
 
 /// Whether more keys could still make a motion (`g` before `gg`).
 pub fn more_ahead(typed: &str) -> bool {
-    ["gg", "ge", "gE"].iter().any(|k| k.len() > typed.len() && k.starts_with(typed))
+    ["gg", "ge", "gE"]
+        .iter()
+        .any(|k| k.len() > typed.len() && k.starts_with(typed))
 }

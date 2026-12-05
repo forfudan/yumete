@@ -193,7 +193,10 @@ pub fn scan(rope: &Rope) -> Vec<Conflict> {
             true => rope.line_to_char(line + 1),
             false => rope.len_chars(),
         };
-        let head: String = rope.chars_at(start).take((end - start).min(PREFIX)).collect();
+        let head: String = rope
+            .chars_at(start)
+            .take((end - start).min(PREFIX))
+            .collect();
         if let Some(kind) = marker(&head) {
             marks.push((line, kind, label(&head)));
         }

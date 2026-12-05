@@ -65,7 +65,9 @@ pub fn take_frame(buf: &mut Vec<u8>) -> Option<String> {
         .lines()
         .find_map(|line| {
             let (name, value) = line.split_once(':')?;
-            name.trim().eq_ignore_ascii_case("content-length").then(|| value.trim().parse().ok())?
+            name.trim()
+                .eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse().ok())?
         })
         // A header block with no length is not a message this can ever
         // recover from; dropping it is the only way to get back in step.
@@ -118,7 +120,9 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 /// the same table now answers `workspace/configuration` ([`read_with`]).
 pub fn initialize(id: i64, root: &Path, options: Option<&serde_json::Value>) -> String {
     let root = uri_of(root);
-    let options = options.map(|o| format!(r#","initializationOptions":{o}"#)).unwrap_or_default();
+    let options = options
+        .map(|o| format!(r#","initializationOptions":{o}"#))
+        .unwrap_or_default();
     format!(
         r#"{{"jsonrpc":"2.0","id":{id},"method":"initialize","params":{{"processId":{pid},"rootUri":{root}{options},"capabilities":{{"window":{{"workDoneProgress":true}},"workspace":{{"applyEdit":true,"workspaceEdit":{{"documentChanges":true}},"symbol":{{}},"configuration":true,"didChangeConfiguration":{{"dynamicRegistration":false}}}},"textDocument":{{"publishDiagnostics":{{"relatedInformation":false}},"synchronization":{{"didSave":true}},"references":{{}},"documentHighlight":{{}},"rangeFormatting":{{}},"documentSymbol":{{"hierarchicalDocumentSymbolSupport":true}},"rename":{{"prepareSupport":false}},"codeAction":{{"codeActionLiteralSupport":{{"codeActionKind":{{"valueSet":["","quickfix","refactor","refactor.extract","refactor.inline","refactor.rewrite","source","source.organizeImports"]}}}}}},"hover":{{"contentFormat":["markdown","plaintext"]}},"completion":{{"completionItem":{{"snippetSupport":false}}}},"signatureHelp":{{"signatureInformation":{{"documentationFormat":["markdown","plaintext"],"parameterInformation":{{"labelOffsetSupport":true}},"activeParameterSupport":true}}}}}}}}}}}}"#,
         pid = std::process::id(),
@@ -136,7 +140,9 @@ pub fn initialized() -> String {
 /// right after [`initialized`] when it has one. helix does this (and says
 /// Neovim does too): some servers read their settings only from this push.
 pub fn did_change_configuration(settings: &serde_json::Value) -> String {
-    format!(r#"{{"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{{"settings":{settings}}}}}"#)
+    format!(
+        r#"{{"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{{"settings":{settings}}}}}"#
+    )
 }
 
 /// `textDocument/didOpen` — this file, this language, this text.
@@ -216,7 +222,14 @@ pub fn document_highlight(id: i64, path: &Path, line: usize, utf16_column: usize
 
 /// `textDocument/rangeFormatting` — helix's `=` (`format_selections`):
 /// the server's edits for the span, as the file indents.
-pub fn range_formatting(id: i64, path: &Path, from: (usize, usize), to: (usize, usize), tab_size: usize, insert_spaces: bool) -> String {
+pub fn range_formatting(
+    id: i64,
+    path: &Path,
+    from: (usize, usize),
+    to: (usize, usize),
+    tab_size: usize,
+    insert_spaces: bool,
+) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/rangeFormatting","params":{{"textDocument":{{"uri":{uri}}},"range":{{"start":{{"line":{},"character":{}}},"end":{{"line":{},"character":{}}}}},"options":{{"tabSize":{tab_size},"insertSpaces":{insert_spaces}}}}}}}"#,
         from.0,
@@ -271,11 +284,38 @@ pub struct Symbol {
 /// LSP's `SymbolKind`, by number, as helix spells it.
 fn symbol_kind(n: i64) -> &'static str {
     const NAMES: [&str; 26] = [
-        "file", "module", "namespace", "package", "class", "method", "property", "field", "constructor", "enum",
-        "interface", "function", "variable", "constant", "string", "number", "boolean", "array", "object", "key",
-        "null", "enum_member", "struct", "event", "operator", "type_param",
+        "file",
+        "module",
+        "namespace",
+        "package",
+        "class",
+        "method",
+        "property",
+        "field",
+        "constructor",
+        "enum",
+        "interface",
+        "function",
+        "variable",
+        "constant",
+        "string",
+        "number",
+        "boolean",
+        "array",
+        "object",
+        "key",
+        "null",
+        "enum_member",
+        "struct",
+        "event",
+        "operator",
+        "type_param",
     ];
-    usize::try_from(n - 1).ok().and_then(|i| NAMES.get(i)).copied().unwrap_or("symbol")
+    usize::try_from(n - 1)
+        .ok()
+        .and_then(|i| NAMES.get(i))
+        .copied()
+        .unwrap_or("symbol")
 }
 
 /// A `documentSymbol` or `workspace/symbol` answer, flattened: a
@@ -283,17 +323,27 @@ fn symbol_kind(n: i64) -> &'static str {
 /// `SymbolInformation` / `WorkspaceSymbol` entries, which say their own.
 fn symbols(result: Option<&serde_json::Value>) -> Vec<Symbol> {
     fn walk(value: &serde_json::Value, container: Option<&str>, out: &mut Vec<Symbol>) {
-        let Some(name) = value.get("name").and_then(|n| n.as_str()) else { return };
+        let Some(name) = value.get("name").and_then(|n| n.as_str()) else {
+            return;
+        };
         let kind = symbol_kind(value.get("kind").and_then(|k| k.as_i64()).unwrap_or(0));
         let at = |range: Option<&serde_json::Value>| -> (usize, usize) {
             let start = range.and_then(|r| r.get("start"));
-            let n = |key: &str| start.and_then(|s| s.get(key)).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let n = |key: &str| {
+                start
+                    .and_then(|s| s.get(key))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0) as usize
+            };
             (n("line"), n("character"))
         };
         match value.get("location") {
             // SymbolInformation / WorkspaceSymbol.
             Some(location) => {
-                let path = location.get("uri").and_then(|u| u.as_str()).and_then(path_of);
+                let path = location
+                    .get("uri")
+                    .and_then(|u| u.as_str())
+                    .and_then(path_of);
                 let (line, utf16_column) = at(location.get("range"));
                 out.push(Symbol {
                     name: name.to_string(),
@@ -310,7 +360,8 @@ fn symbols(result: Option<&serde_json::Value>) -> Vec<Symbol> {
             }
             // DocumentSymbol, with its children.
             None => {
-                let (line, utf16_column) = at(value.get("selectionRange").or_else(|| value.get("range")));
+                let (line, utf16_column) =
+                    at(value.get("selectionRange").or_else(|| value.get("range")));
                 out.push(Symbol {
                     name: name.to_string(),
                     kind,
@@ -319,7 +370,12 @@ fn symbols(result: Option<&serde_json::Value>) -> Vec<Symbol> {
                     line,
                     utf16_column,
                 });
-                for child in value.get("children").and_then(|c| c.as_array()).into_iter().flatten() {
+                for child in value
+                    .get("children")
+                    .and_then(|c| c.as_array())
+                    .into_iter()
+                    .flatten()
+                {
                     walk(child, Some(name), out);
                 }
             }
@@ -347,7 +403,13 @@ pub fn rename(id: i64, path: &Path, line: usize, utf16_column: usize, new_name: 
 /// `from` and `to` are (line, UTF-16 column). `diagnostics` are the server's
 /// own diagnostics over that range, as it sent them: a quick fix is found by
 /// the complaint it fixes, so they go back word for word.
-pub fn code_action(id: i64, path: &Path, from: (usize, usize), to: (usize, usize), diagnostics: &[String]) -> String {
+pub fn code_action(
+    id: i64,
+    path: &Path,
+    from: (usize, usize),
+    to: (usize, usize),
+    diagnostics: &[String],
+) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":{uri}}},"range":{{"start":{{"line":{},"character":{}}},"end":{{"line":{},"character":{}}}}},"context":{{"diagnostics":[{}],"triggerKind":1}}}}}}"#,
         from.0,
@@ -498,11 +560,19 @@ pub enum Notice {
     /// `name` and `version`: what its `serverInfo` says it is,
     /// `None` when it says nothing. The page window needs a tinymist new
     /// enough to hand a page over in memory, and an old one says nothing.
-    Ready { signature_triggers: Vec<String>, name: Option<String>, version: Option<String> },
+    Ready {
+        signature_triggers: Vec<String>,
+        name: Option<String>,
+        version: Option<String>,
+    },
     /// `textDocument/publishDiagnostics` — everything now true about one file.
     /// `raw` keeps each diagnostic as the server wrote it, with the lines it
     /// spans: a code action is asked with the ones it is about.
-    Said { path: PathBuf, said: Vec<Problem>, raw: Vec<(usize, usize, String)> },
+    Said {
+        path: PathBuf,
+        said: Vec<Problem>,
+        raw: Vec<(usize, usize, String)>,
+    },
     /// A request *from* the server that wants an answer (`window/workDoneProgress
     /// /create`, `client/registerCapability`). Warning: **An unanswered request can
     /// stall a server** — `rust-analyzer` waits on its own registration — so
@@ -566,7 +636,11 @@ pub enum Notice {
     /// Warning: **一定要宣告 `window.workDoneProgress`，不然一條都收不到**
     /// （量過：宣告之前三十秒零條；宣告之後起一次 rust-analyzer 是
     /// 221 條，`begin` 十五次 `end` 十五次，兩秒四收場）。
-    Working { token: String, begin: bool, end: bool },
+    Working {
+        token: String,
+        begin: bool,
+        end: bool,
+    },
     /// Anything else: logs, an answer nobody is waiting for.
     Nothing,
 }
@@ -591,7 +665,10 @@ pub struct SignatureHelp {
 impl From<Signature> for SignatureHelp {
     /// One signature, which is the one in use.
     fn from(one: Signature) -> Self {
-        Self { all: vec![one], active: None }
+        Self {
+            all: vec![one],
+            active: None,
+        }
     }
 }
 
@@ -653,7 +730,11 @@ pub struct SignatureShown {
 impl SignatureShown {
     /// 簽名那幾行，不帶說明。
     pub fn label(&self) -> String {
-        self.text.split('\n').take(self.label_rows).collect::<Vec<_>>().join("\n")
+        self.text
+            .split('\n')
+            .take(self.label_rows)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 }
 
@@ -674,9 +755,17 @@ impl Signature {
             true => Vec::new(),
             false => self.label.split('\n').collect(),
         };
-        let lines: Vec<String> = raw.iter().map(|line| line.trim_end_matches('\r').to_string()).collect();
+        let lines: Vec<String> = raw
+            .iter()
+            .map(|line| line.trim_end_matches('\r').to_string())
+            .collect();
         for (row, (line, spans)) in lines.iter().zip(label_colours(&lines, page)).enumerate() {
-            code.push(CodeLine { line: row, from: 0, to: line.chars().count(), spans });
+            code.push(CodeLine {
+                line: row,
+                from: 0,
+                to: line.chars().count(),
+                spans,
+            });
             rows.push(line.clone());
         }
         let label_rows = rows.len();
@@ -704,18 +793,33 @@ impl Signature {
             let (text, fences) = match doc.markdown {
                 true => inline_fenced(text),
                 false => {
-                    let lines: Vec<&str> = text.trim_end().lines().skip_while(|l| l.trim().is_empty()).collect();
+                    let lines: Vec<&str> = text
+                        .trim_end()
+                        .lines()
+                        .skip_while(|l| l.trim().is_empty())
+                        .collect();
                     (lines.join("\n"), Vec::new())
                 }
             };
             for (n, line) in text.split('\n').enumerate() {
                 if !doc.markdown {
-                    code.push(CodeLine { line: first + n, from: 0, to: line.chars().count(), spans: Vec::new() });
+                    code.push(CodeLine {
+                        line: first + n,
+                        from: 0,
+                        to: line.chars().count(),
+                        spans: Vec::new(),
+                    });
                 }
                 rows.push(line.to_string());
             }
             code.extend(
-                fences.iter().flat_map(|fence| paint(fence, page)).map(|line| CodeLine { line: line.line + first, ..line }),
+                fences
+                    .iter()
+                    .flat_map(|fence| paint(fence, page))
+                    .map(|line| CodeLine {
+                        line: line.line + first,
+                        ..line
+                    }),
             );
         };
         if let Some(doc) = &self.param_doc {
@@ -726,7 +830,14 @@ impl Signature {
                 said(doc, &paragraph, &mut rows, &mut code);
             }
         }
-        SignatureShown { text: rows.join("\n"), code, label_rows, accent, nth: 0, of: 1 }
+        SignatureShown {
+            text: rows.join("\n"),
+            code,
+            label_rows,
+            accent,
+            nth: 0,
+            of: 1,
+        }
     }
 }
 
@@ -736,15 +847,26 @@ impl Signature {
 /// 照 Typst 的語法讀是一句散文。包進一個 `#{…}` 它纔整句是代碼——只墊一個 `#`
 /// 的話，括號一關，後面的 ` -> content` 又回到標記裏。讀完把第一行的顏色往回
 /// 挪兩格，末一行的 `}` 不在任何一行的字裏。
-fn label_colours(lines: &[String], page: Option<crate::code::Language>) -> Vec<Vec<crate::markdown::Span>> {
+fn label_colours(
+    lines: &[String],
+    page: Option<crate::code::Language>,
+) -> Vec<Vec<crate::markdown::Span>> {
     let whole = |line: &String| {
         let len = line.chars().count();
         match len {
             0 => Vec::new(),
-            _ => vec![crate::markdown::Span { start: 0, end: len, kind: crate::markdown::Kind::Code, construct: 0, depth: 0 }],
+            _ => vec![crate::markdown::Span {
+                start: 0,
+                end: len,
+                kind: crate::markdown::Kind::Code,
+                construct: 0,
+                depth: 0,
+            }],
         }
     };
-    let Some(language) = page else { return lines.iter().map(whole).collect() };
+    let Some(language) = page else {
+        return lines.iter().map(whole).collect();
+    };
     let typst = language == crate::code::Language::Typst;
     let mut read: Vec<String> = lines.to_vec();
     if typst {
@@ -760,7 +882,11 @@ fn label_colours(lines: &[String], page: Option<crate::code::Language>) -> Vec<V
         *first = first
             .iter()
             .filter(|s| s.end > 2)
-            .map(|s| crate::markdown::Span { start: s.start.max(2) - 2, end: s.end - 2, ..*s })
+            .map(|s| crate::markdown::Span {
+                start: s.start.max(2) - 2,
+                end: s.end - 2,
+                ..*s
+            })
             .collect();
     }
     painted
@@ -771,7 +897,10 @@ fn label_colours(lines: &[String], page: Option<crate::code::Language>) -> Vec<V
             spans
                 .into_iter()
                 .filter(|s| s.start < len && s.start < s.end)
-                .map(|s| crate::markdown::Span { end: s.end.min(len), ..s })
+                .map(|s| crate::markdown::Span {
+                    end: s.end.min(len),
+                    ..s
+                })
                 .collect()
         })
         .collect()
@@ -866,7 +995,11 @@ pub fn read(message: &str, initialize_id: i64) -> Notice {
 /// `workspace/configuration` request is answered from it, each item with
 /// the part its `section` names (`a.b` is `config.a.b`, no section is the
 /// whole table) and `null` where there is no such part, as helix answers.
-pub fn read_with(message: &str, initialize_id: i64, settings: Option<&serde_json::Value>) -> Notice {
+pub fn read_with(
+    message: &str,
+    initialize_id: i64,
+    settings: Option<&serde_json::Value>,
+) -> Notice {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(message) else {
         return Notice::Nothing;
     };
@@ -875,7 +1008,9 @@ pub fn read_with(message: &str, initialize_id: i64, settings: Option<&serde_json
     // 來的請求**那一檔不是這一頭取的名字，字串也認（見 [`Notice::Asked`]）。
     let asked = match value.get("id") {
         Some(serde_json::Value::Number(n)) => Some(n.to_string()),
-        Some(serde_json::Value::String(text)) => Some(serde_json::Value::String(text.clone()).to_string()),
+        Some(serde_json::Value::String(text)) => {
+            Some(serde_json::Value::String(text.clone()).to_string())
+        }
         _ => None,
     };
     let id = value.get("id").and_then(|i| i.as_i64());
@@ -884,10 +1019,20 @@ pub fn read_with(message: &str, initialize_id: i64, settings: Option<&serde_json
             signature_triggers: value
                 .pointer("/result/capabilities/signatureHelpProvider/triggerCharacters")
                 .and_then(|t| t.as_array())
-                .map(|all| all.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
+                .map(|all| {
+                    all.iter()
+                        .filter_map(|t| t.as_str().map(str::to_string))
+                        .collect()
+                })
                 .unwrap_or_default(),
-            name: value.pointer("/result/serverInfo/name").and_then(|n| n.as_str()).map(str::to_string),
-            version: value.pointer("/result/serverInfo/version").and_then(|v| v.as_str()).map(str::to_string),
+            name: value
+                .pointer("/result/serverInfo/name")
+                .and_then(|n| n.as_str())
+                .map(str::to_string),
+            version: value
+                .pointer("/result/serverInfo/version")
+                .and_then(|v| v.as_str())
+                .map(str::to_string),
         },
         (Some("textDocument/publishDiagnostics"), _) => said(&value),
         (Some("$/progress"), _) => working(&value),
@@ -896,9 +1041,15 @@ pub fn read_with(message: &str, initialize_id: i64, settings: Option<&serde_json
             edits: workspace_edit(value.pointer("/params/edit")),
         },
         // A request from the server: it has both a method *and* an id.
-        (Some(method), Some(id)) => Notice::Asked { id: asked.unwrap_or_else(|| id.to_string()), result: nothing_for(method, &value, settings) },
+        (Some(method), Some(id)) => Notice::Asked {
+            id: asked.unwrap_or_else(|| id.to_string()),
+            result: nothing_for(method, &value, settings),
+        },
         // 號碼是字串的請求——同上一檔，只是號碼不是數字。
-        (Some(method), None) if asked.is_some() => Notice::Asked { id: asked.unwrap_or_default(), result: nothing_for(method, &value, settings) },
+        (Some(method), None) if asked.is_some() => Notice::Asked {
+            id: asked.unwrap_or_default(),
+            result: nothing_for(method, &value, settings),
+        },
         // An answer to something we sent: an id and no method.
         (None, Some(id)) => Notice::Answer {
             id,
@@ -933,7 +1084,9 @@ pub fn read_with(message: &str, initialize_id: i64, settings: Option<&serde_json
 fn bare_edits(many: &[serde_json::Value]) -> Vec<TextEdit> {
     let one = |edit: &serde_json::Value| -> Option<TextEdit> {
         let at = |key: &str, end: &str| -> Option<usize> {
-            edit.pointer(&format!("/range/{key}/{end}"))?.as_u64().map(|n| n as usize)
+            edit.pointer(&format!("/range/{key}/{end}"))?
+                .as_u64()
+                .map(|n| n as usize)
         };
         Some(TextEdit {
             path: PathBuf::new(),
@@ -954,7 +1107,9 @@ fn workspace_edit(value: Option<&serde_json::Value>) -> Vec<TextEdit> {
     };
     let one = |path: &Path, edit: &serde_json::Value| -> Option<TextEdit> {
         let at = |key: &str, end: &str| -> Option<usize> {
-            edit.pointer(&format!("/range/{key}/{end}"))?.as_u64().map(|n| n as usize)
+            edit.pointer(&format!("/range/{key}/{end}"))?
+                .as_u64()
+                .map(|n| n as usize)
         };
         Some(TextEdit {
             path: path.to_path_buf(),
@@ -972,11 +1127,25 @@ fn workspace_edit(value: Option<&serde_json::Value>) -> Vec<TextEdit> {
             }
         }
     }
-    for change in value.get("documentChanges").and_then(|c| c.as_array()).into_iter().flatten() {
-        let Some(path) = change.pointer("/textDocument/uri").and_then(|u| u.as_str()).and_then(path_of) else {
+    for change in value
+        .get("documentChanges")
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let Some(path) = change
+            .pointer("/textDocument/uri")
+            .and_then(|u| u.as_str())
+            .and_then(path_of)
+        else {
             continue;
         };
-        for edit in change.get("edits").and_then(|e| e.as_array()).into_iter().flatten() {
+        for edit in change
+            .get("edits")
+            .and_then(|e| e.as_array())
+            .into_iter()
+            .flatten()
+        {
             out.extend(one(&path, edit));
         }
     }
@@ -998,18 +1167,29 @@ fn actions(result: Option<&serde_json::Value>) -> Vec<Action> {
             let command = match entry.get("command") {
                 Some(serde_json::Value::String(name)) => Some((
                     name.clone(),
-                    entry.get("arguments").map(|a| a.to_string()).unwrap_or_else(|| "[]".to_string()),
+                    entry
+                        .get("arguments")
+                        .map(|a| a.to_string())
+                        .unwrap_or_else(|| "[]".to_string()),
                 )),
                 Some(object) => object.get("command").and_then(|c| c.as_str()).map(|name| {
                     (
                         name.to_string(),
-                        object.get("arguments").map(|a| a.to_string()).unwrap_or_else(|| "[]".to_string()),
+                        object
+                            .get("arguments")
+                            .map(|a| a.to_string())
+                            .unwrap_or_else(|| "[]".to_string()),
                     )
                 }),
                 None => None,
             };
             let edits = workspace_edit(entry.get("edit"));
-            (!edits.is_empty() || command.is_some()).then_some(Action { title, edits, command, server: String::new() })
+            (!edits.is_empty() || command.is_some()).then_some(Action {
+                title,
+                edits,
+                command,
+                server: String::new(),
+            })
         })
         .collect()
 }
@@ -1019,18 +1199,35 @@ fn actions(result: Option<&serde_json::Value>) -> Vec<Action> {
 /// `token` 可以是字串也可以是數字（協議兩種都許），這裏一律當字串記。看不懂的
 /// 形狀回 [`Notice::Nothing`]——一條進度消息讀不出來，不是停下來的理由。
 fn working(value: &serde_json::Value) -> Notice {
-    let Some(params) = value.get("params") else { return Notice::Nothing };
+    let Some(params) = value.get("params") else {
+        return Notice::Nothing;
+    };
     let token = match params.get("token") {
         Some(serde_json::Value::String(text)) => text.clone(),
         Some(serde_json::Value::Number(n)) => n.to_string(),
         _ => return Notice::Nothing,
     };
-    let kind = params.get("value").and_then(|v| v.get("kind")).and_then(|k| k.as_str());
+    let kind = params
+        .get("value")
+        .and_then(|v| v.get("kind"))
+        .and_then(|k| k.as_str());
     match kind {
-        Some("begin") => Notice::Working { token, begin: true, end: false },
-        Some("end") => Notice::Working { token, begin: false, end: true },
+        Some("begin") => Notice::Working {
+            token,
+            begin: true,
+            end: false,
+        },
+        Some("end") => Notice::Working {
+            token,
+            begin: false,
+            end: true,
+        },
         // `report` 只是說「還在忙」，開着的那一件還開着。
-        Some("report") => Notice::Working { token, begin: false, end: false },
+        Some("report") => Notice::Working {
+            token,
+            begin: false,
+            end: false,
+        },
         _ => Notice::Nothing,
     }
 }
@@ -1059,7 +1256,10 @@ pub enum Executed {
     /// `tinymist.exportPng` with `write: false`: each page made, by its index
     /// from 0, with the PNG still in base64; and how many pages the document
     /// has, when it says. A page past the end comes back as no pages.
-    Pages { total: Option<usize>, pages: Vec<(usize, String)> },
+    Pages {
+        total: Option<usize>,
+        pages: Vec<(usize, String)>,
+    },
     /// `tinymist.doStartPreview`: the loopback port of the task's data plane.
     Preview { data_plane: u16 },
 }
@@ -1068,7 +1268,9 @@ pub enum Executed {
 fn executed(result: Option<&serde_json::Value>) -> Option<Executed> {
     let result = result?;
     if let Some(port) = result.get("dataPlanePort").and_then(|p| p.as_u64()) {
-        return u16::try_from(port).ok().map(|data_plane| Executed::Preview { data_plane });
+        return u16::try_from(port)
+            .ok()
+            .map(|data_plane| Executed::Preview { data_plane });
     }
     // `total_pages` as tinymist writes it today (an untagged enum's fields
     // keep their Rust names), `totalPages` should it ever be renamed.
@@ -1080,28 +1282,47 @@ fn executed(result: Option<&serde_json::Value>) -> Option<Executed> {
     if let Some(items) = result.get("items").and_then(|i| i.as_array()) {
         let pages = items
             .iter()
-            .filter_map(|item| Some((item.get("page")?.as_u64()? as usize, item.get("data")?.as_str()?.to_string())))
+            .filter_map(|item| {
+                Some((
+                    item.get("page")?.as_u64()? as usize,
+                    item.get("data")?.as_str()?.to_string(),
+                ))
+            })
             .collect();
         return Some(Executed::Pages { total, pages });
     }
     // A document exported as one piece: the data at the top.
     let data = result.get("data")?.as_str()?;
-    Some(Executed::Pages { total, pages: vec![(0, data.to_string())] })
+    Some(Executed::Pages {
+        total,
+        pages: vec![(0, data.to_string())],
+    })
 }
 
 /// **A `DocumentHighlight[]`**: ranges with no file named, which is what
 /// tells them from a reference's `Location` and an edit's `TextEdit`.
 fn spans(result: Option<&serde_json::Value>) -> Vec<Span> {
-    let Some(serde_json::Value::Array(many)) = result else { return Vec::new() };
+    let Some(serde_json::Value::Array(many)) = result else {
+        return Vec::new();
+    };
     let one = |value: &serde_json::Value| -> Option<Span> {
-        if value.get("uri").is_some() || value.get("targetUri").is_some() || value.get("newText").is_some() {
+        if value.get("uri").is_some()
+            || value.get("targetUri").is_some()
+            || value.get("newText").is_some()
+        {
             return None;
         }
         let at = |end: &str| -> Option<(usize, usize)> {
             let point = value.pointer(&format!("/range/{end}"))?;
-            Some((point.get("line")?.as_u64()? as usize, point.get("character")?.as_u64()? as usize))
+            Some((
+                point.get("line")?.as_u64()? as usize,
+                point.get("character")?.as_u64()? as usize,
+            ))
         };
-        Some(Span { from: at("start")?, to: at("end")? })
+        Some(Span {
+            from: at("start")?,
+            to: at("end")?,
+        })
     };
     many.iter().filter_map(one).collect()
 }
@@ -1110,7 +1331,10 @@ fn places(result: Option<&serde_json::Value>) -> Vec<Place> {
     let one = |value: &serde_json::Value| -> Option<Place> {
         // `LocationLink` names the file `targetUri` and the spot
         // `targetSelectionRange`; `Location` calls them `uri` and `range`.
-        let uri = value.get("uri").or_else(|| value.get("targetUri"))?.as_str()?;
+        let uri = value
+            .get("uri")
+            .or_else(|| value.get("targetUri"))?
+            .as_str()?;
         let range = value
             .get("range")
             .or_else(|| value.get("targetSelectionRange"))
@@ -1196,14 +1420,26 @@ fn told(result: Option<&serde_json::Value>) -> Option<Told> {
     let over = result.and_then(|r| r.get("range")).and_then(|range| {
         let spot = |which: &str| {
             let at = range.get(which)?;
-            Some((at.get("line")?.as_u64()? as usize, at.get("character")?.as_u64()? as usize))
+            Some((
+                at.get("line")?.as_u64()? as usize,
+                at.get("character")?.as_u64()? as usize,
+            ))
         };
-        Some(Over { from: spot("start")?, to: spot("end")? })
+        Some(Over {
+            from: spot("start")?,
+            to: spot("end")?,
+        })
     });
     match text.is_empty() {
         true => None,
         false => {
-            let mut told = Told { text, markdown, over, fences, code: Vec::new() };
+            let mut told = Told {
+                text,
+                markdown,
+                over,
+                fences,
+                code: Vec::new(),
+            };
             told.colour(None);
             Some(told)
         }
@@ -1281,7 +1517,11 @@ impl Told {
     /// Done once, when the answer comes, and kept: the float is drawn every
     /// frame and the code in it does not change.
     pub fn colour(&mut self, page: Option<crate::code::Language>) {
-        self.code = self.fences.iter().flat_map(|fence| paint(fence, page)).collect();
+        self.code = self
+            .fences
+            .iter()
+            .flat_map(|fence| paint(fence, page))
+            .collect();
     }
 
     /// [`Self::colour`] with `page`, for a chain. Only a block that names no
@@ -1293,10 +1533,19 @@ impl Told {
         if !self.fences.iter().any(|f| untagged(&f)) {
             return self;
         }
-        let again: std::collections::HashSet<usize> =
-            self.fences.iter().filter(untagged).flat_map(|f| f.at.iter().flatten().map(|&(row, _)| row)).collect();
+        let again: std::collections::HashSet<usize> = self
+            .fences
+            .iter()
+            .filter(untagged)
+            .flat_map(|f| f.at.iter().flatten().map(|&(row, _)| row))
+            .collect();
         self.code.retain(|line| !again.contains(&line.line));
-        self.code.extend(self.fences.iter().filter(untagged).flat_map(|fence| paint(fence, page)));
+        self.code.extend(
+            self.fences
+                .iter()
+                .filter(untagged)
+                .flat_map(|fence| paint(fence, page)),
+        );
         self.code.sort_by_key(|line| line.line);
         self
     }
@@ -1309,7 +1558,9 @@ fn paint(fence: &Fence, page: Option<crate::code::Language>) -> Vec<CodeLine> {
         true => page,
         false => crate::code::Language::from_info(&fence.tag),
     };
-    let Some(language) = language else { return Vec::new() };
+    let Some(language) = language else {
+        return Vec::new();
+    };
     let painted = crate::code::highlight(language, &fence.lines);
     let mut code = Vec::new();
     for ((line, at), spans) in fence.lines.iter().zip(&fence.at).zip(painted) {
@@ -1318,9 +1569,18 @@ fn paint(fence: &Fence, page: Option<crate::code::Language>) -> Vec<CodeLine> {
         let spans = spans
             .into_iter()
             .filter(|s| s.start < len && s.start < s.end)
-            .map(|s| crate::markdown::Span { start: s.start + from, end: s.end.min(len) + from, ..s })
+            .map(|s| crate::markdown::Span {
+                start: s.start + from,
+                end: s.end.min(len) + from,
+                ..s
+            })
             .collect();
-        code.push(CodeLine { line: row, from, to: from + len, spans });
+        code.push(CodeLine {
+            line: row,
+            from,
+            to: from + len,
+            spans,
+        });
     }
     code
 }
@@ -1335,7 +1595,11 @@ pub struct Over {
 impl From<String> for Told {
     /// Markdown, which is what every shape but an explicit `plaintext` means.
     fn from(text: String) -> Self {
-        Self { text, markdown: true, ..Self::default() }
+        Self {
+            text,
+            markdown: true,
+            ..Self::default()
+        }
     }
 }
 
@@ -1461,7 +1725,10 @@ fn inline_fenced(raw: &str) -> (String, Vec<Fence>) {
             fenced = !fenced;
             if fenced {
                 let tag = start.trim_start_matches(['`', '~']).trim().to_string();
-                fences.push(Fence { tag, ..Fence::default() });
+                fences.push(Fence {
+                    tag,
+                    ..Fence::default()
+                });
                 went.push(Vec::new());
             }
             continue;
@@ -1540,7 +1807,10 @@ fn inline_fenced(raw: &str) -> (String, Vec<Fence>) {
         blank = false;
     }
     for (fence, went) in fences.iter_mut().zip(went) {
-        fence.at = went.into_iter().map(|(at, from)| landed.get(at).copied().flatten().map(|row| (row, from))).collect();
+        fence.at = went
+            .into_iter()
+            .map(|(at, from)| landed.get(at).copied().flatten().map(|row| (row, from)))
+            .collect();
     }
     (text, fences)
 }
@@ -1572,9 +1842,11 @@ fn one_offer(item: &serde_json::Value) -> Option<Offer> {
     let label = item.get("label")?.as_str()?.to_string();
     // `textEdit` is both what to type and what to replace; `insertText` is
     // only what to type; the label is the fallback the specification names.
-    let edit = item
-        .get("textEdit")
-        .and_then(|e| e.get("newText").and_then(|t| t.as_str()).map(|text| (e, text)));
+    let edit = item.get("textEdit").and_then(|e| {
+        e.get("newText")
+            .and_then(|t| t.as_str())
+            .map(|text| (e, text))
+    });
     let insert = match (edit, item.get("insertText").and_then(|t| t.as_str())) {
         (Some((_, text)), _) => text.to_string(),
         (None, Some(text)) => text.to_string(),
@@ -1596,7 +1868,10 @@ fn one_offer(item: &serde_json::Value) -> Option<Offer> {
         // A `TextEdit` has `range`; an `InsertReplaceEdit` has `insert` and
         // `replace` instead, and **replace is the one that means 「the word
         // that is there now」**.
-        let range = e.get("range").or_else(|| e.get("replace")).or_else(|| e.get("insert"))?;
+        let range = e
+            .get("range")
+            .or_else(|| e.get("replace"))
+            .or_else(|| e.get("insert"))?;
         let at = |which: &str, part: &str| -> Option<usize> {
             Some(range.get(which)?.get(part)?.as_u64()? as usize)
         };
@@ -1606,7 +1881,11 @@ fn one_offer(item: &serde_json::Value) -> Option<Offer> {
         if at("end", "line")? != line {
             return None;
         }
-        Some(Replacing { line, from: at("start", "character")?, to: at("end", "character")? })
+        Some(Replacing {
+            line,
+            from: at("start", "character")?,
+            to: at("end", "character")?,
+        })
     });
     let filter = item
         .get("filterText")
@@ -1624,7 +1903,10 @@ fn one_offer(item: &serde_json::Value) -> Option<Offer> {
             .filter(|d| !d.is_empty()),
         filter,
         replacing,
-        deprecated: item.get("deprecated").and_then(|d| d.as_bool()).unwrap_or(false)
+        deprecated: item
+            .get("deprecated")
+            .and_then(|d| d.as_bool())
+            .unwrap_or(false)
             || item
                 .get("tags")
                 .and_then(|t| t.as_array())
@@ -1756,7 +2038,11 @@ fn without_the_holes(snippet: &str) -> String {
                         None => {
                             if let Some((_, choices)) = body.split_once('|') {
                                 out.push_str(
-                                    choices.trim_end_matches('|').split(',').next().unwrap_or(""),
+                                    choices
+                                        .trim_end_matches('|')
+                                        .split(',')
+                                        .next()
+                                        .unwrap_or(""),
                                 );
                             }
                         }
@@ -1830,7 +2116,10 @@ pub fn narrow(items: &[Offer], word: &str) -> Vec<Offer> {
         }
         want.peek().is_none().then_some(3)
     };
-    let mut kept: Vec<(u8, &Offer)> = items.iter().filter_map(|o| tier(o).map(|t| (t, o))).collect();
+    let mut kept: Vec<(u8, &Offer)> = items
+        .iter()
+        .filter_map(|o| tier(o).map(|t| (t, o)))
+        .collect();
     // A stable sort: within a tier the server's order stays.
     kept.sort_by_key(|(t, _)| *t);
     kept.into_iter().map(|(_, o)| o.clone()).collect()
@@ -1849,13 +2138,23 @@ pub fn narrow(items: &[Offer], word: &str) -> Vec<Offer> {
 /// `signatures: []` 與 `null` 是同一句話：没有簽名（mojo 就回前一種）。
 fn signature(result: Option<&serde_json::Value>) -> Option<SignatureHelp> {
     let result = result?;
-    let top = result.get("activeParameter").and_then(|n| n.as_u64()).map(|n| n as usize);
-    let all: Vec<Signature> =
-        result.get("signatures")?.as_array()?.iter().filter_map(|one| one_signature(one, top)).collect();
+    let top = result
+        .get("activeParameter")
+        .and_then(|n| n.as_u64())
+        .map(|n| n as usize);
+    let all: Vec<Signature> = result
+        .get("signatures")?
+        .as_array()?
+        .iter()
+        .filter_map(|one| one_signature(one, top))
+        .collect();
     if all.is_empty() {
         return None;
     }
-    let active = result.get("activeSignature").and_then(|n| n.as_u64()).map(|n| n as usize);
+    let active = result
+        .get("activeSignature")
+        .and_then(|n| n.as_u64())
+        .map(|n| n as usize);
     Some(SignatureHelp { all, active })
 }
 
@@ -1868,10 +2167,25 @@ fn one_signature(one: &serde_json::Value, top: Option<usize>) -> Option<Signatur
         Some(n) => n.as_u64().map(|n| n as usize),
         None => top,
     };
-    let parameters: &[serde_json::Value] = one.get("parameters").and_then(|p| p.as_array()).map_or(&[], Vec::as_slice);
-    let active = nth.and_then(|nth| parameter_spans(&label, parameters).get(nth).copied().flatten());
-    let param_doc = nth.and_then(|nth| parameters.get(nth)).and_then(|p| doc_of(p.get("documentation")));
-    Some(Signature { label, active, doc: doc_of(one.get("documentation")), param_doc })
+    let parameters: &[serde_json::Value] = one
+        .get("parameters")
+        .and_then(|p| p.as_array())
+        .map_or(&[], Vec::as_slice);
+    let active = nth.and_then(|nth| {
+        parameter_spans(&label, parameters)
+            .get(nth)
+            .copied()
+            .flatten()
+    });
+    let param_doc = nth
+        .and_then(|nth| parameters.get(nth))
+        .and_then(|p| doc_of(p.get("documentation")));
+    Some(Signature {
+        label,
+        active,
+        doc: doc_of(one.get("documentation")),
+        param_doc,
+    })
 }
 
 /// **Where each parameter stands in `label`**, in characters; `None` for one
@@ -1892,23 +2206,37 @@ fn parameter_spans(label: &str, parameters: &[serde_json::Value]) -> Vec<Option<
             // 一對 UTF-16 下標，直接是簽名裏的那一段。服務器數的是 UTF-16 碼元，
             // 這一頭數字符。
             Some(serde_json::Value::Array(pair)) => {
-                let at = |n: usize| pair.get(n).and_then(|v| v.as_u64()).map(|v| v as usize).filter(|&v| v <= units);
-                match (at(0).map(|a| crate::problem::char_column(label, a)), at(1).map(|b| crate::problem::char_column(label, b))) {
+                let at = |n: usize| {
+                    pair.get(n)
+                        .and_then(|v| v.as_u64())
+                        .map(|v| v as usize)
+                        .filter(|&v| v <= units)
+                };
+                match (
+                    at(0).map(|a| crate::problem::char_column(label, a)),
+                    at(1).map(|b| crate::problem::char_column(label, b)),
+                ) {
                     (Some(a), Some(b)) if a < b => {
-                        from = from.max(label.char_indices().nth(b).map_or(label.len(), |(byte, _)| byte));
+                        from = from.max(
+                            label
+                                .char_indices()
+                                .nth(b)
+                                .map_or(label.len(), |(byte, _)| byte),
+                        );
                         Some((a, b))
                     }
                     _ => None,
                 }
             }
-            Some(serde_json::Value::String(name)) if !name.is_empty() => {
-                label.get(from..).and_then(|rest| rest.find(name.as_str())).map(|at| {
+            Some(serde_json::Value::String(name)) if !name.is_empty() => label
+                .get(from..)
+                .and_then(|rest| rest.find(name.as_str()))
+                .map(|at| {
                     let at = from + at;
                     from = at + name.len();
                     let a = label[..at].chars().count();
                     (a, a + name.chars().count())
-                })
-            }
+                }),
             _ => None,
         };
         spans.push(span);
@@ -1936,13 +2264,25 @@ fn doc_of(value: Option<&serde_json::Value>) -> Option<Doc> {
 ///
 /// Warning: **An empty `section` is the whole table**, as one with none:
 /// `vscode-eslint-language-server` sends `""` (helix's note on it).
-fn nothing_for(method: &str, value: &serde_json::Value, settings: Option<&serde_json::Value>) -> String {
+fn nothing_for(
+    method: &str,
+    value: &serde_json::Value,
+    settings: Option<&serde_json::Value>,
+) -> String {
     match method {
         "workspace/configuration" => {
-            let items = value.pointer("/params/items").and_then(|i| i.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+            let items = value
+                .pointer("/params/items")
+                .and_then(|i| i.as_array())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
             let one = |item: &serde_json::Value| -> serde_json::Value {
                 let mut here = settings;
-                if let Some(section) = item.get("section").and_then(|s| s.as_str()).filter(|s| !s.is_empty()) {
+                if let Some(section) = item
+                    .get("section")
+                    .and_then(|s| s.as_str())
+                    .filter(|s| !s.is_empty())
+                {
                     for part in section.split('.') {
                         here = here.and_then(|h| h.get(part));
                     }
@@ -1972,13 +2312,22 @@ fn said(value: &serde_json::Value) -> Notice {
     let Some(path) = path_of(uri) else {
         return Notice::Nothing;
     };
-    let list = params.and_then(|p| p.get("diagnostics")).and_then(|d| d.as_array());
-    let said = list.map(|list| list.iter().filter_map(one).collect()).unwrap_or_default();
+    let list = params
+        .and_then(|p| p.get("diagnostics"))
+        .and_then(|d| d.as_array());
+    let said = list
+        .map(|list| list.iter().filter_map(one).collect())
+        .unwrap_or_default();
     let raw = list
         .into_iter()
         .flatten()
         .filter_map(|entry| {
-            let line = |end: &str| entry.pointer(&format!("/range/{end}/line"))?.as_u64().map(|n| n as usize);
+            let line = |end: &str| {
+                entry
+                    .pointer(&format!("/range/{end}/line"))?
+                    .as_u64()
+                    .map(|n| n as usize)
+            };
             Some((line("start")?, line("end")?, entry.to_string()))
         })
         .collect();
@@ -2002,7 +2351,10 @@ fn one(entry: &serde_json::Value) -> Option<Problem> {
         utf16_column: start.get("character").and_then(|c| c.as_u64()).unwrap_or(0) as usize,
         severity,
         message,
-        source: entry.get("source").and_then(|s| s.as_str()).map(str::to_string),
+        source: entry
+            .get("source")
+            .and_then(|s| s.as_str())
+            .map(str::to_string),
         // A number or a string, the specification says.
         code: match entry.get("code") {
             Some(serde_json::Value::String(text)) => Some(text.clone()),
@@ -2046,7 +2398,10 @@ pub fn path_of(uri: &str) -> Option<PathBuf> {
     let rest = uri.strip_prefix("file://")?;
     // `file:///path` on unix, `file:///C:/path` on Windows — the authority is
     // empty either way, so what is left starts at the first `/`.
-    let rest = rest.strip_prefix('/').map(|r| format!("/{r}")).unwrap_or_else(|| rest.to_string());
+    let rest = rest
+        .strip_prefix('/')
+        .map(|r| format!("/{r}"))
+        .unwrap_or_else(|| rest.to_string());
     let mut bytes = Vec::new();
     let mut chars = rest.bytes();
     while let Some(byte) = chars.next() {
@@ -2105,13 +2460,33 @@ mod tests {
     #[test]
     fn symbols_are_read_from_trees_and_from_lists() {
         let tree = r#"{"jsonrpc":"2.0","id":4,"result":[{"name":"Beta","kind":19,"range":{"start":{"line":3,"character":0},"end":{"line":3,"character":30}},"selectionRange":{"start":{"line":3,"character":5},"end":{"line":3,"character":9}},"children":[{"name":"gamma","kind":6,"range":{"start":{"line":3,"character":12},"end":{"line":3,"character":28}},"selectionRange":{"start":{"line":3,"character":15},"end":{"line":3,"character":20}}}]}]}"#;
-        let Notice::Answer { symbols, .. } = read(tree, 1) else { panic!() };
-        let got: Vec<(&str, &str, Option<&str>, usize, usize)> =
-            symbols.iter().map(|s| (s.kind, s.name.as_str(), s.container.as_deref(), s.line, s.utf16_column)).collect();
-        assert_eq!(got, [("object", "Beta", None, 3, 5), ("method", "gamma", Some("Beta"), 3, 15)]);
+        let Notice::Answer { symbols, .. } = read(tree, 1) else {
+            panic!()
+        };
+        let got: Vec<(&str, &str, Option<&str>, usize, usize)> = symbols
+            .iter()
+            .map(|s| {
+                (
+                    s.kind,
+                    s.name.as_str(),
+                    s.container.as_deref(),
+                    s.line,
+                    s.utf16_column,
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("object", "Beta", None, 3, 5),
+                ("method", "gamma", Some("Beta"), 3, 15)
+            ]
+        );
 
         let list = r#"{"jsonrpc":"2.0","id":5,"result":[{"name":"gamma","kind":12,"containerName":"Beta","location":{"uri":"file:///p/b.rs","range":{"start":{"line":3,"character":15},"end":{"line":3,"character":20}}}}]}"#;
-        let Notice::Answer { symbols, .. } = read(list, 1) else { panic!() };
+        let Notice::Answer { symbols, .. } = read(list, 1) else {
+            panic!()
+        };
         assert_eq!(symbols[0].kind, "function");
         assert_eq!(symbols[0].container.as_deref(), Some("Beta"));
         assert_eq!(symbols[0].path.as_deref(), Some(Path::new("/p/b.rs")));
@@ -2122,7 +2497,9 @@ mod tests {
     #[test]
     fn a_diagnostics_code_is_kept() {
         let message = r#"{"method":"textDocument/publishDiagnostics","params":{"uri":"file:///a","diagnostics":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":"m","code":"E0308"},{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":1}},"message":"n","code":7}]}}"#;
-        let Notice::Said { said, .. } = read(message, 1) else { panic!() };
+        let Notice::Said { said, .. } = read(message, 1) else {
+            panic!()
+        };
         let codes: Vec<Option<&str>> = said.iter().map(|p| p.code.as_deref()).collect();
         assert_eq!(codes, [Some("E0308"), Some("7")]);
     }
@@ -2150,7 +2527,11 @@ mod tests {
         let mut buf = whole[..whole.len() - 4].to_vec();
         assert_eq!(take_frame(&mut buf), None, "還没到齊");
         buf.extend_from_slice(&whole[whole.len() - 4..]);
-        assert_eq!(take_frame(&mut buf).as_deref(), Some(body), "到齊了就讀得出");
+        assert_eq!(
+            take_frame(&mut buf).as_deref(),
+            Some(body),
+            "到齊了就讀得出"
+        );
     }
 
     /// Warning: `Content-Type` is in the specification. A reader that assumed the
@@ -2197,34 +2578,58 @@ mod tests {
     fn a_complaint_with_no_severity_is_an_error() {
         let message = r#"{"method":"textDocument/publishDiagnostics","params":{"uri":"file:///a",
             "diagnostics":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":"?"}]}}"#;
-        let Notice::Said { said, .. } = read(message, 1) else { panic!() };
+        let Notice::Said { said, .. } = read(message, 1) else {
+            panic!()
+        };
         assert_eq!(said[0].severity, Severity::Error);
     }
 
     #[test]
     fn an_empty_list_is_a_file_with_nothing_wrong_not_a_message_to_drop() {
         let message = r#"{"method":"textDocument/publishDiagnostics","params":{"uri":"file:///a","diagnostics":[]}}"#;
-        assert_eq!(read(message, 1), Notice::Said { path: PathBuf::from("/a"), said: Vec::new(), raw: Vec::new() });
+        assert_eq!(
+            read(message, 1),
+            Notice::Said {
+                path: PathBuf::from("/a"),
+                said: Vec::new(),
+                raw: Vec::new()
+            }
+        );
     }
 
     #[test]
     fn the_answer_to_initialize_is_the_handshake_and_a_server_request_is_not() {
         assert_eq!(
             read(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#, 1),
-            Notice::Ready { signature_triggers: Vec::new(), name: None, version: None }
+            Notice::Ready {
+                signature_triggers: Vec::new(),
+                name: None,
+                version: None
+            }
         );
         assert_eq!(
             read(
                 r#"{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"signatureHelpProvider":{"triggerCharacters":["(",",","<"]}}}}"#,
                 1
             ),
-            Notice::Ready { signature_triggers: vec!["(".into(), ",".into(), "<".into()], name: None, version: None },
+            Notice::Ready {
+                signature_triggers: vec!["(".into(), ",".into(), "<".into()],
+                name: None,
+                version: None
+            },
             "the server's own trigger characters",
         );
         // What it says it is (tinymist 0.15.12's own words).
         assert_eq!(
-            read(r#"{"jsonrpc":"2.0","id":1,"result":{"capabilities":{},"serverInfo":{"name":"tinymist","version":"0.15.12"}}}"#, 1),
-            Notice::Ready { signature_triggers: Vec::new(), name: Some("tinymist".into()), version: Some("0.15.12".into()) }
+            read(
+                r#"{"jsonrpc":"2.0","id":1,"result":{"capabilities":{},"serverInfo":{"name":"tinymist","version":"0.15.12"}}}"#,
+                1
+            ),
+            Notice::Ready {
+                signature_triggers: Vec::new(),
+                name: Some("tinymist".into()),
+                version: Some("0.15.12".into())
+            }
         );
         // Warning: **Every other answer comes back with its id** (#53 ②), because
         // only the front end knows which id it sent for what (`gd` waits on one).
@@ -2236,7 +2641,12 @@ mod tests {
                 told: None,
                 offers: Vec::new(),
                 incomplete: false,
-                signature: None, edits: Vec::new(), actions: Vec::new(), symbols: Vec::new(), spans: Vec::new(), error: None,
+                signature: None,
+                edits: Vec::new(),
+                actions: Vec::new(),
+                symbols: Vec::new(),
+                spans: Vec::new(),
+                error: None,
                 executed: None,
             }
         );
@@ -2248,7 +2658,10 @@ mod tests {
             panic!("an answer")
         };
         assert_eq!(edits.len(), 1);
-        assert_eq!((edits[0].from, edits[0].to, edits[0].text.as_str()), ((0, 2), (0, 4), " "));
+        assert_eq!(
+            (edits[0].from, edits[0].to, edits[0].text.as_str()),
+            ((0, 2), (0, 4), " ")
+        );
         assert!(spans.is_empty(), "an edit is not a highlight");
         // A `DocumentHighlight[]` is ranges with no file named (Space h).
         let Notice::Answer { spans, places, .. } = read(
@@ -2257,29 +2670,59 @@ mod tests {
         ) else {
             panic!("an answer")
         };
-        assert_eq!(spans, [Span { from: (1, 4), to: (1, 7) }]);
+        assert_eq!(
+            spans,
+            [Span {
+                from: (1, 4),
+                to: (1, 7)
+            }]
+        );
         assert!(places.is_empty());
         // A *request* from the server has a method as well as an id, and must
         // be answered or the server may wait on it forever.
         assert_eq!(
-            read(r#"{"jsonrpc":"2.0","id":2,"method":"client/registerCapability"}"#, 1),
-            Notice::Asked { id: "2".into(), result: "null".into() }
+            read(
+                r#"{"jsonrpc":"2.0","id":2,"method":"client/registerCapability"}"#,
+                1
+            ),
+            Notice::Asked {
+                id: "2".into(),
+                result: "null".into()
+            }
         );
         // Warning: **號碼也可以是字串**（協議兩種都許）。讀成 `Nothing` 就没人答，
         // 而等自己註冊回音的服務器就停在那裏。回去的號碼要和來的那個逐字節相同，
         // 所以引號也帶着。
         assert_eq!(
-            read(r#"{"jsonrpc":"2.0","id":"abc","method":"client/registerCapability"}"#, 1),
-            Notice::Asked { id: "\"abc\"".into(), result: "null".into() }
+            read(
+                r#"{"jsonrpc":"2.0","id":"abc","method":"client/registerCapability"}"#,
+                1
+            ),
+            Notice::Asked {
+                id: "\"abc\"".into(),
+                result: "null".into()
+            }
         );
-        assert_eq!(answer_with("\"abc\"", "null"), r#"{"jsonrpc":"2.0","id":"abc","result":null}"#);
+        assert_eq!(
+            answer_with("\"abc\"", "null"),
+            r#"{"jsonrpc":"2.0","id":"abc","result":null}"#
+        );
         // Settings asked for come back as a list, one per item.
         assert_eq!(
-            read(r#"{"jsonrpc":"2.0","id":7,"method":"workspace/configuration","params":{"items":[{"section":"a"},{"section":"b"}]}}"#, 1),
-            Notice::Asked { id: "7".into(), result: "[null,null]".into() }
+            read(
+                r#"{"jsonrpc":"2.0","id":7,"method":"workspace/configuration","params":{"items":[{"section":"a"},{"section":"b"}]}}"#,
+                1
+            ),
+            Notice::Asked {
+                id: "7".into(),
+                result: "[null,null]".into()
+            }
         );
         // A plain notification wants nothing back.
-        assert_eq!(read(r#"{"jsonrpc":"2.0","method":"$/progress"}"#, 1), Notice::Nothing);
+        assert_eq!(
+            read(r#"{"jsonrpc":"2.0","method":"$/progress"}"#, 1),
+            Notice::Nothing
+        );
     }
 
     /// **A server's `config`** goes out three ways, as helix sends it
@@ -2289,20 +2732,31 @@ mod tests {
     fn a_server_s_config_is_its_initialization_options_and_its_settings() {
         let config = serde_json::json!({ "provideFormatter": true, "json": { "validate": { "enable": true } } });
         let hello: serde_json::Value =
-            serde_json::from_str(&initialize(1, Path::new("/tmp"), Some(&config))).expect("valid JSON");
+            serde_json::from_str(&initialize(1, Path::new("/tmp"), Some(&config)))
+                .expect("valid JSON");
         assert_eq!(hello["params"]["initializationOptions"], config);
-        assert_eq!(hello["params"]["capabilities"]["workspace"]["configuration"], true);
-        let bare: serde_json::Value = serde_json::from_str(&initialize(1, Path::new("/tmp"), None)).expect("valid JSON");
-        assert!(bare["params"].get("initializationOptions").is_none(), "no config, no key");
+        assert_eq!(
+            hello["params"]["capabilities"]["workspace"]["configuration"],
+            true
+        );
+        let bare: serde_json::Value =
+            serde_json::from_str(&initialize(1, Path::new("/tmp"), None)).expect("valid JSON");
+        assert!(
+            bare["params"].get("initializationOptions").is_none(),
+            "no config, no key"
+        );
 
-        let push: serde_json::Value = serde_json::from_str(&did_change_configuration(&config)).expect("valid JSON");
+        let push: serde_json::Value =
+            serde_json::from_str(&did_change_configuration(&config)).expect("valid JSON");
         assert_eq!(push["method"], "workspace/didChangeConfiguration");
         assert_eq!(push["params"]["settings"], config);
 
         // Each item gets the part its section names; a dotted section walks
         // in, an empty one is the whole table, and a missing part is `null`.
         let asked = r#"{"jsonrpc":"2.0","id":7,"method":"workspace/configuration","params":{"items":[{"section":"json"},{"section":"json.validate.enable"},{"section":""},{},{"section":"css"}]}}"#;
-        let Notice::Asked { id, result } = read_with(asked, 1, Some(&config)) else { panic!("a request") };
+        let Notice::Asked { id, result } = read_with(asked, 1, Some(&config)) else {
+            panic!("a request")
+        };
         assert_eq!(id, "7");
         let result: serde_json::Value = serde_json::from_str(&result).expect("valid JSON");
         assert_eq!(
@@ -2310,7 +2764,13 @@ mod tests {
             serde_json::json!([{ "validate": { "enable": true } }, true, config, config, null])
         );
         // Without a config it is still one `null` per item.
-        assert_eq!(read_with(asked, 1, None), Notice::Asked { id: "7".into(), result: "[null,null,null,null,null]".into() });
+        assert_eq!(
+            read_with(asked, 1, None),
+            Notice::Asked {
+                id: "7".into(),
+                result: "[null,null,null,null,null]".into()
+            }
+        );
     }
 
     #[test]
@@ -2331,7 +2791,11 @@ mod tests {
             Notice::Answer { places, .. } => places,
             other => panic!("是一條回答：{other:?}"),
         };
-        let want = Place { path: PathBuf::from("/a.rs"), line: 3, utf16_column: 7 };
+        let want = Place {
+            path: PathBuf::from("/a.rs"),
+            line: 3,
+            utf16_column: 7,
+        };
 
         // 一個 Location。
         let one = r#"{"id":2,"result":{"uri":"file:///a.rs","range":{"start":{"line":3,"character":7},"end":{"line":3,"character":9}}}}"#;
@@ -2343,7 +2807,11 @@ mod tests {
 
         // 一串 LocationLink——rust-analyzer 送的這一種。
         let links = r#"{"id":2,"result":[{"targetUri":"file:///a.rs","targetRange":{"start":{"line":1,"character":0},"end":{"line":9,"character":1}},"targetSelectionRange":{"start":{"line":3,"character":7},"end":{"line":3,"character":9}}}]}"#;
-        assert_eq!(here(links), [want], "Warning: 取的是 targetSelectionRange，不是整段");
+        assert_eq!(
+            here(links),
+            [want],
+            "Warning: 取的是 targetSelectionRange，不是整段"
+        );
 
         // 說不出來的時候是 `null`，不是錯。
         assert_eq!(here(r#"{"id":2,"result":null}"#), []);
@@ -2372,10 +2840,14 @@ mod tests {
         );
 
         // 裸字串，以及舊的 {language, value}。
-        assert_eq!(said(r#"{"id":3,"result":{"contents":"一句話"}}"#).as_deref(), Some("一句話"));
+        assert_eq!(
+            said(r#"{"id":3,"result":{"contents":"一句話"}}"#).as_deref(),
+            Some("一句話")
+        );
         // 舊的那一種是一段代碼，所以照它說的語言當一道圍欄收：行內代碼，帶顏色。
         assert_eq!(
-            said(r#"{"id":3,"result":{"contents":{"language":"rust","value":"usize"}}}"#).as_deref(),
+            said(r#"{"id":3,"result":{"contents":{"language":"rust","value":"usize"}}}"#)
+                .as_deref(),
             Some("`usize`")
         );
 
@@ -2387,7 +2859,10 @@ mod tests {
 
         // 無話可說是 `null`，不是錯——空的也算無話可說。
         assert_eq!(said(r#"{"id":3,"result":null}"#), None);
-        assert_eq!(said(r#"{"id":3,"result":{"contents":{"kind":"markdown","value":""}}}"#), None);
+        assert_eq!(
+            said(r#"{"id":3,"result":{"contents":{"kind":"markdown","value":""}}}"#),
+            None
+        );
 
         // Warning: **問定義的答案不會被讀成 hover，反過來也一樣。**
         let where_ = r#"{"id":2,"result":{"uri":"file:///a.rs","range":{"start":{"line":3,"character":7},"end":{"line":3,"character":9}}}}"#;
@@ -2425,7 +2900,11 @@ mod tests {
         let marked = plain.replace("plaintext", "markdown");
         let told = told_of(&marked).expect("有東西");
         assert!(told.markdown);
-        assert!(!told.text.contains("---"), "`---` 變成了一個空行：{}", told.text);
+        assert!(
+            !told.text.contains("---"),
+            "`---` 變成了一個空行：{}",
+            told.text
+        );
 
         // 没有 `kind` 的那幾種舊形狀一律算 Markdown。
         for shape in [
@@ -2447,18 +2926,33 @@ mod tests {
     /// The kind of each run of a code line, with its characters.
     fn kinds(told: &Told, line: usize) -> Vec<(crate::markdown::Kind, String)> {
         let text: Vec<char> = told.text.lines().nth(line).unwrap_or("").chars().collect();
-        let code = told.code.iter().find(|c| c.line == line).expect("the line is coloured");
-        code.spans.iter().map(|s| (s.kind, text[s.start..s.end].iter().collect())).collect()
+        let code = told
+            .code
+            .iter()
+            .find(|c| c.line == line)
+            .expect("the line is coloured");
+        code.spans
+            .iter()
+            .map(|s| (s.kind, text[s.start..s.end].iter().collect()))
+            .collect()
     }
 
-    fn says(kinds: &[(crate::markdown::Kind, String)], token: crate::code::Token, word: &str) -> bool {
-        kinds.iter().any(|(k, w)| *k == crate::markdown::Kind::Token(token) && w == word)
+    fn says(
+        kinds: &[(crate::markdown::Kind, String)],
+        token: crate::code::Token,
+        word: &str,
+    ) -> bool {
+        kinds
+            .iter()
+            .any(|(k, w)| *k == crate::markdown::Kind::Token(token) && w == word)
     }
 
     fn markdown_hover(value: &str) -> Told {
         let message = serde_json::json!({"id": 3, "result": {"contents": {"kind": "markdown", "value": value}}});
         match read(&message.to_string(), 1) {
-            Notice::Answer { told: Some(told), .. } => told,
+            Notice::Answer {
+                told: Some(told), ..
+            } => told,
             other => panic!("an answer: {other:?}"),
         }
     }
@@ -2470,17 +2964,72 @@ mod tests {
     fn a_hover_s_code_is_coloured_by_the_language_its_fence_names() {
         use crate::code::Token;
         let cases: &[(&str, &str, Token, &str)] = &[
-            ("rust", "pub fn tally(words: &[String]) -> usize", Token::Keyword, "fn"),
-            ("rs", "pub fn tally(words: &[String]) -> usize", Token::Function, "tally"),
-            ("python", "def tally(words: list[str]) -> int", Token::Keyword, "def"),
-            ("py", "(function) def tally(words: list[str]) -> int", Token::Keyword, "def"),
-            ("mojo", "(function) def tally(words: List[String], limit: Int = Int(8)) raises -> Int", Token::Keyword, "raises"),
-            ("mojo", "(function) def tally(words: List[String], limit: Int = Int(8)) raises -> Int", Token::Function, "tally"),
-            ("typescript", "function tally(words: string[]): number", Token::Keyword, "function"),
-            ("ts", "(method) Array<number>.push(...items: number[]): number", Token::Function, "push"),
-            ("go", "func Tally(words []string) (n int, err error)", Token::Keyword, "func"),
-            ("c", "int tally(const char *words, size_t n)", Token::Keyword, "const"),
-            ("cpp", "int tally(const char *words, size_t n)", Token::Function, "tally"),
+            (
+                "rust",
+                "pub fn tally(words: &[String]) -> usize",
+                Token::Keyword,
+                "fn",
+            ),
+            (
+                "rs",
+                "pub fn tally(words: &[String]) -> usize",
+                Token::Function,
+                "tally",
+            ),
+            (
+                "python",
+                "def tally(words: list[str]) -> int",
+                Token::Keyword,
+                "def",
+            ),
+            (
+                "py",
+                "(function) def tally(words: list[str]) -> int",
+                Token::Keyword,
+                "def",
+            ),
+            (
+                "mojo",
+                "(function) def tally(words: List[String], limit: Int = Int(8)) raises -> Int",
+                Token::Keyword,
+                "raises",
+            ),
+            (
+                "mojo",
+                "(function) def tally(words: List[String], limit: Int = Int(8)) raises -> Int",
+                Token::Function,
+                "tally",
+            ),
+            (
+                "typescript",
+                "function tally(words: string[]): number",
+                Token::Keyword,
+                "function",
+            ),
+            (
+                "ts",
+                "(method) Array<number>.push(...items: number[]): number",
+                Token::Function,
+                "push",
+            ),
+            (
+                "go",
+                "func Tally(words []string) (n int, err error)",
+                Token::Keyword,
+                "func",
+            ),
+            (
+                "c",
+                "int tally(const char *words, size_t n)",
+                Token::Keyword,
+                "const",
+            ),
+            (
+                "cpp",
+                "int tally(const char *words, size_t n)",
+                Token::Function,
+                "tally",
+            ),
             ("bash", "tally() { echo \"$1\"; }", Token::Function, "echo"),
             ("json", "{\"limit\": 8}", Token::Number, "8"),
             ("toml", "limit = 8", Token::Number, "8"),
@@ -2489,10 +3038,20 @@ mod tests {
             let told = markdown_hover(&format!("```{tag}\n{line}\n```\n---\nCounts the words."));
             assert_eq!(told.text, format!("`{line}`\n\nCounts the words."), "{tag}");
             let code = &told.code[0];
-            assert_eq!((code.line, code.from, code.to), (0, 1, 1 + line.chars().count()), "{tag}");
+            assert_eq!(
+                (code.line, code.from, code.to),
+                (0, 1, 1 + line.chars().count()),
+                "{tag}"
+            );
             let kinds = kinds(&told, 0);
-            assert!(says(&kinds, token, word), "{tag}: `{word}` is {token:?} in {kinds:?}");
-            assert!(code.spans.iter().all(|s| s.start >= 1 && s.end <= code.to), "{tag}: inside the backticks");
+            assert!(
+                says(&kinds, token, word),
+                "{tag}: `{word}` is {token:?} in {kinds:?}"
+            );
+            assert!(
+                code.spans.iter().all(|s| s.start >= 1 && s.end <= code.to),
+                "{tag}: inside the backticks"
+            );
         }
     }
 
@@ -2507,11 +3066,16 @@ mod tests {
         let told = told.coloured(Some(Language::Python));
         assert!(says(&kinds(&told, 0), Token::Keyword, "def"));
 
-        let tagged = markdown_hover("```rust\nfn tally() -> usize\n```").coloured(Some(Language::Python));
-        assert!(says(&kinds(&tagged, 0), Token::Keyword, "fn"), "the fence's own word wins over the page");
+        let tagged =
+            markdown_hover("```rust\nfn tally() -> usize\n```").coloured(Some(Language::Python));
+        assert!(
+            says(&kinds(&tagged, 0), Token::Keyword, "fn"),
+            "the fence's own word wins over the page"
+        );
 
         for tag in ["text", "plaintext", "klingon"] {
-            let told = markdown_hover(&format!("```{tag}\nfn tally() -> usize\n```")).coloured(Some(Language::Rust));
+            let told = markdown_hover(&format!("```{tag}\nfn tally() -> usize\n```"))
+                .coloured(Some(Language::Rust));
             assert!(told.code.is_empty(), "{tag}");
             assert_eq!(told.text, "`fn tally() -> usize`", "{tag}: drawn as before");
         }
@@ -2524,15 +3088,33 @@ mod tests {
     fn a_hover_s_code_lines_land_where_they_are_written() {
         use crate::code::Token;
         let told = markdown_hover("```rust\nfn tally(\n\n    words: &[String],\n) -> usize\n```\n\nProse.\n\n```python\nprint(`x`)\n```");
-        assert_eq!(told.text, "`fn tally(`\n\n`    words: &[String],`\n`) -> usize`\n\nProse.\n\nprint(`x`)");
+        assert_eq!(
+            told.text,
+            "`fn tally(`\n\n`    words: &[String],`\n`) -> usize`\n\nProse.\n\nprint(`x`)"
+        );
         let at: Vec<(usize, usize)> = told.code.iter().map(|c| (c.line, c.from)).collect();
         assert_eq!(at, vec![(0, 1), (2, 1), (3, 1), (7, 0)]);
-        assert!(says(&kinds(&told, 3), Token::Type, "usize"), "{:?}", kinds(&told, 3));
-        assert!(says(&kinds(&told, 7), Token::BuiltinFunction, "print") || says(&kinds(&told, 7), Token::Function, "print"), "{:?}", kinds(&told, 7));
+        assert!(
+            says(&kinds(&told, 3), Token::Type, "usize"),
+            "{:?}",
+            kinds(&told, 3)
+        );
+        assert!(
+            says(&kinds(&told, 7), Token::BuiltinFunction, "print")
+                || says(&kinds(&told, 7), Token::Function, "print"),
+            "{:?}",
+            kinds(&told, 7)
+        );
 
         // The old `{language, value}` shape is a fence too.
-        let message = r#"{"id":3,"result":{"contents":{"language":"python","value":"def tally() -> int"}}}"#;
-        let Notice::Answer { told: Some(told), .. } = read(message, 1) else { panic!("an answer") };
+        let message =
+            r#"{"id":3,"result":{"contents":{"language":"python","value":"def tally() -> int"}}}"#;
+        let Notice::Answer {
+            told: Some(told), ..
+        } = read(message, 1)
+        else {
+            panic!("an answer")
+        };
         assert!(says(&kinds(&told, 0), Token::Keyword, "def"));
     }
 
@@ -2541,12 +3123,25 @@ mod tests {
     #[test]
     fn an_entity_line_break_moves_the_code_under_it_down() {
         use crate::code::Token;
-        let told = markdown_hover("Says&#10;two\n```rust\nfn alpha_beta() -> u8\nfn b() -> u16\n```\nProse after.");
-        assert_eq!(told.text, "Says\ntwo\n`fn alpha_beta() -> u8`\n`fn b() -> u16`\nProse after.");
+        let told = markdown_hover(
+            "Says&#10;two\n```rust\nfn alpha_beta() -> u8\nfn b() -> u16\n```\nProse after.",
+        );
+        assert_eq!(
+            told.text,
+            "Says\ntwo\n`fn alpha_beta() -> u8`\n`fn b() -> u16`\nProse after."
+        );
         let at: Vec<usize> = told.code.iter().map(|c| c.line).collect();
         assert_eq!(at, vec![2, 3]);
-        assert!(says(&kinds(&told, 2), Token::Function, "alpha_beta"), "{:?}", kinds(&told, 2));
-        assert!(says(&kinds(&told, 3), Token::Type, "u16"), "{:?}", kinds(&told, 3));
+        assert!(
+            says(&kinds(&told, 2), Token::Function, "alpha_beta"),
+            "{:?}",
+            kinds(&told, 2)
+        );
+        assert!(
+            says(&kinds(&told, 3), Token::Type, "u16"),
+            "{:?}",
+            kinds(&told, 3)
+        );
     }
 
     /// **The old `{language, value}` shape is fenced only when it holds no
@@ -2558,20 +3153,35 @@ mod tests {
         let answer = |contents: serde_json::Value| {
             let message = serde_json::json!({"id": 3, "result": {"contents": contents}});
             match read(&message.to_string(), 1) {
-                Notice::Answer { told: Some(told), .. } => told,
+                Notice::Answer {
+                    told: Some(told), ..
+                } => told,
                 other => panic!("an answer: {other:?}"),
             }
         };
         let told = answer(serde_json::json!({"language": "rust", "value": "```\nfn a()\n```"}));
         assert_eq!(told.text, "`fn a()`");
-        assert!(says(&kinds(&told, 0), Token::Keyword, "fn"), "the untagged inner fence takes the language");
-        let told = answer(serde_json::json!({"language": "rust", "value": "```python\ndef a(): pass\n```"}));
-        assert!(says(&kinds(&told, 0), Token::Keyword, "def"), "an inner fence's own name stands");
+        assert!(
+            says(&kinds(&told, 0), Token::Keyword, "fn"),
+            "the untagged inner fence takes the language"
+        );
+        let told = answer(
+            serde_json::json!({"language": "rust", "value": "```python\ndef a(): pass\n```"}),
+        );
+        assert!(
+            says(&kinds(&told, 0), Token::Keyword, "def"),
+            "an inner fence's own name stands"
+        );
 
-        let told = answer(serde_json::json!(["```rust\nfn a()", {"language": "python", "value": "def b(): pass"}]));
+        let told = answer(
+            serde_json::json!(["```rust\nfn a()", {"language": "python", "value": "def b(): pass"}]),
+        );
         assert_eq!(told.text, "`fn a()`\n\n`def b(): pass`");
         assert!(says(&kinds(&told, 0), Token::Keyword, "fn"));
-        assert!(says(&kinds(&told, 2), Token::Keyword, "def"), "the open fence did not swallow the next part");
+        assert!(
+            says(&kinds(&told, 2), Token::Keyword, "def"),
+            "the open fence did not swallow the next part"
+        );
     }
 
     /// **Colouring again for the page touches only the blocks that name no
@@ -2581,7 +3191,11 @@ mod tests {
         use crate::code::{Language, Token};
         let told = markdown_hover("```rust\nfn a() -> u8\n```\n\n```\ndef b(): pass\n```");
         let named = told.code.clone();
-        assert_eq!(named.len(), 1, "only the named block, before the page is known");
+        assert_eq!(
+            named.len(),
+            1,
+            "only the named block, before the page is known"
+        );
         let told = told.coloured(Some(Language::Python));
         assert_eq!(told.code[0], named[0], "the named block as it was");
         assert!(says(&kinds(&told, 2), Token::Keyword, "def"));
@@ -2602,23 +3216,37 @@ mod tests {
         let raw = "```mojo\n(function) def internal_representation(self) -> String\n```\n---\n\n###\nReturns the internal representation details as a String.\n\n#### Returns:\n&nbsp;&nbsp;A formatted string showing the number and its individual words.\n\n";
         let got = inline(raw);
         assert!(!got.contains("&nbsp;"), "實體不許畫成字面：\n{got}");
-        assert!(got.contains("\u{a0}\u{a0}A formatted"), "還原成兩個不斷行空格：\n{got}");
-        assert!(!got.lines().any(|line| line.trim() == "###"), "空標題不佔一行：\n{got}");
+        assert!(
+            got.contains("\u{a0}\u{a0}A formatted"),
+            "還原成兩個不斷行空格：\n{got}"
+        );
+        assert!(
+            !got.lines().any(|line| line.trim() == "###"),
+            "空標題不佔一行：\n{got}"
+        );
         assert!(got.contains("#### Returns:"), "有字的標題照舊：\n{got}");
         assert!(got.contains("`(function) def internal_representation(self) -> String`"));
 
         // 認得的那幾個，連數字實體。
-        assert_eq!(entities("a &lt;b&gt; &amp; &quot;c&quot; &#39;d&#39; &#x41;"), "a <b> & \"c\" 'd' A");
+        assert_eq!(
+            entities("a &lt;b&gt; &amp; &quot;c&quot; &#39;d&#39; &#x41;"),
+            "a <b> & \"c\" 'd' A"
+        );
         // 認不得的原樣留着——「Smith & Sons」裏那個 `&` 遠比實體常見。
-        assert_eq!(entities("Smith & Sons &verylongthing; &"), "Smith & Sons &verylongthing; &");
+        assert_eq!(
+            entities("Smith & Sons &verylongthing; &"),
+            "Smith & Sons &verylongthing; &"
+        );
     }
-
 
     #[test]
     fn a_backslash_ending_a_line_is_a_line_break_and_is_not_shown() {
         let raw = "#### Args:\n&nbsp;&nbsp;x: The first.\\\n\\\n&nbsp;&nbsp;y: The second.\\\n\nA path `C:\\\\`\n";
         let got = inline(raw);
-        assert_eq!(got, "#### Args:\n\u{a0}\u{a0}x: The first.\n\u{a0}\u{a0}y: The second.\n\nA path `C:\\\\`");
+        assert_eq!(
+            got,
+            "#### Args:\n\u{a0}\u{a0}x: The first.\n\u{a0}\u{a0}y: The second.\n\nA path `C:\\\\`"
+        );
     }
 
     /// **片段不許照字面插進稿子裏**。
@@ -2634,7 +3262,8 @@ mod tests {
         let snippet = r#"{"id":4,"result":[{"label":"counted(…)","insertText":"counted(${1:text})$0","insertTextFormat":2}]}"#;
         assert_eq!(offered(snippet)[0].insert, "counted(text)");
         // 說是字面（1）就照字面——那一串裏的 `$` 是人家真要的字。
-        let plain = r#"{"id":4,"result":[{"label":"x","insertText":"cost$1","insertTextFormat":1}]}"#;
+        let plain =
+            r#"{"id":4,"result":[{"label":"x","insertText":"cost$1","insertTextFormat":1}]}"#;
         assert_eq!(offered(plain)[0].insert, "cost$1");
         // 一根光禿禿的序號没有字；轉義脫一層；`|甲,乙|` 留頭一個。
         assert_eq!(without_the_holes("a${1}b"), "ab");
@@ -2678,14 +3307,18 @@ mod tests {
 
     fn signature_help(message: serde_json::Value) -> SignatureHelp {
         match read(&message.to_string(), 1) {
-            Notice::Answer { signature: Some(help), .. } => help,
+            Notice::Answer {
+                signature: Some(help),
+                ..
+            } => help,
             other => panic!("a signature: {other:?}"),
         }
     }
 
     /// The text of `label` that `active` picks.
     fn picked(one: &Signature) -> Option<String> {
-        one.active.map(|(a, b)| one.label.chars().skip(a).take(b - a).collect())
+        one.active
+            .map(|(a, b)| one.label.chars().skip(a).take(b - a).collect())
     }
 
     /// **Every overload is kept**, with the one the server says is in use; the
@@ -2707,13 +3340,26 @@ mod tests {
         }}));
         assert_eq!(help.all.len(), 5);
         assert_eq!(help.active, Some(1));
-        assert_eq!(picked(&help.all[0]).as_deref(), Some("int lo"), "the answer's own number");
+        assert_eq!(
+            picked(&help.all[0]).as_deref(),
+            Some("int lo"),
+            "the answer's own number"
+        );
         assert_eq!(picked(&help.all[1]).as_deref(), Some("float lo"));
-        assert_eq!(picked(&help.all[2]).as_deref(), Some("int v"), "its own number wins");
+        assert_eq!(
+            picked(&help.all[2]).as_deref(),
+            Some("int v"),
+            "its own number wins"
+        );
         assert_eq!(help.all[3].active, None, "null: none");
-        assert_eq!(help.all[4].active, None, "the second of one parameter: none");
+        assert_eq!(
+            help.all[4].active, None,
+            "the second of one parameter: none"
+        );
 
-        let without = signature_help(serde_json::json!({"id": 4, "result": {"signatures": [{"label": "f()"}]}}));
+        let without = signature_help(
+            serde_json::json!({"id": 4, "result": {"signatures": [{"label": "f()"}]}}),
+        );
         assert_eq!(without.active, None, "not said");
         assert_eq!(without.all[0].active, None);
     }
@@ -2724,19 +3370,40 @@ mod tests {
     #[test]
     fn a_parameter_s_name_is_looked_for_in_order() {
         let one = |label: &str, names: &[&str], nth: usize| {
-            let parameters: Vec<_> = names.iter().map(|n| serde_json::json!({"label": n})).collect();
+            let parameters: Vec<_> = names
+                .iter()
+                .map(|n| serde_json::json!({"label": n}))
+                .collect();
             let help = signature_help(serde_json::json!({"id": 4, "result": {
                 "signatures": [{"label": label, "parameters": parameters}], "activeParameter": nth,
             }}));
             let one = help.all[0].clone();
             (one.active, picked(&one))
         };
-        assert_eq!(one("def f(self, e)", &["self", "e"], 1), (Some((12, 13)), Some("e".to_string())));
-        assert_eq!(one("def size(size, step)", &["size", "step"], 0), (Some((9, 13)), Some("size".to_string())));
-        assert_eq!(one("def pair(a, a)", &["a", "a"], 1), (Some((12, 13)), Some("a".to_string())), "the second `a` is the second");
-        assert_eq!(one("text(fill: color, body: content)", &["fill:", "body:"], 1).1.as_deref(), Some("body:"));
+        assert_eq!(
+            one("def f(self, e)", &["self", "e"], 1),
+            (Some((12, 13)), Some("e".to_string()))
+        );
+        assert_eq!(
+            one("def size(size, step)", &["size", "step"], 0),
+            (Some((9, 13)), Some("size".to_string()))
+        );
+        assert_eq!(
+            one("def pair(a, a)", &["a", "a"], 1),
+            (Some((12, 13)), Some("a".to_string())),
+            "the second `a` is the second"
+        );
+        assert_eq!(
+            one("text(fill: color, body: content)", &["fill:", "body:"], 1)
+                .1
+                .as_deref(),
+            Some("body:")
+        );
         // A name before it that is not there does not move the search.
-        assert_eq!(one("def f(x, y)", &["nowhere", "y"], 1).1.as_deref(), Some("y"));
+        assert_eq!(
+            one("def f(x, y)", &["nowhere", "y"], 1).1.as_deref(),
+            Some("y")
+        );
     }
 
     /// **The offsets are UTF-16**, and a label with 漢字 and an astral
@@ -2759,26 +3426,59 @@ mod tests {
     /// for the overload's documentation and the parameter's.
     #[test]
     fn a_signature_s_documentation_says_its_kind() {
-        let help = signature_help(serde_json::json!({"id": 4, "result": {"activeParameter": 0, "signatures": [{
-            "label": "f(a)",
-            "documentation": "Plain *text*.",
-            "parameters": [{"label": "a", "documentation": {"kind": "markdown", "value": "The **a**."}}],
-        }, {
-            "label": "g(b)",
-            "documentation": {"kind": "plaintext", "value": "Also plain."},
-            "parameters": [{"label": "b", "documentation": "  "}],
-        }]}}));
-        assert_eq!(help.all[0].doc, Some(Doc { text: "Plain *text*.".into(), markdown: false }));
-        assert_eq!(help.all[0].param_doc, Some(Doc { text: "The **a**.".into(), markdown: true }));
-        assert_eq!(help.all[1].doc, Some(Doc { text: "Also plain.".into(), markdown: false }));
+        let help = signature_help(
+            serde_json::json!({"id": 4, "result": {"activeParameter": 0, "signatures": [{
+                "label": "f(a)",
+                "documentation": "Plain *text*.",
+                "parameters": [{"label": "a", "documentation": {"kind": "markdown", "value": "The **a**."}}],
+            }, {
+                "label": "g(b)",
+                "documentation": {"kind": "plaintext", "value": "Also plain."},
+                "parameters": [{"label": "b", "documentation": "  "}],
+            }]}}),
+        );
+        assert_eq!(
+            help.all[0].doc,
+            Some(Doc {
+                text: "Plain *text*.".into(),
+                markdown: false
+            })
+        );
+        assert_eq!(
+            help.all[0].param_doc,
+            Some(Doc {
+                text: "The **a**.".into(),
+                markdown: true
+            })
+        );
+        assert_eq!(
+            help.all[1].doc,
+            Some(Doc {
+                text: "Also plain.".into(),
+                markdown: false
+            })
+        );
         assert_eq!(help.all[1].param_doc, None, "blank: none");
     }
 
     /// The kind of each run of line `row` of what [`Signature::shown`] gives.
     fn shown_kinds(shown: &SignatureShown, row: usize) -> Vec<(crate::markdown::Kind, String)> {
-        let text: Vec<char> = shown.text.split('\n').nth(row).unwrap_or("").chars().collect();
-        let code = shown.code.iter().find(|c| c.line == row).expect("the row is a code row");
-        code.spans.iter().map(|s| (s.kind, text[s.start..s.end].iter().collect())).collect()
+        let text: Vec<char> = shown
+            .text
+            .split('\n')
+            .nth(row)
+            .unwrap_or("")
+            .chars()
+            .collect();
+        let code = shown
+            .code
+            .iter()
+            .find(|c| c.line == row)
+            .expect("the row is a code row");
+        code.spans
+            .iter()
+            .map(|s| (s.kind, text[s.start..s.end].iter().collect()))
+            .collect()
     }
 
     /// **The label is coloured by the page's grammar, in every language**,
@@ -2789,33 +3489,99 @@ mod tests {
         use crate::code::{Language, Token};
         use crate::markdown::Kind;
         let cases: &[(Language, &str, Token, &str)] = &[
-            (Language::Rust, "fn push(&mut self, value: *mut T)", Token::Keyword, "fn"),
-            (Language::Python, "def tally(words: list[str], limit: int = 8) -> int", Token::Keyword, "def"),
-            (Language::Mojo, "def tally(words: List[String], limit: Int) raises -> Int", Token::Keyword, "raises"),
-            (Language::Go, "func Tally(words []string) (n int, err error)", Token::Keyword, "func"),
-            (Language::C, "int tally(const char *words, size_t n)", Token::Keyword, "const"),
-            (Language::TypeScript, "function tally(words: string[], limit?: number): number", Token::Keyword, "function"),
-            (Language::Typst, "text(fill: color, size: length) -> content", Token::Function, "text"),
+            (
+                Language::Rust,
+                "fn push(&mut self, value: *mut T)",
+                Token::Keyword,
+                "fn",
+            ),
+            (
+                Language::Python,
+                "def tally(words: list[str], limit: int = 8) -> int",
+                Token::Keyword,
+                "def",
+            ),
+            (
+                Language::Mojo,
+                "def tally(words: List[String], limit: Int) raises -> Int",
+                Token::Keyword,
+                "raises",
+            ),
+            (
+                Language::Go,
+                "func Tally(words []string) (n int, err error)",
+                Token::Keyword,
+                "func",
+            ),
+            (
+                Language::C,
+                "int tally(const char *words, size_t n)",
+                Token::Keyword,
+                "const",
+            ),
+            (
+                Language::TypeScript,
+                "function tally(words: string[], limit?: number): number",
+                Token::Keyword,
+                "function",
+            ),
+            (
+                Language::Typst,
+                "text(fill: color, size: length) -> content",
+                Token::Function,
+                "text",
+            ),
         ];
         for &(language, label, token, word) in cases {
-            let one = Signature { label: label.into(), ..Signature::default() };
+            let one = Signature {
+                label: label.into(),
+                ..Signature::default()
+            };
             let shown = one.shown(Some(language));
-            assert_eq!(shown.text, label, "{language:?}: the label as written, `*` and all");
+            assert_eq!(
+                shown.text, label,
+                "{language:?}: the label as written, `*` and all"
+            );
             assert_eq!(shown.label_rows, 1);
             let kinds = shown_kinds(&shown, 0);
             assert!(
-                kinds.iter().any(|(k, w)| *k == Kind::Token(token) && w == word),
+                kinds
+                    .iter()
+                    .any(|(k, w)| *k == Kind::Token(token) && w == word),
                 "{language:?}: `{word}` is {token:?} in {kinds:?}"
             );
-            assert!(!kinds.iter().any(|(k, _)| matches!(k, Kind::Emphasis | Kind::Strong)), "{language:?}: no Markdown");
+            assert!(
+                !kinds
+                    .iter()
+                    .any(|(k, _)| matches!(k, Kind::Emphasis | Kind::Strong)),
+                "{language:?}: no Markdown"
+            );
         }
         // Typst: the `#` the grammar read is not in the text, and the runs
         // stand on the label's own characters.
-        let typst = Signature { label: "text(fill: color)".into(), ..Signature::default() }.shown(Some(Language::Typst));
-        assert!(shown_kinds(&typst, 0).iter().any(|(k, w)| *k == Kind::Token(Token::Function) && w == "text"), "{:?}", shown_kinds(&typst, 0));
+        let typst = Signature {
+            label: "text(fill: color)".into(),
+            ..Signature::default()
+        }
+        .shown(Some(Language::Typst));
+        assert!(
+            shown_kinds(&typst, 0)
+                .iter()
+                .any(|(k, w)| *k == Kind::Token(Token::Function) && w == "text"),
+            "{:?}",
+            shown_kinds(&typst, 0)
+        );
 
-        let unknown = Signature { label: "tally(*words, **limit)".into(), ..Signature::default() }.shown(None);
-        assert_eq!(shown_kinds(&unknown, 0), vec![(Kind::Code, "tally(*words, **limit)".to_string())], "inline code's ink");
+        let unknown = Signature {
+            label: "tally(*words, **limit)".into(),
+            ..Signature::default()
+        }
+        .shown(None);
+        assert_eq!(
+            shown_kinds(&unknown, 0),
+            vec![(Kind::Code, "tally(*words, **limit)".to_string())],
+            "inline code's ink"
+        );
     }
 
     /// **The parameter is found on the line it is drawn on**: one starting on
@@ -2827,25 +3593,68 @@ mod tests {
     fn a_signature_s_parameter_and_lines_hold_at_the_edges() {
         use crate::code::{Language, Token};
         let at = |label: &str, active: (usize, usize)| {
-            Signature { label: label.into(), active: Some(active), ..Signature::default() }.shown(Some(Language::Rust))
+            Signature {
+                label: label.into(),
+                active: Some(active),
+                ..Signature::default()
+            }
+            .shown(Some(Language::Rust))
         };
         // `f(\n` is 3 characters: the break is the third.
-        assert_eq!(at("f(\na: u8,\nb: u8)", (2, 7)).accent, Some((1, 0, 4)), "from the break: the next line");
-        assert_eq!(at("f(\na: u8,\nb: u8)", (3, 14)).accent, Some((1, 0, 6)), "over a break: cut at the line's end");
+        assert_eq!(
+            at("f(\na: u8,\nb: u8)", (2, 7)).accent,
+            Some((1, 0, 4)),
+            "from the break: the next line"
+        );
+        assert_eq!(
+            at("f(\na: u8,\nb: u8)", (3, 14)).accent,
+            Some((1, 0, 6)),
+            "over a break: cut at the line's end"
+        );
         let crlf = at("f(\r\na: u8,\r\nb: u8)", (12, 17));
         assert_eq!(crlf.text, "f(\na: u8,\nb: u8)", "no `\r` drawn");
-        assert_eq!(crlf.accent, Some((2, 0, 5)), "`b: u8`, counted with the `\r`s");
-        assert_eq!(at("f(\r\na: u8)", (2, 8)).accent, Some((1, 0, 4)), "from the `\r`: the next line");
+        assert_eq!(
+            crlf.accent,
+            Some((2, 0, 5)),
+            "`b: u8`, counted with the `\r`s"
+        );
+        assert_eq!(
+            at("f(\r\na: u8)", (2, 8)).accent,
+            Some((1, 0, 4)),
+            "from the `\r`: the next line"
+        );
 
-        let typst = Signature { label: "text(fill: color) -> content".into(), ..Signature::default() }.shown(Some(Language::Typst));
+        let typst = Signature {
+            label: "text(fill: color) -> content".into(),
+            ..Signature::default()
+        }
+        .shown(Some(Language::Typst));
         let kinds = shown_kinds(&typst, 0);
-        assert!(kinds.iter().any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Operator) && w == "->"), "{kinds:?}");
-        assert!(kinds.iter().any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Function) && w == "text"), "{kinds:?}");
-        assert!(kinds.iter().all(|(_, w)| !w.contains('#') && !w.contains('{') && !w.contains('}')), "{kinds:?}");
+        assert!(
+            kinds
+                .iter()
+                .any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Operator) && w == "->"),
+            "{kinds:?}"
+        );
+        assert!(
+            kinds
+                .iter()
+                .any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Function) && w == "text"),
+            "{kinds:?}"
+        );
+        assert!(
+            kinds
+                .iter()
+                .all(|(_, w)| !w.contains('#') && !w.contains('{') && !w.contains('}')),
+            "{kinds:?}"
+        );
 
         let plain = Signature {
             label: "f()".into(),
-            doc: Some(Doc { text: "\n  \nTakes nothing.\n\n".into(), markdown: false }),
+            doc: Some(Doc {
+                text: "\n  \nTakes nothing.\n\n".into(),
+                markdown: false,
+            }),
             ..Signature::default()
         }
         .shown(None);
@@ -2862,31 +3671,74 @@ mod tests {
         let one = Signature {
             label: "fn push(\n    &mut self,\n    value: T,\n)".into(),
             active: Some((28, 36)),
-            param_doc: Some(Doc { text: "The value, as in:\n```rust\nlet n: u8 = 1;\n```".into(), markdown: true }),
-            doc: Some(Doc { text: "Appends an element.\n\n# Panics\n\nWhen full.".into(), markdown: true }),
+            param_doc: Some(Doc {
+                text: "The value, as in:\n```rust\nlet n: u8 = 1;\n```".into(),
+                markdown: true,
+            }),
+            doc: Some(Doc {
+                text: "Appends an element.\n\n# Panics\n\nWhen full.".into(),
+                markdown: true,
+            }),
         };
         let shown = one.shown(Some(Language::Rust));
         assert_eq!(shown.label_rows, 4);
         assert_eq!(shown.label(), "fn push(\n    &mut self,\n    value: T,\n)");
-        assert_eq!(shown.accent, Some((2, 4, 12)), "`value: T` on the third line");
+        assert_eq!(
+            shown.accent,
+            Some((2, 4, 12)),
+            "`value: T` on the third line"
+        );
         let rows: Vec<&str> = shown.text.split('\n').collect();
-        assert_eq!(&rows[4..], &["", "The value, as in:", "`let n: u8 = 1;`", "", "Appends an element.", "…"]);
-        assert!(shown_kinds(&shown, 6).iter().any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Keyword) && w == "let"));
+        assert_eq!(
+            &rows[4..],
+            &[
+                "",
+                "The value, as in:",
+                "`let n: u8 = 1;`",
+                "",
+                "Appends an element.",
+                "…"
+            ]
+        );
+        assert!(shown_kinds(&shown, 6)
+            .iter()
+            .any(|(k, w)| *k == crate::markdown::Kind::Token(Token::Keyword) && w == "let"));
 
         let plain = Signature {
             label: "f(a)".into(),
-            doc: Some(Doc { text: "Takes *a*.\nReturns it.".into(), markdown: false }),
+            doc: Some(Doc {
+                text: "Takes *a*.\nReturns it.".into(),
+                markdown: false,
+            }),
             ..Signature::default()
         }
         .shown(None);
         assert_eq!(plain.text, "f(a)\n\nTakes *a*.\nReturns it.");
-        let verbatim: Vec<usize> = plain.code.iter().filter(|c| c.spans.is_empty()).map(|c| c.line).collect();
-        assert_eq!(verbatim, vec![2, 3], "plain text is drawn as written, not as Markdown");
+        let verbatim: Vec<usize> = plain
+            .code
+            .iter()
+            .filter(|c| c.spans.is_empty())
+            .map(|c| c.line)
+            .collect();
+        assert_eq!(
+            verbatim,
+            vec![2, 3],
+            "plain text is drawn as written, not as Markdown"
+        );
 
         // No label: the documentation alone, and nothing of it is code.
-        let prose = Signature { doc: Some(Doc { text: "Prints to the standard output.".into(), markdown: true }), ..Signature::default() }
-            .shown(Some(Language::Rust));
-        assert_eq!((prose.label_rows, prose.text.as_str()), (0, "Prints to the standard output."));
+        let prose = Signature {
+            doc: Some(Doc {
+                text: "Prints to the standard output.".into(),
+                markdown: true,
+            }),
+            ..Signature::default()
+        }
+        .shown(Some(Language::Rust));
+        assert_eq!(
+            (prose.label_rows, prose.text.as_str()),
+            (0, "Prints to the standard output.")
+        );
         assert!(prose.code.is_empty(), "prose is never coloured as code");
     }
 
@@ -2932,10 +3784,16 @@ mod tests {
         assert!(offered(r#"{"id":4,"result":{"items":[]}}"#).is_empty());
 
         // Warning: 三種回答互不誤讀。
-        assert!(offered(r#"{"id":3,"result":{"contents":"一句話"}}"#).is_empty(), "hover 裏没有候選");
+        assert!(
+            offered(r#"{"id":3,"result":{"contents":"一句話"}}"#).is_empty(),
+            "hover 裏没有候選"
+        );
         match read(bare, 1) {
             Notice::Answer { places, told, .. } => {
-                assert!(places.is_empty() && told.is_none(), "補全裏没有地方也没有說明")
+                assert!(
+                    places.is_empty() && told.is_none(),
+                    "補全裏没有地方也没有說明"
+                )
             }
             other => panic!("{other:?}"),
         }
@@ -2945,7 +3803,12 @@ mod tests {
     /// them is a file that silently never gets an answer.
     #[test]
     fn a_path_with_chinese_in_it_survives_the_round_trip() {
-        for path in ["/tmp/第一章.md", "/tmp/a b/c.rs", "/tmp/plain.rs", "/tmp/100%/x.go"] {
+        for path in [
+            "/tmp/第一章.md",
+            "/tmp/a b/c.rs",
+            "/tmp/plain.rs",
+            "/tmp/100%/x.go",
+        ] {
             let uri = uri_of(Path::new(path));
             assert!(uri.starts_with("file:///"), "{uri}");
             assert!(uri.is_ascii(), "a URI is ASCII or it is not a URI: {uri}");
@@ -2960,13 +3823,22 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&open).expect("valid JSON");
         assert_eq!(parsed["method"], "textDocument/didOpen");
         assert_eq!(parsed["params"]["textDocument"]["languageId"], "rust");
-        assert_eq!(parsed["params"]["textDocument"]["text"], text, "正文一字不差");
+        assert_eq!(
+            parsed["params"]["textDocument"]["text"], text,
+            "正文一字不差"
+        );
         let change = did_change(Path::new("/tmp/a.rs"), 2, text);
         let parsed: serde_json::Value = serde_json::from_str(&change).expect("valid JSON");
         assert_eq!(parsed["params"]["contentChanges"][0]["text"], text);
         assert_eq!(parsed["params"]["textDocument"]["version"], 2);
         // …and the rest are JSON too.
-        for message in [initialize(1, Path::new("/tmp"), None), initialized(), shutdown(2), exit(), answer_with("3", "null")] {
+        for message in [
+            initialize(1, Path::new("/tmp"), None),
+            initialized(),
+            shutdown(2),
+            exit(),
+            answer_with("3", "null"),
+        ] {
             serde_json::from_str::<serde_json::Value>(&message).expect(&message);
         }
     }
@@ -3009,7 +3881,10 @@ mod tests {
             Some("Prints to the standard output, with a newline.\n…"),
             "產線上的形狀：圍欄已經變成行內代碼"
         );
-        assert_eq!(first_paragraph(&inline(one)).as_deref(), Some("Does a thing."));
+        assert_eq!(
+            first_paragraph(&inline(one)).as_deref(),
+            Some("Does a thing.")
+        );
         assert_eq!(first_paragraph(&inline("```rust\nfn f()\n```\n")), None);
         // 真散文裏的行內代碼不許被當成簽名跳掉。
         assert_eq!(
@@ -3024,17 +3899,28 @@ mod tests {
     #[test]
     fn a_workspace_edit_is_read_in_both_shapes() {
         let changes = r#"{"jsonrpc":"2.0","id":7,"result":{"changes":{"file:///a/b.rs":[{"range":{"start":{"line":1,"character":8},"end":{"line":1,"character":9}},"newText":"b"}]}}}"#;
-        let Notice::Answer { edits, .. } = read(changes, 1) else { panic!() };
+        let Notice::Answer { edits, .. } = read(changes, 1) else {
+            panic!()
+        };
         assert_eq!(
             edits,
-            vec![TextEdit { path: PathBuf::from("/a/b.rs"), from: (1, 8), to: (1, 9), text: "b".into() }]
+            vec![TextEdit {
+                path: PathBuf::from("/a/b.rs"),
+                from: (1, 8),
+                to: (1, 9),
+                text: "b".into()
+            }]
         );
         let documents = r#"{"jsonrpc":"2.0","id":7,"result":{"documentChanges":[{"textDocument":{"uri":"file:///a/b.rs","version":3},"edits":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":2}},"newText":"pub"},{"range":{"start":{"line":4,"character":1},"end":{"line":4,"character":1}},"newText":"x"}]},{"kind":"create","uri":"file:///a/c.rs"}]}}"#;
-        let Notice::Answer { edits, .. } = read(documents, 1) else { panic!() };
+        let Notice::Answer { edits, .. } = read(documents, 1) else {
+            panic!()
+        };
         assert_eq!(edits.len(), 2, "two edits; the file creation is left out");
         assert_eq!(edits[1].from, (4, 1));
         let refused = r#"{"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"No references found at position"}}"#;
-        let Notice::Answer { edits, error, .. } = read(refused, 1) else { panic!() };
+        let Notice::Answer { edits, error, .. } = read(refused, 1) else {
+            panic!()
+        };
         assert!(edits.is_empty());
         assert_eq!(error.as_deref(), Some("No references found at position"));
     }
@@ -3049,12 +3935,20 @@ mod tests {
             {"title":"Organize","command":"x.organize","arguments":["a"]},
             {"title":"Inline","kind":"refactor.inline","disabled":{"reason":"nothing to inline"}}
         ]}"#;
-        let Notice::Answer { actions, .. } = read(message, 1) else { panic!() };
+        let Notice::Answer { actions, .. } = read(message, 1) else {
+            panic!()
+        };
         let titles: Vec<&str> = actions.iter().map(|a| a.title.as_str()).collect();
         assert_eq!(titles, vec!["Prefix with _", "Extract", "Organize"]);
         assert_eq!(actions[0].edits.len(), 1);
-        assert_eq!(actions[1].command, Some(("x.extract".to_string(), r#"[{"at":3}]"#.to_string())));
-        assert_eq!(actions[2].command, Some(("x.organize".to_string(), r#"["a"]"#.to_string())));
+        assert_eq!(
+            actions[1].command,
+            Some(("x.extract".to_string(), r#"[{"at":3}]"#.to_string()))
+        );
+        assert_eq!(
+            actions[2].command,
+            Some(("x.organize".to_string(), r#"["a"]"#.to_string()))
+        );
     }
 
     /// **The server asks for an edit** (`workspace/applyEdit`), with a string
@@ -3062,17 +3956,27 @@ mod tests {
     #[test]
     fn an_apply_edit_request_and_raw_diagnostics_are_read() {
         let message = r#"{"jsonrpc":"2.0","id":"4","method":"workspace/applyEdit","params":{"edit":{"changes":{"file:///a/b.rs":[{"range":{"start":{"line":0,"character":3},"end":{"line":0,"character":7}},"newText":"start"}]}}}}"#;
-        let Notice::ApplyEdit { id, edits } = read(message, 1) else { panic!() };
+        let Notice::ApplyEdit { id, edits } = read(message, 1) else {
+            panic!()
+        };
         assert_eq!(id, "\"4\"");
         assert_eq!(edits[0].text, "start");
-        assert_eq!(applied(&id, true), r#"{"jsonrpc":"2.0","id":"4","result":{"applied":true}}"#);
+        assert_eq!(
+            applied(&id, true),
+            r#"{"jsonrpc":"2.0","id":"4","result":{"applied":true}}"#
+        );
         let said = r#"{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///a/b.rs","diagnostics":[{"range":{"start":{"line":2,"character":0},"end":{"line":3,"character":1}},"message":"unused","code":"E1"}]}}"#;
-        let Notice::Said { raw, .. } = read(said, 1) else { panic!() };
+        let Notice::Said { raw, .. } = read(said, 1) else {
+            panic!()
+        };
         assert_eq!(raw.len(), 1);
         assert_eq!((raw[0].0, raw[0].1), (2, 3));
         assert!(raw[0].2.contains(r#""code":"E1""#));
         let asked = code_action(5, Path::new("/a/b.rs"), (2, 0), (2, 4), &[raw[0].2.clone()]);
-        assert!(asked.contains(r#""diagnostics":[{"#) && asked.contains("unused"), "{asked}");
+        assert!(
+            asked.contains(r#""diagnostics":[{"#) && asked.contains("unused"),
+            "{asked}"
+        );
     }
 
     /// **tinymist's two answers the page window reads**, in the
@@ -3081,19 +3985,48 @@ mod tests {
     #[test]
     fn a_page_and_a_preview_task_are_read_off_tinymist_s_answers() {
         let page = r#"{"jsonrpc":"2.0","id":9,"result":{"items":[{"page":20,"data":"iVBORw0K"}],"total_pages":49}}"#;
-        let Notice::Answer { executed, .. } = read(page, 1) else { panic!() };
-        assert_eq!(executed, Some(Executed::Pages { total: Some(49), pages: vec![(20, "iVBORw0K".into())] }));
+        let Notice::Answer { executed, .. } = read(page, 1) else {
+            panic!()
+        };
+        assert_eq!(
+            executed,
+            Some(Executed::Pages {
+                total: Some(49),
+                pages: vec![(20, "iVBORw0K".into())]
+            })
+        );
         let past = r#"{"jsonrpc":"2.0","id":9,"result":{"items":[],"total_pages":49}}"#;
-        let Notice::Answer { executed, .. } = read(past, 1) else { panic!() };
-        assert_eq!(executed, Some(Executed::Pages { total: Some(49), pages: Vec::new() }));
+        let Notice::Answer { executed, .. } = read(past, 1) else {
+            panic!()
+        };
+        assert_eq!(
+            executed,
+            Some(Executed::Pages {
+                total: Some(49),
+                pages: Vec::new()
+            })
+        );
         let started = r#"{"jsonrpc":"2.0","id":3,"result":{"staticServerPort":null,"staticServerAddr":null,"dataPlanePort":57960,"isPrimary":false}}"#;
-        let Notice::Answer { executed, .. } = read(started, 1) else { panic!() };
+        let Notice::Answer { executed, .. } = read(started, 1) else {
+            panic!()
+        };
         assert_eq!(executed, Some(Executed::Preview { data_plane: 57960 }));
         let failed = r#"{"jsonrpc":"2.0","id":9,"error":{"code":-32603,"message":"failed to compile: unknown variable"}}"#;
-        let Notice::Answer { executed, error, .. } = read(failed, 1) else { panic!() };
-        assert_eq!((executed, error.as_deref()), (None, Some("failed to compile: unknown variable")));
+        let Notice::Answer {
+            executed, error, ..
+        } = read(failed, 1)
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (executed, error.as_deref()),
+            (None, Some("failed to compile: unknown variable"))
+        );
         // Anybody else's answer is none of this.
-        let Notice::Answer { executed, .. } = read(r#"{"jsonrpc":"2.0","id":4,"result":null}"#, 1) else { panic!() };
+        let Notice::Answer { executed, .. } = read(r#"{"jsonrpc":"2.0","id":4,"result":null}"#, 1)
+        else {
+            panic!()
+        };
         assert_eq!(executed, None);
     }
 
@@ -3106,8 +4039,17 @@ mod tests {
             {"label": "older", "tags": [1]},
             {"label": "new", "kind": 3}
         ]);
-        let got: Vec<(String, bool, i64)> =
-            super::offers(Some(&items)).into_iter().map(|o| (o.label, o.deprecated, o.kind)).collect();
-        assert_eq!(got, [("old".into(), true, 0), ("older".into(), true, 0), ("new".into(), false, 3)]);
+        let got: Vec<(String, bool, i64)> = super::offers(Some(&items))
+            .into_iter()
+            .map(|o| (o.label, o.deprecated, o.kind))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("old".into(), true, 0),
+                ("older".into(), true, 0),
+                ("new".into(), false, 3)
+            ]
+        );
     }
 }

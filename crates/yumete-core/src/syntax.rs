@@ -142,7 +142,10 @@ const ENOUGH: i32 = 3;
 /// GB 的 JSON 可以只有一行。
 pub fn sniff_rope(rope: &ropey::Rope) -> Syntax {
     let lines = SAMPLE.min(rope.len_lines());
-    let until = rope.line_to_char(lines).min(SNIFF_CHARS).min(rope.len_chars());
+    let until = rope
+        .line_to_char(lines)
+        .min(SNIFF_CHARS)
+        .min(rope.len_chars());
     sniff(&rope.slice(..until).to_string())
 }
 
@@ -160,9 +163,18 @@ pub fn sniff(text: &str) -> Syntax {
     let mut slashes = 0i32;
     for line in text.lines().take(SAMPLE) {
         let trimmed = line.trim_start();
-        if ["#include <", "#define ", "#ifndef ", "#ifdef ", "#endif", "#pragma ", "#[derive", "#!/"]
-            .iter()
-            .any(|k| trimmed.starts_with(k))
+        if [
+            "#include <",
+            "#define ",
+            "#ifndef ",
+            "#ifdef ",
+            "#endif",
+            "#pragma ",
+            "#[derive",
+            "#!/",
+        ]
+        .iter()
+        .any(|k| trimmed.starts_with(k))
         {
             code += 4;
             continue;
@@ -258,11 +270,23 @@ mod tests {
         // Code is named by its extension, not sniffed: a `#include` line
         // would read as Typst.
         use crate::code::Language;
-        assert_eq!(from_extension("main.cpp"), Some(Syntax::Code(Language::Cpp)));
-        assert_eq!(from_extension("app.ts"), Some(Syntax::Code(Language::TypeScript)));
-        assert_eq!(from_extension("view.tsx"), Some(Syntax::Code(Language::Tsx)));
+        assert_eq!(
+            from_extension("main.cpp"),
+            Some(Syntax::Code(Language::Cpp))
+        );
+        assert_eq!(
+            from_extension("app.ts"),
+            Some(Syntax::Code(Language::TypeScript))
+        );
+        assert_eq!(
+            from_extension("view.tsx"),
+            Some(Syntax::Code(Language::Tsx))
+        );
         assert_eq!(from_extension(".zshrc"), Some(Syntax::Code(Language::Bash)));
-        assert_eq!(from_extension("init.lua"), Some(Syntax::Code(Language::Lua)));
+        assert_eq!(
+            from_extension("init.lua"),
+            Some(Syntax::Code(Language::Lua))
+        );
     }
 
     #[test]
@@ -315,7 +339,11 @@ mod tests {
     /// One character is not a declaration; two is a habit.
     #[test]
     fn one_weak_signal_is_prose_and_two_are_a_language() {
-        assert_eq!(sniff("雪下得**很早**。\n"), Syntax::Text, "one bold, no more");
+        assert_eq!(
+            sniff("雪下得**很早**。\n"),
+            Syntax::Text,
+            "one bold, no more"
+        );
         assert_eq!(sniff("雪下得**很早**。\n見**附錄**。\n"), Syntax::Markdown);
         // The same on the other side: one `//` is a line of prose that begins
         // with two slashes, two of them is Typst.
@@ -326,18 +354,27 @@ mod tests {
     /// **A snippet of code is not markup**.
     #[test]
     fn code_pasted_into_a_scratch_is_neither() {
-        assert_eq!(sniff("#include <stdio.h>\nint main() {\n  printf(\"$x$\");\n}\n"), Syntax::Text);
+        assert_eq!(
+            sniff("#include <stdio.h>\nint main() {\n  printf(\"$x$\");\n}\n"),
+            Syntax::Text
+        );
         assert_eq!(sniff("// add one\nlet a = $b;\n// done\n"), Syntax::Text);
         assert_eq!(sniff("#[derive(Debug)]\nstruct A;\n"), Syntax::Text);
         // Typst with a `;` in it is still Typst.
-        assert_eq!(sniff("#let a = 1; #let b = 2\n= 題\n#set text(size: 12pt)\n"), Syntax::Typst);
+        assert_eq!(
+            sniff("#let a = 1; #let b = 2\n= 題\n#set text(size: 12pt)\n"),
+            Syntax::Typst
+        );
     }
 
     /// A file of tables never writes a heading, and it is the one place the
     /// guess decides whether `t f` opens at all.
     #[test]
     fn a_pipe_tables_dashed_row_is_a_spelling_nothing_else_has() {
-        assert_eq!(sniff("| 字 | 碼 |\n| --- | --- |\n| 甲 | ab |\n"), Syntax::Markdown);
+        assert_eq!(
+            sniff("| 字 | 碼 |\n| --- | --- |\n| 甲 | ab |\n"),
+            Syntax::Markdown
+        );
         // Without that row it is somebody's ASCII drawing, not a table.
         assert_eq!(sniff("| 字 | 碼 |\n| 甲 | ab |\n"), Syntax::Text);
     }

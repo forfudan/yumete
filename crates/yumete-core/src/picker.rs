@@ -88,7 +88,9 @@ impl Item {
     /// The text shown in the list, and matched against.
     pub fn label(&self) -> &str {
         match self {
-            Item::File(path) | Item::Project(path) | Item::Dir(path) | Item::Changed(path, _) => path,
+            Item::File(path) | Item::Project(path) | Item::Dir(path) | Item::Changed(path, _) => {
+                path
+            }
             Item::Buffer(_, name) | Item::Paste(_, name) | Item::Action(_, name) => name,
             Item::Encoding(name, ..) => name,
             Item::Version(row, ..) | Item::UndoState(row, ..) | Item::Commit(row, _) => row,
@@ -222,7 +224,10 @@ pub struct Since {
 impl Since {
     /// The name `path` had at the commit.
     pub fn name_then<'a>(&'a self, path: &'a str) -> &'a str {
-        self.renamed.iter().find(|(now, _)| now == path).map_or(path, |(_, then)| then)
+        self.renamed
+            .iter()
+            .find(|(now, _)| now == path)
+            .map_or(path, |(_, then)| then)
     }
 }
 
@@ -294,7 +299,12 @@ impl Picker {
     pub fn take_more(&mut self, more: Vec<(Item, i64, bool)>) {
         for (item, bonus, prose) in more {
             if let Item::File(row) | Item::Changed(row, _) = &item {
-                let under = |of: &String| row == of || row.strip_prefix(of.as_str()).is_some_and(|rest| rest.starts_with('/'));
+                let under = |of: &String| {
+                    row == of
+                        || row
+                            .strip_prefix(of.as_str())
+                            .is_some_and(|rest| rest.starts_with('/'))
+                };
                 if self.kept_out.iter().any(under) || self.put_in.contains(row) {
                     continue;
                 }
@@ -321,7 +331,12 @@ impl Picker {
     /// the reading and a walk still filling are kept, which building the
     /// picker again would lose; the highlight stays on its row, or the row
     /// after a dropped one.
-    pub fn amend(&mut self, gone: impl Fn(&Item) -> bool, renamed: impl Fn(&Item) -> Option<Item>, added: Option<Item>) {
+    pub fn amend(
+        &mut self,
+        gone: impl Fn(&Item) -> bool,
+        renamed: impl Fn(&Item) -> Option<Item>,
+        added: Option<Item>,
+    ) {
         let mut i = 0;
         while i < self.items.len() {
             if gone(&self.items[i]) {
@@ -397,7 +412,12 @@ impl Picker {
                 .enumerate()
                 .filter_map(|(i, item)| {
                     matched(item.label(), &self.query, self.loose).map(|(s, _)| {
-                        (s + self.bonus.get(i).copied().unwrap_or(0), rest(i), i, item)
+                        (
+                            s + self.bonus.get(i).copied().unwrap_or(0),
+                            rest(i),
+                            i,
+                            item,
+                        )
                     })
                 })
                 .collect(),
@@ -423,7 +443,11 @@ impl Picker {
         // pushed below them, `../` included.
         let deep = |one: &Item| match self.ordered {
             true => 0,
-            false => one.label().trim_end_matches(['/', '\\']).matches(['/', '\\']).count(),
+            false => one
+                .label()
+                .trim_end_matches(['/', '\\'])
+                .matches(['/', '\\'])
+                .count(),
         };
         scored.sort_by(|a, b| {
             b.0.cmp(&a.0)
@@ -461,7 +485,12 @@ impl Picker {
             rules.dedup();
             return rules;
         }
-        let n = self.bonus.iter().take(self.items.len()).filter(|&&b| b > 0).count();
+        let n = self
+            .bonus
+            .iter()
+            .take(self.items.len())
+            .filter(|&&b| b > 0)
+            .count();
         Some(n).filter(inside).into_iter().collect()
     }
 
@@ -490,7 +519,9 @@ impl Picker {
     pub fn hits(&self, label: &str) -> Vec<usize> {
         match self.query.is_empty() {
             true => Vec::new(),
-            false => matched(label, &self.query, self.loose).map(|(_, at)| at).unwrap_or_default(),
+            false => matched(label, &self.query, self.loose)
+                .map(|(_, at)| at)
+                .unwrap_or_default(),
         }
     }
 
@@ -822,20 +853,16 @@ const IN_ORDER: i64 = 1_000_000;
 ///
 /// 和 [`crate::nearby::one`] 的分別就是「跳不跳」：這一支要求每一個字緊挨着上一個。
 /// 折疊規矩還是 [`crate::nearby::alike`]，所以簡繁與大小寫照舊不分。
-fn run_of(
-    haystack: &[char],
-    needle: &[char],
-    fold_case: bool,
-    glyphs: bool,
-) -> Option<Vec<usize>> {
+fn run_of(haystack: &[char], needle: &[char], fold_case: bool, glyphs: bool) -> Option<Vec<usize>> {
     if needle.is_empty() || needle.len() > haystack.len() {
         return None;
     }
     (0..=haystack.len() - needle.len())
         .find(|&at| {
-            needle.iter().enumerate().all(|(k, &want)| {
-                crate::nearby::alike(want, haystack[at + k], fold_case, glyphs)
-            })
+            needle
+                .iter()
+                .enumerate()
+                .all(|(k, &want)| crate::nearby::alike(want, haystack[at + k], fold_case, glyphs))
         })
         .map(|at| (at..at + needle.len()).collect())
 }
@@ -866,7 +893,9 @@ fn anyhow(
     // Warning: **這一檔也要限窗**。順序那一檔限了而它没限，放水的就
     // 全走它這一條——而它本來就是最鬆的一檔。
     let (first, last) = (positions[0], positions[positions.len() - 1]);
-    reach.is_none_or(|reach| last - first < reach).then_some(positions)
+    reach
+        .is_none_or(|reach| last - first < reach)
+        .then_some(positions)
 }
 
 #[cfg(test)]
@@ -878,7 +907,13 @@ mod tests {
         picker.keep_out("old".into());
         picker.put_in("c.txt".into());
         let row = |name: &str| (Item::File(name.into()), 0, false);
-        picker.take_more(vec![row("a.txt"), row("c.txt"), row("d.txt"), row("old/x.md"), row("older.md")]);
+        picker.take_more(vec![
+            row("a.txt"),
+            row("c.txt"),
+            row("d.txt"),
+            row("old/x.md"),
+            row("older.md"),
+        ]);
         let names: Vec<&str> = picker.items.iter().map(Item::label).collect();
         assert_eq!(names, vec!["b.txt", "d.txt", "older.md"]);
     }
@@ -903,14 +938,25 @@ mod tests {
     #[test]
     fn the_rule_sits_under_the_files_that_were_opened_lately() {
         let mut picker = files(&["ch01.md", "ch02.md", "ch03.md", "ch04.md"]);
-        assert_eq!(picker.rules_after(), Vec::<usize>::new(), "一條都没開過就不畫");
+        assert_eq!(
+            picker.rules_after(),
+            Vec::<usize>::new(),
+            "一條都没開過就不畫"
+        );
 
         // 兩條有加分：它們排在最前，線畫在第二條之後。
         picker.prefer(vec![0, 300, 0, 280]);
         assert_eq!(picker.rules_after(), vec![2]);
-        let shown: Vec<String> =
-            picker.matches().iter().map(|one| one.label().to_string()).collect();
-        assert_eq!(shown[..2], ["ch02.md", "ch04.md"], "有加分的連在最前：{shown:?}");
+        let shown: Vec<String> = picker
+            .matches()
+            .iter()
+            .map(|one| one.label().to_string())
+            .collect();
+        assert_eq!(
+            shown[..2],
+            ["ch02.md", "ch04.md"],
+            "有加分的連在最前：{shown:?}"
+        );
 
         // **打了字就不畫**：那時次序由分數定，最近開過的不再連在一起，一條線會說謊。
         picker.push('c');
@@ -920,7 +966,11 @@ mod tests {
 
         // 全都開過：線底下没有東西，不畫。
         picker.prefer(vec![300, 290, 280, 270]);
-        assert_eq!(picker.rules_after(), Vec::<usize>::new(), "全都在線上面就不畫");
+        assert_eq!(
+            picker.rules_after(),
+            Vec::<usize>::new(),
+            "全都在線上面就不畫"
+        );
     }
 
     /// **根目錄的檔排在子目錄前面**。
@@ -936,8 +986,11 @@ mod tests {
             "設定/人物.md",
             "設定/深/再深.md",
         ]);
-        let shown: Vec<String> =
-            picker.matches().iter().map(|one| one.label().to_string()).collect();
+        let shown: Vec<String> = picker
+            .matches()
+            .iter()
+            .map(|one| one.label().to_string())
+            .collect();
         assert_eq!(
             shown,
             [
@@ -971,7 +1024,10 @@ mod tests {
         for c in "岳阳楼记".chars() {
             picker.push(c);
         }
-        assert_eq!(picker.chosen(), Some(Item::File("卷一/岳陽樓記.md".to_string())));
+        assert_eq!(
+            picker.chosen(),
+            Some(Item::File("卷一/岳陽樓記.md".to_string()))
+        );
 
         // Warning: **放寬的是查詢那一邊**：`发` 含混，兩邊都中；`發` 說得清，不碰「髮」。
         let mut picker = files(&["頭髮.md", "發現.md"]);
@@ -987,7 +1043,10 @@ mod tests {
         for c in "dongtinghu".chars() {
             picker.push(c);
         }
-        assert_eq!(picker.chosen(), Some(Item::File("卷一/洞庭湖.md".to_string())));
+        assert_eq!(
+            picker.chosen(),
+            Some(Item::File("卷一/洞庭湖.md".to_string()))
+        );
         assert_eq!(picker.matches().len(), 1);
 
         // 首字母那一路不算，同高級搜索。
@@ -1039,7 +1098,10 @@ mod tests {
         for c in "ch63".chars() {
             picker.push(c);
         }
-        assert_eq!(picker.chosen(), Some(Item::File("卷二/ch63.md".to_string())));
+        assert_eq!(
+            picker.chosen(),
+            Some(Item::File("卷二/ch63.md".to_string()))
+        );
     }
 
     #[test]
@@ -1154,10 +1216,19 @@ mod tests {
 
         // Warning: **關掉的是兩檔，不是五個。** 大小寫、繁簡、拼音在緊的這一檔裏
         // 一格没動——讀音配上的那一段本來就是連着的。
-        assert!(matched("README.md", "readme", false).is_some(), "大小寫不分");
+        assert!(
+            matched("README.md", "readme", false).is_some(),
+            "大小寫不分"
+        );
         assert!(matched("雜記/書齋夜話.md", "书斋", false).is_some(), "繁簡");
-        assert!(matched("朱宇浩的手稿.md", "zhuyuhao", false).is_some(), "拼音");
-        assert!(matched("卷01/第120章.md", "di120", false).is_some(), "字母與漢字混寫");
+        assert!(
+            matched("朱宇浩的手稿.md", "zhuyuhao", false).is_some(),
+            "拼音"
+        );
+        assert!(
+            matched("卷01/第120章.md", "di120", false).is_some(),
+            "字母與漢字混寫"
+        );
     }
 
     /// **一處命中跨不過那個窗口** —— 和搜索面板同一條規矩。
@@ -1180,14 +1251,29 @@ mod tests {
         assert!(matched("scripts/release_card.py", "rlcrd", true).is_some());
         // 亂序那一檔也限窗——它本來就是最鬆的一檔，不限就全走它那一條。
         assert!(matched("crates/yumete-core/src/lib.rs", "esaeler", true).is_none());
-        assert!(matched("scripts/release_card.py", "saeler", true).is_some(), "亂序、可是挨着");
+        assert!(
+            matched("scripts/release_card.py", "saeler", true).is_some(),
+            "亂序、可是挨着"
+        );
 
         // Warning: **中文那幾路一格都没動**，窗口是按字算的，而它們本來就是連着的。
-        assert!(matched("朱宇浩的手稿.md", "zhuyuhao", true).is_some(), "拼音");
-        assert!(matched("雜記/書齋夜話.md", "shuzhai", true).is_some(), "拼音，跨目錄");
+        assert!(
+            matched("朱宇浩的手稿.md", "zhuyuhao", true).is_some(),
+            "拼音"
+        );
+        assert!(
+            matched("雜記/書齋夜話.md", "shuzhai", true).is_some(),
+            "拼音，跨目錄"
+        );
         assert!(matched("雜記/書齋夜話.md", "书斋", true).is_some(), "繁簡");
-        assert!(matched("卷01/第120章.md", "di120", true).is_some(), "字母與漢字混寫");
-        assert!(matched("卷01/第120章.md", "juan01/di120", true).is_some(), "混寫，跨目錄");
+        assert!(
+            matched("卷01/第120章.md", "di120", true).is_some(),
+            "字母與漢字混寫"
+        );
+        assert!(
+            matched("卷01/第120章.md", "juan01/di120", true).is_some(),
+            "混寫，跨目錄"
+        );
     }
 
     #[test]
@@ -1205,7 +1291,6 @@ mod tests {
         let order: Vec<&str> = picker.matches().iter().map(|i| i.label()).collect();
         assert_eq!(order, ["冬天"], "阿寧 的正文裏有「冬天」，可它不叫冬天");
     }
-
 
     /// **翻一頁翻的是窗口上那一頁**。
     ///
@@ -1262,18 +1347,29 @@ mod tests {
     #[test]
     fn a_list_in_blocks_keeps_its_order_and_rules_its_boundaries() {
         let rows = ["b/deep/first", "a second", "c/third", "fourth"];
-        let items = rows.iter().map(|r| Item::Commit(r.to_string(), r.to_string())).collect();
+        let items = rows
+            .iter()
+            .map(|r| Item::Commit(r.to_string(), r.to_string()))
+            .collect();
         let mut picker = Picker::new("t", items);
         picker.verbatim = true;
         picker.ordered = true;
         picker.blocks = vec![0, 1, 3, 4];
         let shown: Vec<&str> = picker.matches().iter().map(|i| i.label()).collect();
         assert_eq!(shown, rows, "a slash is no folder to sort by");
-        assert_eq!(picker.rules_after(), vec![1, 3], "an empty first block and an empty last one have no rule");
+        assert_eq!(
+            picker.rules_after(),
+            vec![1, 3],
+            "an empty first block and an empty last one have no rule"
+        );
         assert!(picker.select(|item| item.label() == "c/third"));
         assert_eq!(picker.selected(), 2);
         assert!(!picker.select(|item| item.label() == "nowhere"));
-        assert_eq!(picker.selected(), 2, "the highlight stays when nothing answers");
+        assert_eq!(
+            picker.selected(),
+            2,
+            "the highlight stays when nothing answers"
+        );
         picker.push('f');
         assert!(picker.rules_after().is_empty());
     }

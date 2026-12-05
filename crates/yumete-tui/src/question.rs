@@ -19,7 +19,9 @@ pub(crate) fn draw_replacing(frame: &mut Frame, editor: &Editor, config: &Config
     if editor.query().is_some() {
         return;
     }
-    let Some((done, total, name)) = editor.replace_progress() else { return };
+    let Some((done, total, name)) = editor.replace_progress() else {
+        return;
+    };
     let ink = crate::theme::Palette::of(config);
     let head = say!("search.replacing-progress", done, total);
     let foot = say!("hint.replacing.stop");
@@ -42,17 +44,25 @@ pub(crate) fn draw_replacing(frame: &mut Frame, editor: &Editor, config: &Config
     else {
         return;
     };
-    let inside = crate::chrome::draw(frame, panel, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        border: Style::default().fg(ink.rule()).bg(crate::chrome::panel_ground(ink)),
-        ground: Style::default().bg(crate::chrome::panel_ground(ink)),
-        title: Some((
-            say!("write.oversize-title"),
-            Style::default().fg(ink.gold()).bg(crate::chrome::panel_ground(ink)),
-        )),
-    });
+    let inside = crate::chrome::draw(
+        frame,
+        panel,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            border: Style::default()
+                .fg(ink.rule())
+                .bg(crate::chrome::panel_ground(ink)),
+            ground: Style::default().bg(crate::chrome::panel_ground(ink)),
+            title: Some((
+                say!("write.oversize-title"),
+                Style::default()
+                    .fg(ink.gold())
+                    .bg(crate::chrome::panel_ground(ink)),
+            )),
+        },
+    );
     let ground = Style::default();
     let limit = inside.x + inside.width;
     let left = inside.x + 1;
@@ -80,7 +90,14 @@ pub(crate) fn draw_replacing(frame: &mut Frame, editor: &Editor, config: &Config
         ground.fg(ink.gold()),
     );
     // A file's name is its tail, so that is the half kept.
-    put_text(buf, left, panel.y + 3, limit, &elide_head(&name, limit.saturating_sub(left) as usize), ground.fg(ink.quiet()));
+    put_text(
+        buf,
+        left,
+        panel.y + 3,
+        limit,
+        &elide_head(&name, limit.saturating_sub(left) as usize),
+        ground.fg(ink.quiet()),
+    );
     put_fit(buf, left, panel.y + 5, limit, &foot, ground.fg(ink.quiet()));
 }
 
@@ -117,17 +134,25 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
     else {
         return;
     };
-    let inside = crate::chrome::draw(frame, panel, &crate::chrome::Ring {
-        foot: None,
-        rounded: config.panel.rounded,
-        open_sides: false,
-        border: Style::default().fg(ink.rule()).bg(crate::chrome::panel_ground(ink)),
-        ground: Style::default().bg(crate::chrome::panel_ground(ink)),
-        title: Some((
-            asked.title.clone(),
-            Style::default().fg(ink.gold()).bg(crate::chrome::panel_ground(ink)),
-        )),
-    });
+    let inside = crate::chrome::draw(
+        frame,
+        panel,
+        &crate::chrome::Ring {
+            foot: None,
+            rounded: config.panel.rounded,
+            open_sides: false,
+            border: Style::default()
+                .fg(ink.rule())
+                .bg(crate::chrome::panel_ground(ink)),
+            ground: Style::default().bg(crate::chrome::panel_ground(ink)),
+            title: Some((
+                asked.title.clone(),
+                Style::default()
+                    .fg(ink.gold())
+                    .bg(crate::chrome::panel_ground(ink)),
+            )),
+        },
+    );
     // Warning: **The body sets no ground of its own**: text on it is
     // transparent, whatever is beneath shows through. The ring has already
     // painted the panel; text that carried its own copy of that colour would
@@ -147,7 +172,14 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
     for (a, row) in asked.choices.iter().zip(&keys) {
         // The key is gold and what it does is text: the same two rungs the
         // which-key panel uses, so one glance reads the same way in both.
-        put_text(buf, left, y, limit, &a.key.to_string(), ground.fg(ink.gold()));
+        put_text(
+            buf,
+            left,
+            y,
+            limit,
+            &a.key.to_string(),
+            ground.fg(ink.gold()),
+        );
         put_text(
             buf,
             left + 3,

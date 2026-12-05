@@ -31,8 +31,10 @@ pub(crate) fn moves_the_caret(event: &Event, picker_open: bool) -> bool {
     match event {
         Event::Paste(_) => true,
         Event::Mouse(mouse) => {
-            !matches!(mouse.kind, MouseEventKind::ScrollDown | MouseEventKind::ScrollUp | MouseEventKind::Moved)
-                && !picker_open
+            !matches!(
+                mouse.kind,
+                MouseEventKind::ScrollDown | MouseEventKind::ScrollUp | MouseEventKind::Moved
+            ) && !picker_open
         }
         _ => false,
     }
@@ -104,7 +106,11 @@ pub(crate) fn ime_handle(
                 ime.backspace();
             }
             KeyCode::Esc => ime.escape(),
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) && editor.picker_box_is_a_search() => ime.escape(),
+            KeyCode::Char('c')
+                if mods.contains(KeyModifiers::CONTROL) && editor.picker_box_is_a_search() =>
+            {
+                ime.escape()
+            }
             // Nothing here to navigate: the choosing is done with letters.
             KeyCode::Left
             | KeyCode::Right
@@ -118,9 +124,9 @@ pub(crate) fn ime_handle(
             | KeyCode::Tab
             | KeyCode::BackTab => {}
             KeyCode::Char(_)
-                if mods.intersects(
-                    KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META,
-                ) => {}
+                if mods
+                    .intersects(KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META) => {
+            }
             KeyCode::Char(c) if !mods.contains(KeyModifiers::CONTROL) => ime.input(c),
             _ => return false,
         }
@@ -140,7 +146,11 @@ pub(crate) fn ime_handle(
         // picker_browse`): it puts the code away first, and only the next
         // press leaves the line. Passed through, it would leave for the list,
         // where nothing composes, with the code still in the engine.
-        KeyCode::Char('c') if composing && mods.contains(KeyModifiers::CONTROL) && editor.picker_box_is_a_search() => {
+        KeyCode::Char('c')
+            if composing
+                && mods.contains(KeyModifiers::CONTROL)
+                && editor.picker_box_is_a_search() =>
+        {
             ime.escape()
         }
         KeyCode::Char(' ') if composing => ime.space(),
@@ -278,7 +288,11 @@ pub(crate) enum CandidateStep {
     PreviousPage,
 }
 
-pub(crate) fn candidate_step(editor: &Editor, ime: &ImeSession, code: KeyCode) -> Option<CandidateStep> {
+pub(crate) fn candidate_step(
+    editor: &Editor,
+    ime: &ImeSession,
+    code: KeyCode,
+) -> Option<CandidateStep> {
     use KeyCode::{Down, Left, Right, Up};
     use PanelDisplay::{Bottom, Inline};
     use WritingLayout::{Horizontal, Vertical};

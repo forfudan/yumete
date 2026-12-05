@@ -140,8 +140,12 @@ impl Seats {
         if self.owners == leaves {
             return;
         }
-        let mut old: Vec<(yumete_core::window::WindowId, Viewport)> =
-            self.owners.iter().copied().zip(std::mem::take(&mut self.panes)).collect();
+        let mut old: Vec<(yumete_core::window::WindowId, Viewport)> = self
+            .owners
+            .iter()
+            .copied()
+            .zip(std::mem::take(&mut self.panes))
+            .collect();
         self.panes = leaves
             .iter()
             .map(|id| match old.iter().position(|(owner, _)| owner == id) {

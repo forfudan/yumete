@@ -56,7 +56,13 @@ const RELEASE: &str = "https://api.github.com/repos/forfudan/yume-release/releas
 const INSIDE: &str = "Yume.app/Contents/Resources/";
 
 fn main() {
-    for name in ["YUMETE_BUILTIN_DIR", "YUMETE_RELEASE", "XDG_CACHE_HOME", "HOME", "LOCALAPPDATA"] {
+    for name in [
+        "YUMETE_BUILTIN_DIR",
+        "YUMETE_RELEASE",
+        "XDG_CACHE_HOME",
+        "HOME",
+        "LOCALAPPDATA",
+    ] {
         println!("cargo:rerun-if-env-changed={name}");
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
@@ -116,7 +122,8 @@ fn complete(dir: &Path) -> bool {
 }
 
 fn at(dir: &Path, name: &str) -> PathBuf {
-    name.split('/').fold(dir.to_path_buf(), |path, part| path.join(part))
+    name.split('/')
+        .fold(dir.to_path_buf(), |path, part| path.join(part))
 }
 
 /// `name`, zstd-compressed beside itself, made once.
@@ -223,11 +230,16 @@ fn curl(url: &str, to: Option<&Path>) -> Result<Vec<u8>, String> {
         .spawn()
         .map_err(|e| format!("curl: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(config.as_bytes()).map_err(|e| format!("curl: {e}"))?;
+        stdin
+            .write_all(config.as_bytes())
+            .map_err(|e| format!("curl: {e}"))?;
     }
     let out = child.wait_with_output().map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
-        return Err(format!("curl {url}: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "curl {url}: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     Ok(out.stdout)
 }
@@ -249,5 +261,12 @@ fn readable(stamp: &str) -> String {
     if d.len() < 12 {
         return stamp.to_string();
     }
-    format!("{}-{}-{} {}:{}", &d[0..4], &d[4..6], &d[6..8], &d[8..10], &d[10..12])
+    format!(
+        "{}-{}-{} {}:{}",
+        &d[0..4],
+        &d[4..6],
+        &d[6..8],
+        &d[8..10],
+        &d[10..12]
+    )
 }
