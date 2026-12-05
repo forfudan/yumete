@@ -46,6 +46,8 @@ use ratatui::Frame;
 use yumete_config::Config;
 use yumete_core::say;
 
+use super::*;
+
 /// **How soon after a panel went away the next one comes up at once.**
 /// Sweeping from one place to the next is reading along a row, and making
 /// each of them wait the whole delay again would be making the reader stop
@@ -675,6 +677,100 @@ pub fn scrollbar_words(covered: &Covered) -> Option<Said> {
     rows.push(String::new());
     rows.push(say!("hover.scrollbar-click"));
     Some(Said::new(say!("hover.scrollbar"), rows.join("\n")))
+}
+
+/// Whether an event read from the terminal is worth a pass of the loop. The
+/// pointer passing over the screen with no button held answers nothing, yet
+/// the terminal reports every cell it crosses, and each pass draws a whole
+/// frame: one sweep across the screen was dozens of frames for nothing.
+///
+/// **Except where a hover panel may be wanted** (`hover`, the loop's
+/// [`HOVER_WANTED`]): then the pointer coming to a cell it was not on is
+/// news, since resting there may bring a panel up and leaving puts one
+/// away. Motion within a cell still costs nothing. `last` is the cell of
+/// the last mouse event read, whichever kind.
+pub(crate) fn worth_a_pass(event: &Event, hover: bool, last: &mut Option<(u16, u16)>) -> bool {
+    let Event::Mouse(mouse) = event else { return true };
+    let cell = (mouse.column, mouse.row);
+    let new = *last != Some(cell);
+    *last = Some(cell);
+    mouse.kind != MouseEventKind::Moved || (hover && new)
+}
+
+/// **Whether the reader passes the pointer's motion on** ([`worth_a_pass`]):
+/// set by the loop from `[editor] mouse` and `mouse_hover`, read by the
+/// reader thread on every event.
+pub(crate) static HOVER_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// **What the hover panel hears** (`crate::hover`): the pointer coming to a
+/// cell — over nothing a panel is for when a page that takes the mouse is
+/// open or a picker or a `:` menu holds it off ([`mouse_held_off`]) — and
+/// whatever puts a panel away: a key, a click, a drag, the wheel, a paste,
+/// the window resized, focus leaving.
+///
+/// **Over the word a rest is about, the pointer has not left**: while a
+/// word of the text has a question out or a panel up, its other cells are
+/// the same place, so the panel stays as the pointer moves along the word.
+pub(crate) fn hear_for_the_hover(
+    editor: &Editor,
+    config: &Config,
+    size: Option<ratatui::layout::Size>,
+    seats: &mut Seats,
+    event: &Event,
+    pages: bool,
+    now: std::time::Instant,
+) {
+    use ratatui::crossterm::event::KeyEventKind;
+    match event {
+        Event::Mouse(mouse) if mouse.kind == MouseEventKind::Moved => {
+            let free = !pages && !mouse_held_off(editor, seats, *mouse);
+            let on_the_word = free
+                && seats.hover.word().is_some_and(|word| {
+                    text_hit(editor, config, size, seats, *mouse, None).is_some_and(|hit| hit.on && word.over.contains(&hit.at))
+                });
+            if !on_the_word {
+                seats.hover.moved(free.then_some((mouse.column, mouse.row)), now);
+            }
+        }
+        Event::Mouse(mouse) => seats.hover.pressed((mouse.column, mouse.row), now),
+        Event::Key(key) if key.kind != KeyEventKind::Release => seats.hover.dismiss(),
+        Event::Paste(_) | Event::Resize(..) => seats.hover.dismiss(),
+        Event::FocusLost => seats.hover.lost_focus(),
+        _ => {}
+    }
+}
+
+/// **Ask the text what the word under the rested pointer is** (`[editor]
+/// mouse_hover_text`), once per rest ([`crate::hover::Hover::text_owed`]):
+/// what `Space k` would show with the cursor there
+/// ([`Editor::what_is_at`]). Writing answers at once; in code the question
+/// goes to the language servers, and the answer comes back through
+/// [`crate::server::Servers::take_pointed`]. The cell is read as a click
+/// reads it ([`text_hit`]), and only a cell with a character of the file
+/// in it asks.
+pub(crate) fn ask_the_text(
+    editor: &Editor,
+    config: &Config,
+    size: Option<ratatui::layout::Size>,
+    seats: &mut Seats,
+    servers: &mut crate::server::Servers,
+) {
+    use yumete_core::editor::Pointed;
+    let Some((column, row)) = seats.hover.text_owed() else { return };
+    let mouse = ratatui::crossterm::event::MouseEvent { kind: MouseEventKind::Moved, column, row, modifiers: KeyModifiers::NONE };
+    let hit = text_hit(editor, config, size, seats, mouse, None).filter(|hit| hit.on);
+    let word = |over: std::ops::Range<usize>| crate::hover::Word { over, zong: hit.as_ref().and_then(|hit| hit.zong) };
+    match hit.as_ref().and_then(|hit| editor.what_is_at(hit.at)) {
+        Some(Pointed::Entry { over, view }) => {
+            // No more of the entry than a screen could hold.
+            let upto = size.map_or(0, |size| size.height.max(size.width) as usize);
+            seats.hover.text_says(word(over), crate::hover::entry_words(&view, upto));
+        }
+        Some(Pointed::Code { over, path, line, utf16 }) if servers.ask_at_the_pointer(editor, config, &path, line, utf16) => {
+            seats.hover.text_waits(word(over));
+        }
+        _ => seats.hover.text_has_nothing(),
+    }
 }
 
 #[cfg(test)]
