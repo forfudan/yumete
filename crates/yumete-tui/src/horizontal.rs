@@ -971,6 +971,14 @@ pub(crate) fn draw_diff(
     caret.unwrap_or((keyed.x, keyed.y))
 }
 
+/// Patch `patch` over the styles of a row's cells `from..to`, as far as the
+/// row has cells.
+fn wash(styles: &mut [Style], (from, to): (usize, usize), patch: Style) {
+    for style in styles.iter_mut().take(to).skip(from) {
+        *style = style.patch(patch);
+    }
+}
+
 /// **標籤，蓋在那個字上。** 一個漢字兩格、兩個字母也兩格，所以蓋掉的正好是那
 /// 一個字，整行一格都沒挪——Warning: 而那是這個功能成立的前提：按 `gw` 之前眼睛已經
 /// 鎖定了要去的地方，版面一動那個地方就跑了。
@@ -2101,9 +2109,7 @@ pub(crate) fn draw_horizontal(
             }
             for (a, b, tag) in comment_tag_styles(|| rope.line(row.line).chars().collect(), painted, ink) {
                 let (a, b) = (a.saturating_sub(start_in_line), b.saturating_sub(start_in_line).min(chars.len()));
-                for style in styles.iter_mut().take(b).skip(a.min(b)) {
-                    *style = style.patch(tag);
-                }
+                wash(&mut styles, (a, b), tag);
             }
             // A list item's `-` or `3.` in the theme's colour: a borrowed
             // theme's, or 墨香's gold.
@@ -2352,9 +2358,7 @@ pub(crate) fn draw_horizontal(
             if to > row.start && from < reach {
                 let a = from.saturating_sub(row.start).min(row_len);
                 let b = (to - row.start).min(row_len);
-                for style in styles.iter_mut().take(b).skip(a) {
-                    *style = style.patch(sel_style);
-                }
+                wash(&mut styles, (a, b), sel_style);
             }
             if (ends_line || ends_file) && from <= row_end_at && to > row_end_at {
                 break_cell = " ";
@@ -2366,9 +2370,7 @@ pub(crate) fn draw_horizontal(
         if has_selection && sel_end > row.start && sel_start < reach {
             let a = sel_start.saturating_sub(row.start).min(row_len);
             let b = (sel_end - row.start).min(row_len);
-            for style in styles.iter_mut().take(b).skip(a) {
-                *style = style.patch(sel_style);
-            }
+            wash(&mut styles, (a, b), sel_style);
             if ends_line && sel_end > row.start + row_len {
                 break_cell = " ";
             }
@@ -2485,18 +2487,14 @@ pub(crate) fn draw_horizontal(
             for range in &d.marks {
                 let a = range.start.saturating_sub(start_in_line).min(chars.len());
                 let b = range.end.saturating_sub(start_in_line).min(chars.len());
-                for style in styles.iter_mut().take(b).skip(a) {
-                    *style = style.patch(mark);
-                }
+                wash(&mut styles, (a, b), mark);
             }
         }
         for (from, to) in search_marks.iter().chain(&copies) {
             if *to > row.start && *from < row_end {
                 let a = from.saturating_sub(row.start).min(chars.len());
                 let b = to.saturating_sub(row.start).min(chars.len());
-                for style in styles.iter_mut().take(b).skip(a) {
-                    *style = style.patch(faint_style);
-                }
+                wash(&mut styles, (a, b), faint_style);
             }
         }
 
@@ -2516,9 +2514,7 @@ pub(crate) fn draw_horizontal(
             if to > row.start && from < row_end {
                 let a = from.saturating_sub(row.start).min(chars.len());
                 let b = (to.saturating_sub(row.start)).min(chars.len());
-                for style in styles.iter_mut().take(b).skip(a) {
-                    *style = style.patch(hit_style);
-                }
+                wash(&mut styles, (a, b), hit_style);
             }
         }
 
