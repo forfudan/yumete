@@ -10,7 +10,7 @@ impl Editor {
     // ---- Soft wrap (Feature #77) ------------------------------------------
 
     /// **這一行的前綴寬度索引**，長得值得建一份的話。見
-    /// [`crate::wrap::Widths`]，以及它掛在哪裏：[`crate::wrap::Measure::widths`]。
+    /// [`crate::wrap::Widths`]，以及它掛在哪裏：`crate::wrap::Measure::widths`。
     ///
     /// 兩種情形回 `None`，都是「建它比不建貴」：
     ///
@@ -21,7 +21,7 @@ impl Editor {
     ///   條切點都用不上：量過，`gh` 之後不往右走，少了這一道就白付
     ///   192 ms。
     ///
-    /// `rope` 收的是調用方手上那一份，與 [`crate::wrap::Measure::version`] 同一條
+    /// `rope` 收的是調用方手上那一份，與 `crate::wrap::Measure::version` 同一條
     /// 約定：它必須是這個 buffer 的。
     pub fn line_widths(
         &self,

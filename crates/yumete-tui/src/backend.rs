@@ -47,7 +47,7 @@ pub const DOTTED: Modifier = Modifier::from_bits_retain(1 << 9);
 static HIDE_THE_CURSOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the terminal's cursor is to be moved but not shown. See
-/// [`HIDE_THE_CURSOR`].
+/// `HIDE_THE_CURSOR`.
 pub fn keep_the_cursor_hidden(hidden: bool) {
     HIDE_THE_CURSOR.store(hidden, std::sync::atomic::Ordering::Relaxed);
 }

@@ -5,7 +5,7 @@
 //! column per character, 帶調, 多音 separated by `_`) and the disambiguation
 //! lives in the 讀音表 (`pinyin.yflb`, 2.17M 讀音-詞 pairs with the weight the
 //! language model ranks by). Both are already loaded and reference-counted by
-//! [`ImeSession`](crate::ImeSession), exactly as the segmenter's two tables are.
+//! [`ImeSession`], exactly as the segmenter's two tables are.
 //!
 //! ## The whole point is the word
 //!

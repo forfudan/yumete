@@ -268,7 +268,7 @@ impl Metrics {
     /// The most 縱 that could fit, were every one of them flush.
     ///
     /// An upper bound, used to decide how many to lay out before measuring; the
-    /// real count comes out of [`place`], which knows which of them carry a
+    /// real count comes out of `place`, which knows which of them carry a
     /// reading.
     pub fn capacity(&self, width: u16) -> usize {
         (width / SLOT_WIDTH.max(1)) as usize * self.bands
@@ -383,7 +383,7 @@ pub struct Placed {
     /// cells when it placed the 縱 to the left, and a click that lands in them
     /// landed on *this* 縱.
     pub overhang: u16,
-    /// How many cells this 縱 bought to its right, from [`Metrics::ruby_cell`].
+    /// How many cells this 縱 bought to its right, from `Metrics::ruby_cell`.
     ///
     /// **Carried rather than re-derived.** The renderer has to know whether the
     /// second margin cell is its to blank, and the answer is per-縱 — a page

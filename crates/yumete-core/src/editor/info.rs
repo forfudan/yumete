@@ -100,7 +100,7 @@ impl Editor {
     /// **那一種此刻有没有東西可畫**（#426）。
     ///
     /// 五個內容各有各的來源，這裏只問它們一句同樣的話。Warning: 這一支**不問光標在
-    /// 不在原處**——那是 [`Editor::info_asked_now`] 的事，兩件事分開問纔不會又
+    /// 不在原處**——那是 `Editor::info_asked_now` 的事，兩件事分開問纔不會又
     /// 絞成一團。
     pub fn info_has_body(&self, one: Info) -> bool {
         match one {

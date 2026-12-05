@@ -887,7 +887,7 @@ pub struct ImeConfig {
     ///
     /// The reader naming the place themselves. Every platform has a convention
     /// and yumete follows several of them (see
-    /// [`yumete_config::data_search_dirs`]), but a machine where the tables
+    /// [`crate::data_search_dirs`]), but a machine where the tables
     /// live somewhere else — a shared drive, a checkout of the yume repo, a
     /// portable install on a USB stick — has no convention to follow, and
     /// guessing harder is not the answer. `~` is expanded.

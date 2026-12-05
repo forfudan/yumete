@@ -1830,9 +1830,9 @@ pub fn maths_blocks(
 /// A line's part in display maths, worked out once ([`maths_facts`]): it
 /// holds a `$`.
 pub const MATHS_DOLLAR: u8 = 1;
-/// It may open a display-maths block ([`maths_opener`]).
+/// It may open a display-maths block (`maths_opener`).
 pub const MATHS_OPENS: u8 = 2;
-/// It may close one ([`maths_closer`]).
+/// It may close one (`maths_closer`).
 pub const MATHS_CLOSES: u8 = 4;
 /// It is blank, which ends one unclosed.
 pub const MATHS_BLANK: u8 = 8;
@@ -2724,7 +2724,7 @@ pub mod typst {
     /// what [`BlockScanner::frames`] said just before it was fed the line.
     ///
     /// Code is [`Kind::Code2`], whose tokens the screen colours; a comment in
-    /// it is a comment; writing is read by [`scan`], as any other. On a line
+    /// it is a comment; writing is read by `scan`, as any other. On a line
     /// that begins in code the writing also takes a plain token, so the `　`
     /// in `[　]` is drawn in the page's ink rather than the code block's.
     pub fn spans_from(line: &str, frames: &[Frame]) -> Vec<Span> {

@@ -143,7 +143,7 @@ impl Segmenter for YumeSegmenter {
 
     /// The 詞頻表's own answer. The lexicon is deliberately not consulted: a
     /// word 宇浩 knows but never counted has no rate to be measured against,
-    /// and charging it the once-seen floor the way [`Self::score`] does would
+    /// and charging it the once-seen floor the way `Self::score` does would
     /// make every uncounted word look like the most surprising thing in the
     /// chapter.
     fn log_prob(&self, word: &str) -> Option<f64> {

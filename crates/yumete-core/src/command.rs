@@ -393,7 +393,7 @@ pub enum Command {
     /// `:scheme <tag>` — switch the input scheme (Feature #86).
     SetScheme(String),
     /// `:view-hanging` — 句讀 in the margin rather than a square each
-    /// (Feature #70). The command flips it; [`setting`] names a state.
+    /// (Feature #70). The command flips it; `setting` names a state.
     SetHanging(Switch),
     /// `:view-wrap` — whether a paragraph too wide for the terminal
     /// continues on the next screen row (Feature #77). The command flips it.
@@ -1095,7 +1095,7 @@ pub enum CommandError {
     /// The command requires an argument that was not supplied.
     MissingArgument(&'static str),
     /// The command's argument is not one of the words its parameter lists;
-    /// the refusal names them, read off the table ([`takes`]).
+    /// the refusal names them, read off the table (`takes`).
     InvalidArgument {
         command: &'static str,
         value: String,
@@ -2451,7 +2451,7 @@ const FORCEABLE: &[&str] = &[
 
 /// **這一行末尾那個 `!` 是說給命令聽的嗎**。
 ///
-/// [`Editor::execute`] 要在解析**之前**知道這件事：它先算前提夠不夠，不夠而人
+/// [`Editor::execute`](crate::editor::Editor::execute) 要在解析**之前**知道這件事：它先算前提夠不夠，不夠而人
 /// 又說了「做」，就把前提一併補上再跑。
 pub fn forced(line: &str) -> bool {
     let line = line.strip_prefix(':').unwrap_or(line);
@@ -8455,7 +8455,7 @@ fn parse_rows(input: &str) -> (Rows, &str) {
 /// The command row paints a substitution in three colours so that a hand can
 /// see at a glance which half is the pattern and which half is what goes in
 /// its place. This is the only place that knows where the fields are, and it
-/// sits next to [`parse_substitution`] so the shapes they read stay together.
+/// sits next to `parse_substitution` so the shapes they read stay together.
 ///
 /// Warning: **It is deliberately looser than that parser**: not everything that
 /// parser refuses goes uncoloured. A line with four fields or an unknown flag is painted and

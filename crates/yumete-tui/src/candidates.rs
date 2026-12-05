@@ -24,7 +24,7 @@ pub(crate) static PANEL_ROOM: std::sync::atomic::AtomicUsize = std::sync::atomic
 /// **把頁夾到上一幀畫得下的那麼大**（#516）。
 ///
 /// 互動的循環每一幀叫一次；離屏出圖那一支（[`Offscreen`]）在每一個鍵之前的那
-/// 一幀裏叫，同一個次序。高度是 [`page_areas`] 算出來的。**不叫的話離屏看不見
+/// 一幀裏叫，同一個次序。高度是 `page_areas` 算出來的。**不叫的話離屏看不見
 /// 這個 bug**，而這個倉審前端靠的就是離屏那張圖。
 pub fn fit_the_page(
     ime: &mut ImeSession,

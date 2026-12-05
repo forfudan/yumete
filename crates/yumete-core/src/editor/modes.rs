@@ -15,7 +15,7 @@ impl Editor {
     ///
     /// The front end asks so the IME may run for it: `f` then 中文 opens the
     /// candidate panel, and what is chosen is what `f` looks for. Which
-    /// pendings those are is [`Pending::wants_the_ime`]'s to say; this is
+    /// pendings those are is `Pending::wants_the_ime`'s to say; this is
     /// only the door it is asked through.
     ///
     /// Warning: **`mi`/`ma` 不在裏面**：它們等的是物件的名字。

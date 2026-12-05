@@ -17,7 +17,7 @@
 //! - `OEBPS/nav.xhtml`, the table of contents, from the headings, each
 //!   chapter with the headings under it;
 //! - `OEBPS/text-1.xhtml`, `text-2.xhtml`…, a page for each chapter
-//!   ([`chapters`]), and `OEBPS/style.css`, the stylesheet they share;
+//!   (`chapters`), and `OEBPS/style.css`, the stylesheet they share;
 //! - `OEBPS/images/`, each drawn formula and each picture, a figure's or one
 //!   in a line, as a file of its own: a data URL is not a resource a package
 //!   can list, and a book cannot reach outside itself for a picture.

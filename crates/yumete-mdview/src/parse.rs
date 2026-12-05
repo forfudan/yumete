@@ -20,7 +20,7 @@
 //! stays a break, because in Chinese a line break is usually meant.
 //!
 //! **Adding an extension** is a variant in [`BlockKind`] read in
-//! [`Reader::blocks`] (or one in [`InlineKind`] read in [`Reader::inlines`]),
+//! `Reader::blocks` (or one in [`InlineKind`] read in `Reader::inlines`),
 //! and its picture in `layout.rs`.
 
 use yumete_core::markdown::{self, Kind as SpanKind};

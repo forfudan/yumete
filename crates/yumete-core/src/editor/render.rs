@@ -1016,7 +1016,7 @@ impl Editor {
     /// question about *where* the table is drawn.
     ///
     /// The grid asks this; prose has no answer of its own to give
-    /// ([`Self::cell_width_now`]).
+    /// (`Self::cell_width_now`).
     pub fn cell_folds(&self) -> bool {
         self.folds_now()
     }
@@ -1024,7 +1024,7 @@ impl Editor {
     /// Whether an over-wide cell is drawn **wrapped under itself** — the
     /// grid's own answer, and the first stop on `t w`'s ring.
     ///
-    /// The grid asks; nothing else can answer it. See [`Self::cycle_cell_width`].
+    /// The grid asks; nothing else can answer it. See `Self::cycle_cell_width`.
     pub fn cell_wrap(&self) -> bool {
         self.cell_width_now() == CellWidth::Wrap
     }
@@ -1037,7 +1037,7 @@ impl Editor {
     ///
     /// - **On a turned row, all of it**: the cell's own spaces and the markup
     ///   alike. The row is read-only and nothing on it opens under the caret
-    ///   ([`Self::selected_columns`]), so walking it a character at a time
+    ///   (`Self::selected_columns`), so walking it a character at a time
     ///   would stand on one unseen space or asterisk after another while the
     ///   page did not move.
     /// - **Elsewhere, only a table's slack.** The markup comes back the

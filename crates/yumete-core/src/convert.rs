@@ -356,7 +356,7 @@ fn walk(text: &str, map: &HashMap<char, char>) -> String {
 
 /// Every destination a side can reach, and whether `force` works for it.
 ///
-/// Asked of [`plan`] rather than read off [`ROUTES`], so the menu and the
+/// Asked of [`plan`] rather than read off `ROUTES`, so the menu and the
 /// command can never disagree about what is possible.
 pub fn destinations(from: Side) -> Vec<(Side, bool)> {
     Side::ALL
@@ -398,7 +398,7 @@ fn builtin(config: &str) -> Option<BuiltinConfig> {
 /// a kept one would hold its memory for the rest of the session.
 ///
 /// The error is the config that would not load, which only a broken build
-/// can produce: every config in [`ROUTES`] is built in.
+/// can produce: every config in `ROUTES` is built in.
 pub fn apply(plan: &Plan, text: &str) -> Result<String, &'static str> {
     let mut text = match plan.unpatch {
         Some(side) => unrespell(text, side),

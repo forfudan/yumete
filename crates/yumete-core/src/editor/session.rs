@@ -64,7 +64,7 @@ impl Editor {
     /// long the throttle still has to run; `Some(ZERO)` means now.
     ///
     /// **This is the throttle's trailing edge.** `autosave_tick` writes at
-    /// most once every [`SWAP_INTERVAL`] — called only after a keystroke, the
+    /// most once every `SWAP_INTERVAL` — called only after a keystroke, the
     /// last few seconds of typing would only ever be written by the *next*
     /// key. Stop typing and that key never comes: the writer pauses to think,
     /// the machine dies, and the sentence they were looking at was never
@@ -110,7 +110,7 @@ impl Editor {
     }
 
     /// One round of recovery copies: the buffer being typed into, then as many
-    /// of the others as [`SWAP_BUDGET`] buys (#317).
+    /// of the others as `SWAP_BUDGET` buys (#317).
     ///
     /// This runs **in the input thread**, between one keystroke and the next,
     /// so what it costs is what the writer feels. Writing every modified
@@ -125,8 +125,8 @@ impl Editor {
     /// per round, which alone empties the steady state. The budget is for the
     /// round that really does owe a hundred copies: the current buffer is
     /// never deferred — it holds the sentence being typed — and the rest take
-    /// turns from [`Self::swap_cursor`], one round to the next, until the
-    /// backlog is gone. Rounds come every [`SWAP_BACKLOG_INTERVAL`] while it
+    /// turns from `Self::swap_cursor`, one round to the next, until the
+    /// backlog is gone. Rounds come every `SWAP_BACKLOG_INTERVAL` while it
     /// lasts, so a hundred chapters are all insured within a few seconds
     /// instead of the eight minutes one-per-`SWAP_INTERVAL` would take.
     pub fn autosave_tick(&mut self) {
@@ -1318,7 +1318,7 @@ impl Editor {
     /// nothing, because taking it copies the text into a new buffer.
     ///
     /// Warning: **拿走孤兒那一支寫完替代的草稿會刪原件**，所以刪之前問一句
-    /// [`crate::buffer::owner_still_running`]：一個還在跑、打了字還没存的 yumete
+    /// `crate::buffer::owner_still_running`：一個還在跑、打了字還没存的 yumete
     /// 的唯一保險不許被別人清掉——它只要不再敲鍵就不會重寫。
     pub fn orphan_drafts(&self) -> Vec<PathBuf> {
         let Some(dir) = self.drafts_dir.as_ref().filter(|_| self.reads_drafts) else {

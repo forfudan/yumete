@@ -19,8 +19,8 @@
 //! [`unicode-width`](https://docs.rs/unicode-width) (Unicode Annex #11) for
 //! width, and [`unicode-segmentation`](https://docs.rs/unicode-segmentation)
 //! (Unicode Annex #29) for grapheme clusters. This crate only adds thin,
-//! editor-specific helpers on top: [`grapheme_width`](width::grapheme_width) and
-//! [`tab_width_at`](width::tab_width_at). Rope-aware cursor navigation over large
+//! editor-specific helpers on top: [`grapheme_width`] and
+//! [`tab_width_at`]. Rope-aware cursor navigation over large
 //! files will use `unicode-segmentation`'s incremental `GraphemeCursor` directly
 //! over the rope's chunks in `yumete-core`, rather than materializing whole lines.
 //!

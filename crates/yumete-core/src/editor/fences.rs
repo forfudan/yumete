@@ -226,7 +226,7 @@ impl Editor {
     /// 每五十字一對 `**` 的，10 萬字 165 ms），那種行調 `:view-long-line` 就是。
     ///
     /// Warning: **數的是字，不是列。** 問這一句不許造字串（見
-    /// [`Self::line_is_too_long`]），而一行的列寬要逐字量，正好是這道閘要省的那筆
+    /// `Self::line_is_too_long`），而一行的列寬要逐字量，正好是這道閘要省的那筆
     /// 賬。Warning: 界面上那幾則文案說的是「列數」，與這裏對不上。
     pub const LONG_LINE: usize = 50_000;
 
@@ -353,14 +353,14 @@ impl Editor {
     /// **The colours of a line of a Typst manuscript, from its syntax tree**,
     /// or `None` where the tree does not speak and the block
     /// scanner's runs keep the colour: `:view-code` off, `:markup off`, a
-    /// file past [`BIGGEST`], a chunk with a line past `:view-long-line`.
+    /// file past `BIGGEST`, a chunk with a line past `:view-long-line`.
     ///
     /// Only the colour comes from here. Which lines are prose and which are
     /// code, what 所見即所得 hides, `:render`, ruby, the wrap and the cursor's
     /// questions stay with [`Editor::markup_line_in`]: a manuscript is still
     /// read as one, and the tree only says what each token is.
     ///
-    /// The manuscript is parsed in [`Piece`]s, each when its lines are first
+    /// The manuscript is parsed in `Piece`s, each when its lines are first
     /// drawn and again, incrementally, when an edit lands in it.
     pub fn typst_colours(&self, line: usize) -> Option<Vec<Span>> {
         if self.current_buffer().syntax() != crate::syntax::Syntax::Typst

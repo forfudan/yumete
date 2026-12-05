@@ -45,7 +45,7 @@ impl Editor {
     /// than pushing the manuscript to the right.
     ///
     /// Warning: **`Tab` walks only the views that share a slot**
-    /// ([`Editor::cycle_view`]): the motion belongs to the column, not to the
+    /// (`Editor::cycle_view`): the motion belongs to the column, not to the
     /// list of views.
     pub fn side_of(&self, panel: crate::sidebar::Panel) -> crate::sidebar::Side {
         use crate::sidebar::{Panel, Side};
@@ -506,7 +506,7 @@ impl Editor {
     ///
     /// A sidebar reads its keys in Normal mode, so typing in the text or on
     /// the command row is put down first, as `Esc` would put it down
-    /// ([`Self::put_the_typing_down`]).
+    /// (`Self::put_the_typing_down`).
     pub fn click_sidebar(&mut self, side: crate::sidebar::Side, row: Option<usize>) {
         if self.panel(side).is_none() {
             return;
@@ -808,7 +808,7 @@ impl Editor {
     /// The 大綱 and the buffer list keep rows rather than working them out per
     /// frame, so something has to say when those rows are stale. The answer is
     /// a stamp, not a moment: each slot remembers what its rows were built
-    /// from ([`Built`]) and is built again exactly when that differs — an
+    /// from (`Built`) and is built again exactly when that differs — an
     /// edit, an undo, a reload, a save that takes the `+` away — and never on a
     /// frame where nothing moved. Saving, or walking into the panel, is not
     /// what makes a renamed heading show.

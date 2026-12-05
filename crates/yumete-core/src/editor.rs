@@ -849,7 +849,7 @@ pub enum Hint {
     /// so almost every one of them is a `&'static str`. What they mean is a
     /// `String`, because it is said in the reader's.
     ///
-    /// Warning: The key is a [`Cow`] rather than a plain `&'static str` because one
+    /// Warning: The key is a [`Cow`](std::borrow::Cow) rather than a plain `&'static str` because one
     /// menu's keys are **read off the document**: the register panel lists the
     /// letters that actually hold something, and which letters those are is
     /// only known at the moment the panel is drawn.
@@ -1498,7 +1498,7 @@ pub enum TableLevel {
 /// A run of N cells and an N-column row read the same in the file, and so do
 /// N records and a block of cells copied out of a spreadsheet: there is
 /// nothing in the text to tell either pair apart. The key that *filled* the
-/// register knows, so it says so here, and [`Editor::store`] clears it — a
+/// register knows, so it says so here, and `Editor::store` clears it — a
 /// register filled by anything else cannot then be mistaken for a run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Held {
@@ -2029,7 +2029,7 @@ fn downloads_dir() -> PathBuf {
 /// 跟着跑——選擇器、`:grep`、詞表、百科各自在不同的時刻算，答案還互相對不上。
 /// 所以它是**工作路徑的函數**：`gd` 跳走它不
 /// 動（工作路徑没動），`:cd` 一改它跟着改。
-/// [`book_root`] for callers outside this crate — `main.rs` keys the session
+/// `book_root` for callers outside this crate — `main.rs` keys the session
 /// by the project, and it has to answer the same question the editor will.
 pub fn book_root_of(here: &Path) -> PathBuf {
     book_root(here)
@@ -2071,7 +2071,7 @@ pub(crate) const WALK_CEILING: usize = 20_000;
 
 /// **哪些文件算在裏面** —— 搜索面板底下那三格。
 ///
-/// Warning: **只對走磁碟的範圍有效。** 本文件與緩衝區不經過 [`walk`]。
+/// Warning: **只對走磁碟的範圍有效。** 本文件與緩衝區不經過 `walk`。
 #[derive(Debug, Clone, Default)]
 pub struct Sieve {
     /// 連隱藏文件（點開頭的那些）一起走。出廠關着。
@@ -2088,7 +2088,7 @@ pub struct Sieve {
     pub exclude: String,
     /// **没有畫面要護的那一趟，一道閘都不加**。
     ///
-    /// 編輯器裏那幾道闸（[`WALK_CEILING`] 那一族）護的是**畫面那條
+    /// 編輯器裏那幾道闸（`WALK_CEILING` 那一族）護的是**畫面那條
     /// 線程**：走查跑在它上面，不封頂就是凍住。`ye --grep` 没有畫面——它慢一點只
     /// 是慢一點，而「悄悄少看了一半還說找完了」是另一回事——rg 印全部，不跳過大檔，
     /// 也不提早停。
@@ -5612,7 +5612,7 @@ impl Editor {
     }
 
     /// **這一幀有人指定了光標坐在第幾行嗎**——`zt`/`zz`/`zb`/`zj`/`zk`，以及
-    /// 翻頁那一族（[`Editor::move_page`]）。
+    /// 翻頁那一族（`Editor::move_page`）。
     ///
     /// 繪製那一層問它，是為了讓自己那幾條「貼邊就推一把」的修正讓路：指定過的
     /// 位置是讀者剛剛親口說的，推一把就把它推没了。
@@ -5730,7 +5730,7 @@ impl Editor {
     /// 由 [`Editor::page_inset`] 自己記下——它就是決定這件事的那一支，而三個
     /// 繪製面都問它，所以記在這裏三面通用。`C-d`／`C-u` 要的正是這個數：翻頁
     /// 是**視窗**走半頁，光標跟着走，於是它在屏幕上一動不動（見
-    /// [`Editor::move_page`]）。
+    /// `Editor::move_page`）。
     pub fn sat_at(&self) -> Option<usize> {
         self.sat_at.get()
     }

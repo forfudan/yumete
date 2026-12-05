@@ -755,7 +755,7 @@ pub const WIDEST_COLUMN: usize = 400;
 /// The column no window will hold, if the table has one: its index and how
 /// wide it is (#292).
 ///
-/// Asked *before* laying a table out. [`format`] refuses when this is `Some`,
+/// Asked *before* laying a table out. [`format()`] refuses when this is `Some`,
 /// and the table keeps the shape its writer gave it.
 pub fn runaway(parts: &Parts) -> Option<(usize, usize)> {
     let mut widths: Vec<usize> = vec![0; parts.columns()];
@@ -782,7 +782,7 @@ pub fn runaway(parts: &Parts) -> Option<(usize, usize)> {
 /// Nearly always one thing: a `|` inside a cell that was not written `\|`.
 /// A code span is no shelter — GFM splits the row into cells before it looks
 /// for inline anything, which is why `\|` is 「the one escape a Markdown table
-/// has」 up in [`pipes`] and why the editor refuses a bare `|` typed into a
+/// has」 up in [`pipes_from`] and why the editor refuses a bare `|` typed into a
 /// cell. So the split is right and the table really is torn; what was wrong
 /// was tidying it into a shape its writer did not ask for, in silence.
 ///
@@ -970,7 +970,7 @@ pub fn format(lines: &[String]) -> Vec<String> {
 /// `:---:` are the alignment and are never written over.
 ///
 /// `marks` is what somebody **else** draws inside these rows, as
-/// `(anchor, display width)` — today the one mark [`folds`] leaves standing
+/// `(anchor, display width)` — today the one mark `folds` leaves standing
 /// where a cell's tail was taken off. It is not drawn here; it is only
 /// counted, because a cell whose width is partly somebody else's is still one
 /// cell of the column.
@@ -1089,7 +1089,7 @@ pub fn cell_drawn_rows(shown: &str, width: usize, wrap: bool) -> Vec<(usize, usi
 }
 
 /// The mark that stands where a cell's tail was cut off — the grid's, since
-/// prose draws every cell whole ([`crate::editor::Editor::cell_width_now`]).
+/// prose draws every cell whole (`crate::editor::Editor::cell_width_now`).
 ///
 /// **ASCII on purpose.** Every ellipsis Unicode offers — `…`, `⋯`, `‥` — is
 /// East Asian *Ambiguous*, and a table is the one place on the page where the

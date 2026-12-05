@@ -700,7 +700,7 @@ const LOG_END: char = '\u{1e}';
 /// could follow the file through renames, print a signature before each
 /// commit, or write messages in another encoding, and each would be a
 /// different list read by the same parser. The name is taken to the letter
-/// ([`git`]), so `a[1].md` is that file and no pattern.
+/// (`git`), so `a[1].md` is that file and no pattern.
 ///
 /// One `git log` for the one path, asked when `:history` opens. `--parents`
 /// with a path makes git name, for each commit, the earlier commits of this

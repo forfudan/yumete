@@ -70,7 +70,7 @@ pub fn log_on_this_thread(path: Option<PathBuf>) {
 /// Remember a keystroke for the report.
 ///
 /// The whole cost is a push into a `Vec` of a `Copy` enum, bounded at
-/// [`KEPT_KEYS`] — no allocation once the ring is warm, no formatting, no
+/// `KEPT_KEYS` — no allocation once the ring is warm, no formatting, no
 /// lock. Formatting happens when something has already gone wrong.
 pub fn note_key(key: Key) {
     KEYS.with(|ring| {

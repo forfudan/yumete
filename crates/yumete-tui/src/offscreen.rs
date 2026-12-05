@@ -125,7 +125,7 @@ fn frame_to(
 /// page span `C-f` `C-d` `zj` scroll from is measured. Pressed with no frame
 /// between them, a page key has no view to scroll and moves the caret
 /// instead, and a review against nvim or helix reports a difference that
-/// no reader would ever see. So the screen and its [`Seats`] live as long as
+/// no reader would ever see. So the screen and its `Seats` live as long as
 /// the keys do, and each key gets the frame [`run`] would have drawn before it.
 pub struct Offscreen {
     pub(crate) terminal: ratatui::Terminal<ratatui::backend::TestBackend>,

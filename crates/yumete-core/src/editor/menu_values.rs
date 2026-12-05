@@ -116,7 +116,7 @@ impl Editor {
     }
 
     /// Hand over the value now of a setting the front end holds, by the
-    /// name [`shows`] reads it under and in the word its command takes
+    /// name `shows` reads it under and in the word its command takes
     /// (`theme-mode` → `dark`, `commit` → `fluency`).
     pub fn set_front_value(&mut self, name: &'static str, word: impl Into<String>) {
         self.front_values.insert(name, word.into());

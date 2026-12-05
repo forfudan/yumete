@@ -1673,7 +1673,7 @@ impl ImeSession {
     ///
     /// **兩層，而只有上面那一層要方案**。全息拆分表不分方案，
     /// 所以「這個字怎麼拆、怎麼讀、在哪幾個字集裏、碼位是多少」四行**沒載方案也
-    /// 答得出**（[`shared_divisions`]）；方案拆分・編碼・分節編碼那三行要方案的
+    /// 答得出**（`shared_divisions`）；方案拆分・編碼・分節編碼那三行要方案的
     /// 字根表，載了纔加在最上面。方案沒載的時候只畫拆分表那幾行。
     ///
     /// **拆分只畫一行**。核心交兩份：`decomposition` 是字根表編
@@ -2422,7 +2422,7 @@ binary_reasons!(
 ///
 /// `yume_core::data_manifest` is the one place that says so, and this hands it
 /// on to a frontend that has no yume-core of its own to ask. It is also what
-/// [`build_engine`] walks, so what a caller inspects is exactly what was
+/// `build_engine` walks, so what a caller inspects is exactly what was
 /// loaded.
 ///
 /// **An entry that appears twice is loaded once.** The two halves of the

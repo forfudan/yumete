@@ -384,7 +384,7 @@ fn view_lines(editor: &Editor) -> Vec<String> {
 }
 
 /// **What the session keeps of how the page looks**: each line of
-/// [`view_lines`] the config would not give, then the theme that `:theme`,
+/// `view_lines` the config would not give, then the theme that `:theme`,
 /// `:theme-mode` or `:theme-fill` chose. What the config gives is worked out on
 /// a fresh editor with the config applied, so a `:reload-config` part-way
 /// through is counted, and a setting put back the way the config has it is

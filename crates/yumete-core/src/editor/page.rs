@@ -1112,7 +1112,7 @@ impl Editor {
     /// left alone) and what vim does with `mouse=a`. The window with the
     /// keys scrolls as [`Self::scroll`] moves it; a preview with the keys
     /// takes the rows as its own scroll keys give them; any other window
-    /// scrolls in place ([`Self::scroll_in_place`]), measured as `drawn`
+    /// scrolls in place (`Self::scroll_in_place`), measured as `drawn`
     /// says its last frame was (`None`: at the live window's width, with
     /// no frame to scroll, so its caret walks the steps instead). A preview without the keys does not
     /// scroll: its page is moved by the keys in it.
@@ -3997,9 +3997,9 @@ impl Editor {
     /// is, pushed in only as far as scrolloff when the page would leave it
     /// behind — helix's wheel (`ui/editor.rs` calls `commands::scroll`
     /// without `sync_cursor`) and vim's `<ScrollWheelDown>`, which are
-    /// `C-e` and `C-y` by another name ([`Self::scroll_the_page`]). A step
+    /// `C-e` and `C-y` by another name (`Self::scroll_the_page`). A step
     /// is a screen row set horizontally, a 縱 set vertically
-    /// ([`Self::scroll_the_zongs`]), so the wheel turns a 縱書 page sideways.
+    /// (`Self::scroll_the_zongs`), so the wheel turns a 縱書 page sideways.
     ///
     /// Reading on with the wheel is reading, not moving: the place being
     /// written stays put until the page would carry it off, and a click

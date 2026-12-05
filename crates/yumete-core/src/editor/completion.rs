@@ -1,6 +1,6 @@
 //! **One completion panel, one set of keys.**
 //!
-//! Words, paths and a language server's list ([`super::suggest`], `page.rs`)
+//! Words, paths and a language server's list (`super::suggest`, `page.rs`)
 //! and references (`[[`, `[^`, `](#`, `[@`, Typst `@`, [`super::complete`])
 //! are two sources of one thing: a short list under the caret, walked by the
 //! hand that is typing. They share the panel and the keys, which are helix's

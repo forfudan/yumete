@@ -507,7 +507,7 @@ impl Editor {
     }
 
     /// **Filler rows after `line`** of the side being drawn or keyed, at
-    /// `width` — what the measure asks ([`crate::wrap::Measure::pads`]). None
+    /// `width` — what the measure asks (`crate::wrap::Measure::pads`). None
     /// outside a view.
     pub fn diff_pads(&self, width: usize, line: usize) -> usize {
         let Some(side) = self.side_in_view() else { return 0 };

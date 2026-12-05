@@ -112,7 +112,7 @@ impl Editor {
     /// toggle, only two layers, Normal and Insert.
     ///
     /// [`Layer::Whole`] outside a grid altogether, so a caller that forgot to
-    /// ask [`Self::table_here`] first gets the answer a grid opens with
+    /// ask `Self::table_here` first gets the answer a grid opens with
     /// rather than a second shape of nothing.
     pub fn table_layer(&self) -> Layer {
         let Some(view) = self.table() else {
@@ -1473,12 +1473,12 @@ impl Editor {
     /// draw **nothing at all** — a blank window with a live cursor behind it.
     ///
     /// So the window goes back to the page, and walking into the table again
-    /// brings the grid back: the same bargain [`Self::table_here`] makes for
+    /// brings the grid back: the same bargain `Self::table_here` makes for
     /// the keys — 「a mode scoped to the thing it is about never has to be
     /// turned off」. `t q` still gives the window back for good.
     ///
     /// **A whole file that is one table is the exception**: the cursor cannot
-    /// walk out of it ([`Self::hold_the_pane`]), so the grid keeps the pane
+    /// walk out of it (`Self::hold_the_pane`), so the grid keeps the pane
     /// even when there is no row left to draw. Giving the window back to the
     /// page there would make `␣t d` on the last row look like leaving table
     /// mode — and the header is still on the screen, which is the one thing
@@ -1573,7 +1573,7 @@ impl Editor {
     /// its own, not the file's.
     ///
     /// 全窗表格 is a window onto one table and nothing walks out of it
-    /// ([`Self::hold_the_pane`]), so inside it the useful number is which row
+    /// (`Self::hold_the_pane`), so inside it the useful number is which row
     /// of *this table* you are on — the gutter, the status line and `t20g`
     /// all mean that one number. Everywhere else the number is the file's
     /// line, because everywhere else the file is what you are looking at.
@@ -3647,7 +3647,7 @@ impl Editor {
 
     /// **The line that names the grid row `line` belongs to.**
     ///
-    /// Public half of [`Self::record_first`]: the widget has to be able to ask
+    /// Public half of `Self::record_first`: the widget has to be able to ask
     /// it of `viewport.top` and of the cursor's row, because the scroll and the
     /// motions both still count lines.
     pub fn table_row_start(&self, line: usize) -> usize {

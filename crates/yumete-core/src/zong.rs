@@ -388,7 +388,7 @@ pub const LONG_BAND_FLOOR: usize = 3;
 ///
 /// `natural` is how deep each band would have to be to hold its fullest cell
 /// whole, and `least` the longest run in it that cannot be parted (a
-/// character and the drawn slots that stand with it, [`units`]). The answer
+/// character and the drawn slots that stand with it, `units`). The answer
 /// is the one the preview gives its 年表 (`vtable` in `yumete-mdview`),
 /// counted in whole slots:
 ///
@@ -602,7 +602,7 @@ impl Slot {
 ///
 /// `hidden` says which characters of this line are off the page. The ranges are columns within the line and come from the editor — the same
 /// answer the horizontal page is given. This function does not work them out
-/// itself; see [`Grid::hidden`] for the three ways that goes wrong.
+/// itself; see `Grid::hidden` for the three ways that goes wrong.
 pub fn line_slots_in(text: &str, grid: Grid, hidden: &[(usize, usize)]) -> Vec<Slot> {
     let chars: Vec<char> = text.chars().collect();
     let groups = crate::ruby::groups(&chars, grid.ruby);
@@ -2037,7 +2037,7 @@ fn zong_span(breaks: &[usize], total: usize, index: usize) -> (usize, usize) {
 /// **cells** while a 縱's length is **字**, so a row of halfwidth digits comes back deeper than the box
 /// it was measured for; and a hand-chop afterwards knows nothing of 禁則, so a
 /// 「，」 ends up at the head of the next 縱. Both are what this function's
-/// caller — [`zong_breaks`] — already gets right for the page.
+/// caller — `zong_breaks` — already gets right for the page.
 ///
 /// **空段落照樣是一縱**：框裏的那一縱空白正是兩段之間的界，和頁面上是同一回事。
 /// 框翻得動，省那一縱不值錢，橫排那一邊也不省它。

@@ -124,7 +124,7 @@ impl Editor {
     /// and two 字符, not the twenty-odd characters the tags take on disk.
     /// **The live count**: the selection's, when one was made, and the whole
     /// buffer's, by Word's rule ([`crate::units`]). `None` for a buffer past
-    /// [`super::edits::BIGGEST_TO_LOG`], which is a corpus rather than a chapter and would
+    /// `super::edits::BIGGEST_TO_LOG`, which is a corpus rather than a chapter and would
     /// cost a recount on every key.
     pub fn live_count(&self) -> Option<(Option<usize>, usize)> {
         let buffer = self.current_buffer();
@@ -943,7 +943,7 @@ impl Editor {
     /// Warning: **`gn`/`gp` 答不了這件事。** 它們按順序走一圈，而正文和筆記、這一章和上一章
     /// 之間來回切是最常做的一件事——開着五個檔的時候 `gp` 未必回得到剛纔那一個。
     ///
-    /// Warning: **只記 [`Self::show_buffer`] 那一條路。** 換面板（`switch_to`）和關檔都是直接
+    /// Warning: **只記 `Self::show_buffer` 那一條路。** 換面板（`switch_to`）和關檔都是直接
     /// 動 `current` 的，它們不算「看過」：前者兩半同時在屏幕上，後者那一份已經不在了。
     pub fn goto_last_file(&mut self) {
         let Some(id) = self.last_file else {
@@ -1279,7 +1279,7 @@ impl Editor {
     ///
     /// Everything that has arrived is taken off the channel at once, so the
     /// reading thread is not held up by a loop that is drawing. It is put
-    /// into the buffer at most every [`INFLOW_EVERY`]: each piece put in is a
+    /// into the buffer at most every `INFLOW_EVERY`: each piece put in is a
     /// new revision, and what is worked out per revision (the wrap, the
     /// blocks) is not worked out a thousand times a second for a fast
     /// command. The end of the input goes in at once.
@@ -2854,7 +2854,7 @@ impl Editor {
     /// `:shot html 給編輯.md` writes the coloured one under the name it was
     /// given rather than silently changing what was asked for.
     ///
-    /// A name that is not given is [`downloads_dir`] plus the document's own
+    /// A name that is not given is `downloads_dir` plus the document's own
     /// stem and the second it was taken —
     /// `驚蟄_20260906143012.png`. Two reasons: a picture is a thing you send someone and then forget, so
     /// it has no business landing in the folder the manuscript lives in; and a

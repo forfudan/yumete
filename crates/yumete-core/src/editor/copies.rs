@@ -179,7 +179,7 @@ impl Editor {
     /// **Where the selected text is found again in `spans`** (char ranges
     /// the front end is drawing), as char spans in order — none of them
     /// overlapping a selection. Empty when nothing is selected or the
-    /// selection is not one to look for (see [`Editor::copy_needle`]).
+    /// selection is not one to look for (see `Editor::copy_needle`).
     ///
     /// Each span is searched on its own, so the caller hands over the rows it
     /// draws, already cut to what fits the window: a line of a megabyte with

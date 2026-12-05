@@ -154,7 +154,7 @@ pub struct Panel {
     /// protocol says it sends — and this editor already knows how to set
     /// Markdown: `**bold**` bold with its asterisks set back, `` `code` `` in
     /// the literal's ink, a heading in 金. So it does, through the same
-    /// [`crate::markup_style`] the page itself uses — one look, one answer to
+    /// `crate::markup_style` the page itself uses — one look, one answer to
     /// 「what does `**` mean here」.
     ///
     /// Off for everything that is prose about the text rather than a document:

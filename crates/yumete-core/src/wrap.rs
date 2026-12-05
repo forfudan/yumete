@@ -168,7 +168,7 @@ pub struct Measure<'a> {
     lead: Lead,
 }
 
-/// **Filler rows before a line**: [`Measure::lead`], `rows` of them before
+/// **Filler rows before a line**: `Measure::lead`, `rows` of them before
 /// `line`'s text — line 0, unless the lines above it are off the page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Lead {
@@ -269,7 +269,7 @@ impl<'a> Measure<'a> {
     }
 
     /// **Where the caret is** — `(line, 那一行裏第幾個字符)`. See
-    /// [`Measure::caret`].
+    /// `Measure::caret`.
     pub fn with_caret(self, at: Option<(usize, usize)>) -> Measure<'a> {
         Measure { caret: at, ..self }
     }
@@ -287,7 +287,7 @@ impl<'a> Measure<'a> {
 
     /// Say which buffer this rope is and which revision it is at, so that a
     /// remembered paragraph can be found without reading it — see
-    /// [`Measure::version`]. The rope must be that buffer's.
+    /// `Measure::version`. The rope must be that buffer's.
     pub fn with_version(self, buffer: u64, revision: u64) -> Measure<'a> {
         Measure {
             version: Some((buffer, revision)),
@@ -301,7 +301,7 @@ impl<'a> Measure<'a> {
         Measure { edit, ..self }
     }
 
-    /// 交進「這一行的前綴寬度索引」那一支。見 [`Measure::widths`]。
+    /// 交進「這一行的前綴寬度索引」那一支。見 `Measure::widths`。
     pub fn with_widths(
         self,
         widths: &'a AskWidths<'a>,
@@ -328,7 +328,7 @@ impl<'a> Measure<'a> {
     }
 
     /// The same measure, with `pads` naming the filler rows after each line
-    /// and `lead` those before the first. See [`Measure::pads`].
+    /// and `lead` those before the first. See `Measure::pads`.
     pub fn with_pads(self, pads: &'a dyn Fn(usize) -> usize, lead: Lead) -> Measure<'a> {
         Measure { pads, lead, ..self }
     }
@@ -422,7 +422,7 @@ impl<'a> Measure<'a> {
     }
 
     /// The same measure, with `typed` naming the part of the drawn the writer
-    /// typed — the part the caret stands after. See [`Self::typed`].
+    /// typed — the part the caret stands after. See `Self::typed`.
     pub fn with_typed_drawn(self, typed: &'a dyn Fn(usize) -> Vec<(usize, String)>) -> Measure<'a> {
         Measure { typed, ..self }
     }
@@ -467,7 +467,7 @@ pub struct Row {
     /// end is the paragraph's own end, and so the only one carrying the line
     /// break.
     pub ends_line: bool,
-    /// A filler row ([`Measure::pads`]): page, with no text on it.
+    /// A filler row (`Measure::pads`): page, with no text on it.
     pub filler: bool,
     /// Whether this is the paragraph's first row of text.
     pub first: bool,
@@ -1316,7 +1316,7 @@ fn merged(hidden: &[(usize, usize)]) -> Vec<(usize, usize)> {
 /// `h` 要 **223 ms**（行首 5.5 ms；開着折行則處處都快，因為那時行起點就在光標邊
 /// 上，那句註釋說的「量一行不量一段」只在折行開着的時候是真的）。
 ///
-/// 一行走一遍就建得出來，而它只隨編輯改變，所以是 [`Measure::widths`] 交進來的
+/// 一行走一遍就建得出來，而它只隨編輯改變，所以是 `Measure::widths` 交進來的
 /// ——記在哪裏、按什麼作廢是前端的事（`Editor::width_memo`）。
 #[derive(Debug)]
 pub struct Widths {
@@ -1333,7 +1333,7 @@ pub struct Widths {
 }
 
 impl Widths {
-    /// 走一遍 `line`，每隔 [`BLOCK`] 個字符記一條（只記在乾淨切點上）。
+    /// 走一遍 `line`，每隔 `BLOCK` 個字符記一條（只記在乾淨切點上）。
     pub fn of(rope: &Rope, line: usize) -> Widths {
         Widths::every(rope, line, BLOCK)
     }
@@ -1384,7 +1384,7 @@ impl Widths {
 
     /// **行首到 `at` 之間，最近的那一條切點，和到它為止有幾個字素**。
     ///
-    /// 交 `(那條切點的字符下標, 到它為止的字素數)`。剩下那一截不到一個 [`BLOCK`]，
+    /// 交 `(那條切點的字符下標, 到它為止的字素數)`。剩下那一截不到一個 `BLOCK`，
     /// 由呼叫方自己走——見 `Editor::cursor_grapheme`。第一條切點恆為 `(0, 0)`，所以
     /// 這一支永遠答得出。
     pub fn clusters_before(&self, at: usize) -> (usize, usize) {

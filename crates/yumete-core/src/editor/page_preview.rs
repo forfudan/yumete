@@ -121,7 +121,7 @@ pub struct PageTarget {
     pub buffer: u64,
     pub revision: u64,
     /// **The place tinymist is asked to show**, line and character, from 0:
-    /// see [`follow_place`].
+    /// see `follow_place`.
     pub follow: (usize, usize),
 }
 
@@ -461,7 +461,7 @@ impl Editor {
             .collect()
     }
 
-    /// **The document the keys are in** — see [`Self::document_of`].
+    /// **The document the keys are in** — see `Self::document_of`.
     pub fn document_here(&self) -> Option<Document> {
         self.note_books();
         self.document_of(self.current)
@@ -493,7 +493,7 @@ impl Editor {
     /// to another open document of its kind, or closed when there is none.
     ///
     /// Nothing is worked out while nothing it reads changed
-    /// ([`Self::steering_key`]); when something did, each open file's
+    /// (`Self::steering_key`); when something did, each open file's
     /// document is worked out once, and again only after a preview moved.
     pub fn steer_previews(&mut self) {
         self.note_books();
@@ -586,7 +586,7 @@ impl Editor {
 
     /// **Open the preview of `main` beside the live window**, to its right:
     /// the preview it has, else one of `kind`, following or `locked` (see
-    /// [`Self::add_preview_tab_of`]). The keys stay where they are, as a
+    /// `Self::add_preview_tab_of`). The keys stay where they are, as a
     /// preview opened to the side leaves them in VS Code. A preview already
     /// on the screen is said to be open instead. The window, or `None` when
     /// there is no room.

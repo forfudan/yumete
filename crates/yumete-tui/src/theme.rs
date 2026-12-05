@@ -646,11 +646,11 @@ impl Palette {
     /// laid over whatever is behind — and it is the same arithmetic the ladder
     /// already uses, applied as a **vector**: `depth` rungs of the 墨→紙
     /// distance, subtracted from `under`. On the paper that is exactly
-    /// [`Ink::at`] of the rung it names, so nothing on an ordinary page moves;
+    /// [`Palette::at`] of the rung it names, so nothing on an ordinary page moves;
     /// over a wash it is that wash, the same amount deeper.
     ///
     /// Negative `depth` lifts instead, toward the paper: that is what a quiet
-    /// ink is, and why [`Ink::stepped`] is this function with the sign flipped.
+    /// ink is, and why [`Palette::marked`] is this function with the sign flipped.
     pub fn over(self, under: Color, depth: i32) -> Color {
         let Color::Rgb(r, g, b) = under else {
             return under;
@@ -681,7 +681,7 @@ impl Palette {
 
     /// The word mark, laid over whatever the writing already carries.
     ///
-    /// The same displacement [`Ink::over`] does for a ground, with the sign the
+    /// The same displacement [`Palette::over`] does for a ground, with the sign the
     /// other way: 「fifteen rungs quieter than what is there」. On plain prose
     /// that is [`rung::WORD_INK`] exactly; on a link it is that link's 藍, a
     /// step back — which is how a coloured run can show word boundaries and
@@ -964,7 +964,7 @@ impl Palette {
         self.washed_to(self.gold, 1.9, 4.5)
     }
 
-    /// **同屏別的那幾處命中**——比 [`Ink::wash`] 更淡的一層，防止混淆。
+    /// **同屏別的那幾處命中**——比 [`Palette::wash`] 更淡的一層，防止混淆。
     ///
     /// 兩種標記各說一件事：站着的那一處說「按 `r` 它會變成這樣」，別的那幾處說
     /// 「這裏也有一處」。同一個距離的話，眼睛分不出哪一處是自己站着的——而站在
@@ -983,7 +983,7 @@ impl Palette {
     /// held at a fixed distance off the page is a different proposition: the
     /// distance does the work of 「這是一塊」 and the hue does the work of
     /// 「哪一塊」, and neither is asked to do the other's job.
-    /// Warning: **1.5:1, not [`Ink::wash`]'s 1.9** (#465). That number is right
+    /// Warning: **1.5:1, not [`Palette::wash`]'s 1.9** (#465). That number is right
     /// for a small wash — a `==標記==` is a few characters and needs to be
     /// found. A callout is a paragraph of prose the reader is meant to *read*,
     /// four of them are coloured, and a saturated hue reads louder than a grey
@@ -1055,7 +1055,7 @@ impl Palette {
     /// 3:1 是「一欄寬的東西還認得出是綠是藍」的下限，也就是 WCAG 給非文字元素
     /// 定的那個數——這一格正是一個非文字元素。
     ///
-    /// 走 [`Self::tinted`] 而不是直接拿 `accent()` 當底色：原色那一檔是**給字
+    /// 走 `Self::tinted` 而不是直接拿 `accent()` 當底色：原色那一檔是**給字
     /// 用的**，鋪成底色在亮暗兩個心情下響度差得遠，而 `tinted` 只動明度、把飽
     /// 和度夾在同一條帶子裏，亮頁往下走、暗頁往上走，兩邊一樣重。
     pub fn vcs(self, accent: Accent) -> Color {
@@ -1169,7 +1169,7 @@ impl Palette {
     /// left alone (Feature #278).
     ///
     /// [`yumete_config::rung::WORD_INK`] — 第 15 檔, a small step and no more.
-    /// It is a rung and not a hue for the same reason [`Ink::word`] is: a word
+    /// It is a rung and not a hue for the same reason [`Palette::word`] is: a word
     /// boundary is structure, not a mark somebody made.
     ///
     /// Warning: **Not `ASIDE`**, which is where this began. That rung means 「not
@@ -1190,7 +1190,7 @@ impl Palette {
     /// a page of ink.
     ///
     /// Warning: **Lightness is held and only the hue moves** — the opposite of
-    /// [`Self::tinted`], and for the mirror reason. `word_ink` steps a word
+    /// `Self::tinted`, and for the mirror reason. `word_ink` steps a word
     /// *darker*, and on a page of prose a darker run reads as emphasis whether
     /// or not it was meant to: 「有些字亮有些字暗，亮的像强调」. Hue carries the
     /// same one bit and says nothing about weight — so the blue is bisected to
@@ -1267,7 +1267,7 @@ impl Palette {
         Some(Color::Rgb(nr, ng, nb))
     }
 
-    /// The rule a `line` word mark draws — see [`RULE_BACK`] (#501).
+    /// The rule a `line` word mark draws — see `RULE_BACK` (#501).
     ///
     /// Warning: **Not 35.** It began on FURNITURE — line numbers, an unlit tab — and
     /// the answer was 「不够淡」. Markdown already spends the solid underline on

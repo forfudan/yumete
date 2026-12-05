@@ -573,7 +573,7 @@ impl Editor {
     ///
     /// **A picture is not opened but referred to**: it goes into the current
     /// buffer at the cursor, in the markup that buffer is written in (see
-    /// [`picture_reference`]), one a line and one undo step for all of them,
+    /// `picture_reference`), one a line and one undo step for all of them,
     /// before the other files open. A buffer that cannot take text — locked,
     /// or a preview — gets nothing and nothing opens, so a choice is never
     /// half carried out.

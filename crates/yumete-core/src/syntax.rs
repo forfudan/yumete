@@ -26,7 +26,7 @@
 //!
 //! Warning: **The bar is evidence, not a majority.** One weak signal in two hundred
 //! lines — a stray `**`, one `//` — is prose that happens to contain a
-//! character, not a declaration; [`ENOUGH`] says how much it takes.
+//! character, not a declaration; `ENOUGH` says how much it takes.
 
 /// The markup a file is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -128,13 +128,13 @@ const ENOUGH: i32 = 3;
 ///
 /// Votes, because a single line can be either language: `- 項` is a list in
 /// both, `// note` is a comment in Typst and prose in Markdown. **A file that
-/// clears [`ENOUGH`] for neither is [`Syntax::Text`]** — plain prose is the
+/// clears `ENOUGH` for neither is [`Syntax::Text`]** — plain prose is the
 /// commonest thing a `.txt` holds, and it is the reading that adds nothing to
 /// the page. A tie above the bar goes to Markdown, which is the friendlier of
 /// the two to be wrong about.
 /// Same question, asked of a rope — **and只切它真正要看的那一截**。
 ///
-/// [`sniff`] 只讀頭 [`SAMPLE`] 行，所以開檔那一處不許餵它 `rope.to_string()`：
+/// [`sniff`] 只讀頭 `SAMPLE` 行，所以開檔那一處不許餵它 `rope.to_string()`：
 /// 那是為了猜一次文體把整份正文複製一遍（`.txt` 不在副檔名表裏，所以**每
 /// 一份稿子都走這條路**）。量過：361 MB 的 `.txt`，那一句一個人佔 360 MB。
 ///

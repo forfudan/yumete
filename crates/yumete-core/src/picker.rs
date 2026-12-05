@@ -233,7 +233,7 @@ pub enum Caret {
     Right,
     Start,
     End,
-    /// helix's prompt's `A-b` and `A-f` ([`crate::editor::word_step`]).
+    /// helix's prompt's `A-b` and `A-f` (`crate::editor::word_step`).
     PrevWord,
     NextWord,
 }

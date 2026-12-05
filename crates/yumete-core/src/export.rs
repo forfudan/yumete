@@ -2071,7 +2071,7 @@ pub fn upright_mark(c: char) -> bool {
 /// marks joined to them (`5%`, `don’t`, `’` taken only between two letters),
 /// and words with one space between them joined into one phrase. Under
 /// [`Latin::Turn`] every run is turned; under [`Latin::Jlreq`] as
-/// [`jlreq_orientation`] says.
+/// `jlreq_orientation` says.
 pub fn latin_runs(chars: &[char], latin: Latin) -> Vec<(std::ops::Range<usize>, Orientation)> {
     let latin_at = |k: Option<usize>| k.and_then(|k| chars.get(k)).is_some_and(|&c| latin_letter(c));
     let apostrophe = |k: usize| latin_at(k.checked_sub(1)) && latin_at(Some(k + 1));

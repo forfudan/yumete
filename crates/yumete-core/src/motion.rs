@@ -10,9 +10,9 @@
 //! Motions operate on one line at a time. **Where that line is materialized,
 //! and where it is not, is a list**:
 //!
-//! - **Not materialized**: finding a line's length ([`line_char_len`]), the
+//! - **Not materialized**: finding a line's length (`line_char_len`), the
 //!   visual column of a position ([`visual_column`], a 64-character slice),
-//!   and word boundaries ([`near_words`], a window of [`WORD_REACH`]).
+//!   and word boundaries (`near_words`, a window of `WORD_REACH`).
 //! - **Still materialized, still O(line)**: [`left`], [`right`] and
 //!   [`prev_grapheme`] each copy the whole line to step one grapheme, and
 //!   [`pos_at_visual_column`] copies it to count columns. Measured: `w` on a
@@ -66,7 +66,7 @@ pub(crate) fn line_char_len(rope: &Rope, line: usize) -> usize {
 /// The first character **after** this line's break — where the next line starts.
 ///
 /// ⚠ **A line break is not always one character.** [`line_end`] is one past
-/// the line's last *character*, and [`line_text`] strips `\r` as well as `\n`
+/// the line's last *character*, and `line_text` strips `\r` as well as `\n`
 /// — so on a CRLF file `line_end` stands on the `\r`, and `line_end + 1`
 /// stands between the two halves of one break: a join that deletes there
 /// takes the `\r` and leaves the `\n`, so a CRLF manuscript comes back with
@@ -370,7 +370,7 @@ pub enum Grain {
     Coarse,
 }
 
-/// Warning: **詞動作不問這一支，問 [`near_words`]**。整行一份答案
+/// Warning: **詞動作不問這一支，問 `near_words`**。整行一份答案
 /// 在一行一千兩百萬字的檔上就是整份文件一份答案，而一下 `e` 只用得上其中一條。
 /// 畫面上的東西（跳轉標籤、`miw`、`*` 取光標下那個詞）還是問這一支：它們要的本
 /// 來就是一整行。
@@ -1000,7 +1000,7 @@ pub enum Object {
     /// Warning: **這一條是這個編輯器該有而 helix 和 vim 都不太有的**：句在這裏本來就是一個
     /// 單位——`H`/`L` 按句走、`:view-sentence` 一句一縱、`:check-punct` 按句查——可是
     /// 「改寫這一句」不該只能 `H` 再 `L` 再猜邊界。邊界走的是
-    /// [`sentence_starts`]，和那三處同一支：兩個答案就意味着光標停在版面不斷行的地方。
+    /// `sentence_starts`，和那三處同一支：兩個答案就意味着光標停在版面不斷行的地方。
     ///
     /// Warning: **`as` 在中文裏會退化成 `is`**，同 `aw`：它多取句末那一段空白，而中文句子之間
     /// 没有空白。
@@ -1008,7 +1008,7 @@ pub enum Object {
     /// **`mi u`/`ma u` — 短句, a clause**: what lies between two
     /// punctuation marks of any kind, brackets and quotes included. helix and
     /// vim have none; `W` stops only at a space, which in Chinese is the
-    /// whole paragraph. Boundaries are [`ends_a_clause`].
+    /// whole paragraph. Boundaries are `ends_a_clause`.
     Clause,
     /// `ip` / `ap` — a paragraph (B5).
     ///

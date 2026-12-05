@@ -15,11 +15,11 @@
 //!    has it, nor the book's own list. A window the tables know is a word as
 //!    written, so 權利/權力 — two words — is never a finding.
 //! 2. **One character, swapped for one with the same first reading, gives a
-//!    common word** ([`COMMON`]).
-//! 3. **The text around it reads much better with the swap** ([`MARGIN`],
-//!    [`MARGIN_TWO`]). 我是 and 我市 are both `wǒ shì`, and 我 + 是 is far
+//!    common word** (`COMMON`).
+//! 3. **The text around it reads much better with the swap** (`MARGIN`,
+//!    `MARGIN_TWO`). 我是 and 我市 are both `wǒ shì`, and 我 + 是 is far
 //!    likelier than 我市; 再接 + 再 + 勵 is far less likely than 再接再厲.
-//! 4. **The suggestion is one word** ([`COHESION`]), not a shorter word with
+//! 4. **The suggestion is one word** (`COHESION`), not a shorter word with
 //!    a neighbour attached: 似有人 is 是有人 one swap away, and 是有人 is 是 +
 //!    有人.
 //! 5. **The window is not inside a longer word the text has**: 石二 in
@@ -27,7 +27,7 @@
 //! 6. **In a window of two, the swapped character stands alone** in the
 //!    text's own best reading. A slip breaks the word it was in; a character
 //!    already part of a word is not one.
-//! 7. **The same spelling is not written three times or more** ([`REPEATED`]).
+//! 7. **The same spelling is not written three times or more** (`REPEATED`).
 //!    A slip is a one-off; a spelling the writer keeps using is a name or a
 //!    term they mean.
 //!
@@ -293,7 +293,7 @@ impl<'a, W: Words> Typos<'a, W> {
     ///
     /// `listed` is the book's own names: a window touching one is left to
     /// [`crate::names`]. Code, maths, front matter and addresses are skipped
-    /// as [`crate::spell::prose_lines`] skips them. [`REPEATED`] counts over
+    /// as [`crate::spell::prose_lines`] skips them. `REPEATED` counts over
     /// all of `texts`, so a name a book uses in every chapter is let through
     /// even where a chapter has it once.
     pub fn check(&self, texts: &[&str], listed: &[String]) -> Vec<(usize, Typo)> {

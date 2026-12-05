@@ -17,7 +17,7 @@
 //! ```
 //!
 //! The code hint sits on the article box's bottom wall; in the pad a 漢字
-//! that came in a word is gold. Under the pad, from [`TABLE_FROM`] rows,
+//! that came in a word is gold. Under the pad, from `TABLE_FROM` rows,
 //! the results: this session's segments newest first, then the earlier
 //! history dimmed. A finished segment says only its number and speed on
 //! the command row; the whole score line is the table's row and `y`'s.

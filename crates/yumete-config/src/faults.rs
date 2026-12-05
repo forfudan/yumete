@@ -8,7 +8,7 @@
 //!
 //! It needs no language server: the checks are [`Config::from_toml_saying`],
 //! the editor draws other people's complaints
-//! ([`yumete_core::editor::Editor::set_problems`]), and what this adds is
+//! (`yumete_core::editor::Editor::set_problems`), and what this adds is
 //! **which line** each one is about.
 //!
 //! Warning: **the line comes from the document, not from the sentence.** Every

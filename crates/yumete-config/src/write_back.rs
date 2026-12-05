@@ -21,7 +21,7 @@
 //! 固然讓一個打錯的鍵名作廢整份配置，可那樣是改了使用者没叫改的行——他只改了
 //! `scrolloff`，存完 `typo_key` 被註釋掉、次序也變了。一份讀不進去的檔，面板頂上
 //! 就說出來，`:w` 不寫它，要改請 `e` 打開那個檔
-//! （[`crate::panel::Panel::save`]）。
+//! （[`crate::panel::Panel::flush`]）。
 
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value};
 

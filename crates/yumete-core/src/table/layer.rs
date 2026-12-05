@@ -14,7 +14,7 @@
 //! 3. what a layer claims of a key before anything happens — [`Layer::claim`].
 //!
 //! The editor executes what [`Layer::claim`] returns; the terminal draws what
-//! [`Layer::caret`] and [`Layer::edge`] say. Both ask; neither decides. That
+//! [`Layer::caret`] and [`Layer::walled`] say. Both ask; neither decides. That
 //! is the whole of the decoupling: a question about the model is answered by
 //! reading one short file, and a change to the model is made in it.
 //!

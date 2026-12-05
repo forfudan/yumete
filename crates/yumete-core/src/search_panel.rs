@@ -65,7 +65,7 @@ pub enum Where {
     /// `.yumete` (or `.yumete.toml`); failing that, the nearest holding `.git`;
     /// failing both, the working directory itself.
     ///
-    /// Warning: **`.jj` 和 `.svn` 不算**：[`crate::editor::book_root`] 只找那兩樣。
+    /// Warning: **`.jj` 和 `.svn` 不算**：`crate::editor::book_root` 只找那兩樣。
     /// 兩道是分開找的，所以
     /// 上面某一層的 `.yumete` 贏過更近的一層 `.git`——書根是寫稿的人標的，版本
     /// 庫是工具標的。
@@ -153,7 +153,7 @@ pub enum Field {
     /// （`glyphs::widen_pattern` 與 `nearby::spans` 的字形折疊），兩者都没有
     /// 例外；有一個失效的話，合成一行就有一半是假的。
     ///
-    /// 拼音只在查詢全是 ASCII 字母的時候纔真的跑（[`crate::pinyin::as_query`]），
+    /// 拼音只在查詢全是 ASCII 字母的時候纔真的跑（`crate::pinyin::as_query`），
     /// 所以搜 `hello` 一點不受它影響。
     Chinese,
     /// What to put in its place — only there when the panel is replacing.
@@ -541,7 +541,7 @@ pub struct Search {
     /// 正則那一路走 [`crate::glyphs::widen_pattern`]：先把式子解析一遍，只動「原
     /// 樣打出來的那些字」。見 `Editor::search_pattern`。
     pub glyphs: bool,
-    /// **拼音**：`shuzhai` 找得到「書齋」。出廠開着，見 [`Field::Pinyin`]。
+    /// **拼音**：`shuzhai` 找得到「書齋」。出廠開着，見 [`Field::Chinese`]。
     pub pinyin: bool,
     /// **`/` 那一行的「繁簡拼音通配」**（`A-j` 翻它）。
     ///

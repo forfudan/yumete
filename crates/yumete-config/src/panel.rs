@@ -352,7 +352,7 @@ pub fn columns_typed(repr: &str) -> String {
 
 /// 檔裏那個寫法還原成一段字——[`written`] 的反函數。
 ///
-/// Warning: **`trim_matches('"')` 不是它的反函數**。[`declared_in`] 交出來的是
+/// Warning: **`trim_matches('"')` 不是它的反函數**。`declared_in` 交出來的是
 /// `toml_edit` 的**原樣寫法**（面板要照原樣顯示），拿那一句去剝引號就會：
 ///
 /// | 檔裏 | 畫成/編輯成 | 存回去變成 |
@@ -405,7 +405,7 @@ pub struct Panel {
     pub local: Sheet,
     /// 改動落到哪一份上。
     pub into: Which,
-    /// **The rows a search left**, as places in [`Panel::all_rows`]: `None`
+    /// **The rows a search left**, as places in [`all_rows`]: `None`
     /// is every row. The front end works it out, because the
     /// names a search reads are in the reader's language.
     pub found: Option<Vec<usize>>,

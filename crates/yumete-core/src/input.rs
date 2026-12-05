@@ -59,7 +59,7 @@ impl Mode {
     ///
     /// **The picker has no word either**: it floats over the page, and the
     /// status line under it keeps describing its window —
-    /// [`Editor::mode_label`] answers as Normal, where closing it lands.
+    /// [`Editor::mode_label`](crate::editor::Editor::mode_label) answers as Normal, where closing it lands.
     ///
     /// **The rest are three letters**, the way Helix writes them, not twelve
     /// cells (`-- NORMAL --  `) for one word.
@@ -67,7 +67,7 @@ impl Mode {
     /// Warning: **`PAN.` says where the keys are, not what they are.** Standing in
     /// the results list and standing in the page would both read `NORMAL`,
     /// and `d` means「delete the search word」in one and「delete a line of the
-    /// novel」in the other. [`Editor::mode_label`] adds `PAN.NOR`; this one
+    /// novel」in the other. [`Editor::mode_label`](crate::editor::Editor::mode_label) adds `PAN.NOR`; this one
     /// answers for the field, which is only ever reached from a side panel.
     pub fn label(self) -> Option<&'static str> {
         match self {

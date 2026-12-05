@@ -505,7 +505,7 @@ fn scan(line: &str, delimiter: char) -> (Vec<usize>, bool) {
 /// Where the field separators of a line stand, in characters from its start.
 ///
 /// A delimiter inside a quoted field is a character in that field, not a wall,
-/// so this is what the grid is drawn on. See [`scan`].
+/// so this is what the grid is drawn on. See `scan`.
 pub fn walls(line: &str, delimiter: char) -> Vec<usize> {
     scan(line, delimiter).0
 }
@@ -625,12 +625,12 @@ const GUESSES: [char; 4] = ['\t', ',', ';', '|'];
 /// The delimiters a **block inside a document** may be cut by (#216).
 ///
 /// The three above and `&`, which is what LaTeX's `tabular` and Typst's
-/// `#table` put between cells. `&` is not among [`GUESSES`] because that list
+/// `#table` put between cells. `&` is not among `GUESSES` because that list
 /// is asked of a whole *file*, where a run of lines each holding one `&` is as
 /// likely to be prose about HTML entities; asked of the few lines a person is
 /// standing in and has just pressed the key about, it is worth guessing.
 ///
-/// `|` last, on the same terms as in [`GUESSES`].
+/// `|` last, on the same terms as in `GUESSES`.
 pub const BLOCK_GUESSES: [char; 5] = ['\t', ',', ';', '&', '|'];
 
 /// The delimiters a **plain-text file** may turn out to be cut by (#380).
@@ -745,7 +745,7 @@ impl Shape {
 /// A mark, not a letter: the person pressing the key on a `^` or a `、` is
 /// pointing at it, and the rows still have to agree before it counts. A letter
 /// or a 漢字 is a cell's content, a space is never a delimiter by guess (see
-/// [`GUESSES`]), and `"` is the quote that protects a delimiter.
+/// `GUESSES`), and `"` is the quote that protects a delimiter.
 pub fn may_cut(c: char) -> bool {
     BLOCK_GUESSES.contains(&c) || !(c.is_alphanumeric() || c.is_whitespace() || c.is_control() || c == '"')
 }

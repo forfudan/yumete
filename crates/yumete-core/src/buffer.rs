@@ -1144,7 +1144,7 @@ impl Buffer {
         self.readonly
     }
 
-    /// Whether the editor wrote this page itself — see [`Self::computed`].
+    /// Whether the editor wrote this page itself — see `Self::computed`.
     pub fn is_computed(&self) -> bool {
         self.computed
     }
@@ -1514,7 +1514,7 @@ impl Buffer {
     }
 
     /// Whether the buffer has unsaved modifications: **whether a save would
-    /// write other bytes than the last read or save took** ([`Fingerprint`]).
+    /// write other bytes than the last read or save took** (`Fingerprint`).
     ///
     /// The one answer the `[+]`, `:q`, `:qa`, `:bc`, the buffer list, leaving
     /// a file and the recovery copy all ask. It is the same question `:diff`
@@ -1528,7 +1528,7 @@ impl Buffer {
     ///
     /// Warning: **cheap, because the status line asks every frame.** Text of
     /// another length is answered without hashing; equal lengths hash once per
-    /// revision ([`Buffer::clean_at`]) — about two milliseconds for eight
+    /// revision (`Buffer::clean_at`) — about two milliseconds for eight
     /// megabytes, paid only on the edit that brings the length back.
     pub fn is_modified(&self) -> bool {
         if self.beyond_the_file {
@@ -1553,7 +1553,7 @@ impl Buffer {
         answer
     }
 
-    /// Take the text as it stands as the clean one ([`Buffer::pristine`]),
+    /// Take the text as it stands as the clean one (`Buffer::pristine`),
     /// with its digest when the caller has it to hand.
     /// The save local history has not kept yet, if there is one; taking it
     /// clears it. See the field.
@@ -1585,7 +1585,7 @@ impl Buffer {
     /// lets the input go first). So it is not an edit: a read-only buffer
     /// takes it, there is nothing to undo, and the text the buffer is clean
     /// against grows with it, `digest` being that whole text's
-    /// ([`digest_of_text`] of all that has arrived). An undo point announced
+    /// (`digest_of_text` of all that has arrived). An undo point announced
     /// before it describes a text without it, and is dropped.
     pub fn append_arrived(&mut self, text: &str, ink: crate::ink::InkLines, digest: u64) {
         let was_modified = self.is_modified();
@@ -1903,7 +1903,7 @@ impl Buffer {
     }
 
     /// Hold the Visual selection up while a key runs, so its edits move it
-    /// (see [`Self::held_selections`]).
+    /// (see `Self::held_selections`).
     pub fn hold_selection(&mut self, selection: LastSelection) {
         self.held_selections.push(selection);
     }
@@ -2032,7 +2032,7 @@ impl Buffer {
 
     /// Say that the edits until this is said again split their line, as
     /// Insert's Enter does: the marks after it stay on that line (see
-    /// [`Cut::splits`]).
+    /// `Cut::splits`).
     pub fn split_lines(&mut self, on: bool) {
         self.splitting = on;
     }
@@ -2223,7 +2223,7 @@ impl Buffer {
     /// The recovery copy's oldest name, `chapter.md` → `.chapter.md.yumete`
     /// beside it — still read and still removed by a discard, never
     /// written; a scratch buffer's copy in the data directory. A session
-    /// writes [`Self::session_swap_path`].
+    /// writes `Self::session_swap_path`.
     pub fn swap_path(&self) -> Option<PathBuf> {
         match &self.path {
             Some(path) => swap_path_for(path),
@@ -2920,7 +2920,7 @@ impl Buffer {
     /// Write it back in `encoding` from the next save on (`:encoding big5`,
     /// helix's command, vim's `:set fenc`). The text stays as it is; the
     /// bytes a save writes do not, so the buffer is modified until it is
-    /// saved or the encoding goes back (see [`Fingerprint`]).
+    /// saved or the encoding goes back (see `Fingerprint`).
     pub fn set_encoding(&mut self, encoding: &'static crate::encoding::Encoding) {
         self.encoding = encoding;
     }
@@ -2980,7 +2980,7 @@ impl Buffer {
         });
     }
 
-    /// [`Self::snapshot_with`], as a light point ([`EditSnapshot::light`]).
+    /// [`Self::snapshot_with`], as a light point (`EditSnapshot::light`).
     pub fn snapshot_light(&mut self, cursor: usize, selections: Option<crate::selection::Selections>) {
         self.snapshot_with(cursor, selections);
         if let Some(point) = self.history.pending.as_mut() {
@@ -3001,7 +3001,7 @@ impl Buffer {
     }
 
     /// Say where vim's `u` and `C-r` come back to for the announced point,
-    /// as a line and a byte column ([`EditSnapshot::lands`]).
+    /// as a line and a byte column (`EditSnapshot::lands`).
     pub fn land_pending_at(&mut self, lands: (usize, usize)) {
         if let Some(point) = self.history.pending.as_mut() {
             point.lands = Some(lands);
@@ -3009,7 +3009,7 @@ impl Buffer {
     }
 
     /// Where vim's next `u` comes back to, as a line and a byte column,
-    /// when the change kept one ([`EditSnapshot::lands`]).
+    /// when the change kept one (`EditSnapshot::lands`).
     pub fn undo_lands(&self) -> Option<(usize, usize)> {
         self.history.undo.last().and_then(|point| point.lands)
     }
@@ -3068,7 +3068,7 @@ impl Buffer {
     /// changed」）。
     ///
     /// Warning: **數的是**掙到的**那些**，不是報過的。一個報了而正文没動的點不在這條
-    /// 棧上（見 [`History::pending`]），所以「按了一個鍵而什麼都没改」不算改過。
+    /// 棧上（見 `History::pending`），所以「按了一個鍵而什麼都没改」不算改過。
     pub fn undo_depth(&self) -> usize {
         self.history.undo.len()
     }
@@ -3723,7 +3723,7 @@ fn write_bytes_atomically_like(
 /// `PathBuf`s says they are four different ones — which is how `:export typst
 /// draft.typ` came to write an export over the book `draft.typ` was a link to.
 ///
-/// Resolved the way [`write_bytes_atomically`] resolves it: the file itself
+/// Resolved the way `write_bytes_atomically` resolves it: the file itself
 /// when it exists, through every link; otherwise its directory resolved and its
 /// own name kept, so a target that does not exist yet still compares equal
 /// however it was spelled. A path whose directory does not exist either is

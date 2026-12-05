@@ -26,7 +26,7 @@
 //!   `:diff` against. Each comment comes after the text it covers as
 //!   `%%批註（author，date）：text%%`, that text marked `==…==` ([`FILTER`]);
 //! - **a `.doc`** (Word 97–2003) is made a `.docx` by LibreOffice or by
-//!   macOS's `textutil`, whichever is there ([`to_docx`]);
+//!   macOS's `textutil`, whichever is there (`to_docx`);
 //! - **a folder**: every `.doc` and `.docx` in it and under it, each `.md`
 //!   beside its source or under `--out` in the same tree. Nothing is ever
 //!   written over without `--overwrite`, and a source is only read.
@@ -550,7 +550,7 @@ fn filter_for(reject: bool) -> String {
 /// ones an indent made are undone, styles leave no trace in the Markdown,
 /// what pandoc took out of the text into its metadata goes back where it
 /// was, and each comment is written after the text it covers.
-/// [`filter_for`] defines `reject` and the comment's words before it.
+/// `filter_for` defines `reject` and the comment's words before it.
 pub const FILTER: &str = r#"
 -- pandoc reads with every tracked change shown: an insertion or deletion
 -- is a span, and so is a paragraph whose end was inserted or deleted.

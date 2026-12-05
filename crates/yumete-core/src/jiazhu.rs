@@ -12,7 +12,7 @@
 //! A terminal has no half-size 漢字, so the editor keeps a note's characters
 //! in the line, one square each, in the ink of an aside
 //! ([`crate::markdown::Kind::Jiazhu`]). An export sets the two lines
-//! ([`html`], [`typst`]); on a web page [`script`] divides a note among the
+//! (`html`, `typst`); on a web page `script` divides a note among the
 //! lines of the text, as a printed book does.
 
 use crate::markdown::{Kind, Span};

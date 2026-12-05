@@ -180,8 +180,8 @@ impl Alignment {
     }
 
     /// **The unchanged runs a folded view hides**, in reading order: each
-    /// unchanged block less [`CONTEXT`] lines on each side a change stands,
-    /// when what is left is [`FOLD_LEAST`] lines or more.
+    /// unchanged block less `CONTEXT` lines on each side a change stands,
+    /// when what is left is `FOLD_LEAST` lines or more.
     pub fn folds(&self) -> &[Run] {
         self.folds.get_or_init(|| {
             let last = self.blocks.len().saturating_sub(1);

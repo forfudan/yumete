@@ -16,7 +16,7 @@
 //! - **It writes to standard error** (`ratex-unicode-font`) the first time it
 //!   looks for a font for a character KaTeX's fonts lack — a 漢字 in
 //!   `\text{}` — and standard error is the screen. Those two lookups are
-//!   each made once a process, so [`quietly`] makes them itself, with
+//!   each made once a process, so `quietly` makes them itself, with
 //!   standard error pointed at a file of its own, at the first formula that
 //!   is not plain ASCII; whatever was said goes to `yumete.log`. From then on
 //!   nothing in RaTeX writes there and no render touches standard error.

@@ -663,7 +663,7 @@ impl Signature {
     /// 再底下是重載說明的頭一段，還有就單排一個 `…`。全文留給 `空格 k`／`空格 K`。
     ///
     /// Warning: **簽名不當 Markdown 讀。** `*mut T`、`_: T` 在 Markdown 眼裏是強調，
-    /// 一渲染就少兩個星號——而它是代碼。所以它不過 [`inline_fenced`]，一行一條
+    /// 一渲染就少兩個星號——而它是代碼。所以它不過 `inline_fenced`，一行一條
     /// [`CodeLine`] 照字面畫。
     pub fn shown(&self, page: Option<crate::code::Language>) -> SignatureShown {
         let mut rows: Vec<String> = Vec::new();
@@ -1286,7 +1286,7 @@ impl Told {
 
     /// [`Self::colour`] with `page`, for a chain. Only a block that names no
     /// language can come out differently, so only those are coloured again:
-    /// a block that names its language keeps what [`told`] gave it, and
+    /// a block that names its language keeps what `told` gave it, and
     /// nothing is parsed twice.
     pub fn coloured(mut self, page: Option<crate::code::Language>) -> Self {
         let untagged = |fence: &&Fence| fence.tag.trim().is_empty();

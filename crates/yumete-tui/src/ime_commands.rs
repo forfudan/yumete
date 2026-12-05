@@ -214,7 +214,7 @@ pub(crate) fn tell_the_menus(editor: &mut Editor, config: &Config, ime: &ImeSess
 /// **The `:yume-…` requests that only move a dial on the session.**
 ///
 /// Two readers, one list. The interactive loop reads it through
-/// [`switch_scheme`], and `--shot` reads it directly, between one `--keys`
+/// `switch_scheme`, and `--shot` reads it directly, between one `--keys`
 /// press and the next.
 ///
 /// Warning: **離屏那一支也要答這幾句。** 這五句一不開進程、二不碰磁碟、三不等人——

@@ -22,7 +22,7 @@
 //! from what the pane shows: down from its last row, up from its first.
 //!
 //! **What is known of the highlighted entry is kept while it is the
-//! highlighted entry** ([`Seen`]): the head read for it, whether its file
+//! highlighted entry** (`Seen`): the head read for it, whether its file
 //! is past the size, whether it has more rows than the pane. Another
 //! entry, another root or a closed picker starts from nothing, so no answer
 //! outlives what it was an answer about. The hint row reads nothing: it
