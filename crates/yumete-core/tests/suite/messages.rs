@@ -36,7 +36,11 @@ fn message_files() -> Vec<(String, String)> {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "toml"))
         .map(|p| {
-            let stem = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let stem = p
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             (stem, std::fs::read_to_string(&p).expect("a messages file"))
         })
         .collect();
@@ -46,7 +50,11 @@ fn message_files() -> Vec<(String, String)> {
 
 /// All of them, one after another.
 fn all_messages() -> String {
-    message_files().into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n")
+    message_files()
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Every file that says anything: **every `.rs` under `crates/*/src/`**.
@@ -61,7 +69,9 @@ fn all_messages() -> String {
 /// an example, not something the editor says.
 fn speakers() -> Vec<String> {
     fn walk(dir: &std::path::Path, into: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -75,7 +85,10 @@ fn speakers() -> Vec<String> {
     }
     let root = root();
     let mut found = Vec::new();
-    for crate_dir in std::fs::read_dir(root.join("crates")).expect("crates/").flatten() {
+    for crate_dir in std::fs::read_dir(root.join("crates"))
+        .expect("crates/")
+        .flatten()
+    {
         walk(&crate_dir.path().join("src"), &mut found);
     }
     assert!(found.len() > 5, "the walk found almost nothing: {found:?}");
@@ -137,6 +150,34 @@ fn source(relative: &str) -> String {
         .join("\n")
 }
 
+/// Every plain string literal in `text`, escapes left as written.
+fn quoted(text: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    // A quote as a character (`'"'`, `'\\"'`) is not the start of a string.
+    let text = text.replace("'\\\"'", "' '").replace("'\"'", "' '");
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let mut end = None;
+        let mut escaped = false;
+        for (i, c) in after.char_indices() {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => {
+                    end = Some(i);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else { break };
+        out.insert(after[..end].to_string());
+        rest = &after[end + 1..];
+    }
+    out
+}
+
 /// Every string literal `opener` is applied to, in `text`.
 fn literals(text: &str, opener: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
@@ -180,8 +221,12 @@ fn after_a_variant(text: &str, prefix: &str) -> BTreeSet<String> {
         // …or after the last variant of a list (`&[NormalCmd::Foo]], "…"`).
         let rest = piece.trim_start_matches(|c: char| c.is_ascii_alphanumeric());
         let rest = rest.trim_start_matches(|c: char| c == ']' || c.is_whitespace());
-        let Some(rest) = rest.strip_prefix(',') else { continue };
-        let Some(rest) = rest.trim_start().strip_prefix('"') else { continue };
+        let Some(rest) = rest.strip_prefix(',') else {
+            continue;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix('"') else {
+            continue;
+        };
         if let Some(end) = rest.find('"') {
             out.insert(rest[..end].to_string());
         }
@@ -267,7 +312,11 @@ fn said() -> BTreeMap<String, String> {
         // `sidebar.rs`): the panels' names lost their last other mention when
         // `:sidebar <panel>` became one command a panel.
         // Only labels: a match arm hands back file names and key names too.
-        tags.extend(literals(&text, "=> ").into_iter().filter(|t| t.starts_with("label.")));
+        tags.extend(
+            literals(&text, "=> ")
+                .into_iter()
+                .filter(|t| t.starts_with("label.")),
+        );
         // A row name the character lookup hands back (`yumete-ime`'s
         // `glosses`): that crate has no message table, so the tag rides along
         // as the first of a pair and the panel says it as it draws.
@@ -318,7 +367,10 @@ fn table() -> BTreeMap<String, Entry> {
                 );
                 key = Some(k);
             }
-        } else if let Some(rest) = line.strip_prefix("zhs = ").or_else(|| line.strip_prefix("sc = ")) {
+        } else if let Some(rest) = line
+            .strip_prefix("zhs = ")
+            .or_else(|| line.strip_prefix("sc = "))
+        {
             if let Some(entry) = key.as_ref().and_then(|k| out.get_mut(k)) {
                 entry.zhs = unquote(rest).is_some_and(|v| !v.is_empty());
             }
@@ -349,7 +401,18 @@ fn every_tag_the_editor_says_has_an_entry() {
 #[test]
 fn the_table_holds_no_entry_the_editor_never_says() {
     let (said, table) = (said(), table());
-    let stale: Vec<&String> = table.keys().filter(|k| !said.contains_key(*k)).collect();
+    // This direction asks only whether anything names the tag, so a tag
+    // written as a literal anywhere in the code counts, wherever it stands
+    // in the call: the openers above read where a tag is *said*, and a row
+    // written one argument to a line puts some tags where they look.
+    let named: BTreeSet<String> = speakers()
+        .iter()
+        .flat_map(|file| quoted(&source(file)))
+        .collect();
+    let stale: Vec<&String> = table
+        .keys()
+        .filter(|k| !said.contains_key(*k) && !named.contains(*k))
+        .collect();
     assert!(
         stale.is_empty(),
         "in messages/ but said by nothing — a renamed or deleted tag, and \
@@ -394,9 +457,11 @@ fn an_escape_is_not_a_thing_this_file_understands() {
         .lines()
         .filter(|l| {
             let l = l.trim_start();
-            ["zht = ", "zhs = ", "sc = ", "tc = ", "zh = ", "en = ", "find = "]
-                .iter()
-                .any(|k| l.starts_with(k))
+            [
+                "zht = ", "zhs = ", "sc = ", "tc = ", "zh = ", "en = ", "find = ",
+            ]
+            .iter()
+            .any(|k| l.starts_with(k))
                 && l.contains('\\')
         })
         .map(|l| format!("  {}", l.trim()))
@@ -419,10 +484,15 @@ fn every_command_can_be_looked_up_by_a_word_it_is_not_named_with() {
     // tag is spelt `cmd.commands.`: a command described by a word list's tag
     // (`cmd.wikis.edit`, `cmd.sidebar.outline`) is a row of the `::` menu too.
     let table = table();
-    let commands: BTreeSet<&str> = yumete_core::command::COMMANDS.iter().map(|c| c.help).collect();
+    let commands: BTreeSet<&str> = yumete_core::command::COMMANDS
+        .iter()
+        .map(|c| c.help)
+        .collect();
     let bare: Vec<&String> = table
         .iter()
-        .filter(|(k, e)| (k.starts_with("cmd.commands.") || commands.contains(k.as_str())) && e.find.is_empty())
+        .filter(|(k, e)| {
+            (k.starts_with("cmd.commands.") || commands.contains(k.as_str())) && e.find.is_empty()
+        })
         .map(|(k, _)| k)
         .collect();
     assert!(
@@ -514,8 +584,14 @@ fn no_message_is_handed_a_chinese_argument() {
             // Past the tag: everything after the first literal.
             if let Some(after) = call.find("\",").map(|i| &call[i + 2..]) {
                 for literal in literals(&format!("x({after}"), "x(") {
-                    if literal.chars().any(|c| ('\u{3000}'..='\u{9fff}').contains(&c)) {
-                        leaks.push(format!("{file}: {literal}  in  {}", call.replace('\n', " ")));
+                    if literal
+                        .chars()
+                        .any(|c| ('\u{3000}'..='\u{9fff}').contains(&c))
+                    {
+                        leaks.push(format!(
+                            "{file}: {literal}  in  {}",
+                            call.replace('\n', " ")
+                        ));
                     }
                 }
                 // A join separator is an argument too.
@@ -581,19 +657,29 @@ fn each_tag_lives_in_the_file_of_its_prefix() {
     let files = message_files();
     for (file, text) in &files {
         let first = text.lines().next().unwrap_or_default();
-        let prefixes = first.strip_prefix("# prefixes:").unwrap_or_else(|| panic!("{file}.toml: first line names its prefixes"));
+        let prefixes = first
+            .strip_prefix("# prefixes:")
+            .unwrap_or_else(|| panic!("{file}.toml: first line names its prefixes"));
         for prefix in prefixes.split_whitespace() {
             if let Some(other) = owner.insert(prefix.to_string(), file.clone()) {
-                wrong.push(format!("`{prefix}` is named by both {other}.toml and {file}.toml"));
+                wrong.push(format!(
+                    "`{prefix}` is named by both {other}.toml and {file}.toml"
+                ));
             }
         }
     }
     for (file, text) in &files {
-        for key in text.lines().filter_map(|l| l.trim().strip_prefix("key = \"")).filter_map(|l| l.strip_suffix('"')) {
+        for key in text
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("key = \""))
+            .filter_map(|l| l.strip_suffix('"'))
+        {
             let prefix = key.split('.').next().unwrap_or_default();
             match owner.get(prefix) {
                 Some(home) if home == file => {}
-                Some(home) => wrong.push(format!("{key} is in {file}.toml; its prefix is {home}.toml's")),
+                Some(home) => wrong.push(format!(
+                    "{key} is in {file}.toml; its prefix is {home}.toml's"
+                )),
                 None => wrong.push(format!("{key}: no file names the prefix `{prefix}`")),
             }
         }
