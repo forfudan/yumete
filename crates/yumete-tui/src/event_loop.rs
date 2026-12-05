@@ -24,13 +24,7 @@ pub fn run(
     crate::theme::settle_at_startup(config);
     // The theme a resumed session kept is a request left by the
     // replay, answered here before the first frame rather than at the first key.
-    editor.take_theme_replayed();
-    if let Some((name, mood)) = editor.take_theme_request() {
-        let _ = set_theme(config, name, mood);
-    }
-    if let Some(on) = editor.take_fill_request() {
-        crate::theme::set_fill(on, config);
-    }
+    answer_theme_requests(editor, config, false);
     // `ratatui::init` for the raw mode, the alternate screen and the panic hook
     // that undoes both — and then a terminal of our own over it, so a wiki
     // name can be underlined with dots (#287, `backend.rs`).
@@ -1424,22 +1418,7 @@ pub fn run(
                         Trial::Keep => was_themed = None,
                     }
                 }
-                let quiet = editor.take_theme_replayed();
-                if let Some((name, mood)) = editor.take_theme_request() {
-                    let said = set_theme(config, name, mood);
-                    if !quiet {
-                        editor.set_status(said);
-                    }
-                }
-                if let Some(on) = editor.take_fill_request() {
-                    let on = crate::theme::set_fill(on, config);
-                    if !quiet {
-                        editor.set_status(match on {
-                            true => say!("theme.fill-on"),
-                            false => say!("theme.fill-off"),
-                        });
-                    }
-                }
+                answer_theme_requests(editor, config, true);
                 if let Some(word) = editor.take_annotation_request() {
                     editor.set_status(annotate(ime, word.as_deref()));
                 }
@@ -1571,6 +1550,28 @@ pub fn run(
     std::mem::forget(terminal);
     let _ = ratatui::try_restore();
     result
+}
+
+/// **The theme and the fill a command asked for**, or a resumed session's
+/// replay. `speak` says the answer on the status line; a replayed request
+/// never does, and neither does anything answered before the first frame.
+fn answer_theme_requests(editor: &mut Editor, config: &mut Config, speak: bool) {
+    let quiet = editor.take_theme_replayed() || !speak;
+    if let Some((name, mood)) = editor.take_theme_request() {
+        let said = set_theme(config, name, mood);
+        if !quiet {
+            editor.set_status(said);
+        }
+    }
+    if let Some(on) = editor.take_fill_request() {
+        let on = crate::theme::set_fill(on, config);
+        if !quiet {
+            editor.set_status(match on {
+                true => say!("theme.fill-on"),
+                false => say!("theme.fill-off"),
+            });
+        }
+    }
 }
 
 /// **`:reload-config`, and the settings panel's answers** — after a key
