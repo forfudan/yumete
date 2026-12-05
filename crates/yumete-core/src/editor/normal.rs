@@ -246,6 +246,7 @@ pub(super) const NORMAL_COMMANDS: &[NormalCommand] = &[
     (NormalCmd::ShellAppendOutput, Editor::cmd_shell_append_output, Key::Alt('!')),
     (NormalCmd::ShellPipeTo, Editor::cmd_shell_pipe_to, Key::Alt('|')),
     (NormalCmd::ShellKeepPipe, |e, _| e.open_the_command_line("keep-pipe "), Key::Char('$')),
+    (NormalCmd::ShellCommandLine, |e, _| e.open_the_command_line("!"), Key::Char('!')),
     (NormalCmd::Search, Editor::cmd_search, Key::Char('/')),
     (NormalCmd::Rsearch, Editor::cmd_rsearch, Key::Char('?')),
     (NormalCmd::SearchNext, |e, cx| e.acting(false, |e| e.cmd_search_next(cx)), Key::Char('n')),
@@ -512,6 +513,7 @@ pub(super) const FLAVOR_NORMAL: &[(Key, NormalCmd, FlavorItem, super::groups::On
     (Key::Alt('k'), NormalCmd::MoveSelectedLinesUp, FlavorItem::MoveLines, Only::Always),
     (Key::Char('0'), NormalCmd::GotoLineStart, FlavorItem::LineStartKeys, Only::Always),
     (Key::Char('^'), NormalCmd::GotoFirstNonwhitespace, FlavorItem::LineStartKeys, Only::Always),
+    (Key::Char('!'), NormalCmd::ShellCommandLine, FlavorItem::ShellOnBang, Only::Always),
     // With `delete_keeps_register` too, `D` follows `d` and `A-D` `A-d`.
     (Key::Char('D'), NormalCmd::DeleteToLineEndNoyank, FlavorItem::DToLineEnd, Only::Also(FlavorItem::DeleteKeepsRegister)),
     (Key::Alt('D'), NormalCmd::DeleteToLineEnd, FlavorItem::DToLineEnd, Only::Also(FlavorItem::DeleteKeepsRegister)),

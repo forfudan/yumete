@@ -6,6 +6,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Added
 
+- **`!` in Normal mode opens the command line at `:!`**, under the helix and the vim keys: type a shell command and `Enter` hands it the terminal until it ends. It is the flavour's `shell_on_bang` item; with it off, helix's `!` inserts a command's output before the selection again, and vim's does nothing. `A-!` and `:insert-output` are unchanged.
 - **The signature float shows its documentation under the signature**: the parameter being filled, whole, then the first paragraph of the function's, with `…` when there is more; the rest is still `Space k`. `[editor] signature_help_docs = false` shows the signature alone, and `--import helix` reads helix's `display-signature-help-docs`.
 - **A function with several overloads shows one at a time, with `2/10` on the float's border**: `Alt-n` and `Alt-p` walk them in Insert mode, round from the last to the first, under both keymaps. `C-s` asks for the signature where it is not up, as Neovim's, and walks the overloads where it is; with the flavour's Windows keys on, `C-s` saves as before. The overload walked to stays while the arguments are typed, unless the language server picks another.
 

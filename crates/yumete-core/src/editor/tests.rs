@@ -24424,9 +24424,32 @@ fn the_vim_r_writes_over_what_is_there() {
 /// ——拼混了會丟字。四個鍵各歸各的，而且**只有兩個把選區餵給命令**（`shell_impl`：
 /// `Replace | Ignore => true`）。
 #[test]
+fn bang_opens_the_command_line_at_a_shell_command_under_either_keymap() {
+    for vim in [false, true] {
+        let mut ed = if vim { typed_vim("甲\n") } else { typed("甲\n") };
+        ed.on_key(Key::Char('!'));
+        assert_eq!(ed.prompt().map(|(_, text)| text.to_string()).as_deref(), Some("!"), "vim {vim}");
+        ed.on_key(Key::Esc);
+        assert!(ed.prompt().is_none(), "Esc lets it go (vim {vim})");
+        assert_eq!(ed.current_buffer().text(), "甲\n", "nothing written (vim {vim})");
+    }
+    // Off, vim's `!` is unbound again: no command line.
+    let mut ed = typed_vim("甲\n");
+    let mut flavor = yumete_cjk::Flavor::default();
+    flavor.items.insert(yumete_cjk::FlavorItem::ShellOnBang, false);
+    ed.set_flavor(flavor);
+    ed.on_key(Key::Char('!'));
+    assert!(ed.prompt().is_none(), "vim's ! with the item off");
+}
+
+#[test]
 fn the_four_shell_keys_each_do_their_own_thing() {
     let asked = |key: Key| {
         let mut ed = typed("丙\n甲\n乙\n");
+        // helix's own `!`: the flavour's `shell_on_bang` lays `:!` over it.
+        let mut flavor = yumete_cjk::Flavor::default();
+        flavor.items.insert(yumete_cjk::FlavorItem::ShellOnBang, false);
+        ed.set_flavor(flavor);
         ed.goto_line(1);
         press(&mut ed, "x");
         ed.on_key(key);

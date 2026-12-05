@@ -2192,6 +2192,12 @@ zhs = "把外部命令的输出接在选区后"
 en = "append a command's output after the selection"
 
 [[message]]
+# 命令說明：shell_command_line（草稿）
+key = "action.shell-command-line"
+zhs = "打开写好 :! 的命令行，输入外部命令，把终端交给它"
+en = "open the command line at :! to hand the terminal to a command"
+
+[[message]]
 # 命令說明：shell_insert_output
 key = "action.shell-insert-output"
 zhs = "把外部命令的输出插在选区前"
@@ -3254,6 +3260,18 @@ en = "move by sentence"
 key = "keys.flavor.item.sentences-on-h-l.hint"
 zhs = "开：H、L 到上一句、下一句。关：同 helix，未绑定。"
 en = "On: H and L go to the previous and the next sentence. Off: helix leaves both unbound."
+
+[[message]]
+# 風味的一項：設置面板上的名字（草稿）
+key = "keys.flavor.item.shell-on-bang"
+zhs = "! 运行外部命令"
+en = "! runs a shell command"
+
+[[message]]
+# 風味的一項：設置面板上的說明（草稿）
+key = "keys.flavor.item.shell-on-bang.hint"
+zhs = "开：! 打开写好 :! 的命令行，输入命令按回车，终端交给它，跑完回来。关：helix 下 ! 把命令输出插在选区前，vim 下未绑定。"
+en = "On: ! opens the command line at :!; type a command and Enter hands it the terminal until it ends. Off: under helix ! inserts a command's output before the selection; under vim it is unbound."
 
 [[message]]
 # 風味的一項：設置面板上的名字

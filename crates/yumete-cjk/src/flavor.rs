@@ -368,6 +368,21 @@ flavor_items! {
         label: "keys.flavor.item.line-start-keys",
         hint: "keys.flavor.item.line-start-keys.hint",
     },
+    /// `!` opens the command line at `:!`, so a shell command is one key
+    /// away: typed, it is handed the terminal until it ends. Off, helix's
+    /// `!` inserts a command's output before the selection (`A-!` and
+    /// `:insert-output` do that either way), and vim's is unbound, its
+    /// filter being `:pipe` here.
+    ShellOnBang => ItemInfo {
+        id: "shell_on_bang",
+        level: FlavorLevel::Basic,
+        keymaps: &[KeyPreset::Helix, KeyPreset::Vim],
+        keys: &["!"],
+        vim_keys: None,
+        insert: false,
+        label: "keys.flavor.item.shell-on-bang",
+        hint: "keys.flavor.item.shell-on-bang.hint",
+    },
     /// `D` deletes to the line's end and `A-D` does without filling the register; `delete_keeps_register` swaps them as it does `d` and `A-d`.
     DToLineEnd => ItemInfo {
         id: "d_to_line_end",
