@@ -1928,7 +1928,7 @@ impl Editor {
     }
 
     /// Stop recording and write the keys into their register as text
-    /// ([`crate::input::macro_text`]), as helix and vim keep a macro. vim's `qA`
+    /// ([`crate::input::macro_text_with_commits`]), as helix and vim keep a macro. vim's `qA`
     /// adds to register `a`.
     pub(super) fn stop_recording(&mut self) {
         let Some(mut keys) = self.recording.take() else { return };

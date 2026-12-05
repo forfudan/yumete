@@ -654,21 +654,6 @@ impl Editor {
         tree.nodes.iter().position(|m| m.group.is_none() && m.path == *path)
     }
 
-    /// **What laying the keys found worth saying at start-up**: each table
-    /// that took a key from the command it ran, and each row two spellings
-    /// reached, with the one in force first.
-    ///
-    /// One line however many: the
-    /// whole path of each key, so a group several levels deep reads as
-    /// where it is.
-    pub fn key_notes(&self) -> Vec<String> {
-        let parts: Vec<String> = self.taken_keys_note().into_iter().chain(self.key_mistakes()).collect();
-        match parts.is_empty() {
-            true => Vec::new(),
-            false => vec![parts.join(" · ")],
-        }
-    }
-
     /// **The keys a table took from a command**, as written (`<Space>f`).
     /// Not a mistake: a LazyVim-style config takes them on purpose, so
     /// start-up says it once for each change of them.

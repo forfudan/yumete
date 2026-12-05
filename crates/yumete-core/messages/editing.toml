@@ -36,30 +36,6 @@ zhs = "新建"
 en = "new"
 
 [[message]]
-# [@ 和 Typst 的 @ 那一格補全面板的名字
-key = "complete.citation"
-zhs = "文献"
-en = "citation"
-
-[[message]]
-# 補全：面板叫什麼——附近的檔案
-key = "complete.file"
-zhs = "附近的文件"
-en = "nearby file"
-
-[[message]]
-# 補全面板的名字：正在補一個腳注的標號(Insert 模式打了 `[^`)
-key = "complete.footnote"
-zhs = "脚注"
-en = "footnote"
-
-[[message]]
-# 補全面板的名字：正在補一個章節錨點(Insert 模式打了 `](#`)
-key = "complete.heading"
-zhs = "本文件标题"
-en = "heading in this file"
-
-[[message]]
 # 補全面板右邊那一欄：這一條是什麼（語言服務器說的種類，或路徑補全裏的文件、文件夾、符號鏈接）（草稿）
 key = "complete.kind.class"
 zhs = "类"
@@ -220,12 +196,6 @@ en = "variable"
 key = "complete.label"
 zhs = "标签"
 en = "label"
-
-[[message]]
-# 補全面板的名字：正在補雙鏈所指文件裏的一個標題(Insert 模式打了 `[[頁名#`)（草稿）
-key = "complete.page-heading"
-zhs = "所链文件的标题"
-en = "heading in the linked file"
 
 # ── convert ───────────────────────────────────────────────────────────
 

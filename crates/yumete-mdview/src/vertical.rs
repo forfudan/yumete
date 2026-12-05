@@ -155,6 +155,7 @@ struct Note {
 
 impl Note {
     /// The words units `range` show.
+    #[cfg(test)]
     fn words(&self, range: Range<usize>) -> String {
         self.units.get(range).unwrap_or_default().iter().filter_map(|u| self.shown.get(u.text.clone())).collect()
     }
@@ -921,14 +922,17 @@ impl Engine {
                 };
                 stops_of(&vt.pieces, &vt.shown, u.text.clone(), boxed, (-x, p), (top + y, top + y + u.eff()), &mut out.stops);
             }
-            let words: String = col
-                .iter()
-                .map(|(u, _)| match &u.look {
-                    Look::Note { id, first, second } => vt.notes.get(*id as usize).map_or(String::new(), |n| n.words(first.start..second.end)),
-                    _ => vt.shown[u.text.clone()].to_string(),
-                })
-                .collect();
-            out.cols.push((-x, words));
+            #[cfg(test)]
+            {
+                let words: String = col
+                    .iter()
+                    .map(|(u, _)| match &u.look {
+                        Look::Note { id, first, second } => vt.notes.get(*id as usize).map_or(String::new(), |n| n.words(first.start..second.end)),
+                        _ => vt.shown[u.text.clone()].to_string(),
+                    })
+                    .collect();
+                out.cols.push((-x, words));
+            }
             self.emit(col, Some(&vt.shown), axis, top, out);
             // 夾注: a part's first small column right of the axis, its
             // second left of it, each in half the square's width.
@@ -1384,7 +1388,7 @@ impl Engine {
             _ => self.vblock(block, &mut u, page.top, page.len, &mut out, cx, page),
         }
         let (top, bottom) = self.vmargins(block, cx);
-        Laid { items: out.items, height: u, top, bottom, marks: out.marks, right: 0.0, cols: out.cols, stops: out.stops }
+        Laid { items: out.items, height: u, top, bottom, marks: out.marks, right: 0.0, #[cfg(test)] cols: out.cols, stops: out.stops }
     }
 
     /// The room a block asks for before and after it, along the page.
@@ -1722,6 +1726,7 @@ impl Engine {
             let y0 = pad + v as f32 * lh;
             let mut x = pad + if *on { hang } else { 0.0 };
             out.marks.push((*u + y0, first + k));
+            #[cfg(test)]
             out.cols.push((*u + y0, cl.iter().map(|&n| &code.text[rows[*k][n].at.clone()]).collect()));
             if *on {
                 let hook: Vec<(f32, f32)> = CODE_HOOK.iter().map(|&(a, b)| down(pad + a * hang, y0 + b * lh)).collect();
@@ -1988,6 +1993,7 @@ impl Engine {
                 let mut cell = Out::default();
                 self.put(vt, x - pad, y + pad + offset, pitch, &mut cell, line);
                 out.items.extend(cell.items);
+                #[cfg(test)]
                 out.cols.extend(cell.cols);
                 y += bands[b] + px;
             }

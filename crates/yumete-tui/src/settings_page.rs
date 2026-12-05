@@ -798,6 +798,7 @@ impl Seat {
     }
 
     /// Whether a value is being edited in its cell.
+    #[cfg(test)]
     pub fn in_cell(&self) -> bool {
         self.cell.is_some()
     }

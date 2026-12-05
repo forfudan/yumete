@@ -519,6 +519,7 @@ impl Editor {
     }
 
     /// How many words autodetect is contributing right now.
+    #[doc(hidden)]
     pub fn detected_word_count(&self) -> usize {
         self.detected_words.len()
     }

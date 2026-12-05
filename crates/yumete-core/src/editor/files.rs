@@ -857,7 +857,7 @@ impl Editor {
     /// Warning: **`gn`/`gp` 答不了這件事。** 它們按順序走一圈，而正文和筆記、這一章和上一章
     /// 之間來回切是最常做的一件事——開着五個檔的時候 `gp` 未必回得到剛纔那一個。
     ///
-    /// Warning: **只記 [`Self::show_buffer`] 那一條路。** 換面板（`switch_pane`）和關檔都是直接
+    /// Warning: **只記 [`Self::show_buffer`] 那一條路。** 換面板（`switch_to`）和關檔都是直接
     /// 動 `current` 的，它們不算「看過」：前者兩半同時在屏幕上，後者那一份已經不在了。
     pub fn goto_last_file(&mut self) {
         let Some(id) = self.last_file else {
@@ -1302,6 +1302,7 @@ impl Editor {
     }
 
     /// Whether input is still arriving.
+    #[cfg(test)]
     pub fn inflow_open(&self) -> bool {
         self.inflow.is_some()
     }

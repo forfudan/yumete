@@ -922,12 +922,12 @@ impl Editor {
 
     /// How many files the previews have opened, and how many folders they
     /// have listed.
-    #[doc(hidden)]
+    #[cfg(test)]
     pub fn preview_files_opened(&self) -> usize {
         self.preview_reads.files.get()
     }
 
-    #[doc(hidden)]
+    #[cfg(test)]
     pub fn preview_folders_listed(&self) -> usize {
         self.preview_reads.folders.get()
     }
@@ -941,7 +941,7 @@ impl Editor {
 
     /// How many rows of the paged text are held, for the tests that say a
     /// long file is not held whole.
-    #[doc(hidden)]
+    #[cfg(test)]
     pub fn preview_rows_held(&self) -> usize {
         self.paged.borrow().as_ref().and_then(|p| p.text.as_ref()).map_or(0, |text| text.lines.len())
     }

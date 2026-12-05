@@ -502,6 +502,7 @@ impl Preview {
 
     /// **The visual line holding character `character` of source line
     /// `line`**, its start and end along the page, for the bar beside it.
+    #[cfg(test)]
     pub fn visual_span_of(&self, line: usize, character: usize) -> Option<(f32, f32)> {
         match self.caret(line, character) {
             Some(c) => Some((c.line, c.line + c.thickness)),
@@ -525,10 +526,10 @@ impl Preview {
         self.placed.iter().map(|p| p.laid.right).fold(0.0, f32::max)
     }
 
-    /// **The words drawn between `top` and `top + height`**, block by block:
-    /// for a reader of the screen, a search in the preview, and the tests.
+    /// **The words drawn between `top` and `top + height`**, block by block.
     /// Down a vertical page, `top` and `height` are along the page, from
     /// its right edge, and each column is a line.
+    #[cfg(test)]
     pub fn visible_text(&self, top: f32, height: f32) -> String {
         let mut out = String::new();
         if self.vertical() {

@@ -1467,11 +1467,11 @@ impl Editor {
         self.owed_search
     }
 
-    /// **欠着就當場還掉。** 給没有主循環的那些呼叫方用——測試，以及任何一個
-    /// 「按完就要答案」的地方。
+    /// **欠着就當場還掉。** 給没有主循環的測試用。
     ///
     /// Warning: 前端不要用這一支：它跑的就是那件慢事，而前端的辦法是先畫一幀說「正在
     /// 找…」再跑（見 [`Editor::owed_search`]）。
+    #[cfg(test)]
     pub fn settle_search(&mut self) {
         if self.take_owed_search() {
             self.run_owed_search();

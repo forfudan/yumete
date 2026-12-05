@@ -43,7 +43,7 @@ const COUNTED: usize = 10_000;
 impl Editor {
     /// **A folder that stands in for the system's trash**, so a test moves
     /// files there; `None` gives the system's back.
-    #[doc(hidden)]
+    #[cfg(test)]
     pub fn set_trash_folder(&mut self, folder: Option<PathBuf>) {
         self.trash_folder = folder;
     }

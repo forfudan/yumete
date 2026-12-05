@@ -148,6 +148,7 @@ pub fn cells_of(id: u64) -> Option<(u16, u16)> {
 }
 
 /// The picture preview `id` shows now — for a test.
+#[doc(hidden)]
 pub fn shot_of(id: u64) -> Option<Arc<Shot>> {
     with_board(id, |b| b.shot.clone())
 }

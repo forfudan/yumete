@@ -35,25 +35,10 @@ pub enum Op<'a> {
     New(&'a str),
 }
 
-/// One line of the new text that differs from the old, rendered the way
-/// `wdiff` renders one: `[-什麼走了-]` and `{+什麼來了+}` inline, everything
-/// else as it stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LineChange {
-    /// 0-based line in the **new** text. A line that only lost text is
-    /// reported at the line it was deleted from.
-    pub line: usize,
-    /// The line with the two markers in it.
-    pub marked: String,
-}
-
 /// What was removed, wrapped so it reads as removed.
 const GONE: (&str, &str) = ("[-", "-]");
 /// What was added.
 const NEW: (&str, &str) = ("{+", "+}");
-/// A line break, where one was added or taken away. Drawn, because an
-/// invisible change is the one a writer cannot check.
-const BREAK: &str = "⏎";
 
 /// **One row of one draft** — half of a 「before and after」 pair.
 ///
@@ -313,7 +298,7 @@ pub fn spans(line: &str) -> Vec<crate::markdown::Span> {
         }
     }
     // A pair is two characters each side, and the inside may not be empty:
-    // `line_changes` never writes an empty run, and treating `[--]` as one
+    // `marked` never writes an empty run, and treating `[--]` as one
     // would put a zero-width span on the page.
     let starts = |i: usize, open: (char, char)| {
         chars.get(i) == Some(&open.0) && chars.get(i + 1) == Some(&open.1)
@@ -498,76 +483,6 @@ fn walk_back<'a>(trace: &[Vec<isize>], a: &[&'a str], b: &[&'a str], d_end: usiz
     ops
 }
 
-/// The lines of the new text that differ, with the change marked inline.
-pub fn line_changes(ops: &[Op]) -> Vec<LineChange> {
-    let mut out = Vec::new();
-    let mut line = 0usize;
-    let mut buf = String::new();
-    let mut dirty = false;
-    // Adjacent tokens of the same fate are wrapped once, not one bracket per
-    // 詞: `[-很早很早-]` and not `[-很早-][-很早-]`.
-    let mut run: Option<(bool, String)> = None;
-
-    let flush_run = |run: &mut Option<(bool, String)>, buf: &mut String| {
-        if let Some((added, text)) = run.take() {
-            let (open, close) = if added { NEW } else { GONE };
-            buf.push_str(open);
-            buf.push_str(&text);
-            buf.push_str(close);
-        }
-    };
-
-    for op in ops {
-        match *op {
-            Op::Same(t) => {
-                flush_run(&mut run, &mut buf);
-                if t == "\n" {
-                    if dirty {
-                        out.push(LineChange {
-                            line,
-                            marked: std::mem::take(&mut buf),
-                        });
-                    }
-                    buf.clear();
-                    dirty = false;
-                    line += 1;
-                } else {
-                    buf.push_str(t);
-                }
-            }
-            Op::Gone(t) | Op::New(t) => {
-                let added = matches!(op, Op::New(_));
-                let text = if t == "\n" { BREAK } else { t };
-                match &mut run {
-                    Some((was, acc)) if *was == added => acc.push_str(text),
-                    _ => {
-                        flush_run(&mut run, &mut buf);
-                        run = Some((added, text.to_string()));
-                    }
-                }
-                dirty = true;
-                // A line break that was *added* ends this line of the new text
-                // right here; one that was taken away never existed in it.
-                if added && t == "\n" {
-                    flush_run(&mut run, &mut buf);
-                    out.push(LineChange {
-                        line,
-                        marked: std::mem::take(&mut buf),
-                    });
-                    buf.clear();
-                    dirty = false;
-                    line += 1;
-                }
-            }
-        }
-    }
-    flush_run(&mut run, &mut buf);
-    if dirty {
-        out.push(LineChange { line, marked: buf });
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -578,13 +493,14 @@ mod tests {
         (0..line.chars().count()).map(|i| (i, i + 1)).collect()
     }
 
+    /// Every changed row of both drafts, each as `line- marked` (old) or
+    /// `line+ marked` (new).
     fn changed(old: &str, new: &str) -> Vec<String> {
-        let seg: &dyn Fn(&str) -> Vec<(usize, usize)> = &by_character;
-        let (a, b) = (tokens(old, seg), tokens(new, seg));
-        let ops = script(&a, &b).expect("close enough to diff");
-        line_changes(&ops)
-            .into_iter()
-            .map(|c| format!("{}: {}", c.line, c.marked))
+        let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+        drafts(&a, 1, &b, 1, &by_character)
+            .expect("close enough to diff")
+            .iter()
+            .map(|row| format!("{}{} {}", row.line, if row.gone { '-' } else { '+' }, marked(row)))
             .collect()
     }
 
@@ -596,7 +512,10 @@ mod tests {
         let new = "那年冬天，雪下得極早，鎮上的人都說是好兆頭。";
         assert_eq!(
             changed(old, new),
-            ["0: 那年冬天，雪下得[-很-]{+極+}早，鎮上的人都說是好兆頭。"]
+            [
+                "1- 那年冬天，雪下得[-很-]早，鎮上的人都說是好兆頭。",
+                "1+ 那年冬天，雪下得{+極+}早，鎮上的人都說是好兆頭。",
+            ]
         );
     }
 
@@ -610,37 +529,20 @@ mod tests {
     fn only_the_line_that_changed_is_reported() {
         let old = "第一行\n第二行\n第三行";
         let new = "第一行\n第貳行\n第三行";
-        assert_eq!(changed(old, new), ["1: 第[-二-]{+貳+}行"]);
+        assert_eq!(changed(old, new), ["2- 第[-二-]行", "2+ 第{+貳+}行"]);
     }
 
     #[test]
     fn adjacent_words_are_wrapped_once() {
-        assert_eq!(changed("他很早走了", "他極晚走了"), ["0: 他[-很早-]{+極晚+}走了"]);
-    }
-
-    #[test]
-    fn a_line_break_that_was_added_is_drawn() {
-        let out = changed("上句下句", "上句\n下句");
-        assert_eq!(out, ["0: 上句{+⏎+}"]);
-    }
-
-    #[test]
-    fn a_line_break_that_was_taken_away_is_drawn() {
-        let out = changed("上句\n下句", "上句下句");
-        assert_eq!(out, ["0: 上句[-⏎-]下句"]);
-    }
-
-    #[test]
-    fn a_deleted_line_is_reported_where_it_was() {
-        assert_eq!(changed("甲\n乙\n丙", "甲\n丙"), ["1: [-乙⏎-]丙"]);
+        assert_eq!(changed("他很早走了", "他極晚走了"), ["1- 他[-很早-]走了", "1+ 他{+極晚+}走了"]);
     }
 
     #[test]
     fn punctuation_is_a_token_too() {
         // The 、 the segmenter walked past is a token like the 詞 around it, so
         // a comma that moved reads as a comma that moved.
-        assert_eq!(changed("他說，好。", "他說。"), ["0: 他說[-，好-]。"]);
-        assert_eq!(changed("他說。", "他說，好。"), ["0: 他說{+，好+}。"]);
+        assert_eq!(changed("他說，好。", "他說。"), ["1- 他說[-，好-]。", "1+ 他說。"]);
+        assert_eq!(changed("他說。", "他說，好。"), ["1- 他說。", "1+ 他說{+，好+}。"]);
     }
 
     #[test]
@@ -707,17 +609,5 @@ mod spans_tests {
         assert!(kinds("關上了-]").is_empty());
         assert!(kinds("[--]").is_empty(), "空的一對是零寬，不畫");
         assert!(kinds("{+没關上").is_empty());
-    }
-
-    /// 換行畫成 `⏎`，而它也要進着色的那一段。
-    ///
-    /// 看不見的變動正是最需要畫出來的那一種。
-    #[test]
-    fn the_break_mark_is_coloured_like_anything_else() {
-        assert_eq!(kinds("上句[-⏎-]下句"), [
-            (Kind::Marker, "[-".to_string()),
-            (Kind::Gone, super::BREAK.to_string()),
-            (Kind::Marker, "-]".to_string()),
-        ]);
     }
 }

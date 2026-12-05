@@ -1322,6 +1322,7 @@ impl Editor {
     /// padding that squares a table up is drawn too (#212), and that padding
     /// is **derived**, it is on nearly every page of documentation, and no
     /// caller ever means it.
+    #[doc(hidden)]
     pub fn has_candidate(&self) -> bool {
         !self.candidate.is_empty()
     }

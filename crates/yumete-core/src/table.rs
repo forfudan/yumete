@@ -338,12 +338,7 @@ impl Schema {
 }
 
 /// The schema the `datapackage.json` beside `path` gives it, with the file
-/// that holds it; problems with a schema that did not parse are dropped.
-pub fn schema_for(path: &Path) -> Option<(PathBuf, Schema)> {
-    schema_for_reporting(path).0
-}
-
-/// [`schema_for`], and what went wrong with the schemas that did not work.
+/// that holds it, and what went wrong with the schemas that did not work.
 ///
 /// A schema with a typo in it must not be dropped on the floor: the file would
 /// open with its labels, computed fields and links silently missing, and the
@@ -961,7 +956,7 @@ mod tests {
         let csv = deep.join("yuhao_division_golden_source.csv");
         std::fs::write(&csv, "char,ids_y,ids_g,weight\n一,⿰木目,⿰木目,1\n").unwrap();
 
-        let (found, schema) = schema_for(&csv).expect("found beside the file");
+        let (found, schema) = schema_for_reporting(&csv).0.expect("found beside the file");
         assert!(found.ends_with(DATAPACKAGE));
         assert_eq!(schema.columns.len(), 4);
 
@@ -970,11 +965,11 @@ mod tests {
         std::fs::create_dir_all(&nested).unwrap();
         let same = nested.join("yuhao_division_golden_source.csv");
         std::fs::write(&same, "char\n一\n").unwrap();
-        assert!(schema_for(&same).is_none());
+        assert!(schema_for_reporting(&same).0.is_none());
 
         let other = deep.join("notes.csv");
         std::fs::write(&other, "a,b\n1,2\n").unwrap();
-        assert!(schema_for(&other).is_none());
+        assert!(schema_for_reporting(&other).0.is_none());
 
         std::fs::remove_dir_all(&root).ok();
     }

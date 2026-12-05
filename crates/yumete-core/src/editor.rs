@@ -3321,10 +3321,6 @@ pub struct Editor {
     /// 核心要知道，是因為 `:w` 與 `:q` 在它開着的時候說的是**它**：面板上按 `:w`
     /// 想存的是設定，不是眼前這個緩衝區。
     settings_open: bool,
-    /// 面板開着時按過 `:w`。
-    settings_save: bool,
-    /// 面板開着時按過 `:q` —— `Some(force)`，`force` 是打了 `!`（不管没存的）。
-    settings_close: Option<bool>,
     /// **What the `:genda` family asked of the typing page**, for the front
     /// end that holds it to take; the page itself is the front end's.
     genda_asks: Vec<crate::genda::Ask>,
@@ -5223,8 +5219,6 @@ impl Editor {
             word_page_open: false,
             word_page_close: false,
             genda_switches: crate::genda::Switches::default(),
-            settings_save: false,
-            settings_close: None,
             hover_query: None,
             hovered: None,
             info_asked: None,

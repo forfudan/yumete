@@ -230,6 +230,7 @@ fn read_word_list() -> Option<yumete_core::DictionarySegmenter> {
 /// Text only. Colour is what the theme tests already check cell by cell; what
 /// a picture is wanted for is where things are — the wrap, the caret, the
 /// gutter, the panel, the 縱 that the page is laid out in.
+#[doc(hidden)]
 pub fn frame_to_text(
     editor: &mut Editor,
     config: &Config,
@@ -315,6 +316,7 @@ impl<'a> From<Option<&'a yumete_config::panel::Panel>> for Pages<'a> {
 /// shows is what the terminal would show — no palette, no approximation, the
 /// actual bytes the renderer produced — and every cell is placed by its
 /// column, so the browser's font cannot move it ([`shot_html`]).
+#[cfg(test)]
 pub fn frame_to_html(
     editor: &mut Editor,
     config: &Config,

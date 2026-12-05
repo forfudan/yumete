@@ -364,6 +364,7 @@ pub struct Goal {
 }
 
 impl Goal {
+    #[cfg(test)]
     pub fn is_set(&self) -> bool {
         self.speed.is_some() || self.kps.is_some() || self.accuracy.is_some() || self.clean
     }

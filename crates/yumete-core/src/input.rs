@@ -233,15 +233,6 @@ impl Key {
     }
 }
 
-/// **A macro written as text**, the way helix writes one into its register
-/// (`record_macro`): a plain character as itself, any other key in angle
-/// brackets by helix's name for it — `ihello<esc>`, `<C-w>v`, `<space>`.
-/// Chosen for both keymaps, so `"ap` shows a macro and an
-/// edited line can be yanked back and played.
-pub fn macro_text(keys: &[Key]) -> String {
-    macro_text_with_commits(keys, &[])
-}
-
 /// The marks a commit is written between in a macro's text
 /// ([`macro_text_with_commits`]). Neither is a key's name, and a `<` inside
 /// a commit is written `<lt>`, so neither can turn up any other way.
@@ -256,7 +247,13 @@ pub enum MacroStep {
     Commit(String),
 }
 
-/// [`macro_text`], with the runs of `keys` in `commits` written as commits:
+/// **A macro written as text**, the way helix writes one into its register
+/// (`record_macro`): a plain character as itself, any other key in angle
+/// brackets by helix's name for it — `ihello<esc>`, `<C-w>v`, `<space>`.
+/// Chosen for both keymaps, so `"ap` shows a macro and an
+/// edited line can be yanked back and played.
+///
+/// The runs of `keys` in `commits` are written as commits:
 /// `r<commit>你好</commit>`. A commit `r` takes writes the whole of it over
 /// the selection, which its characters played one by one as keys would not
 /// do, so the macro has to say where it begins and ends.
@@ -339,7 +336,7 @@ pub fn macro_steps(text: &str) -> Result<Vec<MacroStep>, String> {
     }
 }
 
-/// **The keys a macro's text names**: [`macro_text`] read back, as helix's
+/// **The keys a macro's text names**: [`macro_text_with_commits`] read back, as helix's
 /// `parse_macro` reads it. A `>` with no `<` and a name nobody knows are
 /// errors, answered with what was not understood. Text yanked rather than
 /// recorded may hold control characters, as vim's registers do: a line
@@ -456,7 +453,7 @@ mod tests {
     /// vim's registers hold too.
     #[test]
     fn a_macro_is_written_as_helix_writes_it() {
-        use super::{macro_keys, macro_text, Key};
+        use super::{macro_keys, macro_text_with_commits, Key};
         let keys = [
             Key::Char('i'),
             Key::Char('a'),
@@ -473,7 +470,7 @@ mod tests {
             Key::ShiftLeft,
             Key::ShiftEnd,
         ];
-        let text = macro_text(&keys);
+        let text = macro_text_with_commits(&keys, &[]);
         assert_eq!(text, "ia<space><lt>中<esc><C-w>v<A-o><S-tab><ret><minus><S-left><S-end>");
         assert_eq!(macro_keys(&text), Ok(keys.to_vec()));
         assert_eq!(macro_keys("dd\n\u{1b}\u{17}"), Ok(vec![Key::Char('d'), Key::Char('d'), Key::Enter, Key::Esc, Key::Ctrl('w')]));
@@ -545,8 +542,8 @@ mod tests {
     /// read back, as helix spells it.
     #[test]
     fn alt_enter_is_written_as_helix_writes_it() {
-        use super::{macro_keys, macro_text, Key};
-        assert_eq!(macro_text(&[Key::Alt('\n')]), "<A-ret>");
+        use super::{macro_keys, macro_text_with_commits, Key};
+        assert_eq!(macro_text_with_commits(&[Key::Alt('\n')], &[]), "<A-ret>");
         assert_eq!(macro_keys("<A-ret>"), Ok(vec![Key::Alt('\n')]));
         assert_eq!(macro_keys("<A-enter>"), Ok(vec![Key::Alt('\n')]));
     }

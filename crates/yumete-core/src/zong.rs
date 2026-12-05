@@ -593,15 +593,6 @@ impl Slot {
     }
 }
 
-/// [`line_slots_in`] with **nothing off the page**, whatever the grid was told.
-///
-/// The name says so: it takes a `Grid` and ignores the hidden runs, and a
-/// public API must not contradict the value it is handed. Everything that
-/// draws goes through [`line_slots_in`].
-pub fn line_slots_plain(text: &str, grid: Grid) -> Vec<Slot> {
-    line_slots_in(text, grid, &[])
-}
-
 /// Split a line into the rows a 縱 draws it as.
 ///
 /// With `ruby` off this is just the slot run: one grapheme per row, half-width
@@ -2448,6 +2439,7 @@ pub fn chars_drawn(rope: &Rope, zongs: &[Zong], grid: Grid) -> Vec<(usize, usize
 /// Takes the one setting it uses rather than a whole [`Grid`]: taking the page
 /// and reading only `tatechuyoko` from it is API that contradicts the value it
 /// is handed.
+#[cfg(test)]
 pub fn slot_text(text: &str, at_most: usize) -> Vec<String> {
     let offsets = slot_offsets(text, at_most);
     let chars: Vec<char> = text.chars().collect();
@@ -2750,7 +2742,7 @@ mod tests {
                 assert_eq!(drawn, zong.slots, "縱 {i} at width {zong_len}");
                 seen += drawn;
             }
-            let total = line_slots_plain(rope.line(0).to_string().trim_end(), grid).len();
+            let total = line_slots_in(rope.line(0).to_string().trim_end(), grid, &[]).len();
             assert_eq!(seen, total, "width {zong_len}: {} 縱", zongs.len());
             // And every character's own position agrees with the layout.
             for pos in 0..rope.len_chars() {
@@ -2778,7 +2770,7 @@ mod tests {
         // A Chinese paragraph is marked by an indent of two 字, not by a blank
         // line — and the blank line costs a whole 縱 of the page.
         let grid = Grid { indent: 2, ..G };
-        let slots = line_slots_plain("那年冬天", grid);
+        let slots = line_slots_in("那年冬天", grid, &[]);
         assert_eq!(slots.len(), 6, "two empty squares, then four characters");
         assert!(slots[0].text.is_empty() && slots[0].start == slots[0].end);
         assert!(slots[1].text.is_empty());
@@ -2803,16 +2795,16 @@ mod tests {
             "# 第一章", "- 一項", "+ 一項", "> 引文", "| a | b |", "```", "~~~",
             "[^1]: 一條腳註", "  已經縮進了",
         ] {
-            let slots = line_slots_plain(line, grid);
+            let slots = line_slots_in(line, grid, &[]);
             assert!(
                 slots.first().is_some_and(|s| !s.text.is_empty()),
                 "{line:?} should not be indented"
             );
         }
         // A blank line stays blank.
-        assert!(line_slots_plain("", grid).is_empty());
+        assert!(line_slots_in("", grid, &[]).is_empty());
         // …but a paragraph may perfectly well open with a link.
-        let slots = line_slots_plain("[書名](a.md) 是這樣寫的。", grid);
+        let slots = line_slots_in("[書名](a.md) 是這樣寫的。", grid, &[]);
         assert!(slots[0].text.is_empty() && slots[1].text.is_empty(), "{slots:?}");
     }
 
@@ -3121,7 +3113,7 @@ mod tests {
     #[test]
     fn a_ruby_group_spaces_its_base_against_the_reading() {
         let ruby = RUBY;
-        let slots = line_slots_plain("他<ruby>口<rt>kǒu</rt></ruby>很", RUBY);
+        let slots = line_slots_in("他<ruby>口<rt>kǒu</rt></ruby>很", RUBY, &[]);
         let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(
             bodies,
@@ -3145,7 +3137,7 @@ mod tests {
     /// longer of the two.
     #[test]
     fn a_group_reading_is_centred_against_its_word() {
-        let slots = line_slots_plain("<ruby>上海話<rt>zon</rt></ruby>好", RUBY);
+        let slots = line_slots_in("<ruby>上海話<rt>zon</rt></ruby>好", RUBY, &[]);
         let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(bodies, ["上", "海", "話", "好"]);
         let readings: Vec<Option<char>> = slots.iter().map(|s| s.ruby).collect();
@@ -3154,22 +3146,23 @@ mod tests {
         // Two rows of reading over four of base: one row of space above it and
         // one below, rather than the reading starting at the top and pointing
         // at 上.
-        let slots = line_slots_plain("<ruby>上海話劇<rt>zo</rt></ruby>好", RUBY);
+        let slots = line_slots_in("<ruby>上海話劇<rt>zo</rt></ruby>好", RUBY, &[]);
         let readings: Vec<Option<char>> = slots.iter().map(|s| s.ruby).collect();
         assert_eq!(readings, [None, Some('z'), Some('o'), None, None]);
 
         // An odd row left over goes below, so a reading never sits lower than
         // the middle of its word.
-        let slots = line_slots_plain("<ruby>上海話<rt>zo</rt></ruby>好", RUBY);
+        let slots = line_slots_in("<ruby>上海話<rt>zo</rt></ruby>好", RUBY, &[]);
         let readings: Vec<Option<char>> = slots.iter().map(|s| s.ruby).collect();
         assert_eq!(readings, [Some('z'), Some('o'), None, None]);
     }
 
     #[test]
     fn two_adjacent_readings_do_not_collide() {
-        let slots = line_slots_plain(
+        let slots = line_slots_in(
             "<ruby>口<rt>kǒu</rt></ruby><ruby>囗<rt>wéi</rt></ruby>",
             RUBY,
+            &[],
         );
         assert_eq!(slots.len(), 6, "three rows each");
         let readings: String = slots.iter().filter_map(|s| s.ruby).collect();
@@ -3209,7 +3202,7 @@ mod tests {
 
     #[test]
     fn a_reading_shorter_than_its_base_does_not_shrink_it() {
-        let slots = line_slots_plain("<ruby>漢字<rt>hz</rt></ruby>", RUBY);
+        let slots = line_slots_in("<ruby>漢字<rt>hz</rt></ruby>", RUBY, &[]);
         let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(bodies, ["漢", "字"]);
         assert_eq!(
@@ -3222,7 +3215,7 @@ mod tests {
     /// read and edited.
     #[test]
     fn ruby_off_shows_the_markup() {
-        let slots = line_slots_plain("<ruby>口<rt>kǒu</rt></ruby>", G);
+        let slots = line_slots_in("<ruby>口<rt>kǒu</rt></ruby>", G, &[]);
         let bodies: String = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(bodies, "<ruby>口<rt>kǒu</rt></ruby>");
         assert!(slots.iter().all(|s| s.ruby.is_none()));
@@ -3299,7 +3292,7 @@ mod tests {
     #[test]
     fn a_mark_hangs_beside_the_character_it_follows() {
         let hanging = G.with_hanging(true);
-        let slots = line_slots_plain("春江。潮水，", hanging);
+        let slots = line_slots_in("春江。潮水，", hanging, &[]);
         let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(bodies, ["春", "江", "潮", "水"], "four rows, not six");
         assert_eq!(
@@ -3309,14 +3302,14 @@ mod tests {
         );
 
         // Off, they take a square each, as they did.
-        assert_eq!(line_slots_plain("春江。", G).len(), 3);
+        assert_eq!(line_slots_in("春江。", G, &[]).len(), 3);
     }
 
     /// An opening bracket introduces what follows it, so it hangs beside *that*
     /// character — which is also what keeps the text column unbroken.
     #[test]
     fn an_opener_hangs_on_the_character_it_introduces() {
-        let slots = line_slots_plain("曰「春江", G.with_hanging(true));
+        let slots = line_slots_in("曰「春江", G.with_hanging(true), &[]);
         assert_eq!(
             slots.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(),
             ["曰", "春", "江"],
@@ -3715,7 +3708,7 @@ mod tests {
         // left the bracket as a row of its own — the square hanging exists to
         // save.
         let grid = Grid::plain(8, Dialects::only(crate::ruby::Dialect::Html)).with_hanging(true);
-        let slots = line_slots_plain("曰「<ruby>漢<rt>hàn</rt></ruby>字", grid);
+        let slots = line_slots_in("曰「<ruby>漢<rt>hàn</rt></ruby>字", grid, &[]);
         let texts: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         let marks: Vec<Option<char>> = slots.iter().map(|s| s.mark).collect();
         // Three rows of reading above, then 漢 carrying the bracket, then 字.
@@ -3733,7 +3726,7 @@ mod tests {
         // The margin is one cell. A full-width mark in it spills onto the 縱 to
         // the right; a narrow one is what the margin was sized for.
         let grid = Grid::plain(8, Dialects::NONE).with_hanging(true);
-        let slots = line_slots_plain("春。夏、秋「冬」", grid);
+        let slots = line_slots_in("春。夏、秋「冬」", grid, &[]);
         let marks: Vec<Option<char>> = slots.iter().map(|s| s.mark).collect();
         // 秋 carries nothing: the 「 after it waits for 冬, which it introduces.
         // Warning: The closing 」 finds 冬's margin already taken, and **keeps a
@@ -3748,7 +3741,7 @@ mod tests {
 
         // A mark with no narrow form keeps its square rather than making the
         // margin two cells wide for every 縱 on the page.
-        let slots = line_slots_plain("讀《詩》", grid);
+        let slots = line_slots_in("讀《詩》", grid, &[]);
         let texts: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(texts, ["讀", "︽", "詩", "︾"]);
         assert!(slots.iter().all(|s| s.mark.is_none()));
@@ -3764,7 +3757,7 @@ mod tests {
         // Before this, the second mark took a margin row of its own and the
         // text square beside it was left empty — a hole in the middle of the
         // column, at the end of almost every line of Chinese dialogue.
-        let slots = line_slots_plain("春。」", G.with_hanging(true));
+        let slots = line_slots_in("春。」", G.with_hanging(true), &[]);
         assert_eq!(slots.len(), 2, "a row for the pair, not one each");
         assert_eq!(slots[0].text, "春");
         assert_eq!(slots[0].mark, None, "the 。 came back out of the margin");
@@ -3776,13 +3769,13 @@ mod tests {
         assert_eq!(slots[1].start + 2, slots[1].end);
 
         // One mark still hangs — that is where the space is actually saved.
-        let slots = line_slots_plain("春。夏", G.with_hanging(true));
+        let slots = line_slots_in("春。夏", G.with_hanging(true), &[]);
         assert_eq!(slots[0].mark, Some('｡'));
 
         // …and a closing bracket after a base that is carrying its own opener
         // is not a cluster: 「 belongs *before* 冬, and pulling it out would
         // put it after the character it opens.
-        let slots = line_slots_plain("秋「冬」", G.with_hanging(true));
+        let slots = line_slots_in("秋「冬」", G.with_hanging(true), &[]);
         let marks: Vec<Option<char>> = slots.iter().map(|s| s.mark).collect();
         // …and the closing bracket keeps a square rather than a hole (#231).
         assert_eq!(marks, [None, Some('｢'), None]);
@@ -3809,7 +3802,7 @@ mod tests {
             "春。」」」",
             "春？」」",
         ] {
-            let slots = line_slots_plain(line, G.with_hanging(true));
+            let slots = line_slots_in(line, G.with_hanging(true), &[]);
             assert!(
                 slots.iter().all(|s| !s.text.is_empty()),
                 "{line}: a blank square in the column: {slots:?}"
@@ -3818,7 +3811,7 @@ mod tests {
         // What each of them actually comes to, so a change here has to be
         // meant rather than merely allowed.
         let shape = |line: &str| -> Vec<(String, Option<char>)> {
-            line_slots_plain(line, G.with_hanging(true))
+            line_slots_in(line, G.with_hanging(true), &[])
                 .iter()
                 .map(|s| (s.text.clone(), s.mark))
                 .collect()
@@ -3852,14 +3845,14 @@ mod tests {
             ("春。」", vec!["春", "｡｣"]),
             ("春、」", vec!["春", "､｣"]),
         ] {
-            let slots = line_slots_plain(line, G.with_hanging(true));
+            let slots = line_slots_in(line, G.with_hanging(true), &[]);
             let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
             assert_eq!(bodies, want, "{line}");
         }
         // The other three: neither mark hangs, each takes a square, and the
         // glyphs are the **vertical** forms — not an ASCII twin in sight.
         for (line, second) in [("春？」", '︖'), ("春！」", '︕'), ("春，」", '︐')] {
-            let slots = line_slots_plain(line, G.with_hanging(true));
+            let slots = line_slots_in(line, G.with_hanging(true), &[]);
             assert_eq!(slots.len(), 3, "{line}: a square each");
             assert_eq!(slots[0].text, "春");
             assert_eq!(slots[0].mark, None, "{line}: it came back out of the margin");
@@ -3877,14 +3870,14 @@ mod tests {
         // Warning: And one of them alone still hangs — that is where the space is
         // saved, and a lone mark in a half-cell margin is what the ASCII twin
         // is *for*.
-        let slots = line_slots_plain("春？夏", G.with_hanging(true));
+        let slots = line_slots_in("春？夏", G.with_hanging(true), &[]);
         assert_eq!(slots[0].mark, Some('?'));
     }
 
     /// The reading gives way upward, leaving the base's own row for a mark.
     #[test]
     fn a_reading_moves_above_its_base_when_marks_hang() {
-        let slots = line_slots_plain("<ruby>漢<rt>hàn</rt></ruby>。", RUBY.with_hanging(true));
+        let slots = line_slots_in("<ruby>漢<rt>hàn</rt></ruby>。", RUBY.with_hanging(true), &[]);
         let bodies: Vec<&str> = slots.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(bodies, ["", "", "", "漢"], "three rows of space, then 漢");
         assert_eq!(
@@ -4013,7 +4006,7 @@ mod forms_tests {
     #[test]
     fn the_render_level_decides_the_vertical_forms() {
         let texts = |forms: Forms| -> Vec<String> {
-            line_slots_plain("他说：“走。”", Grid::plain(20, Dialects::NONE).with_forms(forms))
+            line_slots_in("他说：“走。”", Grid::plain(20, Dialects::NONE).with_forms(forms), &[])
                 .into_iter()
                 .map(|s| s.text)
                 .collect()

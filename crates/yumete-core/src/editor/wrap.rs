@@ -279,7 +279,8 @@ impl Editor {
         buffer.local().tab_spaces.or(buffer.guessed().tab_spaces).unwrap_or(self.tab_spaces_global)
     }
 
-    /// The count typed so far (`3` of a pending `3w`), for the status line.
+    /// The count typed so far (`3` of a pending `3w`).
+    #[cfg(test)]
     pub fn pending_count(&self) -> Option<usize> {
         self.count
     }

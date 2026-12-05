@@ -1277,10 +1277,10 @@ mod key_tree_tests {
         assert!(problems.iter().any(|p| p.contains("[keys.normal.space.b] x 與 [keys.normal] <space>bx 是同一個鍵")), "{problems:?}");
 
         let ed = laid("[keys.normal.space.b]\ne = { label = \"no run\" }\nf = { run = \":write\", label = \"save\" }\n");
-        let notes = ed.key_notes().join(" ");
-        assert!(notes.contains("<Space>be 是空的鍵組"), "{notes}");
+        let mistakes = ed.key_mistakes().join(" ");
+        assert!(mistakes.contains("<Space>be 是空的鍵組"), "{mistakes}");
         let ed = laid("[keys.normal.space.w]\nlabel = \"windows\"\n");
-        assert!(!ed.key_notes().join(" ").contains("空的鍵組"), "a built-in group renamed is not hollow");
+        assert!(!ed.key_mistakes().join(" ").contains("空的鍵組"), "a built-in group renamed is not hollow");
     }
 
     /// **A table grid's group that takes a key is said too**: `Q` replays a
@@ -1391,14 +1391,13 @@ mod key_tree_tests {
         assert!(ed.pending_menu().is_none(), "x closed the group");
         assert_eq!(ed.current_buffer().text(), "one two three", "and typed nothing");
         assert_eq!(ed.cursor(), 0, "nor moved");
-        let notes = ed.key_notes();
-        assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(notes[0].contains("<Space>f"), "{notes:?}");
+        let note = ed.taken_keys_note().expect("the table took a key");
+        assert!(note.contains("<Space>f"), "{note}");
+        assert!(ed.key_mistakes().is_empty(), "taking a key is not a mistake: {:?}", ed.key_mistakes());
         // Several, and deeper ones, on one line by their whole path.
         let ed = laid("[keys.normal.space.f]\nn = \":new\"\n[keys.normal.space.b]\nd = \":buffer-close\"\n");
-        let notes = ed.key_notes();
-        assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(notes[0].contains("<Space>f") && notes[0].contains("<Space>b"), "{notes:?}");
+        let note = ed.taken_keys_note().expect("the tables took keys");
+        assert!(note.contains("<Space>f") && note.contains("<Space>b"), "{note}");
     }
 
     /// **A run written flat keeps the keys before it**: `"<space>bd"` holds
@@ -1601,14 +1600,14 @@ q = ":quit"
             ed.on_key(Key::Home);
             press(&mut ed, " wz");
             assert_eq!(ed.selection() == (0, 13), select, "{config}");
-            let notes = ed.key_notes();
+            let mistakes = ed.key_mistakes();
             let (kept, lost) = match select {
                 true => ("<C-w>z", "<Space>wz"),
                 false => ("<Space>wz", "<C-w>z"),
             };
-            assert_eq!(notes.len(), 1, "{notes:?}");
-            let at = |path: &str| notes[0].find(path);
-            assert!(at(kept).is_some_and(|k| at(lost).is_some_and(|l| k < l)), "{notes:?}");
+            assert_eq!(mistakes.len(), 1, "{mistakes:?}");
+            let at = |path: &str| mistakes[0].find(path);
+            assert!(at(kept).is_some_and(|k| at(lost).is_some_and(|l| k < l)), "{mistakes:?}");
         }
         // vim's two doors into Space, `\` and Space itself.
         for (config, select) in [
@@ -1619,7 +1618,7 @@ q = ":quit"
             press(&mut ed, "\\x");
             let (from, to) = ed.selection();
             assert_eq!(from == 0 && to >= 12, select, "{config}: {from}..{to}");
-            assert_eq!(ed.key_notes().len(), 1, "{config}");
+            assert_eq!(ed.key_mistakes().len(), 1, "{config}");
         }
     }
 
@@ -1671,10 +1670,11 @@ q = ":quit"
     #[test]
     fn the_note_quotes_a_comma_and_forgets_a_group_taken_back() {
         let ed = laid("[keys.normal.\",\"]\nx = \"select_all\"\n[keys.normal.space.f]\nn = \":new\"\n");
-        let notes = ed.key_notes();
-        assert!(notes[0].contains("\",\", <Space>f"), "{notes:?}");
+        let note = ed.taken_keys_note().expect("the tables took keys");
+        assert!(note.contains("\",\", <Space>f"), "{note}");
         let ed = laid("[keys]\npreset = \"vim\"\n[keys.normal.space.f]\nn = \":new\"\n[keys.vim.normal]\n\"<space>f\" = \"file_picker\"\n");
-        assert!(ed.key_notes().is_empty(), "{:?}", ed.key_notes());
+        assert_eq!(ed.taken_keys_note(), None);
+        assert!(ed.key_mistakes().is_empty(), "{:?}", ed.key_mistakes());
     }
 
     /// **A key made a group is not shown for the action it had**: with

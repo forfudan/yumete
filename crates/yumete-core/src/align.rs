@@ -199,6 +199,7 @@ impl Alignment {
     }
 
     /// The fold holding `line` of `side`, as its place in [`Self::folds`].
+    #[cfg(test)]
     pub fn fold_of(&self, side: Side, line: usize) -> Option<usize> {
         let folds = self.folds();
         let at = folds.partition_point(|r| r.on(side).end <= line);

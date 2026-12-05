@@ -256,10 +256,10 @@ impl Editor {
                 Ok(CommandOutcome::Continue)
             }
             Command::Write(path) => {
-                // **設置面板開着的時候，`:w` 說的是它。** 不分這一下，面板上按
-                // 存盤會把眼前那一章寫一遍——看起來像没反應，而動的是別的東西。
+                // **設置面板開着的時候，`:w` 不碰眼前那一章。** 面板每改一處當場寫下，
+                // 自己的 `:` 行也歸它自己；萬一有一句 `:w` 走到這裏，寫的會是面板後面
+                // 那一章——看起來像没反應，而動的是別的東西。
                 if self.settings_open {
-                    self.settings_save = true;
                     return Ok(CommandOutcome::Continue);
                 }
                 self.write_current(path.as_deref())?;
@@ -288,12 +288,9 @@ impl Editor {
                 self.ask_the_typing_page(ask);
                 Ok(CommandOutcome::Continue)
             }
-            // `:w!` 與 `:up` 同 `:w`：面板開着的時候它們說的也是面板。Warning: 不接的
+            // `:w!` 與 `:up` 同 `:w`：面板開着的時候不寫那一章。Warning: 不接的
             // 話，在設置頁上打 `:w!` 會**存眼前那一章**——看起來像設定存下去了。
-            Command::WriteForce(_) | Command::Update if self.settings_open => {
-                self.settings_save = true;
-                Ok(CommandOutcome::Continue)
-            }
+            Command::WriteForce(_) | Command::Update if self.settings_open => Ok(CommandOutcome::Continue),
             Command::WriteForce(path) => {
                 self.write_forcing(path.as_deref(), true)?;
                 Ok(CommandOutcome::Continue)
@@ -399,10 +396,9 @@ impl Editor {
                 self.word_page_close = true;
                 Ok(CommandOutcome::Continue)
             }
-            Command::Quit { force } | Command::QuitAll { force } | Command::QuitError { force, .. }
-                if self.settings_open =>
-            {
-                self.settings_close = Some(force);
+            // The settings panel closes itself on its own `:` line; a quit
+            // that reaches the core while it is in front closes nothing behind it.
+            Command::Quit { .. } | Command::QuitAll { .. } | Command::QuitError { .. } if self.settings_open => {
                 Ok(CommandOutcome::Continue)
             }
             Command::Quit { force } => self.quit(force),
@@ -568,30 +564,15 @@ impl Editor {
                 self.format_ruby(dialect);
                 Ok(CommandOutcome::Continue)
             }
-            // `:wq` 在面板上是「存了再關」，兩張條子一起放。
-            Command::WriteQuit { .. } if self.settings_open => {
-                self.settings_save = true;
-                self.settings_close = Some(false);
-                Ok(CommandOutcome::Continue)
-            }
+            // `:wq` 在面板上歸面板：眼前那一章既不存也不關。
+            Command::WriteQuit { .. } if self.settings_open => Ok(CommandOutcome::Continue),
             // Warning: **`:x` 也要接住。** 它本來是 `write_then_quit`——面板開着的時候
             // 那一支會存眼前那一章、**再把整個編輯器關掉**，而按的人以為自己只是
-            // 關了一扇設置頁。存了再關，同 `:wq`。
-            Command::Exit { .. } if self.settings_open => {
-                self.settings_save = true;
-                self.settings_close = Some(false);
-                Ok(CommandOutcome::Continue)
-            }
-            // `:wqa` on the panel is `:wa` and then `:wq` on the panel: every
-            // buffer saved, the panel saved and closed, and the editor left
-            // standing, for the reason `:qa` gives above. **Not a forced
-            // close, bang or not**: a panel whose own save fails has to stay
-            // open with its message, not close and take the edits with it.
-            Command::WriteQuitAll { .. } if self.settings_open => {
-                self.settings_save = true;
-                self.settings_close = Some(false);
-                self.write_all()
-            }
+            // 關了一扇設置頁。同 `:wq`。
+            Command::Exit { .. } if self.settings_open => Ok(CommandOutcome::Continue),
+            // `:wqa` on the panel is `:wa`: every buffer saved, and the
+            // editor left standing, for the reason `:x` gives above.
+            Command::WriteQuitAll { .. } if self.settings_open => self.write_all(),
             Command::WriteQuit { path, force } => self.write_then_quit(path, false, force),
             Command::WriteQuitAll { force } => self.write_quit_all(force),
             // `:x` and `:xit`: the same, and the save is skipped when nothing
@@ -604,12 +585,6 @@ impl Editor {
                 }
                 self.write_current(None)?;
                 Ok(CommandOutcome::Continue)
-            }
-            // Warning: **`:wa` 也要存面板。** 「全都存」而設定一個字節没落盤，狀態行
-            // 還報存成功——同 `:w` 那條的理由逐字相同。緩衝區照舊存。
-            Command::WriteAll { force } if self.settings_open => {
-                self.settings_save = true;
-                self.write_all_forcing(force)
             }
             Command::WriteAll { force } => self.write_all_forcing(force),
             Command::Search { pattern, by } => {
@@ -1071,13 +1046,9 @@ impl Editor {
             Command::CloseBuffer { force } => self.close_buffer(force),
             Command::CloseOtherBuffers { force } => self.close_buffers(false, force),
             Command::CloseAllBuffers { force } => self.close_buffers(true, force),
-            // On the settings panel it is `:wq` there: the panel saved and shut,
-            // the chapter behind it left alone.
-            Command::WriteBufferClose { .. } if self.settings_open => {
-                self.settings_save = true;
-                self.settings_close = Some(false);
-                Ok(CommandOutcome::Continue)
-            }
+            // On the settings panel it is `:wq` there: the chapter behind it
+            // left alone.
+            Command::WriteBufferClose { .. } if self.settings_open => Ok(CommandOutcome::Continue),
             Command::WriteBufferClose { .. } if self.page_window_has_the_keys() => {
                 self.status = say!("preview.nothing-to-write");
                 Ok(CommandOutcome::Continue)

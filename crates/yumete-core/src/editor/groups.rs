@@ -638,6 +638,7 @@ impl Editor {
     /// the `mi`/`ma`/`ms`/`mr` pairs take a letter or a bracket the writer
     /// chooses, so there is no list for a document to be checked against.
     /// `t` is vi's till, one of those; the table group is `Space t`.
+    #[doc(hidden)]
     pub fn keys_after(leader: char) -> Option<Vec<String>> {
         Some(match leader {
             // 空 is the first character of how the documents spell it: `空格 f`.

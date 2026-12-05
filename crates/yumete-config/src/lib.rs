@@ -4571,6 +4571,7 @@ impl Config {
     /// `from_toml` throws the complaints away (it is a test helper and two
     /// callers want only the values). This is the entry the domain test uses:
     /// 「每一項聲明的域，配置那一頭真的攔得住嗎」。
+    #[doc(hidden)]
     pub fn from_toml_saying(source: &str) -> (Config, Vec<String>) {
         let mut problems = Vec::new();
         let config = toml::from_str::<RawConfig>(source)
@@ -4586,7 +4587,8 @@ impl Config {
             .into_config()
     }
 
-    /// Merge a `global` then a `local` TOML source (used in tests).
+    /// Merge a `global` then a `local` TOML source.
+    #[cfg(test)]
     pub fn from_sources(global: Option<&str>, local: Option<&str>) -> Config {
         let mut raw = RawConfig::default();
         if let Some(g) = global {

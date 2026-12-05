@@ -73,19 +73,6 @@ impl Refers {
     }
 }
 
-impl Refers {
-    /// The panel's ring, the way a which-key panel is named.
-    pub fn title(self) -> String {
-        match self {
-            Refers::Note => say!("complete.footnote"),
-            Refers::Anchor => say!("complete.heading"),
-            Refers::Section => say!("complete.page-heading"),
-            Refers::File => say!("complete.file"),
-            Refers::Cite | Refers::Label => say!("complete.citation"),
-        }
-    }
-}
-
 /// One thing the trigger can be finished with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
@@ -616,29 +603,6 @@ impl Editor {
             }
         }
         self.dismiss_reference();
-    }
-
-    /// What the panel draws: the ring's name, the rows, and which one Tab is
-    /// standing on.
-    ///
-    /// `None` for the highlight until Tab has been pressed once — nothing has
-    /// been written yet, so nothing is chosen yet.
-    pub fn reference_menu(&self) -> Option<(String, Vec<Candidate>, Option<usize>)> {
-        if self.mode != Mode::Insert {
-            return None;
-        }
-        match &self.reference {
-            Some(walk) => Some((
-                walk.refers.title(),
-                walk.choices.clone(),
-                Some(walk.index.min(walk.choices.len().saturating_sub(1))),
-            )),
-            None if self.reference_dismissed() => None,
-            None => {
-                let offer = self.reference_offer()?;
-                Some((offer.refers.title(), offer.choices, None))
-            }
-        }
     }
 
     /// Step Tab through the references, writing each one into the buffer.

@@ -711,6 +711,7 @@ impl UserWords {
 
     /// **Forget a word yumete learned**: every line of its own 用户詞庫 for
     /// `word`. Gives how many lines went.
+    #[cfg(test)]
     pub(crate) fn forget(&mut self, engine: &mut Engine, word: &str) -> usize {
         self.take_lines(engine, word).len()
     }

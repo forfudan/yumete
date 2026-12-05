@@ -1088,8 +1088,8 @@ impl ImeSession {
         }
     }
 
-    /// Wrap a pre-built engine (used in tests and by callers assembling their own
-    /// tables). The session is marked available.
+    /// Wrap a pre-built engine. The session is marked available.
+    #[cfg(test)]
     pub fn from_engine(engine: Engine, scheme: Scheme) -> Self {
         let single_chars = SingleChars::of(&engine);
         ImeSession {
@@ -1377,6 +1377,7 @@ impl ImeSession {
 
     /// Remove a word from yumete's own 用户詞庫 — what it learned, never the
     /// app's. Gives how many lines went.
+    #[cfg(test)]
     pub fn forget_own_word(&mut self, word: &str) -> usize {
         match &mut self.user_words {
             Some(words) => words.forget(&mut self.engine, word),
@@ -2106,6 +2107,7 @@ impl ImeSession {
     /// Whether the panel draws the code as its own column.
     ///
     /// 內嵌的時候不畫：那一段已經在正文裏了，面板再寫一遍就是同一串碼並排兩份。
+    #[doc(hidden)]
     pub fn panel_shows_the_code(&self) -> bool {
         self.preedit.in_the_panel()
     }

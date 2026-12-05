@@ -975,6 +975,7 @@ fn line_hash(rope: &Rope, line: usize) -> u64 {
 /// character paragraph into a `String` four times per keystroke is most of what
 /// made an unmemoised `j` slow, and the questions a keystroke asks are all
 /// about the same handful of paragraphs.
+#[doc(hidden)]
 pub fn rows_of_line_for_test(rope: &Rope, line: usize, m: Measure) -> Vec<(usize, usize)> {
     rows_of_line(rope, line, m)
 }

@@ -578,6 +578,7 @@ impl Editor {
 
     /// **Open the following preview of `main` beside the live window** —
     /// see [`Self::open_page_window_of`].
+    #[doc(hidden)]
     pub fn open_page_window(&mut self, main: PathBuf) -> Option<WindowId> {
         let kind = crate::buffer::PreviewKind::for_path(&main);
         self.open_page_window_of(main, kind, false)
@@ -797,6 +798,7 @@ impl Editor {
     }
 
     /// Whether any preview is on the screen.
+    #[cfg(test)]
     pub fn has_a_page_window(&self) -> bool {
         !self.page_windows().is_empty()
     }

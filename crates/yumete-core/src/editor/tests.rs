@@ -22813,8 +22813,8 @@ fn forced_write_quit_all_keeps_what_it_could_not_save() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `:wqa` on the settings panel saves every buffer and the panel, then closes
-/// the panel — never the editor, and never with force.
+/// `:wqa` on the settings panel saves every buffer and never closes the
+/// editor.
 #[test]
 fn write_quit_all_on_the_settings_panel_closes_the_panel() {
     let dir = tmp().join(format!("yumete-wqa-panel-{}", std::process::id()));
@@ -22828,8 +22828,6 @@ fn write_quit_all_on_the_settings_panel_closes_the_panel() {
         let _ = ed.buffers[0].insert(0, "一");
         ed.set_settings_open(true);
         assert_eq!(ed.execute(line).unwrap(), CommandOutcome::Continue, "{line}");
-        assert!(ed.take_settings_save(), "{line}");
-        assert_eq!(ed.take_settings_close(), Some(false), "{line}");
         assert!(!ed.buffers[0].is_modified(), "{line} saved the buffer, as :wa does here");
         std::fs::write(&file, "甲\n").unwrap();
     }
@@ -22934,7 +22932,6 @@ fn the_settings_panel_leaves_no_command_history() {
     typed(&mut ed, "count");
     ed.set_settings_open(true);
     typed(&mut ed, "w");
-    let _ = ed.take_settings_save();
     ed.set_settings_open(false);
     ed.on_key(Key::Char(':'));
     ed.on_key(Key::Up);
@@ -23514,13 +23511,12 @@ fn a_footnote_tag_is_finished_from_what_the_file_already_holds() {
     ed.on_key(Key::Char('['));
     ed.on_key(Key::Char('^'));
 
-    let (title, choices, at) = ed.reference_menu().expect("the panel opens by itself");
-    assert_eq!(title, crate::messages::say("complete.footnote", &[]));
-    assert_eq!(at, None, "nothing is written until Tab, so nothing is chosen");
-    let texts: Vec<&str> = choices.iter().map(|c| c.text.as_str()).collect();
-    assert_eq!(texts, ["舊註]", "7]", "1]"], "what is in the file, then the next free number");
-    assert_eq!(choices[0].note.as_deref(), Some("從前的話"), "the note it points at");
-    assert_eq!(choices[2].note.as_deref(), Some(say!("complete.a-new-one").as_str()));
+    let panel = ed.completion_panel().expect("the panel opens by itself");
+    assert_eq!(panel.chosen, None, "nothing is written until Tab, so nothing is chosen");
+    let labels: Vec<&str> = panel.rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["舊註", "7", "1"], "what is in the file, then the next free number");
+    assert_eq!(panel.rows[0].note.as_deref(), Some("從前的話"), "the note it points at");
+    assert_eq!(panel.rows[2].note.as_deref(), Some(say!("complete.a-new-one").as_str()));
     assert_eq!(ed.current_buffer().text().lines().next(), Some("正文[^舊註]和[^7]。[^"));
 
     ed.on_key(Key::Tab);
@@ -23538,7 +23534,7 @@ fn a_footnote_tag_is_finished_from_what_the_file_already_holds() {
     // A letter after the pick is a letter: the walk is over and Tab starts
     // again from what is in the buffer.
     ed.on_key(Key::Char('。'));
-    assert!(ed.reference_menu().is_none(), "a finished reference offers nothing");
+    assert!(ed.completion_panel().is_none(), "a finished reference offers nothing");
 }
 
 /// #418 二. What has been typed narrows the list, and a tag that no longer
@@ -23556,9 +23552,9 @@ fn what_is_typed_after_the_caret_narrows_the_tags() {
             c => Key::Char(c),
         });
     }
-    let (_, choices, _) = ed.reference_menu().expect("`[^甲` still stands open");
-    let texts: Vec<&str> = choices.iter().map(|c| c.text.as_str()).collect();
-    assert_eq!(texts, ["甲]"], "乙 does not start with 甲, and neither does 1");
+    let panel = ed.completion_panel().expect("`[^甲` still stands open");
+    let labels: Vec<&str> = panel.rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["甲"], "乙 does not start with 甲, and neither does 1");
     ed.on_key(Key::Tab);
     assert!(ed.current_buffer().text().ends_with("見[^甲]\n"), "closed, and not twice");
 }
@@ -23575,12 +23571,11 @@ fn a_link_is_finished_with_a_heading_of_this_file() {
     for c in "[那裏](#".chars() {
         ed.on_key(Key::Char(c));
     }
-    let (title, choices, _) = ed.reference_menu().expect("the headings are offered");
-    assert_eq!(title, say!("complete.heading"));
-    let texts: Vec<&str> = choices.iter().map(|c| c.text.as_str()).collect();
-    assert_eq!(texts, ["卷一-開端)", "第三節雨)"], "the space becomes a hyphen, the colon is dropped");
-    assert_eq!(choices[0].note.as_deref(), Some("#"));
-    assert_eq!(choices[1].note.as_deref(), Some("##"), "the file's one top heading is not repeated as a parent");
+    let panel = ed.completion_panel().expect("the headings are offered");
+    let labels: Vec<&str> = panel.rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["卷一-開端", "第三節雨"], "the space becomes a hyphen, the colon is dropped");
+    assert_eq!(panel.rows[0].note.as_deref(), Some("#"));
+    assert_eq!(panel.rows[1].note.as_deref(), Some("##"), "the file's one top heading is not repeated as a parent");
     ed.on_key(Key::Tab);
     assert!(ed.current_buffer().text().ends_with("見[那裏](#卷一-開端)\n"));
 }
@@ -23625,22 +23620,21 @@ fn a_wiki_link_offers_the_files_near_this_one() {
     ed.on_key(Key::Char('['));
     ed.on_key(Key::Char('['));
 
-    let (title, choices, _) = ed.reference_menu().expect("a panel");
-    assert_eq!(title, say!("complete.file"));
-    let names: Vec<&str> = choices.iter().map(|c| c.text.as_str()).collect();
-    assert!(names.contains(&"卷二/雨夜]]"), "a page, not a file: {names:?}");
-    assert!(names.contains(&"舊稿]]"), "{names:?}");
+    let panel = ed.completion_panel().expect("a panel");
+    let names: Vec<&str> = panel.rows.iter().map(|r| r.label.as_str()).collect();
+    assert!(names.contains(&"卷二/雨夜"), "a page, not a file: {names:?}");
+    assert!(names.contains(&"舊稿"), "{names:?}");
     assert!(!names.iter().any(|n| n.contains("別處")), "not above the folder: {names:?}");
     assert!(!names.iter().any(|n| n.contains("一.md")), "not this file: {names:?}");
     // The folder beside the name, when there is one worth saying.
-    let deep = choices.iter().find(|c| c.text.starts_with("卷二/")).expect("the deep one");
+    let deep = panel.rows.iter().find(|r| r.label.starts_with("卷二/")).expect("the deep one");
     assert_eq!(deep.note.as_deref(), Some("卷二/"));
 
     // **Typing narrows on the name as well as the path**, so 雨 finds
     // 卷二/雨夜.md without anybody typing the folder first.
     ed.on_key(Key::Char('雨'));
-    let (_, choices, _) = ed.reference_menu().expect("still a panel");
-    assert_eq!(choices.len(), 1, "{choices:?}");
+    let panel = ed.completion_panel().expect("still a panel");
+    assert_eq!(panel.rows.len(), 1, "{panel:?}");
     ed.on_key(Key::Tab);
     assert!(
         ed.current_buffer().text().ends_with("[[卷二/雨夜]]\n")
@@ -23676,19 +23670,18 @@ fn a_wiki_link_offers_the_headings_of_its_page() {
     ed.open_file(dir.join("卷一/第一章.md")).unwrap();
     ed.goto_line(3);
     press(&mut ed, "A[[雨夜#");
-    let (title, choices, _) = ed.reference_menu().expect("the headings are offered");
-    assert_eq!(title, say!("complete.page-heading"));
-    let texts: Vec<&str> = choices.iter().map(|c| c.text.as_str()).collect();
+    let panel = ed.completion_panel().expect("the headings are offered");
+    let labels: Vec<&str> = panel.rows.iter().map(|r| r.label.as_str()).collect();
     assert_eq!(
-        texts,
-        ["雨夜]]", "雪]]", "歸途]]"],
+        labels,
+        ["雨夜", "雪", "歸途"],
         "this volume's 雨夜, the second 雪 once (gd reaches the first), not the fenced line"
     );
 
     ed.on_key(Key::Char('歸'));
-    let (_, choices, _) = ed.reference_menu().expect("still a panel");
-    let texts: Vec<&str> = choices.iter().map(|c| c.text.as_str()).collect();
-    assert_eq!(texts, ["歸途]]"]);
+    let panel = ed.completion_panel().expect("still a panel");
+    let labels: Vec<&str> = panel.rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["歸途"]);
     ed.on_key(Key::Tab);
     assert!(ed.current_buffer().text().ends_with("她去了[[雨夜#歸途]]\n"), "{:?}", ed.current_buffer().text());
 
@@ -23721,20 +23714,20 @@ fn a_wiki_heading_is_looked_for_where_gd_looks() {
     ed.open_file(dir.join("卷一/第一章.md")).unwrap();
     ed.links_index();
     let offered = |ed: &Editor| -> Option<Vec<String>> {
-        ed.reference_menu().map(|(_, choices, _)| choices.into_iter().map(|c| c.text).collect())
+        ed.completion_panel().map(|panel| panel.rows.into_iter().map(|r| r.label).collect())
     };
 
     ed.goto_line(5);
     press(&mut ed, "A[[安寧#");
-    assert_eq!(offered(&ed).unwrap(), ["安寧]]", "生平]]", "性情]]"], "in another folder, by name");
+    assert_eq!(offered(&ed).unwrap(), ["安寧", "生平", "性情"], "in another folder, by name");
     ed.on_key(Key::Esc);
 
     press(&mut ed, "o[[人物/安寧#性");
-    assert_eq!(offered(&ed).unwrap(), ["性情]]"], "by a path's tail, narrowed");
+    assert_eq!(offered(&ed).unwrap(), ["性情"], "by a path's tail, narrowed");
     ed.on_key(Key::Esc);
 
     press(&mut ed, "o[[#");
-    assert_eq!(offered(&ed).unwrap(), ["第一章]]", "開頭]]"], "no page is this file");
+    assert_eq!(offered(&ed).unwrap(), ["第一章", "開頭"], "no page is this file");
     ed.on_key(Key::Esc);
 
     press(&mut ed, "o[[無此頁#");
@@ -23780,13 +23773,13 @@ fn a_wiki_link_survives_a_space_in_the_name() {
     for c in "[[卷一 開".chars() {
         ed.on_key(Key::Char(c));
     }
-    let (_, choices, _) = ed.reference_menu().expect("a space is part of the name");
-    assert_eq!(choices.len(), 1, "{choices:?}");
-    assert_eq!(choices[0].text, "卷一 開端]]");
+    let panel = ed.completion_panel().expect("a space is part of the name");
+    assert_eq!(panel.rows.len(), 1, "{panel:?}");
+    assert_eq!(panel.rows[0].label, "卷一 開端");
 
     // …while a tag still breaks on one.
     ed.on_key(Key::Esc);
-    assert!(ed.reference_menu().is_none());
+    assert!(ed.completion_panel().is_none());
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -23836,7 +23829,7 @@ fn tab_is_still_a_tab_where_there_is_no_reference() {
     ed.on_key(Key::Char('A'));
     ed.on_key(Key::Char('['));
     ed.on_key(Key::Char('^'));
-    assert!(ed.reference_menu().is_none(), "a plain manuscript has no footnotes");
+    assert!(ed.completion_panel().is_none(), "a plain manuscript has no footnotes");
     ed.on_key(Key::Tab);
     // Indentation to the next stop — 正文[^ is six columns — not a reference.
     assert!(ed.current_buffer().text().starts_with("正文[^  \n"), "{:?}", ed.current_buffer().text());
@@ -23852,7 +23845,7 @@ fn a_reference_in_a_fence_is_offered_nothing() {
     ed.on_key(Key::Char('A'));
     ed.on_key(Key::Char('['));
     ed.on_key(Key::Char('^'));
-    assert!(ed.reference_menu().is_none(), "inside the fence, nothing");
+    assert!(ed.completion_panel().is_none(), "inside the fence, nothing");
     ed.on_key(Key::Tab);
     assert!(ed.current_buffer().text().contains("[^  "), "Tab indents in here: {:?}", ed.current_buffer().text());
 
@@ -23865,7 +23858,7 @@ fn a_reference_in_a_fence_is_offered_nothing() {
     ed.on_key(Key::Char('A'));
     ed.on_key(Key::Char('['));
     ed.on_key(Key::Char('^'));
-    assert!(ed.reference_menu().is_some());
+    assert!(ed.completion_panel().is_some());
 }
 
 

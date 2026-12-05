@@ -1956,16 +1956,11 @@ fn nothing_for(method: &str, value: &serde_json::Value, settings: Option<&serde_
 }
 
 /// The answer to a request we do not really implement.
-pub fn answer_with(id: &str, result: &str) -> String {
-    format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#)
-}
-
-/// The empty answer to a request we do not really implement.
 ///
 /// `id` 是**那條請求裏的 JSON 原樣**（`4` 或 `"abc"`），所以回去的號碼和來的那個
 /// 逐字節相同——協議要的就是這個。
-pub fn empty_answer(id: &str) -> String {
-    format!(r#"{{"jsonrpc":"2.0","id":{id},"result":null}}"#)
+pub fn answer_with(id: &str, result: &str) -> String {
+    format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#)
 }
 
 /// Turn a `publishDiagnostics` notification into problems.
@@ -2276,7 +2271,7 @@ mod tests {
             read(r#"{"jsonrpc":"2.0","id":"abc","method":"client/registerCapability"}"#, 1),
             Notice::Asked { id: "\"abc\"".into(), result: "null".into() }
         );
-        assert_eq!(empty_answer("\"abc\""), r#"{"jsonrpc":"2.0","id":"abc","result":null}"#);
+        assert_eq!(answer_with("\"abc\"", "null"), r#"{"jsonrpc":"2.0","id":"abc","result":null}"#);
         // Settings asked for come back as a list, one per item.
         assert_eq!(
             read(r#"{"jsonrpc":"2.0","id":7,"method":"workspace/configuration","params":{"items":[{"section":"a"},{"section":"b"}]}}"#, 1),
@@ -2970,7 +2965,7 @@ mod tests {
         assert_eq!(parsed["params"]["contentChanges"][0]["text"], text);
         assert_eq!(parsed["params"]["textDocument"]["version"], 2);
         // …and the rest are JSON too.
-        for message in [initialize(1, Path::new("/tmp"), None), initialized(), shutdown(2), exit(), empty_answer("3")] {
+        for message in [initialize(1, Path::new("/tmp"), None), initialized(), shutdown(2), exit(), answer_with("3", "null")] {
             serde_json::from_str::<serde_json::Value>(&message).expect(&message);
         }
     }

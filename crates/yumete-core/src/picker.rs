@@ -278,6 +278,7 @@ impl Picker {
     /// Longer or shorter than the items is not a caller mistake worth a panic
     /// — the list is gathered in one place and weighted in another — so it is
     /// padded and truncated to fit.
+    #[cfg(test)]
     pub fn prefer(&mut self, bonus: Vec<i64>) {
         self.bonus = bonus;
         self.bonus.resize(self.items.len(), 0);

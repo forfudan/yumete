@@ -238,6 +238,7 @@ pub fn clear() {
 }
 
 /// Whether preview `id` has a board — what a closed tab leaves none of.
+#[cfg(test)]
 pub fn has_a_board(id: u64) -> bool {
     boards().as_ref().is_some_and(|all| all.contains_key(&id))
 }
@@ -440,6 +441,7 @@ impl PagePreview {
 
     /// The task names of the previews whose task tinymist was asked to
     /// start — for a test.
+    #[cfg(test)]
     pub fn tasks(&self) -> Vec<String> {
         let mut out: Vec<String> =
             self.talks.values().filter(|t| t.task != Task::Off).map(|t| t.task_id.clone()).collect();

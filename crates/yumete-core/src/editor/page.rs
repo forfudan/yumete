@@ -7,6 +7,7 @@
 use super::*;
 
 /// **一塊改動裏逐行的字節區間**——[`Editor::change_marks`] 的兩半各是一份。
+#[cfg(test)]
 pub type ChangeMarks = Vec<Vec<std::ops::Range<usize>>>;
 
 /// How long the caret must be still before the signature is asked for again:
@@ -478,6 +479,7 @@ impl Editor {
     /// is a `Copy` value every 縱 question is handed. A manuscript has none of
     /// these at all and the span is empty; a file with one fence loses folding
     /// only around it.
+    #[cfg(test)]
     pub fn fold_free_span(&self) -> (usize, usize) {
         self.remember_folds();
         self.fold_cache
@@ -1519,10 +1521,7 @@ impl Editor {
     }
 
     /// Hand the keys to the other work area, and take back the place it held.
-    ///
-    /// The one place where the editor's single cursor moves between panes: the
-    /// live pane's place is written into the pane it leaves, and the other's
-    /// is installed. Nothing else in the editor learns that panes exist.
+    #[cfg(test)]
     pub fn switch_pane(&mut self) -> bool {
         match self.other_window() {
             Some(window) => self.switch_to(window),
@@ -1532,6 +1531,9 @@ impl Editor {
 
     /// Hand the keys to `window`: the live window's place is written into
     /// its pane, and `window`'s pane is installed.
+    ///
+    /// The one place where the editor's single cursor moves between panes.
+    /// Nothing else in the editor learns that panes exist.
     pub(super) fn switch_to(&mut self, window: crate::window::WindowId) -> bool {
         if window == self.live || !self.windows.has(window) {
             return false;
@@ -1819,6 +1821,7 @@ impl Editor {
     ///
     /// 渲染的測試走這一扇門——它們要的是「這一行是新添的」，不是一個真的 git
     /// 倉。跟**存盤那一份**比（#298 ②）走的是 [`Editor::refresh_vcs`]。
+    #[doc(hidden)]
     pub fn set_vcs(&mut self, changes: crate::vcs::Changes) {
         let buffer = self.current_buffer();
         let (id, revision) = (buffer.id(), buffer.revision());
@@ -1883,6 +1886,7 @@ impl Editor {
             .unwrap_or_default()
     }
 
+    #[cfg(test)]
     pub fn change_marks(&self) -> (ChangeMarks, ChangeMarks) {
         let none = (Vec::new(), Vec::new());
         let Some(run) = self.change_here() else { return none };
@@ -2309,7 +2313,8 @@ impl Editor {
         self.modeline = on;
     }
 
-    /// 服務器一共說了幾句——`:diagnostics-all` 拿它分「乾淨」和「還没人說過話」。
+    /// 服務器一共說了幾句。
+    #[doc(hidden)]
     pub fn problem_count(&self) -> usize {
         self.problems.count()
     }
@@ -2776,22 +2781,6 @@ impl Editor {
     /// 動的是別的東西。
     pub fn set_settings_open(&mut self, on: bool) {
         self.settings_open = on;
-        if !on {
-            self.settings_save = false;
-            self.settings_close = None;
-        }
-    }
-
-    /// 面板開着時按過 `:w`。
-    pub fn take_settings_save(&mut self) -> bool {
-        std::mem::take(&mut self.settings_save)
-    }
-
-    /// 面板開着時按過 `:q` —— `Some(force)`。
-    ///
-    /// `force` ＝ 打了 `!`（`:q!`/`:x!`），那時不問「有改動没存」。
-    pub fn take_settings_close(&mut self) -> Option<bool> {
-        self.settings_close.take()
     }
 
     /// **Normal 下按過 Esc 而它没別的事可做**——前端該把輸入法的挂起再說一遍。

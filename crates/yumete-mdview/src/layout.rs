@@ -122,6 +122,7 @@ impl Text {
 
     /// **The words the text shows**: its own, and each note's where the note
     /// stands, a part at a time, the first small line and then the second.
+    #[cfg(test)]
     pub(crate) fn words(&self) -> String {
         let mut out = String::with_capacity(self.string.len());
         let mut at = 0;
@@ -202,6 +203,7 @@ pub(crate) struct Laid {
     pub right: f32,
     /// A vertical page's columns: how far from the block's right edge each
     /// begins, and its words.
+    #[cfg(test)]
     pub cols: Vec<(f32, String)>,
     /// Down a vertical page, where each drawn stretch of the source stands
     /// (see [`crate::caret`]); across, the texts' pieces say.
@@ -853,7 +855,7 @@ impl Engine {
         self.block(block, x, width, &mut y, &mut out, cx);
         let (top, bottom) = self.margins(block, cx);
         let right = out.items.iter().map(item_right).fold(x + width, f32::max);
-        Laid { items: out.items, height: y, top, bottom, marks: out.marks, right, cols: Vec::new(), stops: Vec::new() }
+        Laid { items: out.items, height: y, top, bottom, marks: out.marks, right, #[cfg(test)] cols: Vec::new(), stops: Vec::new() }
     }
 
     /// The margins a block asks for above and below it.
@@ -1506,6 +1508,7 @@ pub(crate) struct Out {
     pub items: Vec<Item>,
     pub marks: Vec<(f32, usize)>,
     /// A vertical page's columns: where each begins and its words.
+    #[cfg(test)]
     pub cols: Vec<(f32, String)>,
     /// See [`Laid::stops`].
     pub stops: Vec<Stop>,

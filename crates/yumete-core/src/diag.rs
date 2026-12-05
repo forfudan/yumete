@@ -62,6 +62,7 @@ pub fn path() -> Option<PathBuf> {
 /// For tests: the process-wide slot is shared by every test running at once,
 /// so a test that reads back what it caused to be written names a file only
 /// its own thread writes to. `None` gives the thread back to the shared slot.
+#[doc(hidden)]
 pub fn log_on_this_thread(path: Option<PathBuf>) {
     HERE.with(|here| *here.borrow_mut() = path);
 }

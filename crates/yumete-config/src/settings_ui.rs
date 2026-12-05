@@ -1722,6 +1722,7 @@ pub const THEME_COLOURS: &[Setting] = &[
 ///
 /// 一組一組填，這張表跟着縮短。Warning: **它不是「不做」的名單**——那一張是
 /// [`NOT_IN_THE_PANEL`]，兩者的區別是「還没輪到」與「有理由不進去」。
+#[doc(hidden)]
 pub const LATER: &[&str] = &[
     // An ordered list of lanes, each on or off: Yume's panel has a row per
     // lane with up and down; this one has ticks and values only. `Space z g`
@@ -1755,6 +1756,7 @@ pub const LATER: &[&str] = &[
 /// 面板得有「捕獲任意鍵序列」加「動作名補全」兩個新控件，那是另一個功能。
 ///
 /// Warning: **`segmentation_threshold` 已經退役**，留在結構裏只為了報一句話。
+#[doc(hidden)]
 pub const NOT_IN_THE_PANEL: &[&str] = &[
     "editor.screenshot",
     "editor.segmentation_threshold",

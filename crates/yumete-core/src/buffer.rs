@@ -2361,6 +2361,7 @@ impl Buffer {
     }
 
     /// Whether this buffer is keeping a draft under a name of its own.
+    #[cfg(test)]
     pub fn scratch_draft(&self) -> Option<&Path> {
         self.scratch_swap.as_deref()
     }
@@ -2415,7 +2416,7 @@ impl Buffer {
 
     /// Stand in for another yumete — **a test's way of being two sessions**.
     /// Digits only, or [`read_draft`] will not find what this writes.
-    #[doc(hidden)]
+    #[cfg(test)]
     pub fn pretend_to_be_session(&mut self, digits: &str) {
         debug_assert!(digits.chars().all(|c| c.is_ascii_digit()) && !digits.is_empty());
         self.draft_tag = digits.to_string();
