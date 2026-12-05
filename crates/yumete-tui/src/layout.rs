@@ -79,7 +79,7 @@ impl Areas {
 
 /// **How many columns a window's bar adds to its right**: a column bar's
 /// one, a vertical page's row bar none, since it lies inside the pane.
-pub(crate) fn beside(pane: Rect, bar: Rect) -> u16 {
+fn beside(pane: Rect, bar: Rect) -> u16 {
     match bar.x >= pane.x + pane.width {
         true => bar.width,
         false => 0,

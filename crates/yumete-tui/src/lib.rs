@@ -5,19 +5,31 @@
 //! logic lives in `yumete-core`; this crate decides what the screen shows and
 //! what a key or a click on it means.
 //!
-//! `lib.rs` holds the drawing of the page and the status line (Feature #19)
-//! and what reads the drawing back: where a click landed, the IME's candidate
-//! panel and its commands, and the off-screen frames the tests and `--shot`
-//! take. Around it, each module owns one concern: `event_loop.rs` the loop
-//! [`run`] drives, `terminal.rs` the terminal itself (the reader thread, the
-//! mouse, hang-ups, the window title), `shell.rs` the programs a line runs,
-//! `browser.rs` the browser preview, `shot.rs` the screenshot, `clipboard.rs`
-//! the system clipboard and `segmenter.rs` the word list. The drawing's parts
-//! have files of their own too: `gutter.rs` the line-number gutter (Feature
-//! #20), `put.rs` and `fit.rs` writing text into cells and fitting it to a
-//! width, `markup.rs` the styles, `tabs.rs`, `sidebar.rs`, `search.rs`,
-//! `dictionary.rs`, `picker.rs`, `menu.rs`, `hud.rs`, `question.rs` and
-//! `note.rs`; the pages and panels have theirs.
+//! `lib.rs` holds no code of its own: it declares the modules, names what
+//! the crate exports, and gathers the imports the modules share through
+//! `use super::*`. Each module owns one concern:
+//!
+//! * the loop and the terminal: `event_loop.rs` the loop [`run`] drives,
+//!   `terminal.rs` the terminal itself (the reader thread, the mouse,
+//!   hang-ups, the window title), `shell.rs` the programs a line runs,
+//!   `browser.rs` the browser preview, `shot.rs` the screenshot,
+//!   `clipboard.rs` the system clipboard and `segmenter.rs` the word list;
+//! * the frame: `frame.rs` draws it, `layout.rs` cuts the screen into areas,
+//!   `seats.rs` keeps where each window is scrolled, `horizontal.rs` and
+//!   `vertical.rs` draw the page in each layout, `gutter.rs` the
+//!   line-number gutter (Feature #20), `scrollbar.rs` the scrollbar,
+//!   `status.rs` the status line (Feature #19) and `command_line.rs` the
+//!   prompt;
+//! * the frame's parts: `put.rs` and `fit.rs` writing text into cells and
+//!   fitting it to a width, `markup.rs` the styles, `tabs.rs`, `sidebar.rs`,
+//!   `search.rs`, `dictionary.rs`, `picker.rs`, `menu.rs`, `hud.rs`,
+//!   `question.rs` and `note.rs`; the pages and panels have theirs;
+//! * reading the frame back: `mouse.rs` where a click, a drag or the wheel
+//!   landed, and `hover.rs` what the resting pointer brings up;
+//! * the input method: `language.rs` Shift taps and the language keys,
+//!   `ime_keys.rs` handing it keys, `ime_commands.rs` its commands and
+//!   settings, `candidates.rs` the candidate panel;
+//! * `offscreen.rs` the off-screen frames the tests and `--shot` take.
 //!
 //! The terminal stack is `ratatui` (the maintained `tui-rs` fork) over its
 //! bundled `crossterm` backend, so no ANSI escapes are hand-written here.
@@ -248,6 +260,3 @@ use frame::{caret_now, draw, NO_CARET};
 #[cfg(test)]
 use frame::caret_shape;
 use seats::{window_start, PickerSeat, PreviewInks, Seats, Viewport};
-
-
-
