@@ -568,6 +568,92 @@ impl Editor {
         Some(back)
     }
 
+    /// **`:cd`/`:pwd`**。照 helix 與 vim：不帶參數回家目
+    /// 錄，`-` 回上一個。改的是[工作路徑][`Editor::working_dir`]這一格，
+    /// **不是進程的 cwd**——真去 `chdir` 會悄悄改掉別處七八個讀
+    /// `current_dir()` 的地方。
+    pub(super) fn change_dir(&mut self, where_to: Option<String>) -> Result<CommandOutcome, EditorError> {
+        let asked = match where_to.as_deref() {
+            Some("-") => match self.working_dir_back() {
+                Some(back) => back,
+                None => {
+                    self.status = say!("cd.no-previous");
+                    return Ok(CommandOutcome::Continue);
+                }
+            },
+            Some(path) => {
+                let full = Self::expand_tilde(path);
+                if !self.set_working_dir(&full) {
+                    self.status = say!("search.no-such-folder", path.to_string());
+                    return Ok(CommandOutcome::Continue);
+                }
+                self.working_dir()
+            }
+            None => {
+                let home = Self::home_dir().unwrap_or_else(|| self.working_dir());
+                if !self.set_working_dir(&home) {
+                    self.status = say!("search.no-such-folder", home.display().to_string());
+                    return Ok(CommandOutcome::Continue);
+                }
+                self.working_dir()
+            }
+        };
+        // Warning: **換了工作路徑就換了項目，跟着項目走的那幾樣要重算**。
+        // `root()` 是當
+        // 場算的，所以**問**它的地方自動對；而詞表與百科是**裝在手上
+        // 的**，文件樹記的是開樹那一刻的根——不重算就還是上一個項目的。
+        self.reload_project_words();
+        if let Some(side) = crate::sidebar::Side::BOTH
+            .into_iter()
+            .find(|&s| self.panel(s).map(|p| p.view()) == Some(crate::sidebar::View::Explorer))
+        {
+            let root = self.root();
+            self.open_sidebar_showing(&root, crate::sidebar::View::Explorer);
+            let _ = side;
+        }
+        self.status = say!("cd.working-dir", asked.display().to_string());
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **`:open <path>`**, with vim's `++enc=` before it.
+    pub(super) fn open_command(&mut self, path: String) -> Result<CommandOutcome, EditorError> {
+        // **`++enc=big5` first, as vim writes it**: open
+        // in that encoding; with no file, read this one again in it.
+        let (told, path) = match path.strip_prefix("++enc=") {
+            Some(rest) => {
+                let (word, file) = rest.split_once(' ').unwrap_or((rest, ""));
+                let Some(encoding) = crate::encoding::by_name(word) else {
+                    self.status = say!("encoding.no-such", word);
+                    return Ok(CommandOutcome::Continue);
+                };
+                (Some(encoding), file.trim().to_string())
+            }
+            None => (None, path),
+        };
+        if path.is_empty() {
+            if let Some(encoding) = told {
+                // As `:reload` refuses: unsaved work is not read over.
+                if self.current_buffer().is_modified() {
+                    return Err(EditorError::UnsavedChanges);
+                }
+                self.current_buffer_mut().reread_as(encoding).map_err(EditorError::Io)?;
+                if let Some(at) = self.current_buffer().path().map(|p| p.to_path_buf()) {
+                    self.remember_encoding(&at, Some(encoding));
+                }
+                self.status = say!("encoding.read-as", crate::encoding::name(encoding));
+            }
+            return Ok(CommandOutcome::Continue);
+        }
+        // **相對路徑按[工作路徑][`Editor::working_dir`]算**。原樣交給
+        // `Buffer::open` 的話，作業系統按**進程的 cwd** 解——`:pwd` 報的那個
+        // 目録 `:open` 不認，`:cd` 改了也没用。
+        self.open_file_as(self.here_path(path.as_ref()), told).map_err(EditorError::Io)?;
+        // A file opened mid-session can carry a draft just as one named
+        // on the command line can.
+        self.announce_recovery();
+        Ok(CommandOutcome::Continue)
+    }
+
     /// **命令行給的是一個文件夾，那就定[工作路徑][`Editor::working_dir`]。**
     ///
     /// 給一個**檔**不動——照 helix（`helix-term/src/main.rs`：只有目錄參數與

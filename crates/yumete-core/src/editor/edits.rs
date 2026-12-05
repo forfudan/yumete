@@ -138,6 +138,72 @@ impl Editor {
         })
     }
 
+    /// **`:read`**: the file `path`, or with `shell` what the command `path`
+    /// writes, put in on new lines below the cursor's line or the last line
+    /// `after` names. `line` is the command line, run again when a range
+    /// written backwards is asked about.
+    pub(super) fn read_into(&mut self, path: String, shell: bool, after: Option<command::Rows>, line: &str) -> Result<CommandOutcome, EditorError> {
+        if self.refuses_readonly() {
+            return Ok(CommandOutcome::Continue);
+        }
+        if self.asks_to_swap_rows(after.as_ref(), line) {
+            return Ok(CommandOutcome::Continue);
+        }
+        // **Below which line**: the cursor's, or the last one a range
+        // named, `0` being above the first (vim's `:0r`). A range
+        // written backwards was asked about and swapped, so its last
+        // line is its larger end.
+        let rope = self.current_buffer().rope();
+        let lines = motion::last_line(rope) + 1;
+        let below_end = |e: &Self, end: command::Bound| match end {
+            command::Bound::Cursor => Ok(e.cursor_line() + 1),
+            command::Bound::Last => Ok(lines),
+            command::Bound::Mark(name) => e.mark_line(name).map(|line| line + 1),
+            command::Bound::Line(n) if n <= lines => Ok(n),
+            command::Bound::Line(n) => Err(say!("find.no-such-line", n, lines)),
+        };
+        let below = match after {
+            None | Some(command::Rows::Selection) => Ok(self.cursor_line() + 1),
+            Some(command::Rows::All) => Ok(lines),
+            Some(command::Rows::Span(a, b)) => below_end(self, a).and_then(|a| Ok(a.max(below_end(self, b)?))),
+        };
+        let below = match below {
+            Ok(below) => below,
+            Err(why) => {
+                self.status = why;
+                return Ok(CommandOutcome::Continue);
+            }
+        };
+        if shell {
+            self.last_bang = Some(path.clone());
+            self.ask_the_shell(path, crate::editor::Put::Lines(below));
+            return Ok(CommandOutcome::Continue);
+        }
+        // The name goes into the error, as vim's E484 has it: a bare
+        // "No such file or directory" does not say which.
+        // In this buffer's encoding first, then as it looks: a Big5 note read into a Big5 chapter.
+        let encoding = self.current_buffer().encoding();
+        let text = crate::encoding::read_file(&self.here_path(&path), encoding, true).map_err(|e| {
+            EditorError::Io(std::io::Error::new(e.kind(), format!("{path}: {e}")))
+        })?;
+        // An empty file puts nothing in, not an empty line (vim).
+        if text.is_empty() {
+            return Ok(CommandOutcome::Continue);
+        }
+        // Lines take this file's ending and lose the other file's
+        // byte-order mark, as vim reads them: a CRLF file read into an
+        // LF one does not leave it with two kinds of line.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        let ending = self.current_buffer().ending();
+        let text = text.replace("\r\n", "\n");
+        let text = match ending {
+            "\n" => text,
+            _ => text.replace('\n', ending),
+        };
+        self.read_in(&text, below, false);
+        Ok(CommandOutcome::Continue)
+    }
+
     /// Put `text` (a file `:read` took in) into the buffer: on new lines
     /// below line `below` (`0` above the first), the cursor at the first
     /// non-blank of the first of them (vim's `:r`) or, for a command's

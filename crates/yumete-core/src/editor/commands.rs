@@ -50,18 +50,6 @@ impl Editor {
         outcome
     }
 
-    /// The line a [`crate::command::LineAddress`] names, counted from 1 and
-    /// not yet held within the file.
-    fn address_line(&self, address: &crate::command::LineAddress) -> isize {
-        use crate::command::Bound;
-        let base = match address.from {
-            Bound::Line(n) => n.saturating_sub(1),
-            Bound::Last => motion::last_line(self.current_buffer().rope()),
-            _ => self.cursor_line(),
-        };
-        base as isize + 1 + address.offset
-    }
-
     /// **A range written backwards asks before it runs** (vim's 「Backwards
     /// range given, OK to swap」): `first` and `second` are the line numbers
     /// as written. Answers whether it asked; `y` runs `line` again with the
@@ -82,11 +70,144 @@ impl Editor {
     }
 
     /// [`Self::asks_to_swap`] for a range of [`crate::command::Rows`].
-    fn asks_to_swap_rows(&mut self, rows: Option<&crate::command::Rows>, line: &str) -> bool {
+    pub(super) fn asks_to_swap_rows(&mut self, rows: Option<&crate::command::Rows>, line: &str) -> bool {
         let Some((first, second)) = rows.and_then(|rows| self.a_backwards_range(rows)) else {
             return false;
         };
         self.asks_to_swap(first as isize, second as isize, line)
+    }
+
+    /// **What this command needs before it can mean anything** (Feature #170).
+    /// Answers whether it stops here, the status saying what is missing; with
+    /// a `!` the missing ones are put in place and it goes on.
+    ///
+    /// A setting whose prerequisite is missing must not be *set* and then
+    /// read by nobody: `:view-hanging on` on a horizontal page turning a flag
+    /// on, changing nothing, and saying 「標點旁置：開」 is three kinds of
+    /// wrong at once.
+    fn lacks_what_it_needs(&mut self, line: &str) -> bool {
+        // **「前提一併補上」就是那一下 `!`**：強制是命令的一部分，不是一個參數。
+        //
+        // Warning: 不許是行末一個 `force` 字：那個字要**無條件**削掉，於是任何
+        // 末一格吃整行的命令都會把它丟掉——`:open force` 開的會是挑選器而不是那個叫
+        // `force` 的檔，`:run`、`:sh`、`:grep`、`:table-jump` 同病。一個參數位不許
+        // 被另一件事徵用。
+        //
+        // 行**原樣**往下傳：`!` 在名字上，`parse` 自己認得，所以 `:convert!` 讀
+        // 得到它自己的那一格 `p.force`，不必再有人把它接回去。
+        let force = command::forced(line);
+        let unmet = |e: &Self| -> Vec<command::Need> {
+            command::needs_of(line).iter().copied().filter(|need| !e.meets(*need)).collect()
+        };
+        let missing = unmet(self);
+        if missing.is_empty() || self.quiet_view {
+            return false;
+        }
+        if !force {
+            let what: Vec<String> = missing.iter().map(|n| n.says()).collect();
+            self.status = say!("cmd.needs-these-first", what.join(&say!("label.comma")));
+            return true;
+        }
+        // Satisfied until they stay satisfied: turning the page 縱書 can
+        // make a second prerequisite start mattering, and a `force` that
+        // half-worked would be worse than one that did not.
+        for _ in 0..3 {
+            let left = unmet(self);
+            if left.is_empty() {
+                break;
+            }
+            for need in left {
+                self.satisfy(need);
+            }
+        }
+        false
+    }
+
+    /// **The page in front takes the saves and the quits** that would
+    /// otherwise reach the chapter behind it: `Some` with the answer when
+    /// it does, `None` when the command runs as anywhere else.
+    ///
+    /// In this order:
+    ///
+    /// - **A quit** (`:q`, `:qa`, `:cq`) closes the typing page, else the
+    ///   words page, else does nothing on the settings panel (it closes
+    ///   itself on its own `:` line).
+    /// - **A save on the settings panel** writes nothing: `:w`, `:w!`,
+    ///   `:up`, `:wq`, `:x` and `:wbc`; `:wqa` is `:wa` there. `:write-as`
+    ///   and `:file-rename` are not held.
+    /// - **A save on a preview** (`:w`, `:w!`, `:up`, `:write-as`,
+    ///   `:file-rename`, `:wbc`) says it has no file and writes nothing.
+    fn front_page_takes(&mut self, command: &Command) -> Option<Result<CommandOutcome, EditorError>> {
+        let quits = matches!(command, Command::Quit { .. } | Command::QuitAll { .. } | Command::QuitError { .. });
+        // Warning: **面板開着時 `:q` 關的是面板，不是編輯器。** 一個人在設置頁上
+        // 按 `:q`，想關的永遠是眼前這一扇；把整個編輯器帶走是不可逆的。
+        // Warning: **`:qa` 和 `:q` 走同一條。** 不接的話它會把整個編輯器帶走，而
+        // 面板攢的改動一聲不吭全丟——`Quit` 那一條的注釋寫着「不可逆」，而
+        // `:qa` 正好從旁邊繞過去。關掉這一扇之後再按一次 `:qa` 纔是離開。
+        // The typing page, like the settings page, is what `:q` closes.
+        if quits && self.genda_open {
+            self.genda_asks.push(crate::genda::Ask::Close);
+            return Some(Ok(CommandOutcome::Continue));
+        }
+        // The words page too: `:q` closes the page in front.
+        if quits && self.word_page_open {
+            self.word_page_close = true;
+            return Some(Ok(CommandOutcome::Continue));
+        }
+        if self.settings_open {
+            return match command {
+                // The settings panel closes itself on its own `:` line; a quit
+                // that reaches the core while it is in front closes nothing behind it.
+                _ if quits => Some(Ok(CommandOutcome::Continue)),
+                // **設置面板開着的時候，`:w` 不碰眼前那一章。** 面板每改一處當場寫下，
+                // 自己的 `:` 行也歸它自己；萬一有一句 `:w` 走到這裏，寫的會是面板後面
+                // 那一章——看起來像没反應，而動的是別的東西。
+                //
+                // `:w!` 與 `:up` 同 `:w`：面板開着的時候不寫那一章。Warning: 不接的
+                // 話，在設置頁上打 `:w!` 會**存眼前那一章**——看起來像設定存下去了。
+                //
+                // `:wq` 在面板上歸面板：眼前那一章既不存也不關。
+                // Warning: **`:x` 也要接住。** 它本來是 `write_then_quit`——面板開着的時候
+                // 那一支會存眼前那一章、**再把整個編輯器關掉**，而按的人以為自己只是
+                // 關了一扇設置頁。同 `:wq`。
+                //
+                // `:wbc` on the settings panel is `:wq` there: the chapter behind it
+                // left alone.
+                Command::Write(_)
+                | Command::WriteForce(_)
+                | Command::Update
+                | Command::WriteQuit { .. }
+                | Command::Exit { .. }
+                | Command::WriteBufferClose { .. } => Some(Ok(CommandOutcome::Continue)),
+                // `:wqa` on the panel is `:wa`: every buffer saved, and the
+                // editor left standing, for the reason `:x` gives above.
+                Command::WriteQuitAll { .. } => Some(self.write_all()),
+                _ => None,
+            };
+        }
+        // **A preview has no file**: the saves say so and
+        // write nothing, as in a sidebar; `:x` and `ZZ` are `:q` there.
+        let saves = matches!(
+            command,
+            Command::Write(_)
+                | Command::WriteForce(_)
+                | Command::Update
+                | Command::SaveAs { .. }
+                | Command::FileRename { .. }
+                | Command::WriteBufferClose { .. }
+        );
+        if saves && self.page_window_has_the_keys() {
+            self.status = say!("preview.nothing-to-write");
+            return Some(Ok(CommandOutcome::Continue));
+        }
+        None
+    }
+
+    /// **Which way a switch now stands**, said: `on` when it is on, `off`
+    /// when it is off.
+    fn said_toggle(&mut self, now: bool, on: String, off: String) -> Result<CommandOutcome, EditorError> {
+        self.status = if now { on } else { off };
+        Ok(CommandOutcome::Continue)
     }
 
     fn execute_now(&mut self, line: &str) -> Result<CommandOutcome, EditorError> {
@@ -103,165 +224,31 @@ impl Editor {
         //
         // 所以 `:/foo` 答的是「没有這條命令」，和別的打錯的名字一樣。行地址
         // 那一套（`:/a/,/b/s/…`）要整套 Ex 文法，記在 §5.80 第 5 條底下。
-        // What this command needs before it can mean anything (Feature #170).
-        // A setting whose prerequisite is missing must not be *set* and then
-        // read by nobody: `:view-hanging on` on a horizontal page turning a flag
-        // on, changing nothing, and saying 「標點旁置：開」 is three kinds of
-        // wrong at once.
-        // **「前提一併補上」就是那一下 `!`**：強制是命令的一部分，不是一個參數。
-        //
-        // Warning: 不許是行末一個 `force` 字：那個字要**無條件**削掉，於是任何
-        // 末一格吃整行的命令都會把它丟掉——`:open force` 開的會是挑選器而不是那個叫
-        // `force` 的檔，`:run`、`:sh`、`:grep`、`:table-jump` 同病。一個參數位不許
-        // 被另一件事徵用。
-        //
-        // 行**原樣**往下傳：`!` 在名字上，`parse` 自己認得，所以 `:convert!` 讀
-        // 得到它自己的那一格 `p.force`，不必再有人把它接回去。
-        let force = command::forced(line);
-        let unmet: Vec<command::Need> = command::needs_of(line)
-            .iter()
-            .copied()
-            .filter(|need| !self.meets(*need))
-            .collect();
-        if !unmet.is_empty() && !self.quiet_view {
-            if !force {
-                let what: Vec<String> = unmet.iter().map(|n| n.says()).collect();
-                self.status = say!(
-                    "cmd.needs-these-first",
-                    what.join(&say!("label.comma"))
-                );
-                return Ok(CommandOutcome::Continue);
-            }
-            // Satisfied until they stay satisfied: turning the page 縱書 can
-            // make a second prerequisite start mattering, and a `force` that
-            // half-worked would be worse than one that did not.
-            for _ in 0..3 {
-                let left: Vec<command::Need> = command::needs_of(line)
-                    .iter()
-                    .copied()
-                    .filter(|need| !self.meets(*need))
-                    .collect();
-                if left.is_empty() {
-                    break;
-                }
-                for need in left {
-                    self.satisfy(need);
-                }
-            }
+        if self.lacks_what_it_needs(line) {
+            return Ok(CommandOutcome::Continue);
         }
-        match command::parse(line)? {
+        let command = command::parse(line)?;
+        if let Some(taken) = self.front_page_takes(&command) {
+            return taken;
+        }
+        match command {
             // `:open` with nothing to open is the picker — the command line
             // takes no 中文, and a chapter's name is 中文.
             Command::OpenPicker => {
                 self.open_file_picker();
                 Ok(CommandOutcome::Continue)
             }
-            // **`:cd`/`:pwd`**。照 helix 與 vim：不帶參數回家目
-            // 錄，`-` 回上一個。改的是[工作路徑][`Editor::working_dir`]這一格，
-            // **不是進程的 cwd**——真去 `chdir` 會悄悄改掉別處七八個讀
-            // `current_dir()` 的地方。
-            Command::ChangeDir(where_to) => {
-                let asked = match where_to.as_deref() {
-                    Some("-") => match self.working_dir_back() {
-                        Some(back) => back,
-                        None => {
-                            self.status = say!("cd.no-previous");
-                            return Ok(CommandOutcome::Continue);
-                        }
-                    },
-                    Some(path) => {
-                        let full = Self::expand_tilde(path);
-                        if !self.set_working_dir(&full) {
-                            self.status = say!("search.no-such-folder", path.to_string());
-                            return Ok(CommandOutcome::Continue);
-                        }
-                        self.working_dir()
-                    }
-                    None => {
-                        let home = Self::home_dir().unwrap_or_else(|| self.working_dir());
-                        if !self.set_working_dir(&home) {
-                            self.status = say!("search.no-such-folder", home.display().to_string());
-                            return Ok(CommandOutcome::Continue);
-                        }
-                        self.working_dir()
-                    }
-                };
-                // Warning: **換了工作路徑就換了項目，跟着項目走的那幾樣要重算**。
-                // `root()` 是當
-                // 場算的，所以**問**它的地方自動對；而詞表與百科是**裝在手上
-                // 的**，文件樹記的是開樹那一刻的根——不重算就還是上一個項目的。
-                self.reload_project_words();
-                if let Some(side) = crate::sidebar::Side::BOTH
-                    .into_iter()
-                    .find(|&s| self.panel(s).map(|p| p.view()) == Some(crate::sidebar::View::Explorer))
-                {
-                    let root = self.root();
-                    self.open_sidebar_showing(&root, crate::sidebar::View::Explorer);
-                    let _ = side;
-                }
-                self.status = say!("cd.working-dir", asked.display().to_string());
-                Ok(CommandOutcome::Continue)
-            }
+            Command::ChangeDir(where_to) => self.change_dir(where_to),
             Command::ShowDir => {
                 self.status = say!("cd.working-dir", self.working_dir().display().to_string());
                 Ok(CommandOutcome::Continue)
             }
-            Command::Open(path) => {
-                // **`++enc=big5` first, as vim writes it**: open
-                // in that encoding; with no file, read this one again in it.
-                let (told, path) = match path.strip_prefix("++enc=") {
-                    Some(rest) => {
-                        let (word, file) = rest.split_once(' ').unwrap_or((rest, ""));
-                        let Some(encoding) = crate::encoding::by_name(word) else {
-                            self.status = say!("encoding.no-such", word);
-                            return Ok(CommandOutcome::Continue);
-                        };
-                        (Some(encoding), file.trim().to_string())
-                    }
-                    None => (None, path),
-                };
-                if path.is_empty() {
-                    if let Some(encoding) = told {
-                        // As `:reload` refuses: unsaved work is not read over.
-                        if self.current_buffer().is_modified() {
-                            return Err(EditorError::UnsavedChanges);
-                        }
-                        self.current_buffer_mut().reread_as(encoding).map_err(EditorError::Io)?;
-                        if let Some(at) = self.current_buffer().path().map(|p| p.to_path_buf()) {
-                            self.remember_encoding(&at, Some(encoding));
-                        }
-                        self.status = say!("encoding.read-as", crate::encoding::name(encoding));
-                    }
-                    return Ok(CommandOutcome::Continue);
-                }
-                // **相對路徑按[工作路徑][`Editor::working_dir`]算**。原樣交給
-                // `Buffer::open` 的話，作業系統按**進程的 cwd** 解——`:pwd` 報的那個
-                // 目録 `:open` 不認，`:cd` 改了也没用。
-                self.open_file_as(self.here_path(path.as_ref()), told).map_err(EditorError::Io)?;
-                // A file opened mid-session can carry a draft just as one named
-                // on the command line can.
-                self.announce_recovery();
-                Ok(CommandOutcome::Continue)
-            }
+            Command::Open(path) => self.open_command(path),
             Command::NewBuffer => {
                 self.new_buffer();
                 Ok(CommandOutcome::Continue)
             }
-            // **A preview has no file**: the saves say so and
-            // write nothing, as in a sidebar; `:x` and `ZZ` are `:q` there.
-            Command::Write(_) | Command::WriteForce(_) | Command::Update | Command::SaveAs { .. } | Command::FileRename { .. }
-                if !self.settings_open && self.page_window_has_the_keys() =>
-            {
-                self.status = say!("preview.nothing-to-write");
-                Ok(CommandOutcome::Continue)
-            }
             Command::Write(path) => {
-                // **設置面板開着的時候，`:w` 不碰眼前那一章。** 面板每改一處當場寫下，
-                // 自己的 `:` 行也歸它自己；萬一有一句 `:w` 走到這裏，寫的會是面板後面
-                // 那一章——看起來像没反應，而動的是別的東西。
-                if self.settings_open {
-                    return Ok(CommandOutcome::Continue);
-                }
                 self.write_current(path.as_deref())?;
                 Ok(CommandOutcome::Continue)
             }
@@ -288,9 +275,6 @@ impl Editor {
                 self.ask_the_typing_page(ask);
                 Ok(CommandOutcome::Continue)
             }
-            // `:w!` 與 `:up` 同 `:w`：面板開着的時候不寫那一章。Warning: 不接的
-            // 話，在設置頁上打 `:w!` 會**存眼前那一章**——看起來像設定存下去了。
-            Command::WriteForce(_) | Command::Update if self.settings_open => Ok(CommandOutcome::Continue),
             Command::WriteForce(path) => {
                 self.write_forcing(path.as_deref(), true)?;
                 Ok(CommandOutcome::Continue)
@@ -381,26 +365,6 @@ impl Editor {
                 };
                 Ok(CommandOutcome::Continue)
             }
-            // Warning: **面板開着時 `:q` 關的是面板，不是編輯器。** 一個人在設置頁上
-            // 按 `:q`，想關的永遠是眼前這一扇；把整個編輯器帶走是不可逆的。
-            // Warning: **`:qa` 和 `:q` 走同一條。** 不接的話它會把整個編輯器帶走，而
-            // 面板攢的改動一聲不吭全丟——`Quit` 那一條的注釋寫着「不可逆」，而
-            // `:qa` 正好從旁邊繞過去。關掉這一扇之後再按一次 `:qa` 纔是離開。
-            // The typing page, like the settings page, is what `:q` closes.
-            Command::Quit { .. } | Command::QuitAll { .. } | Command::QuitError { .. } if self.genda_open => {
-                self.genda_asks.push(crate::genda::Ask::Close);
-                Ok(CommandOutcome::Continue)
-            }
-            // The words page too: `:q` closes the page in front.
-            Command::Quit { .. } | Command::QuitAll { .. } | Command::QuitError { .. } if self.word_page_open => {
-                self.word_page_close = true;
-                Ok(CommandOutcome::Continue)
-            }
-            // The settings panel closes itself on its own `:` line; a quit
-            // that reaches the core while it is in front closes nothing behind it.
-            Command::Quit { .. } | Command::QuitAll { .. } | Command::QuitError { .. } if self.settings_open => {
-                Ok(CommandOutcome::Continue)
-            }
             Command::Quit { force } => self.quit(force),
             Command::QuitWindow => {
                 self.close_this_region(false);
@@ -417,57 +381,9 @@ impl Editor {
                 self.exit_code = code;
                 Ok(out)
             }
-            Command::Substitute {
-                pattern,
-                replacement,
-                global,
-                ignore_case,
-                literal,
-                confirm,
-                count_only,
-                reshape,
-                pinyin,
-                glyphs,
-                rows,
-            } => {
-                if self.asks_to_swap_rows(Some(&rows), line) {
-                    return Ok(CommandOutcome::Continue);
-                }
-                // **An empty pattern is the last one searched for**, as in
-                // vim (`:s//X/`); under vim a pattern written here is the
-                // one `n` and `:s//` take next.
-                let pattern = match pattern.is_empty() {
-                    true => self.last_search.clone(),
-                    false => pattern,
-                };
-                if pattern.is_empty() {
-                    self.status = say!("find.nothing-searched-yet");
-                    self.command_failed = true;
-                    return Ok(CommandOutcome::Continue);
-                }
-                if self.as_vim() && !literal && !pinyin && !glyphs && self.last_search != pattern {
-                    self.last_search = pattern.clone();
-                    self.hits = None;
-                }
-                let flags: String = [(global, 'g'), (ignore_case, 'i'), (literal, 'f'), (confirm, 'c'), (count_only, 'n'), (reshape, 't'), (pinyin, 'y'), (glyphs, 'j')]
-                    .iter()
-                    .filter(|(on, _)| *on)
-                    .map(|(_, c)| *c)
-                    .collect();
-                self.last_substitution = Some((pattern.clone(), replacement.clone(), flags));
-                self.substitute(Substitution {
-                    pattern: &pattern,
-                    replacement: &replacement,
-                    global,
-                    ignore_case,
-                    literal,
-                    confirm,
-                    count_only,
-                    reshape,
-                    pinyin,
-                    glyphs,
-                    rows,
-                });
+            Command::Substitute { pattern, replacement, global, ignore_case, literal, confirm, count_only, reshape, pinyin, glyphs, rows } => {
+                let how = Substitution { pattern: &pattern, replacement: &replacement, global, ignore_case, literal, confirm, count_only, reshape, pinyin, glyphs, rows };
+                self.substitute_command(how, line);
                 Ok(CommandOutcome::Continue)
             }
             Command::Undo => {
@@ -564,15 +480,6 @@ impl Editor {
                 self.format_ruby(dialect);
                 Ok(CommandOutcome::Continue)
             }
-            // `:wq` 在面板上歸面板：眼前那一章既不存也不關。
-            Command::WriteQuit { .. } if self.settings_open => Ok(CommandOutcome::Continue),
-            // Warning: **`:x` 也要接住。** 它本來是 `write_then_quit`——面板開着的時候
-            // 那一支會存眼前那一章、**再把整個編輯器關掉**，而按的人以為自己只是
-            // 關了一扇設置頁。同 `:wq`。
-            Command::Exit { .. } if self.settings_open => Ok(CommandOutcome::Continue),
-            // `:wqa` on the panel is `:wa`: every buffer saved, and the
-            // editor left standing, for the reason `:x` gives above.
-            Command::WriteQuitAll { .. } if self.settings_open => self.write_all(),
             Command::WriteQuit { path, force } => self.write_then_quit(path, false, force),
             Command::WriteQuitAll { force } => self.write_quit_all(force),
             // `:x` and `:xit`: the same, and the save is skipped when nothing
@@ -639,19 +546,11 @@ impl Editor {
             }
             Command::SetNumberFill(on) => {
                 self.number_fill = on.over(self.number_fill);
-                self.status = match self.number_fill {
-                    true => say!("layout.line-numbers-on-a-band"),
-                    false => say!("layout.line-numbers-on-the-page"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.number_fill, say!("layout.line-numbers-on-a-band"), say!("layout.line-numbers-on-the-page"))
             }
             Command::SetLineBreaks(on) => {
                 self.line_breaks = on.over(self.line_breaks);
-                self.status = match self.line_breaks {
-                    true => say!("layout.line-breaks-on"),
-                    false => say!("layout.line-breaks-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.line_breaks, say!("layout.line-breaks-on"), say!("layout.line-breaks-off"))
             }
             Command::SetZen(on) => {
                 self.zen = on.over(self.zen);
@@ -659,11 +558,7 @@ impl Editor {
                 if self.zen {
                     self.panel_focus = None;
                 }
-                self.status = match self.zen {
-                    true => say!("layout.zen-on"),
-                    false => say!("layout.zen-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.zen, say!("layout.zen-on"), say!("layout.zen-off"))
             }
             Command::SetCentre(on) => {
                 self.centre = on.over(self.centre);
@@ -688,11 +583,7 @@ impl Editor {
             }
             Command::SetScrollbar(on) => {
                 self.scrollbar = on.over(self.scrollbar);
-                self.status = match self.scrollbar {
-                    true => say!("layout.scrollbar-on"),
-                    false => say!("layout.scrollbar-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.scrollbar, say!("layout.scrollbar-on"), say!("layout.scrollbar-off"))
             }
             Command::SetEolDiagnostics(word) => {
                 if let Some(level) = word.as_deref().and_then(crate::problem::level_from_word) {
@@ -902,20 +793,16 @@ impl Editor {
                 // gutter, the status line and `␣t20g` all mean one number」 —
                 // does not cover it (`a_quoted_field_is_read_as_the_one_field_it_is`
                 // uses `:3` for the third **line**).
-                self.fold_stays_closed = true;
                 // **Not a jump under vim** (measured in nvim): `''` and `C-o`
                 // after `:40` go back past it, to where the jump before it
                 // came from. The page still treats the move as a jump.
                 // The cursor keeps its column, as vim's `nostartofline` does.
                 match self.as_vim() {
-                    true => {
-                        self.jumped = true;
-                        match self.line_jump_keeps() {
-                            Some(want) => self.land_at_column(n.saturating_sub(1), want),
-                            None => self.move_to_line(n),
-                        }
+                    true => self.land_on_line(n.saturating_sub(1)),
+                    false => {
+                        self.fold_stays_closed = true;
+                        self.goto_line(n);
                     }
-                    false => self.goto_line(n),
                 }
                 Ok(CommandOutcome::Continue)
             }
@@ -944,87 +831,10 @@ impl Editor {
                 }
                 outcome
             }
-            // **vim's bare range is a line** (`:h :range`), the cursor kept
-            // in its column as vim's `nostartofline` keeps it, and the line
-            // held within the file. The other keymap reads the line as it
-            // read it before: `:+3` as line 3, the rest as no command.
-            Command::GotoAddress(address) => {
-                if !self.as_vim() {
-                    let Some(n) = address.typed.strip_prefix('+').and_then(|n| n.parse::<usize>().ok()) else {
-                        return Err(EditorError::Command(CommandError::Unknown(address.typed)));
-                    };
-                    self.fold_stays_closed = true;
-                    self.goto_line(n);
-                    return Ok(CommandOutcome::Continue);
-                }
-                let last = motion::last_line(self.current_buffer().rope());
-                // **Before line 0 is no line** (vim's E16), and the cursor
-                // stays; line 0 is the first, and past the last is the last,
-                // as in vim.
-                let typed = self.address_line(&address);
-                if typed < 0 {
-                    self.status = say!("find.no-such-line", typed, last + 1);
-                    self.command_failed = true;
-                    return Ok(CommandOutcome::Continue);
-                }
-                let line = (typed.max(1) as usize - 1).min(last);
-                self.fold_stays_closed = true;
-                self.jumped = true;
-                match self.line_jump_keeps() {
-                    Some(want) => self.land_at_column(line, want),
-                    None => self.move_to_line(line + 1),
-                }
-                Ok(CommandOutcome::Continue)
-            }
-            // Before a `|` past the last line is no line either (vim's
-            // E16), and the rest of the line does not run.
+            Command::GotoAddress(address) => self.goto_address(address),
             Command::RangeThen { first, line: address, then, typed } => {
-                if !self.as_vim() {
-                    return Err(EditorError::Command(CommandError::Unknown(typed)));
-                }
-                let last = motion::last_line(self.current_buffer().rope());
-                // A mark not set is no line either (vim's E20).
-                let marked = |e: &Self, one: &crate::command::LineAddress| match one.from {
-                    crate::command::Bound::Mark(name) => e.mark_line(name).map(|at| at as isize + 1 + one.offset),
-                    _ => Ok(e.address_line(one)),
-                };
-                let ends: Result<Vec<isize>, String> = first.iter().chain([&address]).map(|one| marked(self, one)).collect();
-                let ends = match ends {
-                    Ok(ends) => ends,
-                    Err(why) => {
-                        self.status = why;
-                        self.command_failed = true;
-                        return Ok(CommandOutcome::Continue);
-                    }
-                };
-                // **Written backwards, nothing asks**, as in vim: alone it
-                // goes to its last end as written; before a `|` it is an
-                // invalid range (vim's E16) and nothing after it runs.
-                if let ([first, second], Some(_)) = (&ends[..], &then) {
-                    if first > second {
-                        self.status = say!("find.range-backwards-before-bar", first, second);
-                        self.command_failed = true;
-                        return Ok(CommandOutcome::Continue);
-                    }
-                }
-                let line = ends[ends.len() - 1];
-                // Either end of `:99,3|` past the file is no line; `:3,99`
-                // alone goes to the last line, as vim's does.
-                let wrong = match &then {
-                    Some(_) => ends.iter().find(|&&at| at < 0 || at > last as isize + 1),
-                    None => ends.iter().find(|&&at| at < 0),
-                };
-                if let Some(&wrong) = wrong {
-                    self.status = say!("find.no-such-line", wrong, last + 1);
-                    self.command_failed = true;
+                if !self.range_jump(first, &address, then.is_some(), typed)? {
                     return Ok(CommandOutcome::Continue);
-                }
-                let line = (line.max(1) as usize - 1).min(last);
-                self.fold_stays_closed = true;
-                self.jumped = true;
-                match self.line_jump_keeps() {
-                    Some(want) => self.land_at_column(line, want),
-                    None => self.move_to_line(line + 1),
                 }
                 match then {
                     Some(then) if !then.is_empty() => self.execute_now(&then),
@@ -1046,13 +856,6 @@ impl Editor {
             Command::CloseBuffer { force } => self.close_buffer(force),
             Command::CloseOtherBuffers { force } => self.close_buffers(false, force),
             Command::CloseAllBuffers { force } => self.close_buffers(true, force),
-            // On the settings panel it is `:wq` there: the chapter behind it
-            // left alone.
-            Command::WriteBufferClose { .. } if self.settings_open => Ok(CommandOutcome::Continue),
-            Command::WriteBufferClose { .. } if self.page_window_has_the_keys() => {
-                self.status = say!("preview.nothing-to-write");
-                Ok(CommandOutcome::Continue)
-            }
             // **With a path, the buffer is written under it and closed**, as
             // helix's `:wbc path`: the file it is written to becomes its own,
             // the way `:write-as` makes it, so nothing is left unsaved when it
@@ -1226,12 +1029,7 @@ impl Editor {
             Command::SetHanging(want) => {
                 let on = want.over(self.hanging);
                 self.set_hanging_punctuation(on);
-                self.status = if on {
-                    say!("layout.hung-punctuation-on")
-                } else {
-                    say!("layout.hung-punctuation-off")
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(on, say!("layout.hung-punctuation-on"), say!("layout.hung-punctuation-off"))
             }
             Command::Clipboard { yank } => {
                 if yank {
@@ -1254,10 +1052,6 @@ impl Editor {
                 self.status = format!("{keymap} · {}", self.flavor_report());
                 Ok(CommandOutcome::Continue)
             }
-            // **What a key may be bound to** (#429): the name to write, what
-            // it does, and which key does it today. The third column is the
-            // one a reader coming from a preset needs — 「`x` is
-            // `select_line`? then that is what I am rebinding」.
             Command::Version => {
                 self.show_the_build();
                 Ok(CommandOutcome::Continue)
@@ -1278,230 +1072,11 @@ impl Editor {
                 Ok(CommandOutcome::Continue)
             }
             Command::ListActions => {
-                let mut listing = String::new();
-                listing.push_str(&say!("keys.actions-head"));
-                // **helix | vim | yours**: each keymap's keys at
-                // the flavour in force, the one in force in bold, the
-                // flavour's own marked `*`; then the reader's own lines.
-                let vim_now = self.vim_keymap();
-                let column = |name: &str, now: bool| match now {
-                    true => format!("**{name}**"),
-                    false => name.to_string(),
-                };
-                listing.push_str(&format!(
-                    "\n\n| {} | {} | {} | {} | {} |\n| --- | --- | --- | --- | --- |\n",
-                    say!("keys.actions-name"),
-                    say!("keys.actions-what"),
-                    column("helix", !vim_now),
-                    column("vim", vim_now),
-                    say!("keys.actions-yours"),
-                ));
-                let with = Self::commands_with(self.flavor());
-                let off = Self::commands_with(&yumete_cjk::Flavor {
-                    level: yumete_cjk::FlavorLevel::Off,
-                    items: Default::default(),
-                });
-                // The reader's own lines; a key of theirs no longer does what
-                // the keymap gave it, and neither does a key they made a group
-                // (`[keys.normal.space.f]`), so each column drops both, as the
-                // palette does — under that column's keymap, since a
-                // `[keys.vim.normal]` line changes nothing under helix.
-                let own = self.normal_lines_in_force();
-                let keymap_of = |vim: bool| match vim {
-                    true => yumete_cjk::KeyPreset::Vim,
-                    false => yumete_cjk::KeyPreset::Helix,
-                };
-                let other = keymap_of(!vim_now);
-                let (own_other, tree_other) = (self.normal_lines_of(other), self.normal_tree_of(other));
-                let taken = |run: &str, vim: bool| match vim == vim_now {
-                    true => own.contains_key(run) || self.normal_tree.opens(run),
-                    false => own_other.contains_key(run) || tree_other.opens(run),
-                };
-                let keys_of = |docs: &[DocCommand], name: &str, vim: bool| -> Vec<Vec<String>> {
-                    docs.iter()
-                        .find(|(n, ..)| *n == name)
-                        .map(|(_, _, helix, vim_keys, _)| {
-                            let keys = if vim { vim_keys } else { helix };
-                            keys.iter().filter(|k| !taken(&k.concat(), vim)).cloned().collect()
-                        })
-                        .unwrap_or_default()
-                };
-                // One key at a time, a space between: `z C-d`, `Space Space`.
-                let spelt = |keys: &[String]| -> String {
-                    keys.iter().map(|k| yumete_cjk::actions::spell(k).trim().to_string()).collect::<Vec<_>>().join(" ")
-                };
-                // A key with a backtick in it needs a longer fence.
-                let code = |text: String| match text.contains('`') {
-                    true => format!("`` {text} ``"),
-                    false => format!("`{text}`"),
-                };
-                let cell = |keys: Vec<Vec<String>>, plain: Vec<Vec<String>>| -> String {
-                    keys.iter()
-                        .map(|k| {
-                            let mark = if plain.contains(k) { "" } else { "*" };
-                            format!("{}{mark}", code(spelt(k)))
-                        })
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                };
-                for action in yumete_cjk::actions::ALL {
-                    let (helix, vim) = match action.how {
-                        yumete_cjk::actions::How::Command(line) => {
-                            let line = format!("`:{line}`");
-                            (line.clone(), line)
-                        }
-                        yumete_cjk::actions::How::Normal => (
-                            cell(keys_of(&with, action.name, false), keys_of(&off, action.name, false)),
-                            cell(keys_of(&with, action.name, true), keys_of(&off, action.name, true)),
-                        ),
-                    };
-                    let mut yours: Vec<String> = own
-                        .iter()
-                        .filter(|(_, run)| run.len() == 1 && run[0] == action.name)
-                        .map(|(key, _)| code(yumete_cjk::actions::spell(key).trim().to_string()))
-                        .collect();
-                    yours.sort();
-                    listing.push_str(&format!(
-                        "| `{}` | {} | {helix} | {vim} | {} |\n",
-                        action.name,
-                        crate::messages::say(action.help, &[]),
-                        yours.join(" "),
-                    ));
-                }
-                listing.push_str(&format!("\n{}\n", say!("keys.actions-flavour-note")));
-                let head = format!(
-                    "| {} | {} | {} |\n| --- | --- | --- |\n",
-                    say!("keys.actions-name"),
-                    say!("keys.actions-what"),
-                    say!("keys.actions-key")
-                );
-                // A prompt's, a picker's and a sidebar's, each
-                // under the name of its table.
-                for place in yumete_cjk::actions::Place::ALL {
-                    listing.push_str(&format!("\n### [keys.{}]\n\n{head}", place.name()));
-                    for action in place.actions() {
-                        let now: Vec<String> = self
-                            .keys_in_place(place, action.name)
-                            .iter()
-                            .map(|keys| format!("`{}`", yumete_cjk::actions::spell(keys)))
-                            .collect();
-                        listing.push_str(&format!(
-                            "| `{}` | {} | {} |\n",
-                            action.name,
-                            crate::messages::say(action.help, &[]),
-                            now.join(" "),
-                        ));
-                    }
-                }
-                // **The rules**, the editing model each keymap brings.
-                let (helix_rules, vim_rules) = (yumete_cjk::Rules::HELIX.list(), yumete_cjk::Rules::VIM.list());
-                listing.push_str(&format!(
-                    "\n### {}\n\n{}\n\n| {} | {} | {} | {} |\n| --- | --- | --- | --- |\n",
-                    say!("keys.rules-head"),
-                    say!("keys.rules-note"),
-                    say!("keys.rules-name"),
-                    say!("keys.actions-what"),
-                    column("helix", !vim_now),
-                    column("vim", vim_now),
-                ));
-                let tick = |on: bool| if on { "✓" } else { "" };
-                for ((name, help, helix), (_, _, vim)) in helix_rules.iter().zip(vim_rules.iter()) {
-                    listing.push_str(&format!(
-                        "| `{name}` | {} | {} | {} |\n",
-                        crate::messages::say(help, &[]),
-                        tick(*helix),
-                        tick(*vim),
-                    ));
-                }
+                let listing = self.actions_listing(self.vim_keymap());
                 self.show_listing(listing, say!("keys.actions-title"));
                 Ok(CommandOutcome::Continue)
             }
-            // **vim's `:set` words**, after `:settings` or `:settings-buffer`: read as a
-            // modeline is read, so they take exactly what a modeline takes (`ft`, `ts`,
-            // `sw`, `et`, `tw`) into this buffer, and the file type as one set by hand.
-            //
-            // **A question is answered**: `:set ts?`, and
-            // `:set ts` bare for an option with a value, says `ts=4`, as vim
-            // does. A file type nobody knows is said to be one, not an option
-            // `:set` does not take.
-            Command::VimSet(options) => {
-                let mut answers = Vec::new();
-                let mut sets = Vec::new();
-                for word in options.split_whitespace() {
-                    let asked = word.strip_suffix('?');
-                    let name = asked.unwrap_or(word);
-                    let local = self.current_buffer().local();
-                    let answer = match name {
-                        "ft" | "filetype" => Some(self.syntax().name().to_string()),
-                        "ts" | "tabstop" => Some(self.tab_stop().to_string()),
-                        "sw" | "shiftwidth" => Some(self.indent_width().to_string()),
-                        "tw" | "textwidth" => Some(local.text_width.unwrap_or(0).to_string()),
-                        "et" | "expandtab" | "noet" | "noexpandtab" if asked.is_some() => {
-                            let long = name.trim_start_matches("no").len() > 2;
-                            answers.push(match (self.tab_spaces(), long) {
-                                (true, false) => "et".to_string(),
-                                (false, false) => "noet".to_string(),
-                                (true, true) => "expandtab".to_string(),
-                                (false, true) => "noexpandtab".to_string(),
-                            });
-                            continue;
-                        }
-                        _ if asked.is_some() => {
-                            self.status = say!("cmd.set-takes", name);
-                            return Ok(CommandOutcome::Continue);
-                        }
-                        _ => None,
-                    };
-                    match answer {
-                        Some(value) => answers.push(format!("{name}={value}")),
-                        None => sets.push(word),
-                    }
-                }
-                if sets.is_empty() {
-                    self.status = answers.join(" ");
-                    return Ok(CommandOutcome::Continue);
-                }
-                let typed_type = sets.iter().find_map(|w| w.strip_prefix("ft=").or_else(|| w.strip_prefix("filetype=")));
-                match typed_type {
-                    Some("") if sets.len() == 1 => {
-                        self.status = say!("render.markup-is", self.syntax().name());
-                        return Ok(CommandOutcome::Continue);
-                    }
-                    Some(name) if crate::modeline::scan(&[&format!("vim: set ft={name}:")]).syntax.is_none() => {
-                        self.status = say!("render.no-such-markup", name);
-                        return Ok(CommandOutcome::Continue);
-                    }
-                    _ => {}
-                }
-                let options = sets.join(" ");
-                let read = crate::modeline::scan(&[&format!("vim: set {options}:")]);
-                // **`name=value` that is none of vim's is yumete's to read**:
-                // the front end holds the settings, so the word goes there as
-                // `:set name value` would, and is refused there as vim's
-                // `:set` refuses it when it names no setting either.
-                if read.is_empty() && answers.is_empty() && sets.len() == 1 && sets[0].contains('=') {
-                    self.settings_target = Some(sets[0].to_string());
-                    self.settings_request = true;
-                    return Ok(CommandOutcome::Continue);
-                }
-                if read.is_empty() {
-                    self.status = say!("cmd.set-takes", options.trim());
-                    return Ok(CommandOutcome::Continue);
-                }
-                let local = self.current_buffer_mut().local_mut();
-                local.tab_stop = read.tab_stop.or(local.tab_stop);
-                local.indent_width = read.indent_width.or(local.indent_width);
-                local.tab_spaces = read.tab_spaces.or(local.tab_spaces);
-                local.text_width = read.text_width.or(local.text_width);
-                if let Some(syntax) = read.syntax {
-                    self.set_syntax(syntax);
-                }
-                self.status = say!("cmd.set-took", read.said.join(" "));
-                if !answers.is_empty() {
-                    self.status = format!("{} {}", self.status, answers.join(" "));
-                }
-                Ok(CommandOutcome::Continue)
-            }
+            Command::VimSet(options) => self.vim_set(&options),
             Command::SetSyntax(name) => {
                 match name {
                     // vim's file types too (`typescriptreact`, `markdown.pandoc`),
@@ -1634,219 +1209,22 @@ impl Editor {
                 self.scheme_request = Some(format!("={path}"));
                 Ok(CommandOutcome::Continue)
             }
-            Command::Shell { line, interactive } => {
-                // `:!` reads `!` as the previous command, as vim's does.
-                let line = match interactive {
-                    true => match command::expand_bang(&line, self.last_bang.as_deref()) {
-                        Some(line) => {
-                            self.last_bang = Some(line.clone());
-                            line
-                        }
-                        None => {
-                            self.status = say!("shell.no-previous");
-                            return Ok(CommandOutcome::Continue);
-                        }
-                    },
-                    // Every shell verb's command is the previous one for the
-                    // next `!`: after `:sh make`, `:!!` runs `make`, as the
-                    // ghost offers.
-                    false => {
-                        self.last_bang = Some(line.clone());
-                        line
-                    }
-                };
-                self.shell_request = Some(Shell {
-                    line,
-                    how: if interactive { How::Terminal } else { How::Capture },
-                });
-                Ok(CommandOutcome::Continue)
-            }
-            Command::Pipe(line) => {
-                // Warning: **鎖住就別跑那條命令**。`!` 是把選區
-                // 過一遍外面的程序再**換回來**，而換回來那一下繩子會拒絕——可
-                // 命令那時已經跑完了。`!sed -i`、`!git checkout` 這一類有副作用
-                // 的，鎖着也照樣生效，而屏幕上寫的是「只讀」。
-                //
-                // `:sh`/`:!` 不在此列：那兩個是「跑一下給我看」，不碰這一份。
-                if self.current_buffer().is_readonly() {
-                    self.status = say!("readonly.refused");
-                    return Ok(CommandOutcome::Continue);
-                }
-                self.last_bang = Some(line.clone());
-                self.ask_the_shell(line, crate::editor::Put::Replace);
-                Ok(CommandOutcome::Continue)
-            }
-            // **helix 那四個裏的另外三個**：`!` 插在前面、`A-!` 接在
-            // 後面、`A-|` 不收輸出。
+            Command::Shell { line, interactive } => self.shell_command(line, interactive),
+            Command::Pipe(line) => self.pipe_into(line, crate::editor::Put::Replace),
             Command::Fold => {
                 self.fold_selection();
                 Ok(CommandOutcome::Continue)
             }
-            Command::KeepPipe(line) => {
-                self.last_bang = Some(line.clone());
-                self.ask_the_shell_to_keep(line);
-                Ok(CommandOutcome::Continue)
-            }
-            Command::PipeInto(line, put) => {
-                // Warning: **只有「不收輸出」那一個也要擋只讀**——它不改稿子，可是
-                // `:pipe-to` 之外那兩個要往稿子裏插字。鎖住就別跑那條命令，理由
-                // 同上面那一段。
-                if put != crate::editor::Put::Nowhere && self.current_buffer().is_readonly() {
-                    self.status = say!("readonly.refused");
-                    return Ok(CommandOutcome::Continue);
-                }
-                self.last_bang = Some(line.clone());
-                self.ask_the_shell(line, put);
-                Ok(CommandOutcome::Continue)
-            }
+            Command::KeepPipe(line) => self.keep_pipe(line),
+            Command::PipeInto(line, put) => self.pipe_into(line, put),
             Command::RunInTerminal(line) => {
                 self.run_a_program(line, None);
                 Ok(CommandOutcome::Continue)
             }
-            Command::Lazygit { force } => {
-                if !crate::editor::shell::on_path("lazygit") {
-                    self.status = say!("shell.lazygit-missing");
-                    return Ok(CommandOutcome::Continue);
-                }
-                // lazygit sees what is on disk: unsaved text would be missing
-                // from what it stages and commits.
-                let unsaved = self.buffers.iter().filter(|b| b.is_modified() && b.path().is_some()).count();
-                if unsaved > 0 && !force {
-                    self.status = say!("shell.lazygit-unsaved", unsaved.to_string());
-                    return Ok(CommandOutcome::Continue);
-                }
-                self.run_a_program("lazygit".to_string(), None);
-                Ok(CommandOutcome::Continue)
-            }
-            Command::Yazi => {
-                if !crate::editor::shell::on_path("yazi") {
-                    self.status = say!("shell.yazi-missing");
-                    return Ok(CommandOutcome::Continue);
-                }
-                // yazi writes what Enter chose to this file and leaves, rather
-                // than opening it in an editor of its own.
-                //
-                // In a folder made for this run and nobody else's: in a temp
-                // folder other users share, a file whose name they can guess
-                // could be put there, or linked, before yazi writes it.
-                let chooser = match crate::editor::shell::own_temp_dir("yazi") {
-                    Ok(dir) => dir.join("chosen.txt"),
-                    Err(err) => {
-                        self.status = say!("shell.cannot-run", err);
-                        return Ok(CommandOutcome::Continue);
-                    }
-                };
-                // Opened on the current file, which yazi then has selected.
-                let start = match self.current_buffer().path() {
-                    Some(path) => path.to_path_buf(),
-                    None => self.working_dir(),
-                };
-                let line = format!(
-                    "yazi --chooser-file={} {}",
-                    crate::editor::shell::quoted(&chooser.to_string_lossy()),
-                    crate::editor::shell::quoted(&start.to_string_lossy())
-                );
-                self.run_a_program(line, Some(chooser));
-                Ok(CommandOutcome::Continue)
-            }
-            Command::Decimo { args, put } => {
-                use crate::editor::Put;
-                if self.current_buffer().is_readonly() {
-                    self.status = say!("readonly.refused");
-                    return Ok(CommandOutcome::Continue);
-                }
-                let (written, options) = crate::editor::shell::decimo_words(&args);
-                let name = match put {
-                    Put::Replace => "decimo-replace",
-                    Put::Equation => "decimo-append",
-                    _ => "decimo",
-                };
-                // `:decimo` evaluates what is written; the other two the
-                // selection, so a written expression there is a mistake.
-                let expression = match put {
-                    Put::Value => written,
-                    _ if !written.is_empty() => {
-                        self.status = say!("shell.decimo-selection-only", name);
-                        return Ok(CommandOutcome::Continue);
-                    }
-                    _ => {
-                        let (start, end) = self.selection();
-                        self.current_buffer().rope().slice(start..end).to_string().trim().to_string()
-                    }
-                };
-                if expression.is_empty() {
-                    return Err(EditorError::Command(CommandError::MissingArgument(name)));
-                }
-                if !crate::editor::shell::on_path("decimo") {
-                    self.status = say!("shell.decimo-missing");
-                    return Ok(CommandOutcome::Continue);
-                }
-                let line = format!("decimo {} {options}", crate::editor::shell::quoted(&expression));
-                self.ask_the_shell(line.trim_end().to_string(), put);
-                Ok(CommandOutcome::Continue)
-            }
-            Command::Read { what: path, shell, after } => {
-                if self.current_buffer().is_readonly() {
-                    self.status = say!("readonly.refused");
-                    return Ok(CommandOutcome::Continue);
-                }
-                if self.asks_to_swap_rows(after.as_ref(), line) {
-                    return Ok(CommandOutcome::Continue);
-                }
-                // **Below which line**: the cursor's, or the last one a range
-                // named, `0` being above the first (vim's `:0r`). A range
-                // written backwards was asked about and swapped, so its last
-                // line is its larger end.
-                let rope = self.current_buffer().rope();
-                let lines = motion::last_line(rope) + 1;
-                let below_end = |e: &Self, end: command::Bound| match end {
-                    command::Bound::Cursor => Ok(e.cursor_line() + 1),
-                    command::Bound::Last => Ok(lines),
-                    command::Bound::Mark(name) => e.mark_line(name).map(|line| line + 1),
-                    command::Bound::Line(n) if n <= lines => Ok(n),
-                    command::Bound::Line(n) => Err(say!("find.no-such-line", n, lines)),
-                };
-                let below = match after {
-                    None | Some(command::Rows::Selection) => Ok(self.cursor_line() + 1),
-                    Some(command::Rows::All) => Ok(lines),
-                    Some(command::Rows::Span(a, b)) => below_end(self, a).and_then(|a| Ok(a.max(below_end(self, b)?))),
-                };
-                let below = match below {
-                    Ok(below) => below,
-                    Err(why) => {
-                        self.status = why;
-                        return Ok(CommandOutcome::Continue);
-                    }
-                };
-                if shell {
-                    self.last_bang = Some(path.clone());
-                    self.ask_the_shell(path, crate::editor::Put::Lines(below));
-                    return Ok(CommandOutcome::Continue);
-                }
-                // The name goes into the error, as vim's E484 has it: a bare
-                // "No such file or directory" does not say which.
-                // In this buffer's encoding first, then as it looks: a Big5 note read into a Big5 chapter.
-                let encoding = self.current_buffer().encoding();
-                let text = crate::encoding::read_file(&self.here_path(&path), encoding, true).map_err(|e| {
-                    EditorError::Io(std::io::Error::new(e.kind(), format!("{path}: {e}")))
-                })?;
-                // An empty file puts nothing in, not an empty line (vim).
-                if text.is_empty() {
-                    return Ok(CommandOutcome::Continue);
-                }
-                // Lines take this file's ending and lose the other file's
-                // byte-order mark, as vim reads them: a CRLF file read into an
-                // LF one does not leave it with two kinds of line.
-                let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-                let ending = self.current_buffer().ending();
-                let text = text.replace("\r\n", "\n");
-                let text = match ending {
-                    "\n" => text,
-                    _ => text.replace('\n', ending),
-                };
-                self.read_in(&text, below, false);
-                Ok(CommandOutcome::Continue)
-            }
+            Command::Lazygit { force } => self.run_lazygit(force),
+            Command::Yazi => self.run_yazi(),
+            Command::Decimo { args, put } => self.decimo(args, put),
+            Command::Read { what, shell, after } => self.read_into(what, shell, after, line),
             Command::SubstituteAgain { bare: true, rows: None, .. } if !self.as_vim() => {
                 self.execute_now("search")
             }
@@ -1903,19 +1281,11 @@ impl Editor {
             }
             Command::PreviewVertical(how) => {
                 self.preview_vertical = how.over(self.preview_vertical);
-                self.status = match self.preview_vertical {
-                    true => say!("preview.vertical-on"),
-                    false => say!("preview.vertical-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.preview_vertical, say!("preview.vertical-on"), say!("preview.vertical-off"))
             }
             Command::PreviewTheme(how) => {
                 self.preview_theme = how.over(self.preview_theme);
-                self.status = match self.preview_theme {
-                    true => say!("preview.theme-on"),
-                    false => say!("preview.theme-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.preview_theme, say!("preview.theme-on"), say!("preview.theme-off"))
             }
             Command::PreviewFit(fit) => {
                 if let Some(fit) = fit {
@@ -2055,11 +1425,7 @@ impl Editor {
                 let now = self.show_detail.unwrap_or_else(|| self.detail_opens_here());
                 let want = want.over(now);
                 self.show_detail = Some(want);
-                self.status = match want {
-                    true => say!("ui.detail-panel-on"),
-                    false => say!("ui.detail-panel-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(want, say!("ui.detail-panel-on"), say!("ui.detail-panel-off"))
             }
             Command::Language(verb) => {
                 let Some(path) = self.current_buffer().path().map(Path::to_path_buf) else {
@@ -2079,19 +1445,11 @@ impl Editor {
             }
             Command::SetTypewriter(want) => {
                 self.typewriter = want.over(self.typewriter);
-                self.status = match self.typewriter {
-                    true => say!("layout.typewriter-on"),
-                    false => say!("layout.typewriter-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.typewriter, say!("layout.typewriter-on"), say!("layout.typewriter-off"))
             }
             Command::SetFocus(want) => {
                 self.focus = want.over(self.focus);
-                self.status = match self.focus {
-                    true => say!("layout.focus-on"),
-                    false => say!("layout.focus-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(self.focus, say!("layout.focus-on"), say!("layout.focus-off"))
             }
             Command::SetMeter(want) => {
                 self.meter = want.over(self.meter);
@@ -2165,11 +1523,7 @@ impl Editor {
             Command::SetTableNumbers(want) => {
                 let on = want.over(self.table_numbers);
                 self.table_numbers = on;
-                self.status = match on {
-                    true => say!("table.column-numbers-on"),
-                    false => say!("table.column-numbers-off"),
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(on, say!("table.column-numbers-on"), say!("table.column-numbers-off"))
             }
             Command::SetTableHeader(want) => {
                 let now = self.table().map(|view| view.schema.header);
@@ -2357,12 +1711,7 @@ impl Editor {
                 let on = want.over(self.soft_wrap());
                 self.set_soft_wrap(on);
                 self.refresh_goal_column();
-                self.status = if on {
-                    say!("wrap.on")
-                } else {
-                    say!("wrap.off")
-                };
-                Ok(CommandOutcome::Continue)
+                self.said_toggle(on, say!("wrap.on"), say!("wrap.off"))
             }
             Command::SetScheme(tag) => {
                 self.scheme_request = Some(tag);

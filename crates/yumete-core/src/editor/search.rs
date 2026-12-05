@@ -418,6 +418,51 @@ impl Editor {
 
     // ---- Substitute (Feature #15) -----------------------------------------
 
+    /// **`:s` as typed**: a range written backwards asked about first
+    /// (`line` is run again on the answer), an empty pattern taken as the
+    /// last one searched for, and the substitution kept for `:&`.
+    pub(super) fn substitute_command(&mut self, how: Substitution<'_>, line: &str) {
+        if self.asks_to_swap_rows(Some(&how.rows), line) {
+            return;
+        }
+        // **An empty pattern is the last one searched for**, as in
+        // vim (`:s//X/`); under vim a pattern written here is the
+        // one `n` and `:s//` take next.
+        let last;
+        let pattern = match how.pattern.is_empty() {
+            true => {
+                last = self.last_search.clone();
+                last.as_str()
+            }
+            false => how.pattern,
+        };
+        if pattern.is_empty() {
+            self.status = say!("find.nothing-searched-yet");
+            self.command_failed = true;
+            return;
+        }
+        if self.as_vim() && !how.literal && !how.pinyin && !how.glyphs && self.last_search != pattern {
+            self.last_search = pattern.to_string();
+            self.hits = None;
+        }
+        let flags: String = [
+            (how.global, 'g'),
+            (how.ignore_case, 'i'),
+            (how.literal, 'f'),
+            (how.confirm, 'c'),
+            (how.count_only, 'n'),
+            (how.reshape, 't'),
+            (how.pinyin, 'y'),
+            (how.glyphs, 'j'),
+        ]
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, c)| *c)
+        .collect();
+        self.last_substitution = Some((pattern.to_string(), how.replacement.to_string(), flags));
+        self.substitute(Substitution { pattern, ..how });
+    }
+
     /// Replace `pattern` with `replacement` on the cursor's line, or on every
     /// line when `whole_file`; `global` replaces every match on a line.
     pub(super) fn substitute(&mut self, how: Substitution<'_>) {

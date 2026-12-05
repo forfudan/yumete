@@ -1,8 +1,107 @@
-//! Marks and the jump list (#45).
+//! Marks and the jump list (#45), and the `:` line addresses that jump.
 
 use super::*;
 
 impl Editor {
+    // ---- Line addresses (`:12`, `:+3`, `:'a,'b|`) ---------------------------
+
+    /// The line a [`crate::command::LineAddress`] names, counted from 1 and
+    /// not yet held within the file.
+    fn address_line(&self, address: &crate::command::LineAddress) -> isize {
+        use crate::command::Bound;
+        let base = match address.from {
+            Bound::Line(n) => n.saturating_sub(1),
+            Bound::Last => motion::last_line(self.current_buffer().rope()),
+            _ => self.cursor_line(),
+        };
+        base as isize + 1 + address.offset
+    }
+
+    /// **vim's bare range is a line** (`:h :range`), the cursor kept
+    /// in its column as vim's `nostartofline` keeps it, and the line
+    /// held within the file. The other keymap reads the line as it
+    /// read it before: `:+3` as line 3, the rest as no command.
+    pub(super) fn goto_address(&mut self, address: crate::command::LineAddress) -> Result<CommandOutcome, EditorError> {
+        if !self.as_vim() {
+            let Some(n) = address.typed.strip_prefix('+').and_then(|n| n.parse::<usize>().ok()) else {
+                return Err(EditorError::Command(CommandError::Unknown(address.typed)));
+            };
+            self.fold_stays_closed = true;
+            self.goto_line(n);
+            return Ok(CommandOutcome::Continue);
+        }
+        let last = motion::last_line(self.current_buffer().rope());
+        // **Before line 0 is no line** (vim's E16), and the cursor
+        // stays; line 0 is the first, and past the last is the last,
+        // as in vim.
+        let typed = self.address_line(&address);
+        if typed < 0 {
+            self.status = say!("find.no-such-line", typed, last + 1);
+            self.command_failed = true;
+            return Ok(CommandOutcome::Continue);
+        }
+        self.land_on_line((typed.max(1) as usize - 1).min(last));
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **A range before a `|`, or alone** (`:3,7`, `:'a|`), under vim: the
+    /// cursor onto its last line. Answers whether it landed, and so whether
+    /// the rest of the line runs; `typed` is the line as written, the
+    /// command no keymap but vim's has.
+    ///
+    /// Before a `|` past the last line is no line either (vim's
+    /// E16), and the rest of the line does not run.
+    pub(super) fn range_jump(
+        &mut self,
+        first: Option<crate::command::LineAddress>,
+        address: &crate::command::LineAddress,
+        before_bar: bool,
+        typed: String,
+    ) -> Result<bool, EditorError> {
+        if !self.as_vim() {
+            return Err(EditorError::Command(CommandError::Unknown(typed)));
+        }
+        let last = motion::last_line(self.current_buffer().rope());
+        // A mark not set is no line either (vim's E20).
+        let marked = |e: &Self, one: &crate::command::LineAddress| match one.from {
+            crate::command::Bound::Mark(name) => e.mark_line(name).map(|at| at as isize + 1 + one.offset),
+            _ => Ok(e.address_line(one)),
+        };
+        let ends: Result<Vec<isize>, String> = first.iter().chain([address]).map(|one| marked(self, one)).collect();
+        let ends = match ends {
+            Ok(ends) => ends,
+            Err(why) => {
+                self.status = why;
+                self.command_failed = true;
+                return Ok(false);
+            }
+        };
+        // **Written backwards, nothing asks**, as in vim: alone it
+        // goes to its last end as written; before a `|` it is an
+        // invalid range (vim's E16) and nothing after it runs.
+        if let ([first, second], true) = (&ends[..], before_bar) {
+            if first > second {
+                self.status = say!("find.range-backwards-before-bar", first, second);
+                self.command_failed = true;
+                return Ok(false);
+            }
+        }
+        let line = ends[ends.len() - 1];
+        // Either end of `:99,3|` past the file is no line; `:3,99`
+        // alone goes to the last line, as vim's does.
+        let wrong = match before_bar {
+            true => ends.iter().find(|&&at| at < 0 || at > last as isize + 1),
+            false => ends.iter().find(|&&at| at < 0),
+        };
+        if let Some(&wrong) = wrong {
+            self.status = say!("find.no-such-line", wrong, last + 1);
+            self.command_failed = true;
+            return Ok(false);
+        }
+        self.land_on_line((line.max(1) as usize - 1).min(last));
+        Ok(true)
+    }
+
     // ---- Marks (Feature #45) ----------------------------------------------
 
     /// Name this place by a letter (`M a`).

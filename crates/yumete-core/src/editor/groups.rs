@@ -836,6 +836,155 @@ impl Editor {
         out
     }
 
+    /// **`:keymap-actions`**: every action with its keys under each keymap,
+    /// the reader's own lines, each place's table and the rules, as the
+    /// page it opens.
+    ///
+    /// **What a key may be bound to** (#429): the name to write, what
+    /// it does, and which key does it today. The third column is the
+    /// one a reader coming from a preset needs — 「`x` is
+    /// `select_line`? then that is what I am rebinding」.
+    ///
+    /// `vim_now` is whether the vim keymap is the one in use: its column is
+    /// the bold one.
+    pub(super) fn actions_listing(&mut self, vim_now: bool) -> String {
+        let mut listing = String::new();
+        listing.push_str(&say!("keys.actions-head"));
+        // **helix | vim | yours**: each keymap's keys at
+        // the flavour in force, the one in force in bold, the
+        // flavour's own marked `*`; then the reader's own lines.
+        let column = |name: &str, now: bool| match now {
+            true => format!("**{name}**"),
+            false => name.to_string(),
+        };
+        listing.push_str(&format!(
+            "\n\n| {} | {} | {} | {} | {} |\n| --- | --- | --- | --- | --- |\n",
+            say!("keys.actions-name"),
+            say!("keys.actions-what"),
+            column("helix", !vim_now),
+            column("vim", vim_now),
+            say!("keys.actions-yours"),
+        ));
+        let with = Self::commands_with(self.flavor());
+        let off = Self::commands_with(&yumete_cjk::Flavor {
+            level: yumete_cjk::FlavorLevel::Off,
+            items: Default::default(),
+        });
+        // The reader's own lines; a key of theirs no longer does what
+        // the keymap gave it, and neither does a key they made a group
+        // (`[keys.normal.space.f]`), so each column drops both, as the
+        // palette does — under that column's keymap, since a
+        // `[keys.vim.normal]` line changes nothing under helix.
+        let own = self.normal_lines_in_force();
+        let keymap_of = |vim: bool| match vim {
+            true => yumete_cjk::KeyPreset::Vim,
+            false => yumete_cjk::KeyPreset::Helix,
+        };
+        let other = keymap_of(!vim_now);
+        let (own_other, tree_other) = (self.normal_lines_of(other), self.normal_tree_of(other));
+        let taken = |run: &str, vim: bool| match vim == vim_now {
+            true => own.contains_key(run) || self.normal_tree.opens(run),
+            false => own_other.contains_key(run) || tree_other.opens(run),
+        };
+        let keys_of = |docs: &[DocCommand], name: &str, vim: bool| -> Vec<Vec<String>> {
+            docs.iter()
+                .find(|(n, ..)| *n == name)
+                .map(|(_, _, helix, vim_keys, _)| {
+                    let keys = if vim { vim_keys } else { helix };
+                    keys.iter().filter(|k| !taken(&k.concat(), vim)).cloned().collect()
+                })
+                .unwrap_or_default()
+        };
+        // One key at a time, a space between: `z C-d`, `Space Space`.
+        let spelt = |keys: &[String]| -> String {
+            keys.iter().map(|k| yumete_cjk::actions::spell(k).trim().to_string()).collect::<Vec<_>>().join(" ")
+        };
+        // A key with a backtick in it needs a longer fence.
+        let code = |text: String| match text.contains('`') {
+            true => format!("`` {text} ``"),
+            false => format!("`{text}`"),
+        };
+        let cell = |keys: Vec<Vec<String>>, plain: Vec<Vec<String>>| -> String {
+            keys.iter()
+                .map(|k| {
+                    let mark = if plain.contains(k) { "" } else { "*" };
+                    format!("{}{mark}", code(spelt(k)))
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        for action in yumete_cjk::actions::ALL {
+            let (helix, vim) = match action.how {
+                yumete_cjk::actions::How::Command(line) => {
+                    let line = format!("`:{line}`");
+                    (line.clone(), line)
+                }
+                yumete_cjk::actions::How::Normal => (
+                    cell(keys_of(&with, action.name, false), keys_of(&off, action.name, false)),
+                    cell(keys_of(&with, action.name, true), keys_of(&off, action.name, true)),
+                ),
+            };
+            let mut yours: Vec<String> = own
+                .iter()
+                .filter(|(_, run)| run.len() == 1 && run[0] == action.name)
+                .map(|(key, _)| code(yumete_cjk::actions::spell(key).trim().to_string()))
+                .collect();
+            yours.sort();
+            listing.push_str(&format!(
+                "| `{}` | {} | {helix} | {vim} | {} |\n",
+                action.name,
+                crate::messages::say(action.help, &[]),
+                yours.join(" "),
+            ));
+        }
+        listing.push_str(&format!("\n{}\n", say!("keys.actions-flavour-note")));
+        let head = format!(
+            "| {} | {} | {} |\n| --- | --- | --- |\n",
+            say!("keys.actions-name"),
+            say!("keys.actions-what"),
+            say!("keys.actions-key")
+        );
+        // A prompt's, a picker's and a sidebar's, each
+        // under the name of its table.
+        for place in yumete_cjk::actions::Place::ALL {
+            listing.push_str(&format!("\n### [keys.{}]\n\n{head}", place.name()));
+            for action in place.actions() {
+                let now: Vec<String> = self
+                    .keys_in_place(place, action.name)
+                    .iter()
+                    .map(|keys| format!("`{}`", yumete_cjk::actions::spell(keys)))
+                    .collect();
+                listing.push_str(&format!(
+                    "| `{}` | {} | {} |\n",
+                    action.name,
+                    crate::messages::say(action.help, &[]),
+                    now.join(" "),
+                ));
+            }
+        }
+        // **The rules**, the editing model each keymap brings.
+        let (helix_rules, vim_rules) = (yumete_cjk::Rules::HELIX.list(), yumete_cjk::Rules::VIM.list());
+        listing.push_str(&format!(
+            "\n### {}\n\n{}\n\n| {} | {} | {} | {} |\n| --- | --- | --- | --- |\n",
+            say!("keys.rules-head"),
+            say!("keys.rules-note"),
+            say!("keys.rules-name"),
+            say!("keys.actions-what"),
+            column("helix", !vim_now),
+            column("vim", vim_now),
+        ));
+        let tick = |on: bool| if on { "✓" } else { "" };
+        for ((name, help, helix), (_, _, vim)) in helix_rules.iter().zip(vim_rules.iter()) {
+            listing.push_str(&format!(
+                "| `{name}` | {} | {} | {} |\n",
+                crate::messages::say(help, &[]),
+                tick(*helix),
+                tick(*vim),
+            ));
+        }
+        listing
+    }
+
     /// The vim preset's keys that play a run of other keys rather than one
     /// command (`x` is `;` then `D`), as (key, run), internal spelling. A
     /// key Visual mode answers with a command of its own (`D`, `S`) still

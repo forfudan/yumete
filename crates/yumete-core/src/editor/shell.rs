@@ -389,6 +389,164 @@ pub(crate) fn on_path(name: &str) -> bool {
 }
 
 impl Editor {
+    /// **A locked buffer refuses** a command that would write into it, and
+    /// says so; answers whether it refused.
+    pub(super) fn refuses_readonly(&mut self) -> bool {
+        let locked = self.current_buffer().is_readonly();
+        if locked {
+            self.status = say!("readonly.refused");
+        }
+        locked
+    }
+
+    /// **The selection through a command**, its output put where `put`
+    /// says: `|` in its place (`:pipe`), and **helix 那四個裏的另外三個**：
+    /// `!` 插在前面、`A-!` 接在後面、`A-|` 不收輸出。
+    pub(super) fn pipe_into(&mut self, line: String, put: crate::editor::Put) -> Result<CommandOutcome, EditorError> {
+        // Warning: **鎖住就別跑那條命令**。`!` 是把選區
+        // 過一遍外面的程序再**換回來**，而換回來那一下繩子會拒絕——可
+        // 命令那時已經跑完了。`!sed -i`、`!git checkout` 這一類有副作用
+        // 的，鎖着也照樣生效，而屏幕上寫的是「只讀」。
+        //
+        // `:sh`/`:!` 不在此列：那兩個是「跑一下給我看」，不碰這一份。
+        //
+        // Warning: **只有「不收輸出」那一個也要擋只讀**——它不改稿子，可是
+        // `:pipe-to` 之外那兩個要往稿子裏插字。鎖住就別跑那條命令，理由
+        // 同上面那一段。
+        if put != crate::editor::Put::Nowhere && self.refuses_readonly() {
+            return Ok(CommandOutcome::Continue);
+        }
+        self.last_bang = Some(line.clone());
+        self.ask_the_shell(line, put);
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **helix's `$`** (`:keep-pipe`), the command the next `!!` runs.
+    pub(super) fn keep_pipe(&mut self, line: String) -> Result<CommandOutcome, EditorError> {
+        self.last_bang = Some(line.clone());
+        self.ask_the_shell_to_keep(line);
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **`:sh`** (its output captured) and **`:!`** (`interactive`, the
+    /// command given the terminal).
+    pub(super) fn shell_command(&mut self, line: String, interactive: bool) -> Result<CommandOutcome, EditorError> {
+        // `:!` reads `!` as the previous command, as vim's does.
+        let line = match interactive {
+            true => match command::expand_bang(&line, self.last_bang.as_deref()) {
+                Some(line) => {
+                    self.last_bang = Some(line.clone());
+                    line
+                }
+                None => {
+                    self.status = say!("shell.no-previous");
+                    return Ok(CommandOutcome::Continue);
+                }
+            },
+            // Every shell verb's command is the previous one for the
+            // next `!`: after `:sh make`, `:!!` runs `make`, as the
+            // ghost offers.
+            false => {
+                self.last_bang = Some(line.clone());
+                line
+            }
+        };
+        self.shell_request = Some(Shell {
+            line,
+            how: if interactive { How::Terminal } else { How::Capture },
+        });
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **`:lazygit`** on the terminal; unsaved files hold it up unless `force`.
+    pub(super) fn run_lazygit(&mut self, force: bool) -> Result<CommandOutcome, EditorError> {
+        if !crate::editor::shell::on_path("lazygit") {
+            self.status = say!("shell.lazygit-missing");
+            return Ok(CommandOutcome::Continue);
+        }
+        // lazygit sees what is on disk: unsaved text would be missing
+        // from what it stages and commits.
+        let unsaved = self.buffers.iter().filter(|b| b.is_modified() && b.path().is_some()).count();
+        if unsaved > 0 && !force {
+            self.status = say!("shell.lazygit-unsaved", unsaved.to_string());
+            return Ok(CommandOutcome::Continue);
+        }
+        self.run_a_program("lazygit".to_string(), None);
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **`:yazi`**: the file manager on the terminal, and what Enter chose
+    /// in it opened here.
+    pub(super) fn run_yazi(&mut self) -> Result<CommandOutcome, EditorError> {
+        if !crate::editor::shell::on_path("yazi") {
+            self.status = say!("shell.yazi-missing");
+            return Ok(CommandOutcome::Continue);
+        }
+        // yazi writes what Enter chose to this file and leaves, rather
+        // than opening it in an editor of its own.
+        //
+        // In a folder made for this run and nobody else's: in a temp
+        // folder other users share, a file whose name they can guess
+        // could be put there, or linked, before yazi writes it.
+        let chooser = match crate::editor::shell::own_temp_dir("yazi") {
+            Ok(dir) => dir.join("chosen.txt"),
+            Err(err) => {
+                self.status = say!("shell.cannot-run", err);
+                return Ok(CommandOutcome::Continue);
+            }
+        };
+        // Opened on the current file, which yazi then has selected.
+        let start = match self.current_buffer().path() {
+            Some(path) => path.to_path_buf(),
+            None => self.working_dir(),
+        };
+        let line = format!(
+            "yazi --chooser-file={} {}",
+            crate::editor::shell::quoted(&chooser.to_string_lossy()),
+            crate::editor::shell::quoted(&start.to_string_lossy())
+        );
+        self.run_a_program(line, Some(chooser));
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **`:decimo`** and its two others: `args` evaluated, or the selection,
+    /// the answer put where `put` says.
+    pub(super) fn decimo(&mut self, args: String, put: crate::editor::Put) -> Result<CommandOutcome, EditorError> {
+        use crate::editor::Put;
+        if self.refuses_readonly() {
+            return Ok(CommandOutcome::Continue);
+        }
+        let (written, options) = crate::editor::shell::decimo_words(&args);
+        let name = match put {
+            Put::Replace => "decimo-replace",
+            Put::Equation => "decimo-append",
+            _ => "decimo",
+        };
+        // `:decimo` evaluates what is written; the other two the
+        // selection, so a written expression there is a mistake.
+        let expression = match put {
+            Put::Value => written,
+            _ if !written.is_empty() => {
+                self.status = say!("shell.decimo-selection-only", name);
+                return Ok(CommandOutcome::Continue);
+            }
+            _ => {
+                let (start, end) = self.selection();
+                self.current_buffer().rope().slice(start..end).to_string().trim().to_string()
+            }
+        };
+        if expression.is_empty() {
+            return Err(EditorError::Command(CommandError::MissingArgument(name)));
+        }
+        if !crate::editor::shell::on_path("decimo") {
+            self.status = say!("shell.decimo-missing");
+            return Ok(CommandOutcome::Continue);
+        }
+        let line = format!("decimo {} {options}", crate::editor::shell::quoted(&expression));
+        self.ask_the_shell(line.trim_end().to_string(), put);
+        Ok(CommandOutcome::Continue)
+    }
+
     /// **Give a program the terminal** in the current file's directory (the
     /// working directory for a buffer with no file), and open the files it
     /// writes to `chooser` when it ends.

@@ -1622,6 +1622,19 @@ impl Editor {
         self.sel.set_goal(Some(want));
     }
 
+    /// **A `:` line jump** onto `line` (from 0), already held within the
+    /// file: a fold there left closed, the page told it was a jump, and the
+    /// cursor at the column vim keeps ([`Self::line_jump_keeps`]), or at the
+    /// line's first non-blank.
+    pub(super) fn land_on_line(&mut self, line: usize) {
+        self.fold_stays_closed = true;
+        self.jumped = true;
+        match self.line_jump_keeps() {
+            Some(want) => self.land_at_column(line, want),
+            None => self.move_to_line(line + 1),
+        }
+    }
+
     /// The column vim's line jumps keep, `None` where they do not: helix's,
     /// and in a table's grid or cell, where the cell is the place.
     pub(super) fn line_jump_keeps(&self) -> Option<usize> {
