@@ -313,3 +313,19 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
         command,
     }
 }
+
+/// **Where the lines break** — the one answer motion and drawing have to share.
+///
+/// 竪排問的是一縱多長，橫排問的是折行的寬度，兩邊都是「`j` 走過的那一頁，要
+/// 就是螢幕上那一頁」。[`fit_the_page`] 在按鍵之前叫它，[`frame_to`] 在畫之前
+/// 叫它，所以離屏那一支量到的和拍到的是同一套格子。
+pub(crate) fn settle_the_wrap(editor: &mut Editor, config: &Config, page: Rect) {
+    let lines = editor.current_buffer().line_count();
+    match editor.layout() == WritingLayout::Vertical {
+        true => {
+            let look = vertical::Look::of(editor, config);
+            editor.set_zong_length(vertical::zong_length_for(config, page.height, lines, look));
+        }
+        false => settle_the_pages(editor, config, page),
+    }
+}
