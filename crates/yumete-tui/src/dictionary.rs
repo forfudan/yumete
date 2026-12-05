@@ -113,9 +113,10 @@ pub(crate) fn draw_dictionary(
         (false, _) => rows,
     };
     let visible = (area.height as usize).saturating_sub(1);
-    let first = editor
-        .panel_scroll()
-        .min(rows.len().saturating_sub(visible.max(1)));
+    let room = rows.len().saturating_sub(visible.max(1));
+    // What the four paging keys can move, counted in the rows as folded.
+    editor.note_sidebar_room(Some(room));
+    let first = editor.panel_scroll().min(room);
     // 讀到第幾行，寫在底邊左端——折過行之後纔算得出，所以補在這裏。
     count_on_the_floor(frame, &shell, (first + visible).min(rows.len()), rows.len());
     let buf = frame.buffer_mut();

@@ -29766,6 +29766,143 @@ fn a_float_with_nothing_more_to_show_lets_the_page_turn() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What the command line says while the keys are in the text and the info
+/// is up, or `None` when it says nothing.
+fn info_row(ed: &Editor) -> Option<String> {
+    match ed.hint() {
+        Hint::Says(said) => Some(said),
+        Hint::Quiet => None,
+        other => panic!("one sentence or none: {other:?}"),
+    }
+}
+
+/// **The command line names the paging keys only when they page the float**
+/// — the answer the keys themselves ask (`info_paging_room`) — beside the
+/// key that puts it in the sidebar.
+#[test]
+fn the_row_says_how_to_page_the_float_only_when_it_pages() {
+    let dir = tmp().join("yumete-float-paging-row");
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("a.rs");
+    std::fs::write(&file, "fn one() {}\n".repeat(200)).unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&file).unwrap();
+    ed.set_page(20, 80);
+    press(&mut ed, "gg");
+    press(&mut ed, " k");
+    ed.show_hover("一句很長的話".repeat(40));
+    ed.status.clear();
+    let into = say!("info.into-the-sidebar", ed.the_key_into_the_info_panel());
+    let paging = say!("info.page-it", "C-d/C-u PgDn/PgUp");
+
+    // The drawing cut it into rows: the keys page it, and the row says so.
+    ed.note_float_room(Some(3));
+    assert_eq!(info_row(&ed), Some(format!("{into} · {paging}")));
+    // It all showed: the keys turn the page, and the row says only the way
+    // into the sidebar.
+    ed.note_float_room(Some(0));
+    assert_eq!(info_row(&ed), Some(into.clone()));
+    ed.on_key(Key::Ctrl('d'));
+    assert!(ed.cursor_line() > 0, "C-d turned the page, as the row said");
+
+    // Uncounted (vertical text), a one-line answer has nothing to page.
+    press(&mut ed, "gg");
+    press(&mut ed, " k");
+    ed.show_hover("fn one()");
+    ed.status.clear();
+    ed.note_float_room(None);
+    assert_eq!(info_row(&ed), Some(into));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **With the info in the sidebar and the keys in the text**, the row names
+/// the paging keys only for what they page: the docs, by the rows the
+/// sidebar drew (`note_sidebar_room`); never the 字典, whose keys the text
+/// keeps.
+#[test]
+fn the_row_says_how_to_page_the_sidebar_only_when_the_keys_page_it() {
+    let dir = tmp().join("yumete-sidebar-paging-row");
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("a.rs");
+    std::fs::write(&file, "fn one() {}\n".repeat(200)).unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&file).unwrap();
+    ed.set_page(20, 80);
+    ed.execute(":sidebar-info").unwrap();
+    press(&mut ed, "gg");
+    press(&mut ed, " k");
+    ed.show_hover("一句很長的話".repeat(40));
+    ed.status.clear();
+    assert_eq!(ed.info_now(), Some(crate::sidebar::Info::Docs));
+    assert_eq!(ed.panel_focus(), None, "the keys are in the text");
+    let paging = say!("info.page-it", "C-d/C-u PgDn/PgUp");
+
+    // One line, folded into many rows: the sidebar's count, not the line's.
+    ed.note_sidebar_room(Some(6));
+    assert_eq!(info_row(&ed), Some(paging.clone()));
+    ed.on_key(Key::Ctrl('d'));
+    assert_eq!((ed.panel_scroll(), ed.cursor_line()), (4, 0), "C-d paged the sidebar");
+    ed.on_key(Key::PageDown);
+    assert_eq!((ed.panel_scroll(), ed.cursor_line()), (6, 0), "to its last row, and no further");
+
+    // It all shows: nothing said, and the keys turn the page.
+    ed.note_sidebar_room(Some(0));
+    assert_eq!(info_row(&ed), None);
+    ed.on_key(Key::Ctrl('d'));
+    assert!(ed.cursor_line() > 0, "C-d turned the page");
+
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // The 字典 in the sidebar: the four keys stay the text's, so the row
+    // does not name them, however tall the panel is.
+    let mut ed = typed("那年冬天");
+    press(&mut ed, " N");
+    ed.set_dictionary("那", crate::editor::Found {
+        rows: (0..30).map(|_| ("拆分", "刀二阝".to_string())).collect(),
+        divided: true,
+    });
+    ed.status.clear();
+    assert_eq!(ed.info_now(), Some(crate::sidebar::Info::Dictionary));
+    assert_eq!(ed.panel_focus(), None, "the keys are in the text");
+    ed.note_sidebar_room(Some(20));
+    assert_eq!(info_row(&ed), None, "the dictionary is not paged from the text");
+    ed.on_key(Key::PageDown);
+    assert_eq!(ed.panel_scroll(), 0, "and PgDn did not page it");
+}
+
+/// **The sidebar's 百科 page turns with the four keys from the text**: it
+/// keeps its own scroll (`wiki_scroll`), and the keys move that one.
+#[test]
+fn the_four_keys_page_the_sidebars_wiki_from_the_text() {
+    let dir = tmp().join(format!("yumete-wiki-sidebar-paging-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join(".yumete")).unwrap();
+    let entry: String = (1..=40).map(|i| format!("第{i}行。\n")).collect();
+    std::fs::write(dir.join(".yumete/wiki.md"), format!("## 辭典\n{entry}")).unwrap();
+    std::fs::write(dir.join("雨夜.md"), "他翻開辭典。\n".repeat(100)).unwrap();
+    let mut ed = Editor::new();
+    ed.set_root(&dir);
+    ed.open_file(dir.join("雨夜.md")).unwrap();
+    ed.reload_project_words();
+    ed.set_page(20, 80);
+    ed.execute(":sidebar-info").unwrap();
+    press(&mut ed, "gg3l");
+    ed.status.clear();
+    assert_eq!(ed.info_now(), Some(crate::sidebar::Info::Wiki));
+    assert!(ed.info_in_the_sidebar().is_some());
+
+    ed.note_sidebar_room(Some(30));
+    assert_eq!(info_row(&ed), Some(say!("info.page-it", "C-d/C-u PgDn/PgUp")));
+    ed.on_key(Key::PageDown);
+    assert_eq!(ed.wiki_scroll_now().0, 8, "the entry turned");
+    assert_eq!(ed.cursor_line(), 0, "and the text did not");
+    ed.on_key(Key::Ctrl('u'));
+    assert_eq!(ed.wiki_scroll_now().0, 4);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// **vim's `:set`, `:setf` and `:ene`**: `:set` takes what a
 /// modeline takes, into this buffer.
 #[test]

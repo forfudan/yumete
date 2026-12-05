@@ -30,6 +30,15 @@ fn back_to_text_key() -> &'static str {
     "\u{2423}w"
 }
 
+/// **The keys that page a float, as the row names them**: `C-d/C-u PgDn/PgUp`,
+/// helix's popup keys. `C-f`/`C-b` page it too (`on_key_now`) and are left out:
+/// four names say it, six only make the row longer.
+fn float_paging_keys() -> String {
+    use super::places::hint_key;
+    let pair = |a: Key, b: Key| format!("{}/{}", hint_key(a), hint_key(b));
+    format!("{} {}", pair(Key::Ctrl('d'), Key::Ctrl('u')), pair(Key::PageDown, Key::PageUp))
+}
+
 impl Editor {
     /// **What `Enter` and `Esc` do while a list's filter is typed**
     /// (`[editor] picker_browse`): `Enter 保留筛选  Esc 取消`, the keys as
@@ -525,16 +534,23 @@ impl Editor {
     /// otherwise be empty: a pending key, a footnote, a table cell all have
     /// more to say from where the cursor is actually standing.
     fn the_way_back_to_the_list(&self) -> Hint {
-        // **浮着一則信息的時候，這一行說怎麽把它送進邊欄**。
-        //
-        // 那不是要緊的信息，所以寫在命令行空着的時候——浮窗的底邊那一頭寫「怎麽翻頁」，
-        // 那件事更常用；
-        // 「送進邊欄」一天用不了一次，擺在一行本來就空着的地方正好。
-        if self.mode == Mode::Normal && self.info_afloat().is_some() {
-            return Hint::Says(say!("info.into-the-sidebar", self.the_key_into_the_info_panel()));
-        }
-        if self.mode != Mode::Normal || !self.search_panel_is_open() {
+        if self.mode != Mode::Normal {
             return Hint::Quiet;
+        }
+        // **浮着一則信息的時候，這一行說怎麽把它送進邊欄、怎麽翻它**。
+        //
+        // 翻頁那一半只在四個鍵真翻得動它的時候寫（`info_paging_room`，鍵問的也
+        // 是這一句），所以這一行寫着的鍵按下去不會翻了正文。兩半是兩句話，用
+        // ` · ` 接，同邊欄那一行（`sidebar_keys`）：浮窗的底邊只留數字。
+        let paging = self.info_paging_room().map(|_| say!("info.page-it", float_paging_keys()));
+        if self.info_afloat().is_some() {
+            let into = say!("info.into-the-sidebar", self.the_key_into_the_info_panel());
+            return Hint::Says([Some(into), paging].into_iter().flatten().collect::<Vec<_>>().join(" · "));
+        }
+        if !self.search_panel_is_open() {
+            // **邊欄擺着信息、鍵在正文裏**：四個鍵翻的是那一格，同一句話。
+            // 搜索那一扇開着的時候讓給它——剛從結果裏回到正文的人要的是回去的路。
+            return paging.map_or(Hint::Quiet, Hint::Says);
         }
         let title = match self.search().replacing {
             true => say!("label.panel.replace"),

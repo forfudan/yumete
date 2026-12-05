@@ -3855,6 +3855,8 @@ pub struct Editor {
     /// How many rows the float on screen can still scroll, as last drawn:
     /// `None` when the front end could not measure it (`note_float_room`).
     float_room: std::cell::Cell<Option<usize>>,
+    /// The same for the 信息 panel in a sidebar (`note_sidebar_room`).
+    sidebar_room: std::cell::Cell<Option<usize>>,
     /// The gutter's columns beside the page: vim's `zH` `zL` halve the
     /// window with them.
     side_gutter: std::cell::Cell<usize>,
@@ -5360,6 +5362,7 @@ impl Editor {
             scrolled_at: std::cell::Cell::new(None),
             side_seen: std::cell::Cell::new((0, 0)),
             float_room: std::cell::Cell::new(None),
+            sidebar_room: std::cell::Cell::new(None),
             side_gutter: std::cell::Cell::new(0),
             side_aim: std::cell::Cell::new(None),
             aim: None,
@@ -5749,6 +5752,14 @@ impl Editor {
     /// could not count them (vertical text), and the text's own lines count.
     pub fn note_float_room(&self, room: Option<usize>) {
         self.float_room.set(room);
+    }
+
+    /// The front end says how many rows the 信息 panel it drew in a sidebar
+    /// can still scroll, counted as drawn: `Some(0)` when it all shows, or
+    /// when no such panel is drawn; `None` when it could not count them, and
+    /// the text's own lines count.
+    pub fn note_sidebar_room(&self, room: Option<usize>) {
+        self.sidebar_room.set(room);
     }
 
     /// The columns of text the page shows and the gutter's beside them,

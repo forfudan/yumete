@@ -51,8 +51,6 @@ pub(crate) fn draw_note(
         return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
             stand: panel::Stand::Corner,
             accent: None,
-            // 這一扇翻得動——四個鍵，同 helix 的浮窗（#426）。
-            pages: true,
             reading: true,
             scroll: editor.info_scroll(),
             title: yumete_core::messages::say(Info::Docs.tag(), &[]),
@@ -101,7 +99,6 @@ pub(crate) fn draw_note(
                 // **正在填第幾個參數，那一段加重。** 服務器說得出來；
                 // 它說不出來（或者說的是這一頭對不上的形狀）就是 `None`——寧可不加重。
                 accent: shown.accent,
-                pages: false,
                 reading: false,
                 scroll: 0,
                 // **叫「簽名」，不叫「文檔」**：它們本質不同。同一扇浮窗答兩種問題，
@@ -144,7 +141,6 @@ pub(crate) fn draw_note(
         return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
             stand: panel::Stand::Corner,
             accent: None,
-            pages: true,
             reading: true,
             scroll: editor.info_scroll(),
             // Warning: **標題是那一扇面板的名字，不是響度。**
@@ -228,10 +224,6 @@ pub(crate) fn draw_note(
                     false => panel::Stand::Band,
                 },
                 accent: None,
-                // **底邊右端留給 `u`／`y`**：`pages` 開着的話，
-                // 「還有，翻得動」那一句會把它頂掉，而那兩個鍵纔是這一扇的用處。
-                // 「還有多少」由底邊左端那個 `9/120` 說，它不佔同一頭。
-                pages: false,
                 reading: true,
                 scroll: editor.info_scroll(),
                 // **帶子不掛名字**：它不是一扇飄在正文上的窗，而是
@@ -275,7 +267,6 @@ pub(crate) fn draw_note(
             return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
             stand: panel::Stand::Corner,
             accent: None,
-            pages: false,
             reading: true,
                 scroll: 0,
                 // Warning: **標題要寫「數據」**：不空就顯示對應的標題——邊欄那一份
@@ -328,7 +319,6 @@ pub(crate) fn draw_note(
         return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
             stand: panel::Stand::Corner,
             accent: None,
-            pages: false,
             reading: true,
             scroll: 0,
             title: ch.to_string(),
@@ -378,7 +368,6 @@ pub(crate) fn draw_note(
         return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
             stand: panel::Stand::Corner,
             accent: None,
-            pages: false,
             reading: false,
             scroll: 0,
             title: say!("wiki.title"),
@@ -406,7 +395,6 @@ pub(crate) fn draw_note(
         return panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
             stand: panel::Stand::Corner,
             accent: None,
-            pages: true,
             reading: true,
             scroll,
             title: view.name.clone(),
@@ -445,7 +433,6 @@ pub(crate) fn draw_note(
     panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
         stand: panel::Stand::Corner,
         accent: None,
-            pages: false,
             reading: false,
             scroll: 0,
         title: detail.title,

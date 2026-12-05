@@ -191,7 +191,6 @@ pub(crate) fn draw_which_key(
     panel::draw(frame, config, area, bottom, caret, vertical, &panel::Panel {
         stand: panel::Stand::Corner,
         accent: None,
-            pages: false,
             reading: false,
             scroll: 0,
         title,

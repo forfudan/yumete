@@ -140,9 +140,6 @@ pub struct Panel {
     /// signature float does: the keys type into the text, so it is never
     /// paged and draws no reading position (`11/24`).
     pub typing: bool,
-    /// **這一扇翻得動嗎**（#426）。翻得動的時候底邊右端寫的是「怎麽翻」而不是
-    /// `tag`——五種信息都是這一類，而註、`[yumete]` 那一行不是。
-    pub pages: bool,
     /// **這一扇是拿來讀的，不是一張鍵表**（#426）。
     ///
     /// 決定它多大：讀的那幾扇按 2/3 × 1/3 擺，鍵表按整寬、半頁高——兩者都在
@@ -743,22 +740,11 @@ pub fn draw(
         true => yumete_cjk::str_width(&panel.title),
         false => 0,
     };
-    // **翻得動的時候，底邊右端寫「怎麽翻」**（「PgUp/PgDn 翻頁」）。「進邊欄」
-    // 沒那麼要緊，在命令行（`hint.rs` 的 `the_way_back_to_the_list`）。
-    //
-    // 這裏先量一個最寬的：翻不翻得動要等下面算完 `cap` 纔知道，而寬度要先定。
-    let paged = say!("info.page-it");
+    // **底邊右端只寫這一扇自己的那句話或 `2/10`**：怎麽翻、怎麽進邊欄都寫在
+    // 命令行（`hint.rs` 的 `the_way_back_to_the_list`），那一頭問的正是這些鍵
+    // 按下去動不動的那一句。
     let which = panel.which.map(|(at, all)| format!("{at}/{all}"));
-    let tag_w = panel
-        .tag
-        .as_deref()
-        .or(which.as_deref())
-        .map(yumete_cjk::str_width)
-        .unwrap_or(0)
-        .max(match panel.pages && !panel.vertical_text {
-            true => yumete_cjk::str_width(&paged),
-            false => 0,
-        });
+    let tag_w = panel.tag.as_deref().or(which.as_deref()).map(yumete_cjk::str_width).unwrap_or(0);
     // The ring costs two walls across (`chrome::wall` cells each) and two
     // rows down; the bottom edge has to hold the tag as well as a corner.
     let wall = crate::chrome::wall() as usize;
@@ -1121,9 +1107,6 @@ pub fn draw(
     // 的話**一個字都不說**——讀者看見的是「改了九行」，底下那一半（新的那幾行）
     // 一次都露不出來。和散文那一支同一個辦法：`panel.scroll`
     // 挑從第幾條起，底邊左端那個 `9/120` 說還有多少。
-    //
-    // Warning: **帶子的 `pages` 是關着的**，所以底邊右端留給 `u`／`y` 那一句，
-    // 不被「怎麼翻」頂掉——那兩個鍵纔是這一扇的用處。
     let tinted_cut = matches!(&panel.body, Body::Tinted(rows) if rows.len() > count);
     if tinted_cut {
         if let Body::Tinted(rows) = &panel.body {
@@ -1426,18 +1409,9 @@ pub fn draw(
     // Quietly, on the bottom edge and hard right: it is where the thing is
     // written, not part of what it says.
     let floor = rect.y + height - 1;
-    // 翻得動就寫「怎麽翻」，否則寫這一扇自己的那句話（註寫在第幾行、開哪個檔）。
-    // Warning: **竪排那一扇不在框上寫「怎麼翻」**。它的框是橫的而正文是
-    // 竪的，一句橫着的提示貼在那條邊上讀起來像另一扇窗的東西；數字不一樣，它是
-    // 一個記號不是一句話。
-    //
-    // Warning: **收的只有那一句，不是整條邊。** 面板自己那一句（`tag`）照舊寫——
-    // 改動帶子在竪排下是一扇浮窗，而它那一句是 `u 還原此處改動 · y 複製先前版
-    // 本`，是**按得動的兩個鍵**，不是「還有，翻得動」。
-    let right = match panel.pages && read.is_some() && !panel.vertical_text {
-        true => Some(paged),
-        false => panel.tag.clone().or(which),
-    };
+    // 這一扇自己的那句話（註寫在第幾行、開哪個檔、`u`／`y` 那兩個鍵），或者
+    // 簽名的 `2/10`。
+    let right = panel.tag.clone().or(which);
     if let Some(tag) = right {
         // **放不下就截，別讓它跑出左牆**。寬度是由內容算的，上面又被 `room_w`
         // 和 `area.width` 夾過兩道——夾完之後這一句話可能比底邊還長。照
@@ -1532,7 +1506,6 @@ mod tests {
                 got = draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), true, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: false,
                     reading: false,
             scroll,
                     title: "洞庭湖".into(),
@@ -1613,7 +1586,6 @@ mod tests {
                 got = draw(frame, &config, area, 6, crate::chrome::Spot::cell((2, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: false,
                     reading: true,
                     scroll: 0,
                     title: "行".into(),
@@ -1690,8 +1662,7 @@ mod tests {
                 got = draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), true, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    // 翻得動、而且名字很長：兩道底綫都站得最高的時候。
-                    pages: true,
+                    // 名字很長：標題那一道底綫站得最高的時候。
                     reading: false,
                     scroll: 0,
                     title: "洞庭湖畔的那一座樓".into(),
@@ -1732,7 +1703,6 @@ mod tests {
                 draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), true, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: false,
                     reading: false,
             scroll: 0,
                     title: "條目".into(),
@@ -1790,7 +1760,6 @@ mod tests {
                 draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: true,
                     reading: true,
                     scroll: 0,
                     title: "docs".into(),
@@ -1836,7 +1805,6 @@ mod tests {
                 draw(frame, &config, area, h, crate::chrome::Spot::cell((w - 2, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: true,
                     reading: true,
                     scroll: 0,
                     title: "文檔".into(),
@@ -1941,7 +1909,6 @@ mod tests {
                 got = draw(frame, &config, Rect::new(0, 0, w, h), h - 1, crate::chrome::Spot::cell((0, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: false,
                     reading: false,
             scroll: 0,
                     title: "空格".into(),
@@ -2028,7 +1995,6 @@ mod tests {
                 got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: Some(span),
-                    pages: false,
                     reading: false,
                     scroll: 0,
                     title: "文檔".into(),
@@ -2077,7 +2043,6 @@ mod tests {
                 got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: Some((2, 4, 12)),
-                    pages: false,
                     reading: false,
                     scroll: 0,
                     title: "簽名".into(),
@@ -2125,7 +2090,6 @@ mod tests {
                 got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
                     stand: Stand::UnderCaret,
                     accent,
-                    pages: false,
                     reading: false,
                     scroll: 0,
                     title: "簽名".into(),
@@ -2204,7 +2168,6 @@ mod tests {
                 got = draw(frame, &config, Rect::new(0, 0, 80, 24), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: false,
                     reading: false,
                     scroll: 0,
                     title: "文檔".into(),
@@ -2241,7 +2204,6 @@ mod tests {
                 got = draw(frame, &config, Rect::new(0, 0, w, h - 1), h - 1, crate::chrome::Spot::cell(caret), false, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: false,
                     reading: false,
                     scroll: 0,
                     title: "空格".into(),
@@ -2367,7 +2329,6 @@ mod tests {
                 got = draw(frame, &config, Rect::new(0, 0, 80, 23), 23, crate::chrome::Spot::cell((0, 0)), false, &Panel {
                     stand: Stand::Corner,
                     accent: None,
-                    pages: false,
                     reading: false,
                     scroll: 0,
                     title: "Q".into(),

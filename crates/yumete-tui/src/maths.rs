@@ -622,7 +622,6 @@ fn said(
     crate::panel::draw(frame, config, area, bottom, caret, vertical, &crate::panel::Panel {
         stand: crate::panel::Stand::UnderCaret,
         accent: None,
-        pages: false,
         reading: false,
         scroll: 0,
         title: String::new(),

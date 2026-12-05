@@ -861,10 +861,10 @@ zhs = "跟随光标：{0}"
 en = "following the cursor: {0}"
 
 [[message]]
-# 浮窗底邊右端：這一則翻得動(#426)
+# 命令行：浮窗或邊欄裏的這一則翻得動，{0} 是那幾個鍵(#426)（草稿）
 key = "info.page-it"
-zhs = "PgUp/PgDn 翻页"
-en = "PgUp/PgDn to page"
+zhs = "{0} 翻页"
+en = "{0} to page"
 
 [[message]]
 # （草稿）:check-names 的參數 book 的説明

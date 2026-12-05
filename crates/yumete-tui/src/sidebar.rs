@@ -768,25 +768,17 @@ impl Shell {
     }
 }
 
-/// **邊欄底邊：左端「讀到第幾行 / 共幾行」，右端「怎麽翻」。**
+/// **邊欄底邊左端：讀到第幾行 / 共幾行。**
 ///
-/// `at >= all` ＝ 整份都在眼前，兩頭都不寫——數字出現本身就是「還有沒露出來
-/// 的」。和浮窗底邊逐字同形（`panel.rs`）。
+/// `at >= all` ＝ 整份都在眼前，不寫——數字出現本身就是「還有沒露出來
+/// 的」。和浮窗底邊逐字同形（`panel.rs`）。怎麽翻寫在命令行，問的是那幾個鍵
+/// 按下去動不動（`hint.rs` 的 `the_way_back_to_the_list`）。
 ///
 /// Warning: **數字兩邊各留一格空氣。** 貼着角寫出來的是「╰8/11───」，讀起來像
 /// 被擠出去的。
 pub(crate) fn count_on_the_floor(frame: &mut Frame, shell: &Shell, at: usize, all: usize) {
     let (Some(y), true) = (shell.floor, at < all) else { return };
-    let buf = frame.buffer_mut();
-    put_text(buf, shell.from + 1, y, shell.to, &format!(" {at}/{all} "), shell.floor_ink);
-    // 右端那一句：鍵在正文裏的時候那四個鍵照樣翻這一格（`scroll_the_float`），
-    // 所以這一格也該說一聲怎麽翻。
-    let paged = say!("info.page-it");
-    let w = yumete_cjk::str_width(&paged) as u16;
-    // 離角留一格，同浮窗那一份（`panel.rs` 的 `limit - w - 1`）。
-    if shell.to > shell.from + 2 + shell.step + w {
-        put_text(buf, shell.on_the_rule(shell.to - w - shell.step), y, shell.to, &paged, shell.floor_ink);
-    }
+    put_text(frame.buffer_mut(), shell.from + 1, y, shell.to, &format!(" {at}/{all} "), shell.floor_ink);
 }
 
 /// **The sidebar's 百科 page** (#287): the entry the cursor is on, kept in
@@ -857,6 +849,9 @@ fn draw_wiki(frame: &mut Frame, editor: &Editor, config: &Config, side: Side, ar
     const CAP: usize = 5_000;
     let mut nothing = Vec::new();
     let all = total.or_else(|| walk_wiki(&view, width, CAP, 0, &mut nothing, head, quiet, text, ink));
+    // What the four paging keys can move; an entry too long to count has
+    // more than any of them.
+    editor.note_sidebar_room(Some(all.map_or(usize::MAX, |all| all.saturating_sub(deep))));
     if let Some(all) = all {
         count_on_the_floor(frame, &shell, (scroll + deep).min(all), all);
     }

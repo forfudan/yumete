@@ -12,6 +12,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **How to page a float or the sidebar's info is said on the command line, not on its border**: `␣K shows it in the sidebar · C-d/C-u PgDn/PgUp to page`, the paging half only while those keys really move it, so it never names keys that would turn the page instead. The border keeps its count (`16/41`, `2/10`). The sidebar's documentation, diagnostics or change say the same while the keys page them from the text, and its wiki entry now turns with them too; the character info and the record, which those keys do not page from the text, no longer claim they do.
 - **`[ime] start` is described as what it does: it starts yumete with the input method on, in Chinese**. It always did, since a session holds the keys once its table is loaded; the settings panel called it loading the code table.
 - **The signature in Insert mode is coloured by this file's grammar, in every language**, the parameter being filled on the selection's ground in bold rather than in gold, so its colours still show. A signature is read as code, never as Markdown: `*mut T` keeps its asterisk. The parameter is marked on a signature written over several lines too, and a signature longer than the float shows the rows from the parameter being filled down.
 - **The code in a language server's documentation is coloured as on the page**, in the `Space k` float, the `Space K` sidebar and the panel beside the word the pointer rests on: the signature and any example, by the grammar of the language its code block names, or of this file's language when the block names none. A block in a language yumete has no grammar for keeps the one colour of inline code. A signature that is not quite code, such as Mojo's and pyright's `(function) def …`, is coloured too.
@@ -19,6 +20,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Fixed
 
+- **A wiki entry in the sidebar turns its pages with `C-d`, `C-u`, `PgDn` and `PgUp`**, from the text and with the sidebar focused; the keys moved nothing there, and only `j` `k` scrolled it.
 - **A config that still has `[editor] ruby_dialects` is told the setting is gone**: the notice was written but a global and a project config merged without it, so it never showed.
 - **`[editor] ambiguous_width = "double"` (or `full`, `single`, `half`, `ask`, `terminal`) is no longer reported as a mistake**: the editor already took these words, and the check now takes the same ones.
 - **Problems in `[language.*]` commands are listed in the same order every time**, by language and then by command name.

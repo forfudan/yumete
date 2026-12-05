@@ -2932,19 +2932,39 @@ impl Editor {
     /// is cut pages too, and a short hover that shows whole does not. One
     /// that does scroll keeps the keys at its end, as helix's popup does, so
     /// a reader paging through it is not thrown into the text.
+    ///
+    /// The sidebar's 百科 page keeps its own scroll (`wiki_scroll`), as its
+    /// own `j`/`k` do, so the four keys move what the page draws from.
     pub(super) fn scroll_the_float(&mut self, by: isize) -> bool {
-        let Some(lines) = self.how_tall_the_info_is() else { return false };
-        // 最多翻到最後一行，不翻到空白裏去。
-        let last = lines.saturating_sub(1);
-        let (at, last) = match self.info_in_the_sidebar() {
-            Some(_) => (&mut self.panel_scroll, last),
-            None => (&mut self.info_scroll, self.float_room.get().unwrap_or(last)),
-        };
-        if last == 0 {
-            return false;
+        let Some(last) = self.info_paging_room() else { return false };
+        let step = |at: usize| at.min(last).saturating_add_signed(by).min(last);
+        match (self.info_in_the_sidebar(), self.info_now()) {
+            (Some(_), Some(crate::sidebar::Info::Wiki)) => {
+                let (at, _) = self.wiki_scroll_now();
+                self.set_wiki_scroll(step(at));
+            }
+            (Some(_), _) => self.panel_scroll = step(self.panel_scroll),
+            (None, _) => self.info_scroll = step(self.info_scroll),
         }
-        *at = (*at).min(last).saturating_add_signed(by).min(last);
         true
+    }
+
+    /// **How far the four paging keys can move the info shown**, `None` when
+    /// they move nothing and go to the text.
+    ///
+    /// The one answer both the keys (`scroll_the_float`) and the command
+    /// line (`the_way_back_to_the_list`) ask, so the row never names keys
+    /// that would turn the page instead. Counted as drawn where the front end
+    /// counted it — the float's rows (`note_float_room`), the sidebar's
+    /// (`note_sidebar_room`) — and by the text's own lines where it did not.
+    pub(super) fn info_paging_room(&self) -> Option<usize> {
+        // 最多翻到最後一行，不翻到空白裏去。
+        let last = self.how_tall_the_info_is()?.saturating_sub(1);
+        let drawn = match self.info_in_the_sidebar() {
+            Some(_) => self.sidebar_room.get(),
+            None => self.float_room.get(),
+        };
+        Some(drawn.unwrap_or(last)).filter(|&room| room > 0)
     }
 
     /// 此刻擺着的那一則有幾行——`None` ＝ 什麽都没擺。

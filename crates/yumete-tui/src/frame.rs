@@ -69,6 +69,9 @@ pub(crate) fn draw<'a>(
         _ => command_area,
     };
     let mut panel_caret: Option<Position> = None;
+    // How far the 信息 panel in a sidebar can scroll: nothing drawn, nothing
+    // to page, until the panel that draws it says otherwise.
+    editor.note_sidebar_room(Some(0));
     for side in Side::BOTH {
         let rect = slots[side as usize];
         if rect.width == 0 || rect.height == 0 {

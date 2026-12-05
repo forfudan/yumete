@@ -7174,6 +7174,94 @@ fn a_float_drawn_whole_lets_the_page_turn() {
     assert!(editor.cursor_line() > 0, "C-d pages the text: {}", editor.cursor_line());
 }
 
+/// The rows of a frame as text, top to bottom.
+/// Spaces are left out: a wide character's second cell is drawn as one.
+fn frame_rows(buffer: &ratatui::buffer::Buffer) -> Vec<String> {
+    let area = buffer.area;
+    (0..area.height).map(|y| (0..area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().replace(' ', "")).collect()
+}
+
+/// **The float's bottom edge keeps its count and nothing more**; how to page
+/// it is on the command line, said by the rows the drawing counted.
+#[test]
+fn the_float_s_floor_keeps_its_count_and_the_row_says_how_to_page_it() {
+    let (mut editor, _path) = editor_on_disk("a.rs", &"fn one() {}\n".repeat(200));
+    let config = Config::default();
+    crate::theme::settle(&config, None);
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    let mut seats = Seats::default();
+    let paging = yumete_core::say!("info.page-it", "C-d/C-u PgDn/PgUp").replace(' ', "");
+    editor.on_key(Key::Char(' '));
+    editor.on_key(Key::Char('k'));
+    editor.show_hover((1..=40).map(|i| format!("第{i}行\n")).collect::<String>());
+    // The frame the key lands on, then the one that row is drawn from.
+    for _ in 0..2 {
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    }
+    let rows = frame_rows(terminal.backend().buffer());
+    let floor = rows.iter().find(|row| row.contains("/41")).unwrap_or_else(|| panic!("a count on the float's edge: {rows:#?}"));
+    assert!(!floor.contains("PgDn") && !floor.contains(&paging), "the edge says no keys: {floor:?}");
+    let row = rows.last().unwrap();
+    assert!(row.contains(&paging), "the command line says how to page it: {row:?}");
+
+    // One that shows whole: no count on its edge, and no paging on the row.
+    editor.on_key(Key::Char('l'));
+    editor.on_key(Key::Char('h'));
+    editor.on_key(Key::Char(' '));
+    editor.on_key(Key::Char('k'));
+    editor.show_hover("fn one()");
+    for _ in 0..2 {
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    }
+    let rows = frame_rows(terminal.backend().buffer());
+    assert!(editor.hover_afloat().is_some(), "afloat");
+    assert!(!rows.last().unwrap().contains(&paging), "nothing to page: {:?}", rows.last());
+}
+
+/// **The sidebar's floor keeps its count and nothing more**: with the docs
+/// in the sidebar and the keys in the text, the command line names the
+/// keys that page them while the sidebar drew more than it shows.
+#[test]
+fn the_sidebar_s_floor_keeps_its_count_and_the_row_says_how_to_page_it() {
+    let (mut editor, _path) = editor_on_disk("a.rs", &"fn one() {}\n".repeat(200));
+    let config = Config::default();
+    crate::theme::settle(&config, None);
+    let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+    let mut seats = Seats::default();
+    let paging = yumete_core::say!("info.page-it", "C-d/C-u PgDn/PgUp").replace(' ', "");
+    editor.execute(":sidebar-info").unwrap();
+    editor.on_key(Key::Char(' '));
+    editor.on_key(Key::Char('k'));
+    editor.show_hover("一句很長的話".repeat(60));
+    assert!(editor.info_in_the_sidebar().is_some() && editor.panel_focus().is_none());
+    for _ in 0..2 {
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    }
+    let rows = frame_rows(terminal.backend().buffer());
+    let floor = rows
+        .iter()
+        .find(|row| row.contains('╰') || row.contains('╯'))
+        .filter(|row| row.contains('/'))
+        .unwrap_or_else(|| panic!("a count on the sidebar's floor: {rows:#?}"));
+    assert!(!floor.contains("PgDn") && !floor.contains(&paging), "the floor says no keys: {floor:?}");
+    let row = rows.last().unwrap();
+    assert!(row.contains(&paging), "the command line says how to page it: {row:?}");
+    // And the keys do what the row says, by the rows the sidebar drew.
+    editor.on_key(Key::Ctrl('d'));
+    assert_eq!((editor.panel_scroll(), editor.cursor_line()), (4, 0), "C-d paged the sidebar");
+
+    // A short answer shows whole: the row says nothing of paging.
+    editor.on_key(Key::Char('l'));
+    editor.on_key(Key::Char('h'));
+    editor.on_key(Key::Char(' '));
+    editor.on_key(Key::Char('k'));
+    editor.show_hover("fn one()");
+    for _ in 0..2 {
+        terminal.draw(|frame| draw(frame, &editor, &config, no_ime(), &mut seats, None)).unwrap();
+    }
+    assert!(!frame_rows(terminal.backend().buffer()).last().unwrap().contains(&paging));
+}
+
 /// A hover answer as a server writes it, Markdown with code fences in it.
 fn markdown_told(value: &str) -> yumete_core::lsp::Told {
     let message = serde_json::json!({"id": 3, "result": {"contents": {"kind": "markdown", "value": value}}});
@@ -17729,7 +17817,6 @@ fn a_note_wide_enough_to_be_capped_loses_no_character() {
             panel::draw(frame, &config, area, 28, crate::chrome::Spot::cell((10, 2)), false, &panel::Panel {
         stand: panel::Stand::Corner,
         accent: None,
-        pages: false,
         reading: false,
         scroll: 0,
                 title: "岳陽樓".into(),
