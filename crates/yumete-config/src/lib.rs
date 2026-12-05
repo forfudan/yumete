@@ -70,6 +70,24 @@ pub enum Ambiguity {
     Narrow,
 }
 
+impl Ambiguity {
+    /// The three names [`Ambiguity::parse`] answers to, each also known by
+    /// the words beside it in `parse`.
+    pub const NAMES: &'static [&'static str] = &["auto", "wide", "narrow"];
+
+    /// `[editor] ambiguous_width` as written: `wide`, `double` or `full`;
+    /// `narrow`, `single` or `half`; `auto`, `ask` or `terminal`. Case and
+    /// blanks around the word do not matter. `None` for anything else.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "wide" | "double" | "full" => Some(Self::Wide),
+            "narrow" | "single" | "half" => Some(Self::Narrow),
+            "auto" | "ask" | "terminal" => Some(Self::Auto),
+            _ => None,
+        }
+    }
+}
+
 /// Editor behaviour settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorConfig {
@@ -1324,6 +1342,20 @@ pub enum StatusBar {
     Sunken,
 }
 
+impl StatusBar {
+    /// The names a complaint lists.
+    pub const NAMES: &'static [&'static str] = &["raised", "sunken"];
+
+    /// `[theme] status_bar` as written, each name with its two other spellings.
+    pub fn parse(word: &str) -> Option<StatusBar> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "raised" | "quiet" | "淡" => Some(StatusBar::Raised),
+            "sunken" | "deep" | "沉" => Some(StatusBar::Sunken),
+            _ => None,
+        }
+    }
+}
+
 /// Whether the editor wears its own colours or the terminal's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Ground {
@@ -1337,6 +1369,20 @@ pub enum Ground {
     /// Leave the ground alone and set only the foregrounds, for a reader whose
     /// terminal palette is a decision they have already made.
     Terminal,
+}
+
+impl Ground {
+    /// The names a complaint lists.
+    pub const NAMES: &'static [&'static str] = &["paint", "terminal"];
+
+    /// `[theme] ground` as written, each name with its other spellings.
+    pub fn parse(word: &str) -> Option<Ground> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "paint" | "theme" | "自己" => Some(Ground::Paint),
+            "terminal" | "終端" | "终端" => Some(Ground::Terminal),
+            _ => None,
+        }
+    }
 }
 
 /// Which of a theme's two moods is in force.
@@ -3510,6 +3556,23 @@ fn one_of(at: &str, word: &str, names: &[&str]) -> String {
     )
 }
 
+/// **`at = "word"` said when `parse` does not take the word written**, the
+/// list of what it does take given as `names`. Nothing is said when the key
+/// is not written.
+fn check_word<T>(
+    problems: &mut Vec<String>,
+    at: &str,
+    written: &Option<String>,
+    parse: impl Fn(&str) -> Option<T>,
+    names: &[&str],
+) {
+    if let Some(word) = written.as_deref() {
+        if parse(word).is_none() {
+            problems.push(one_of(at, word, names));
+        }
+    }
+}
+
 /// `low` to `high`, as a complaint says a range.
 fn span(low: usize, high: usize) -> String {
     said(format!("{low} 到 {high}"), format!("{low} 到 {high}"), format!("{low} to {high}"))
@@ -3522,14 +3585,8 @@ fn zero_or(low: usize, high: usize) -> String {
 
 /// The ways `[ime] commit` is written.
 const COMMIT_NAMES: &[&str] = &["default", "delayed", "unique", "fluency"];
-/// `[theme] ground`.
-const GROUND_NAMES: &[&str] = &["paint", "terminal"];
-/// `[theme] status_bar`.
-const STATUS_BAR_NAMES: &[&str] = &["raised", "sunken"];
 /// `[editor] line_numbers`.
 const LINE_NUMBER_NAMES: &[&str] = &["absolute", "relative", "none"];
-/// `[editor] ambiguous_width`.
-const AMBIGUOUS_WIDTH_NAMES: &[&str] = &["auto", "wide", "narrow"];
 /// `[editor] language`: the names, then every spelling each one is known by.
 const LANGUAGES: &[(&str, &[&str])] = &[
     ("auto", &[]),
@@ -4120,401 +4177,358 @@ impl Config {
     /// 和 [`RawConfig::into_config_saying`] 的分工：那一支一邊造 `Config` 一邊
     /// 說話（鉗住的數目、裝不上的綁定），這一支只看 `raw`，不造東西。
     fn complain_about(raw: &RawConfig, problems: &mut Vec<String>) {
-    // A setting that is gone is said out loud, not dropped: a reader whose
-    // `segmentation_threshold = 50` stopped doing anything would have no
-    // way to find out that the question is now spelled `word_level`.
-    if raw.editor.segmentation_threshold.is_some() {
-        problems.push(said(
-            "segmentation_threshold 已经没有了——改成 word_level = \"strict\"/\"balanced\"/\"full\"".to_string(),
-            "segmentation_threshold 已經没有了——改成 word_level = \"strict\"/\"balanced\"/\"full\"".to_string(),
-            "segmentation_threshold is gone: write word_level = \"strict\"/\"balanced\"/\"full\"".to_string(),
-        ));
-    }
-    // On/off is `word_mark`'s `off`.
-    if raw.editor.show_segmentation.is_some() {
-        problems.push(said(
-            "show_segmentation 已经没有了——改成 word_mark = \"off\"".to_string(),
-            "show_segmentation 已經没有了——改成 word_mark = \"off\"".to_string(),
-            "show_segmentation is gone: write word_mark = \"off\"".to_string(),
-        ));
-    }
-    // Both ruby syntaxes are always read, so the key does nothing; it is gone
-    // rather than kept as a switch that cannot switch.
-    if raw.editor.ruby_dialects.is_some() {
-        problems.push(said(
-            "ruby_dialects 已经没有了——两种注音写法本来就都认".to_string(),
-            "ruby_dialects 已經没有了——兩種注音寫法本來就都認".to_string(),
-            "ruby_dialects is gone: both ruby syntaxes are always read".to_string(),
-        ));
-    }
-
-    // …and a setting that changed **shape** is said out loud too.
-    // `tatechuyoko` is a count, and a switch written for it is not taken:
-    // 「on」 does not say how many half-width characters share the slot, and guessing two for it would quietly make
-    // that decision for a reader who asked for a longer group.
-    if let Some(RawTatechuyoko::Switch(on)) = raw.editor.tatechuyoko {
-        problems.push(said(
-            format!(
-                "tatechuyoko = {on} 现在要写成一个数——一格装几个半角字，{TATECHUYOKO_CLASSIC} 是老办法，最多 {TATECHUYOKO_MAX}，0 是关"
-            ),
-            format!(
-                "tatechuyoko = {on} 現在要寫成一個數——一格裝幾個半角字，{TATECHUYOKO_CLASSIC} 是老辦法，最多 {TATECHUYOKO_MAX}，0 是關"
-            ),
-            format!(
-                "tatechuyoko = {on} is now a number: how many half-width characters share a cell; {TATECHUYOKO_CLASSIC} is the old way, at most {TATECHUYOKO_MAX}, 0 is off"
-            ),
-        ));
-    }
-
-    // The three 上屏方式 are yume's, and the list is short enough to check
-    // here — a misspelt one is otherwise a setting that silently does
-    // nothing, which is the failure this whole function exists to end.
-    // A misspelt 上屏方式 is otherwise a setting that silently does nothing,
-    // which is the failure this whole function exists to end. The value is
-    // dropped either way — `into_config` reads it through the same list —
-    // and this is where it is said out loud.
-    if let Some(mode) = raw.ime.commit.as_deref() {
-        if !commit_is_a_word(mode) {
-            problems.push(one_of("[ime] commit", mode, COMMIT_NAMES));
+        // A setting that is gone is said out loud, not dropped: a reader whose
+        // `segmentation_threshold = 50` stopped doing anything would have no
+        // way to find out that the question is now spelled `word_level`.
+        if raw.editor.segmentation_threshold.is_some() {
+            problems.push(said(
+                "segmentation_threshold 已经没有了——改成 word_level = \"strict\"/\"balanced\"/\"full\"".to_string(),
+                "segmentation_threshold 已經没有了——改成 word_level = \"strict\"/\"balanced\"/\"full\"".to_string(),
+                "segmentation_threshold is gone: write word_level = \"strict\"/\"balanced\"/\"full\"".to_string(),
+            ));
         }
-    }
-
-    // …and for the same reason: a misspelt `system` reads as `auto`, which
-    // is the opposite of what somebody writing `keep` wanted.
-    // A misspelt margin reads as the factory one, which is a setting that
-    // silently does nothing — so it is named here.
-    if let Some(word) = raw.editor.margin.as_deref() {
-        if Margin::parse(word).is_none() {
-            let names: Vec<&str> = Margin::ALL.into_iter().map(|m| m.name()).collect();
-            problems.push(one_of("[editor] margin", word, &names));
+        // On/off is `word_mark`'s `off`.
+        if raw.editor.show_segmentation.is_some() {
+            problems.push(said(
+                "show_segmentation 已经没有了——改成 word_mark = \"off\"".to_string(),
+                "show_segmentation 已經没有了——改成 word_mark = \"off\"".to_string(),
+                "show_segmentation is gone: write word_mark = \"off\"".to_string(),
+            ));
         }
-    }
+        // Both ruby syntaxes are always read, so the key does nothing; it is gone
+        // rather than kept as a switch that cannot switch.
+        if raw.editor.ruby_dialects.is_some() {
+            problems.push(said(
+                "ruby_dialects 已经没有了——两种注音写法本来就都认".to_string(),
+                "ruby_dialects 已經没有了——兩種注音寫法本來就都認".to_string(),
+                "ruby_dialects is gone: both ruby syntaxes are always read".to_string(),
+            ));
+        }
 
-    // **打錯的設定要出聲：這二十六格也是**。
-    //
-    // 底下那條規矩之外的兩族：
-    //
-    // - **二十四個顏色格**（`[theme]` 的品色；候選框跟主題走，没有自己的
-    //   `[panel] ink`／`paper`）。
-    //   寫錯一個色，`parse_hex` 回 `None`，`into_config` 那一支就留着主題自己的
-    //   顏色——而「留着主題的顏色」和「這一行没生效」在屏幕上一模一樣。
-    // - **七個有閉合詞表的格**：`theme.ground`／`status_bar`、`editor.layout`／
-    //   `tabs`／`word_level`／`word_mark`。
-    //
-    // ⚠ `editor.language_key` 還没補：那個字串是前端的鍵盤解析器認的
-    //   （`C-^` 這種寫法），這一層看不見它認不認。
-    for (name, value) in [
-        ("[theme] ink", &raw.theme.ink),
-        ("[theme] paper", &raw.theme.paper),
-        ("[theme] ink_light", &raw.theme.ink_light),
-        ("[theme] paper_light", &raw.theme.paper_light),
-        ("[theme] mark", &raw.theme.mark),
-        ("[theme] mark_light", &raw.theme.mark_light),
-        ("[theme] gold", &raw.theme.gold),
-        ("[theme] gold_light", &raw.theme.gold_light),
-        ("[theme] purple", &raw.theme.purple),
-        ("[theme] purple_light", &raw.theme.purple_light),
-        ("[theme] green", &raw.theme.green),
-        ("[theme] green_light", &raw.theme.green_light),
-        ("[theme] azure", &raw.theme.azure),
-        ("[theme] azure_light", &raw.theme.azure_light),
-        ("[theme] amber", &raw.theme.amber),
-        ("[theme] amber_light", &raw.theme.amber_light),
-        ("[theme] orange", &raw.theme.orange),
-        ("[theme] orange_light", &raw.theme.orange_light),
-        ("[theme] pink", &raw.theme.pink),
-        ("[theme] pink_light", &raw.theme.pink_light),
-        ("[theme] cyan", &raw.theme.cyan),
-        ("[theme] cyan_light", &raw.theme.cyan_light),
-        ("[theme] lime", &raw.theme.lime),
-        ("[theme] lime_light", &raw.theme.lime_light),
-    ] {
-        if let Some(word) = value.as_deref() {
-            if parse_hex(word).is_none() {
+        // …and a setting that changed **shape** is said out loud too.
+        // `tatechuyoko` is a count, and a switch written for it is not taken:
+        // 「on」 does not say how many half-width characters share the slot, and guessing two for it would quietly make
+        // that decision for a reader who asked for a longer group.
+        if let Some(RawTatechuyoko::Switch(on)) = raw.editor.tatechuyoko {
+            problems.push(said(
+                format!(
+                    "tatechuyoko = {on} 现在要写成一个数——一格装几个半角字，{TATECHUYOKO_CLASSIC} 是老办法，最多 {TATECHUYOKO_MAX}，0 是关"
+                ),
+                format!(
+                    "tatechuyoko = {on} 現在要寫成一個數——一格裝幾個半角字，{TATECHUYOKO_CLASSIC} 是老辦法，最多 {TATECHUYOKO_MAX}，0 是關"
+                ),
+                format!(
+                    "tatechuyoko = {on} is now a number: how many half-width characters share a cell; {TATECHUYOKO_CLASSIC} is the old way, at most {TATECHUYOKO_MAX}, 0 is off"
+                ),
+            ));
+        }
+
+        // A misspelt 上屏方式 is otherwise a setting that silently does nothing,
+        // which is the failure this whole function exists to end. The value is
+        // dropped either way — `into_config` reads it through the same list —
+        // and this is where it is said out loud.
+        check_word(problems, "[ime] commit", &raw.ime.commit, |w| commit_is_a_word(w).then_some(()), COMMIT_NAMES);
+
+        // A misspelt margin reads as the factory one, which is a setting that
+        // silently does nothing — so it is named here.
+        let margins: Vec<&str> = Margin::ALL.into_iter().map(|m| m.name()).collect();
+        check_word(problems, "[editor] margin", &raw.editor.margin, Margin::parse, &margins);
+
+        // **打錯的設定要出聲：這二十六格也是**。
+        //
+        // 底下那條規矩之外的兩族：
+        //
+        // - **二十四個顏色格**（`[theme]` 的品色；候選框跟主題走，没有自己的
+        //   `[panel] ink`／`paper`）。
+        //   寫錯一個色，`parse_hex` 回 `None`，`into_config` 那一支就留着主題自己的
+        //   顏色——而「留着主題的顏色」和「這一行没生效」在屏幕上一模一樣。
+        // - **七個有閉合詞表的格**：`theme.ground`／`status_bar`、`editor.layout`／
+        //   `tabs`／`word_level`／`word_mark`。
+        //
+        // ⚠ `editor.language_key` 還没補：那個字串是前端的鍵盤解析器認的
+        //   （`C-^` 這種寫法），這一層看不見它認不認。
+        for (key, written, _) in COLOUR_KEYS {
+            if let Some(word) = written(&raw.theme).as_deref() {
+                if parse_hex(word).is_none() {
+                    problems.push(said(
+                        format!("[theme] {key} = \"{word}\" 只能是一个 #RRGGBB"),
+                        format!("[theme] {key} = \"{word}\" 只能是一個 #RRGGBB"),
+                        format!("[theme] {key} = \"{word}\": only a #RRGGBB colour"),
+                    ));
+                }
+            }
+        }
+        check_word(problems, "[theme] ground", &raw.theme.ground, Ground::parse, Ground::NAMES);
+        check_word(problems, "[theme] status_bar", &raw.theme.status_bar, StatusBar::parse, StatusBar::NAMES);
+        check_word(problems, "[editor] layout", &raw.editor.layout, yumete_cjk::Layout::parse, yumete_cjk::Layout::NAMES);
+        check_word(problems, "[editor] tabs", &raw.editor.tabs, Tabs::parse, Tabs::NAMES);
+        check_word(problems, "[editor] icons", &raw.editor.icons, Icons::parse, Icons::NAMES);
+        check_word(
+            problems,
+            "[editor] word_level",
+            &raw.editor.word_level,
+            yumete_cjk::WordLevel::parse,
+            yumete_cjk::WordLevel::NAMES,
+        );
+        let mut marks = vec!["off"];
+        marks.extend_from_slice(yumete_cjk::WordMark::NAMES);
+        check_word(
+            problems,
+            "[editor] word_mark",
+            &raw.editor.word_mark,
+            |w| (w == "off" || yumete_cjk::WordMark::parse(w).is_some()).then_some(()),
+            &marks,
+        );
+        check_word(
+            problems,
+            "[editor] vertical_keys",
+            &raw.editor.vertical_keys,
+            yumete_cjk::VerticalKeys::parse,
+            yumete_cjk::VerticalKeys::NAMES,
+        );
+
+        // **打錯的設定要出聲，不許默默退回出廠值**。
+        //
+        // 這一族底下每一條的形狀都一樣：`parse` 回 `None` 就落回缺省，而落回缺省
+        // 和「這個設定不管用」在屏幕上長得一模一樣。這個檔自己的文檔寫着它存在的
+        // 理由就是終結這件事。
+        if let Some(word) = raw.theme.name.as_deref() {
+            if !word.trim().is_empty() && ThemeConfig::named(word).is_none() {
                 problems.push(said(
-                    format!("{name} = \"{word}\" 只能是一个 #RRGGBB"),
-                    format!("{name} = \"{word}\" 只能是一個 #RRGGBB"),
-                    format!("{name} = \"{word}\": only a #RRGGBB colour"),
+                    format!("[theme] name = \"{word}\" 不是主题的名字——:theme 按一下 Tab 看有哪些"),
+                    format!("[theme] name = \"{word}\" 不是主題的名字——:theme 按一下 Tab 看有哪些"),
+                    format!("[theme] name = \"{word}\" is not a theme; :theme and Tab list them"),
                 ));
             }
         }
-    }
-    if let Some(word) = raw.theme.ground.as_deref() {
-        if !matches!(
-            word.trim().to_ascii_lowercase().as_str(),
-            "paint" | "theme" | "自己" | "terminal" | "終端" | "终端"
-        ) {
-            problems.push(one_of("[theme] ground", word, GROUND_NAMES));
+        check_word(problems, "[theme] mode", &raw.theme.mode, Mode::parse, Mode::NAMES);
+        if let Some(word) = raw.editor.line_numbers.as_deref() {
+            // ⚠️ `parse_line_numbers` 不回 `Option`——**任何**一個詞都成了
+            // `absolute`，所以這一格的判準要寫在這裏。
+            let known = ["absolute", "abs", "relative", "rel", "none", "off", "false"];
+            let word = word.trim();
+            if !known.contains(&word.to_ascii_lowercase().as_str()) {
+                problems.push(one_of("[editor] line_numbers", word, LINE_NUMBER_NAMES));
+            }
         }
-    }
-    if let Some(word) = raw.theme.status_bar.as_deref() {
-        if !matches!(
-            word.trim().to_ascii_lowercase().as_str(),
-            "raised" | "quiet" | "淡" | "sunken" | "deep" | "沉"
-        ) {
-            problems.push(one_of("[theme] status_bar", word, STATUS_BAR_NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.layout.as_deref() {
-        if yumete_cjk::Layout::parse(word).is_none() {
-            problems.push(one_of("[editor] layout", word, yumete_cjk::Layout::NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.tabs.as_deref() {
-        if Tabs::parse(word).is_none() {
-            problems.push(one_of("[editor] tabs", word, Tabs::NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.icons.as_deref() {
-        if Icons::parse(word).is_none() {
-            problems.push(one_of("[editor] icons", word, Icons::NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.word_level.as_deref() {
-        if yumete_cjk::WordLevel::parse(word).is_none() {
-            problems.push(one_of("[editor] word_level", word, yumete_cjk::WordLevel::NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.word_mark.as_deref() {
-        if word != "off" && yumete_cjk::WordMark::parse(word).is_none() {
-            let mut names = vec!["off"];
-            names.extend_from_slice(yumete_cjk::WordMark::NAMES);
-            problems.push(one_of("[editor] word_mark", word, &names));
-        }
-    }
-    if let Some(word) = raw.editor.vertical_keys.as_deref() {
-        if yumete_cjk::VerticalKeys::parse(word).is_none() {
-            problems.push(one_of("[editor] vertical_keys", word, yumete_cjk::VerticalKeys::NAMES));
-        }
-    }
-
-    // **打錯的設定要出聲，不許默默退回出廠值**。
-    //
-    // 這一族底下每一條的形狀都一樣：`parse` 回 `None` 就落回缺省，而落回缺省
-    // 和「這個設定不管用」在屏幕上長得一模一樣。這個檔自己的文檔寫着它存在的
-    // 理由就是終結這件事。
-    if let Some(word) = raw.theme.name.as_deref() {
-        if !word.trim().is_empty() && ThemeConfig::named(word).is_none() {
-            problems.push(said(
-                format!("[theme] name = \"{word}\" 不是主题的名字——:theme 按一下 Tab 看有哪些"),
-                format!("[theme] name = \"{word}\" 不是主題的名字——:theme 按一下 Tab 看有哪些"),
-                format!("[theme] name = \"{word}\" is not a theme; :theme and Tab list them"),
-            ));
-        }
-    }
-    if let Some(word) = raw.theme.mode.as_deref() {
-        if Mode::parse(word).is_none() {
-            problems.push(one_of("[theme] mode", word, Mode::NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.line_numbers.as_deref() {
-        // ⚠️ `parse_line_numbers` 不回 `Option`——**任何**一個詞都成了
-        // `absolute`，所以這一格的判準要寫在這裏。
-        let known = ["absolute", "abs", "relative", "rel", "none", "off", "false"];
-        let word = word.trim();
-        if !known.contains(&word.to_ascii_lowercase().as_str()) {
-            problems.push(one_of("[editor] line_numbers", word, LINE_NUMBER_NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.ambiguous_width.as_deref() {
-        if !["auto", "wide", "narrow"].contains(&word.trim().to_ascii_lowercase().as_str()) {
-            problems.push(one_of("[editor] ambiguous_width", word, AMBIGUOUS_WIDTH_NAMES));
-        }
-    }
-    if let Some(word) = raw.editor.language.as_deref() {
+        check_word(
+            problems,
+            "[editor] ambiguous_width",
+            &raw.editor.ambiguous_width,
+            Ambiguity::parse,
+            Ambiguity::NAMES,
+        );
         // Warning: **`LANGUAGES` is copied from `yumete_core::messages::Language::parse`**,
         // because this crate does not depend on that one. A spelling added
         // there is added here. `auto` is the factory value (follow the locale).
-        let written = word.trim().to_ascii_lowercase();
-        let known = LANGUAGES
-            .iter()
-            .any(|(name, aliases)| *name == written || aliases.contains(&written.as_str()));
-        if !written.is_empty() && !known {
-            let names: Vec<&str> = LANGUAGES.iter().map(|(name, _)| *name).collect();
-            problems.push(one_of("[editor] language", word, &names));
-        }
-    }
-    if let Some(word) = raw.panel.display.as_deref() {
-        if PanelDisplay::parse(word).is_none() {
-            problems.push(one_of("[panel] display", word, PanelDisplay::NAMES));
-        }
-    }
-    if let Some(word) = raw.panel.inline_preedit.as_deref() {
-        if InlinePreedit::parse(word).is_none() {
-            problems.push(one_of("[panel] inline_preedit", word, InlinePreedit::NAMES));
-        }
-    }
-    if let Some(word) = raw.export.vertical_latin.as_deref() {
-        if VerticalLatin::parse(word).is_none() {
-            problems.push(one_of("[export] vertical_latin", word, VerticalLatin::NAMES));
-        }
-    }
+        let languages: Vec<&str> = LANGUAGES.iter().map(|(name, _)| *name).collect();
+        check_word(
+            problems,
+            "[editor] language",
+            &raw.editor.language,
+            |w| {
+                let written = w.trim().to_ascii_lowercase();
+                let known = LANGUAGES
+                    .iter()
+                    .any(|(name, aliases)| *name == written || aliases.contains(&written.as_str()));
+                (written.is_empty() || known).then_some(())
+            },
+            &languages,
+        );
+        check_word(problems, "[panel] display", &raw.panel.display, PanelDisplay::parse, PanelDisplay::NAMES);
+        check_word(
+            problems,
+            "[panel] inline_preedit",
+            &raw.panel.inline_preedit,
+            InlinePreedit::parse,
+            InlinePreedit::NAMES,
+        );
+        check_word(
+            problems,
+            "[export] vertical_latin",
+            &raw.export.vertical_latin,
+            VerticalLatin::parse,
+            VerticalLatin::NAMES,
+        );
 
-    match &raw.keys.preset {
-        Some(toml::Value::String(word)) if KeyPreset::parse(word).is_none() => {
-            problems.push(one_of("[keys] preset", word, KeyPreset::NAMES));
+        match &raw.keys.preset {
+            Some(toml::Value::String(word)) if KeyPreset::parse(word).is_none() => {
+                problems.push(one_of("[keys] preset", word, KeyPreset::NAMES));
+            }
+            Some(toml::Value::String(_)) | None => {}
+            Some(other) => problems.push(one_of("[keys] preset", &other.to_string(), KeyPreset::NAMES)),
         }
-        Some(toml::Value::String(_)) | None => {}
-        Some(other) => problems.push(one_of("[keys] preset", &other.to_string(), KeyPreset::NAMES)),
-    }
-    if let Some(other) = raw.keys.inherit.as_ref().filter(|v| !v.is_bool()) {
-        problems.push(said(
-            format!("[keys] inherit = {other}：只能是 true 或 false"),
-            format!("[keys] inherit = {other}：只能是 true 或 false"),
-            format!("[keys] inherit = {other}: only true or false"),
-        ));
-    }
-    // The flavour is a level, not a switch. No alias for a switch written
-    // for it: it is said, with the word that does what it means.
-    match &raw.keys.flavor {
-        Some(toml::Value::Boolean(on)) => {
-            let word = match on {
-                true => "full",
-                false => "off",
-            };
+        if let Some(other) = raw.keys.inherit.as_ref().filter(|v| !v.is_bool()) {
             problems.push(said(
-                format!("[keys] flavor = {on}：风味现在分三档，改写成 flavor = \"{word}\""),
-                format!("[keys] flavor = {on}：風味現在分三檔，改寫成 flavor = \"{word}\""),
-                format!("[keys] flavor = {on}: the flavour has three levels now; write flavor = \"{word}\""),
+                format!("[keys] inherit = {other}：只能是 true 或 false"),
+                format!("[keys] inherit = {other}：只能是 true 或 false"),
+                format!("[keys] inherit = {other}: only true or false"),
             ));
         }
-        Some(toml::Value::String(word)) if FlavorLevel::parse(word).is_none() => {
-            problems.push(one_of("[keys] flavor", word, FlavorLevel::NAMES));
-        }
-        Some(toml::Value::String(_)) | None => {}
-        Some(other) => problems.push(one_of("[keys] flavor", &other.to_string(), FlavorLevel::NAMES)),
-    }
-    for (id, on) in &raw.keys.flavor_items {
-        if FLAVOR_ITEMS_AS_SETTINGS.contains(&id.as_str()) && on.is_bool() {
-            continue;
-        }
-        if FlavorItem::parse(id).is_none() {
-            let ids = FlavorItem::ids();
-            problems.push(said(
-                format!("[keys.flavor_items] {id}：没有这一项，只能是 {}", ids.join("、")),
-                format!("[keys.flavor_items] {id}：没有這一項，只能是 {}", ids.join("、")),
-                format!("[keys.flavor_items] {id}: no such item; only {}", ids.join(", ")),
-            ));
-        } else if !on.is_bool() {
-            problems.push(said(
-                format!("[keys.flavor_items] {id} = {on}：只能是 true 或 false"),
-                format!("[keys.flavor_items] {id} = {on}：只能是 true 或 false"),
-                format!("[keys.flavor_items] {id} = {on}: only true or false"),
-            ));
-        }
-    }
-
-    if let Some(word) = raw.editor.tab_inserts.as_deref() {
-        if !matches!(word, "spaces" | "tab") {
-            problems.push(one_of("[editor] tab_inserts", word, TAB_INSERTS_NAMES));
-        }
-    }
-
-    if let Some(word) = raw.editor.whitespace.as_deref() {
-        if !WHITESPACE_WORDS.contains(&word) {
-            problems.push(one_of("[editor] whitespace", word, WHITESPACE_WORDS));
-        }
-    }
-
-    if let Some(word) = raw.editor.selection_highlight_case.as_deref() {
-        if !SELECTION_HIGHLIGHT_CASE_WORDS.contains(&word) {
-            problems.push(one_of("[editor] selection_highlight_case", word, SELECTION_HIGHLIGHT_CASE_WORDS));
-        }
-    }
-
-    if let Some(word) = raw.editor.end_of_line_diagnostics.as_deref() {
-        if eol_diagnostics_word(word).is_none() {
-            problems.push(one_of("[editor] end_of_line_diagnostics", word, EOL_DIAGNOSTIC_WORDS));
-        }
-    }
-
-    if let Some(word) = raw.ime.system.as_deref() {
-        if !SystemImePolicy::is_written(word) {
-            problems.push(one_of("[ime] system", word, SYSTEM_IME_NAMES));
-        }
-    }
-    if let Some(word) = raw.ime.others.as_deref() {
-        if !OTHER_IME_NAMES.contains(&word.trim()) {
-            problems.push(one_of("[ime] others", word, OTHER_IME_NAMES));
-        }
-    }
-
-    // 草稿: the Chinese of the ones below.
-    match raw.editor.show_chaifen.as_ref().and_then(toml::Value::as_bool) {
-        Some(true) => problems.push(said(
-            "[editor] show_chaifen 已经没有了，改写成 [ime] annotation = \"double\"".to_string(),
-            "[editor] show_chaifen 已經没有了，改寫成 [ime] annotation = \"double\"".to_string(),
-            "[editor] show_chaifen is gone; write [ime] annotation = \"double\"".to_string(),
-        )),
-        _ if raw.editor.show_chaifen.is_some() => problems.push(said(
-            "[editor] show_chaifen 已经没有了，删掉这一行就是（出厂不显示注解）".to_string(),
-            "[editor] show_chaifen 已經没有了，刪掉這一行就是（出廠不顯示注解）".to_string(),
-            "[editor] show_chaifen is gone; delete the line (no annotation is the factory setting)".to_string(),
-        )),
-        _ => {}
-    }
-    let modes = annotation_modes_from(&raw.ime.annotation_modes);
-    if let Some(word) = raw.ime.annotation.as_deref() {
-        let words = annotation_words(&modes);
-        if !words.iter().any(|w| w == word) {
-            let names: Vec<&str> = words.iter().map(String::as_str).collect();
-            problems.push(one_of("[ime] annotation", word, &names));
-        }
-    }
-    for (name, ticks) in &raw.ime.annotation_modes {
-        let Some(ticks) = ticks.as_table() else {
-            problems.push(said(
-                format!("[ime.annotation_modes] {name}：要写成一张表，每一栏 true 或 false"),
-                format!("[ime.annotation_modes] {name}：要寫成一張表，每一欄 true 或 false"),
-                format!("[ime.annotation_modes] {name}: a table of fields, each true or false"),
-            ));
-            continue;
-        };
-        if !annotation_name_usable(name) {
-            problems.push(said(
-                format!("[ime.annotation_modes] {name}：这个名字用不了（off、next 和带点的名字不行），跳过了"),
-                format!("[ime.annotation_modes] {name}：這個名字用不了（off、next 和帶點的名字不行），跳過了"),
-                format!("[ime.annotation_modes] {name}: a mode cannot be called that (off, next, or a name with a dot); skipped"),
-            ));
-            continue;
-        }
-        for (field, on) in ticks {
-            if !ANNOTATION_FIELDS.contains(&field.as_str()) {
+        // The flavour is a level, not a switch. No alias for a switch written
+        // for it: it is said, with the word that does what it means.
+        match &raw.keys.flavor {
+            Some(toml::Value::Boolean(on)) => {
+                let word = match on {
+                    true => "full",
+                    false => "off",
+                };
                 problems.push(said(
-                    format!("[ime.annotation_modes.{name}] {field}：没有这一栏，只能是 {}", ANNOTATION_FIELDS.join("、")),
-                    format!("[ime.annotation_modes.{name}] {field}：没有這一欄，只能是 {}", ANNOTATION_FIELDS.join("、")),
-                    format!("[ime.annotation_modes.{name}] {field}: no such field; only {}", ANNOTATION_FIELDS.join(", ")),
+                    format!("[keys] flavor = {on}：风味现在分三档，改写成 flavor = \"{word}\""),
+                    format!("[keys] flavor = {on}：風味現在分三檔，改寫成 flavor = \"{word}\""),
+                    format!("[keys] flavor = {on}: the flavour has three levels now; write flavor = \"{word}\""),
+                ));
+            }
+            Some(toml::Value::String(word)) if FlavorLevel::parse(word).is_none() => {
+                problems.push(one_of("[keys] flavor", word, FlavorLevel::NAMES));
+            }
+            Some(toml::Value::String(_)) | None => {}
+            Some(other) => problems.push(one_of("[keys] flavor", &other.to_string(), FlavorLevel::NAMES)),
+        }
+        for (id, on) in &raw.keys.flavor_items {
+            if FLAVOR_ITEMS_AS_SETTINGS.contains(&id.as_str()) && on.is_bool() {
+                continue;
+            }
+            if FlavorItem::parse(id).is_none() {
+                let ids = FlavorItem::ids();
+                problems.push(said(
+                    format!("[keys.flavor_items] {id}：没有这一项，只能是 {}", ids.join("、")),
+                    format!("[keys.flavor_items] {id}：没有這一項，只能是 {}", ids.join("、")),
+                    format!("[keys.flavor_items] {id}: no such item; only {}", ids.join(", ")),
                 ));
             } else if !on.is_bool() {
                 problems.push(said(
-                    format!("[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"),
-                    format!("[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"),
-                    format!("[ime.annotation_modes.{name}] {field} = {on}: only true or false"),
+                    format!("[keys.flavor_items] {id} = {on}：只能是 true 或 false"),
+                    format!("[keys.flavor_items] {id} = {on}：只能是 true 或 false"),
+                    format!("[keys.flavor_items] {id} = {on}: only true or false"),
                 ));
             }
         }
-    }
 
-    // A command a language declares that will not do what it says is a
-    // problem *about the config*, named here rather than discovered when
-    // the key is pressed.
-    for (language, verbs) in &raw.language {
-        for (verb, runner) in verbs {
-            let checked = Runner {
-                run: runner.run.clone(),
-                kind: RunKind::parse(runner.kind.as_deref().unwrap_or("")).unwrap_or_default(),
+        check_word(
+            problems,
+            "[editor] tab_inserts",
+            &raw.editor.tab_inserts,
+            |w| matches!(w, "spaces" | "tab").then_some(()),
+            TAB_INSERTS_NAMES,
+        );
+        check_word(
+            problems,
+            "[editor] whitespace",
+            &raw.editor.whitespace,
+            |w| WHITESPACE_WORDS.contains(&w).then_some(()),
+            WHITESPACE_WORDS,
+        );
+        check_word(
+            problems,
+            "[editor] selection_highlight_case",
+            &raw.editor.selection_highlight_case,
+            |w| SELECTION_HIGHLIGHT_CASE_WORDS.contains(&w).then_some(()),
+            SELECTION_HIGHLIGHT_CASE_WORDS,
+        );
+        check_word(
+            problems,
+            "[editor] end_of_line_diagnostics",
+            &raw.editor.end_of_line_diagnostics,
+            eol_diagnostics_word,
+            EOL_DIAGNOSTIC_WORDS,
+        );
+        // A misspelt `system` reads as `auto`, which is the opposite of what
+        // somebody writing `keep` wanted.
+        check_word(
+            problems,
+            "[ime] system",
+            &raw.ime.system,
+            |w| SystemImePolicy::is_written(w).then_some(()),
+            SYSTEM_IME_NAMES,
+        );
+        check_word(
+            problems,
+            "[ime] others",
+            &raw.ime.others,
+            |w| OTHER_IME_NAMES.contains(&w.trim()).then_some(()),
+            OTHER_IME_NAMES,
+        );
+
+        // 草稿: the Chinese of the ones below.
+        match raw.editor.show_chaifen.as_ref().and_then(toml::Value::as_bool) {
+            Some(true) => problems.push(said(
+                "[editor] show_chaifen 已经没有了，改写成 [ime] annotation = \"double\"".to_string(),
+                "[editor] show_chaifen 已經没有了，改寫成 [ime] annotation = \"double\"".to_string(),
+                "[editor] show_chaifen is gone; write [ime] annotation = \"double\"".to_string(),
+            )),
+            _ if raw.editor.show_chaifen.is_some() => problems.push(said(
+                "[editor] show_chaifen 已经没有了，删掉这一行就是（出厂不显示注解）".to_string(),
+                "[editor] show_chaifen 已經没有了，刪掉這一行就是（出廠不顯示注解）".to_string(),
+                "[editor] show_chaifen is gone; delete the line (no annotation is the factory setting)".to_string(),
+            )),
+            _ => {}
+        }
+        let modes = annotation_modes_from(&raw.ime.annotation_modes);
+        if let Some(word) = raw.ime.annotation.as_deref() {
+            let words = annotation_words(&modes);
+            if !words.iter().any(|w| w == word) {
+                let names: Vec<&str> = words.iter().map(String::as_str).collect();
+                problems.push(one_of("[ime] annotation", word, &names));
+            }
+        }
+        for (name, ticks) in &raw.ime.annotation_modes {
+            let Some(ticks) = ticks.as_table() else {
+                problems.push(said(
+                    format!("[ime.annotation_modes] {name}：要写成一张表，每一栏 true 或 false"),
+                    format!("[ime.annotation_modes] {name}：要寫成一張表，每一欄 true 或 false"),
+                    format!("[ime.annotation_modes] {name}: a table of fields, each true or false"),
+                ));
+                continue;
             };
-            if RunKind::parse(runner.kind.as_deref().unwrap_or("")).is_none() {
-                problems.push(one_of(&format!("[language.{language}] {verb}: kind"), runner.kind.as_deref().unwrap_or(""), RunKind::NAMES));
-            } else if let Some(fault) = checked.fault() {
-                problems.push(format!("[language.{language}] {verb}: {fault}"));
+            if !annotation_name_usable(name) {
+                problems.push(said(
+                    format!("[ime.annotation_modes] {name}：这个名字用不了（off、next 和带点的名字不行），跳过了"),
+                    format!("[ime.annotation_modes] {name}：這個名字用不了（off、next 和帶點的名字不行），跳過了"),
+                    format!("[ime.annotation_modes] {name}: a mode cannot be called that (off, next, or a name with a dot); skipped"),
+                ));
+                continue;
+            }
+            for (field, on) in ticks {
+                if !ANNOTATION_FIELDS.contains(&field.as_str()) {
+                    problems.push(said(
+                        format!("[ime.annotation_modes.{name}] {field}：没有这一栏，只能是 {}", ANNOTATION_FIELDS.join("、")),
+                        format!("[ime.annotation_modes.{name}] {field}：没有這一欄，只能是 {}", ANNOTATION_FIELDS.join("、")),
+                        format!("[ime.annotation_modes.{name}] {field}: no such field; only {}", ANNOTATION_FIELDS.join(", ")),
+                    ));
+                } else if !on.is_bool() {
+                    problems.push(said(
+                        format!("[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"),
+                        format!("[ime.annotation_modes.{name}] {field} = {on}：只能是 true 或 false"),
+                        format!("[ime.annotation_modes.{name}] {field} = {on}: only true or false"),
+                    ));
+                }
+            }
+        }
+
+        // A command a language declares that will not do what it says is a
+        // problem *about the config*, named here rather than discovered when
+        // the key is pressed. Both maps are walked in name order, so the
+        // same file says its problems in the same order every time.
+        let mut languages: Vec<_> = raw.language.iter().collect();
+        languages.sort_by(|a, b| a.0.cmp(b.0));
+        for (language, verbs) in languages {
+            let mut verbs: Vec<_> = verbs.iter().collect();
+            verbs.sort_by(|a, b| a.0.cmp(b.0));
+            for (verb, runner) in verbs {
+                let checked = Runner {
+                    run: runner.run.clone(),
+                    kind: RunKind::parse(runner.kind.as_deref().unwrap_or("")).unwrap_or_default(),
+                };
+                if RunKind::parse(runner.kind.as_deref().unwrap_or("")).is_none() {
+                    problems.push(one_of(&format!("[language.{language}] {verb}: kind"), runner.kind.as_deref().unwrap_or(""), RunKind::NAMES));
+                } else if let Some(fault) = checked.fault() {
+                    problems.push(format!("[language.{language}] {verb}: {fault}"));
+                }
             }
         }
     }
-    }
 
-
-    /// One line naming a config file and what is wrong with it.
     /// Read a config file: its text, `None` when there is no such file, and a
     /// sentence when there is one that cannot be read.
     ///
@@ -5314,6 +5328,38 @@ struct RawTheme {
     focus: Option<u16>,
 }
 
+/// **The twenty-four colour keys of `[theme]`**: each key's name, where the
+/// file's value is, and the colour of the theme it sets. The check and the
+/// reading both go down this one list, so a key is never checked and then
+/// not read, or read and never checked.
+type ColourKey = (&'static str, fn(&RawTheme) -> &Option<String>, fn(&mut ThemeConfig) -> &mut (u8, u8, u8));
+const COLOUR_KEYS: [ColourKey; 24] = [
+    ("ink", |raw| &raw.ink, |theme| &mut theme.dark.ink),
+    ("paper", |raw| &raw.paper, |theme| &mut theme.dark.paper),
+    ("ink_light", |raw| &raw.ink_light, |theme| &mut theme.light.ink),
+    ("paper_light", |raw| &raw.paper_light, |theme| &mut theme.light.paper),
+    ("mark", |raw| &raw.mark, |theme| &mut theme.mark_dark),
+    ("mark_light", |raw| &raw.mark_light, |theme| &mut theme.mark_light),
+    ("gold", |raw| &raw.gold, |theme| &mut theme.gold_dark),
+    ("gold_light", |raw| &raw.gold_light, |theme| &mut theme.gold_light),
+    ("purple", |raw| &raw.purple, |theme| &mut theme.purple_dark),
+    ("purple_light", |raw| &raw.purple_light, |theme| &mut theme.purple_light),
+    ("green", |raw| &raw.green, |theme| &mut theme.green_dark),
+    ("green_light", |raw| &raw.green_light, |theme| &mut theme.green_light),
+    ("azure", |raw| &raw.azure, |theme| &mut theme.azure_dark),
+    ("azure_light", |raw| &raw.azure_light, |theme| &mut theme.azure_light),
+    ("amber", |raw| &raw.amber, |theme| &mut theme.amber_dark),
+    ("amber_light", |raw| &raw.amber_light, |theme| &mut theme.amber_light),
+    ("orange", |raw| &raw.orange, |theme| &mut theme.orange_dark),
+    ("orange_light", |raw| &raw.orange_light, |theme| &mut theme.orange_light),
+    ("pink", |raw| &raw.pink, |theme| &mut theme.pink_dark),
+    ("pink_light", |raw| &raw.pink_light, |theme| &mut theme.pink_light),
+    ("cyan", |raw| &raw.cyan, |theme| &mut theme.cyan_dark),
+    ("cyan_light", |raw| &raw.cyan_light, |theme| &mut theme.cyan_light),
+    ("lime", |raw| &raw.lime, |theme| &mut theme.lime_dark),
+    ("lime_light", |raw| &raw.lime_light, |theme| &mut theme.lime_light),
+];
+
 /// `[keys]`: a table per mode, each read line by line (step 5 of the
 /// keymap plan), so one bad line or one unknown mode is skipped and said,
 /// never the whole file.
@@ -5381,490 +5427,133 @@ impl RawKeymapKeys {
     }
 }
 
+/// **One layer of a Raw section over another, the later one winning field by
+/// field.**
+///
+/// `overlay!(into, from, RawX { a, b; c, d })` takes `from` apart into the
+/// fields named, and each one before the `;` that the later layer wrote
+/// replaces `into`'s. Those after the `;` are only taken out, for the caller to
+/// merge in its own way. The pattern has no `..`, so a field added to the
+/// section and named nowhere here does not compile: none can be forgotten.
+macro_rules! overlay {
+    ($into:expr, $from:expr, $raw:ident { $($field:ident),* $(,)? $(; $($own:ident),* $(,)?)? }) => {
+        let $raw { $($field,)* $($($own,)*)? } = $from;
+        $(
+            if $field.is_some() {
+                $into.$field = $field;
+            }
+        )*
+    };
+}
+
+/// **`out.<field> = <value>` for each field the file wrote**, as it was
+/// written: the settings that need no checking and no clamping, whose name is
+/// the same in the Raw section and in the config it is read into.
+macro_rules! take {
+    ($raw:ident => $out:ident; $($field:ident),* $(,)?) => {
+        $(
+            if let Some(value) = $raw.$field {
+                $out.$field = value;
+            }
+        )*
+    };
+}
+
 impl RawConfig {
     /// Overlay `other` onto `self`, field by field (later wins; keymaps extend).
     fn merge(&mut self, other: RawConfig) {
-        if other.editor.indent_width.is_some() {
-            self.editor.indent_width = other.editor.indent_width;
-        }
-        if other.editor.tab_width.is_some() {
-            self.editor.tab_width = other.editor.tab_width;
-        }
-        if other.editor.line_numbers.is_some() {
-            self.editor.line_numbers = other.editor.line_numbers;
-        }
-        if other.editor.scrolloff.is_some() {
-            self.editor.scrolloff = other.editor.scrolloff;
-        }
-        if other.editor.wheel_step.is_some() {
-            self.editor.wheel_step = other.editor.wheel_step;
-        }
-        if other.editor.mouse.is_some() {
-            self.editor.mouse = other.editor.mouse;
-        }
-        if other.editor.picker_browse.is_some() {
-            self.editor.picker_browse = other.editor.picker_browse;
-        }
-        if other.editor.mouse_hover.is_some() {
-            self.editor.mouse_hover = other.editor.mouse_hover;
-        }
-        if other.editor.mouse_hover_text.is_some() {
-            self.editor.mouse_hover_text = other.editor.mouse_hover_text;
-        }
-        if other.editor.mouse_hover_delay.is_some() {
-            self.editor.mouse_hover_delay = other.editor.mouse_hover_delay;
-        }
-        if other.editor.table_rules.is_some() {
-            self.editor.table_rules = other.editor.table_rules.clone();
-        }
-        if other.editor.table_cell.is_some() {
-            self.editor.table_cell = other.editor.table_cell.clone();
-        }
-        if other.editor.table_row_lines.is_some() {
-            self.editor.table_row_lines = other.editor.table_row_lines;
-        }
-        if other.editor.language_key.is_some() {
-            self.editor.language_key = other.editor.language_key.clone();
-        }
-        if other.editor.line_number_fill.is_some() {
-            self.editor.line_number_fill = other.editor.line_number_fill;
-        }
-        if other.editor.diff_gutter.is_some() {
-            self.editor.diff_gutter = other.editor.diff_gutter;
-        }
-        if other.editor.diff_fold.is_some() {
-            self.editor.diff_fold = other.editor.diff_fold;
-        }
-        if other.editor.end_of_line_diagnostics.is_some() {
-            self.editor.end_of_line_diagnostics = other.editor.end_of_line_diagnostics.clone();
-        }
-        if other.editor.modeline.is_some() {
-            self.editor.modeline = other.editor.modeline;
-        }
-        if other.editor.yank_flash.is_some() {
-            self.editor.yank_flash = other.editor.yank_flash;
-        }
-        if other.editor.selection_highlight.is_some() {
-            self.editor.selection_highlight = other.editor.selection_highlight;
-        }
-        if other.editor.selection_highlight_case.is_some() {
-            self.editor.selection_highlight_case = other.editor.selection_highlight_case.clone();
-        }
-        if other.editor.selection_highlight_glyphs.is_some() {
-            self.editor.selection_highlight_glyphs = other.editor.selection_highlight_glyphs;
-        }
-        if other.editor.heading_folds.is_some() {
-            self.editor.heading_folds = other.editor.heading_folds;
-        }
-        if other.editor.block_comment_lines.is_some() {
-            self.editor.block_comment_lines = other.editor.block_comment_lines;
-        }
-        if other.editor.indent_guides.is_some() {
-            self.editor.indent_guides = other.editor.indent_guides;
-        }
-        if other.editor.indent_guides_character.is_some() {
-            self.editor.indent_guides_character = other.editor.indent_guides_character.clone();
-        }
-        if other.editor.indent_guides_skip_levels.is_some() {
-            self.editor.indent_guides_skip_levels = other.editor.indent_guides_skip_levels;
-        }
-        if other.editor.indent_guides_scope.is_some() {
-            self.editor.indent_guides_scope = other.editor.indent_guides_scope;
-        }
-        if other.editor.maths_preview.is_some() {
-            self.editor.maths_preview = other.editor.maths_preview;
-        }
-        if other.editor.maths_in_place.is_some() {
-            self.editor.maths_in_place = other.editor.maths_in_place;
-        }
-        if other.editor.preview_fit.is_some() {
-            self.editor.preview_fit = other.editor.preview_fit.clone();
-        }
-        if other.editor.preview_theme.is_some() {
-            self.editor.preview_theme = other.editor.preview_theme;
-        }
-        if other.editor.preview_vertical.is_some() {
-            self.editor.preview_vertical = other.editor.preview_vertical;
-        }
-        if other.editor.preview_font_family.is_some() {
-            self.editor.preview_font_family = other.editor.preview_font_family.clone();
-        }
-        if other.editor.screenshot.is_some() {
-            self.editor.screenshot = other.editor.screenshot.clone();
-        }
-        if other.editor.indent_hint.is_some() {
-            self.editor.indent_hint = other.editor.indent_hint.clone();
-        }
-        if other.editor.auto_pairs.is_some() {
-            self.editor.auto_pairs = other.editor.auto_pairs.clone();
-        }
-        if other.editor.undo_steps.is_some() {
-            self.editor.undo_steps = other.editor.undo_steps.clone();
-        }
-        if other.editor.indent_symbol.is_some() {
-            self.editor.indent_symbol = other.editor.indent_symbol.clone();
-        }
-        if other.editor.show_segmentation.is_some() {
-            self.editor.show_segmentation = other.editor.show_segmentation;
-        }
-        if other.editor.word_level.is_some() {
-            self.editor.word_level = other.editor.word_level.clone();
-        }
-        if other.editor.word_mark.is_some() {
-            self.editor.word_mark = other.editor.word_mark.clone();
-        }
-        if other.editor.vertical_keys.is_some() {
-            self.editor.vertical_keys = other.editor.vertical_keys.clone();
-        }
-        if other.editor.segmentation_threshold.is_some() {
-            self.editor.segmentation_threshold = other.editor.segmentation_threshold;
-        }
-        if other.editor.layout.is_some() {
-            self.editor.layout = other.editor.layout;
-        }
-        if other.editor.indent.is_some() {
-            self.editor.indent = other.editor.indent;
-        }
-        if other.editor.pages_horizontal.is_some() {
-            self.editor.pages_horizontal = other.editor.pages_horizontal;
-        }
-        if other.editor.pages_vertical.is_some() {
-            self.editor.pages_vertical = other.editor.pages_vertical;
-        }
-        if other.editor.session.is_some() {
-            self.editor.session = other.editor.session;
-        }
-        if other.editor.remember.is_some() {
-            self.editor.remember = other.editor.remember;
-        }
-        if other.editor.history.is_some() {
-            self.editor.history = other.editor.history;
-        }
-        if other.editor.language.is_some() {
-            self.editor.language = other.editor.language.clone();
-        }
-        if other.editor.zong_length.is_some() {
-            self.editor.zong_length = other.editor.zong_length;
-        }
-        if other.editor.completion_page_size.is_some() {
-            self.editor.completion_page_size = other.editor.completion_page_size;
-        }
-        if other.editor.signature_help_docs.is_some() {
-            self.editor.signature_help_docs = other.editor.signature_help_docs;
-        }
-        if other.editor.word_completion.is_some() {
-            self.editor.word_completion = other.editor.word_completion;
-        }
-        if other.editor.zong_gap.is_some() {
-            self.editor.zong_gap = other.editor.zong_gap;
-        }
-        if other.editor.show_chaifen.is_some() {
-            self.editor.show_chaifen = other.editor.show_chaifen.clone();
-        }
-        if other.editor.show_ruby.is_some() {
-            self.editor.show_ruby = other.editor.show_ruby;
-        }
-        if other.editor.usage_groups.is_some() {
-            self.editor.usage_groups = other.editor.usage_groups.clone();
-        }
-        if other.editor.tatechuyoko.is_some() {
-            self.editor.tatechuyoko = other.editor.tatechuyoko;
-        }
-        if other.editor.code_highlight.is_some() {
-            self.editor.code_highlight = other.editor.code_highlight;
-        }
-        if other.editor.show_line_breaks.is_some() {
-            self.editor.show_line_breaks = other.editor.show_line_breaks;
-        }
-        if other.editor.hanging_punctuation.is_some() {
-            self.editor.hanging_punctuation = other.editor.hanging_punctuation;
-        }
-        if other.editor.which_wrap.is_some() {
-            self.editor.which_wrap = other.editor.which_wrap.clone();
-        }
-        if other.editor.soft_wrap.is_some() {
-            self.editor.soft_wrap = other.editor.soft_wrap;
-        }
-        if other.editor.insert_final_newline.is_some() {
-            self.editor.insert_final_newline = other.editor.insert_final_newline;
-        }
-        if other.editor.reload_auto.is_some() {
-            self.editor.reload_auto = other.editor.reload_auto;
-        }
-        if other.editor.autosave.is_some() {
-            self.editor.autosave = other.editor.autosave;
-        }
-        if other.editor.ambiguous_width.is_some() {
-            self.editor.ambiguous_width = other.editor.ambiguous_width.clone();
-        }
-        if other.editor.tabs.is_some() {
-            self.editor.tabs = other.editor.tabs.clone();
-        }
-        if other.editor.icons.is_some() {
-            self.editor.icons = other.editor.icons.clone();
-        }
-        if other.editor.syntax.is_some() {
-            self.editor.syntax = other.editor.syntax.clone();
-        }
-        if other.editor.rulers.is_some() {
-            self.editor.rulers = other.editor.rulers.clone();
-        }
-        if other.editor.tint_past.is_some() {
-            self.editor.tint_past = other.editor.tint_past;
-        }
-        if other.editor.measure.is_some() {
-            self.editor.measure = other.editor.measure;
-        }
-        if other.editor.centre_measure.is_some() {
-            self.editor.centre_measure = other.editor.centre_measure;
-        }
-        if other.editor.scrollbar.is_some() {
-            self.editor.scrollbar = other.editor.scrollbar;
-        }
-        if other.editor.hud.is_some() {
-            self.editor.hud = other.editor.hud.clone();
-        }
-        if other.editor.key_menu_delay.is_some() {
-            self.editor.key_menu_delay = other.editor.key_menu_delay;
-        }
-        if other.editor.scrollbar_marks.is_some() {
-            self.editor.scrollbar_marks = other.editor.scrollbar_marks.clone();
-        }
-        if other.editor.hard_wrap.is_some() {
-            self.editor.hard_wrap = other.editor.hard_wrap;
-        }
-        if other.editor.char_info.is_some() {
-            self.editor.char_info = other.editor.char_info;
-        }
-        if other.editor.inactive_status.is_some() {
-            self.editor.inactive_status = other.editor.inactive_status.clone();
-        }
-        if other.editor.status_count.is_some() {
-            self.editor.status_count = other.editor.status_count.clone();
-        }
-        if other.editor.unicode_alarm.is_some() {
-            self.editor.unicode_alarm = other.editor.unicode_alarm;
-        }
-        if other.editor.whitespace.is_some() {
-            self.editor.whitespace = other.editor.whitespace.clone();
-        }
-        if other.editor.whitespace_space_character.is_some() {
-            self.editor.whitespace_space_character = other.editor.whitespace_space_character.clone();
-        }
-        if other.editor.whitespace_tab_character.is_some() {
-            self.editor.whitespace_tab_character = other.editor.whitespace_tab_character.clone();
-        }
-        if other.editor.signature.is_some() {
-            self.editor.signature = other.editor.signature;
-        }
-        if other.editor.sidebar_buttons.is_some() {
-            self.editor.sidebar_buttons = other.editor.sidebar_buttons;
-        }
-        if other.editor.command_line.is_some() {
-            self.editor.command_line = other.editor.command_line;
-        }
-        if other.editor.fuzzy_search.is_some() {
-            self.editor.fuzzy_search = other.editor.fuzzy_search;
-        }
-        if other.editor.smart_case.is_some() {
-            self.editor.smart_case = other.editor.smart_case;
-        }
-        if other.editor.margin.is_some() {
-            self.editor.margin = other.editor.margin.clone();
-        }
-        if other.editor.tab_inserts.is_some() {
-            self.editor.tab_inserts = other.editor.tab_inserts.clone();
-        }
-        if other.editor.paper_ticks.is_some() {
-            self.editor.paper_ticks = other.editor.paper_ticks;
-        }
-        if other.ime.scheme.is_some() {
-            self.ime.scheme = other.ime.scheme.clone();
-        }
-        if other.ime.commit.is_some() {
-            self.ime.commit = other.ime.commit.clone();
-        }
-        if other.ime.data_dirs.is_some() {
-            self.ime.data_dirs = other.ime.data_dirs.clone();
-        }
-        if other.ime.learn.is_some() {
-            self.ime.learn = other.ime.learn;
-        }
-        if other.ime.start.is_some() {
-            self.ime.start = other.ime.start;
-        }
-        if other.ime.system.is_some() {
-            self.ime.system = other.ime.system.clone();
-        }
-        if other.ime.others.is_some() {
-            self.ime.others = other.ime.others.clone();
-        }
-        if other.ime.annotation.is_some() {
-            self.ime.annotation = other.ime.annotation.clone();
-        }
-        if other.ime.charset.is_some() {
-            self.ime.charset = other.ime.charset.clone();
-        }
-        if other.ime.charset_sort.is_some() {
-            self.ime.charset_sort = other.ime.charset_sort.clone();
-        }
-        if other.ime.lanes.is_some() {
-            self.ime.lanes = other.ime.lanes.clone();
-        }
-        if other.ime.single_char.is_some() {
-            self.ime.single_char = other.ime.single_char.clone();
-        }
-        if other.ime.sentence_single_char.is_some() {
-            self.ime.sentence_single_char = other.ime.sentence_single_char.clone();
-        }
-        if other.ime.word_show.is_some() {
-            self.ime.word_show = other.ime.word_show.clone();
-        }
+        let RawConfig { editor, theme, panel, ime, syntax: by_name, keys, export, language: runners, lsp: servers } =
+            other;
+        overlay!(self.editor, editor, RawEditor {
+            tab_width, indent_width, line_numbers, scrolloff, wheel_step, mouse, picker_browse,
+            mouse_hover, mouse_hover_text, mouse_hover_delay, line_number_fill, diff_gutter, diff_fold,
+            end_of_line_diagnostics, modeline, maths_preview, maths_in_place, preview_fit, preview_theme,
+            preview_vertical, preview_font_family, yank_flash, selection_highlight,
+            selection_highlight_case, selection_highlight_glyphs, heading_folds, block_comment_lines,
+            indent_guides, indent_guides_character, indent_guides_skip_levels, indent_guides_scope,
+            screenshot, indent_hint, auto_pairs, undo_steps, indent_symbol, table_rules, table_cell,
+            table_row_lines, language_key, show_segmentation, word_level, word_mark, vertical_keys,
+            segmentation_threshold, layout, zong_length, indent, pages_vertical, pages_horizontal,
+            session, remember, history, language, zong_gap, word_completion, completion_page_size,
+            signature_help_docs, show_chaifen, show_ruby, ruby_dialects, usage_groups, tatechuyoko,
+            code_highlight, show_line_breaks, hanging_punctuation, soft_wrap, insert_final_newline,
+            which_wrap, autosave, reload_auto, ambiguous_width, tabs, icons, syntax, rulers, tint_past,
+            measure, centre_measure, scrollbar, hud, key_menu_delay, scrollbar_marks, hard_wrap,
+            char_info, status_count, inactive_status, unicode_alarm, whitespace,
+            whitespace_space_character, whitespace_tab_character, command_line, signature,
+            sidebar_buttons, smart_case, fuzzy_search, margin, tab_inserts, paper_ticks,
+        });
+        overlay!(self.ime, ime, RawIme {
+            scheme, start, commit, data_dirs, system, others, annotation, charset, charset_sort, lanes,
+            single_char, sentence_single_char, word_show, learn;
+            annotation_modes
+        });
         // Field by field, as `[keys.flavor_items]`: a project can tick one
         // field of a mode without restating the rest.
-        for (name, ticks) in &other.ime.annotation_modes {
-            match (self.ime.annotation_modes.get_mut(name), ticks.as_table()) {
+        for (name, ticks) in annotation_modes {
+            match (self.ime.annotation_modes.get_mut(&name), ticks.as_table()) {
                 (Some(toml::Value::Table(mine)), Some(theirs)) => {
                     mine.extend(theirs.clone());
                 }
                 _ => {
-                    self.ime.annotation_modes.insert(name.clone(), ticks.clone());
+                    self.ime.annotation_modes.insert(name, ticks);
                 }
             }
         }
         // Merged entry by entry, so a project can add to what the global config
         // says rather than having to restate it.
-        for (name, language) in &other.syntax {
-            self.syntax.insert(name.clone(), language.clone());
-        }
+        self.syntax.extend(by_name);
         // Warning: **Entry by entry here too, `language` and `lsp` included**:
         // otherwise a project's `[language.…]` and `[lsp.…]` are read, checked,
         // and then dropped on the floor by this merge, so a project could only
         // ever restate the global config — which is exactly what the comment
         // above says it should not have to do.
-        for (name, verbs) in &other.language {
-            self.language.entry(name.clone()).or_default().extend(
-                verbs.iter().map(|(verb, raw)| (verb.clone(), raw.clone())),
-            );
+        for (name, verbs) in runners {
+            self.language.entry(name).or_default().extend(verbs);
         }
-        for (name, servers) in &other.lsp {
-            self.lsp.insert(name.clone(), servers.clone());
-        }
-        if other.panel.markers.is_some() {
-            self.panel.markers = other.panel.markers;
-        }
-        if other.panel.page_size.is_some() {
-            self.panel.page_size = other.panel.page_size;
-        }
-        if other.panel.rounded.is_some() {
-            self.panel.rounded = other.panel.rounded;
-        }
-        if other.panel.display.is_some() {
-            self.panel.display = other.panel.display.clone();
-        }
-        if other.panel.inline_preedit.is_some() {
-            self.panel.inline_preedit = other.panel.inline_preedit.clone();
-        }
-        if other.export.page.is_some() {
-            self.export.page = other.export.page;
-        }
-        for (mine, theirs) in [
-            (&mut self.export.vertical, other.export.vertical),
-            (&mut self.export.hanging, other.export.hanging),
-            (&mut self.export.ruby_html, other.export.ruby_html),
-            (&mut self.export.ruby_typst, other.export.ruby_typst),
-            (&mut self.export.ruby_markdown, other.export.ruby_markdown),
-        ] {
-            if theirs.is_some() {
-                *mine = theirs;
-            }
-        }
-        if other.export.vertical_latin.is_some() {
-            self.export.vertical_latin = other.export.vertical_latin;
-        }
-        if other.export.font_family.is_some() {
-            self.export.font_family = other.export.font_family;
-        }
-        if other.theme.name.is_some() {
-            self.theme.name = other.theme.name.clone();
-        }
-        if other.theme.mode.is_some() {
-            self.theme.mode = other.theme.mode.clone();
-        }
-        if other.theme.status_bar.is_some() {
-            self.theme.status_bar = other.theme.status_bar.clone();
-        }
-        if other.theme.ground.is_some() {
-            self.theme.ground = other.theme.ground.clone();
-        }
-        for (from, to) in [
-            (&other.theme.ink, &mut self.theme.ink),
-            (&other.theme.paper, &mut self.theme.paper),
-            (&other.theme.ink_light, &mut self.theme.ink_light),
-            (&other.theme.paper_light, &mut self.theme.paper_light),
-            (&other.theme.mark, &mut self.theme.mark),
-            (&other.theme.mark_light, &mut self.theme.mark_light),
-            (&other.theme.gold, &mut self.theme.gold),
-            (&other.theme.gold_light, &mut self.theme.gold_light),
-            (&other.theme.purple, &mut self.theme.purple),
-            (&other.theme.purple_light, &mut self.theme.purple_light),
-            (&other.theme.green, &mut self.theme.green),
-            (&other.theme.green_light, &mut self.theme.green_light),
-            (&other.theme.azure, &mut self.theme.azure),
-            (&other.theme.azure_light, &mut self.theme.azure_light),
-            (&other.theme.amber, &mut self.theme.amber),
-            (&other.theme.amber_light, &mut self.theme.amber_light),
-            (&other.theme.orange, &mut self.theme.orange),
-            (&other.theme.orange_light, &mut self.theme.orange_light),
-            (&other.theme.pink, &mut self.theme.pink),
-            (&other.theme.pink_light, &mut self.theme.pink_light),
-            (&other.theme.cyan, &mut self.theme.cyan),
-            (&other.theme.cyan_light, &mut self.theme.cyan_light),
-            (&other.theme.lime, &mut self.theme.lime),
-            (&other.theme.lime_light, &mut self.theme.lime_light),
-        ] {
-            if from.is_some() {
-                *to = from.clone();
-            }
-        }
-        if other.theme.inactive.is_some() {
-            self.theme.inactive = other.theme.inactive;
-        }
-        if other.theme.focus.is_some() {
-            self.theme.focus = other.theme.focus;
-        }
-        if other.theme.fill.is_some() {
-            self.theme.fill = other.theme.fill;
-        }
+        self.lsp.extend(servers);
+        // `ink` and `paper` are read and dropped: the panel takes the theme's
+        // colours.
+        overlay!(self.panel, panel, RawPanel {
+            markers, page_size, rounded, display, inline_preedit;
+            ink, paper
+        });
+        let _ = (ink, paper);
+        overlay!(self.export, export, RawExport {
+            vertical, hanging, ruby_html, ruby_typst, ruby_markdown, page, vertical_latin, font_family,
+        });
+        overlay!(self.theme, theme, RawTheme {
+            name, mode, ground, status_bar, ink, paper, ink_light, paper_light, mark, mark_light, gold,
+            gold_light, purple, purple_light, green, green_light, azure, azure_light, amber, amber_light,
+            orange, orange_light, pink, pink_light, cyan, cyan_light, lime, lime_light, fill, inactive,
+            focus,
+        });
+        overlay!(self.keys, keys, RawKeys {
+            preset, flavor, inherit;
+            normal, select, insert, table, prompt, picker, picker_list, sidebar, field, preview, helix, vim,
+            flavor_items, strays
+        });
         // Deep, as helix merges: a project's `[keys.normal.space]` adds to
         // the global one's rather than replacing it.
-        merge_key_tables(&mut self.keys.normal, other.keys.normal);
-        merge_key_tables(&mut self.keys.select, other.keys.select);
-        merge_key_tables(&mut self.keys.insert, other.keys.insert);
-        merge_key_tables(&mut self.keys.table, other.keys.table);
-        merge_key_tables(&mut self.keys.prompt, other.keys.prompt);
-        merge_key_tables(&mut self.keys.picker, other.keys.picker);
-        merge_key_tables(&mut self.keys.picker_list, other.keys.picker_list);
-        merge_key_tables(&mut self.keys.sidebar, other.keys.sidebar);
-        merge_key_tables(&mut self.keys.field, other.keys.field);
-        merge_key_tables(&mut self.keys.preview, other.keys.preview);
-        for (mine, theirs) in [(&mut self.keys.helix, other.keys.helix), (&mut self.keys.vim, other.keys.vim)] {
-            merge_key_tables(&mut mine.normal, theirs.normal);
-            merge_key_tables(&mut mine.select, theirs.select);
-            merge_key_tables(&mut mine.insert, theirs.insert);
-            mine.strays.extend(theirs.strays);
+        merge_key_tables(&mut self.keys.normal, normal);
+        merge_key_tables(&mut self.keys.select, select);
+        merge_key_tables(&mut self.keys.insert, insert);
+        merge_key_tables(&mut self.keys.table, table);
+        merge_key_tables(&mut self.keys.prompt, prompt);
+        merge_key_tables(&mut self.keys.picker, picker);
+        merge_key_tables(&mut self.keys.picker_list, picker_list);
+        merge_key_tables(&mut self.keys.sidebar, sidebar);
+        merge_key_tables(&mut self.keys.field, field);
+        merge_key_tables(&mut self.keys.preview, preview);
+        for (mine, theirs) in [(&mut self.keys.helix, helix), (&mut self.keys.vim, vim)] {
+            let RawKeymapKeys { normal, select, insert, strays } = theirs;
+            merge_key_tables(&mut mine.normal, normal);
+            merge_key_tables(&mut mine.select, select);
+            merge_key_tables(&mut mine.insert, insert);
+            mine.strays.extend(strays);
         }
-        self.keys.strays.extend(other.keys.strays);
-        if other.keys.preset.is_some() {
-            self.keys.preset = other.keys.preset.clone();
-        }
-        if other.keys.inherit.is_some() {
-            self.keys.inherit = other.keys.inherit.clone();
-        }
-        if other.keys.flavor.is_some() {
-            self.keys.flavor = other.keys.flavor;
-        }
-        self.keys.flavor_items.extend(other.keys.flavor_items);
+        self.keys.strays.extend(strays);
+        self.keys.flavor_items.extend(flavor_items);
     }
 
     fn into_config(self) -> Config {
@@ -5880,856 +5569,682 @@ impl RawConfig {
     /// Warning: **`into_config()` 那一支把話丟掉**。它是兩個測試助手的入口
     /// （`from_toml`／`from_sources`），那裏没有人收；真正讀檔的那條路走這一支。
     fn into_config_saying(self, problems: &mut Vec<String>) -> Config {
-        /// `want` 鉗進 `low..=high`，鉗動了就記一條。`range` 是給人看的那半句。
-        fn held(problems: &mut Vec<String>, at: &str, want: usize, got: usize, range: &str) -> usize {
-            if got != want {
-                problems.push(said(
-                    format!("{at}：输入的 {want} 不在合法范围 {range}"),
-                    format!("{at}：輸入的 {want} 不在合法範圍 {range}"),
-                    format!("{at}: {want} is outside {range}"),
-                ));
-            }
-            got
-        }
-        /// **按那一項自己聲明的域鉗，而不是在這裏另寫一遍**。
-        ///
-        /// 域寫在 `settings_ui::SETTINGS` 的 `Kind::Count` 上，面板照它畫、照它
-        /// 停。這一支另手寫一遍就會分岔：`indent_width` 這裏只有 `.max(1)` 而
-        /// 面板寫着 1–16 的話，配置檔裏 `999` 靜靜收下，一下 `>` 把正文推到第 1008 欄
-        /// 推出屏幕——而同一個 `999` 從 `:indent-width` 打進去是拒的。
-        /// `tests/suite/settings_ui.rs::every_count_the_panel_declares_is_held_coming_in`
-        /// 盯着「每一行聲明的上界都真的攔得住」。
-        fn as_declared(
-            problems: &mut Vec<String>,
-            table: &str,
-            key: &str,
-            want: usize,
-            fallback: usize,
-        ) -> usize {
-            let Some((low, high, zeroed)) = crate::settings_ui::counted(table, key) else {
-                return fallback;
-            };
-            let got = match zeroed && want == 0 {
-                true => 0,
-                false => want.clamp(low, high),
-            };
-            let range = match zeroed {
-                true => zero_or(low, high),
-                false => span(low, high),
-            };
-            held(problems, &format!("[{table}] {key}"), want, got, &range)
-        }
-        /// **Each column held to the range the setting declares**, the way
-        /// [`as_declared`] holds a number: one outside it is left out and
-        /// said, rather than pulled in to a stripe nobody asked for. In
-        /// order, each once.
-        fn rulers_held(problems: &mut Vec<String>, want: Vec<usize>) -> Vec<usize> {
-            let (low, high) = crate::settings_ui::columns("editor", "rulers").unwrap_or((1, 400));
-            let mut kept = Vec::new();
-            for column in want {
-                match (low..=high).contains(&column) {
-                    true => kept.push(column),
-                    false => problems.push(said(
-                        format!("[editor] rulers：输入的 {column} 不在合法范围 {}", span(low, high)),
-                        format!("[editor] rulers：輸入的 {column} 不在合法範圍 {}", span(low, high)),
-                        format!("[editor] rulers: {column} is outside {}", span(low, high)),
-                    )),
-                }
-            }
-            kept.sort_unstable();
-            kept.dedup();
-            kept
-        }
+        let RawConfig { editor, theme, panel, ime, syntax, keys, export, language, lsp } = self;
         let mut config = Config::default();
-        if let Some(width) = self.editor.indent_width {
-            config.editor.indent_width =
-                as_declared(problems, "editor", "indent_width", width, width.max(1));
-        }
-        if let Some(tab) = self.editor.tab_width {
-            config.editor.tab_width =
-                as_declared(problems, "editor", "tab_width", tab, tab.max(1));
-        }
-        if let Some(mode) = self.editor.line_numbers {
-            config.editor.line_numbers = parse_line_numbers(&mode);
-        }
-        if let Some(off) = self.editor.scrolloff {
-            config.editor.scrolloff = as_declared(problems, "editor", "scrolloff", off, off);
-        }
-        // Zero is 「the terminal's own step」, which is one notch, one unit —
-        // not 「do not scroll」, which is a setting nobody wants and which a
-        // stuck mouse would be indistinguishable from.
-        if let Some(step) = self.editor.wheel_step {
-            config.editor.wheel_step =
-                as_declared(problems, "editor", "wheel_step", step, step.max(1));
-        }
-        if let Some(on) = self.editor.mouse {
-            config.editor.mouse = on;
-        }
-        if let Some(on) = self.editor.picker_browse {
-            config.editor.picker_browse = on;
-        }
-        if let Some(on) = self.editor.mouse_hover {
-            config.editor.mouse_hover = on;
-        }
-        if let Some(on) = self.editor.mouse_hover_text {
-            config.editor.mouse_hover_text = on;
-        }
-        if let Some(wait) = self.editor.mouse_hover_delay {
-            config.editor.mouse_hover_delay =
-                as_declared(problems, "editor", "mouse_hover_delay", wait, wait);
-        }
-        if let Some(rules) = self.editor.table_rules {
-            config.editor.table_rules = rules;
-        }
-        if let Some(look) = self.editor.table_cell {
-            config.editor.table_cell = look;
-        }
-        if let Some(lines) = self.editor.table_row_lines {
-            config.editor.table_row_lines = as_declared(problems, "editor", "table_row_lines", lines, lines);
-        }
-        if let Some(key) = self.editor.language_key {
-            match LanguageKey::parse(&key) {
-                Some(_) => config.editor.language_key = key,
-                None => problems.push(said(
-                    format!(
-                        "[editor] language_key：不认得「{key}」——只能是 off、F1 到 F12、\
-                         C-<字母> 或 A-<字母>"
-                    ),
-                    format!(
-                        "[editor] language_key：不認得「{key}」——只能是 off、F1 到 F12、\
-                         C-<字母> 或 A-<字母>"
-                    ),
-                    format!("[editor] language_key: \"{key}\" is not a key; only off, F1 to F12, C-<letter> or A-<letter>"),
-                )),
-            }
-        }
-        if let Some(on) = self.editor.line_number_fill {
-            config.editor.line_number_fill = on;
-        }
-        if let Some(on) = self.editor.diff_gutter {
-            config.editor.diff_gutter = on;
-        }
-        if let Some(on) = self.editor.diff_fold {
-            config.editor.diff_fold = on;
-        }
-        if let Some(word) = self.editor.end_of_line_diagnostics.as_deref().and_then(eol_diagnostics_word) {
-            config.editor.end_of_line_diagnostics = word.to_string();
-        }
-        if let Some(on) = self.editor.modeline {
-            config.editor.modeline = on;
-        }
-        if let Some(on) = self.editor.yank_flash {
-            config.editor.yank_flash = on;
-        }
-        if let Some(on) = self.editor.selection_highlight {
-            config.editor.selection_highlight = on;
-        }
-        if let Some(word) = self.editor.selection_highlight_case.as_deref() {
-            if SELECTION_HIGHLIGHT_CASE_WORDS.contains(&word) {
-                config.editor.selection_highlight_case = word.to_string();
-            }
-        }
-        if let Some(on) = self.editor.selection_highlight_glyphs {
-            config.editor.selection_highlight_glyphs = on;
-        }
-        if let Some(on) = self.editor.heading_folds {
-            config.editor.heading_folds = on;
-        }
-        if let Some(on) = self.editor.block_comment_lines {
-            config.editor.block_comment_lines = on;
-        }
-        if let Some(on) = self.editor.indent_guides {
-            config.editor.indent_guides = on;
-        }
-        // **One character, one cell wide** (an empty guide and `ab` are not
-        // taken): anything else keeps the factory's.
-        if let Some(character) = self.editor.indent_guides_character {
-            match one_character(&character, true) {
-                true => config.editor.indent_guides_character = character,
-                false => problems.push(said(
-                    format!("[editor] indent_guides_character = \"{character}\"：只能是一个半角字符"),
-                    format!("[editor] indent_guides_character = \"{character}\"：只能是一個半角字符"),
-                    format!("[editor] indent_guides_character = \"{character}\": one character, one cell wide"),
-                )),
-            }
-        }
-        if let Some(skip) = self.editor.indent_guides_skip_levels {
-            config.editor.indent_guides_skip_levels =
-                held(problems, "[editor] indent_guides_skip_levels", skip, skip.min(8), &span(0, 8));
-        }
-        if let Some(on) = self.editor.indent_guides_scope {
-            config.editor.indent_guides_scope = on;
-        }
-        if let Some(on) = self.editor.maths_preview {
-            config.editor.maths_preview = on;
-        }
-        if let Some(on) = self.editor.maths_in_place {
-            config.editor.maths_in_place = on;
-        }
-        if let Some(fit) = self.editor.preview_fit {
-            config.editor.preview_fit = fit;
-        }
-        if let Some(on) = self.editor.preview_theme {
-            config.editor.preview_theme = on;
-        }
-        if let Some(on) = self.editor.preview_vertical {
-            config.editor.preview_vertical = on;
-        }
-        // Unlike `[export] font_family`, an empty list is a value here: it
-        // says "the export's", and a layer above may say it over one below.
-        if let Some(fonts) = self.editor.preview_font_family {
-            config.editor.preview_font_family = fonts.trim().to_string();
-        }
-        if let Some(line) = self.editor.screenshot {
-            config.editor.screenshot = line;
-        }
-        if let Some(hint) = self.editor.indent_hint {
-            config.editor.indent_hint = hint;
-        }
-        if let Some(level) = self.editor.auto_pairs {
-            config.editor.auto_pairs = level;
-        }
-        if let Some(steps) = self.editor.undo_steps {
-            config.editor.undo_steps = steps;
-        }
-        // One character, as the guide, wide or narrow: it
-        // stands in a paragraph's opening square.
-        if let Some(symbol) = self.editor.indent_symbol {
-            match one_character(&symbol, false) {
-                true => config.editor.indent_symbol = symbol,
-                false => problems.push(said(
-                    format!("[editor] indent_symbol = \"{symbol}\"：只能是一个字符"),
-                    format!("[editor] indent_symbol = \"{symbol}\"：只能是一個字符"),
-                    format!("[editor] indent_symbol = \"{symbol}\": one character"),
-                )),
-            }
-        }
-        if let Some(level) = self
-            .editor
-            .word_level
-            .as_deref()
-            .and_then(yumete_cjk::WordLevel::parse)
-        {
-            config.editor.word_level = level;
-        }
-        // `off` is one of the ways; naming a way turns it on.
-        match self.editor.word_mark.as_deref() {
-            Some("off") => config.editor.show_segmentation = false,
-            Some(word) => {
-                if let Some(mark) = yumete_cjk::WordMark::parse(word) {
-                    config.editor.word_mark = mark;
-                    config.editor.show_segmentation = true;
-                }
-            }
-            None => {}
-        }
-        if let Some(way) = self
-            .editor
-            .vertical_keys
-            .as_deref()
-            .and_then(yumete_cjk::VerticalKeys::parse)
-        {
-            config.editor.vertical_keys = way;
-        }
-        if let Some(layout) = self.editor.layout {
-            // An unrecognised value keeps the default rather than refusing to
-            // start, like every other setting here.
-            if let Some(parsed) = Layout::parse(&layout) {
-                config.editor.layout = parsed;
-            }
-        }
-        if let Some(n) = self.editor.indent {
-            // Two is the Chinese convention and eight is more than anyone
-            // means; a number outside that is a typo, not a preference.
-            config.editor.indent = held(problems, "[editor] indent", n, n.min(8), &span(0, 8));
-        }
-        if let Some(n) = self.editor.pages_vertical {
-            config.editor.pages_vertical =
-                held(problems, "[editor] pages_vertical", n, n.clamp(1, 4), &span(1, 4));
-        }
-        if let Some(n) = self.editor.pages_horizontal {
-            config.editor.pages_horizontal =
-                held(problems, "[editor] pages_horizontal", n, n.clamp(1, 4), &span(1, 4));
-        }
-        if let Some(on) = self.editor.session {
-            config.editor.session = on;
-        }
-        if let Some(on) = self.editor.remember {
-            config.editor.remember = on;
-        }
-        if let Some(on) = self.editor.history {
-            config.editor.history = on;
-        }
-        if let Some(name) = &self.editor.language {
-            config.editor.language = name.clone();
-        }
-        if let Some(length) = self.editor.zong_length {
-            // Below ~4 a 縱 stops being a column of text; above 64 no terminal
-            // is tall enough and the eye loses the sweep anyway.
-            // `0` is not a length, it is "as long as the window allows", so it
-            // passes through rather than being clamped up to four.
-            // **下界 8，和 `:view-wrap-height` 同一個數**（`MIN_WRAP_WIDTH`）——同一個
-            // 設置不許有兩個下界。8 是安全線不是口味：比它窄，一個全角字會被擠到自己那一行上，没完没了。
-            let kept = if length == 0 { 0 } else { length.clamp(8, 64) };
-            config.editor.zong_length =
-                held(problems, "[editor] zong_length", length, kept, &zero_or(8, 64));
-        }
-        if let Some(n) = self.editor.word_completion {
-            config.editor.word_completion =
-                held(problems, "[editor] word_completion", n, n.min(20), &span(0, 20));
-        }
-        if let Some(n) = self.editor.completion_page_size {
-            config.editor.completion_page_size =
-                held(problems, "[editor] completion_page_size", n, n.clamp(1, 20), &span(1, 20));
-        }
-        if let Some(on) = self.editor.signature_help_docs {
-            config.editor.signature_help_docs = on;
-        }
-        if let Some(gap) = self.editor.zong_gap {
-            config.editor.zong_gap = held(problems, "[editor] zong_gap", gap, gap.min(4), &span(0, 4));
-        }
-        if let Some(on) = self.editor.show_ruby {
-            config.editor.show_ruby = on;
-        }
-        if let Some(groups) = self.editor.usage_groups {
-            config.editor.usage_groups = groups;
-        }
-        if let Some(RawTatechuyoko::Count(at_most)) = self.editor.tatechuyoko {
-            let kept = match at_most >= TATECHUYOKO_CLASSIC {
-                true => at_most.min(TATECHUYOKO_MAX),
-                false => 0,
-            };
-            // `0` 本來就是「不用」，所以只有真的寫了一個數纔算鉗動。
-            config.editor.tatechuyoko = match at_most {
-                0 => kept,
-                _ => held(
-                    problems,
-                    "[editor] tatechuyoko",
-                    at_most,
-                    kept,
-                    &zero_or(TATECHUYOKO_CLASSIC, TATECHUYOKO_MAX),
-                ),
-            };
-        }
-        if let Some(on) = self.editor.code_highlight {
-            config.editor.code_highlight = on;
-        }
-        if let Some(on) = self.editor.show_line_breaks {
-            config.editor.show_line_breaks = on;
-        }
-        if let Some(on) = self.editor.hanging_punctuation {
-            config.editor.hanging_punctuation = on;
-        }
-        if let Some(on) = self.editor.soft_wrap {
-            config.editor.soft_wrap = on;
-        }
-        if let Some(on) = self.editor.insert_final_newline {
-            config.editor.insert_final_newline = on;
-        }
-        // **`whichwrap`，照 vim 的拼法。** 逗號和空格隨便加（`"<,>,b,h,l"` 和
-        // `"<>bhl"` 一樣），重複的字母只記一次。
+        // Section by section, in the order their problems are said.
         //
-        // Warning: **只查人寫出來的那一份。** 出廠值不過這道閘——不然每個人開機都
-        // 要挨一句抱怨，而出廠值是我們自己寫的。
-        if let Some(written) = self.editor.which_wrap.as_deref() {
-            let (kept, bad) = yumete_cjk::read_which_wrap(written);
-            if bad.contains(&'s') {
-                problems.push(said(
-                    format!("[editor] which_wrap = \"{written}\"：s 不是合法字母。空格在yumete中是菜单键"),
-                    format!("[editor] which_wrap = \"{written}\"：s 不是合法字母。空格在yumete中是菜單鍵"),
-                    format!("[editor] which_wrap = \"{written}\": s is not allowed; Space is the menu key in yumete"),
-                ));
-            }
-            if bad.iter().any(|c| *c != 's') {
-                problems.push(said(
-                    format!("[editor] which_wrap = \"{written}\"：出现了不合法字母。只允许 b h l < > ~"),
-                    format!("[editor] which_wrap = \"{written}\"：出現了不合法字母。只允許 b h l < > ~"),
-                    format!("[editor] which_wrap = \"{written}\": only the letters b h l < > ~"),
-                ));
-            }
-            config.editor.which_wrap = kept;
-        }
-        if let Some(on) = self.editor.reload_auto {
-            config.editor.reload_auto = on;
-        }
-        if let Some(on) = self.editor.autosave {
-            config.editor.autosave = on;
-        }
-        if let Some(columns) = self.editor.rulers {
-            config.editor.rulers = rulers_held(problems, columns);
-        }
-        if let Some(column) = self.editor.tint_past {
-            config.editor.tint_past =
-                held(problems, "[editor] tint_past", column, column.min(400), &span(0, 400));
-        }
-        if let Some(measure) = self.editor.measure {
-            config.editor.measure =
-                held(problems, "[editor] measure", measure, measure.min(400), &span(0, 400));
-        }
-        if let Some(on) = self.editor.centre_measure {
-            config.editor.centre_measure = on;
-        }
-        if let Some(on) = self.editor.scrollbar {
-            config.editor.scrollbar = on;
-        }
-        if let Some(how) = self.editor.hud {
-            config.editor.hud = how;
-        }
-        // Below zero is one value, never, however it is written; the rest is
-        // held to the range the row declares, as any count is.
-        if let Some(wait) = self.editor.key_menu_delay {
-            config.editor.key_menu_delay = match usize::try_from(wait) {
-                Ok(ms) => as_declared(problems, "editor", "key_menu_delay", ms, ms) as i64,
-                Err(_) => -1,
-            };
-        }
-        if let Some(words) = self.editor.scrollbar_marks {
-            config.editor.scrollbar_marks =
-                words.into_iter().filter(|w| SCROLLBAR_MARK_WORDS.contains(&w.as_str())).collect();
-        }
-        if let Some(width) = self.editor.hard_wrap {
-            config.editor.hard_wrap =
-                held(problems, "[editor] hard_wrap", width, width.min(400), &span(0, 400));
-        }
-        if let Some(on) = self.editor.char_info {
-            config.editor.char_info = on;
-        }
-        if let Some(which) = self.editor.inactive_status {
-            config.editor.inactive_status = which;
-        }
-        if let Some(which) = self.editor.status_count {
-            config.editor.status_count = which;
-        }
-        if let Some(on) = self.editor.unicode_alarm {
-            config.editor.unicode_alarm = on;
-        }
-        if let Some(word) = self.editor.whitespace.as_deref() {
-            if WHITESPACE_WORDS.contains(&word) {
-                config.editor.whitespace = word.to_string();
-            }
-        }
-        // **One character, one cell wide**, as the indent guide's: anything
-        // else keeps the factory's.
-        for (key, written, kept) in [
-            ("whitespace_space_character", self.editor.whitespace_space_character, &mut config.editor.whitespace_space_character),
-            ("whitespace_tab_character", self.editor.whitespace_tab_character, &mut config.editor.whitespace_tab_character),
-        ] {
-            let Some(character) = written else { continue };
-            match one_character(&character, true) {
-                true => *kept = character,
-                false => problems.push(said(
-                    format!("[editor] {key} = \"{character}\"：只能是一个半角字符"),
-                    format!("[editor] {key} = \"{character}\"：只能是一個半角字符"),
-                    format!("[editor] {key} = \"{character}\": one character, one cell wide"),
-                )),
-            }
-        }
-        if let Some(on) = self.editor.signature {
-            config.editor.signature = on;
-        }
-        if let Some(on) = self.editor.sidebar_buttons {
-            config.editor.sidebar_buttons = on;
-        }
-        if let Some(on) = self.editor.command_line {
-            config.editor.command_line = on;
-        }
-        if let Some(on) = self.editor.fuzzy_search {
-            config.editor.fuzzy_search = on;
-        }
-        if let Some(on) = self.editor.smart_case {
-            config.editor.smart_case = on;
-        }
-        if let Some(word) = self.editor.margin.as_deref().and_then(Margin::parse) {
-            config.editor.margin = word;
-        }
-        match self.editor.tab_inserts.as_deref() {
-            Some("spaces") => config.editor.tab_spaces = true,
-            Some("tab") => config.editor.tab_spaces = false,
-            _ => {}
-        }
-        if let Some(ticks) = self.editor.paper_ticks {
-            config.editor.paper_ticks =
-                held(problems, "[editor] paper_ticks", ticks, ticks.min(64), &span(0, 64));
-        }
-        if let Some(syntax) = self.editor.syntax {
-            config.editor.syntax = syntax;
-        }
-        if let Some(tabs) = self.editor.tabs {
-            if let Some(parsed) = Tabs::parse(&tabs) {
-                config.editor.tabs = parsed;
-            }
-        }
-        if let Some(icons) = self.editor.icons {
-            if let Some(parsed) = Icons::parse(&icons) {
-                config.editor.icons = parsed;
-            }
-        }
-        if let Some(width) = self.editor.ambiguous_width {
-            // An unknown value keeps the default rather than picking one: a
-            // typo here shifts every line on the page.
-            match width.trim().to_ascii_lowercase().as_str() {
-                "wide" | "double" | "full" => config.editor.ambiguous_width = Ambiguity::Wide,
-                "narrow" | "single" | "half" => config.editor.ambiguous_width = Ambiguity::Narrow,
-                "auto" | "ask" | "terminal" => config.editor.ambiguous_width = Ambiguity::Auto,
-                _ => {}
-            }
-        }
-        // **What each language can be told to run.** A command that will not
-        // do what it says is a config error, said with the file, rather
-        // than a program that runs and does something else — see [`Runner`].
-        for (language, verbs) in self.language {
-            let mut here: HashMap<String, Runner> = HashMap::new();
-            for (verb, raw) in verbs {
-                let Some(kind) = RunKind::parse(raw.kind.as_deref().unwrap_or("")) else {
-                    continue;
-                };
-                let runner = Runner { run: raw.run, kind };
-                if runner.fault().is_some() {
-                    continue;
-                }
-                here.insert(verb, runner);
-            }
-            config.language.entry(language).or_default().extend(here);
-        }
-        // **The two that come filled in, then whatever the file says.** A
-        // named language replaces the built-in one outright rather than
-        // merging into it: half of somebody else's command line and half of
-        // yours is not a command anybody wrote.
-        config.lsp = factory_servers();
-        for (language, raw) in self.lsp {
-            let named: Vec<Server> = raw
-                .into_list()
-                .into_iter()
-                .map(|one| Server { command: one.command, args: one.args, config: one.config })
-                .collect();
-            config.lsp.insert(language, named);
-        }
-        if let Some(scheme) = self.ime.scheme {
-            config.ime.scheme = scheme;
-        }
-        if let Some(learn) = self.ime.learn {
-            config.ime.learn = learn;
-        }
-        if let Some(start) = self.ime.start {
-            config.ime.start = start;
-        }
-        if let Some(commit) = self.ime.commit {
-            // Whatever comes out here is one of yume's three tags, so nothing
-            // downstream has to know that 自動 is a second name for 唯一 — or
-            // that a word may be neither.
-            config.ime.commit = commit_tag(&commit).map(String::from);
-        }
-        if let Some(dirs) = self.ime.data_dirs {
-            config.ime.data_dirs = dirs.iter().map(|d| PathBuf::from(expand_tilde(d))).collect();
-        }
-        if let Some(system) = self.ime.system {
-            config.ime.system = SystemImePolicy::from_config(&system);
-        }
-        if let Some(others) = self.ime.others {
-            config.ime.others = OtherImePolicy::from_config(&others);
-        }
-        // A word that is not one of yume's keeps the default, as a mode name
-        // nobody declared does below.
-        if let Some(word) = self.ime.charset.filter(|w| CHARSET_WORDS.contains(&w.as_str())) {
-            config.ime.charset = word;
-        }
-        if let Some(word) = self.ime.charset_sort.filter(|w| CHARSET_SORT_WORDS.contains(&w.as_str())) {
-            config.ime.charset_sort = word;
-        }
-        if let Some(lanes) = self.ime.lanes {
-            config.ime.lanes = lanes
-                .into_iter()
-                .filter(|l| LANE_WORDS.contains(&l.as_str()))
-                .collect();
-        }
-        if let Some(word) = self.ime.single_char.filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str())) {
-            config.ime.single_char = word;
-        }
-        if let Some(word) =
-            self.ime.sentence_single_char.filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str()))
-        {
-            config.ime.sentence_single_char = word;
-        }
-        if let Some(words) = self.ime.word_show {
-            config.ime.word_show =
-                words.into_iter().filter(|w| WORD_SHOW_WORDS.contains(&w.as_str())).collect();
-        }
-        config.ime.annotation_modes = annotation_modes_from(&self.ime.annotation_modes);
-        if let Some(word) = self.ime.annotation {
-            if annotation_words(&config.ime.annotation_modes).contains(&word) {
-                config.ime.annotation = word;
-            }
-        }
-        config.syntax.by_name = self.syntax;
-        if let Some(name) = self.theme.name {
-            if !name.trim().is_empty() {
-                // The name picks the whole set of anchors, and the keys below
-                // then override whichever of them the reader has an opinion
-                // about — so `name = "黑白"` plus `mark = "#…"` is a sentence.
-                //
-                // **A name that is no theme changes nothing, label included**:
-                // keeping the default colours under the unknown name would draw
-                // 墨香 for a config naming a retired theme such as `complement`
-                // while `:theme` and the panel called it `complement`. The
-                // config check says the name is not a theme's.
-                if let Some(mut named) = ThemeConfig::named(&name) {
-                    named.mode = config.theme.mode;
-                    named.ground = config.theme.ground;
-                    config.theme = named;
-                }
-            }
-        }
-        if let Some(mode) = self.theme.mode.as_deref().and_then(Mode::parse) {
-            config.theme.mode = mode;
-        }
-        if let Some(ground) = self.theme.ground.as_deref() {
-            match ground.trim().to_ascii_lowercase().as_str() {
-                "paint" | "theme" | "自己" => config.theme.ground = Ground::Paint,
-                "terminal" | "終端" | "终端" => config.theme.ground = Ground::Terminal,
-                _ => {}
-            }
-        }
-        if let Some(bar) = self.theme.status_bar.as_deref() {
-            match bar.trim().to_ascii_lowercase().as_str() {
-                "raised" | "quiet" | "淡" => config.theme.status_bar = StatusBar::Raised,
-                "sunken" | "deep" | "沉" => config.theme.status_bar = StatusBar::Sunken,
-                _ => {}
-            }
-        }
-        for (hex, slot) in [
-            (self.theme.ink, &mut config.theme.dark.ink),
-            (self.theme.paper, &mut config.theme.dark.paper),
-            (self.theme.ink_light, &mut config.theme.light.ink),
-            (self.theme.paper_light, &mut config.theme.light.paper),
-            (self.theme.mark, &mut config.theme.mark_dark),
-            (self.theme.mark_light, &mut config.theme.mark_light),
-            (self.theme.gold, &mut config.theme.gold_dark),
-            (self.theme.gold_light, &mut config.theme.gold_light),
-            (self.theme.purple, &mut config.theme.purple_dark),
-            (self.theme.purple_light, &mut config.theme.purple_light),
-            (self.theme.green, &mut config.theme.green_dark),
-            (self.theme.green_light, &mut config.theme.green_light),
-            (self.theme.azure, &mut config.theme.azure_dark),
-            (self.theme.azure_light, &mut config.theme.azure_light),
-            (self.theme.amber, &mut config.theme.amber_dark),
-            (self.theme.amber_light, &mut config.theme.amber_light),
-            (self.theme.orange, &mut config.theme.orange_dark),
-            (self.theme.orange_light, &mut config.theme.orange_light),
-            (self.theme.pink, &mut config.theme.pink_dark),
-            (self.theme.pink_light, &mut config.theme.pink_light),
-            (self.theme.cyan, &mut config.theme.cyan_dark),
-            (self.theme.cyan_light, &mut config.theme.cyan_light),
-            (self.theme.lime, &mut config.theme.lime_dark),
-            (self.theme.lime_light, &mut config.theme.lime_light),
-        ] {
-            if let Some(rgb) = hex.as_deref().and_then(parse_hex) {
-                *slot = rgb;
-            }
-        }
-        if let Some(fill) = self.theme.fill {
-            config.theme.fill = fill;
-        }
-        if let Some(inactive) = self.theme.inactive {
-            config.theme.inactive = as_declared(problems, "theme", "inactive", inactive.into(), 100) as u16;
-        }
-        if let Some(focus) = self.theme.focus {
-            config.theme.focus = as_declared(problems, "theme", "focus", focus.into(), 50) as u16;
-        }
-        if let Some(markers) = self.panel.markers {
-            // An empty list would leave every candidate unnumbered; keep the
-            // default rather than silently taking the numbers away.
-            //
-            // **半角的序號對不齊**：手冊寫着「每一個都要全角」，只問空不空的話
-            // `markers = "ABCDEFGHI"` 靜靜收下，候選欄的格子一欄一欄地錯開。
-            //
-            // Warning: **問的是 ASCII，不是量出來的寬度。** `①②③` 是 East Asian
-            // Ambiguous：CJK 字體裏兩格，別處一格，而 [`yumete_cjk::char_width`]
-            // 答的是**此刻那個全局**怎麼設的——拿它當閘，同一個配置檔在兩臺終端
-            // 上一個收一個拒。能數得清的只有「這個字在哪裏都是窄的」。
-            let narrow: String = markers.chars().filter(char::is_ascii).collect();
-            if markers.is_empty() {
-            } else if !narrow.is_empty() {
-                // 一個都不全角的時候不必把同一串字說兩遍。
-                let (which_s, which) = match narrow == markers {
-                    true => (format!("「{markers}」"), format!("「{markers}」")),
-                    false => (format!("「{markers}」里的「{narrow}」"), format!("「{markers}」裏的「{narrow}」")),
-                };
-                let which_en = match narrow == markers {
-                    true => format!("\"{markers}\" is"),
-                    false => format!("\"{narrow}\" in \"{markers}\" are"),
-                };
-                problems.push(said(
-                    format!(
-                        "[panel] markers：{which_s}不是全角的——序号要全角，\
-                         不然候选栏的格子对不齐"
-                    ),
-                    format!(
-                        "[panel] markers：{which}不是全角的——序號要全角，\
-                         不然候選欄的格子對不齊"
-                    ),
-                    format!("[panel] markers: {which_en} not full-width, and the candidate cells would not line up"),
-                ));
-            } else {
-                config.panel.markers = markers;
-            }
-        }
-        if let Some(size) = self.panel.page_size {
-            // Above nine there is no key left to choose with. **One is allowed**
-            // — yume itself allows it, and a page of one is a real setting: the
-            // panel then says what Space would commit and nothing else.
-            config.panel.page_size =
-                held(problems, "[panel] page_size", size, size.clamp(1, 9), &span(1, 9));
-        }
-        if let Some(rounded) = self.panel.rounded {
-            config.panel.rounded = rounded;
-        }
-        // An unknown word leaves the default standing, the way an unknown
-        // layout does: a config file is read once, and a typo in it must not
-        // take the panel away.
-        if let Some(display) = self.panel.display.as_deref().and_then(PanelDisplay::parse) {
-            config.panel.display = display;
-        }
-        if let Some(inline) = self.panel.inline_preedit.as_deref().and_then(InlinePreedit::parse) {
-            config.panel.inline_preedit = inline;
-        }
-        // **認不出來的紙張不許靜靜地變成 A5**：`a44`、`0x0`、`bogus` 都要說出口，
-        // 同一個檔裏別的壞值每一條都說得出口。
-        if let Some(page) = self.export.page.as_deref() {
-            if parse_page(page).is_none() {
-                problems.push(said(
-                    format!(
-                        "[export] page：不认得「{page}」——只能是 a4 a5 a6 b5 b6 letter \
-                         16开 32开 大32开，或者「137x195」这样的毫米数"
-                    ),
-                    format!(
-                        "[export] page：不認得「{page}」——只能是 a4 a5 a6 b5 b6 letter \
-                         16開 32開 大32開，或者「137x195」這樣的毫米數"
-                    ),
-                    format!(
-                        "[export] page: \"{page}\" is not a page size; only a4 a5 a6 b5 b6 letter \
-                         16開 32開 大32開, or millimetres such as \"137x195\""
-                    ),
-                ));
-            }
-        }
-        if let Some(page) = self.export.page.as_deref().and_then(parse_page) {
-            config.export.page = page;
-        }
-        let export = &mut config.export;
-        for (to, from) in [
-            (&mut export.vertical, self.export.vertical),
-            (&mut export.hanging, self.export.hanging),
-            (&mut export.ruby_html, self.export.ruby_html),
-            (&mut export.ruby_typst, self.export.ruby_typst),
-            (&mut export.ruby_markdown, self.export.ruby_markdown),
-        ] {
-            if let Some(on) = from {
-                *to = on;
-            }
-        }
-        if let Some(latin) = self.export.vertical_latin.as_deref().and_then(VerticalLatin::parse) {
-            config.export.vertical_latin = latin;
-        }
-        // An empty list is no list: the default stands rather than a page
-        // with no font named at all.
-        if let Some(fonts) = self.export.font_family.as_deref().filter(|f| !f.trim().is_empty()) {
-            config.export.font_family = fonts.trim().to_string();
-        }
-        // Warning: **Named and dropped in one place.** A right-hand side that is
-        // none of the three kinds is left out — keys are not the *fallback*,
-        // or the keys a misspelt name spells are its own letters going into
-        // the manuscript. Saying so is not enough on its own either: the
-        // warning scrolls past on the status line while the binding goes in,
-        // and the key types `delete_slection` into a chapter one letter at a
-        // time.
-        let mut keys = KeyBindings::default();
-        let mut shapes = yumete_cjk::KeyShapes::default();
-        read_key_table("normal", &self.keys.normal, &mut keys.normal, &mut keys.labels, &mut shapes.normal, problems);
-        read_key_table("select", &self.keys.select, &mut keys.select, &mut keys.labels, &mut shapes.select, problems);
-        // Insert mode holds a run of keys (`j` of `jk`) without a menu, so a
-        // `label` there names nothing, and its
-        // tables are runs, not groups.
-        let mut no_menu = HashMap::new();
-        let mut runs_only = yumete_cjk::KeyShape::default();
-        read_key_table("insert", &self.keys.insert, &mut keys.insert, &mut no_menu, &mut runs_only, problems);
-        read_key_table("table", &self.keys.table, &mut keys.table, &mut keys.labels, &mut shapes.table, problems);
-        config.keys.normal = keys.normal;
-        config.keys.select = keys.select;
-        config.keys.insert = keys.insert;
-        config.keys.table = keys.table;
-        config.keys.labels = keys.labels;
-        config.keys.shapes = shapes;
-        use yumete_cjk::actions::Place;
-        config.keys.prompt = read_place_table(Place::Prompt, &self.keys.prompt, problems);
-        config.keys.picker = read_place_table(Place::Picker, &self.keys.picker, problems);
-        config.keys.picker_list = read_place_table(Place::PickerList, &self.keys.picker_list, problems);
-        config.keys.sidebar = read_place_table(Place::Sidebar, &self.keys.sidebar, problems);
-        config.keys.field = read_place_table(Place::Field, &self.keys.field, problems);
-        config.keys.preview = read_place_table(Place::Preview, &self.keys.preview, problems);
-        for (word, raw, out) in [
-            ("helix", &self.keys.helix, &mut config.keys.helix),
-            ("vim", &self.keys.vim, &mut config.keys.vim),
-        ] {
-            let mut labels = HashMap::new();
-            let mut shapes = yumete_cjk::KeyShapes::default();
-            read_key_table(&format!("{word}.normal"), &raw.normal, &mut out.normal, &mut labels, &mut shapes.normal, problems);
-            read_key_table(&format!("{word}.select"), &raw.select, &mut out.select, &mut labels, &mut shapes.select, problems);
-            let mut runs_only = yumete_cjk::KeyShape::default();
-            read_key_table(
-                &format!("{word}.insert"),
-                &raw.insert,
-                &mut out.insert,
-                &mut HashMap::new(),
-                &mut runs_only,
-                problems,
-            );
-            out.labels = labels;
-            out.shapes = shapes;
-            for (name, _) in &raw.strays {
-                problems.push(said(
-                    format!("[keys.{word}.{name}]：没有这张表，跳过了。一套键位自己的表有 normal、select、insert"),
-                    format!("[keys.{word}.{name}]：沒有這張表，跳過了。一套鍵位自己的表有 normal、select、insert"),
-                    format!(
-                        "[keys.{word}.{name}] is not a table yumete reads, so it was skipped; \
-                         a keymap's own tables are normal, select and insert"
-                    ),
-                ));
-            }
-        }
-        for (name, _) in &self.keys.strays {
-            problems.push(said(
-                format!("[keys.{name}]：没有这张表，跳过了。有 normal、select、insert、table、prompt、picker、picker_list、sidebar、field、preview"),
-                format!("[keys.{name}]：沒有這張表，跳過了。有 normal、select、insert、table、prompt、picker、picker_list、sidebar、field、preview"),
+        // A setting written under `[keys.flavor_items]` is read as the
+        // setting, and `[editor]`, read after it, says otherwise.
+        flavor_items_as_settings(&keys.flavor_items, &mut config.editor);
+        editor_into(editor, &mut config.editor, problems);
+        languages_into(language, lsp, &mut config.language, &mut config.lsp);
+        ime_into(ime, &mut config.ime);
+        config.syntax.by_name = syntax;
+        theme_into(theme, &mut config.theme, problems);
+        panel_into(panel, &mut config.panel, problems);
+        export_into(export, &mut config.export, problems);
+        keys_into(keys, &mut config.keys, problems);
+        config
+    }
+}
+
+/// `want` 鉗進 `low..=high`，鉗動了就記一條。`range` 是給人看的那半句。
+fn held(problems: &mut Vec<String>, at: &str, want: usize, got: usize, range: &str) -> usize {
+    if got != want {
+        problems.push(said(
+            format!("{at}：输入的 {want} 不在合法范围 {range}"),
+            format!("{at}：輸入的 {want} 不在合法範圍 {range}"),
+            format!("{at}: {want} is outside {range}"),
+        ));
+    }
+    got
+}
+
+/// **按那一項自己聲明的域鉗，而不是在這裏另寫一遍**。
+///
+/// 域寫在 `settings_ui::SETTINGS` 的 `Kind::Count` 上，面板照它畫、照它
+/// 停。這一支另手寫一遍就會分岔：`indent_width` 這裏只有 `.max(1)` 而
+/// 面板寫着 1–16 的話，配置檔裏 `999` 靜靜收下，一下 `>` 把正文推到第 1008 欄
+/// 推出屏幕——而同一個 `999` 從 `:indent-width` 打進去是拒的。
+/// `tests/suite/settings_ui.rs::every_count_the_panel_declares_is_held_coming_in`
+/// 盯着「每一行聲明的上界都真的攔得住」。
+fn as_declared(
+    problems: &mut Vec<String>,
+    table: &str,
+    key: &str,
+    want: usize,
+    fallback: usize,
+) -> usize {
+    let Some((low, high, zeroed)) = crate::settings_ui::counted(table, key) else {
+        return fallback;
+    };
+    let got = match zeroed && want == 0 {
+        true => 0,
+        false => want.clamp(low, high),
+    };
+    let range = match zeroed {
+        true => zero_or(low, high),
+        false => span(low, high),
+    };
+    held(problems, &format!("[{table}] {key}"), want, got, &range)
+}
+
+/// **Each column held to the range the setting declares**, the way
+/// [`as_declared`] holds a number: one outside it is left out and
+/// said, rather than pulled in to a stripe nobody asked for. In
+/// order, each once.
+fn rulers_held(problems: &mut Vec<String>, want: Vec<usize>) -> Vec<usize> {
+    let (low, high) = crate::settings_ui::columns("editor", "rulers").unwrap_or((1, 400));
+    let mut kept = Vec::new();
+    for column in want {
+        match (low..=high).contains(&column) {
+            true => kept.push(column),
+            false => problems.push(said(
+                format!("[editor] rulers：输入的 {column} 不在合法范围 {}", span(low, high)),
+                format!("[editor] rulers：輸入的 {column} 不在合法範圍 {}", span(low, high)),
+                format!("[editor] rulers: {column} is outside {}", span(low, high)),
+            )),
+        }
+    }
+    kept.sort_unstable();
+    kept.dedup();
+    kept
+}
+
+/// **`[editor]` into `out`**, each value clamped or refused as the setting
+/// declares, and each one that is said in `problems`.
+fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String>) {
+    take!(raw => out;
+        mouse, picker_browse, mouse_hover, mouse_hover_text, table_rules, table_cell, line_number_fill,
+        diff_gutter, diff_fold, modeline, yank_flash, selection_highlight, selection_highlight_glyphs,
+        heading_folds, block_comment_lines, indent_guides, indent_guides_scope, maths_preview,
+        maths_in_place, preview_fit, preview_theme, preview_vertical, screenshot, indent_hint,
+        auto_pairs, undo_steps, session, remember, history, signature_help_docs, show_ruby,
+        usage_groups, code_highlight, show_line_breaks, hanging_punctuation, soft_wrap,
+        insert_final_newline, reload_auto, autosave, centre_measure, scrollbar, hud, char_info,
+        inactive_status, status_count, unicode_alarm, signature, sidebar_buttons, command_line,
+        fuzzy_search, smart_case, syntax, language,
+    );
+    if let Some(width) = raw.indent_width {
+        out.indent_width = as_declared(problems, "editor", "indent_width", width, width.max(1));
+    }
+    if let Some(tab) = raw.tab_width {
+        out.tab_width = as_declared(problems, "editor", "tab_width", tab, tab.max(1));
+    }
+    if let Some(mode) = raw.line_numbers {
+        out.line_numbers = parse_line_numbers(&mode);
+    }
+    if let Some(off) = raw.scrolloff {
+        out.scrolloff = as_declared(problems, "editor", "scrolloff", off, off);
+    }
+    // Zero is 「the terminal's own step」, which is one notch, one unit —
+    // not 「do not scroll」, which is a setting nobody wants and which a
+    // stuck mouse would be indistinguishable from.
+    if let Some(step) = raw.wheel_step {
+        out.wheel_step = as_declared(problems, "editor", "wheel_step", step, step.max(1));
+    }
+    if let Some(wait) = raw.mouse_hover_delay {
+        out.mouse_hover_delay = as_declared(problems, "editor", "mouse_hover_delay", wait, wait);
+    }
+    if let Some(lines) = raw.table_row_lines {
+        out.table_row_lines = as_declared(problems, "editor", "table_row_lines", lines, lines);
+    }
+    if let Some(key) = raw.language_key {
+        match LanguageKey::parse(&key) {
+            Some(_) => out.language_key = key,
+            None => problems.push(said(
                 format!(
-                    "[keys.{name}] is not a table yumete reads, so it was skipped; \
-                     the tables are normal, select, insert, table, prompt, picker, picker_list, sidebar, field and preview"
+                    "[editor] language_key：不认得「{key}」——只能是 off、F1 到 F12、\
+                     C-<字母> 或 A-<字母>"
+                ),
+                format!(
+                    "[editor] language_key：不認得「{key}」——只能是 off、F1 到 F12、\
+                     C-<字母> 或 A-<字母>"
+                ),
+                format!("[editor] language_key: \"{key}\" is not a key; only off, F1 to F12, C-<letter> or A-<letter>"),
+            )),
+        }
+    }
+    if let Some(word) = raw.end_of_line_diagnostics.as_deref().and_then(eol_diagnostics_word) {
+        out.end_of_line_diagnostics = word.to_string();
+    }
+    if let Some(word) = raw.selection_highlight_case.as_deref() {
+        if SELECTION_HIGHLIGHT_CASE_WORDS.contains(&word) {
+            out.selection_highlight_case = word.to_string();
+        }
+    }
+    // **One character, one cell wide** (an empty guide and `ab` are not
+    // taken): anything else keeps the factory's.
+    if let Some(character) = raw.indent_guides_character {
+        match one_character(&character, true) {
+            true => out.indent_guides_character = character,
+            false => problems.push(said(
+                format!("[editor] indent_guides_character = \"{character}\"：只能是一个半角字符"),
+                format!("[editor] indent_guides_character = \"{character}\"：只能是一個半角字符"),
+                format!("[editor] indent_guides_character = \"{character}\": one character, one cell wide"),
+            )),
+        }
+    }
+    if let Some(skip) = raw.indent_guides_skip_levels {
+        out.indent_guides_skip_levels =
+            held(problems, "[editor] indent_guides_skip_levels", skip, skip.min(8), &span(0, 8));
+    }
+    // Unlike `[export] font_family`, an empty list is a value here: it
+    // says "the export's", and a layer above may say it over one below.
+    if let Some(fonts) = raw.preview_font_family {
+        out.preview_font_family = fonts.trim().to_string();
+    }
+    // One character, as the guide, wide or narrow: it
+    // stands in a paragraph's opening square.
+    if let Some(symbol) = raw.indent_symbol {
+        match one_character(&symbol, false) {
+            true => out.indent_symbol = symbol,
+            false => problems.push(said(
+                format!("[editor] indent_symbol = \"{symbol}\"：只能是一个字符"),
+                format!("[editor] indent_symbol = \"{symbol}\"：只能是一個字符"),
+                format!("[editor] indent_symbol = \"{symbol}\": one character"),
+            )),
+        }
+    }
+    if let Some(level) = raw.word_level.as_deref().and_then(yumete_cjk::WordLevel::parse) {
+        out.word_level = level;
+    }
+    // `off` is one of the ways; naming a way turns it on.
+    match raw.word_mark.as_deref() {
+        Some("off") => out.show_segmentation = false,
+        Some(word) => {
+            if let Some(mark) = yumete_cjk::WordMark::parse(word) {
+                out.word_mark = mark;
+                out.show_segmentation = true;
+            }
+        }
+        None => {}
+    }
+    if let Some(way) = raw.vertical_keys.as_deref().and_then(yumete_cjk::VerticalKeys::parse) {
+        out.vertical_keys = way;
+    }
+    if let Some(layout) = raw.layout {
+        // An unrecognised value keeps the default rather than refusing to
+        // start, like every other setting here.
+        if let Some(parsed) = Layout::parse(&layout) {
+            out.layout = parsed;
+        }
+    }
+    if let Some(n) = raw.indent {
+        // Two is the Chinese convention and eight is more than anyone
+        // means; a number outside that is a typo, not a preference.
+        out.indent = held(problems, "[editor] indent", n, n.min(8), &span(0, 8));
+    }
+    if let Some(n) = raw.pages_vertical {
+        out.pages_vertical = held(problems, "[editor] pages_vertical", n, n.clamp(1, 4), &span(1, 4));
+    }
+    if let Some(n) = raw.pages_horizontal {
+        out.pages_horizontal = held(problems, "[editor] pages_horizontal", n, n.clamp(1, 4), &span(1, 4));
+    }
+    if let Some(length) = raw.zong_length {
+        // Below ~4 a 縱 stops being a column of text; above 64 no terminal
+        // is tall enough and the eye loses the sweep anyway.
+        // `0` is not a length, it is "as long as the window allows", so it
+        // passes through rather than being clamped up to four.
+        // **下界 8，和 `:view-wrap-height` 同一個數**（`MIN_WRAP_WIDTH`）——同一個
+        // 設置不許有兩個下界。8 是安全線不是口味：比它窄，一個全角字會被擠到自己那一行上，没完没了。
+        let kept = if length == 0 { 0 } else { length.clamp(8, 64) };
+        out.zong_length = held(problems, "[editor] zong_length", length, kept, &zero_or(8, 64));
+    }
+    if let Some(n) = raw.word_completion {
+        out.word_completion = held(problems, "[editor] word_completion", n, n.min(20), &span(0, 20));
+    }
+    if let Some(n) = raw.completion_page_size {
+        out.completion_page_size =
+            held(problems, "[editor] completion_page_size", n, n.clamp(1, 20), &span(1, 20));
+    }
+    if let Some(gap) = raw.zong_gap {
+        out.zong_gap = held(problems, "[editor] zong_gap", gap, gap.min(4), &span(0, 4));
+    }
+    if let Some(RawTatechuyoko::Count(at_most)) = raw.tatechuyoko {
+        let kept = match at_most >= TATECHUYOKO_CLASSIC {
+            true => at_most.min(TATECHUYOKO_MAX),
+            false => 0,
+        };
+        // `0` 本來就是「不用」，所以只有真的寫了一個數纔算鉗動。
+        out.tatechuyoko = match at_most {
+            0 => kept,
+            _ => held(
+                problems,
+                "[editor] tatechuyoko",
+                at_most,
+                kept,
+                &zero_or(TATECHUYOKO_CLASSIC, TATECHUYOKO_MAX),
+            ),
+        };
+    }
+    // **`whichwrap`，照 vim 的拼法。** 逗號和空格隨便加（`"<,>,b,h,l"` 和
+    // `"<>bhl"` 一樣），重複的字母只記一次。
+    //
+    // Warning: **只查人寫出來的那一份。** 出廠值不過這道閘——不然每個人開機都
+    // 要挨一句抱怨，而出廠值是我們自己寫的。
+    if let Some(written) = raw.which_wrap.as_deref() {
+        let (kept, bad) = yumete_cjk::read_which_wrap(written);
+        if bad.contains(&'s') {
+            problems.push(said(
+                format!("[editor] which_wrap = \"{written}\"：s 不是合法字母。空格在yumete中是菜单键"),
+                format!("[editor] which_wrap = \"{written}\"：s 不是合法字母。空格在yumete中是菜單鍵"),
+                format!("[editor] which_wrap = \"{written}\": s is not allowed; Space is the menu key in yumete"),
+            ));
+        }
+        if bad.iter().any(|c| *c != 's') {
+            problems.push(said(
+                format!("[editor] which_wrap = \"{written}\"：出现了不合法字母。只允许 b h l < > ~"),
+                format!("[editor] which_wrap = \"{written}\"：出現了不合法字母。只允許 b h l < > ~"),
+                format!("[editor] which_wrap = \"{written}\": only the letters b h l < > ~"),
+            ));
+        }
+        out.which_wrap = kept;
+    }
+    if let Some(columns) = raw.rulers {
+        out.rulers = rulers_held(problems, columns);
+    }
+    if let Some(column) = raw.tint_past {
+        out.tint_past = held(problems, "[editor] tint_past", column, column.min(400), &span(0, 400));
+    }
+    if let Some(measure) = raw.measure {
+        out.measure = held(problems, "[editor] measure", measure, measure.min(400), &span(0, 400));
+    }
+    // Below zero is one value, never, however it is written; the rest is
+    // held to the range the row declares, as any count is.
+    if let Some(wait) = raw.key_menu_delay {
+        out.key_menu_delay = match usize::try_from(wait) {
+            Ok(ms) => as_declared(problems, "editor", "key_menu_delay", ms, ms) as i64,
+            Err(_) => -1,
+        };
+    }
+    if let Some(words) = raw.scrollbar_marks {
+        out.scrollbar_marks =
+            words.into_iter().filter(|w| SCROLLBAR_MARK_WORDS.contains(&w.as_str())).collect();
+    }
+    if let Some(width) = raw.hard_wrap {
+        out.hard_wrap = held(problems, "[editor] hard_wrap", width, width.min(400), &span(0, 400));
+    }
+    if let Some(word) = raw.whitespace.as_deref() {
+        if WHITESPACE_WORDS.contains(&word) {
+            out.whitespace = word.to_string();
+        }
+    }
+    // **One character, one cell wide**, as the indent guide's: anything
+    // else keeps the factory's.
+    for (key, written, kept) in [
+        ("whitespace_space_character", raw.whitespace_space_character, &mut out.whitespace_space_character),
+        ("whitespace_tab_character", raw.whitespace_tab_character, &mut out.whitespace_tab_character),
+    ] {
+        let Some(character) = written else { continue };
+        match one_character(&character, true) {
+            true => *kept = character,
+            false => problems.push(said(
+                format!("[editor] {key} = \"{character}\"：只能是一个半角字符"),
+                format!("[editor] {key} = \"{character}\"：只能是一個半角字符"),
+                format!("[editor] {key} = \"{character}\": one character, one cell wide"),
+            )),
+        }
+    }
+    if let Some(word) = raw.margin.as_deref().and_then(Margin::parse) {
+        out.margin = word;
+    }
+    match raw.tab_inserts.as_deref() {
+        Some("spaces") => out.tab_spaces = true,
+        Some("tab") => out.tab_spaces = false,
+        _ => {}
+    }
+    if let Some(ticks) = raw.paper_ticks {
+        out.paper_ticks = held(problems, "[editor] paper_ticks", ticks, ticks.min(64), &span(0, 64));
+    }
+    if let Some(tabs) = raw.tabs {
+        if let Some(parsed) = Tabs::parse(&tabs) {
+            out.tabs = parsed;
+        }
+    }
+    if let Some(icons) = raw.icons {
+        if let Some(parsed) = Icons::parse(&icons) {
+            out.icons = parsed;
+        }
+    }
+    if let Some(width) = raw.ambiguous_width {
+        // An unknown value keeps the default rather than picking one: a
+        // typo here shifts every line on the page.
+        if let Some(parsed) = Ambiguity::parse(&width) {
+            out.ambiguous_width = parsed;
+        }
+    }
+}
+
+/// **`[language.*]` and `[lsp.*]` into `runners` and `servers`.**
+fn languages_into(
+    raw_runners: HashMap<String, HashMap<String, RawRunner>>,
+    raw_servers: HashMap<String, RawServers>,
+    runners: &mut HashMap<String, HashMap<String, Runner>>,
+    servers: &mut HashMap<String, Vec<Server>>,
+) {
+    // **What each language can be told to run.** A command that will not
+    // do what it says is a config error, said with the file, rather
+    // than a program that runs and does something else — see [`Runner`].
+    for (language, verbs) in raw_runners {
+        let mut here: HashMap<String, Runner> = HashMap::new();
+        for (verb, raw) in verbs {
+            let Some(kind) = RunKind::parse(raw.kind.as_deref().unwrap_or("")) else {
+                continue;
+            };
+            let runner = Runner { run: raw.run, kind };
+            if runner.fault().is_some() {
+                continue;
+            }
+            here.insert(verb, runner);
+        }
+        runners.entry(language).or_default().extend(here);
+    }
+    // **The two that come filled in, then whatever the file says.** A
+    // named language replaces the built-in one outright rather than
+    // merging into it: half of somebody else's command line and half of
+    // yours is not a command anybody wrote.
+    *servers = factory_servers();
+    for (language, raw) in raw_servers {
+        let named: Vec<Server> = raw
+            .into_list()
+            .into_iter()
+            .map(|one| Server { command: one.command, args: one.args, config: one.config })
+            .collect();
+        servers.insert(language, named);
+    }
+}
+
+/// **`[ime]` into `out`.** A word that is none of yume's keeps the default;
+/// `complain_about` is where it is said.
+fn ime_into(raw: RawIme, out: &mut ImeConfig) {
+    take!(raw => out; scheme, learn, start);
+    if let Some(commit) = raw.commit {
+        // Whatever comes out here is one of yume's three tags, so nothing
+        // downstream has to know that 自動 is a second name for 唯一 — or
+        // that a word may be neither.
+        out.commit = commit_tag(&commit).map(String::from);
+    }
+    if let Some(dirs) = raw.data_dirs {
+        out.data_dirs = dirs.iter().map(|d| PathBuf::from(expand_tilde(d))).collect();
+    }
+    if let Some(system) = raw.system {
+        out.system = SystemImePolicy::from_config(&system);
+    }
+    if let Some(others) = raw.others {
+        out.others = OtherImePolicy::from_config(&others);
+    }
+    // A word that is not one of yume's keeps the default, as a mode name
+    // nobody declared does below.
+    if let Some(word) = raw.charset.filter(|w| CHARSET_WORDS.contains(&w.as_str())) {
+        out.charset = word;
+    }
+    if let Some(word) = raw.charset_sort.filter(|w| CHARSET_SORT_WORDS.contains(&w.as_str())) {
+        out.charset_sort = word;
+    }
+    if let Some(lanes) = raw.lanes {
+        out.lanes = lanes
+            .into_iter()
+            .filter(|l| LANE_WORDS.contains(&l.as_str()))
+            .collect();
+    }
+    if let Some(word) = raw.single_char.filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str())) {
+        out.single_char = word;
+    }
+    if let Some(word) =
+        raw.sentence_single_char.filter(|w| SINGLE_CHAR_WORDS.contains(&w.as_str()))
+    {
+        out.sentence_single_char = word;
+    }
+    if let Some(words) = raw.word_show {
+        out.word_show = words.into_iter().filter(|w| WORD_SHOW_WORDS.contains(&w.as_str())).collect();
+    }
+    out.annotation_modes = annotation_modes_from(&raw.annotation_modes);
+    if let Some(word) = raw.annotation {
+        if annotation_words(&out.annotation_modes).contains(&word) {
+            out.annotation = word;
+        }
+    }
+}
+
+/// **`[theme]` into `out`**: the named theme first, then every key that says
+/// otherwise about one of its colours.
+fn theme_into(raw: RawTheme, out: &mut ThemeConfig, problems: &mut Vec<String>) {
+    if let Some(name) = &raw.name {
+        if !name.trim().is_empty() {
+            // The name picks the whole set of anchors, and the keys below
+            // then override whichever of them the reader has an opinion
+            // about — so `name = "黑白"` plus `mark = "#…"` is a sentence.
+            //
+            // **A name that is no theme changes nothing, label included**:
+            // keeping the default colours under the unknown name would draw
+            // 墨香 for a config naming a retired theme such as `complement`
+            // while `:theme` and the panel called it `complement`. The
+            // config check says the name is not a theme's.
+            if let Some(mut named) = ThemeConfig::named(name) {
+                named.mode = out.mode;
+                named.ground = out.ground;
+                *out = named;
+            }
+        }
+    }
+    if let Some(mode) = raw.mode.as_deref().and_then(Mode::parse) {
+        out.mode = mode;
+    }
+    if let Some(ground) = raw.ground.as_deref().and_then(Ground::parse) {
+        out.ground = ground;
+    }
+    if let Some(bar) = raw.status_bar.as_deref().and_then(StatusBar::parse) {
+        out.status_bar = bar;
+    }
+    for (_, written, slot) in COLOUR_KEYS {
+        if let Some(rgb) = written(&raw).as_deref().and_then(parse_hex) {
+            *slot(out) = rgb;
+        }
+    }
+    take!(raw => out; fill);
+    if let Some(inactive) = raw.inactive {
+        out.inactive = as_declared(problems, "theme", "inactive", inactive.into(), 100) as u16;
+    }
+    if let Some(focus) = raw.focus {
+        out.focus = as_declared(problems, "theme", "focus", focus.into(), 50) as u16;
+    }
+}
+
+/// **`[panel]` into `out`.**
+fn panel_into(raw: RawPanel, out: &mut PanelConfig, problems: &mut Vec<String>) {
+    take!(raw => out; rounded);
+    if let Some(markers) = raw.markers {
+        // An empty list would leave every candidate unnumbered; keep the
+        // default rather than silently taking the numbers away.
+        //
+        // **半角的序號對不齊**：手冊寫着「每一個都要全角」，只問空不空的話
+        // `markers = "ABCDEFGHI"` 靜靜收下，候選欄的格子一欄一欄地錯開。
+        //
+        // Warning: **問的是 ASCII，不是量出來的寬度。** `①②③` 是 East Asian
+        // Ambiguous：CJK 字體裏兩格，別處一格，而 [`yumete_cjk::char_width`]
+        // 答的是**此刻那個全局**怎麼設的——拿它當閘，同一個配置檔在兩臺終端
+        // 上一個收一個拒。能數得清的只有「這個字在哪裏都是窄的」。
+        let narrow: String = markers.chars().filter(char::is_ascii).collect();
+        if markers.is_empty() {
+        } else if !narrow.is_empty() {
+            // 一個都不全角的時候不必把同一串字說兩遍。
+            let (which_s, which) = match narrow == markers {
+                true => (format!("「{markers}」"), format!("「{markers}」")),
+                false => (format!("「{markers}」里的「{narrow}」"), format!("「{markers}」裏的「{narrow}」")),
+            };
+            let which_en = match narrow == markers {
+                true => format!("\"{markers}\" is"),
+                false => format!("\"{narrow}\" in \"{markers}\" are"),
+            };
+            problems.push(said(
+                format!(
+                    "[panel] markers：{which_s}不是全角的——序号要全角，\
+                     不然候选栏的格子对不齐"
+                ),
+                format!(
+                    "[panel] markers：{which}不是全角的——序號要全角，\
+                     不然候選欄的格子對不齊"
+                ),
+                format!("[panel] markers: {which_en} not full-width, and the candidate cells would not line up"),
+            ));
+        } else {
+            out.markers = markers;
+        }
+    }
+    if let Some(size) = raw.page_size {
+        // Above nine there is no key left to choose with. **One is allowed**
+        // — yume itself allows it, and a page of one is a real setting: the
+        // panel then says what Space would commit and nothing else.
+        out.page_size = held(problems, "[panel] page_size", size, size.clamp(1, 9), &span(1, 9));
+    }
+    // An unknown word leaves the default standing, the way an unknown
+    // layout does: a config file is read once, and a typo in it must not
+    // take the panel away.
+    if let Some(display) = raw.display.as_deref().and_then(PanelDisplay::parse) {
+        out.display = display;
+    }
+    if let Some(inline) = raw.inline_preedit.as_deref().and_then(InlinePreedit::parse) {
+        out.inline_preedit = inline;
+    }
+}
+
+/// **`[export]` into `out`.**
+fn export_into(raw: RawExport, out: &mut ExportConfig, problems: &mut Vec<String>) {
+    // **認不出來的紙張不許靜靜地變成 A5**：`a44`、`0x0`、`bogus` 都要說出口，
+    // 同一個檔裏別的壞值每一條都說得出口。
+    if let Some(page) = raw.page.as_deref() {
+        if parse_page(page).is_none() {
+            problems.push(said(
+                format!(
+                    "[export] page：不认得「{page}」——只能是 a4 a5 a6 b5 b6 letter \
+                     16开 32开 大32开，或者「137x195」这样的毫米数"
+                ),
+                format!(
+                    "[export] page：不認得「{page}」——只能是 a4 a5 a6 b5 b6 letter \
+                     16開 32開 大32開，或者「137x195」這樣的毫米數"
+                ),
+                format!(
+                    "[export] page: \"{page}\" is not a page size; only a4 a5 a6 b5 b6 letter \
+                     16開 32開 大32開, or millimetres such as \"137x195\""
                 ),
             ));
         }
-        if let Some(level) = self.keys.flavor.as_ref().and_then(|v| v.as_str()).and_then(FlavorLevel::parse) {
-            config.keys.flavor.level = level;
+    }
+    if let Some(page) = raw.page.as_deref().and_then(parse_page) {
+        out.page = page;
+    }
+    take!(raw => out; vertical, hanging, ruby_html, ruby_typst, ruby_markdown);
+    if let Some(latin) = raw.vertical_latin.as_deref().and_then(VerticalLatin::parse) {
+        out.vertical_latin = latin;
+    }
+    // An empty list is no list: the default stands rather than a page
+    // with no font named at all.
+    if let Some(fonts) = raw.font_family.as_deref().filter(|f| !f.trim().is_empty()) {
+        out.font_family = fonts.trim().to_string();
+    }
+}
+
+/// **The `[editor]` settings written under `[keys.flavor_items]`**
+/// ([`FLAVOR_ITEMS_AS_SETTINGS`]), into `out`: read before `[editor]` is,
+/// so a value `[editor]` writes is the one that stands.
+fn flavor_items_as_settings(items: &toml::Table, out: &mut EditorConfig) {
+    for (id, on) in items {
+        match (id.as_str(), on.as_bool()) {
+            ("heading_folds", Some(on)) => out.heading_folds = on,
+            ("block_comment_lines", Some(on)) => out.block_comment_lines = on,
+            _ => {}
         }
-        for (id, on) in &self.keys.flavor_items {
-            if let (Some(item), Some(on)) = (FlavorItem::parse(id), on.as_bool()) {
-                config.keys.flavor.items.insert(item, on);
-            }
-            // A setting written under `[keys.flavor_items]` is read as the
-            // setting, unless `[editor]` says otherwise.
-            match (id.as_str(), on.as_bool()) {
-                ("heading_folds", Some(on)) if self.editor.heading_folds.is_none() => config.editor.heading_folds = on,
-                ("block_comment_lines", Some(on)) if self.editor.block_comment_lines.is_none() => {
-                    config.editor.block_comment_lines = on
-                }
-                _ => {}
-            }
+    }
+}
+
+/// **`[keys]` into `out`**, line by line: a line that cannot be bound is
+/// left out and said.
+fn keys_into(raw: RawKeys, out: &mut KeyConfig, problems: &mut Vec<String>) {
+    // Warning: **Named and dropped in one place.** A right-hand side that is
+    // none of the three kinds is left out — keys are not the *fallback*,
+    // or the keys a misspelt name spells are its own letters going into
+    // the manuscript. Saying so is not enough on its own either: the
+    // warning scrolls past on the status line while the binding goes in,
+    // and the key types `delete_slection` into a chapter one letter at a
+    // time.
+    let mut keys = KeyBindings::default();
+    let mut shapes = yumete_cjk::KeyShapes::default();
+    read_key_table("normal", &raw.normal, &mut keys.normal, &mut keys.labels, &mut shapes.normal, problems);
+    read_key_table("select", &raw.select, &mut keys.select, &mut keys.labels, &mut shapes.select, problems);
+    // Insert mode holds a run of keys (`j` of `jk`) without a menu, so a
+    // `label` there names nothing, and its
+    // tables are runs, not groups.
+    let mut no_menu = HashMap::new();
+    let mut runs_only = yumete_cjk::KeyShape::default();
+    read_key_table("insert", &raw.insert, &mut keys.insert, &mut no_menu, &mut runs_only, problems);
+    read_key_table("table", &raw.table, &mut keys.table, &mut keys.labels, &mut shapes.table, problems);
+    out.normal = keys.normal;
+    out.select = keys.select;
+    out.insert = keys.insert;
+    out.table = keys.table;
+    out.labels = keys.labels;
+    out.shapes = shapes;
+    use yumete_cjk::actions::Place;
+    out.prompt = read_place_table(Place::Prompt, &raw.prompt, problems);
+    out.picker = read_place_table(Place::Picker, &raw.picker, problems);
+    out.picker_list = read_place_table(Place::PickerList, &raw.picker_list, problems);
+    out.sidebar = read_place_table(Place::Sidebar, &raw.sidebar, problems);
+    out.field = read_place_table(Place::Field, &raw.field, problems);
+    out.preview = read_place_table(Place::Preview, &raw.preview, problems);
+    for (word, raw, out) in [
+        ("helix", &raw.helix, &mut out.helix),
+        ("vim", &raw.vim, &mut out.vim),
+    ] {
+        let mut labels = HashMap::new();
+        let mut shapes = yumete_cjk::KeyShapes::default();
+        read_key_table(&format!("{word}.normal"), &raw.normal, &mut out.normal, &mut labels, &mut shapes.normal, problems);
+        read_key_table(&format!("{word}.select"), &raw.select, &mut out.select, &mut labels, &mut shapes.select, problems);
+        let mut runs_only = yumete_cjk::KeyShape::default();
+        read_key_table(
+            &format!("{word}.insert"),
+            &raw.insert,
+            &mut out.insert,
+            &mut HashMap::new(),
+            &mut runs_only,
+            problems,
+        );
+        out.labels = labels;
+        out.shapes = shapes;
+        for (name, _) in &raw.strays {
+            problems.push(said(
+                format!("[keys.{word}.{name}]：没有这张表，跳过了。一套键位自己的表有 normal、select、insert"),
+                format!("[keys.{word}.{name}]：沒有這張表，跳過了。一套鍵位自己的表有 normal、select、insert"),
+                format!(
+                    "[keys.{word}.{name}] is not a table yumete reads, so it was skipped; \
+                     a keymap's own tables are normal, select and insert"
+                ),
+            ));
         }
-        if let Some(on) = self.keys.inherit.as_ref().and_then(toml::Value::as_bool) {
-            config.keys.inherit = on;
+    }
+    for (name, _) in &raw.strays {
+        problems.push(said(
+            format!("[keys.{name}]：没有这张表，跳过了。有 normal、select、insert、table、prompt、picker、picker_list、sidebar、field、preview"),
+            format!("[keys.{name}]：沒有這張表，跳過了。有 normal、select、insert、table、prompt、picker、picker_list、sidebar、field、preview"),
+            format!(
+                "[keys.{name}] is not a table yumete reads, so it was skipped; \
+                 the tables are normal, select, insert, table, prompt, picker, picker_list, sidebar, field and preview"
+            ),
+        ));
+    }
+    if let Some(level) = raw.flavor.as_ref().and_then(|v| v.as_str()).and_then(FlavorLevel::parse) {
+        out.flavor.level = level;
+    }
+    for (id, on) in &raw.flavor_items {
+        if let (Some(item), Some(on)) = (FlavorItem::parse(id), on.as_bool()) {
+            out.flavor.items.insert(item, on);
         }
-        if let Some(preset) = self.keys.preset.as_ref().and_then(toml::Value::as_str).and_then(KeyPreset::parse) {
-            config.keys.preset = preset;
-        }
-        config
+    }
+    if let Some(on) = raw.inherit.as_ref().and_then(toml::Value::as_bool) {
+        out.inherit = on;
+    }
+    if let Some(preset) = raw.preset.as_ref().and_then(toml::Value::as_str).and_then(KeyPreset::parse) {
+        out.preset = preset;
     }
 }
 
@@ -8157,6 +7672,8 @@ mod a_typo_is_said_out_loud {
             "[editor]\nline_numbers = \"relative\"\nambiguous_width = \"wide\"\nlanguage = \"en\"\n",
             // The factory value, written out by the settings panel.
             "[editor]\nlanguage = \"auto\"\n",
+            // A word the loader takes is a word the check takes.
+            "[editor]\nambiguous_width = \"double\"\n",
         ] {
             assert_eq!(said(text), baseline, "{text:?} 是對的，不該報");
         }
@@ -8291,6 +7808,9 @@ mod complaint_names {
         for name in Tabs::NAMES {
             assert!(Tabs::parse(name).is_some(), "tabs {name}");
         }
+        for name in Ambiguity::NAMES {
+            assert!(Ambiguity::parse(name).is_some(), "ambiguous_width {name}");
+        }
         for name in Icons::NAMES {
             assert!(Icons::parse(name).is_some(), "icons {name}");
         }
@@ -8327,11 +7847,34 @@ mod complaint_names {
         for name in KeyPreset::NAMES {
             assert!(KeyPreset::parse(name).is_some(), "preset {name}");
         }
+        for name in Ground::NAMES {
+            assert!(Ground::parse(name).is_some(), "ground {name}");
+        }
+        for name in StatusBar::NAMES {
+            assert!(StatusBar::parse(name).is_some(), "status_bar {name}");
+        }
         for (name, aliases) in LANGUAGES {
             for word in std::iter::once(name).chain(aliases.iter()) {
                 let faults = crate::faults::faults_in(&format!("[editor]\nlanguage = \"{word}\"\n"));
                 assert!(faults.is_empty(), "language {word}: {faults:?}");
             }
+        }
+    }
+
+    /// **The colour keys are one list, read three ways**: the loader's
+    /// [`COLOUR_KEYS`], the settings page's rows, and [`ThemeConfig::colour`]
+    /// all name the same twenty-four keys in the same order, and each key
+    /// reads back the colour it sets.
+    #[test]
+    fn every_colour_key_sets_the_colour_it_reads_back() {
+        let page: Vec<&str> = crate::settings_ui::THEME_COLOURS.iter().map(|s| s.key).collect();
+        let loader: Vec<&str> = COLOUR_KEYS.iter().map(|(key, _, _)| *key).collect();
+        assert_eq!(page, loader);
+        for (at, (key, _, slot)) in COLOUR_KEYS.iter().enumerate() {
+            let mut theme = ThemeConfig::default();
+            let unique = (at as u8, 0x5A, 0xA5);
+            *slot(&mut theme) = unique;
+            assert_eq!(theme.colour(key), Some(unique), "{key}");
         }
     }
 

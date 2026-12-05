@@ -17,6 +17,9 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Fixed
 
+- **A config that still has `[editor] ruby_dialects` is told the setting is gone**: the notice was written but a global and a project config merged without it, so it never showed.
+- **`[editor] ambiguous_width = "double"` (or `full`, `single`, `half`, `ask`, `terminal`) is no longer reported as a mistake**: the editor already took these words, and the check now takes the same ones.
+- **Problems in `[language.*]` commands are listed in the same order every time**, by language and then by command name.
 - **Typing in a file with a line of millions of characters no longer reads that line for word completion on every key**: a line past `[editor] long_line` gives no words to complete, as it is already not coloured or cut into words. On a 20-million-character Markdown line a key took 0.46 s, and now takes 0.35 s.
 
 ## 0.31.0 · 2026-12-04

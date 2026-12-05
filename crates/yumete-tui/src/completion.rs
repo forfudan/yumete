@@ -159,9 +159,6 @@ mod tests {
     use ratatui::style::Color;
     use ratatui::Terminal;
 
-    const THEMES: &[&str] =
-        &["ink", "bw", "morandi", "one-dark", "github", "monokai", "dracula", "tokyo-night", "catppuccin", "gruvbox"];
-
     fn config_for(theme: &str) -> Config {
         Config { theme: yumete_config::ThemeConfig::named(theme).expect(theme), ..Config::default() }
     }
@@ -199,7 +196,7 @@ mod tests {
     #[test]
     fn the_panel_stands_on_the_status_bar_ground_with_no_ring() {
         let rows = [row("雨夜", Some("卷一/")), row("安寧", Some("人物/")), row("地名辭典", Some("root"))];
-        for theme in THEMES {
+        for theme in yumete_config::settings_ui::THEME_NAMES.iter().map(|c| c.word) {
             for dark in [true, false] {
                 let config = config_for(theme);
                 let ink = crate::theme::Palette::in_mood(&config, dark);

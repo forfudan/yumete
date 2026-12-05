@@ -171,14 +171,16 @@ impl Setting {
     }
 }
 
-/// 出廠的主題，**與 `command.rs` 的 `THEMES` 同名同序**。
+/// 出廠的主題，設置面板撥的那一圈，**與 `command.rs` 的 `THEMES` 同名同序**。
 ///
-/// Warning: **兩張表要一起改。** 那一張是 `:theme` 的參數，這一張是設置面板撥的
-/// 那一圈；`yumete-config` 看不見 `yumete-core`。這裏寫錯一個名字，由
+/// 這是 `yumete-config` 裏唯一的一份主題名單：`yumete-tui` 的測試也讀它。
+///
+/// Warning: **與 `command.rs` 那一張要一起改。** 那一張是 `:theme` 的參數；
+/// `yumete-core` 不依賴 `yumete-config`，所以讀不到這一張。這裏寫錯一個名字，由
 /// `tests/suite/settings_ui.rs` 的 `every_theme_the_panel_can_turn_to_is_one_the_editor_knows`
 /// 當場說出來；反方向（`THEMES` 多了一套而這裏沒跟上）沒有閘。說明用的是同一批
 /// tag，所以兩邊的字永遠一樣。
-const THEME_NAMES: &[Choice] = &[
+pub const THEME_NAMES: &[Choice] = &[
     Choice { word: "ink", label: "cmd.themes.ink" },
     Choice { word: "one-dark", label: "cmd.themes.one-dark" },
     Choice { word: "github", label: "cmd.themes.github" },
