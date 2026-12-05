@@ -3941,7 +3941,9 @@ fn write_bytes_with_model(
 /// Warning: **Not atomic, which is why the copy exists.** A failure halfway leaves a
 /// cut-short file under the writer's own name; the old bytes are then copied
 /// back. Only when that fails as well is the copy left where it is, and the
-/// message names it, since it is the one whole version left.
+/// message names it, since it is the one whole version left. Only a file
+/// with more than one hard link takes this road, so only Unix has it.
+#[cfg(unix)]
 fn write_in_place(
     path: &Path,
     aside: &Path,
