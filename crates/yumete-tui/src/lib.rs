@@ -239,6 +239,9 @@ pub use offscreen::{
 #[cfg(test)]
 pub use offscreen::frame_to_html;
 use offscreen::{buffer_to_html, buffer_to_text, measure_for_the_keys};
+use scrollbar::{
+    draw_the_scrollbar, keeps_a_bar, paint_the_track, span_thumb, tint_the_thumb, BarLies,
+};
 
 
 thread_local! {
@@ -416,157 +419,6 @@ impl std::ops::IndexMut<usize> for Seats {
         }
         &mut self.panes[which]
     }
-}
-
-/// Which way a window's scrollbar lies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BarLies {
-    /// Down the window's rightmost column, taken off the writing.
-    Down,
-    /// Along a vertical page's foot row, the spare one below a full 縱
-    /// ([`vertical::Bar`]).
-    Along,
-}
-
-/// **Whether a window keeps a scrollbar, and which way it lies**
-/// (`:view-scrollbar`, on by default): every window of text, the switch on
-/// and the window big enough. Across the page the rightmost column, kept
-/// while the window keeps two columns of text, and reserved whether or not
-/// the file fits, so the text never folds again when it grows past a page:
-/// while it fits the column is a margin. On a 竪排 page, which scrolls
-/// sideways, the foot row, kept while the page has a row below a 縱 to
-/// spare.
-///
-/// Not a preview, which draws its bar on its own frame and keeps its picture
-/// the size it was made for; not a grid, which scrolls by its own rows and
-/// columns.
-fn keeps_a_bar(editor: &Editor, leaf: Option<yumete_core::window::WindowId>, pane: Rect) -> Option<BarLies> {
-    if !editor.scrollbar() || pane.width < 3 {
-        return None;
-    }
-    if leaf.is_some_and(|id| editor.is_page_window(id)) {
-        return None;
-    }
-    let _viewing = leaf.and_then(|id| editor.pane_of(id)).map(|p| editor.view_pane(p));
-    if editor.grid_has_the_pane() {
-        return None;
-    }
-    match editor.layout() {
-        WritingLayout::Horizontal => Some(BarLies::Down),
-        WritingLayout::Vertical => (pane.height >= 4).then_some(BarLies::Along),
-    }
-}
-
-/// **The scrollbar of a horizontal pane**: its track, the thumb where the
-/// keyed page stands, and the marks — read off what was drawn in `which`.
-#[allow(clippy::too_many_arguments)]
-fn draw_the_scrollbar(
-    frame: &mut Frame,
-    editor: &Editor,
-    config: &Config,
-    viewport: &mut Seats,
-    which: usize,
-    live: usize,
-    caret: (u16, u16),
-    bar: Rect,
-    chain: usize,
-    peek: Option<&yumete_core::editor::Pane>,
-) {
-    let ink = crate::theme::Palette::of(config);
-    let ink = match peek {
-        None => ink,
-        Some(_) => ink.reading(editor.focus()),
-    };
-    let len = editor.current_buffer().rope().len_chars();
-    // Whether the file fits, and whether the page has reached
-    // its end, are read off what was drawn — exactly; how long
-    // the thumb is and where, off the estimated rows.
-    let (a, b) = viewport[which].drawn_span.unwrap_or((0, len));
-    let top = viewport[which].top;
-    // The marks are placed in the same rows, and only on a
-    // bar with a thumb: while the file fits there is
-    // nowhere else for a line to be.
-    let placed = (a > 0 || b < len).then(|| {
-        let folds = editor.closed_folds();
-        let rows = viewport.rows.rows(editor);
-        let (thumb, total) = scrollbar::place(rows, &folds, top, bar.height as usize, chain, b >= len);
-        let marks = thumb.map(|_| scrollbar::marks(editor, rows, &folds, total, bar.height as usize));
-        // **A mark under the pointer says what its cell holds**
-        // (`crate::hover`); an unmarked cell says nothing.
-        if let Some(marks) = &marks {
-            crate::hover::offer(bar, false, |(_, y)| {
-                let cell = y.saturating_sub(bar.y) as usize;
-                marks.get(cell).copied().flatten()?;
-                let covered = scrollbar::covered(editor, rows, &folds, total, bar.height as usize, cell);
-                crate::hover::scrollbar_words(&covered)
-            });
-        }
-        (thumb, marks)
-    });
-    let (thumb, marks) = placed.unwrap_or((None, None));
-    paint_the_track(frame.buffer_mut(), bar, ink.scrollbar_track());
-    tint_the_thumb(frame.buffer_mut(), bar, thumb, ink.scrollbar());
-    if let Some(marks) = marks {
-        let caret = (which == live).then_some(caret);
-        scrollbar::paint_marks(frame.buffer_mut(), bar, &marks, ink, caret);
-    }
-}
-
-/// **Paint a scrollbar's track** into the column `bar`: every cell of it
-/// takes `tint` as its ground, under whatever the column already holds, so
-/// a `␊` drawn there stays on top. Painted whether or not there is a thumb:
-/// the column is the bar's while the file fits too, and a groove of its own
-/// says so where a column of paper would read as a stray margin. The thumb
-/// and the marks go on top of it.
-pub(crate) fn paint_the_track(buf: &mut ratatui::buffer::Buffer, bar: Rect, tint: Color) {
-    for y in bar.y..bar.y + bar.height {
-        for x in bar.x..bar.x + bar.width {
-            if let Some(cell) = buf.cell_mut((x, y)) {
-                cell.set_bg(tint);
-            }
-        }
-    }
-}
-
-/// **Paint a scrollbar's thumb** into the column `bar`: `thumb` as
-/// [`span_thumb`] answers it, as a ground of `tint` under whatever the column
-/// already holds, so a `␊` drawn there stays on top of it. The cells
-/// outside the thumb keep the ground they have, the track where the bar
-/// has one ([`paint_the_track`]).
-pub(crate) fn tint_the_thumb(buf: &mut ratatui::buffer::Buffer, bar: Rect, thumb: Option<(usize, usize)>, tint: Color) {
-    let Some((at, cells)) = thumb else { return };
-    for y in (at..at + cells).map(|n| bar.y + n as u16).take_while(|&y| y < bar.y + bar.height) {
-        for x in bar.x..bar.x + bar.width {
-            if let Some(cell) = buf.cell_mut((x, y)) {
-                cell.set_bg(tint);
-            }
-        }
-    }
-}
-
-/// **The thumb of a scrollbar `h` cells long over `len` units, `[a, b)` in
-/// view**, as `(first cell, cells)`; `None` when everything is in view. As
-/// long as the view is of the whole, at least a cell; placed so the thumb
-/// touches the top only at the start and the bottom only at the end —
-/// helix's completion menu does the same, and so does every bar here.
-///
-/// For a list or a page whose span in view is known exactly. A window over
-/// a document knows its rows only by estimate and asks
-/// [`scrollbar::window_thumb`], which rounds the length, never fills the
-/// bar, and is told when the end is reached.
-pub(crate) fn span_thumb(h: usize, (a, b): (usize, usize), len: usize) -> Option<(usize, usize)> {
-    let b = b.min(len);
-    if h == 0 || len == 0 || (a == 0 && b >= len) {
-        return None;
-    }
-    let seen = b.saturating_sub(a);
-    let cells = (h * seen).div_ceil(len).clamp(1, h);
-    let hidden = len - seen;
-    let at = match hidden {
-        0 => 0,
-        _ => (a.min(hidden) * (h - cells) + hidden / 2) / hidden,
-    };
-    Some((at, cells))
 }
 
 fn draw<'a>(
