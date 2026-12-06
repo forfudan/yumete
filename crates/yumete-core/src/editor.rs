@@ -4871,7 +4871,7 @@ pub enum Trial {
 /// **What the reader asked of the language servers** (`:lsp-restart`,
 /// `:lsp-stop`, `:lsp-info`). The servers are the front end's, so the editor
 /// only writes the request down ([`Editor::take_lsp_control`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LspControl {
     /// Stop the current file's servers and start them again.
     Restart,
@@ -4879,6 +4879,18 @@ pub enum LspControl {
     Stop,
     /// A page about every server this session has.
     Info,
+    /// **`:workspace-trust`, or `y` on the question**: the programs a
+    /// project folder carries itself (`.venv/bin`, `.pixi/envs/…`) may run.
+    /// `None` is the folder the current file's servers would be taken from.
+    Trust(Option<PathBuf>),
+    /// **`:workspace-exclude`, or `x`**: never take them, and never ask.
+    Exclude(Option<PathBuf>),
+    /// **`:workspace-untrust`**: forget either answer, so the folder is asked
+    /// about again.
+    Untrust,
+    /// **`n` or `Esc` on the question**: not in this session; the next one
+    /// asks again.
+    NotNow(PathBuf),
 }
 
 /// What should happen after a command runs.
@@ -5063,6 +5075,12 @@ enum Asking {
     /// **`d` on a picker's list**: move this file or folder to the trash.
     /// Only `y` does; every other key keeps it ([`Editor::answer_query`]).
     TrashFile { path: PathBuf },
+    /// **A project folder carries its own copy of a language server**
+    /// (`.venv/bin`, `.pixi/envs/…`), and nobody has said whether its programs
+    /// may run. Any file in a cloned folder can be one of them, so it is
+    /// asked once, before it starts; the answer goes to the front end, which
+    /// keeps it ([`LspControl::Trust`]).
+    WorkspaceTrust { folder: PathBuf },
 }
 
 /// An error from running an editor command.

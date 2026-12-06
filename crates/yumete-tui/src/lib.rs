@@ -90,6 +90,7 @@ mod terminal;
 pub mod terminal_window;
 pub mod tex;
 pub mod theme;
+mod trust;
 pub mod typed_ahead;
 pub mod vertical;
 pub mod words_page;

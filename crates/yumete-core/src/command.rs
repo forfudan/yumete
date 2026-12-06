@@ -8202,6 +8202,32 @@ pub const COMMANDS: &[Entry] = &[
         params: &[],
         build: Some(|_| Ok(Command::Lsp(crate::editor::LspControl::Stop))),
     },
+    // helix's names, with `:workspace-exclude` beside them: what a project
+    // folder's own programs may do is said once and kept (#1112).
+    Entry {
+        name: "workspace-trust",
+        aliases: &[],
+        help: "cmd.commands.workspace-trust",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::Lsp(crate::editor::LspControl::Trust(None)))),
+    },
+    Entry {
+        name: "workspace-untrust",
+        aliases: &[],
+        help: "cmd.commands.workspace-untrust",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::Lsp(crate::editor::LspControl::Untrust))),
+    },
+    Entry {
+        name: "workspace-exclude",
+        aliases: &[],
+        help: "cmd.commands.workspace-exclude",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::Lsp(crate::editor::LspControl::Exclude(None)))),
+    },
     // Warning: **helix has no such command** (25.07: `hx --health <language>`
     // says what is configured and found, and nothing says what is running).
     // The name follows the `lsp-` family and neovim's `:LspInfo`.

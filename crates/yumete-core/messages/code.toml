@@ -700,6 +700,96 @@ zhs = "已停止 {0}；:lsp-restart 可重新启动"
 en = "stopped {0}; :lsp-restart starts it again"
 
 [[message]]
+# 選了 n 或 x，PATH 上也没有：{0} 命令名（草稿）
+key = "lsp.trust-declined-none"
+zhs = "{0} 没有启动：项目里那份没信任，PATH 上也没有；:workspace-trust 信任这个文件夹"
+en = "{0} not started: the project's copy is not trusted and PATH has none; :workspace-trust trusts this folder"
+
+[[message]]
+# 選了 n，用 PATH 上那一份：{0} 命令名（草稿）
+key = "lsp.trust-declined-path"
+zhs = "用的是 PATH 上的 {0}；要用项目里的：:workspace-trust"
+en = "using {0} from PATH; for the project's own: :workspace-trust"
+
+[[message]]
+# 信任了一個文件夾：{0} 文件夾（草稿）
+key = "lsp.trust-done"
+zhs = "已信任 {0}，以后不再问"
+en = "{0} trusted; you will not be asked again"
+
+[[message]]
+# 選了 x 或 :workspace-exclude：{0} 文件夾（草稿）
+key = "lsp.trust-excluded"
+zhs = "不信任 {0}，以后不再问；改主意：:workspace-trust"
+en = "{0} not trusted, and not asked about again; to change your mind: :workspace-trust"
+
+[[message]]
+# :workspace-untrust 之後：{0} 文件夾（草稿）
+key = "lsp.trust-forgotten"
+zhs = "不再信任 {0}"
+en = "{0} is no longer trusted"
+
+[[message]]
+# 問要不要用項目自帶的程序：x（草稿）
+key = "lsp.trust-never"
+zhs = "不信任，以后别再问"
+en = "don't trust it, and don't ask again"
+
+[[message]]
+# :workspace-trust 等，可這個檔的語言服務器不從項目裏找（草稿）
+key = "lsp.trust-no-project-program"
+zhs = "这里没有项目自带的语言服务器"
+en = "there is no language server of the project's own here"
+
+[[message]]
+# 問要不要用項目自帶的程序：n，PATH 上没有（草稿）
+key = "lsp.trust-not-now"
+zhs = "这次不用，不启动"
+en = "not now, don't start it"
+
+[[message]]
+# 問要不要用項目自帶的程序：n，PATH 上有一份（草稿）
+key = "lsp.trust-not-now-path"
+zhs = "这次不用，改用 PATH 上的"
+en = "not now, use the one on PATH"
+
+[[message]]
+# :workspace-untrust 時那個文件夾本來就没有記錄：{0} 文件夾（草稿）
+key = "lsp.trust-nothing-kept"
+zhs = "{0} 本来就没有信任记录"
+en = "nothing was kept about {0}"
+
+[[message]]
+# 問要不要用項目自帶的程序：路徑之後那一行（草稿）
+key = "lsp.trust-risk"
+zhs = "它能做你能做的任何事（读写文件、联网）。要用它吗？"
+en = "It can do anything you can (read and write your files, use the network). Use it?"
+
+[[message]]
+# 問要不要用項目自帶的程序：窗的名字（草稿）
+key = "lsp.trust-title"
+zhs = "项目里的程序"
+en = "a program in this project"
+
+[[message]]
+# 問要不要用項目自帶的程序：那個檔是 git 裏提交過的（草稿）
+key = "lsp.trust-tracked"
+zhs = "这个文件是随仓库提交来的。"
+en = "It came with the repository."
+
+[[message]]
+# 問要不要用項目自帶的程序：第一行，{0} 命令名；它在哪另起一行接在後面（草稿）
+key = "lsp.trust-what"
+zhs = "这个项目自带 {0}："
+en = "This project has its own {0}:"
+
+[[message]]
+# 問要不要用項目自帶的程序：y，{0} 文件夾（草稿）
+key = "lsp.trust-yes"
+zhs = "信任 {0}"
+en = "trust {0}"
+
+[[message]]
 # gd 跳到了定義那一行
 key = "lsp.went"
 zhs = "{0} 第 {1} 行(C-o 返回)"

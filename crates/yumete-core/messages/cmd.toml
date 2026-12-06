@@ -1535,6 +1535,27 @@ en = "word segmentation: list, mark, level"
 find = "分詞 分词 詞表 词表 粒度 segmentation dictionary"
 
 [[message]]
+# : 命令選單裏 workspace-exclude 那一項的説明（草稿）
+key = "cmd.commands.workspace-exclude"
+zhs = "不信任当前项目文件夹自带的程序，以后也不再问"
+en = "never run this project folder's own programs, and never ask"
+find = "不信任 排除 工作區 工作区 exclude workspace"
+
+[[message]]
+# : 命令選單裏 workspace-trust 那一項的説明（草稿）
+key = "cmd.commands.workspace-trust"
+zhs = "信任当前项目文件夹自带的程序(.venv、.pixi 里的语言服务器)"
+en = "trust the programs this project folder carries itself (language servers in .venv, .pixi)"
+find = "信任 工作區 工作区 trust workspace venv pixi lsp"
+
+[[message]]
+# : 命令選單裏 workspace-untrust 那一項的説明（草稿）
+key = "cmd.commands.workspace-untrust"
+zhs = "撤回对当前项目文件夹的信任或「别再问」，下次重新问"
+en = "forget whether this project folder's own programs may run, so it is asked again"
+find = "撤回 不信任 工作區 工作区 untrust workspace"
+
+[[message]]
 # : 命令選單裏 write 那一項的説明(commands 組)
 key = "cmd.commands.write"
 zhs = "保存；带路径则另存副本，`:write-as` 会切换到新文件"

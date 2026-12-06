@@ -41,6 +41,8 @@ use yumete_core::editor::{Editor, LspControl};
 use yumete_core::lsp::{self, Notice};
 use yumete_core::say;
 
+use crate::trust::Trust;
+
 /// How long after a change a changed file is sent (milliseconds).
 ///
 /// The same 300 ms the 改動條 waits (`Editor::VCS_IDLE`), and for the same
@@ -510,6 +512,9 @@ pub struct Servers {
     told_about: HashSet<String>,
     /// 每個起來了的服務器，那個可執行檔到底在哪——`:diagnostics-all` 頂上那一行要說。
     found: HashMap<String, PathBuf>,
+    /// **Which project folders may run their own copy of a server**
+    /// ([`crate::trust`]): this session's answers over the kept record.
+    trust: crate::trust::Answers,
     /// The buffer revision each open file was last sent at, so a file is not
     /// re-sent for a keystroke that changed nothing.
     sent: HashMap<PathBuf, u64>,
@@ -599,6 +604,7 @@ impl Default for Servers {
             gone: HashMap::new(),
             told_about: HashSet::new(),
             found: HashMap::new(),
+            trust: crate::trust::Answers::default(),
             sent: HashMap::new(),
             saved: HashMap::new(),
             whose: HashMap::new(),
@@ -788,8 +794,29 @@ impl Servers {
                     continue;
                 }
                 let from = from_the_project(language).then_some(here.as_path());
-                let Some(at) = found_here(&named.command, from) else {
-                    continue;
+                let record = editor.kept_file(crate::trust::FILE);
+                let trust = |folder: &Path| self.trust.of(folder, record.as_deref());
+                let at = match locate(&named.command, from, trust) {
+                    Located::At(at) => at,
+                    Located::Missing => continue,
+                    // **Asked before it starts, never after**: nothing of the
+                    // project's runs until the reader has said it may. The
+                    // answer comes back as an `LspControl` ([`Servers::obey`]).
+                    Located::Ask {
+                        at,
+                        folder,
+                        fallback,
+                    } => {
+                        editor.ask_about_a_project_program(
+                            &named.command,
+                            &crate::trust::shown(&at),
+                            &folder,
+                            &crate::trust::shown(&folder),
+                            crate::trust::tracked(&at),
+                            fallback.is_some(),
+                        );
+                        continue;
+                    }
                 };
                 // **用的是項目裏那一個就說一句**。Warning: 不
                 // 寫目錄——狀態欄那一行很貴，完整路徑在 `:diagnostics-all` 頂上
@@ -2049,7 +2076,95 @@ impl Servers {
                     });
                 }
             }
+            LspControl::Trust(folder) => self.answer(folder, Trust::Trusted, editor, config),
+            LspControl::Exclude(folder) => self.answer(folder, Trust::Never, editor, config),
+            LspControl::NotNow(folder) => self.answer(Some(folder), Trust::NotNow, editor, config),
+            LspControl::Untrust => {
+                let Some((_, folder)) = self.project_program(editor, config) else {
+                    self.says = Some(say!("lsp.trust-no-project-program"));
+                    return;
+                };
+                let record = editor.kept_file(crate::trust::FILE);
+                let shown = crate::trust::shown(&folder);
+                self.says = Some(match self.trust.forget(&folder, record.as_deref()) {
+                    Ok(true) => say!("lsp.trust-forgotten", shown),
+                    Ok(false) => say!("lsp.trust-nothing-kept", shown),
+                    Err(err) => err.to_string(),
+                });
+                // A copy of the project's own that was running is one the
+                // reader no longer trusts.
+                let said = self.says.take();
+                self.start_again(editor, config);
+                self.says = said;
+            }
         }
+    }
+
+    /// **What was said about a project folder**, kept, and the current file's
+    /// servers started again with it: the project's own copy now that it may
+    /// run, or `PATH`'s now that it may not.
+    fn answer(
+        &mut self,
+        folder: Option<PathBuf>,
+        trust: Trust,
+        editor: &mut Editor,
+        config: &yumete_config::Config,
+    ) {
+        let found = self.project_program(editor, config);
+        let Some(folder) = folder.or_else(|| found.as_ref().map(|(_, f)| f.clone())) else {
+            self.says = Some(say!("lsp.trust-no-project-program"));
+            return;
+        };
+        let record = editor.kept_file(crate::trust::FILE);
+        if let Err(err) = self.trust.say(&folder, trust, record.as_deref()) {
+            self.says = Some(err.to_string());
+            return;
+        }
+        self.start_again(editor, config);
+        let shown = crate::trust::shown(&folder);
+        let program = found.map(|(command, _)| command).unwrap_or_default();
+        let running = self
+            .find(editor, config)
+            .map(|language| self.serving(language));
+        let started = running.is_some_and(|names| names.contains(&program));
+        self.says = Some(match trust {
+            Trust::Trusted => say!("lsp.trust-done", shown),
+            Trust::Never => say!("lsp.trust-excluded", shown),
+            Trust::NotNow if started => say!("lsp.trust-declined-path", program),
+            Trust::NotNow | Trust::Unknown => say!("lsp.trust-declined-none", program),
+        });
+    }
+
+    /// **The current file's servers, stopped and looked for again**, every
+    /// reason not to start forgotten — [`LspControl::Restart`] without its
+    /// own words.
+    fn start_again(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
+        let Some((language, _)) = self.put_down(editor) else {
+            return;
+        };
+        for reasons in [&mut self.stopped, &mut self.failed, &mut self.told_about] {
+            reasons.remove(language);
+        }
+        self.gone.remove(language);
+        self.follow(editor, config);
+    }
+
+    /// **The first of the current file's servers that its project keeps a
+    /// copy of**, and the folder that keeps it.
+    fn project_program(
+        &mut self,
+        editor: &Editor,
+        config: &yumete_config::Config,
+    ) -> Option<(String, PathBuf)> {
+        let language = self.find(editor, config)?;
+        if !from_the_project(language) {
+            return None;
+        }
+        let here = Self::look_from(editor);
+        config.lsp.get(language)?.iter().find_map(|server| {
+            in_the_project(&server.command, Some(&here))
+                .map(|(_, folder)| (server.command.clone(), folder))
+        })
     }
 
     /// **`:lsp-info`'s page**: every server this session has running, what
@@ -2132,7 +2247,13 @@ impl Servers {
 /// look there, then on `PATH`. `ye --health` asks this, so it answers what
 /// the editor would do rather than what `which` says.
 pub fn where_is(language: &str, command: &str, from: &Path) -> Option<PathBuf> {
-    found_here(command, from_the_project(language).then_some(from))
+    let record = yumete_config::data_dir().join(crate::trust::FILE);
+    let kept = crate::trust::Answers::default();
+    let trust = |folder: &Path| kept.of(folder, Some(&record));
+    match locate(command, from_the_project(language).then_some(from), trust) {
+        Located::At(at) | Located::Ask { at, .. } => Some(at),
+        Located::Missing => None,
+    }
 }
 
 impl Server {
@@ -2417,16 +2538,81 @@ const NESTED: &[&str] = &[".pixi/envs", ".direnv"];
 /// Warning: **項目裏的優先於 `PATH`**。項目裏那一個跟這個項
 /// 目的解釋器、依賴對得上，全局那一個不一定。
 fn found_here(command: &str, from: Option<&Path>) -> Option<PathBuf> {
+    if let Some(named) = named_with_a_path(command) {
+        return named;
+    }
+    if let Some((at, _)) = in_the_project(command, from) {
+        return Some(at);
+    }
+    on_path(command)
+}
+
+/// **Where a program named with a path is**, or `None` when `command` is a
+/// bare name to be looked for.
+fn named_with_a_path(command: &str) -> Option<Option<PathBuf>> {
     let named = Path::new(command);
     // **帶着路徑寫下來的就照那個路徑問。** `/` 也算一種路徑：Windows 收它，而一份
     // 配置常常是從另一臺機器抄過來的。後綴那一層同樣要認（見 `executable_in`）。
     if named.is_absolute() || command.contains('/') || command.contains(std::path::MAIN_SEPARATOR) {
         if named.is_file() {
-            return Some(named.to_path_buf());
+            return Some(Some(named.to_path_buf()));
         }
-        let (dir, file) = (named.parent()?, named.file_name()?.to_str()?);
-        return executable_in(dir, file);
+        let found = (|| {
+            let (dir, file) = (named.parent()?, named.file_name()?.to_str()?);
+            executable_in(dir, file)
+        })();
+        return Some(found);
     }
+    None
+}
+
+/// The program on `PATH`.
+fn on_path(command: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).find_map(|dir| executable_in(&dir, command))
+}
+
+/// What [`locate`] answers.
+enum Located {
+    /// Run this one.
+    At(PathBuf),
+    /// The project keeps its own copy at `at`, in `folder`, and nobody has
+    /// said whether `folder`'s programs may run. `fallback` is the one on
+    /// `PATH`, if there is one.
+    Ask {
+        at: PathBuf,
+        folder: PathBuf,
+        fallback: Option<PathBuf>,
+    },
+    /// Neither the project nor `PATH` has one that may run.
+    Missing,
+}
+
+/// **Which copy of `command` to run**, with what has been said about the
+/// project folders ([`crate::trust`]): a folder's own copy only once it is
+/// trusted, `PATH`'s otherwise.
+fn locate(command: &str, from: Option<&Path>, trust: impl Fn(&Path) -> Trust) -> Located {
+    if let Some(named) = named_with_a_path(command) {
+        return named.map_or(Located::Missing, Located::At);
+    }
+    let Some((at, folder)) = in_the_project(command, from) else {
+        return on_path(command).map_or(Located::Missing, Located::At);
+    };
+    match trust(&folder) {
+        Trust::Trusted => Located::At(at),
+        Trust::Unknown => Located::Ask {
+            at,
+            folder,
+            fallback: on_path(command),
+        },
+        Trust::Never | Trust::NotNow => on_path(command).map_or(Located::Missing, Located::At),
+    }
+}
+
+/// **Where the project keeps `command`**, and the folder that keeps it — the
+/// one holding `.venv`, `.pixi` or `node_modules`, which is the folder that
+/// is trusted or not.
+fn in_the_project(command: &str, from: Option<&Path>) -> Option<(PathBuf, PathBuf)> {
     // 先量出邊界：最外層那個帶 `.git` 的祖先。一個都沒有就只爬到 `from` 自己。
     let outermost = from
         .into_iter()
@@ -2436,7 +2622,7 @@ fn found_here(command: &str, from: Option<&Path>) -> Option<PathBuf> {
     for step in from.into_iter().flat_map(|d| d.ancestors()) {
         for bin in BINS {
             if let Some(found) = executable_in(&step.join(bin), command) {
-                return Some(found);
+                return Some((found, step.to_path_buf()));
             }
         }
         for under in NESTED {
@@ -2455,7 +2641,7 @@ fn found_here(command: &str, from: Option<&Path>) -> Option<PathBuf> {
                         false => env.join(leaf),
                     };
                     if let Some(found) = executable_in(&dir, command) {
-                        return Some(found);
+                        return Some((found, step.to_path_buf()));
                     }
                 }
             }
@@ -2464,8 +2650,7 @@ fn found_here(command: &str, from: Option<&Path>) -> Option<PathBuf> {
             break;
         }
     }
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).find_map(|dir| executable_in(&dir, command))
+    None
 }
 
 /// **幾個環境並排時先問哪一個**：正在用的那一個，再是 `default`，其餘按名字。
@@ -3006,6 +3191,52 @@ mod tests {
         names.sort_by_key(|env| (environment_rank(env, Some(&active)), env.clone()));
         assert_eq!(names[0], active);
         assert_eq!(names[1], envs.join("default"));
+    }
+
+    /// **A project's own copy runs only once its folder is trusted** (#1112):
+    /// until something is said it is asked about, with `PATH`'s copy as the
+    /// way out; `n` and `x` take `PATH`'s, or none.
+    #[test]
+    fn a_projects_own_server_waits_for_its_folder_to_be_trusted() {
+        let dir = tmp().join(format!("yumete-trust-bins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let deep = dir.join("src");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        let bin = dir.join(".venv/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        // `sh` is on every `PATH`, so the project's `sh` has a way out;
+        // `lonely-9x` has none.
+        for name in ["sh", "lonely-9x"] {
+            std::fs::write(bin.join(name), "#!/bin/sh\n").unwrap();
+        }
+        match locate("sh", Some(&deep), |_| Trust::Unknown) {
+            Located::Ask {
+                at,
+                folder,
+                fallback,
+            } => {
+                assert_eq!(at, bin.join("sh"));
+                assert_eq!(folder, dir, "the folder that holds .venv");
+                assert!(fallback.is_some(), "PATH has one");
+            }
+            _ => panic!("nothing said yet: asked"),
+        }
+        assert!(
+            matches!(locate("sh", Some(&deep), |_| Trust::Trusted), Located::At(at) if at == bin.join("sh")),
+            "trusted: the project's own"
+        );
+        for no in [Trust::Never, Trust::NotNow] {
+            assert!(
+                matches!(locate("sh", Some(&deep), |_| no), Located::At(at) if at != bin.join("sh")),
+                "{no:?}: PATH's"
+            );
+            assert!(
+                matches!(locate("lonely-9x", Some(&deep), |_| no), Located::Missing),
+                "{no:?}, and PATH has none: none"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// **項目自己帶的那個可執行檔找得到，而且贏過 `PATH`**。

@@ -2089,9 +2089,50 @@ fn the_lsp_commands_wait_for_the_front_end() {
         ("lsp-restart", LspControl::Restart),
         ("lsp-stop", LspControl::Stop),
         ("lsp-info", LspControl::Info),
+        ("workspace-trust", LspControl::Trust(None)),
+        ("workspace-untrust", LspControl::Untrust),
+        ("workspace-exclude", LspControl::Exclude(None)),
     ] {
         ed.execute(line).unwrap();
         assert_eq!(ed.take_lsp_control(), Some(control), "{line}");
         assert_eq!(ed.take_lsp_control(), None, "{line}: taken once");
+    }
+}
+
+/// **Whether a project folder's own program may run is asked, and the answer
+/// goes to the front end**: `y` trusts the folder, `x` never, `n` and `Esc`
+/// not now. Every other key leaves the question standing.
+#[test]
+fn the_project_program_question_hands_its_answer_to_the_front_end() {
+    use crate::editor::LspControl;
+    let folder = PathBuf::from("/somewhere/demo");
+    for (key, control) in [
+        (Key::Char('y'), LspControl::Trust(Some(folder.clone()))),
+        (Key::Char('x'), LspControl::Exclude(Some(folder.clone()))),
+        (Key::Char('n'), LspControl::NotNow(folder.clone())),
+        (Key::Esc, LspControl::NotNow(folder.clone())),
+    ] {
+        let mut ed = Editor::new();
+        assert!(ed.ask_about_a_project_program(
+            "pyright-langserver",
+            "~/demo/.venv/bin/pyright-langserver",
+            &folder,
+            "~/demo",
+            true,
+            true,
+        ));
+        let asked = ed.query().expect("asked");
+        let keys: Vec<char> = asked.choices.iter().map(|a| a.key).collect();
+        assert_eq!(keys, ['y', 'n', 'x']);
+        assert!(
+            !ed.ask_about_a_project_program("other", "x", &folder, "~", false, false),
+            "one question at a time"
+        );
+        ed.on_key(Key::Char('j'));
+        assert!(ed.query().is_some(), "a stray key answers nothing");
+        assert_eq!(ed.take_lsp_control(), None);
+        ed.on_key(key);
+        assert!(ed.query().is_none(), "{key:?} answers");
+        assert_eq!(ed.take_lsp_control(), Some(control), "{key:?}");
     }
 }

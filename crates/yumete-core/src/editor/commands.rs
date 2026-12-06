@@ -1940,6 +1940,15 @@ impl Editor {
             Asking::ReplaceUndoneInPart => {}
             // Answered before the choices are read, above.
             Asking::TrashFile { .. } => {}
+            // **The front end keeps the answer**: it runs the servers and
+            // remembers which folders may run their own.
+            Asking::WorkspaceTrust { folder } => {
+                self.lsp_control = Some(match answer {
+                    'y' => crate::editor::LspControl::Trust(Some(folder)),
+                    'x' => crate::editor::LspControl::Exclude(Some(folder)),
+                    _ => crate::editor::LspControl::NotNow(folder),
+                });
+            }
             // **A character the file's encoding cannot hold**: three answers,
             // `u` UTF-8, `w` write anyway, `n` not.
             Asking::Unencodable { how, force, then } => {
@@ -2195,6 +2204,64 @@ impl Editor {
             },
             about: None,
         }
+    }
+
+    /// **Ask whether a project folder's own program may run**, unless a
+    /// question is already standing. Whether it was asked is the answer.
+    ///
+    /// `program` is the command's name, `at` where the project keeps it,
+    /// `folder` the folder that would be trusted and `shown` that folder as
+    /// the panel writes it (`~/…`). `tracked` says git has the
+    /// file, so it came with the repository; `fallback` says `PATH` has a
+    /// copy that `n` would use instead.
+    pub fn ask_about_a_project_program(
+        &mut self,
+        program: &str,
+        at: &str,
+        folder: &Path,
+        shown: &str,
+        tracked: bool,
+        fallback: bool,
+    ) -> bool {
+        if self.query.is_some() {
+            return false;
+        }
+        // One line each: the program, where it is, what it may do.
+        let mut body = format!(
+            "{}\n{at}\n{}",
+            say!("lsp.trust-what", program),
+            say!("lsp.trust-risk")
+        );
+        if tracked {
+            body.push('\n');
+            body.push_str(&say!("lsp.trust-tracked"));
+        }
+        self.query = Some(Query {
+            title: say!("lsp.trust-title"),
+            body,
+            choices: vec![
+                Answer {
+                    key: 'y',
+                    label: say!("lsp.trust-yes", shown),
+                },
+                Answer {
+                    key: 'n',
+                    label: match fallback {
+                        true => say!("lsp.trust-not-now-path"),
+                        false => say!("lsp.trust-not-now"),
+                    },
+                },
+                Answer {
+                    key: 'x',
+                    label: say!("lsp.trust-never"),
+                },
+            ],
+            what: Asking::WorkspaceTrust {
+                folder: folder.to_path_buf(),
+            },
+            about: None,
+        });
+        true
     }
 
     /// The question `:write` asks when [`Self::oversize_write`] says to.
