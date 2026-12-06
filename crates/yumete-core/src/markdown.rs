@@ -2560,6 +2560,42 @@ pub mod typst {
             .unwrap_or(0)
     }
 
+    /// The marker a line of Typst opens a list item with, if it opens one —
+    /// [`super::opening`] for Typst's three lists (#1119).
+    ///
+    /// `- ` is a bullet, `+ ` a numbered item and `/ ` a term. **`+ ` comes
+    /// down as `+ `**: Typst numbers those itself, so stepping a number is
+    /// only for the `1. ` a writer spelled out. A term carries only its
+    /// `/ `; the term and its `:` are the next item's own writing.
+    ///
+    /// Whether the line is writing at all — not a raw block, not code, not
+    /// inside an equation — is the block scan's to say, not this.
+    pub fn opening(line: &str) -> Option<super::Opening> {
+        let line = line.trim_end_matches(['\n', '\r']);
+        let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+        let rest = &line[indent..];
+        let (marker, body) = match ["- ", "+ ", "/ "]
+            .iter()
+            .find_map(|mark| rest.strip_prefix(mark).map(|body| (mark.to_string(), body)))
+        {
+            Some(found) => found,
+            None => {
+                let digits = rest.chars().take_while(char::is_ascii_digit).count();
+                if digits == 0 || digits > 9 {
+                    return None;
+                }
+                let body = rest[digits..].strip_prefix(". ")?;
+                let next = rest[..digits].parse::<u64>().ok()? + 1;
+                (format!("{next}. "), body)
+            }
+        };
+        Some(super::Opening {
+            width: line.chars().count() - body.chars().count(),
+            next: format!("{}{marker}", &line[..indent]),
+            empty: body.trim().is_empty(),
+        })
+    }
+
     /// **Where on `line` a comment left open `deep` levels deep above
     /// closes**: the char index of the `*/` that closes it, or how deep it
     /// still is when the line ends.

@@ -904,3 +904,70 @@ fn heading_level_in_typst_and_not_in_plain_text() {
     assert_eq!(ed.status(), say!("sections.level-markup-only"));
     assert_eq!(ed.current_buffer().text(), "第一章\n正文\n");
 }
+
+/// A Typst buffer holding `text`, cursor at the top.
+fn typst_typed(text: &str) -> Editor {
+    let mut ed = typed(text);
+    ed.execute(":syntax typst").unwrap();
+    ed
+}
+
+/// #1119. Typst's three lists carry their markers down on Enter: a bullet
+/// as it is, a `+ ` as `+ ` (Typst numbers it), a spelled-out number stepped
+/// on, a term as its `/ ` alone, each with its indent.
+#[test]
+fn a_typst_list_carries_itself_down() {
+    for (wrote, expected) in [
+        ("- 甲\n", "- 甲\n- \n"),
+        ("+ 甲\n", "+ 甲\n+ \n"),
+        ("1. 甲\n", "1. 甲\n2. \n"),
+        ("/ 名: 甲\n", "/ 名: 甲\n/ \n"),
+        ("  - 甲\n", "  - 甲\n  - \n"),
+    ] {
+        let mut ed = typst_typed(wrote);
+        ed.on_key(Key::Char('A'));
+        ed.on_key(Key::Enter);
+        assert_eq!(ed.current_buffer().text(), expected, "{wrote:?}");
+    }
+
+    // Nothing typed into an item: that Enter ends the list.
+    let mut ed = typst_typed("+ 甲\n");
+    ed.on_key(Key::Char('A'));
+    ed.on_key(Key::Enter);
+    ed.on_key(Key::Enter);
+    assert_eq!(ed.current_buffer().text(), "+ 甲\n\n");
+    ed.on_key(Key::Char('乙'));
+    assert_eq!(ed.current_buffer().text(), "+ 甲\n乙\n");
+}
+
+/// #1119. A marker in a raw block, in code or inside an equation is not an
+/// item, and an Enter there is a plain line break.
+#[test]
+fn a_typst_marker_that_is_not_writing_is_not_carried() {
+    for (wrote, line) in [
+        ("```\n- 甲\n```\n", 1),
+        ("#let f = {\n  - 1\n}\n", 1),
+        ("$ x\n- y $\n", 1),
+        ("甲 $x +\n- y$\n", 1),
+    ] {
+        let mut ed = typst_typed(wrote);
+        for _ in 0..line {
+            ed.on_key(Key::Char('j'));
+        }
+        ed.on_key(Key::Char('A'));
+        ed.on_key(Key::Enter);
+        let lines: Vec<String> = ed
+            .current_buffer()
+            .text()
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines[line + 1], "", "{wrote:?}: {lines:?}");
+    }
+
+    // `* ` is Typst's strong text, not a bullet.
+    let mut ed = typst_typed("* 甲\n");
+    ed.on_key(Key::Char('A'));
+    ed.on_key(Key::Enter);
+    assert_eq!(ed.current_buffer().text(), "* 甲\n\n");
+}

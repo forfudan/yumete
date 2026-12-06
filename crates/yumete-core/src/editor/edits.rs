@@ -568,8 +568,8 @@ impl Editor {
         self.refresh_goal_column();
     }
 
-    /// Carry a Markdown list marker down to the next line, or end the list
-    /// (#418). Whether it answered the Enter.
+    /// Carry a Markdown or Typst list marker down to the next line, or end
+    /// the list (#418, #1119). Whether it answered the Enter.
     ///
     /// **The Enter that ends the list is the half that matters.** Continuing a
     /// list is a convenience; without a way out of one, the only way to stop
@@ -590,7 +590,8 @@ impl Editor {
         // Insert mode, so its first list would never be carried on.
         let draft =
             self.current_buffer().sniffs_as_typed() && self.syntax() == crate::syntax::Syntax::Text;
-        if self.syntax() != crate::syntax::Syntax::Markdown && !draft {
+        let typst = self.syntax() == crate::syntax::Syntax::Typst;
+        if self.syntax() != crate::syntax::Syntax::Markdown && !draft && !typst {
             return false;
         }
         let rope = self.current_buffer().rope();
@@ -598,7 +599,11 @@ impl Editor {
         let start = rope.line_to_char(line);
         let text = self.line_text(line).unwrap_or_default();
         let text = text.trim_end_matches(['\n', '\r']).to_string();
-        let Some(open) = crate::markdown::opening(&text) else {
+        let open = match typst {
+            true => crate::markdown::typst::opening(&text),
+            false => crate::markdown::opening(&text),
+        };
+        let Some(open) = open else {
             return false;
         };
         // Inside the marker itself the Enter is splitting `- [` in half, and
@@ -621,7 +626,19 @@ impl Editor {
         // list does carry down — the same blind spot
         // [`Self::replacement_reshapes_the_grid`] has, and the same reason:
         // the scan is only kept warm while there is markup on the screen.
-        if self.block_of(line).is_literal() {
+        //
+        // Typst asks the scan of the file as written, drawn or not: it is
+        // kept up line by line, so one Enter does not walk the document.
+        // A raw block, a code body, a note and an equation's lines are not
+        // writing, whatever they start with.
+        if typst {
+            if !matches!(
+                self.scanned_block(line),
+                crate::markdown::Block::Prose | crate::markdown::Block::Item { .. }
+            ) {
+                return false;
+            }
+        } else if self.block_of(line).is_literal() {
             return false;
         }
         if open.empty {
