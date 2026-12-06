@@ -456,10 +456,12 @@ fn a_slow_table_waits_for_the_typing_to_stop() {
 }
 
 /// The marks on a frame's scrollbar, a letter a cell: `s` a search hit,
-/// `l` a listing's row, `e` an error, `w` a warning, `a` and `c` an added
-/// and a changed line, `.` none.
+/// `l` a listing's row, `e` an error, `w` a warning, `a`, `r` and `c` an
+/// added, a removed and a changed line, `.` none. A mark is read in the
+/// colour it has where it stands, softer on the thumb, so one in the
+/// wrong colour for its place is `?`.
 fn mark_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> String {
-    use crate::scrollbar::{colour, Mark, MARK};
+    use crate::scrollbar::{on_the_thumb, Mark, MARK};
     let ink = ink(config);
     let letters = [
         (Mark::Search, 's'),
@@ -467,15 +469,17 @@ fn mark_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> S
         (Mark::Error, 'e'),
         (Mark::Warning, 'w'),
         (Mark::Added, 'a'),
+        (Mark::Removed, 'r'),
         (Mark::Changed, 'c'),
     ];
     (bar.y..bar.y + bar.height)
         .map(|y| {
             let cell = &buffer[(bar.x, y)];
+            let thumb = cell.bg == ink.scrollbar();
             match cell.symbol() == MARK {
                 true => letters
                     .iter()
-                    .find(|(m, _)| colour(*m, ink) == cell.fg)
+                    .find(|(m, _)| on_the_thumb(*m, ink, thumb) == cell.fg)
                     .map(|(_, c)| *c)
                     .unwrap_or('?'),
                 false => '.',
@@ -711,7 +715,7 @@ fn changes_and_problems_wait_to_be_asked_for() {
 
 /// **One cell, the loudest mark**: an error over a search hit, a hit
 /// over a listing's row, a listing's row over a warning, a warning over
-/// a change.
+/// a change, a change over lines only one side has.
 #[test]
 fn the_loudest_mark_takes_a_shared_cell() {
     use crate::scrollbar::Mark;
@@ -720,7 +724,8 @@ fn the_loudest_mark_takes_a_shared_cell() {
     assert!(
         Mark::Listing > Mark::Warning
             && Mark::Warning > Mark::Changed
-            && Mark::Changed > Mark::Added
+            && Mark::Changed > Mark::Removed
+            && Mark::Removed > Mark::Added
     );
     let config = bare();
     let (w, h) = (30u16, 14u16);
@@ -758,6 +763,133 @@ fn the_loudest_mark_takes_a_shared_cell() {
         Some('e'),
         "an error over a hit"
     );
+}
+
+/// **A side-by-side view marks its differences on its bar**, read off
+/// the alignment it is drawn from: lines only the new text has in 綠,
+/// lines only the old text has in 朱, lines both have and wrote
+/// differently as a change, each over the rows it takes — filler rows
+/// and all, so the bar reads the same whichever column has the keys. They
+/// come with `:view-scrollbar-marks changes`, with no `:view-diff`, and go
+/// with it.
+#[test]
+fn a_side_by_side_view_marks_its_differences() {
+    let config = bare();
+    ink(&config);
+    let (w, h) = (60u16, 16u16);
+    let mut seats = Seats::default();
+    let old: Vec<String> = (1..=120).map(|n| format!("line {n}")).collect();
+    let (mut editor, _) = editor_on_disk("compare-marks.md", &(old.join("\n") + "\n"));
+    // Line 30 rewritten, ten lines in after line 60, lines 90 to 99 out.
+    let mut new = old.clone();
+    new[29] = "line thirty, rewritten".to_string();
+    new.drain(89..99);
+    for n in (1..=10).rev() {
+        new.insert(60, format!("an added line {n}"));
+    }
+    let len = editor.current_buffer().char_count();
+    let _ = editor
+        .current_buffer_mut()
+        .replace(0..len, &(new.join("\n") + "\n"));
+    editor.execute(":diff").unwrap();
+    assert!(editor.diff_in_view());
+    assert!(!editor.diff_gutter(), "no :view-diff");
+    let (cells, shown) = frame_marks(&mut editor, &config, w, h, &mut seats);
+    assert!(
+        cells.chars().all(|c| c == '.'),
+        "off out of the box: {shown}"
+    );
+    editor.execute(":view-scrollbar-marks changes on").unwrap();
+    // 121 lines a side, and a filler row beside each line only one side
+    // has: 131 rows. The change at row 29, the added lines at 60-69, the
+    // removed ones at 99-108.
+    let (cells, shown) = frame_marks(&mut editor, &config, w, h, &mut seats);
+    let n = cells.len();
+    let span = |from: usize, to: usize| from * n / 131..=((to * n).div_ceil(131) - 1);
+    let want: String = (0..n)
+        .map(|cell| match cell {
+            c if c == 29 * n / 131 => 'c',
+            c if span(60, 70).contains(&c) => 'a',
+            c if span(99, 109).contains(&c) => 'r',
+            _ => '.',
+        })
+        .collect();
+    assert_eq!(cells, want, "the new column has the keys: {shown}");
+    // With the change on screen its mark is on the thumb, softer.
+    editor.execute(":30").unwrap();
+    for key in "zt".chars() {
+        editor.on_key(Key::Char(key));
+    }
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[editor.live_pane()];
+    assert_eq!(
+        thumb_cells(&buffer, &config, bar).chars().nth(29 * n / 131),
+        Some('#'),
+        "{}",
+        buffer_to_text(&buffer)
+    );
+    assert_eq!(mark_cells(&buffer, &config, bar), want, "on the thumb");
+    assert!(editor.diff_to_column(true));
+    let (cells, shown) = frame_marks(&mut editor, &config, w, h, &mut seats);
+    assert_eq!(cells, want, "the old column has the keys: {shown}");
+    editor.execute(":view-scrollbar-marks changes off").unwrap();
+    let (cells, shown) = frame_marks(&mut editor, &config, w, h, &mut seats);
+    assert!(cells.chars().all(|c| c == '.'), "switched off: {shown}");
+}
+
+/// **A mark on the thumb is softer and still a mark**, in every built-in
+/// theme and both moods, of every kind: half the thumb's tint takes it
+/// visibly off its own colour, so the thumb reads as one band, and leaves
+/// it plainly off the thumb and further still off the track.
+#[test]
+fn marks_on_the_thumb_stay_marks() {
+    use crate::scrollbar::{colour, on_the_thumb, Mark};
+    use crate::theme::{apart, Palette};
+    let names: Vec<&str> = yumete_config::settings_ui::SETTINGS
+        .iter()
+        .filter(|s| (s.table, s.key) == ("theme", "name"))
+        .flat_map(|s| match s.kind {
+            yumete_config::settings_ui::Kind::Pick(choices)
+            | yumete_config::settings_ui::Kind::PickOr(choices) => choices,
+            _ => &[],
+        })
+        .map(|c| c.word)
+        .collect();
+    assert!(names.len() >= 10, "{names:?}");
+    let kinds = [
+        Mark::Added,
+        Mark::Removed,
+        Mark::Changed,
+        Mark::Warning,
+        Mark::Listing,
+        Mark::Search,
+        Mark::Error,
+    ];
+    let mut short = Vec::new();
+    for name in names {
+        let theme = yumete_config::ThemeConfig::named(name).unwrap();
+        for dark in [false, true] {
+            let ink = Palette::of_theme(&theme, dark);
+            let (thumb, track) = (ink.scrollbar(), ink.scrollbar_track());
+            for mark in kinds {
+                let (pure, soft) = (colour(mark, ink), on_the_thumb(mark, ink, true));
+                let gaps = [
+                    ("off its own colour", apart(soft, pure), 8.0),
+                    ("off the thumb", apart(soft, thumb), 10.0),
+                    ("off the track", apart(soft, track), 20.0),
+                ];
+                for (what, gap, least) in gaps {
+                    if gap < least {
+                        short.push(format!("{name} dark={dark} {mark:?} {what}: ΔE {gap:.1}"));
+                    }
+                }
+                if apart(soft, thumb) >= apart(pure, thumb) {
+                    short.push(format!("{name} dark={dark} {mark:?}: no nearer the thumb"));
+                }
+            }
+        }
+    }
+    assert!(short.is_empty(), "{short:#?}");
 }
 
 /// **No marks while the file fits**: no thumb, and nowhere else for a

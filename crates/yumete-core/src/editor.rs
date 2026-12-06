@@ -7637,7 +7637,7 @@ pub use copies::{CopyCase, CopyRule};
 mod convert;
 mod detail;
 mod diff_view;
-pub use diff_view::{DiffColumns, DiffInk, DiffKey};
+pub use diff_view::{DiffColumns, DiffHow, DiffInk, DiffKey, DiffRun};
 mod docs;
 mod edits;
 mod fences;

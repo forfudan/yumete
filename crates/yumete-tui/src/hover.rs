@@ -688,8 +688,13 @@ pub struct Covered {
     pub search: usize,
     /// Lines of the last listing.
     pub listing: usize,
-    /// Runs `:view-diff` marks.
+    /// Runs `:view-diff` marks, or a side-by-side view's differences both
+    /// columns have lines in.
     pub changes: usize,
+    /// A side-by-side view's differences only the new column has lines in.
+    pub added: usize,
+    /// A side-by-side view's differences only the old column has lines in.
+    pub removed: usize,
 }
 
 /// **A scrollbar mark**: what the lines under its cell hold, the loudest
@@ -720,6 +725,12 @@ pub fn scrollbar_words(covered: &Covered) -> Option<Said> {
     }
     if covered.changes > 0 {
         rows.push(say!("hover.scrollbar-changes", covered.changes));
+    }
+    if covered.added > 0 {
+        rows.push(say!("hover.scrollbar-added", covered.added));
+    }
+    if covered.removed > 0 {
+        rows.push(say!("hover.scrollbar-removed", covered.removed));
     }
     if rows.is_empty() {
         return None;
@@ -1344,6 +1355,8 @@ mod tests {
             search: 3,
             listing: 0,
             changes: 1,
+            added: 0,
+            removed: 2,
         };
         let words = scrollbar_words(&covered).unwrap();
         assert!(
@@ -1355,6 +1368,8 @@ mod tests {
         );
         assert!(words.body.contains(&say!("hover.scrollbar-search", 3)));
         assert!(words.body.contains(&say!("hover.scrollbar-changes", 1)));
+        assert!(words.body.contains(&say!("hover.scrollbar-removed", 2)));
+        assert!(!words.body.contains(&say!("hover.scrollbar-added", 0)));
         assert!(!words.body.contains(&say!("hover.scrollbar-listing", 0)));
         assert!(words.body.ends_with(&say!("hover.scrollbar-click")));
     }

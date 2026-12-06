@@ -404,12 +404,16 @@ pub(crate) fn line_at(rows: &Rows, folds: &[(usize, usize)], row: usize) -> (usi
 /// one cell, the later one in this list is drawn. An error is the one thing
 /// that must not be missed; a search hit and a listing's row are what the
 /// writer has just asked for; a warning and a change are what the file
-/// holds anyway.
+/// holds anyway. Of the changes, one both texts have lines in says the most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Mark {
-    /// A line `:view-diff` marks as added.
+    /// A line `:view-diff` marks as added, or one only the new column of a
+    /// side-by-side view has.
     Added,
-    /// A line `:view-diff` marks as changed, or a cut beside it.
+    /// A line only the old column of a side-by-side view has.
+    Removed,
+    /// A line `:view-diff` marks as changed, or a cut beside it; in a
+    /// side-by-side view, one both columns have, written differently.
     Changed,
     /// A warning from a language server.
     Warning,
@@ -423,8 +427,9 @@ pub(crate) enum Mark {
 
 /// The glyph a mark is drawn with: the right half of the cell, in the
 /// mark's colour over whatever ground the cell has, so a mark on the thumb
-/// leaves the thumb's tint showing beside it. Neutral in East Asian width,
-/// so one cell in every terminal however it draws ambiguous characters.
+/// leaves the thumb's tint showing beside it ([`on_the_thumb`]). Neutral
+/// in East Asian width, so one cell in every terminal however it draws
+/// ambiguous characters.
 pub(crate) const MARK: &str = "\u{2590}";
 
 /// **Where a line falls on the bar**: in the same estimated rows the thumb
@@ -488,6 +493,19 @@ impl<'a> Places<'a> {
             .min(self.bar.saturating_sub(1));
         from..=to.max(from)
     }
+
+    /// **Every cell a difference of a side-by-side view spans**: its lines,
+    /// or, in the column that has none, the filler rows that stand in for
+    /// the other column's lines, just above the line after them — a row a
+    /// line at least, as many as the bar can tell.
+    fn difference(&self, run: &yumete_core::editor::DiffRun) -> std::ops::RangeInclusive<usize> {
+        if !run.lines.is_empty() {
+            return self.run(run.lines.clone());
+        }
+        let end = self.row(run.lines.start);
+        let from = end.saturating_sub(run.beside.max(1));
+        self.cell_of_row(from)..=self.cell_of_row(end.saturating_sub(1).max(from))
+    }
 }
 
 /// **The marks on a bar `bar` cells long**, one or none a cell: each kind
@@ -510,13 +528,35 @@ pub(crate) fn marks(
     let places = Places::new(rows, folds, total, bar);
     let mut put = |cell: usize, mark: Mark| {
         if let Some(slot) = cells.get_mut(cell) {
+            // Lines added and lines taken away in one cell are a change.
+            let mark = match (*slot, mark) {
+                (Some(Mark::Added), Mark::Removed) | (Some(Mark::Removed), Mark::Added) => {
+                    Mark::Changed
+                }
+                _ => mark,
+            };
             if slot.is_none_or(|held| held < mark) {
                 *slot = Some(mark);
             }
         }
     };
     let kinds = editor.scrollbar_marks();
-    if kinds.changes {
+    // **A side-by-side view marks its own differences**, read off the
+    // alignment it is drawn from, in place of the file's changes against
+    // `HEAD` — its gutter leaves those out too.
+    if kinds.changes && editor.diff_in_view() {
+        use yumete_core::editor::DiffHow;
+        for run in editor.diff_runs() {
+            let mark = match run.how {
+                DiffHow::Added => Mark::Added,
+                DiffHow::Removed => Mark::Removed,
+                DiffHow::Changed => Mark::Changed,
+            };
+            for cell in places.difference(&run) {
+                put(cell, mark);
+            }
+        }
+    } else if kinds.changes {
         for run in editor.vcs_runs() {
             let mark = match run.how {
                 yumete_core::vcs::Change::Added => Mark::Added,
@@ -571,7 +611,19 @@ pub(crate) fn covered(
     }
     let places = Places::new(rows, folds, total, bar);
     let kinds = editor.scrollbar_marks();
-    if kinds.changes {
+    if kinds.changes && editor.diff_in_view() {
+        use yumete_core::editor::DiffHow;
+        for run in editor.diff_runs() {
+            if !places.difference(&run).contains(&cell) {
+                continue;
+            }
+            match run.how {
+                DiffHow::Added => covered.added += 1,
+                DiffHow::Removed => covered.removed += 1,
+                DiffHow::Changed => covered.changes += 1,
+            }
+        }
+    } else if kinds.changes {
         covered.changes = editor
             .vcs_runs()
             .iter()
@@ -621,11 +673,13 @@ pub(crate) fn covered(
 
 /// The colour a mark is drawn in: the colour the same thing has elsewhere
 /// on the page — a search's hit, the gold of what the reader puts on the
-/// page, the gutter's green and blue, 朱 for an error.
+/// page, the gutter's green and blue, a side-by-side view's 朱 for what the
+/// old text had, 朱 for an error.
 pub(crate) fn colour(mark: Mark, ink: crate::theme::Palette) -> ratatui::style::Color {
     use crate::theme::Accent;
     match mark {
         Mark::Added => ink.vcs(Accent::Green),
+        Mark::Removed => ink.vcs(Accent::Mark),
         Mark::Changed => ink.vcs(Accent::Azure),
         Mark::Warning => ink.amber(),
         Mark::Listing => ink.gold(),
@@ -634,16 +688,38 @@ pub(crate) fn colour(mark: Mark, ink: crate::theme::Palette) -> ratatui::style::
     }
 }
 
+/// **How much of the thumb's tint a mark on the thumb takes**, in percent.
+///
+/// A mark in its full colour over the thumb splits the thumb into stripes:
+/// with a search hit on most lines the thumb is a column of half-cells, and
+/// where the page stands cannot be told after `n`. Half the thumb's tint
+/// keeps every kind of mark readable on the thumb and the thumb one band,
+/// in every built-in theme and both moods (`marks_on_the_thumb_stay_marks`).
+const THUMB_SHARE: u8 = 50;
+
+/// **The colour a mark is drawn in where it falls**: its own ([`colour`])
+/// off the thumb, and on the thumb softened toward the thumb's tint
+/// ([`THUMB_SHARE`]).
+pub(crate) fn on_the_thumb(mark: Mark, ink: crate::theme::Palette, thumb: bool) -> Color {
+    match thumb {
+        true => crate::theme::mixed(colour(mark, ink), ink.scrollbar(), THUMB_SHARE),
+        false => colour(mark, ink),
+    }
+}
+
 /// **Paint the marks into the bar's column**, over the thumb's tint and the
-/// page alike. A cell that already holds something — the `␊` of a row that
-/// fills the window — keeps it, and so does the cell the caret stands in.
+/// page alike, softer on the thumb (`thumb`, as [`tint_the_thumb`] takes
+/// it). A cell that already holds something — the `␊` of a row that fills
+/// the window — keeps it, and so does the cell the caret stands in.
 pub(crate) fn paint_marks(
     buf: &mut ratatui::buffer::Buffer,
     bar: ratatui::layout::Rect,
     cells: &[Option<Mark>],
+    thumb: Option<(usize, usize)>,
     ink: crate::theme::Palette,
     caret: Option<(u16, u16)>,
 ) {
+    let on_thumb = |n: usize| thumb.is_some_and(|(at, len)| (at..at + len).contains(&n));
     for (n, mark) in cells.iter().enumerate().take(bar.height as usize) {
         let Some(mark) = *mark else { continue };
         let at = (bar.x, bar.y + n as u16);
@@ -651,7 +727,8 @@ pub(crate) fn paint_marks(
             continue;
         }
         if let Some(cell) = buf.cell_mut(at).filter(|cell| cell.symbol() == " ") {
-            cell.set_symbol(MARK).set_fg(colour(mark, ink));
+            cell.set_symbol(MARK)
+                .set_fg(on_the_thumb(mark, ink, on_thumb(n)));
         }
     }
 }
@@ -755,7 +832,7 @@ pub(crate) fn draw_the_scrollbar(
     tint_the_thumb(frame.buffer_mut(), bar, thumb, ink.scrollbar());
     if let Some(marks) = marks {
         let caret = (which == live).then_some(caret);
-        scrollbar::paint_marks(frame.buffer_mut(), bar, &marks, ink, caret);
+        scrollbar::paint_marks(frame.buffer_mut(), bar, &marks, thumb, ink, caret);
     }
 }
 
@@ -1051,7 +1128,7 @@ mod tests {
         buf[(0, 1)].set_symbol("\u{240a}");
         buf[(0, 3)].set_bg(Color::Red);
         let all = vec![Some(Mark::Search); 4];
-        paint_marks(&mut buf, bar, &all, ink, Some((0, 2)));
+        paint_marks(&mut buf, bar, &all, None, ink, Some((0, 2)));
         assert_eq!(buf[(0, 0)].symbol(), MARK);
         assert_eq!(buf[(0, 0)].fg, colour(Mark::Search, ink));
         assert_eq!(buf[(0, 1)].symbol(), "\u{240a}", "the line feed stays");
@@ -1061,6 +1138,38 @@ mod tests {
             (MARK, Color::Red),
             "over the ground, keeping it"
         );
+    }
+
+    /// **A mark on the thumb is softer**: the mark's colour mixed with the
+    /// thumb's tint inside the thumb's cells, its own colour outside them;
+    /// a cell holding something and the caret's cell keep what they have
+    /// on the thumb as well.
+    #[test]
+    fn a_mark_on_the_thumb_is_softer() {
+        use ratatui::buffer::Buffer;
+        use ratatui::layout::Rect;
+        let config = yumete_config::Config::default();
+        let ink = crate::theme::Palette::of_theme(&config.theme, true);
+        let bar = Rect::new(0, 0, 1, 6);
+        let mut buf = Buffer::empty(bar);
+        buf[(0, 3)].set_symbol("\u{240a}");
+        let thumb = Some((1, 4));
+        tint_the_thumb(&mut buf, bar, thumb, ink.scrollbar());
+        let all = vec![Some(Mark::Removed); 6];
+        paint_marks(&mut buf, bar, &all, thumb, ink, Some((0, 4)));
+        let pure = colour(Mark::Removed, ink);
+        let soft = crate::theme::mixed(pure, ink.scrollbar(), THUMB_SHARE);
+        assert_ne!(soft, pure);
+        assert_eq!(on_the_thumb(Mark::Removed, ink, true), soft);
+        assert_eq!(on_the_thumb(Mark::Removed, ink, false), pure);
+        let fg = |y: u16| (buf[(0, y)].symbol().to_string(), buf[(0, y)].fg);
+        assert_eq!(fg(0), (MARK.to_string(), pure), "above the thumb");
+        assert_eq!(fg(1), (MARK.to_string(), soft), "on the thumb");
+        assert_eq!(fg(2), (MARK.to_string(), soft), "on the thumb");
+        assert_eq!(buf[(0, 3)].symbol(), "\u{240a}", "the line feed stays");
+        assert_eq!(buf[(0, 4)].symbol(), " ", "the caret's cell stays");
+        assert_eq!(fg(5), (MARK.to_string(), pure), "below the thumb");
+        assert_eq!(buf[(0, 1)].bg, ink.scrollbar(), "the thumb's tint stays");
     }
 
     /// How long a table takes to build, for a long file of short lines and

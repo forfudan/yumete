@@ -123,6 +123,31 @@ pub struct DiffColumns {
     pub side: Side,
 }
 
+/// **What a difference of the view is**, read across both columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffHow {
+    /// Lines only the new text has.
+    Added,
+    /// Lines only the old text has.
+    Removed,
+    /// Lines both texts have, written differently.
+    Changed,
+}
+
+/// **One difference of the view, for the scrollbar** ([`Editor::diff_runs`]):
+/// a changed block of the alignment, as the column being drawn holds it.
+/// A block takes the same rows in both columns, so either column's lines
+/// place it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffRun {
+    pub how: DiffHow,
+    /// The column's own lines; empty where it has none, at the line its
+    /// filler rows stand above.
+    pub lines: Range<usize>,
+    /// How many lines the other column has beside them.
+    pub beside: usize,
+}
+
 /// **What the filler rows depend on** ([`Editor::diff_key`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiffKey {
@@ -773,6 +798,31 @@ impl Editor {
                 marks: marks.to_vec(),
             },
         })
+    }
+
+    /// **The differences of the view being drawn**, every changed block of
+    /// the alignment the view already holds, in reading order; none outside
+    /// a view, and none while the texts are too far apart to tint.
+    pub fn diff_runs(&self) -> Vec<DiffRun> {
+        let (Some(side), Some(al)) = (self.side_in_view(), self.diff_alignment()) else {
+            return Vec::new();
+        };
+        if al.is_far() {
+            return Vec::new();
+        }
+        al.blocks()
+            .iter()
+            .filter(|b| b.changed)
+            .map(|b| DiffRun {
+                how: match (b.old.is_empty(), b.new.is_empty()) {
+                    (true, _) => DiffHow::Added,
+                    (_, true) => DiffHow::Removed,
+                    _ => DiffHow::Changed,
+                },
+                lines: b.on(side).clone(),
+                beside: b.on(side.other()).len(),
+            })
+            .collect()
     }
 
     /// **The `␊` a side-by-side diff draws in `line`**: one where a line break

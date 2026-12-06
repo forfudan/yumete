@@ -786,7 +786,13 @@ zhs = "滚动条"
 en = "scrollbar"
 
 [[message]]
-# 鼠标悬停在滚动条的标记上：那一格里有几处 :view-diff 标出的改动（草稿）
+# 鼠标悬停在滚动条的标记上：并排比较里，那一格里有几处只有新稿有的行（草稿）
+key = "hover.scrollbar-added"
+zhs = "新增 {0} 处"
+en = "{0|addition|additions}"
+
+[[message]]
+# 鼠标悬停在滚动条的标记上：那一格里有几处 :view-diff 标出的改动，并排比较里是两边都有、写法不同的行（草稿）
 key = "hover.scrollbar-changes"
 zhs = "改动 {0} 处"
 en = "{0|change|changes}"
@@ -808,6 +814,12 @@ en = "{0|error|errors}: {1}"
 key = "hover.scrollbar-listing"
 zhs = "清单中的 {0} 行"
 en = "{0|line|lines} of the listing"
+
+[[message]]
+# 鼠标悬停在滚动条的标记上：并排比较里，那一格里有几处只有旧稿有的行（草稿）
+key = "hover.scrollbar-removed"
+zhs = "删去 {0} 处"
+en = "{0|removal|removals}"
 
 [[message]]
 # 鼠标悬停在滚动条的标记上：那一格里有几行被搜索命中（草稿）

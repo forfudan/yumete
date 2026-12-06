@@ -2306,8 +2306,9 @@ fn draw_the_bar(
             .cell_mut((along_x(rect, n), rect.y))
             .filter(|cell| cell.symbol() == " ")
         {
+            let thumb = (at..at + cells).contains(&n);
             cell.set_symbol(scrollbar::MARK)
-                .set_fg(scrollbar::colour(mark, ink));
+                .set_fg(scrollbar::on_the_thumb(mark, ink, thumb));
         }
     }
     // **A mark under the pointer says what its cell holds**; an unmarked

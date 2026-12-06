@@ -541,6 +541,17 @@ fn lab((r, g, b): (u8, u8, u8)) -> (f64, f64, f64) {
     (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
 }
 
+/// **How far apart two colours look**: the distance between them in
+/// CIELAB (ΔE 1976), about 2.3 at the least the eye can tell.
+#[cfg(test)]
+pub(crate) fn apart(a: Color, b: Color) -> f64 {
+    let (Color::Rgb(r, g, bl), Color::Rgb(r2, g2, b2)) = (a, b) else {
+        panic!("not an rgb colour")
+    };
+    let (p, q) = (lab((r, g, bl)), lab((r2, g2, b2)));
+    ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2) + (p.2 - q.2).powi(2)).sqrt()
+}
+
 /// And back. Out of range is clamped: a walk through light can leave the cube.
 fn srgb(v: f64) -> u8 {
     let v = v.clamp(0.0, 1.0);
@@ -549,6 +560,18 @@ fn srgb(v: f64) -> u8 {
         false => 1.055 * v.powf(1.0 / 2.4) - 0.055,
     };
     (v * 255.0).round() as u8
+}
+
+/// **`b` mixed into `a`, `share` percent of it**, in light ([`linear`]):
+/// half and half is half the light of each. A colour the terminal names
+/// rather than gives keeps `a`.
+pub(crate) fn mixed(a: Color, b: Color, share: u8) -> Color {
+    let (Color::Rgb(r, g, bl), Color::Rgb(r2, g2, b2)) = (a, b) else {
+        return a;
+    };
+    let k = f64::from(share.min(100)) / 100.0;
+    let mix = |x: u8, y: u8| srgb(linear(x) + (linear(y) - linear(x)) * k);
+    Color::Rgb(mix(r, r2), mix(g, g2), mix(bl, b2))
 }
 
 /// The WCAG contrast ratio between two colours.
