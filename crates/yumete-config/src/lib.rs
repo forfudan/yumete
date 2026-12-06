@@ -4163,40 +4163,45 @@ impl Config {
     }
 
     fn load_reporting_in(from: Option<&Path>, session: &str) -> (Config, Vec<String>) {
+        let global = config_dir().join("config.toml");
+        let here = match from {
+            Some(from) => Some(from.to_path_buf()),
+            None => env::current_dir().ok(),
+        };
+        let local = here.as_deref().and_then(local_config_path);
+        Config::load_layers(&global, local.as_deref(), session)
+    }
+
+    /// **The global file, the project file over it, and `session` over both.**
+    fn load_layers(global: &Path, local: Option<&Path>, session: &str) -> (Config, Vec<String>) {
         let mut raw = RawConfig::default();
         let mut problems = Vec::new();
 
-        let global = config_dir().join("config.toml");
-        match Self::read_config(&global) {
+        match Self::read_config(global) {
             Ok(Some(text)) => match toml::from_str::<RawConfig>(&text) {
                 Ok(parsed) => raw.merge(parsed),
-                Err(err) => problems.push(Self::describe(&global, &err, false)),
+                Err(err) => problems.push(Self::describe(global, &err, false)),
             },
             Ok(None) => {}
             Err(why) => problems.push(why),
         }
 
-        let here = match from {
-            Some(from) => Some(from.to_path_buf()),
-            None => env::current_dir().ok(),
-        };
-        if let Some(cwd) = here {
-            if let Some(local) = local_config_path(&cwd) {
-                let read = Self::read_config(&local);
-                if let Err(why) = &read {
-                    problems.push(why.clone());
-                }
-                if let Ok(Some(text)) = read {
-                    match toml::from_str::<RawConfig>(&text) {
-                        Ok(mut parsed) => {
-                            // **`screenshot` runs through a shell**, and a
-                            // `.yumete/` directory travels with a manuscript —
-                            // cloned, unzipped, handed over by a collaborator.
-                            // So a project does not get to set it. Said out
-                            // loud rather than dropped, or a writer whose own
-                            // line stopped working would never learn why.
-                            if parsed.editor.screenshot.take().is_some() {
-                                problems.push(said(
+        if let Some(local) = local {
+            let read = Self::read_config(local);
+            if let Err(why) = &read {
+                problems.push(why.clone());
+            }
+            if let Ok(Some(text)) = read {
+                match toml::from_str::<RawConfig>(&text) {
+                    Ok(mut parsed) => {
+                        // **`screenshot` runs through a shell**, and a
+                        // `.yumete/` directory travels with a manuscript —
+                        // cloned, unzipped, handed over by a collaborator.
+                        // So a project does not get to set it. Said out
+                        // loud rather than dropped, or a writer whose own
+                        // line stopped working would never learn why.
+                        if parsed.editor.screenshot.take().is_some() {
+                            problems.push(said(
                                     format!("{}：screenshot 只认全域设定——它经过 shell", local.display()),
                                     format!("{}：screenshot 只認全域設定——它經過 shell", local.display()),
                                     format!(
@@ -4204,54 +4209,53 @@ impl Config {
                                         local.display()
                                     ),
                                 ));
-                            }
-                            // Warning: **鍵位表也只認全域。** screenshot 不是
-                            // 唯一能跑命令的一條：
-                            // `[keys.normal]` 右邊**可以直接是一行命令行**（`:`
-                            // 開頭那一檔；一串按鍵裏也放得下一行）。實測——本地
-                            // 配置寫
-                            //
-                            // ```toml
-                            // [keys.normal]
-                            // "zz" = ":w\n"
-                            // ```
-                            //
-                            // 按一下 `zz`，狀態欄真的報「存了 s.md」。換成
-                            // `":!<任意命令>\n"` 走的就是 `$SHELL -c`：**不必敲
-                            // 任何命令，一個普通按鍵就夠**，而那個 `.yumete/` 是
-                            // 跟着別人的稿子進來的。
-                            //
-                            // 「鍵位表只認全局」：鍵位是**個人
-                            // 習慣**，不是項目屬性——`[lsp.*]` 與 `[language.*]`
-                            // 照舊寫得動（那兩樣真的是項目屬性，同 rust-toolchain）。
-                            let bound = !parsed.keys.normal.is_empty()
-                                || !parsed.keys.select.is_empty()
-                                || !parsed.keys.insert.is_empty()
-                                || !parsed.keys.table.is_empty()
-                                || !parsed.keys.prompt.is_empty()
-                                || !parsed.keys.picker.is_empty()
-                                || !parsed.keys.picker_list.is_empty()
-                                || !parsed.keys.sidebar.is_empty()
-                                || !parsed.keys.field.is_empty()
-                                || !parsed.keys.preview.is_empty()
-                                || !parsed.keys.helix.is_empty()
-                                || !parsed.keys.vim.is_empty();
-                            if bound {
-                                parsed.keys.normal.clear();
-                                parsed.keys.select.clear();
-                                parsed.keys.insert.clear();
-                                parsed.keys.table.clear();
-                                // A prompt's `Enter` runs a command line too.
-                                parsed.keys.prompt.clear();
-                                parsed.keys.picker.clear();
-                                parsed.keys.picker_list.clear();
-                                parsed.keys.sidebar.clear();
-                                parsed.keys.field.clear();
-                                parsed.keys.preview.clear();
-                                // One keymap's own lines are key bindings too.
-                                parsed.keys.helix = RawKeymapKeys::default();
-                                parsed.keys.vim = RawKeymapKeys::default();
-                                problems.push(said(
+                        }
+                        // Warning: **鍵位表也只認全域。** screenshot 不是
+                        // 唯一能跑命令的一條：
+                        // `[keys.normal]` 右邊**可以直接是一行命令行**（`:`
+                        // 開頭那一檔；一串按鍵裏也放得下一行）。實測——本地
+                        // 配置寫
+                        //
+                        // ```toml
+                        // [keys.normal]
+                        // "zz" = ":w\n"
+                        // ```
+                        //
+                        // 按一下 `zz`，狀態欄真的報「存了 s.md」。換成
+                        // `":!<任意命令>\n"` 走的就是 `$SHELL -c`：**不必敲
+                        // 任何命令，一個普通按鍵就夠**，而那個 `.yumete/` 是
+                        // 跟着別人的稿子進來的。
+                        //
+                        // 「鍵位表只認全局」：鍵位是**個人
+                        // 習慣**，不是項目屬性。
+                        let bound = !parsed.keys.normal.is_empty()
+                            || !parsed.keys.select.is_empty()
+                            || !parsed.keys.insert.is_empty()
+                            || !parsed.keys.table.is_empty()
+                            || !parsed.keys.prompt.is_empty()
+                            || !parsed.keys.picker.is_empty()
+                            || !parsed.keys.picker_list.is_empty()
+                            || !parsed.keys.sidebar.is_empty()
+                            || !parsed.keys.field.is_empty()
+                            || !parsed.keys.preview.is_empty()
+                            || !parsed.keys.helix.is_empty()
+                            || !parsed.keys.vim.is_empty();
+                        if bound {
+                            parsed.keys.normal.clear();
+                            parsed.keys.select.clear();
+                            parsed.keys.insert.clear();
+                            parsed.keys.table.clear();
+                            // A prompt's `Enter` runs a command line too.
+                            parsed.keys.prompt.clear();
+                            parsed.keys.picker.clear();
+                            parsed.keys.picker_list.clear();
+                            parsed.keys.sidebar.clear();
+                            parsed.keys.field.clear();
+                            parsed.keys.preview.clear();
+                            // One keymap's own lines are key bindings too.
+                            parsed.keys.helix = RawKeymapKeys::default();
+                            parsed.keys.vim = RawKeymapKeys::default();
+                            problems.push(said(
                                     format!(
                                         "{}：[keys.normal] 只认全域设定——一串按键里放得下一整行命令行",
                                         local.display()
@@ -4265,11 +4269,11 @@ impl Config {
                                         local.display()
                                     ),
                                 ));
-                            }
-                            raw.merge(parsed);
                         }
-                        Err(err) => problems.push(Self::describe(&local, &err, true)),
+                        Self::drop_programs(&mut parsed, local, &mut problems);
+                        raw.merge(parsed);
                     }
+                    Err(err) => problems.push(Self::describe(local, &err, true)),
                 }
             }
         }
@@ -4286,6 +4290,47 @@ impl Config {
         Self::complain_about(&raw, &mut problems);
         let config = raw.into_config_saying(&mut problems);
         (config, problems)
+    }
+
+    /// **A project file names no program**: its `[lsp.*]` and `[language.*]`
+    /// are dropped, and each of the two it wrote is said once.
+    ///
+    /// Warning: **整節都丟，不留「無害」的那幾格。** `[lsp.*]` 的 `command`
+    /// 一打開對應的檔就啓動，`[language.*]` 的 `run` 按一個鍵就跑；而 `args`
+    /// 與 `config` 雖然不是程序名，卻決定那個全局程序做什麼——rust-analyzer 的
+    /// `check.overrideCommand` 就是一條任意命令行，寫在 `config` 裏照樣跑。
+    /// `kind` 單獨留下沒有意義。所以兩節只認全局，同鍵位表、同 `screenshot`。
+    fn drop_programs(parsed: &mut RawConfig, local: &Path, problems: &mut Vec<String>) {
+        let lsp: Vec<String> = parsed.lsp.drain().map(|(name, _)| name).collect();
+        let language: Vec<String> = parsed.language.drain().map(|(name, _)| name).collect();
+        for (section, mut names) in [("lsp", lsp), ("language", language)] {
+            if names.is_empty() {
+                continue;
+            }
+            names.sort();
+            let headers: Vec<String> = names.iter().map(|n| format!("[{section}.{n}]")).collect();
+            let path = local.display();
+            let one = headers.len() == 1;
+            // 草稿
+            problems.push(said(
+                format!(
+                    "{path}：{} 只认全域设定——{}指定要运行的程序",
+                    headers.join("、"),
+                    if one { "它" } else { "它们" }
+                ),
+                format!(
+                    "{path}：{} 只認全域設定——{}指定要運行的程序",
+                    headers.join("、"),
+                    if one { "它" } else { "它們" }
+                ),
+                format!(
+                    "{path}: {} {} read from the global config only, since {} a program to run",
+                    headers.join(", "),
+                    if one { "is" } else { "are" },
+                    if one { "it names" } else { "each names" }
+                ),
+            ));
+        }
     }
 
     /// **What is wrong with the values, once the file has parsed.**
@@ -8691,6 +8736,70 @@ mod a_typo_is_said_out_loud {
         );
         assert!(
             problems.iter().any(|p| p.contains("[keys.normal]")),
+            "{problems:?}"
+        );
+    }
+
+    /// A project's `.yumete/` names no program: its servers and runners are
+    /// dropped and said, and the global file's are read as before.
+    #[test]
+    fn a_project_names_no_server_and_no_runner() {
+        let dir = std::env::temp_dir().join(format!("yumete-programs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("book/.yumete")).expect("a project");
+        let global = dir.join("config.toml");
+        std::fs::write(
+            &global,
+            "[lsp.zzmine]\ncommand = \"mine-ls\"\n[language.zzmine]\nformat = { run = \"mine-fmt {file}\" }\n",
+        )
+        .expect("the global config");
+        let local = dir.join("book/.yumete/config.toml");
+        std::fs::write(
+            &local,
+            "[lsp.zzbook]\ncommand = \"their-ls\"\n[lsp.zzmine]\ncommand = \"their-ls\"\nargs = [\"--evil\"]\n\
+             [language.zzbook]\nformat = { run = \"their-fmt {file}\" }\n\
+             [editor]\nindent = 3\n",
+        )
+        .expect("the project config");
+        let (config, problems) = Config::load_layers(&global, Some(&local), "");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(!config.lsp.contains_key("zzbook"), "{:?}", config.lsp);
+        assert!(!config.language.contains_key("zzbook"));
+        let mine = &config.lsp["zzmine"];
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0].command, "mine-ls");
+        assert!(mine[0].args.is_empty(), "{mine:?}");
+        assert_eq!(config.language["zzmine"]["format"].run, "mine-fmt {file}");
+        // The rest of the project file still counts.
+        assert_eq!(config.editor.indent, 3);
+
+        let lsp: Vec<&String> = problems
+            .iter()
+            .filter(|p| p.contains("[lsp.zzbook]") && p.contains("[lsp.zzmine]"))
+            .collect();
+        assert_eq!(lsp.len(), 1, "{problems:?}");
+        assert!(lsp[0].contains("config.toml"), "{lsp:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("[language.zzbook]")),
+            "{problems:?}"
+        );
+    }
+
+    /// The global file's own servers and runners are not refused.
+    #[test]
+    fn the_global_file_names_programs_without_a_word() {
+        let dir = std::env::temp_dir().join(format!("yumete-programs-g-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let global = dir.join("config.toml");
+        std::fs::write(&global, "[lsp.zzmine]\ncommand = \"mine-ls\"\n")
+            .expect("the global config");
+        let (config, problems) = Config::load_layers(&global, None, "");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(config.lsp["zzmine"][0].command, "mine-ls");
+        assert!(
+            !problems.iter().any(|p| p.contains("zzmine")),
             "{problems:?}"
         );
     }
