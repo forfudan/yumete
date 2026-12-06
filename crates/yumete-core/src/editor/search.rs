@@ -438,6 +438,57 @@ impl Editor {
         }
     }
 
+    /// **The other hits of `/`, `n` and `N` on the page** (#1118), as char
+    /// spans in order, the one the caret stands in left out: lit the faint
+    /// ground the search panel gives its other hits, while the status line
+    /// counts them ([`Self::search_index`]) and only then, so they go with the
+    /// count and the scrollbar's marks — at the first edit, and once the caret
+    /// leaves the hit.
+    ///
+    /// `spans` are the char ranges the front end draws, as
+    /// [`Self::selection_copies`] takes them. Only a line the count found a
+    /// hit on is read again, from its start so that `^` and `\b` read as they
+    /// did, and no further than the page draws of it and a few hundred
+    /// characters more: a line of a megabyte costs what is on the screen.
+    pub fn search_hits_in(&self, spans: &[(usize, usize)]) -> Vec<(usize, usize)> {
+        let Some(stand) = self.search_stand.filter(|_| self.search_index().is_some()) else {
+            return Vec::new();
+        };
+        let Ok(look) = self.last_search_look() else {
+            return Vec::new();
+        };
+        let rope = self.current_buffer().rope();
+        let len = rope.len_chars();
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        // Each line once, from its start, to the end of the last span drawn
+        // of it.
+        let mut lines: Vec<(usize, usize)> = Vec::new();
+        for &(from, to) in spans {
+            let (from, to) = (from.min(len), to.min(len));
+            for line in rope.char_to_line(from)..=rope.char_to_line(to) {
+                match lines.last_mut() {
+                    Some((l, end)) if *l == line => *end = (*end).max(to),
+                    _ => lines.push((line, to)),
+                }
+            }
+        }
+        for (line, drawn_to) in lines {
+            if self.search_hit_lines.binary_search(&(line as u32)).is_err() {
+                continue;
+            }
+            let start = rope.line_to_char(line);
+            let end = motion::line_end(rope, start).min(drawn_to.max(start) + 256);
+            let text = rope.slice(start..end).to_string();
+            out.extend(
+                look.spans(&text)
+                    .into_iter()
+                    .map(|(a, b)| (start + a, start + b))
+                    .filter(|&(a, _)| a != stand.from),
+            );
+        }
+        out
+    }
+
     // ---- Substitute (Feature #15) -----------------------------------------
 
     /// **`:s` as typed**: a range written backwards asked about first

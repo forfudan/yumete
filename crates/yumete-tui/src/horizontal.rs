@@ -1632,7 +1632,7 @@ pub(crate) fn draw_horizontal(
     // 「按 `r` 它會變成這樣」，別的那幾處說「這裏也有一處」。
     //
     // Warning: **一幀問一次**：它要拿眼前這一份的真實路徑去比命中身上那個相對路徑。
-    let search_marks = editor.search_marks();
+    let mut search_marks = editor.search_marks();
     let faint_style = Style::default().bg(ink.faint_wash());
     let alarm_style = Style::default().bg(ink.short_wash(crate::theme::Accent::Amber));
     // Asked of the editor, not of the range: the selection always covers the
@@ -1789,21 +1789,27 @@ pub(crate) fn draw_horizontal(
     // one, so a line of a megabyte costs the window's width. This frame's
     // rows, not the span the editor was told after the last frame: a page
     // just scrolled would light its new lines a key late.
-    let copies = match peek.is_none() && config.editor.selection_highlight {
-        true => {
-            let keep = (left + page) * 2 + 1024;
-            let mut spans: Vec<(usize, usize)> = Vec::new();
-            for (_, row) in &on_screen {
-                let end = row.end.min(row.start + keep);
-                match spans.last_mut() {
-                    Some(last) if last.1 == row.start => last.1 = end,
-                    _ => spans.push((row.start, end)),
-                }
+    let drawn_spans = || {
+        let keep = (left + page) * 2 + 1024;
+        let mut spans: Vec<(usize, usize)> = Vec::new();
+        for (_, row) in &on_screen {
+            let end = row.end.min(row.start + keep);
+            match spans.last_mut() {
+                Some(last) if last.1 == row.start => last.1 = end,
+                _ => spans.push((row.start, end)),
             }
-            editor.selection_copies(&spans, copy_rule(config))
         }
+        spans
+    };
+    let copies = match peek.is_none() && config.editor.selection_highlight {
+        true => editor.selection_copies(&drawn_spans(), copy_rule(config)),
         false => Vec::new(),
     };
+    // **The other hits of `/` and `n` on this page** (#1118), in the faint
+    // ground the panel gives its own, while the status line counts them.
+    if peek.is_none() {
+        search_marks.extend(editor.search_hits_in(&drawn_spans()));
+    }
     // **Whitespace marks** (`[editor] whitespace`), asked row by row below:
     // inside a selection means under a ground the selection paints, so a bare
     // cursor marks nothing.

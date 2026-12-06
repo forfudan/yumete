@@ -1577,3 +1577,36 @@ fn a_selected_line_has_its_number_in_the_writings_ink() {
         "line 4 is past the break `x` took"
     );
 }
+
+/// #1118. **`/` and `n` light the other hits on the page**, in the faint
+/// ground the search panel gives its own, under both keymaps; the hit the
+/// caret stands in keeps the selection's, and leaving it puts them out.
+#[test]
+fn a_search_lights_its_other_hits_on_the_page() {
+    for keymap in [":keymap helix", ":keymap vim"] {
+        let mut editor = editor_with("rain on the rain\ndrain\n");
+        editor.execute(keymap).unwrap();
+        for key in "/rain".chars().map(Key::Char).chain([Key::Enter]) {
+            editor.on_key(key);
+        }
+        let mut config = Config::default();
+        config.editor.line_numbers = LineNumbers::None;
+        let ink = ink(&config);
+        let grounds = |editor: &Editor| {
+            let buffer = render_with(editor, &config, no_ime(), 40, 6);
+            // The `a` of each `rain`: the first, the second on row 0, the
+            // one inside `drain` on row 1.
+            [(1u16, 0u16), (13, 0), (2, 1)].map(|(x, y)| buffer[(x + 1, y)].style().bg)
+        };
+        // `/` from the top lands on the second.
+        let [first, second, third] = grounds(&editor);
+        assert_eq!(first, Some(ink.faint_wash()), "{keymap}: another hit");
+        assert_ne!(second, Some(ink.faint_wash()), "{keymap}: the hit stood in");
+        assert_eq!(third, Some(ink.faint_wash()), "{keymap}: on the next line");
+        editor.on_key(Key::Char('j'));
+        assert!(
+            !grounds(&editor).contains(&Some(ink.faint_wash())),
+            "{keymap}: out once the caret leaves the hit"
+        );
+    }
+}

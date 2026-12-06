@@ -4421,3 +4421,42 @@ fn vims_visual_n_after_star_grows_the_selection() {
         );
     }
 }
+
+/// #1118. **`/` and `n` light the other hits on the page while they count
+/// them**, under both keymaps: the one the caret stands in is the
+/// selection's, the rest come back from `search_hits_in`; an edit, or the
+/// caret leaving the hit, puts them out with the count.
+#[test]
+fn slash_and_n_light_the_other_hits_while_they_count() {
+    for keymap in [":keymap helix", ":keymap vim"] {
+        let mut ed = typed("甲乙 甲\n乙乙\n");
+        ed.execute(keymap).unwrap();
+        let page = [(0, ed.current_buffer().rope().len_chars())];
+        assert!(
+            ed.search_hits_in(&page).is_empty(),
+            "{keymap}: no search yet"
+        );
+        for key in [Key::Char('/'), Key::Char('乙'), Key::Enter] {
+            ed.on_key(key);
+        }
+        assert_eq!(ed.search_index(), Some((1, 3)), "{keymap}");
+        assert_eq!(ed.search_hits_in(&page), vec![(5, 6), (6, 7)], "{keymap}");
+        ed.on_key(Key::Char('n'));
+        assert_eq!(ed.search_index(), Some((2, 3)), "{keymap}");
+        assert_eq!(ed.search_hits_in(&page), vec![(1, 2), (6, 7)], "{keymap}");
+        // Only the lines the page draws are read.
+        assert_eq!(ed.search_hits_in(&[(0, 4)]), vec![(1, 2)], "{keymap}");
+        ed.on_key(Key::Char('N'));
+        assert_eq!(ed.search_hits_in(&page), vec![(5, 6), (6, 7)], "{keymap}");
+        // Leaving the hit puts them out.
+        ed.on_key(Key::Char('j'));
+        assert_eq!(ed.search_index(), None, "{keymap}");
+        assert!(ed.search_hits_in(&page).is_empty(), "{keymap}: moved off");
+        // So does an edit, with the caret still on a hit.
+        ed.on_key(Key::Char('k'));
+        ed.on_key(Key::Char('n'));
+        assert!(!ed.search_hits_in(&page).is_empty(), "{keymap}");
+        ed.execute(":%s/甲/丙/g").unwrap();
+        assert!(ed.search_hits_in(&page).is_empty(), "{keymap}: edited");
+    }
+}
