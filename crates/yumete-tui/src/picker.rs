@@ -609,17 +609,28 @@ pub(crate) fn draw_picker(
                     .rposition(|&(_, g)| g == "/" || g == "\\")
                     .map_or(0, |i| i + 1),
             };
-            // **A commit's hash, the last word of its row, in the quiet ink**:
-            // the row is read by its time and its message, and the hash is
-            // there to be typed or copied, not read.
-            let hash_at = match matches[which] {
+            // **A commit's hash, the column after its time, in the quiet
+            // ink**: the row is read by its time and its message, and the
+            // hash is there to be typed or copied, not read. Columns are
+            // two blanks apart; the time has one blank inside it.
+            let hash = match matches[which] {
                 yumete_core::picker::Item::Commit(..) | yumete_core::picker::Item::Revision(..) => {
-                    clusters
+                    let gap = clusters
+                        .windows(2)
+                        .position(|w| w[0].1 == " " && w[1].1 == " ");
+                    let start = gap.map_or(clusters.len(), |at| {
+                        at + clusters[at..]
+                            .iter()
+                            .take_while(|&&(_, g)| g == " ")
+                            .count()
+                    });
+                    let end = clusters[start..]
                         .iter()
-                        .rposition(|&(_, g)| g == " ")
-                        .map_or(clusters.len(), |i| i + 1)
+                        .position(|&(_, g)| g == " ")
+                        .map_or(clusters.len(), |n| start + n);
+                    start..end
                 }
-                _ => clusters.len(),
+                _ => 0..0,
             };
             let mut x = inside.x;
             if mark_wide > 0 {
@@ -676,7 +687,7 @@ pub(crate) fn draw_picker(
             // 走的是名字切開之後的那一段，`i` 要拿去對命中的位置。
             #[allow(clippy::needless_range_loop)]
             for i in name_at..clusters.len() {
-                if !ink_at(Some(i), clusters[i].1, &mut x, i >= hash_at) {
+                if !ink_at(Some(i), clusters[i].1, &mut x, hash.contains(&i)) {
                     break;
                 }
             }
@@ -863,7 +874,7 @@ fn draw_preview(
     let shown = area.height.saturating_sub(2) as usize;
     // **A commit's preview stands under who wrote it and what they said**:
     // its short hash and author, then the message whole, in the quiet ink,
-    // and a blank row. Half the pane at most, so a long message cannot push
+    // and a row of `┄` between them and the text, the list's own rule. Half the pane at most, so a long message cannot push
     // the text it describes off the pane.
     let head: Vec<String> = editor
         .picker_preview_head()
@@ -923,6 +934,17 @@ fn draw_preview(
                 limit,
                 line,
                 ground.fg(ink.quiet()),
+            );
+        }
+        if !head.is_empty() {
+            let wide = limit.saturating_sub(inside.x) as usize / yumete_cjk::str_width("┄").max(1);
+            put_text(
+                buf,
+                inside.x,
+                area.y + 1 + head.len() as u16,
+                limit,
+                &"┄".repeat(wide),
+                ground.fg(ink.rule()),
             );
         }
     }

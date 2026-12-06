@@ -323,11 +323,15 @@ fn the_history_list_rules_its_blocks_and_heads_a_commit() {
     }
     let buf = render_with(&editor, &config, no_ime(), 120, 30);
     let rows: Vec<String> = (0..30).map(|y| row_text(&buf, y)).collect();
-    let rules = rows.iter().filter(|r| r.contains("┄┄┄")).count();
+    // The list's rules, in its left part; the preview has a rule of its own.
+    let rules = rows
+        .iter()
+        .filter(|r| r.chars().take(40).collect::<String>().contains("┄┄┄"))
+        .count();
     assert_eq!(rules, 2, "{rows:#?}");
     let listed = rows
         .iter()
-        .position(|r| r.contains("add the page") && r.contains(&say!("history.commit")))
+        .position(|r| r.contains("add the page") && r.contains(&short))
         .expect("the commit's row");
     let hash_at = column_of(&rows[listed], &short);
     // The highlighted row keeps its own two colours; one row up is a
@@ -362,8 +366,8 @@ fn the_history_list_rules_its_blocks_and_heads_a_commit() {
         .position(|r| r.contains('│') && r.contains("A title"))
         .expect("the commit's text");
     assert!(
-        text > who + 2,
-        "a blank row between the heading and the text: {rows:#?}"
+        text > who + 2 && rows[text - 1].contains("┄┄┄┄"),
+        "a rule between the heading and the text: {rows:#?}"
     );
     let title = buf[(column_of(&rows[text], "A title"), text as u16)]
         .style()

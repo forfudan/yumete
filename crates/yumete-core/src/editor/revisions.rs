@@ -100,11 +100,9 @@ fn base_of_row(row: &Revision, query: &str, tip: bool) -> Option<Base> {
     })
 }
 
-/// **The rows of the revision picker**, newest first: the time, the word
-/// that says the row is a commit, the names on it in brackets, the first
-/// line of the message, and the short hash last.
+/// **The rows of the revision picker**, newest first: the time, the short
+/// hash, the names on it in brackets, and the first line of the message.
 fn revision_rows(log: &crate::vcs::BranchLog, now: i64) -> Vec<Item> {
-    let kind = say!("history.commit");
     let times: Vec<String> = log
         .commits
         .iter()
@@ -135,7 +133,7 @@ fn revision_rows(log: &crate::vcs::BranchLog, now: i64) -> Vec<Item> {
                 }
             };
             Item::Revision(
-                super::versions::commit_row(time, wide, &kind, &written, &c.subject, &c.short),
+                super::versions::commit_row(time, wide, &c.short, &written, &c.subject),
                 Revision {
                     hash: c.hash.clone(),
                     short: c.short.clone(),

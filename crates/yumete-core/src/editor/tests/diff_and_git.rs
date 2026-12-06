@@ -525,8 +525,9 @@ fn bare_git_changed_lists_the_branch_s_commits_and_their_names() {
     );
     assert!(labels[0].contains("[merged]") && labels[0].contains("two, beside the side"));
     assert!(
-        labels[0].ends_with(&two[..7]),
-        "the short hash last: {}",
+        labels[0].contains(&format!("  {}", &two[..7]))
+            && labels[0].ends_with("two, beside the side"),
+        "the short hash after the time, the message last: {}",
         labels[0]
     );
 

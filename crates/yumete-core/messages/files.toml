@@ -898,12 +898,6 @@ zhs = "读不出这个版本：{0}"
 en = "cannot read this version: {0}"
 
 [[message]]
-# :history 提交那一段裏，每一行寫明種類的那一欄（草稿）
-key = "history.commit"
-zhs = "提交"
-en = "commit"
-
-[[message]]
 # :history 的提交行：那個提交裏的內容不是文本（讀不成任何一種編碼，或者帶 NUL 字節）（草稿）
 key = "history.commit-unreadable"
 zhs = "这个提交里的内容不是文本"

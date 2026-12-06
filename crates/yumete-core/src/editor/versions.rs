@@ -1104,12 +1104,10 @@ fn saved_rows(shelf: &Shelf, now: i64) -> Vec<Item> {
         .collect()
 }
 
-/// **The commits' rows**, in git's order, newest first: the time, the word
-/// that says the row is a commit, the first line of the message, and the
-/// short hash last. The word and the hash are in the row so they can be
-/// typed: the word leaves the commits alone on the list, a hash finds one.
+/// **The commits' rows**, in git's order, newest first: the time, the short
+/// hash, and the first line of the message. The hash is in the row so it
+/// can be typed: its first letters find the commit.
 fn commit_rows(commits: &[crate::vcs::Commit], now: i64) -> Vec<Item> {
-    let kind = say!("history.commit");
     let times: Vec<String> = commits.iter().map(|c| row_time(c.time, now)).collect();
     let wide = times.iter().map(|t| t.chars().count()).max().unwrap_or(0);
     commits
@@ -1117,29 +1115,28 @@ fn commit_rows(commits: &[crate::vcs::Commit], now: i64) -> Vec<Item> {
         .zip(&times)
         .map(|(c, time)| {
             Item::Commit(
-                commit_row(time, wide, &kind, "", &c.subject, &c.short),
+                commit_row(time, wide, &c.short, "", &c.subject),
                 c.hash.clone(),
             )
         })
         .collect()
 }
 
-/// **One commit's row**: the time padded to `wide`, the word that says
-/// what the row is, the names on the commit when it has any, the first
-/// line of the message, and the short hash last.
+/// **One commit's row**: the time padded to `wide`, the short hash where
+/// the other rows say what they are (a hash already says "commit"), the
+/// names on the commit when it has any, and the first line of the message.
 pub(super) fn commit_row(
     time: &str,
     wide: usize,
-    kind: &str,
+    short: &str,
     labels: &str,
     subject: &str,
-    short: &str,
 ) -> String {
     let subject = subject.replace('\t', " ");
     let subject = subject.trim();
     match labels.is_empty() {
-        true => format!("{time:<wide$}  {kind}  {subject}  {short}"),
-        false => format!("{time:<wide$}  {kind}  {labels}  {subject}  {short}"),
+        true => format!("{time:<wide$}  {short}  {subject}"),
+        false => format!("{time:<wide$}  {short}  {labels}  {subject}"),
     }
 }
 
@@ -2064,17 +2061,20 @@ mod tests {
             "newest first, a slash in the message or not"
         );
         let row = shown[3].label();
-        assert!(row.contains(&say!("history.commit")), "{row}");
-        assert!(row.contains("notes/more: a second line"), "{row}");
+        let hash = short(&file, &second);
         assert!(
-            row.ends_with(&short(&file, &second)),
-            "the short hash last: {row}"
+            row.contains(&format!("  {hash}  ")),
+            "the hash after the time: {row}"
         );
-        // Typing the kind leaves that kind, and no rule lies about blocks.
-        for c in say!("history.commit").chars() {
+        assert!(
+            row.ends_with("notes/more: a second line"),
+            "the message last: {row}"
+        );
+        // Typing a hash leaves its commit, and no rule lies about blocks.
+        for c in hash.chars() {
             ed.on_key(Key::Char(c));
         }
-        assert_eq!(rows(&ed).len(), 2);
+        assert_eq!(rows(&ed).len(), 1);
         assert!(ed.picker().unwrap().rules_after().is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
