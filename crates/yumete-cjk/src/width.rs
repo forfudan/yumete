@@ -239,14 +239,29 @@ pub fn is_ambiguous(s: &str) -> bool {
 /// Tabs and line breaks are contextual and handled separately — a tab's width
 /// depends on the cursor's column (see [`tab_width_at`]).
 ///
-/// Note: `unicode-width` is still imperfect for some emoji ZWJ sequences (for
-/// example 🤦🏼‍♂️), a known upstream limitation.
+/// **An emoji is one cluster two cells wide however it is built** (#1120),
+/// as Ghostty, kitty, WezTerm and iTerm2 draw it: a ZWJ sequence (🤦🏼‍♂️,
+/// 👨‍👩‍👧), a flag's pair of regional indicators (🇨🇳), a skin tone (👍🏽), a
+/// VS16 (❤️, and the keycap #️⃣, whose base is ASCII). `unicode-width` 0.2
+/// reads every one of these whole, and so does ratatui, which lays the row out
+/// with the same crate.
+///
+/// Note: **ﾊﾟ and ｶﾞ are one cell**, and terminals do not agree. Unicode gives
+/// the half-width voiced marks U+FF9E and U+FF9F the `Grapheme_Extend`
+/// property, so the cluster keeps the mark with its kana and the mark counts
+/// zero; a terminal that measures by cluster, such as Ghostty by default, draws
+/// the pair in one cell. One that measures each code point with `wcwidth`,
+/// which counts the mark as a half-width character of its own, draws two, and
+/// the rest of that row sits one cell right of where the editor put it. The
+/// cluster's reading is kept: it is the standard's, and it is the one ratatui
+/// lays out, so the page and the renderer agree.
 pub fn grapheme_width(g: &str) -> usize {
     match g.as_bytes().first() {
         None => 0,
         // ASCII fast path: examining the first byte is enough, and a cluster that
-        // starts with ASCII is single-width regardless of any combining marks.
-        Some(&b) if b <= 127 => 1,
+        // starts with ASCII is single-width regardless of any combining marks —
+        // except a VS16, which asks for the emoji: `#️⃣` is two cells.
+        Some(&b) if b <= 127 && !g.contains('\u{fe0f}') => 1,
         _ => str_width(g).max(1),
     }
 }
@@ -405,6 +420,36 @@ mod tests {
         assert_eq!(grapheme_width("😀"), 2);
         // The empty string is zero.
         assert_eq!(grapheme_width(""), 0);
+    }
+
+    /// #1120. Each of these is one cluster, and its width is the one the
+    /// whole run gets too, so a row measured either way lines up.
+    #[test]
+    fn an_emoji_sequence_is_one_cluster_two_cells_wide() {
+        for (g, cells) in [
+            ("🤦🏼\u{200d}♂\u{fe0f}", 2),    // ZWJ, a skin tone and a VS16
+            ("👨\u{200d}👩\u{200d}👧", 2), // a family joined by ZWJs
+            ("🇨🇳", 2),                     // a flag's two regional indicators
+            ("❤\u{fe0f}", 2),              // VS16 on a one-cell heart
+            ("👍🏽", 2),                     // a skin tone
+            ("#\u{fe0f}\u{20e3}", 2),      // a keycap, on an ASCII base
+            ("ﾊﾟ", 1),                      // half-width kana and its voiced mark
+            ("ｶﾞ", 1),
+        ] {
+            assert_eq!(crate::grapheme_count(g), 1, "{g} is one cluster");
+            assert_eq!(grapheme_width(g), cells, "{g}");
+            assert_eq!(str_width(g), cells, "{g} as a run");
+            let chars: Vec<char> = g.chars().collect();
+            assert_eq!(
+                crate::cells_per_char(&chars).iter().sum::<usize>(),
+                cells,
+                "{g} per char"
+            );
+        }
+        // A heart without its VS16 is the text one, one cell.
+        assert_eq!(grapheme_width("❤"), 1);
+        // A lone regional indicator is one cell, as Annex #11 says.
+        assert_eq!(grapheme_width("🇨"), 1);
     }
 
     #[test]
