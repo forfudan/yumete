@@ -79,7 +79,12 @@ fn a_missing_program_run_without_a_shell_is_named_as_by_the_shell() {
             path: file.clone(),
         };
         assert_eq!(
-            super::run_for_language(&mut editor, &config, &run),
+            super::run_for_language(
+                &mut editor,
+                &config,
+                &run,
+                &crate::server::Servers::default()
+            ),
             want,
             "{kind:?}"
         );
@@ -89,6 +94,85 @@ fn a_missing_program_run_without_a_shell_is_named_as_by_the_shell() {
         .expect("nothing to start");
     assert_eq!(server, want);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **`:format` on a `.mojo` runs the project's own `mojo`**, wherever it was
+/// installed — `.venv/bin` by uv or pip, `.pixi/envs/<env>/bin` by pixi —
+/// once the folder is trusted, and a pixi one in its environment.
+///
+/// Until then the trust question is put and the text is left as it was.
+#[cfg(unix)]
+#[test]
+fn mojo_formats_with_the_projects_own_mojo_once_the_folder_is_trusted() {
+    use std::os::unix::fs::PermissionsExt;
+    use yumete_core::say;
+    for (case, bin) in [("venv", ".venv/bin"), ("pixi", ".pixi/envs/default/bin")] {
+        let dir =
+            std::env::temp_dir().join(format!("yumete-mojo-format-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::create_dir_all(dir.join(bin)).unwrap();
+        std::fs::create_dir_all(dir.join(".pixi/envs/default/share/max")).unwrap();
+        // A stand-in for `mojo format -q -`: refuses any other arguments,
+        // capitalises standard input, and says which MODULAR_HOME it got.
+        let mojo = dir.join(bin).join("mojo");
+        std::fs::write(
+            &mojo,
+            "#!/bin/sh
+[ \"$1 $2 $3\" = \"format -q -\" ] || exit 3
+             tr a-z A-Z
+printf '%s' \"${MODULAR_HOME:-none}\"
+",
+        )
+        .unwrap();
+        std::fs::set_permissions(&mojo, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let file = dir.join("src").join("a.mojo");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "fn main():\n    pass\n").unwrap();
+
+        let mut editor = Editor::new();
+        editor.open_file(&file).unwrap();
+        // The factory's runner and no servers, so trusting starts nothing.
+        let config = Config {
+            language: yumete_config::factory_runners(),
+            ..Config::default()
+        };
+        let run = yumete_core::editor::LanguageRun {
+            verb: "format".to_string(),
+            language: "mojo".to_string(),
+            path: file.clone(),
+        };
+        let mut servers = crate::server::Servers::default();
+        assert_eq!(
+            super::run_for_language(&mut editor, &config, &run, &servers),
+            say!("language.waits-for-trust", "format", "mojo"),
+            "{case}"
+        );
+        assert!(editor.query().is_some(), "{case}: the question is put");
+        assert_eq!(editor.current_buffer().text(), "fn main():\n    pass\n");
+
+        // `:workspace-trust` finds the folder by the formatter's program.
+        servers.obey(
+            yumete_core::editor::LspControl::Trust(None),
+            &mut editor,
+            &config,
+        );
+        assert_eq!(
+            super::run_for_language(&mut editor, &config, &run, &servers),
+            say!("language.replaced", "format"),
+            "{case}"
+        );
+        let text = editor.current_buffer().text();
+        assert!(
+            text.starts_with("FN MAIN():\n    PASS\n"),
+            "{case}: {text:?}"
+        );
+        match case {
+            "pixi" => assert!(text.ends_with("share/max"), "{text:?}"),
+            _ => assert!(text.ends_with("none"), "a .venv is run as it is: {text:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// A whole novel goes through `!` without deadlocking.

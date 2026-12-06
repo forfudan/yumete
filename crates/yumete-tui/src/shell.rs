@@ -451,10 +451,16 @@ pub(crate) fn shellexpand(path: &str) -> String {
 /// to declare these, and a project's config is where they belong: whether a
 /// `.typ` is formatted by `typstfmt` is a fact about this book, not about the
 /// editor.
+///
+/// Warning: **The program is looked for as a server is** ([`crate::server::Servers::program_to_run`]):
+/// in the project first, a project's own copy only once its folder is trusted,
+/// and a pixi one in its environment. `mojo` lives in the project far more
+/// often than on `PATH`.
 pub(crate) fn run_for_language(
     editor: &mut Editor,
     config: &Config,
     want: &yumete_core::editor::LanguageRun,
+    servers: &crate::server::Servers,
 ) -> String {
     // 外部程序跑在工作路徑上，同 `!cmd`。
     let here = editor.working_dir();
@@ -480,13 +486,27 @@ pub(crate) fn run_for_language(
     let Some((program, args)) = argv.split_first() else {
         return say!("command.broken-line", runner.run);
     };
+    // A server is started by `:preview`, which looks for it itself.
+    let at = match runner.kind {
+        yumete_config::RunKind::Server => std::path::PathBuf::from(program),
+        _ => {
+            use crate::server::ToRun;
+            match servers.program_to_run(editor, program) {
+                ToRun::At(at) => at,
+                ToRun::Asked => return say!("language.waits-for-trust", want.verb, program),
+                ToRun::Untrusted => return say!("language.untrusted", want.verb, program),
+                // Run by its name, so the system's answer names it missing.
+                ToRun::Missing => std::path::PathBuf::from(program),
+            }
+        }
+    };
     match runner.kind {
         // The buffer goes in and comes back: the file on disk is not touched,
         // so a formatter that fails cannot destroy anything, and `u` takes the
         // formatting back like any other edit.
         yumete_config::RunKind::Filter => {
             let text = editor.current_buffer().text();
-            match run_program(program, args, Some(&text), &here) {
+            match run_program(&at, args, Some(&text), &here) {
                 Ok(ran) if ran.ok => {
                     // **整份進去，整份回來。** 不走 `provide_pipe_output`：
                     // 那一支換的是選區——Normal 模式下選區是一個字，於是整份格
@@ -505,7 +525,7 @@ pub(crate) fn run_for_language(
             if editor.current_buffer().is_modified() {
                 return say!("language.save-first");
             }
-            match run_program(program, args, None, &here) {
+            match run_program(&at, args, None, &here) {
                 Ok(ran) if ran.ok => {
                     let _ = editor.current_buffer_mut().reread();
                     say!("language.done", want.verb)
@@ -528,14 +548,15 @@ fn cannot_run(program: &str, err: &io::Error) -> String {
         .unwrap_or_else(|| say!("language.cannot-run", err))
 }
 
-/// Run a program **directly**, with no shell between.
+/// Run a program **directly**, with no shell between, in its environment
+/// when it lives in one ([`crate::server::command_at`]).
 fn run_program(
-    program: &str,
+    program: &std::path::Path,
     args: &[String],
     input: Option<&str>,
     in_dir: &std::path::Path,
 ) -> io::Result<Ran> {
-    let mut child = std::process::Command::new(program)
+    let mut child = crate::server::command_at(program)
         .args(args)
         .current_dir(in_dir)
         .stdin(match input.is_some() {

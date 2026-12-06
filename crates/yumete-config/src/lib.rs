@@ -3718,7 +3718,7 @@ pub struct Config {
     pub keys: KeyConfig,
     pub export: ExportConfig,
     /// What each language can be told to run, by verb: `preview`, `format`, and
-    /// whatever else a reader names.
+    /// whatever else a reader names. Some come filled in ([`factory_runners`]).
     pub language: HashMap<String, HashMap<String, Runner>>,
     /// **Which program answers for a language** (#53/#54) — 語言名 → 候選。
     ///
@@ -3928,6 +3928,32 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
             ],
         ),
     ])
+}
+
+/// **The `[language.*]` commands that come filled in**: Mojo's `format`.
+///
+/// `mojo format -q -` reads the text on standard input and writes it back
+/// formatted, helix's formatter for Mojo, so it is a `filter`: nothing is
+/// saved first, and `u` takes the formatting back.
+///
+/// Warning: **Its `mojo` is looked for as a server is**, in the project first,
+/// because Mojo is installed into a project's environment (`.pixi/envs/…/bin`
+/// with pixi, `.venv/bin` with uv or pip) and seldom on `PATH`; a project's
+/// own copy runs only once its folder is trusted, and a pixi one in its
+/// environment. That is the front end's half (`run_for_language`).
+///
+/// Writing a verb replaces that one verb; `run = ""` takes it away.
+pub fn factory_runners() -> HashMap<String, HashMap<String, Runner>> {
+    HashMap::from([(
+        "mojo".to_string(),
+        HashMap::from([(
+            "format".to_string(),
+            Runner {
+                run: "mojo format -q -".to_string(),
+                kind: RunKind::Filter,
+            },
+        )]),
+    )])
 }
 
 /// **How `:export` sets a page**: all of it, and nothing from
@@ -4766,6 +4792,10 @@ impl Config {
             let mut verbs: Vec<_> = verbs.iter().collect();
             verbs.sort_by(|a, b| a.0.cmp(b.0));
             for (verb, runner) in verbs {
+                // `run = ""` takes a verb away; there is nothing to check.
+                if runner.run.trim().is_empty() {
+                    continue;
+                }
                 let checked = Runner {
                     run: runner.run.clone(),
                     kind: RunKind::parse(runner.kind.as_deref().unwrap_or("")).unwrap_or_default(),
@@ -6499,12 +6529,21 @@ fn languages_into(
     runners: &mut HashMap<String, HashMap<String, Runner>>,
     servers: &mut HashMap<String, Vec<Server>>,
 ) {
-    // **What each language can be told to run.** A command that will not
-    // do what it says is a config error, said with the file, rather
-    // than a program that runs and does something else — see [`Runner`].
+    // **What each language can be told to run**: the ones that come filled
+    // in, then the file's, verb by verb. A command that will not do what it
+    // says is a config error, said with the file, rather than a program that
+    // runs and does something else — see [`Runner`].
+    //
+    // Warning: **An empty `run` takes the verb away**, as `command = ""` turns
+    // a server off: otherwise a filled-in command could not be refused.
+    *runners = factory_runners();
     for (language, verbs) in raw_runners {
-        let mut here: HashMap<String, Runner> = HashMap::new();
+        let here = runners.entry(language).or_default();
         for (verb, raw) in verbs {
+            if raw.run.trim().is_empty() {
+                here.remove(&verb);
+                continue;
+            }
             let Some(kind) = RunKind::parse(raw.kind.as_deref().unwrap_or("")) else {
                 continue;
             };
@@ -6514,8 +6553,8 @@ fn languages_into(
             }
             here.insert(verb, runner);
         }
-        runners.entry(language).or_default().extend(here);
     }
+    runners.retain(|_, verbs| !verbs.is_empty());
     // **The two that come filled in, then whatever the file says.** A
     // named language replaces the built-in one outright rather than
     // merging into it: half of somebody else's command line and half of
@@ -7388,6 +7427,40 @@ mod runner_tests {
         let typst = config.language.get("typst").expect("typst");
         assert_eq!(typst["preview"].kind, RunKind::Server);
         assert_eq!(config.language["markdown"]["format"].kind, RunKind::Once);
+    }
+
+    /// **Mojo formats out of the box**: `mojo format` as a filter, so the
+    /// text goes in on standard input and `u` takes it back.
+    #[test]
+    fn mojo_comes_with_a_formatter_that_a_verb_of_your_own_replaces() {
+        let bare = Config::from_toml("");
+        assert_eq!(
+            bare.language["mojo"]["format"],
+            Runner {
+                run: "mojo format -q -".into(),
+                kind: RunKind::Filter,
+            }
+        );
+        assert_eq!(bare.language, factory_runners());
+        assert_eq!(
+            bare.language["mojo"]["format"].argv("/書/a.mojo").unwrap(),
+            ["mojo", "format", "-q", "-"],
+            "the file goes in on standard input, not by name"
+        );
+
+        // A verb written replaces that verb, and adds to the rest.
+        let mine = Config::from_toml(
+            "[language.mojo]\nformat = { run = \"pixi run mojo format {file}\" }\n\
+             check = { run = \"mojo build {file}\" }\n",
+        );
+        assert_eq!(mine.language["mojo"]["format"].kind, RunKind::Once);
+        assert_eq!(mine.language["mojo"]["check"].run, "mojo build {file}");
+
+        // `run = ""` takes it away, and is not a complaint.
+        let (off, problems) =
+            Config::from_toml_saying("[language.mojo]\nformat = { run = \"\" }\n");
+        assert!(!off.language.contains_key("mojo"), "{:?}", off.language);
+        assert!(problems.is_empty(), "{problems:?}");
     }
 
     /// `[lsp.<語言>]` — 哪個程序替這種文件說話（#53/#54）。

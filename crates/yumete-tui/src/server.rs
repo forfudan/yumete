@@ -2134,6 +2134,41 @@ impl Servers {
         });
     }
 
+    /// **Which copy of `program` a language's command runs** (`:format`,
+    /// `:run`): looked for as a server is, from the current file up, and
+    /// behind the same trust ([`crate::trust`]).
+    ///
+    /// Warning: **The same lookup, not a second one.** A formatter is a
+    /// program the project may carry as well (`mojo` lives in the pixi
+    /// environment beside `mojo-lsp-server`), so looking only on `PATH` would
+    /// miss it, and looking in the project without the question would run a
+    /// cloned folder's program unasked.
+    pub(crate) fn program_to_run(&self, editor: &mut Editor, program: &str) -> ToRun {
+        let here = Self::look_from(editor);
+        let record = editor.kept_file(crate::trust::FILE);
+        let trust = |folder: &Path| self.trust.of(folder, record.as_deref());
+        match locate(program, Some(&here), trust) {
+            Located::At(at) => ToRun::At(at),
+            Located::Ask {
+                at,
+                folder,
+                fallback,
+            } => {
+                editor.ask_about_a_project_program(
+                    program,
+                    &crate::trust::shown(&at),
+                    &folder,
+                    &crate::trust::shown(&folder),
+                    crate::trust::tracked(&at),
+                    fallback.is_some(),
+                );
+                ToRun::Asked
+            }
+            Located::Missing if in_the_project(program, Some(&here)).is_some() => ToRun::Untrusted,
+            Located::Missing => ToRun::Missing,
+        }
+    }
+
     /// **The current file's servers, stopped and looked for again**, every
     /// reason not to start forgotten — [`LspControl::Restart`] without its
     /// own words.
@@ -2148,18 +2183,36 @@ impl Servers {
         self.follow(editor, config);
     }
 
-    /// **The first of the current file's servers that its project keeps a
-    /// copy of**, and the folder that keeps it.
+    /// **The first of the current file's programs that its project keeps a
+    /// copy of** — its servers, then its `[language.*]` commands — and the
+    /// folder that keeps it.
     fn project_program(
         &mut self,
         editor: &Editor,
         config: &yumete_config::Config,
     ) -> Option<(String, PathBuf)> {
-        let language = self.find(editor, config)?;
         let here = Self::look_from(editor);
-        config.lsp.get(language)?.iter().find_map(|server| {
-            in_the_project(&server.command, Some(&here))
-                .map(|(_, folder)| (server.command.clone(), folder))
+        // The servers first, then the programs of the file's own commands
+        // (`[language.*]`), which go through the same question.
+        let servers: Vec<String> = self
+            .find(editor, config)
+            .and_then(|language| config.lsp.get(language))
+            .into_iter()
+            .flatten()
+            .map(|server| server.command.clone())
+            .collect();
+        let mut verbs: Vec<(&String, &yumete_config::Runner)> = config
+            .language
+            .get(editor.current_buffer().syntax().name())
+            .into_iter()
+            .flatten()
+            .collect();
+        verbs.sort_by_key(|(verb, _)| *verb);
+        let runners = verbs
+            .into_iter()
+            .filter_map(|(_, runner)| runner.argv("")?.into_iter().next());
+        servers.into_iter().chain(runners).find_map(|command| {
+            in_the_project(&command, Some(&here)).map(|(_, folder)| (command, folder))
         })
     }
 
@@ -2593,6 +2646,36 @@ fn locate(command: &str, from: Option<&Path>, trust: impl Fn(&Path) -> Trust) ->
         },
         Trust::Never | Trust::NotNow => on_path(command).map_or(Located::Missing, Located::At),
     }
+}
+
+/// **Which copy of a `[language.*]` command's program runs** ([`Servers::program_to_run`]).
+pub(crate) enum ToRun {
+    /// Run this one.
+    At(PathBuf),
+    /// The project keeps its own copy and nobody has said whether its folder
+    /// may run it: the question is put, and nothing runs until it is answered.
+    Asked,
+    /// The project keeps its own copy, its folder is not trusted, and `PATH`
+    /// has none.
+    Untrusted,
+    /// Neither the project nor `PATH` has one.
+    Missing,
+}
+
+/// **A program started directly at `at`**, in its pixi environment when it
+/// lives in one ([`in_its_environment`]): a `mojo` from `.pixi/envs` needs
+/// that environment as much as `mojo-lsp-server` does.
+///
+/// Warning: **A `.venv` gets nothing added, and needs nothing.** The `mojo`
+/// that `uv add mojo` or `pip install mojo` puts in `.venv/bin` is the
+/// wheel's console script: its first line names the environment's own
+/// Python, and it sets the `MODULAR_*` paths to the wheel and finds
+/// `mblack` beside itself before it hands over to the compiler. So it runs
+/// as it is, without the environment being activated.
+pub(crate) fn command_at(at: &Path) -> Command {
+    let mut command = Command::new(at);
+    let _ = in_its_environment(&mut command, at);
+    command
 }
 
 /// **Where the project keeps `command`**, and the folder that keeps it — the
@@ -3223,6 +3306,67 @@ mod tests {
             );
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A language's command finds its program as a server does**: the
+    /// project's `mojo`, from `.venv/bin` (uv, pip) or `.pixi/envs` (pixi),
+    /// asked about first, run once trusted, refused once excluded; and only
+    /// the pixi one is given an environment.
+    #[test]
+    fn a_formatters_program_is_found_in_the_project_behind_the_trust_question() {
+        for (case, bin) in [("venv", ".venv/bin"), ("pixi", ".pixi/envs/default/bin")] {
+            let dir = tmp().join(format!("yumete-trust-runner-{case}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join(".git")).unwrap();
+            std::fs::create_dir_all(dir.join(bin)).unwrap();
+            std::fs::create_dir_all(dir.join(".pixi/envs/default/share/max")).unwrap();
+            let program = "yumete-sample-mojo-9x";
+            std::fs::write(dir.join(bin).join(program), "#!/bin/sh\n").unwrap();
+            let file = dir.join("a.mojo");
+            std::fs::write(&file, "fn main():\n    pass\n").unwrap();
+            let mut editor = Editor::new();
+            editor.open_file(&file).unwrap();
+            let (mine, folder) =
+                in_the_project(program, Some(&Servers::look_from(&editor))).expect("found");
+
+            let mut servers = Servers::default();
+            assert!(matches!(
+                servers.program_to_run(&mut editor, program),
+                ToRun::Asked
+            ));
+            assert!(editor.query().is_some(), "{case}: asked before it runs");
+            servers.trust.say(&folder, Trust::Trusted, None).unwrap();
+            assert!(
+                matches!(servers.program_to_run(&mut editor, program), ToRun::At(at) if at == mine),
+                "{case}: trusted, the project's own"
+            );
+            servers.trust.say(&folder, Trust::Never, None).unwrap();
+            assert!(
+                matches!(
+                    servers.program_to_run(&mut editor, program),
+                    ToRun::Untrusted
+                ),
+                "{case}: excluded, and PATH has none"
+            );
+
+            let given: std::collections::HashMap<String, String> = command_at(&mine)
+                .get_envs()
+                .filter_map(|(k, v)| {
+                    Some((
+                        k.to_string_lossy().into_owned(),
+                        v?.to_string_lossy().into_owned(),
+                    ))
+                })
+                .collect();
+            match case {
+                "pixi" => {
+                    assert!(given["MODULAR_HOME"].ends_with("max"), "{given:?}");
+                    assert!(given["PATH"].starts_with(&*mine.parent().unwrap().to_string_lossy()));
+                }
+                _ => assert!(given.is_empty(), "a .venv's mojo sets its own: {given:?}"),
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     /// **項目自己帶的那個可執行檔找得到，而且贏過 `PATH`**。

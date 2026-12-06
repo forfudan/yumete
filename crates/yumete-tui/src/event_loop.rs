@@ -1618,7 +1618,7 @@ fn answer_requests(
     // editor says which verb and which file, the config says what
     // to run, and the front end is the only one that can run it.
     if let Some(want) = editor.take_language_run() {
-        let said = run_for_language(editor, config, &want);
+        let said = run_for_language(editor, config, &want, servers);
         editor.set_status(said);
     }
     // **A link the reader followed** (Feature #285). The editor

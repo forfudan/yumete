@@ -610,6 +610,18 @@ en = "text unchanged: {0}"
 
 
 [[message]]
+# :format 等要跑的程序項目裏自帶一份，文件夾没信任，PATH 上也没有：{0} 動作名，{1} 命令名（草稿）
+key = "language.untrusted"
+zhs = "{0} 没有运行：项目里的 {1} 没信任，PATH 上也没有；:workspace-trust 信任这个文件夹"
+en = "{0} not run: the project's {1} is not trusted and PATH has none; :workspace-trust trusts this folder"
+
+[[message]]
+# :format 等要跑的程序項目裏自帶一份，正在問能不能用：{0} 動作名，{1} 命令名（草稿）
+key = "language.waits-for-trust"
+zhs = "{0} 还没运行：先回答能不能用项目里的 {1}，再运行一次"
+en = "{0} not run yet: say whether the project's {1} may run, then run it again"
+
+[[message]]
 # 換方案時順帶報面板
 key = "scheme.panel-is"
 zhs = "面板 {0}"
