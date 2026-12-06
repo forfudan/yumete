@@ -18,6 +18,7 @@ mod help_crib;
 mod import_opens;
 mod import_signals;
 mod inert_notice;
+mod open_at_place;
 mod own_output;
 mod pager_stdin;
 mod preview_heading;

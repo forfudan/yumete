@@ -103,6 +103,10 @@ const VALUED_SWITCHES: [(&str, SetFrom); 4] = [
 #[derive(Default)]
 pub(crate) struct Cli {
     pub(crate) files: Vec<String>,
+    /// Where each of [`Self::files`] opens, one entry per file: the line
+    /// and column a `檔:12:5` or a `+12` named (#1121), `None` for the line
+    /// it was left on.
+    pub(crate) places: Vec<Option<Place>>,
     pub(crate) force_preview: bool,
     pub(crate) force_layout: Option<Layout>,
     pub(crate) force_table: bool,
@@ -235,9 +239,50 @@ impl Cli {
     }
 }
 
+/// A line of a file and a character of that line, both counted from 1, as
+/// grep and compilers print them.
+pub(crate) type Place = (usize, Option<usize>);
+
+/// **`檔:12` and `檔:12:5`, read off a file argument** (#1121), the way
+/// `ye --grep`, grep and every compiler print a place.
+///
+/// Warning: **Only when the whole of it is not a file and the part before is**.
+/// A file can be called `a.md:3`, and naming it opens it; and on Windows the
+/// colon after a drive letter is not a line — `C:\稿\一.md:3` is the file
+/// `C:\稿\一.md` at line 3, and it is read from the right, so the drive is
+/// never mistaken for a path of its own.
+pub(crate) fn file_and_place(arg: &str) -> (String, Option<Place>) {
+    let is_file = |name: &str| {
+        !name.is_empty() && std::path::Path::new(&yumete_config::expand_tilde(name)).is_file()
+    };
+    if std::path::Path::new(&yumete_config::expand_tilde(arg)).exists() {
+        return (arg.to_string(), None);
+    }
+    fn number(text: &str) -> Option<(&str, usize)> {
+        let (rest, digits) = text.rsplit_once(':')?;
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        Some((rest, digits.parse().ok()?))
+    }
+    if let Some((rest, last)) = number(arg) {
+        if let Some((path, line)) = number(rest).filter(|(path, _)| is_file(path)) {
+            return (path.to_string(), Some((line, Some(last))));
+        }
+        if is_file(rest) {
+            return (rest.to_string(), Some((last, None)));
+        }
+    }
+    (arg.to_string(), None)
+}
+
 /// **Read the command line** (without the program's own name).
 pub(crate) fn parse_args(args: &[String]) -> Result<Cli, ExitCode> {
     let mut cli = Cli::default();
+    // **vim's `+12`** (#1121): the line the next file named opens at, or the
+    // last one named before it, as `ye 稿.md +12` is written too. A bare `+`
+    // is the last line, as in vim.
+    let mut line_for_next: Option<(String, usize)> = None;
     // **還欠着一個值的那個旗標**。
     //
     // Warning: **值收不到要當場死**。只在下一輪循環裏看一眼的閂，走完就沒人問了：
@@ -483,7 +528,32 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Cli, ExitCode> {
                 eprintln!("try 'yumete --help'");
                 return Err(ExitCode::from(2));
             }
-            s => cli.files.push(s.to_string()),
+            s if s.starts_with('+') && s[1..].bytes().all(|b| b.is_ascii_digit()) => {
+                let line = match &s[1..] {
+                    "" => usize::MAX,
+                    digits => digits.parse().unwrap_or(usize::MAX),
+                };
+                line_for_next = Some((s.to_string(), line));
+            }
+            s => {
+                let (file, place) = file_and_place(s);
+                let place = match line_for_next.take() {
+                    Some((_, line)) => Some((line, None)),
+                    None => place,
+                };
+                cli.files.push(file);
+                cli.places.push(place);
+            }
+        }
+    }
+    if let Some((written, line)) = line_for_next {
+        match cli.places.last_mut() {
+            Some(place) => *place = Some((line, None)),
+            None => {
+                eprintln!("yumete: {written} is a line in a file, and no file is named");
+                eprintln!("try 'yumete --help'");
+                return Err(ExitCode::from(2));
+            }
         }
     }
 

@@ -362,6 +362,43 @@ fn opening_a_file_by_name_goes_back_to_where_i_was() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// #1121. **A place named on the command line wins over the line the file
+/// was left on**, and its column counts characters, as `ye --grep` prints it.
+#[test]
+fn a_place_named_when_opening_wins_over_the_remembered_line() {
+    let dir = tmp().join(format!("yumete-open-at-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    let one = dir.join("ch01.md");
+    let mut text: String = (1..=40).map(|n| format!("第{n}行\n")).collect();
+    text.push_str("甲乙丙丁\n");
+    std::fs::write(&one, text).unwrap();
+
+    let mut ed = Editor::new();
+    ed.knows_its_paths(dir.join("nothing.toml"), dir.join("data"));
+    ed.open_file(&one).unwrap();
+    ed.goto_line(20);
+    ed.save_session();
+
+    let mut ed = Editor::new();
+    ed.knows_its_paths(dir.join("nothing.toml"), dir.join("data"));
+    ed.open_file(&one).unwrap();
+    ed.open_at(41, Some(3));
+    assert_eq!(ed.cursor_line(), 40, "the line named, not the one left on");
+    let rope = ed.current_buffer().rope();
+    assert_eq!(rope.char(ed.cursor()), '丙', "the third character");
+
+    // A column past the line's end is its last character; a line past the
+    // file's end is its last line.
+    ed.open_at(41, Some(99));
+    assert_eq!(ed.current_buffer().rope().char(ed.cursor()), '丁');
+    ed.open_at(1, None);
+    ed.open_at(usize::MAX, None);
+    assert_eq!(ed.cursor_line(), 40);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn closing_a_file_does_not_send_a_jump_into_a_different_one() {
     // `close_buffer` removes one and every later buffer shifts down, so a

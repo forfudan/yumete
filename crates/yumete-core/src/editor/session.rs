@@ -864,6 +864,26 @@ impl Editor {
         }
     }
 
+    /// **`ye 檔:12:5` and `ye +12 檔`** (#1121): the cursor on line `line` of
+    /// the file just opened, at character `column` of that line — both
+    /// counted from 1, as `ye --grep`, grep and compilers print them. With no
+    /// column it is the line's first non-blank, where `:12` puts it; a
+    /// column past the line's end is its last character.
+    ///
+    /// Called after the open, so it is said over the line the file was left
+    /// on: the place named on the command line is the one asked for.
+    pub fn open_at(&mut self, line: usize, column: Option<usize>) {
+        self.move_to_line(line);
+        if let Some(column) = column {
+            let rope = self.current_buffer().rope();
+            let start = rope.line_to_char(rope.char_to_line(self.sel.head()));
+            let last = motion::line_end(rope, start).saturating_sub(1).max(start);
+            self.move_head((start + column.saturating_sub(1)).min(last));
+        }
+        self.buffers[self.current].save_cursor(self.sel.head());
+        self.centre_here();
+    }
+
     /// Write down which files are open.
     ///
     /// One path per line. A plain list rather than a format, because the only

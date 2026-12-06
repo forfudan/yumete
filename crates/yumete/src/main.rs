@@ -815,7 +815,7 @@ fn open_what_was_asked(
     // **The first file named is the one shown**, as helix and vim open it:
     // `ye a.md b.md` opens on a.md, not b.md.
     let mut first_opened: Option<usize> = None;
-    for file in files {
+    for (file, place) in files.iter().zip(&cli.places) {
         // **`ye 稿/` 開的是那本書，不是一個檔**：不走到 `Buffer::open` 上報「不是
         // 一個檔案」，「打開一本書」正是這個編輯器最常做的事。文件夾只定根，不開緩衝——文件樹會把它攤開。
         if std::path::Path::new(&yumete_config::expand_tilde(file)).is_dir() {
@@ -839,6 +839,10 @@ fn open_what_was_asked(
         // notes.md` is read as text, not Markdown.
         if let Some(syntax) = named_syntax {
             editor.set_syntax(syntax);
+        }
+        // `ye 檔:12:5`, `ye +12 檔`: over the line it was left on.
+        if let Some((line, column)) = *place {
+            editor.open_at(line, column);
         }
     }
     if let Some(first) = first_opened.filter(|&first| first + 1 != editor.buffer_position().0) {
@@ -2909,6 +2913,7 @@ Documentation: https://yumete.shurufa.app/
 
 USAGE:
     yumete [FILE]...
+    yumete FILE:LINE[:COLUMN]   or   yumete +LINE FILE
     COMMAND | yumete -
     COMMAND | yumete --pager
 
@@ -3406,6 +3411,35 @@ fn terminal_width() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1121. **The place is read from the right**, so the colon after a
+    /// drive letter is never a line: on Windows the temporary folder is
+    /// `C:\…`, and the file in it still opens at line 3, column 2.
+    #[test]
+    fn a_place_after_a_file_is_read_from_the_right() {
+        let dir = std::env::temp_dir().join(format!("yumete-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("一.md");
+        std::fs::write(&file, "甲\n").unwrap();
+        let name = file.display().to_string();
+        let read = cli::file_and_place;
+        assert_eq!(read(&format!("{name}:3")), (name.clone(), Some((3, None))));
+        assert_eq!(
+            read(&format!("{name}:3:2")),
+            (name.clone(), Some((3, Some(2))))
+        );
+        assert_eq!(read(&name), (name.clone(), None));
+        // Not a number, or nothing after the colon: a name as it stands.
+        for odd in [
+            format!("{name}:x"),
+            format!("{name}:"),
+            format!("{name}:3:"),
+        ] {
+            assert_eq!(read(&odd), (odd.clone(), None));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// **`--keys` 在兩個鍵之間要補上主循環那一幀**，否則走磁碟的名單走不動。
     ///
