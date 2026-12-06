@@ -23,7 +23,7 @@
 | 旗標 | `c`（逐個問） | 有 `c`，但要人按 | 離屏按不了，不比 |
 
 `vim=None` 那幾式（名單式範圍 `1,3`／`4,1`）由
-`tests.rs::a_substitution_reads_a_dash_as_a_span_and_a_comma_as_a_list` 守着，
+`editor/tests/substitute.rs::a_substitution_reads_a_comma_and_a_dash_as_a_span` 守着，
 這一支只負責「有 vim 拼法的那些」。
 | 大小寫 | `:s` 一律分大小寫 | `--clean` 下 `noignorecase` | 恰好同；`/` 那一頭 yumete 是智能，不在這一支裏 |
 

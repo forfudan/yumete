@@ -151,8 +151,8 @@ CASES = [
 #
 # **不能靠「先白畫一幀」補上**：試過，`多選區` 那張金樣當場變了（`main.rs` 裏
 # `fit_the_page` 上面那一段寫着）。白畫的那一幀給了編輯器一個它本來沒有的視口，
-# 後面每一個動作都落在別的地方。要驗這三個鍵就在 `tests.rs` 裏自己交一個
-# `set_page_span`（`the_vim_hml_go_to_the_screen` 就是那麼做的）。
+# 後面每一個動作都落在別的地方。要驗這三個鍵就在 `editor/tests/motions.rs` 裏
+# 自己交一個 `set_page_span`（`the_vim_hml_go_to_the_screen` 就是那麼做的）。
 
 
 # ── 文本對象──────────────────────────────────────────

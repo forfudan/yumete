@@ -2,7 +2,7 @@
 //!
 //! Warning: **自己一個檔，因為語言是個全局。** `messages::set_language` 寫的是一個
 //! `AtomicU8`，而 cargo 在同一個測試二進制裏是多執行緒跑的：把它放進
-//! `editor/tests.rs` 會讓隔壁幾百條斷言繁體狀態行的測試隨機變紅。整合測試各自
+//! `editor/tests/` 會讓隔壁幾百條斷言繁體狀態行的測試隨機變紅。整合測試各自
 //! 一個行程，這裏改的只影響這個檔。
 
 use yumete_core::messages::{self, Language};
