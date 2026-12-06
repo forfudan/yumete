@@ -988,6 +988,13 @@ pub fn run(
             Ok(Event::FocusGained) => {
                 system_ime.set_focus(true);
                 ime.refresh_user_words();
+                // **The terminal may have gone light or dark while it was
+                // behind**: asked again, and whatever was typed while it
+                // answered goes in ahead of what is still to come.
+                crate::theme::ask_again(config);
+                for event in crate::terminal::typed_keys().into_iter().rev() {
+                    inbox.push_front(event);
+                }
             }
             Ok(_) => {}
             Err(err) => break Err(err),

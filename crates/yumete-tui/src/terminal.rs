@@ -93,14 +93,8 @@ pub(crate) fn spawn_reader() -> (std::sync::mpsc::Receiver<Arrival>, crate::serv
     // everything that is not the terminal's reply would lose the first four
     // tenths of a second of the session. See [`crate::typed_ahead`] for what
     // is kept and what is deliberately not.
-    for c in crate::typed_ahead::take() {
-        let code = match c {
-            '\r' | '\n' => KeyCode::Enter,
-            '\t' => KeyCode::Tab,
-            c => KeyCode::Char(c),
-        };
-        let event = KeyEvent::new(code, KeyModifiers::NONE);
-        if tx.send(Arrival::Terminal(Ok(Event::Key(event)))).is_err() {
+    for event in typed_keys() {
+        if tx.send(Arrival::Terminal(Ok(event))).is_err() {
             break;
         }
     }
@@ -184,6 +178,23 @@ pub(crate) fn spawn_reader() -> (std::sync::mpsc::Receiver<Arrival>, crate::serv
         }
     });
     (rx, doorbell)
+}
+
+/// **What was typed while a probe had the terminal**, as key events: the
+/// bytes [`crate::typed_ahead`] kept, which are only ever printable
+/// characters, `Tab` and `Enter`.
+pub(crate) fn typed_keys() -> Vec<Event> {
+    crate::typed_ahead::take()
+        .into_iter()
+        .map(|c| {
+            let code = match c {
+                '\r' | '\n' => KeyCode::Enter,
+                '\t' => KeyCode::Tab,
+                c => KeyCode::Char(c),
+            };
+            Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+        })
+        .collect()
 }
 
 /// Asked of the key reader: stop reading the terminal ([`pause_the_reader`]).
