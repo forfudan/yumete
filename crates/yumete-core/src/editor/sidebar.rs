@@ -928,8 +928,9 @@ impl Editor {
             }
             crate::sidebar::View::Buffers => {
                 let mut roster = DefaultHasher::new();
-                for buffer in &self.buffers {
-                    (buffer.id(), buffer.is_modified(), buffer.display_name()).hash(&mut roster);
+                let all: Vec<usize> = (0..self.buffers.len()).collect();
+                for (buffer, name) in self.buffers.iter().zip(self.listed_names(&all)) {
+                    (buffer.id(), buffer.is_modified(), name).hash(&mut roster);
                 }
                 Some(Built::Buffers {
                     current: self.current,
@@ -971,14 +972,11 @@ impl Editor {
             View::Buffers => self
                 .buffers
                 .iter()
+                .zip(self.listed_names(&(0..self.buffers.len()).collect::<Vec<_>>()))
                 .enumerate()
-                .map(|(i, b)| Row {
+                .map(|(i, (b, name))| Row {
                     path: b.path().map(Path::to_path_buf).unwrap_or_default(),
-                    name: format!(
-                        "{}{}",
-                        b.display_name(),
-                        if b.is_modified() { " +" } else { "" }
-                    ),
+                    name: format!("{name}{}", if b.is_modified() { " +" } else { "" }),
                     depth: i,
                     is_dir: false,
                     expanded: i == self.current,
@@ -2755,10 +2753,12 @@ impl Editor {
 
     /// Open a picker over the buffers already open (`Space b`).
     pub(super) fn open_buffer_picker(&mut self) {
-        let items = self
-            .listed()
+        let listed = self.listed();
+        let names = self.listed_names(&listed);
+        let items = listed
             .into_iter()
-            .map(|i| crate::picker::Item::Buffer(i, self.buffers[i].display_name()))
+            .zip(names)
+            .map(|(i, name)| crate::picker::Item::Buffer(i, name))
             .collect();
         self.show_the_picker(crate::picker::Picker::new(&say!("picker.buffers"), items));
     }

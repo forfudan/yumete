@@ -3274,3 +3274,54 @@ fn a_piece_right_after_opening_rings() {
     inlet.ring();
     assert_eq!(rings.load(Ordering::SeqCst), 3);
 }
+
+/// **Two tabs of one name show the folders that tell them apart**, each the
+/// shortest tail of its path the other does not end in; a file whose name
+/// is its own keeps the bare name, and so does the status line's.
+#[test]
+fn tabs_of_one_name_are_told_apart_by_their_folders() {
+    let dir = tmp().join(format!("yumete-samename-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for sub in ["ch01", "ch02", "a/x", "b/x"] {
+        std::fs::create_dir_all(dir.join(sub)).unwrap();
+    }
+    let names = |ed: &Editor| -> Vec<String> {
+        ed.buffer_tabs().into_iter().map(|(name, _)| name).collect()
+    };
+    let tail = |parts: &[&str]| -> String {
+        parts
+            .iter()
+            .collect::<std::path::PathBuf>()
+            .to_string_lossy()
+            .into_owned()
+    };
+
+    let mut ed = Editor::new();
+    ed.open_file(dir.join("ch01/index.md")).unwrap();
+    ed.open_file(dir.join("notes.md")).unwrap();
+    assert_eq!(names(&ed)[0], "index.md", "alone, the bare name");
+    ed.open_file(dir.join("ch02/index.md")).unwrap();
+    assert_eq!(
+        names(&ed),
+        [
+            tail(&["ch01", "index.md"]),
+            "notes.md".into(),
+            tail(&["ch02", "index.md"])
+        ]
+    );
+    assert_eq!(ed.current_buffer().display_name(), "index.md");
+
+    // One folder up is not enough when both are called `x`.
+    let mut ed = Editor::new();
+    ed.open_file(dir.join("a/x/index.md")).unwrap();
+    ed.open_file(dir.join("b/x/index.md")).unwrap();
+    assert_eq!(
+        names(&ed),
+        [tail(&["a", "x", "index.md"]), tail(&["b", "x", "index.md"])]
+    );
+
+    // Closing one leaves the other its bare name again.
+    ed.execute(":buffer-close").unwrap();
+    assert_eq!(names(&ed), ["index.md"]);
+    std::fs::remove_dir_all(&dir).ok();
+}

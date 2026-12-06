@@ -1188,17 +1188,22 @@ impl Editor {
     }
 
     /// Every open buffer's name and whether it has unsaved changes — what the
-    /// tab bar draws (Feature #95).
+    /// tab bar draws (Feature #95). Two files of one name are told apart by
+    /// their folders ([`Buffer::names_told_apart`]).
     pub fn buffer_tabs(&self) -> Vec<(String, bool)> {
-        self.listed()
+        let listed = self.listed();
+        let names = self.listed_names(&listed);
+        listed
             .into_iter()
-            .map(|i| {
-                (
-                    self.buffers[i].display_name(),
-                    self.buffers[i].is_modified(),
-                )
-            })
+            .zip(names)
+            .map(|(i, name)| (name, self.buffers[i].is_modified()))
             .collect()
+    }
+
+    /// The names of the buffers at `which`, told apart from one another.
+    pub(super) fn listed_names(&self, which: &[usize]) -> Vec<String> {
+        let buffers: Vec<&Buffer> = which.iter().map(|&i| &self.buffers[i]).collect();
+        Buffer::names_told_apart(&buffers)
     }
 
     /// **The file behind each tab**, in [`Self::buffer_tabs`]' order;

@@ -19,6 +19,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **The code in a language server's documentation is coloured as on the page**, in the `Space k` float, the `Space K` sidebar and the panel beside the word the pointer rests on: the signature and any example, by the grammar of the language its code block names, or of this file's language when the block names none. A block in a language yumete has no grammar for keeps the one colour of inline code. A signature that is not quite code, such as Mojo's and pyright's `(function) def …`, is coloured too.
 - **A mark on the scrollbar's thumb is drawn softer**, half in the thumb's tint, so the thumb stays one band you can find even with a search hit on most lines; off the thumb a mark keeps its full colour.
 - **A kept filter on a picker's list is said under a rule, not lit up**: with `[editor] picker_browse = true`, the count row has a rule above it, filter or not, and a kept filter reads `filter: this · 3/12 · x clears` with only its own words in the text's ink. The reverse-video mark is gone, and the list ends at the same row whether a filter is kept or not.
+- **Tabs of files with the same name show the folders that tell them apart**: `ch01/index.md` and `ch02/index.md`, or `a/x/index.md` and `b/x/index.md` when both folders are called `x`, as VS Code and Sublime Text name them. The same names are used in `Space b` and the buffers sidebar; a file whose name is its own keeps the bare name, and so does the status line.
 
 ### Fixed
 

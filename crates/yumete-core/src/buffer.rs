@@ -3133,6 +3133,55 @@ impl Buffer {
         }
     }
 
+    /// **Each buffer's name, told apart from the others' it is listed with**:
+    /// [`Self::display_name`], and where two files share a name, the
+    /// shortest tail of each path that no other of them ends in —
+    /// `ch01/index.md` beside `ch02/index.md`, `a/x/index.md` beside
+    /// `b/x/index.md` — as VS Code and Sublime Text name their tabs.
+    ///
+    /// Only for a list read side by side (the tab bar, `Space b`, the
+    /// buffers sidebar): one name on its own, as on the status line, has
+    /// nothing to be told apart from. A buffer with a label of its own, or
+    /// with no file, keeps its name.
+    pub fn names_told_apart(buffers: &[&Buffer]) -> Vec<String> {
+        // Each file's path from its name upward, for the tails to be compared.
+        let tails: Vec<Option<Vec<&std::ffi::OsStr>>> = buffers
+            .iter()
+            .map(|b| match (&b.label, &b.path) {
+                (None, Some(path)) => {
+                    Some(path.components().rev().map(|c| c.as_os_str()).collect())
+                }
+                _ => None,
+            })
+            .collect();
+        let names: Vec<String> = buffers.iter().map(|b| b.display_name()).collect();
+        (0..buffers.len())
+            .map(|i| {
+                let Some(mine) = &tails[i] else {
+                    return names[i].clone();
+                };
+                let rivals: Vec<&Vec<&std::ffi::OsStr>> = (0..buffers.len())
+                    .filter(|&j| j != i && names[j] == names[i])
+                    .filter_map(|j| tails[j].as_ref())
+                    .filter(|theirs| *theirs != mine)
+                    .collect();
+                if rivals.is_empty() {
+                    return names[i].clone();
+                }
+                // A path that is all tail of another's is shown whole.
+                let keep = (2..=mine.len())
+                    .find(|&k| rivals.iter().all(|theirs| theirs.get(..k) != mine.get(..k)))
+                    .unwrap_or(mine.len());
+                mine[..keep]
+                    .iter()
+                    .rev()
+                    .collect::<PathBuf>()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect()
+    }
+
     /// Read-only access to the underlying rope, for the editing layers to come.
     pub fn rope(&self) -> &Rope {
         &self.rope
