@@ -57,7 +57,8 @@ fn only_the_key_tables_ask_which_keymap_is_in_use() {
 }
 
 /// Every `.vim_keymap()` outside tests under `dir`: its file (relative to
-/// `root`), the function or table it is in, and its line.
+/// `root`), the function or table it is in, and its line. A file named
+/// `tests.rs` and a directory named `tests` are tests whole.
 fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String, usize)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -65,7 +66,9 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, String, usize)>) {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            walk(root, &path, out);
+            if path.file_name().is_some_and(|n| n != "tests") {
+                walk(root, &path, out);
+            }
             continue;
         }
         if path.extension().is_none_or(|e| e != "rs")

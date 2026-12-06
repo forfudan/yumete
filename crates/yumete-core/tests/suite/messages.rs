@@ -64,9 +64,11 @@ fn all_messages() -> String {
 /// said by nothing」 — the entries fine, the *list* stale, and the way that
 /// reads is 「delete these messages」. A walk cannot go stale.
 ///
-/// A file whose name is `tests.rs` is skipped whole, and an inline
-/// `#[cfg(test)] mod tests` is cut off by [`source`]: a tag a test makes up is
-/// an example, not something the editor says.
+/// A file whose name is `tests.rs` is skipped whole, and so is a directory
+/// named `tests` (a test module split into one file per topic, such as
+/// `editor/tests/`); an inline `#[cfg(test)] mod tests` is cut off by
+/// [`source`]: a tag a test makes up is an example, not something the editor
+/// says.
 fn speakers() -> Vec<String> {
     fn walk(dir: &std::path::Path, into: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -75,7 +77,9 @@ fn speakers() -> Vec<String> {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                walk(&path, into);
+                if path.file_name().is_some_and(|n| n != "tests") {
+                    walk(&path, into);
+                }
             } else if path.extension().is_some_and(|e| e == "rs")
                 && path.file_name().is_some_and(|n| n != "tests.rs")
             {
