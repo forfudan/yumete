@@ -494,16 +494,16 @@ fn a_tap_on_the_command_line_does_not_end_the_borrow() {
     );
 }
 
-/// Modes that collect *prose* compose; Normal must not, or `/` itself would
-/// be swallowed by the IME, and the command line must not, because its
-/// whole vocabulary is ASCII.
+/// Modes that are typed into compose — the `:` line among them, once a tap
+/// has turned it 中; Normal must not, or `/` itself would be swallowed by
+/// the IME.
 #[test]
 fn only_prose_modes_compose() {
     assert!(Mode::Insert.composes());
     assert!(Mode::Search.composes());
     assert!(Mode::Ruby.composes());
+    assert!(Mode::Command.composes());
     assert!(!Mode::Normal.composes());
-    assert!(!Mode::Command.composes());
 }
 
 /// Normal mode is not prose — except for the character `f`、`r`、`ms`、
@@ -561,46 +561,399 @@ fn a_key_waiting_for_a_character_composes_in_normal_mode() {
     }
 }
 
-/// The command line takes no 中文 anywhere on it — not after the command
-/// name, not after a bang, not in a path.
-///
-/// Letting the caret decide would make the boundary a thing `←` could step
-/// over; with 模態掛起 behind this gate, every such step would be a signal
-/// to the system's input method. One answer for the whole line is the
-/// point, so the test walks the shapes a caret rule would say yes to.
-#[test]
-fn the_command_line_never_composes() {
-    let line = |text: &str| {
-        let mut editor = Editor::new();
-        editor.on_key(Key::Char(':'));
-        for c in text.chars() {
-            editor.on_key(Key::Char(c));
+/// **One seat at the editor, the keys sent the way the loop sends them**:
+/// each to the input method first (`offline_ime_key`, the gate and the
+/// dispatch the loop runs), then to the editor if it was not taken; the
+/// emptied `:` line asked after it, and the door of a prompt crossed when
+/// the mode changes — the loop's own functions, in the loop's order.
+struct Seat {
+    ed: Editor,
+    ime: ImeSession,
+    borrow: Borrow,
+    mode: Mode,
+}
+
+impl Seat {
+    /// A page with `text` on it in Normal mode, and 靈明 in 中 with `table`.
+    fn new(text: &str, table: &str) -> Seat {
+        let ed = editor_with(text);
+        let mode = ed.mode();
+        Seat {
+            ed,
+            ime: ImeSession::from_table_text(Scheme::LINGMING, table),
+            borrow: Borrow::default(),
+            mode,
         }
-        editor
-    };
-    for text in [
-        "",
-        "layout ",
-        "s/照首行",
-        "e ",
-        "w! ",
-        "yume-tab ",
-        "e 第三章.md",
-    ] {
-        let editor = line(text);
-        assert!(
-            !composes_here(&editor),
-            "`:{text}` is a command line: {:?}",
-            editor.command_line()
+    }
+
+    fn key(&mut self, key: Key) {
+        let held = command_line_holds_text(&self.ed);
+        if !offline_ime_key(&mut self.ime, &mut self.ed, key) {
+            self.ed.on_key(key);
+        }
+        english_again_when_emptied(&mut self.ime, &self.ed, held);
+        let now = self.ed.mode();
+        if now != self.mode {
+            let english = self.ed.prompt_opens_in_english();
+            through_the_door(
+                &mut self.borrow,
+                &mut self.ime,
+                Some(self.mode),
+                now,
+                english,
+            );
+            self.mode = now;
+        }
+    }
+
+    /// Keys written as text: `⏎` Enter, `⎋` Esc, `⌫` Backspace, `←` and
+    /// `→`, `⇥` Tab, `⇧` a lone Shift tap, `^x` Control-x.
+    fn keys(&mut self, keys: &str) {
+        let mut chars = keys.chars();
+        while let Some(c) = chars.next() {
+            let key = match c {
+                '⏎' => Key::Enter,
+                '⎋' => Key::Esc,
+                '⌫' => Key::Backspace,
+                '←' => Key::Left,
+                '→' => Key::Right,
+                '⇥' => Key::Tab,
+                '⇧' => {
+                    self.tap();
+                    continue;
+                }
+                '^' => Key::Ctrl(chars.next().expect("a key after ^")),
+                c => Key::Char(c),
+            };
+            self.key(key);
+        }
+    }
+
+    fn tap(&mut self) {
+        answer_a_shift_tap(
+            &mut self.ime,
+            &mut self.ed,
+            &mut self.borrow,
+            FuncKey::ShiftL,
+            false,
         );
     }
-    // …while the one next door still does: a second `:` is 命令搜索, which
-    // exists to be asked in 中文.
-    let mut editor = Editor::new();
-    editor.on_key(Key::Char(':'));
-    editor.on_key(Key::Char(':'));
-    assert_eq!(editor.mode(), Mode::Lookfor);
-    assert!(composes_here(&editor), "命令搜索 is asked in 中文");
+
+    fn line(&self) -> &str {
+        self.ed.command_line()
+    }
+}
+
+/// **The `:` line composes once Shift has turned it 中**, the whole of it:
+/// it opens in 英, a tap turns that one line 中, and leaving it hands Insert
+/// back the language Insert lent.
+#[test]
+fn the_command_line_composes_after_a_shift_tap() {
+    let mut seat = Seat::new("天\n", "de 的\nmo 墨\n");
+    seat.keys(":");
+    assert!(!seat.ime.is_chinese(), "the line opens in 英");
+    seat.keys("theme ");
+    assert_eq!(seat.line(), "theme ", "letters are letters until the tap");
+    assert!(!seat.ime.is_composing());
+    seat.keys("⇧mo ");
+    assert_eq!(seat.line(), "theme 墨", "after the tap they compose");
+    // No part of the line is left out: the caret walked back onto the
+    // command's name composes there too.
+    for _ in 0..seat.line().chars().count() {
+        seat.key(Key::Left);
+        assert!(composes_here(&seat.ed), "at {}", seat.ed.prompt_caret());
+    }
+    // Turned 英 again on the line, and left: the page lent 中 and has it back.
+    seat.keys("⇧⎋");
+    assert_eq!(seat.ed.mode(), Mode::Normal);
+    assert!(seat.ime.is_chinese(), "the page lent 中 and has it back");
+    // A second `:` on an empty line is still 命令搜索, opened as before.
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys("::");
+    assert_eq!(seat.ed.mode(), Mode::Lookfor);
+    assert!(composes_here(&seat.ed), "命令搜索 is asked in 中文");
+}
+
+/// **The system's input method is told nothing while the caret walks the
+/// `:` line**: the keys there are yumete's from `:` to Enter, so the answer
+/// the loop gives `SystemIme::want` is the same at every step of `←`, with
+/// yume holding the keys or not, and the line 中 or 英.
+#[test]
+fn the_system_input_method_is_never_signalled_on_the_command_line() {
+    let mut seat = Seat::new("天\n", "di 第\nsj 三\njh 章\n");
+    seat.keys(":o ⇧di sj jh ⇧.md");
+    assert_eq!(seat.line(), "o 第三章.md");
+    let wanted = |seat: &Seat| {
+        (
+            keys_are_yumetes(&seat.ed),
+            system_ime_aside(&seat.ed, false, true),
+            system_ime_aside(&seat.ed, false, false),
+        )
+    };
+    let first = wanted(&seat);
+    assert_eq!(first, (true, true, true), "aside, whoever holds the keys");
+    for chinese in [false, true] {
+        if seat.ime.is_chinese() != chinese {
+            seat.tap();
+        }
+        seat.key(Key::End);
+        for _ in 0..=seat.line().chars().count() {
+            assert_eq!(
+                wanted(&seat),
+                first,
+                "caret at {} ({})",
+                seat.ed.prompt_caret(),
+                if chinese { "中" } else { "英" }
+            );
+            seat.key(Key::Left);
+        }
+    }
+}
+
+/// **Without yume the `:` line still moves the system's input method
+/// aside**, and the `/` line still lets it type: `:w` cannot have its `w`
+/// composed by somebody else, and a search for 「第三章」 needs it.
+#[test]
+fn with_yume_off_the_command_line_is_aside_and_the_search_line_is_not() {
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.ime.set_engaged(false);
+    seat.keys(":");
+    assert!(system_ime_aside(
+        &seat.ed,
+        false,
+        seat.ime.holding_the_keys()
+    ));
+    seat.keys("⎋/");
+    assert_eq!(seat.ed.mode(), Mode::Search);
+    assert!(!system_ime_aside(
+        &seat.ed,
+        false,
+        seat.ime.holding_the_keys()
+    ));
+}
+
+/// **The `:` line's punctuation is ASCII in 中**: it is the syntax of the
+/// line. A code in progress is committed before it (`de/` → `的/`), the
+/// 快捷符號 lead still opens its table (`;,` → `，`), and `:` on an empty
+/// line still goes to `::`.
+#[test]
+fn punctuation_on_the_command_line_is_its_syntax() {
+    let mut seat = Seat::new("天\n", "de 的\ndi 地\n");
+    seat.keys(":%s/⇧de/di/⇧g");
+    assert_eq!(seat.line(), "%s/的/地/g");
+    assert!(!seat.ime.is_composing());
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":s/⇧de ;,");
+    assert_eq!(seat.line(), "s/的，", "`;,` is 「，」 after a commit");
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":⇧;,");
+    assert_eq!(seat.line(), "，", "`;` opens 快捷符號 on an empty buffer");
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":⇧");
+    assert!(seat.ime.is_chinese());
+    seat.keys(":");
+    assert_eq!(seat.ed.mode(), Mode::Lookfor, "`::`, not `：`");
+    assert_eq!(seat.line(), "");
+}
+
+/// **Enter, Esc and `C-c` on a half-typed code**: Enter puts the raw code
+/// on the line and runs nothing; Esc and `C-c` put the code away and leave
+/// the line open, and only the next Esc closes it.
+#[test]
+fn a_half_typed_code_on_the_command_line_is_put_away_first() {
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":s/⇧de⏎");
+    assert_eq!(seat.ed.mode(), Mode::Command, "the line did not run");
+    assert_eq!(seat.line(), "s/de");
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":s/⇧de⎋");
+    assert_eq!(seat.ed.mode(), Mode::Command);
+    assert_eq!(seat.line(), "s/");
+    assert!(!seat.ime.is_composing());
+    seat.keys("⎋");
+    assert_eq!(seat.ed.mode(), Mode::Normal, "the second Esc closes");
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":s/⇧de^c");
+    assert_eq!(seat.ed.mode(), Mode::Command);
+    assert_eq!(seat.line(), "s/");
+    assert!(!seat.ime.is_composing());
+    // …on every prompt line: `/` too.
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys("/de^c");
+    assert_eq!(seat.ed.mode(), Mode::Search);
+    assert!(!seat.ime.is_composing());
+}
+
+/// **No chord gets past a code on the line**: `C-u` `C-w` `C-k` would cut
+/// the line, `C-a` `C-e` move its caret, `C-p` `C-n` walk the history and
+/// `C-r` put a register in — under a code that would then be committed
+/// into a line it was not typed for.
+#[test]
+fn chords_are_swallowed_while_a_code_is_typed_on_the_command_line() {
+    for chord in ['u', 'w', 'k', 'a', 'e', 'p', 'n', 'r'] {
+        let mut seat = Seat::new("天\n", "de 的\n");
+        seat.keys(":abc⏎:abc ⇧de");
+        seat.key(Key::Ctrl(chord));
+        assert_eq!(seat.line(), "abc ", "C-{chord} left the line alone");
+        assert_eq!(seat.ed.prompt_caret(), 4, "C-{chord} left the caret alone");
+        assert!(
+            seat.ime.is_composing(),
+            "C-{chord}: the code is still there"
+        );
+        seat.keys(" ");
+        assert_eq!(
+            seat.line(),
+            "abc 的",
+            "C-{chord}: and lands where it was typed"
+        );
+    }
+}
+
+/// **A commit changes the `:` line as a typed character does**: the line is
+/// tried as it now stands, and a completion in progress starts again from
+/// what is on the line.
+#[test]
+fn a_commit_on_the_command_line_is_typing() {
+    let mut seat = Seat::new("天\n", "mo 墨\n");
+    seat.keys(":theme ");
+    let _ = seat.ed.take_trial();
+    seat.keys("⇧mo ");
+    assert_eq!(seat.line(), "theme 墨");
+    assert!(
+        matches!(
+            seat.ed.take_trial(),
+            Some(yumete_core::editor::Trial::Show(_))
+        ),
+        "`:theme 墨` is tried as it stands"
+    );
+    let mut seat = Seat::new("天\n", "mo 墨\n");
+    seat.keys(":the⇥");
+    let completed = seat.line().to_string();
+    assert!(completed.starts_with("the"), "{completed:?}");
+    assert!(seat.ed.command_menu().1.is_some(), "⇥ is walking the list");
+    seat.keys("⇧mo ");
+    assert_eq!(seat.line(), format!("{completed}墨"));
+    assert_eq!(
+        seat.ed.command_menu().1,
+        None,
+        "the next ⇥ starts from the line, not from `the`"
+    );
+}
+
+/// **The code is drawn at the caret**, in the middle of `:s//地/g` when the
+/// caret was walked back into it — and no grey guess beside it; and the
+/// line's 中/英 stands at the right end of its row.
+#[test]
+fn the_preedit_is_drawn_at_the_caret_on_a_prompt_line() {
+    let config = Config::default();
+    let row = |seat: &Seat| -> String {
+        let buffer = render_with(&seat.ed, &config, &seat.ime, 60, 30);
+        (0..buffer.area.width)
+            .map(|x| buffer[(x, buffer.area.height - 1)].symbol())
+            .collect::<String>()
+            .replace(' ', "")
+    };
+    // The line's one state is drawn at its right end, as on `/`.
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":");
+    assert!(row(&seat).ends_with("[ABC]"), "{:?}", row(&seat));
+    seat.keys("⇧");
+    assert!(row(&seat).contains("[中"), "{:?}", row(&seat));
+    let mut seat = Seat::new("天\n", "de 的\ndi 地\n");
+    seat.keys(":s//⇧di ⇧/g");
+    assert_eq!(seat.line(), "s//地/g");
+    for _ in 0.."/地/g".chars().count() {
+        seat.key(Key::Left);
+    }
+    seat.keys("⇧de");
+    assert!(seat.ime.is_composing());
+    assert!(row(&seat).starts_with(":s/de/地/g"), "{:?}", row(&seat));
+    // `/` too.
+    let mut seat = Seat::new("天\n", "de 的\ndi 地\n");
+    seat.keys("/di ←de");
+    let label = yumete_core::messages::say("ui.prompt-search", &[]).replace(' ', "");
+    assert!(
+        row(&seat).starts_with(&format!("{label}de地")),
+        "{:?}",
+        row(&seat)
+    );
+    // An empty `:` line guesses the last command in grey — not while a code
+    // is being typed on it.
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":zzq⏎:");
+    assert!(row(&seat).contains("zzq"), "the guess: {:?}", row(&seat));
+    seat.keys("⇧de");
+    assert!(row(&seat).starts_with(":de"), "{:?}", row(&seat));
+    assert!(!row(&seat).contains("zzq"), "{:?}", row(&seat));
+}
+
+/// **A `:` line emptied by an edit is 英 again**, and still owes Insert
+/// the language it lent.
+#[test]
+fn an_emptied_command_line_is_english_again() {
+    for (typed, empty) in [(":s/⇧de ", "^u"), (":⇧de ", "^w"), (":s/⇧de ", "⌫⌫⌫")] {
+        let mut seat = Seat::new("天\n", "de 的\n");
+        seat.keys(typed);
+        assert!(seat.line().ends_with('的'), "{typed}: {:?}", seat.line());
+        seat.keys(empty);
+        assert_eq!(seat.line(), "", "{empty}");
+        assert!(!seat.ime.is_chinese(), "{empty}: 英 again");
+        seat.keys("w");
+        assert_eq!(seat.line(), "w", "{empty}: a command name");
+        seat.keys("⎋");
+        assert!(seat.ime.is_chinese(), "{empty}: Insert has its 中 back");
+    }
+    // A 中 line that still holds text stays 中.
+    let mut seat = Seat::new("天\n", "de 的\n");
+    seat.keys(":s/⇧de ⌫");
+    assert_eq!(seat.line(), "s/");
+    assert!(seat.ime.is_chinese());
+}
+
+/// **The settings panel's `:` line never composes**: it runs the panel's
+/// own commands, and its keys are yumete's.
+#[test]
+fn the_settings_panels_command_line_never_composes() {
+    let mut ed = Editor::new();
+    ed.open_value_command_line(":", "");
+    assert!(ed.value_line_is_plain());
+    assert!(!composes_here(&ed));
+    assert!(keys_are_yumetes(&ed));
+}
+
+/// **`C-r` then a register's name, `C-v` then a code, are read as keys**
+/// on every line and in Insert: composed, `C-r a` turned `a` into a code
+/// and never named the register.
+#[test]
+fn a_register_name_and_a_literal_are_keys_not_codes() {
+    let mut seat = Seat::new("abc\n", "a 啊\n");
+    seat.ed.execute(":keymap vim").unwrap();
+    seat.keys("\"ay$");
+    seat.keys("/^ra");
+    assert_eq!(seat.line(), "abc", "`/` takes register a");
+    assert!(!seat.ime.is_composing());
+    let mut seat = Seat::new("abc\n", "a 啊\n");
+    seat.ed.execute(":keymap vim").unwrap();
+    seat.keys("\"ay$:⇧^ra");
+    assert_eq!(seat.line(), "abc", "so does a 中 `:` line");
+    let mut seat = Seat::new("abc\n", "a 啊\n");
+    seat.ed.execute(":keymap vim").unwrap();
+    seat.keys("\"ay$o^ra⎋");
+    assert_eq!(seat.ed.current_buffer().text(), "abc\nabc\n", "and Insert");
+    let mut seat = Seat::new("abc\n", "a 啊\n");
+    seat.ed.execute(":keymap vim").unwrap();
+    seat.keys("o^v");
+    assert!(!composes_here(&seat.ed), "`C-v` waits for a key");
+}
+
+/// **A macro replays a `:s` with 中文 committed on it**: the commit is
+/// recorded as the characters it typed.
+#[test]
+fn a_macro_replays_a_command_line_with_a_commit() {
+    let mut seat = Seat::new("的天\n的地\n", "de 的\n");
+    seat.ed.execute(":keymap vim").unwrap();
+    seat.keys("qa:s/⇧de ⇧//⏎jq@a");
+    assert_eq!(seat.ed.current_buffer().text(), "天\n地\n");
 }
 
 #[test]

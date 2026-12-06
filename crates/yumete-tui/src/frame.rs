@@ -716,10 +716,11 @@ pub(crate) fn draw<'a>(
                     let at = panel_caret.expect("just checked");
                     (at.x, at.y)
                 }
-                Some((_, text)) => {
+                Some(_) => {
                     let (label, skip) =
                         prompt_view(editor, ime, prompt_area.width).unwrap_or_default();
-                    let shown: String = text.chars().skip(skip).collect();
+                    // Under the code, which stands at the caret.
+                    let shown: String = editor.prompt_before_caret().chars().skip(skip).collect();
                     let col = yumete_cjk::str_width(&label)
                         + yumete_cjk::str_width(&shown)
                         + yumete_cjk::str_width(&prompt_preedit(editor, ime));

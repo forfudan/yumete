@@ -777,7 +777,7 @@ impl Editor {
     ///
     /// 名字被退格退没了也要還原——helix 那邊同一句話：「Ensures that a preview
     /// theme gets cleaned up if the user backspaces until the prompt is empty」。
-    fn ask_for_a_trial(&mut self) {
+    pub(super) fn ask_for_a_trial(&mut self) {
         match crate::command::preview_of(&self.command_line) {
             Some(shown) => {
                 self.trial = Some(crate::editor::Trial::Show(shown));

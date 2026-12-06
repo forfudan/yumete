@@ -183,23 +183,23 @@ pub fn run(
                  \x1b]12;#{ir:02X}{ig:02X}{ib:02X}\x07"
             );
         }
-        // **Is yumete going to read this key itself?** Wherever 中文 does not
-        // belong the key is a command and the answer is always yes; where it
-        // does, only if yume can actually type it — which is the same pair the
-        // status line stands on (`standing_language_tag`) and the same pair
-        // the keyboard flags are pushed for, two lines apart on purpose.
+        // **Is yumete going to read this key itself?** Wherever the keys are
+        // yumete's (`keys_are_yumetes`: commands, names, the whole `:` line)
+        // the answer is always yes; where text is typed, only if yume can
+        // actually type it — which is the same pair the status line stands on
+        // (`standing_language_tag`) and the same pair the keyboard flags are
+        // pushed for, two lines apart on purpose.
         //
-        // Warning: **`composes_here`, not `mode != Normal`.** `[ime] start` is
-        // `false` out of the box, so a fresh session is engaged with **no
-        // 碼表**: asking only `engaged` would take the system's input method
-        // away from a writer whose yumete cannot type 漢字 either, leaving
-        // nothing to type with in Insert. Handing the keyboard back in *every*
-        // mode that is not Normal would include the command line, where the
-        // command **name** is ASCII, so `:w` would have its `w` composed by the
-        // system's input method and the file would never be written.
-        // `composes_here` is the one gate that already knows all of this: the
-        // preedit, the candidate panel and the lone-Shift tap light up
-        // together with it, and so does this.
+        // Warning: **not `mode != Normal`, and not `composes_here` either.**
+        // `[ime] start` is `false` out of the box, so a fresh session is
+        // engaged with **no 碼表**: asking only `engaged` would take the
+        // system's input method away from a writer whose yumete cannot type
+        // 漢字 either, leaving nothing to type with in Insert. Handing the
+        // keyboard back wherever yume could compose would include the `:`
+        // line, where `:w` would have its `w` composed by the system's input
+        // method and the file would never be written — and a line that is
+        // 中 for an argument and 英 for a name would send the system a signal
+        // with every step of the caret across the two.
         let yume_has_the_keys = ime.holding_the_keys();
         // **The word lists follow the typing**: read again on the way in if the
         // app saved since, and what was learned written on the way out.
@@ -225,7 +225,11 @@ pub fn run(
             .and_then(|p| p.cell.as_ref())
             .is_some_and(|c| c.bar)
             || genda.typing();
-        system_ime.want(!(composes_here(editor) || typing_in_a_cell) || yume_has_the_keys);
+        system_ime.want(system_ime_aside(
+            editor,
+            typing_in_a_cell,
+            yume_has_the_keys,
+        ));
         // **The hover panel's settings, and never while composing.** The
         // reader passes the pointer's motion on only while one may be wanted.
         let hover_on = config.editor.mouse && config.editor.mouse_hover;
@@ -270,20 +274,13 @@ pub fn run(
             // leave some out (#340): `/` typed straight after a 中文 name
             // would keep the composition running, and give nothing back on
             // the way out either.
-            if ime.available() {
-                let door = borrowed.crossing_into(
-                    last_mode.map(|(m, _)| m),
-                    mode,
-                    editor.prompt_opens_in_english(),
-                    ime.is_chinese(),
-                );
-                if door.escape && ime.is_composing() {
-                    ime.escape();
-                }
-                if door.toggle {
-                    ime.toggle_language();
-                }
-            }
+            through_the_door(
+                &mut borrowed,
+                ime,
+                last_mode.map(|(m, _)| m),
+                mode,
+                editor.prompt_opens_in_english(),
+            );
             last_mode = Some(shown);
         }
         // Where the loop is, for the watchdog (#359). Two relaxed stores.
@@ -788,6 +785,7 @@ pub fn run(
                     false => genda.lend_pad(),
                     true => None,
                 };
+                let held = command_line_holds_text(editor);
                 let main = &mut *editor;
                 let (quit, answered) = {
                     let editor: &mut Editor = match (lent.as_deref_mut(), pad.as_deref_mut()) {
@@ -860,6 +858,7 @@ pub fn run(
                     (None, None) if quit => break Ok(()),
                     (None, None) => {}
                 }
+                english_again_when_emptied(ime, editor, held);
                 genda.settle(editor, ime);
                 words.settle(editor, ime);
                 // The key menu's clock hears of every key, not only of the

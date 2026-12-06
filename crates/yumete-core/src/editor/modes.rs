@@ -23,6 +23,15 @@ impl Editor {
         self.pending.wants_the_ime()
     }
 
+    /// Whether the next key is read **as the key it is**, in a place that
+    /// otherwise takes text: the name of a register after `C-r`, the code
+    /// after vim's `C-v`. The front end asks so the IME stays out of it, on
+    /// a prompt line as in Insert — composed, `C-r a` would turn `a` into the
+    /// first letter of a code and never name register `a`.
+    pub fn reads_the_next_key_as_it_is(&self) -> bool {
+        matches!(self.pending, Pending::Register | Pending::Literal(_))
+    }
+
     /// A status-line label for the current mode — `None` when the row below
     /// already says it ([`Mode::label`]).
     ///

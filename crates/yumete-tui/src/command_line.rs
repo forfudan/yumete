@@ -11,6 +11,78 @@ pub(crate) fn prompt_preedit(editor: &Editor, ime: &ImeSession) -> String {
     }
 }
 
+/// **The line as drawn, with the composition at the caret**: `text` is the
+/// drawn line from character `skip` on, and what the IME is composing goes
+/// where it will be committed — in the middle of `:s/的/地/g` when the caret
+/// was walked back into it, not after the `g`.
+pub(crate) fn with_the_preedit(
+    editor: &Editor,
+    ime: &ImeSession,
+    text: &str,
+    skip: usize,
+) -> String {
+    let preedit = prompt_preedit(editor, ime);
+    let at = caret_in_view(editor, skip);
+    let head: String = text.chars().take(at).collect();
+    let tail: String = text.chars().skip(at).collect();
+    format!("{head}{preedit}{tail}")
+}
+
+/// Where the caret stands in the drawn line from character `skip` on.
+fn caret_in_view(editor: &Editor, skip: usize) -> usize {
+    editor
+        .prompt_before_caret()
+        .chars()
+        .count()
+        .saturating_sub(skip)
+}
+
+/// **The grey guess after the line**, or nothing while a code is being
+/// composed: the guess stands after the line's end, and a code is text
+/// that has not been chosen yet — the two at once read as one line that
+/// is neither.
+pub(crate) fn prompt_guess(editor: &Editor, ime: &ImeSession) -> String {
+    match prompt_preedit(editor, ime).is_empty() {
+        true => editor.prompt_ghost(),
+        false => String::new(),
+    }
+}
+
+/// `runs` with `insert` spliced in at character `at`, in its own style.
+fn splice_runs(
+    runs: Vec<(String, Style)>,
+    at: usize,
+    insert: &str,
+    style: Style,
+) -> Vec<(String, Style)> {
+    let mut out = Vec::with_capacity(runs.len() + 2);
+    let mut seen = 0;
+    let mut placed = insert.is_empty();
+    for (piece, paint) in runs {
+        let len = piece.chars().count();
+        if !placed && at <= seen + len {
+            let split = at - seen;
+            let head: String = piece.chars().take(split).collect();
+            let tail: String = piece.chars().skip(split).collect();
+            if !head.is_empty() {
+                out.push((head, paint));
+            }
+            out.push((insert.to_string(), style));
+            if !tail.is_empty() {
+                out.push((tail, paint));
+            }
+            placed = true;
+        } else {
+            out.push((piece, paint));
+        }
+        seen += len;
+    }
+    if !placed {
+        out.push((insert.to_string(), style));
+    }
+    out
+}
+
 /// **The prompt as its row has room for it**: the label to draw
 /// before the line, and how many characters of the line are scrolled off its
 /// left. Only a value typed for the settings panel is fitted — its label is
@@ -21,7 +93,7 @@ pub(crate) fn prompt_preedit(editor: &Editor, ime: &ImeSession) -> String {
 ///
 /// **What the IME is composing is part of the line**, so a long reading
 /// being composed does not run off the right edge of a narrow window: it is
-/// drawn after the line, and the caret after it.
+/// drawn at the caret, and the caret after it.
 ///
 /// **The 中/英 tag at the right has its own room**, so a long value and its
 /// caret do not run under `[中 靈明]`: the line is fitted to
@@ -138,12 +210,13 @@ pub(crate) fn draw_command(
     if editor.prompt().is_some() {
         let (prefix, skip) = prompt_view(editor, ime, area.width).unwrap_or_default();
         let text = &editor.prompt_drawn().chars().skip(skip).collect::<String>();
-        let line = format!("{prefix}{text}{}", prompt_preedit(editor, ime));
+        let typed = with_the_preedit(editor, ime, text, skip);
+        let line = format!("{prefix}{typed}");
         // The guess is a rung back from what was actually typed — a colour,
         // not `DIM`, so it is still visibly *not yet* part of the line on a
         // terminal that drops the attribute.
         let guess = page.fg(ink.at(yumete_config::rung::RULE));
-        let drawn = editor.prompt_ghost();
+        let drawn = prompt_guess(editor, ime);
         // The 中/英 tag is pushed to the right edge, where it cannot be
         // mistaken for part of the pattern. A value line stops short of it,
         // so the two never overlap.
@@ -170,18 +243,23 @@ pub(crate) fn draw_command(
             Some(parts) => {
                 put_text(buf, x, area.y, right, &drawable(&prefix), label);
                 x += yumete_cjk::str_width(&prefix) as u16;
-                for (piece, part) in &parts {
-                    let paint = match part {
-                        yumete_core::command::SubstPart::Find => page.fg(ink.mark()),
-                        yumete_core::command::SubstPart::Replace => page.fg(ink.green()),
-                        _ => page.fg(ink.gold()),
-                    };
-                    put_text(buf, x, area.y, right, &drawable(piece), paint);
-                    x += yumete_cjk::str_width(piece) as u16;
+                let runs = parts
+                    .into_iter()
+                    .map(|(piece, part)| {
+                        let paint = match part {
+                            yumete_core::command::SubstPart::Find => page.fg(ink.mark()),
+                            yumete_core::command::SubstPart::Replace => page.fg(ink.green()),
+                            _ => page.fg(ink.gold()),
+                        };
+                        (piece, paint)
+                    })
+                    .collect();
+                let preedit = prompt_preedit(editor, ime);
+                let at = caret_in_view(editor, skip);
+                for (piece, paint) in splice_runs(runs, at, &preedit, news) {
+                    put_text(buf, x, area.y, right, &drawable(&piece), paint);
+                    x += yumete_cjk::str_width(&piece) as u16;
                 }
-                let rest = prompt_preedit(editor, ime);
-                put_text(buf, x, area.y, right, &drawable(&rest), news);
-                x += yumete_cjk::str_width(&rest) as u16;
             }
             // **搜索行照同一套分色**：除了式子（朱）與替換（綠），別的都是金。
             // `/` 那一行整行都是「找什麼」，所以提示符是金的、式子是朱的——和
@@ -192,9 +270,15 @@ pub(crate) fn draw_command(
             None if editor.mode() == yumete_core::input::Mode::Search => {
                 put_text(buf, x, area.y, right, &drawable(&prefix), label);
                 x += yumete_cjk::str_width(&prefix) as u16;
-                let rest = format!("{text}{}", prompt_preedit(editor, ime));
-                put_text(buf, x, area.y, right, &drawable(&rest), page.fg(ink.mark()));
-                x += yumete_cjk::str_width(&rest) as u16;
+                put_text(
+                    buf,
+                    x,
+                    area.y,
+                    right,
+                    &drawable(&typed),
+                    page.fg(ink.mark()),
+                );
+                x += yumete_cjk::str_width(&typed) as u16;
             }
             // **A shell line's label is gold**, as `搜索:` is: it
             // says who the line is for, and the rest is what is typed.
@@ -203,9 +287,8 @@ pub(crate) fn draw_command(
             {
                 put_text(buf, x, area.y, right, &drawable(&prefix), label);
                 x += yumete_cjk::str_width(&prefix) as u16;
-                let rest = format!("{text}{}", prompt_preedit(editor, ime));
-                put_text(buf, x, area.y, right, &drawable(&rest), news);
-                x += yumete_cjk::str_width(&rest) as u16;
+                put_text(buf, x, area.y, right, &drawable(&typed), news);
+                x += yumete_cjk::str_width(&typed) as u16;
             }
             None => {
                 put_text(buf, x, area.y, right, &drawable(&line), news);

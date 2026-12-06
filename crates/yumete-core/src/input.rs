@@ -137,20 +137,23 @@ impl Mode {
     /// command is called `vertical`. The picker (§5.2.2 fault 9): it
     /// filters a list of 「第三章.md」.
     ///
-    /// `:` answers **false**, and is the one mode where this is not the whole
-    /// answer: its vocabulary is ASCII command names, but its *arguments* are
-    /// where file names and search patterns live. The finer question is the
-    /// TUI's `composes_here`, which asks this first and then asks the caret.
+    /// `:` composes too, **the whole line and no part of it less**: it opens in
+    /// 英 ([`Self::prompt_opens_in_english`]), and only a switch the writer
+    /// makes — a lone Shift, the language key — turns it 中 for that one line.
+    /// There is no boundary on it (a command name here, an argument there) for
+    /// the writer to keep in mind or for the caret to cross, so `:theme 墨香`,
+    /// `:s/的/地/g` and `:open 第三章.md` are typed the way `/` is.
     pub fn composes(self) -> bool {
         match self {
             Mode::Insert
+            | Mode::Command
             | Mode::Search
             | Mode::Ruby
             | Mode::Lookfor
             | Mode::Picker
             | Mode::Field
             | Mode::Value => true,
-            Mode::Normal | Mode::Command => false,
+            Mode::Normal => false,
         }
     }
 
@@ -553,7 +556,7 @@ mod tests {
         let table = [
             (Mode::Normal, false, false, false, false),
             (Mode::Insert, false, false, false, true),
-            (Mode::Command, true, true, true, false),
+            (Mode::Command, true, true, true, true),
             (Mode::Lookfor, true, true, true, true),
             (Mode::Search, true, false, true, true),
             (Mode::Ruby, true, false, true, true),

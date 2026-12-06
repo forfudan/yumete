@@ -141,7 +141,10 @@ use candidates::{
 pub use candidates::{fit_the_page, want_page_size};
 pub use clipboard::CLIPBOARD_READERS;
 use clipboard::{clipboard_unreadable, read_clipboard};
-use command_line::{draw_command, prompt_preedit, prompt_view, tag_room, value_line_tag};
+use command_line::{
+    draw_command, prompt_guess, prompt_preedit, prompt_view, tag_room, value_line_tag,
+    with_the_preedit,
+};
 use dictionary::{answer_the_dictionary, draw_dictionary};
 pub use event_loop::run;
 use fit::{
@@ -182,10 +185,13 @@ use ime_keys::{candidate_step, terminal_key, CandidateStep};
 use ime_keys::{end_the_composition, ime_handle, is_actionable, map_key, moves_the_caret};
 use key_menu::{draw_which_key, half_pressed};
 #[cfg(test)]
+use language::keys_are_yumetes;
+#[cfg(test)]
 use language::{answer_a_shift_tap, AtTheDoor};
 use language::{
-    answers_the_language, composes_here, is_language_key, language_key, language_tag,
-    normalize_shift, route_a_shift_tap, standing_language_tag, Borrow, ShiftResult, ShiftTap,
+    answers_the_language, command_line_holds_text, composes_here, english_again_when_emptied,
+    is_language_key, language_key, language_tag, normalize_shift, route_a_shift_tap,
+    standing_language_tag, system_ime_aside, through_the_door, Borrow, ShiftResult, ShiftTap,
 };
 use layout::settle_the_wrap;
 use layout::{

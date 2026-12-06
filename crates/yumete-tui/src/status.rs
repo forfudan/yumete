@@ -66,8 +66,8 @@ pub(crate) fn draw_status(
         // the pattern being typed rather than jumping into place on commit. The
         // 中/英 tag is pushed to the right edge, where it cannot be mistaken for
         // part of the pattern.
-        let line = format!("{prefix}{text}{}", prompt_preedit(editor, ime));
-        let drawn = editor.prompt_ghost();
+        let line = format!("{prefix}{}", with_the_preedit(editor, ime, text, skip));
+        let drawn = prompt_guess(editor, ime);
         let tag = value_line_tag(editor, ime, status_area.width);
         let line = match editor.mode() == Mode::Value {
             true => cut_to_width(

@@ -15,32 +15,36 @@
 //!
 //! It is one question, not two: **is yumete going to type this key for you?**
 //! Both halves of it are already answered elsewhere in this crate, and the
-//! rule is the two of them put together —
-//! `讓開 ⟺ !composes_here(editor) || (available && engaged)`:
+//! rule is the two of them put together (`system_ime_aside`) —
+//! `讓開 ⟺ keys_are_yumetes(editor) || (available && engaged)`:
 //!
-//! | 狀態行 | 鍵是命令 | 打字的地方 |
+//! | 狀態行 | 鍵是 yumete 的 | 打字的地方 |
 //! | --- | --- | --- |
 //! | `[中 靈明]` | 讓開 | 讓開 |
 //! | `[ABC]` | 讓開 | 讓開 |
 //! | 什麽都不寫 | 讓開 | **放行** |
 //!
-//! The column is `composes_here` — the same gate the preedit, the candidate
-//! panel and the lone-Shift tap light up with, so 「where 中文 belongs」 has one
-//! answer in this file and not four. The row is the tag the status line stands
-//! (`standing_language_tag`), which is exactly `available && engaged`.
+//! The column is `keys_are_yumetes`: wherever the keys are commands or names
+//! — the opposite of `composes_here`, the gate the preedit, the candidate
+//! panel and the lone-Shift tap light up with — **and the `:` line, the
+//! whole of it**. That line composes when yume turns it 中, but it is a
+//! command line from `:` to Enter, so the system's input method is out of
+//! the way for all of it and is sent nothing while the caret walks it. The
+//! row is the tag the status line stands (`standing_language_tag`), which is
+//! exactly `available && engaged`.
 //!
 //! Warning: **Both halves are needed.** Asking only `engaged` is wrong: `[ime]
 //! start` is `false` out of the box, so a fresh session is engaged with **no
 //! 碼表**, and the rule would take the system's input method away from a writer
 //! whose yumete cannot type 漢字 either — leaving Insert mode with no input
 //! method at all. Asking `mode != Normal` is wrong too: it hands the keyboard
-//! back on the **command line** — and there the command *name* is ASCII, so
-//! `:w` would have its `w` composed by the system's input method and the file
-//! would never be written.
+//! back on the **command line**, so `:w` would have its `w` composed by the
+//! system's input method and the file would never be written.
 //!
 //! So the bottom row — no marker, whether from `:yume` (off) or from a 碼表 that
 //! was never loaded — is where the system's input method is exactly what is
-//! wanted, and somebody writing Japanese in yumete lives there.
+//! wanted, and somebody writing Japanese in yumete lives there; on `/` and in
+//! Insert it types, and on `:` it still stands aside.
 //!
 //! ## What is done, and what does not work
 //!

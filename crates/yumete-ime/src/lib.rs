@@ -1520,6 +1520,49 @@ impl ImeSession {
         }
     }
 
+    /// Whether the engine takes `ch` **on a line whose punctuation is its
+    /// syntax** — the `:` line, where `/` `:` `%` `|` `!` and `.` are what a
+    /// command is written with, and a 「、」 in their place would only end in
+    /// an error. `false` means the host commits whatever is highlighted and
+    /// then types `ch` itself, as it is.
+    ///
+    /// The engine keeps what is its own here as anywhere: a letter, a key
+    /// the scheme writes codes with (`/` in a 注音 table), the key that opens
+    /// 快捷符號 on an empty buffer — the one road to 「，」 on this line — and,
+    /// mid-code, the keys the scheme binds to a choice (靈明's 選二 on `;`, a
+    /// page on `=`). What it does not get is a key whose work would be a
+    /// full-width mark, or the annotation cycle on `/`: there `/` is the
+    /// separator of `:s`, and `de/` writes `的/`.
+    pub fn takes_on_a_command_line(&self, ch: char) -> bool {
+        if ch.is_ascii_alphabetic() || self.engine.is_shortcut() {
+            return true;
+        }
+        let code_key =
+            self.engine.key_taken_by_scheme(ch) && self.engine.punctuation_override(ch).is_none();
+        if !self.is_composing() {
+            return Some(ch) == self.engine.shortcut_lead()
+                || (code_key && self.engine.can_start_code(ch));
+        }
+        if code_key {
+            return true;
+        }
+        let key = match ch {
+            ';' => FuncKey::Semicolon,
+            '\'' => FuncKey::Quote,
+            '-' => FuncKey::Minus,
+            '=' => FuncKey::Equal,
+            _ => return false,
+        };
+        matches!(
+            self.engine.key_action(key),
+            KeyAction::SelectSecond
+                | KeyAction::SelectThird
+                | KeyAction::PageUp
+                | KeyAction::PageDown
+                | KeyAction::Noop
+        )
+    }
+
     /// Whether the *nth* candidate (1-based) is actually on the page shown.
     ///
     /// The page holds `page_size` candidates, which is configurable, and the

@@ -950,6 +950,16 @@ impl Editor {
                 .unwrap_or(self.command_line.len());
             self.command_line.insert_str(at, text);
             self.command_caret += text.chars().count();
+            // **A commit changes the line as a typed character does**, so it
+            // goes the same way afterwards: a walk through the history ends
+            // (what is on the line is now this line, not that entry), and on
+            // the `:` line the completion starts again from what is there and
+            // the line is tried as it now stands (`:theme 墨香`).
+            self.history_at = None;
+            if self.mode == Mode::Command {
+                self.completion = None;
+                self.ask_for_a_trial();
+            }
             return;
         }
         // **A picker's query is typed text too** (§5.2.2 fault 9). `空格 f`

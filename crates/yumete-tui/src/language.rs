@@ -2,18 +2,20 @@ use super::*;
 
 /// Whether the IME may run for what is being typed **right now** (#225).
 ///
-/// Warning: **The command line is ASCII from `:` to the end**, arguments
-/// included. Permitting 中文 once the caret has walked past the command's
-/// name — `:e 第三章.md` — would be two things at once: a rule the writer
-/// has to hold in their head, and a boundary the caret crosses back and
-/// forth over, which with 模態掛起 means the system's input method is told to
-/// stand down and stand up again with every step of `←`. One line, one
-/// answer: no 中文 anywhere in command mode keeps yume mode clean.
+/// **The `:` line composes, the whole of it.** It opens in 英, as it always
+/// has, because what is typed first there is a command name; a lone Shift,
+/// the language key or vim's `C-^` turns it 中 **for that one line**, and
+/// leaving the line hands Insert its own language back ([`Borrow`]). Nothing
+/// switches by itself — not on reaching an argument, not on a command that
+/// takes a file name — so there is no rule for the writer to hold in their
+/// head and no boundary on the line: `:s/[a-z]+/x/` stays 英 to the end, and
+/// `:theme 墨香` is one tap away, as on `/`.
 ///
-/// Nothing is lost that has nowhere else to go: `::` (命令搜索) takes 中文 and
-/// finds the command **by what it does**, the picker (`空格 f`) takes 中文 and
-/// finds the file, and `/` takes 中文 and finds the words. Those are the three
-/// places a Chinese name is actually typed.
+/// **And this is not the question the system's input method is asked**
+/// ([`keys_are_yumetes`]). That one is whether the keys are yumete's to
+/// read, and on the `:` line they always are, so the system's input method
+/// stays out of the way for the whole line whatever the caret does: walking
+/// `←` from the end of `:o 第三章.md` to the `o` sends it nothing at all.
 pub(crate) fn composes_here(editor: &Editor) -> bool {
     // A picker is typed into, and `composes()` says it takes 中文; with the
     // keys on its list (`[editor] picker_browse`) nothing is typed there, and
@@ -22,9 +24,14 @@ pub(crate) fn composes_here(editor: &Editor) -> bool {
     if editor.picker_lists() && editor.mode() == Mode::Picker {
         return false;
     }
-    // The settings panel's `:` line is a command, as the editor's own `:`
-    // is: no composing there.
+    // The settings panel's `:` line runs the panel's own commands, and
+    // takes its keys as they are.
     if editor.value_line_is_plain() {
+        return false;
+    }
+    // `C-r` waiting for a register's name, `C-v` for a code: the next key
+    // is read as the key it is, wherever it is typed.
+    if editor.reads_the_next_key_as_it_is() {
         return false;
     }
     if editor.mode().composes() {
@@ -35,6 +42,81 @@ pub(crate) fn composes_here(editor: &Editor) -> bool {
     // asks this one question — the preedit, the panel and the lone-Shift tap
     // all light up together.
     editor.wants_the_ime()
+}
+
+/// **Whether the keys typed here are yumete's to read** — commands, names,
+/// a command line — as against text the system's input method could type.
+///
+/// The system's input method is asked to stand aside wherever this is true
+/// (`system_ime`). It is [`composes_here`] turned round, with one place
+/// added: the `:` line, which composes and is still a command line. Whether
+/// yume has turned it 中 or not, and wherever the caret stands on it, its
+/// keys are read by yumete — so the system's input method is out of the way
+/// from `:` to Enter and is told nothing in between, and without yume a
+/// system input method can never take the `w` of `:w`.
+pub(crate) fn keys_are_yumetes(editor: &Editor) -> bool {
+    editor.mode() == Mode::Command || !composes_here(editor)
+}
+
+/// **The system's input method is wanted out of the way** — the one
+/// answer the loop gives `SystemIme::want`.
+///
+/// Out of the way where the keys are yumete's ([`keys_are_yumetes`]) and
+/// no cell of a page is being typed into, or wherever yume holds the keys
+/// itself, because then yume types the text.
+pub(crate) fn system_ime_aside(
+    editor: &Editor,
+    typing_in_a_cell: bool,
+    yume_has_the_keys: bool,
+) -> bool {
+    (keys_are_yumetes(editor) && !typing_in_a_cell) || yume_has_the_keys
+}
+
+/// **Through the door of a prompt**: what the engine is owed when the mode
+/// changes from `was` to `now` ([`Borrow::crossing_into`]), done. `english`
+/// is whether the line crossed into opens in 英.
+pub(crate) fn through_the_door(
+    borrowed: &mut Borrow,
+    ime: &mut ImeSession,
+    was: Option<Mode>,
+    now: Mode,
+    english: bool,
+) {
+    if !ime.available() {
+        return;
+    }
+    let door = borrowed.crossing_into(was, now, english, ime.is_chinese());
+    if door.escape && ime.is_composing() {
+        ime.escape();
+    }
+    if door.toggle {
+        ime.toggle_language();
+    }
+}
+
+/// Whether the `:` line holds anything, asked before a key for
+/// [`english_again_when_emptied`].
+pub(crate) fn command_line_holds_text(editor: &Editor) -> bool {
+    editor.mode() == Mode::Command && !editor.command_line().is_empty()
+}
+
+/// **A `:` line emptied by an edit is 英 again**, as it was when it opened.
+///
+/// `:s/的/` thought better of, `C-u`, and the next thing typed is a command
+/// name: left 中, its first letter would open the candidate box. Only an
+/// edit that empties the line does this — a 中 line that still has text on
+/// it stays 中 — and the borrow is untouched, so leaving the line still
+/// hands Insert the language it lent.
+pub(crate) fn english_again_when_emptied(ime: &mut ImeSession, editor: &Editor, held: bool) {
+    if held
+        && editor.mode() == Mode::Command
+        && editor.command_line().is_empty()
+        && ime.holding_the_keys()
+        && ime.is_chinese()
+        && !ime.is_composing()
+    {
+        ime.toggle_language();
+    }
 }
 
 /// Is this scheme request an answer about the **language**, as against the

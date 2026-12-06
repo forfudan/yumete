@@ -76,6 +76,13 @@ pub(crate) fn ime_handle(
         // ASCII pass-through: the editor inserts the character normally.
         return false;
     }
+    // `C-[` is Esc ([`map_key`]), here as everywhere: it puts a code away.
+    let (code, mods) = match code {
+        KeyCode::Char('[') if mods.contains(KeyModifiers::CONTROL) => {
+            (KeyCode::Esc, KeyModifiers::NONE)
+        }
+        _ => (code, mods),
+    };
     let composing = ime.is_composing();
     // **A letter the open surround menu lists is that entry** (`md` `m`, `ds`
     // `t`, `ys` `b`), not the first letter of a code: with nothing composed
@@ -106,9 +113,7 @@ pub(crate) fn ime_handle(
                 ime.backspace();
             }
             KeyCode::Esc => ime.escape(),
-            KeyCode::Char('c')
-                if mods.contains(KeyModifiers::CONTROL) && editor.picker_box_is_a_search() =>
-            {
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) && on_a_line(editor) => {
                 ime.escape()
             }
             // Nothing here to navigate: the choosing is done with letters.
@@ -136,23 +141,61 @@ pub(crate) fn ime_handle(
         }
         return true;
     }
+    // **The `:` line's punctuation is its syntax**, 中 or not: `/` `:` `%`
+    // `|` `!` `.` go in as they are, and a code in progress is committed
+    // first, so `de/` writes `的/`. What the engine keeps here is
+    // [`ImeSession::takes_on_a_command_line`]'s to say — the scheme's own
+    // code keys, the 快捷符號 lead on an empty buffer, the keys that choose
+    // mid-code. A digit mid-code is still a choice (the arms below).
+    if editor.mode() == Mode::Command {
+        if let KeyCode::Char(c) = code {
+            let plain = !mods.intersects(
+                KeyModifiers::CONTROL
+                    | KeyModifiers::ALT
+                    | KeyModifiers::SUPER
+                    | KeyModifiers::HYPER
+                    | KeyModifiers::META,
+            );
+            if plain
+                && c != ' '
+                && !(composing && c.is_ascii_digit())
+                && !ime.takes_on_a_command_line(c)
+            {
+                if composing {
+                    ime.space();
+                    let committed = ime.take_committed();
+                    if !committed.is_empty() {
+                        editor.insert_committed(&committed);
+                    }
+                }
+                return false;
+            }
+        }
+    }
     match code {
         KeyCode::Enter if composing => ime.enter(),
         KeyCode::Backspace if composing => {
             ime.backspace();
         }
         KeyCode::Esc if composing => ime.escape(),
-        // **On a picker list's filter line `C-c` is `Esc`** (`[editor]
-        // picker_browse`): it puts the code away first, and only the next
-        // press leaves the line. Passed through, it would leave for the list,
-        // where nothing composes, with the code still in the engine.
+        // **On a prompt line `C-c` is `Esc` while a code is in progress**: it
+        // puts the code away, and only the next press does what `C-c` does
+        // there — leaves the line, or, on a picker list's filter line, goes
+        // back to the list. Passed through, the line would go with the code
+        // still in the engine.
         KeyCode::Char('c')
-            if composing
-                && mods.contains(KeyModifiers::CONTROL)
-                && editor.picker_box_is_a_search() =>
+            if composing && mods.contains(KeyModifiers::CONTROL) && on_a_line(editor) =>
         {
             ime.escape()
         }
+        // **…and no other chord gets past a code on a line**: `C-w` `C-u`
+        // `C-k` would cut the line, `C-a` `C-e` move its caret, `C-p` `C-n`
+        // put another line from the history in its place, `C-r` put a
+        // register in — each under a code that is still in the engine and
+        // would then be committed into a line it was not typed for. The
+        // same reason the arrows are kept below.
+        KeyCode::Char(_)
+            if composing && mods.contains(KeyModifiers::CONTROL) && on_a_line(editor) => {}
         KeyCode::Char(' ') if composing => ime.space(),
         // A digit only selects when a candidate is actually under it: with a
         // five-candidate page, `7` must not commit the second candidate of the
@@ -260,6 +303,14 @@ pub(crate) fn ime_handle(
         editor.insert_committed(&committed);
     }
     true
+}
+
+/// **A prompt line**: the `:`, `::`, `/` and reading lines, a value typed
+/// on the command row, and a picker list's filter line — one line of text
+/// with an Esc that closes it. A picker's own box and a panel's field are
+/// not: `C-c` keeps what it does there.
+fn on_a_line(editor: &Editor) -> bool {
+    editor.mode().types_into_command_line() || editor.picker_box_is_a_search()
 }
 
 /// **一個方向鍵在候選欄上是什麼意思。**
