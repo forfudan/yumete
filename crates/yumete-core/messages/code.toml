@@ -874,7 +874,19 @@ en = "␣I opens the sidebar"
 # ── progress ──────────────────────────────────────────────────────────
 
 [[message]]
+# 挑選提交那一扇裏按 A-t（從分支末端算起），而這一行上沒有分叉出去的分支（草稿）
+key = "vcs.no-split-here"
+zhs = "这个提交上没有分叉出去的分支"
+en = "no branch splits off at this commit"
+
+[[message]]
 # ]g/[g：這一份根本没有改動
 key = "vcs.nothing-changed"
 zhs = "本文件没有改动"
 en = "nothing has changed in this file"
+
+[[message]]
+# 不帶參數的 :git-changed 列出本分支的提交時，別的分支從這個提交分叉出去，提交上寫的分支名；{0} 是分支名（草稿）
+key = "vcs.split-label"
+zhs = "{0}（分叉点）"
+en = "{0} (split point)"

@@ -2140,6 +2140,7 @@ impl Editor {
             row @ (crate::picker::Item::Version(..)
             | crate::picker::Item::UndoState(..)
             | crate::picker::Item::Commit(..)) => Some(self.history_preview(&row, 0, rows)),
+            crate::picker::Item::Revision(_, row) => Some(self.revision_preview(&row, rows)),
             // **The entry itself, beside the list of names.** The preview a
             // picker already has shows the highlighted entry — no second
             // mechanism.
@@ -2228,9 +2229,27 @@ impl Editor {
         // `Enter`，面板和打過的那幾個字都没了，要重開一次、重打一遍。helix 的挑選
         // 器在這一步什麼都不做。那句話照說，窗留着，退一格就
         // 改得動。
-        if chosen.is_none() {
-            self.status = say!("picker.nothing-matched");
-            return;
+        //
+        // In the revision picker a query no row answers is a revision.
+        let typed = self
+            .picker
+            .as_ref()
+            .filter(|p| p.revisions)
+            .map(|p| p.query().trim().to_string())
+            .filter(|query| !query.is_empty());
+        match (&chosen, typed) {
+            (None, Some(typed)) => return self.open_typed_revision(&typed),
+            (None, None) => {
+                self.status = say!("picker.nothing-matched");
+                return;
+            }
+            // The changed-files list takes this picker's place only once
+            // git has answered: a revision with nothing to list leaves the
+            // revisions standing.
+            (Some(crate::picker::Item::Revision(_, row)), _) => {
+                return self.open_revision_row(row, false);
+            }
+            _ => {}
         }
         // **根要在關掉挑選器之前取**：關掉就連根一起没了。The sieve too: the
         // explorer keeps what `A-h` set as it walks.
@@ -2274,6 +2293,7 @@ impl Editor {
                 // unsaved buffer outside the repository, named by its whole
                 // path, has no version there and only opens.
                 if let (Some(since), Some(root)) = (since, &root) {
+                    self.note_compared_file(&since, &path);
                     if Path::new(&path).is_relative() {
                         let encoding = self.current_buffer().encoding_on_disk();
                         let text = crate::vcs::Changes::text_in(
@@ -2329,6 +2349,8 @@ impl Editor {
             Some(crate::picker::Item::UndoState(_, state, revision)) => {
                 self.go_to_undo_state(state, revision)
             }
+            // Taken before the picker closed.
+            Some(crate::picker::Item::Revision(..)) => {}
             None => self.status = say!("picker.nothing-matched"),
         }
     }
@@ -2812,59 +2834,30 @@ impl Editor {
         self.show_changed_picker(say!("picker.changed-files"), root, items, None);
     }
 
-    /// **改動過的文件，從某個提交算起** — `:git-changed <commit>`.
-    ///
-    /// Every file changed since `commit`, committed or not, untracked ones
-    /// too, and the unsaved buffers as above. A file chosen opens beside
-    /// what git had of it at `commit`, as `:git-diff <commit>` does. When
-    /// git cannot answer — no such commit, a range, no repository — its own
-    /// words are said and no picker opens.
-    pub(super) fn open_changed_since(&mut self, commit: &str) {
-        let (root, base, files) = match crate::vcs::changed_since(&self.working_dir(), commit) {
-            Ok(found) => found,
-            Err(why) => {
-                self.status = say!("diff.git-said", commit, why);
-                return;
-            }
-        };
-        let renamed = files
-            .iter()
-            .filter_map(|f| Some((f.path.clone(), f.was.clone()?)))
-            .collect();
-        let items = files
-            .into_iter()
-            .map(|f| crate::picker::Item::Changed(f.path, Some((f.letter, f.staging))))
-            .collect::<Vec<_>>();
-        if items.is_empty() && self.buffers.iter().all(|b| !b.is_modified()) {
-            self.status = say!("picker.nothing-since", commit);
-            return;
-        }
-        let since = crate::picker::Since {
-            commit: commit.to_string(),
-            base,
-            renamed,
-        };
-        self.show_changed_picker(
-            say!("picker.changed-since", commit),
-            root,
-            items,
-            Some(since),
-        );
-    }
-
     /// The changed-files picker over git's `items`, with every unsaved
     /// buffer git did not name added.
-    fn show_changed_picker(
+    pub(super) fn show_changed_picker(
         &mut self,
         title: String,
         root: PathBuf,
         mut items: Vec<crate::picker::Item>,
         since: Option<crate::picker::Since>,
     ) {
+        let root = self.add_unsaved(&root, &mut items);
+        let mut picker = crate::picker::Picker::new(&title, items);
+        picker.root = Some(root);
+        picker.since = since;
+        self.show_the_picker(picker);
+    }
+
+    /// **Every unsaved buffer git did not name, added to `items`**: by its
+    /// path from `root` inside the repository, by its whole path outside.
+    /// Gives `root` resolved, which is what the rows are counted from.
+    pub(super) fn add_unsaved(&self, root: &Path, items: &mut Vec<crate::picker::Item>) -> PathBuf {
         // Git spells the top `C:/Users/…` on Windows and a buffer's path may be
         // `\\?\C:\Users\…`: both resolved, and compared with forward slashes,
         // which is how git writes the paths it lists.
-        let root = std::fs::canonicalize(&root).unwrap_or(root);
+        let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
         for path in self.unsaved_paths() {
             let Ok(inside) = path.strip_prefix(&root) else {
                 continue;
@@ -2887,10 +2880,7 @@ impl Editor {
                 items.push(crate::picker::Item::Changed(shown, None));
             }
         }
-        let mut picker = crate::picker::Picker::new(&title, items);
-        picker.root = Some(root);
-        picker.since = since;
-        self.show_the_picker(picker);
+        root
     }
 
     /// **Which open files have unsaved changes**, by every spelling of their
@@ -3070,6 +3060,10 @@ impl Editor {
             PlaceCmd::MoveNextWordStart => picker.move_caret(Caret::NextWord),
             PlaceCmd::InsertRegister => self.pending = Pending::Register,
             PlaceCmd::OpenEntryKeepPicker => self.choose_and_keep_the_picker(),
+            // Only the revision picker and a changed-files list for a
+            // revision have a branch's tip and a list of revisions.
+            PlaceCmd::OpenEntryFromTip => self.open_revision_from_tip(),
+            PlaceCmd::BackToRevisions => self.back_to_the_revisions(),
             _ => {}
         }
     }

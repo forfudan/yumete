@@ -226,6 +226,17 @@ flavor_items! {
         label: "keys.flavor.item.popup-panel-pairs",
         hint: "keys.flavor.item.popup-panel-pairs.hint",
     },
+    /// `Space B`, the files changed since a commit, back at the commit compared last.
+    ChangedSince => ItemInfo {
+        id: "changed_since",
+        level: FlavorLevel::Basic,
+        keymaps: &[KeyPreset::Helix, KeyPreset::Vim],
+        keys: &[" B"],
+        vim_keys: None,
+        insert: false,
+        label: "keys.flavor.item.changed-since",
+        hint: "keys.flavor.item.changed-since.hint",
+    },
     /// `Space E`, the file explorer from this file's directory.
     ExplorerHere => ItemInfo {
         id: "explorer_here",

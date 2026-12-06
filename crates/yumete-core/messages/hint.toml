@@ -1062,6 +1062,12 @@ zhs = "前后各加换行"
 en = "a line break on each side"
 
 [[message]]
+# 挑選提交那一扇的提示行：一行都沒篩出來時，Enter 把打的字當作版本（草稿）
+key = "hint.picker.as-revision"
+zhs = "当作版本"
+en = "as a revision"
+
+[[message]]
 # 挑選器提示行：篩選行上的 Esc，取消這次修改、恢復打開前的篩選、鍵回到列表（picker_browse 開着時）（草稿）
 key = "hint.picker.cancel-search"
 zhs = "取消"
@@ -1110,6 +1116,12 @@ zhs = "上一级 进目录"
 en = "folder above, into a folder"
 
 [[message]]
+# 挑選提交那一扇的提示行：分叉點那一行上，A-t 從那個分支的末端算起（草稿）
+key = "hint.picker.from-tip"
+zhs = "从分支末端算"
+en = "from the tip"
+
+[[message]]
 # 提示：:history 裏站在未保存的一步上——Enter 沿撤銷記錄走到那一步（草稿）
 key = "hint.picker.go-to-state"
 zhs = "回到这一步"
@@ -1120,6 +1132,12 @@ en = "go to this state"
 key = "hint.picker.keep-filter"
 zhs = "留下筛选结果"
 en = "keep the filter"
+
+[[message]]
+# 挑選提交那一扇的提示行：Enter 列出自那個提交以來改動的文件（草稿）
+key = "hint.picker.list-changed"
+zhs = "改动的文件"
+en = "changed files"
 
 [[message]]
 # 挑選器提示行：列表上的 a，新建（picker_browse 開着時，在文件的挑選器裏）（草稿）
@@ -1150,6 +1168,12 @@ en = "open"
 key = "hint.picker.open-beside"
 zhs = "在旁边只读打开"
 en = "open read-only beside"
+
+[[message]]
+# 自某個提交以來改動的文件那一扇的提示行：C-o 回到挑選提交那一扇（草稿）
+key = "hint.picker.other-revision"
+zhs = "换提交"
+en = "other commit"
 
 [[message]]
 # 挑選器提示行：C-f C-b 翻預覽（草稿）
@@ -1718,6 +1742,12 @@ en = "show change (sidebar)"
 key = "hint.space.changed-files"
 zhs = "已改动的文件"
 en = "changed files"
+
+[[message]]
+# 空格菜單：B 開「自某個提交以來改動的文件」，回到上次比較的那個提交（草稿）
+key = "hint.space.changed-since"
+zhs = "自某提交以来改动的文件"
+en = "changed since a commit"
 
 [[message]]
 # 空格 C：塊注釋(没有塊注釋的格式退到行注釋)

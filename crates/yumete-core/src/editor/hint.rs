@@ -259,6 +259,12 @@ impl Editor {
                 (Some(Item::Version(..) | Item::Commit(..)), Some(true), _) => {
                     Some(say!("hint.picker.compare-now"))
                 }
+                // The revision picker lists the files changed since a row,
+                // and takes a query no row answers as a revision.
+                (Some(Item::Revision(..)), ..) => Some(say!("hint.picker.list-changed")),
+                (None, ..) if picker.revisions && !picker.query().trim().is_empty() => {
+                    Some(say!("hint.picker.as-revision"))
+                }
                 _ => Some(say!("hint.picker.open")),
             };
             let enter = match searching {
@@ -394,6 +400,25 @@ impl Editor {
                 keys.extend(picker_keys(
                     &[(Key::Alt('h'), PlaceCmd::CycleHiddenFiles)],
                     skipping,
+                ));
+            }
+            // **`A-t` where the row is a split point**, whose branch has a
+            // tip to count from; **`C-o` in a changed-files list for a
+            // revision**, which has the revisions to go back to.
+            let split = matches!(
+                picker.chosen(),
+                Some(Item::Revision(_, ref row)) if row.labels.iter().any(|(_, split)| *split)
+            );
+            if split {
+                keys.extend(picker_keys(
+                    &[(Key::Alt('t'), PlaceCmd::OpenEntryFromTip)],
+                    say!("hint.picker.from-tip"),
+                ));
+            }
+            if picker.since.is_some() {
+                keys.extend(picker_keys(
+                    &[(Key::Ctrl('o'), PlaceCmd::BackToRevisions)],
+                    say!("hint.picker.other-revision"),
                 ));
             }
             // **放回一整版，只在歷史版本那一扇寫，而且那一行得有正文可放**——別的挑選器裏、

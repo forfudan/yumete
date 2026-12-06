@@ -1088,7 +1088,7 @@ impl Editor {
             Command::ChangedFiles(since) => {
                 match since.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
                     Some(commit) => self.open_changed_since(commit),
-                    None => self.open_changed_picker(),
+                    None => self.open_revision_picker(),
                 }
                 Ok(CommandOutcome::Continue)
             }

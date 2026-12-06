@@ -40,6 +40,12 @@ en = "insert after the selection"
 find = "插入 追加 後面 后面 append insert"
 
 [[message]]
+# 挑選器的命令：自某個提交以來改動的文件那一扇裏，回到挑選提交那一扇（草稿）
+key = "action.back-to-revisions"
+zhs = "改动文件列表里：回到提交选择器"
+en = "in a list of files changed since a commit: back to the commits"
+
+[[message]]
 # :keymap-actions 那張表裏這一行寫什麽
 key = "action.buffer-picker"
 zhs = "打开缓冲区选择器"
@@ -1559,6 +1565,12 @@ zhs = "进入：打开文件、跳到那一行"
 en = "go to the entry: open the file, or jump to the line"
 
 [[message]]
+# 挑選器的命令：挑選提交那一扇裏，分叉點那一行上從分支末端算起，列出改動的文件（草稿）
+key = "action.open-entry-from-tip"
+zhs = "提交选择器里：从分支末端算起列出改动的文件"
+en = "in the commit picker: list the files changed since the branch's tip"
+
+[[message]]
 # 挑選器的命令：把選中的那一項開在下面新分出來的窗口裏（草稿）
 key = "action.open-entry-hsplit"
 zhs = "在下方分出的窗口里打开选中的一项"
@@ -3005,6 +3017,18 @@ en = "case and conversion menu"
 key = "keys.flavor.item.case-menu.hint"
 zhs = "开：反引号打开大小写与繁简转换菜单，vim 下是 g 加反引号。关：helix 的反引号转小写、A 加反引号转大写；vim 的 g 加反引号跳到标记。"
 en = "On: the backtick opens the case and conversion menu (g then the backtick under vim). Off: helix's backtick lowercases and Alt-backtick uppercases; vim's g then the backtick goes to a mark."
+
+[[message]]
+# 風味的一項：設置面板上的名字（草稿）
+key = "keys.flavor.item.changed-since"
+zhs = "自某提交以来改动的文件"
+en = "files changed since a commit"
+
+[[message]]
+# 風味的一項：設置面板上的說明（草稿）
+key = "keys.flavor.item.changed-since.hint"
+zhs = "开：空格 B 列出自某个提交以来改动的文件，回到上次比较的那个提交。关：未绑定。"
+en = "On: Space B lists the files changed since a commit, back at the one compared last. Off: unbound."
 
 [[message]]
 # 風味的一項：設置面板上的名字

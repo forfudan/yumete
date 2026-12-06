@@ -613,10 +613,12 @@ pub(crate) fn draw_picker(
             // the row is read by its time and its message, and the hash is
             // there to be typed or copied, not read.
             let hash_at = match matches[which] {
-                yumete_core::picker::Item::Commit(..) => clusters
-                    .iter()
-                    .rposition(|&(_, g)| g == " ")
-                    .map_or(clusters.len(), |i| i + 1),
+                yumete_core::picker::Item::Commit(..) | yumete_core::picker::Item::Revision(..) => {
+                    clusters
+                        .iter()
+                        .rposition(|&(_, g)| g == " ")
+                        .map_or(clusters.len(), |i| i + 1)
+                }
                 _ => clusters.len(),
             };
             let mut x = inside.x;

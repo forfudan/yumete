@@ -979,6 +979,7 @@ impl Editor {
     pub(super) fn forget_the_previews(&mut self) {
         *self.paged.borrow_mut() = None;
         *self.preview_seen.borrow_mut() = None;
+        *self.revision_files.borrow_mut() = None;
     }
 
     /// **The wheel over a picker's list**: the highlight, `steps` entries

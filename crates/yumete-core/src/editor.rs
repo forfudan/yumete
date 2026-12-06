@@ -4122,6 +4122,12 @@ pub struct Editor {
     /// How the row under the highlight reads, kept until the highlight, the
     /// reading or the buffer's text changes ([`versions::Reading`]).
     history_read: RefCell<Option<(String, std::rc::Rc<versions::Reading>)>>,
+    /// **The revision `Space B` comes back to**: the base of the
+    /// changed-files list opened last, and the file opened from it last.
+    compared: Option<revisions::Compared>,
+    /// What the revision row under the highlight lists, kept by its base
+    /// while the highlight stays ([`revisions::FilesOf`]).
+    revision_files: RefCell<Option<(String, revisions::FilesOf)>>,
     /// The selection `mr` set aside while it shows the pair it found
     /// (helix's `surround_replace`); the next key puts it back.
     surround_shown: Option<crate::selection::Selections>,
@@ -5496,6 +5502,8 @@ impl Editor {
             history_commits: Vec::new(),
             history_of: None,
             history_read: RefCell::new(None),
+            compared: None,
+            revision_files: RefCell::new(None),
             surround_shown: None,
             surround_asking: None,
             surround_around: surround::Around::Text,
@@ -7721,6 +7729,7 @@ mod undo;
 pub use undo::UndoSteps;
 mod refactor;
 mod rename;
+mod revisions;
 mod verbs;
 mod versions;
 mod vim_view;

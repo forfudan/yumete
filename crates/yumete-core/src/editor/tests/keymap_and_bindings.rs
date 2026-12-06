@@ -1815,7 +1815,7 @@ fn the_three_places_take_their_own_bindings() {
     // one the picker's own table does not name: that table is read first.
     ed.set_place_bindings(
         Place::Prompt,
-        lines(&[("C-o", "move_char_left"), ("C-y", "@hello")]),
+        lines(&[("C-l", "move_char_left"), ("C-y", "@hello")]),
     );
     type_keys(&mut ed, "ab cd");
     ed.on_key(Key::Ctrl('w'));
@@ -1823,7 +1823,7 @@ fn the_three_places_take_their_own_bindings() {
         ed.picker().map(|p| p.query().to_string()).as_deref(),
         Some("ab ")
     );
-    ed.on_key(Key::Ctrl('o'));
+    ed.on_key(Key::Ctrl('l'));
     assert_eq!(ed.picker().map(|p| p.caret()), Some(2));
     ed.on_key(Key::Esc);
     assert_eq!(ed.mode(), Mode::Normal);
@@ -1834,7 +1834,7 @@ fn the_three_places_take_their_own_bindings() {
         Some((":", "hello")),
         "keys a binding plays are typed"
     );
-    ed.on_key(Key::Ctrl('o'));
+    ed.on_key(Key::Ctrl('l'));
     ed.on_key(Key::Char('X'));
     assert_eq!(ed.prompt(), Some((":", "hellXo")));
     ed.on_key(Key::Esc);

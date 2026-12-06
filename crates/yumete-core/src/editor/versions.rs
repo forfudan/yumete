@@ -85,7 +85,7 @@ impl Editor {
         self.history_clock = secs;
     }
 
-    fn history_now(&self) -> i64 {
+    pub(super) fn history_now(&self) -> i64 {
         self.history_clock.unwrap_or_else(|| {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1116,13 +1116,31 @@ fn commit_rows(commits: &[crate::vcs::Commit], now: i64) -> Vec<Item> {
         .iter()
         .zip(&times)
         .map(|(c, time)| {
-            let subject = c.subject.replace('\t', " ");
             Item::Commit(
-                format!("{time:<wide$}  {kind}  {}  {}", subject.trim(), c.short),
+                commit_row(time, wide, &kind, "", &c.subject, &c.short),
                 c.hash.clone(),
             )
         })
         .collect()
+}
+
+/// **One commit's row**: the time padded to `wide`, the word that says
+/// what the row is, the names on the commit when it has any, the first
+/// line of the message, and the short hash last.
+pub(super) fn commit_row(
+    time: &str,
+    wide: usize,
+    kind: &str,
+    labels: &str,
+    subject: &str,
+    short: &str,
+) -> String {
+    let subject = subject.replace('\t', " ");
+    let subject = subject.trim();
+    match labels.is_empty() {
+        true => format!("{time:<wide$}  {kind}  {subject}  {short}"),
+        false => format!("{time:<wide$}  {kind}  {labels}  {subject}  {short}"),
+    }
 }
 
 /// Whether a picker row is one of `:history`'s.
@@ -1237,7 +1255,7 @@ fn when_of(secs: i64) -> String {
 /// year's November beside this one's. The year takes the hour's place, so
 /// the column stays as narrow as it was and the row keeps its room for
 /// what the version is.
-fn row_time(secs: i64, now: i64) -> String {
+pub(super) fn row_time(secs: i64, now: i64) -> String {
     match crate::clock::local_year(secs) == crate::clock::local_year(now) {
         true => when_of(secs),
         false => crate::clock::date(secs),
@@ -1246,7 +1264,7 @@ fn row_time(secs: i64, now: i64) -> String {
 
 /// **A second as a heading and the status line write it**: the row's time,
 /// with both the year and the hour when it is from another year.
-fn time_in_full(secs: i64, now: i64) -> String {
+pub(super) fn time_in_full(secs: i64, now: i64) -> String {
     match crate::clock::local_year(secs) == crate::clock::local_year(now) {
         true => when_of(secs),
         false => crate::clock::date_time(secs),

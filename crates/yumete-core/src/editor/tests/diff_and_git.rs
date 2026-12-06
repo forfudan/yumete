@@ -429,6 +429,249 @@ fn changed_files_since_a_branch_split_leaves_out_what_the_branch_did_later() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A repository for the revision picker: `one` (tagged `v1`, where `side`
+/// leaves and `origin/main` stands), then `two` on `main`, whose message
+/// holds the word `side`, with `merged` at it; `lone` shares no history.
+/// `main` is checked out, with `two.md` changed and not committed.
+fn revisions_repo(name: &str) -> (PathBuf, String, String) {
+    let dir = tmp().join(format!("yumete-revisions-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let git = |at: i64, args: &[&str]| crate::vcs::git_at(&dir, at, args);
+    std::fs::write(dir.join("one.md"), "the first page\n").unwrap();
+    git(1_700_000_000, &["init", "-q", "-b", "main"]);
+    git(1_700_000_000, &["add", "."]);
+    git(1_700_000_000, &["commit", "-qm", "one"]);
+    let one = git(1_700_000_000, &["rev-parse", "HEAD"]);
+    git(1_700_000_000, &["tag", "v1"]);
+    git(
+        1_700_000_000,
+        &["update-ref", "refs/remotes/origin/main", &one],
+    );
+    git(
+        1_700_000_000,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+    git(1_700_000_100, &["checkout", "-q", "-b", "side"]);
+    std::fs::write(dir.join("side.md"), "written on the side\n").unwrap();
+    git(1_700_000_100, &["add", "."]);
+    git(1_700_000_100, &["commit", "-qm", "side work"]);
+    git(1_700_000_100, &["checkout", "-q", "--orphan", "lone"]);
+    git(1_700_000_100, &["rm", "-q", "-rf", "."]);
+    std::fs::write(dir.join("lone.md"), "alone\n").unwrap();
+    git(1_700_000_100, &["add", "."]);
+    git(1_700_000_100, &["commit", "-qm", "lone"]);
+    git(1_700_000_200, &["checkout", "-q", "-f", "main"]);
+    std::fs::remove_file(dir.join("lone.md")).ok();
+    std::fs::write(dir.join("two.md"), "the second page\n").unwrap();
+    git(1_700_000_200, &["add", "."]);
+    git(1_700_000_200, &["commit", "-qm", "two, beside the side"]);
+    let two = git(1_700_000_200, &["rev-parse", "HEAD"]);
+    git(1_700_000_200, &["branch", "merged"]);
+    std::fs::write(dir.join("two.md"), "the second page, again\n").unwrap();
+    (dir, one, two)
+}
+
+/// The revision rows as `(hash, names)`.
+fn revision_rows(ed: &Editor) -> Vec<(String, Vec<(String, bool)>)> {
+    ed.picker()
+        .expect("a picker")
+        .items()
+        .iter()
+        .map(|row| match row {
+            crate::picker::Item::Revision(_, r) => (r.hash.clone(), r.labels.clone()),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+/// **Bare `:git-changed` lists the branch's commits, newest first, with the
+/// names on them**: a ref whose tip is in the history on its tip, one whose
+/// tip is not on the commit where its line left, marked as that; a remote's
+/// `HEAD`, the branch checked out and a branch with no common history are
+/// no name. `Space g` keeps listing what is uncommitted.
+#[test]
+fn bare_git_changed_lists_the_branch_s_commits_and_their_names() {
+    let (dir, one, two) = revisions_repo("rows");
+    let mut ed = Editor::new();
+    assert!(ed.set_working_dir(&dir));
+    ed.execute("git-changed").unwrap();
+    let picker = ed.picker().expect("a picker");
+    assert_eq!(picker.title, crate::say!("picker.revisions"));
+    assert_eq!(
+        revision_rows(&ed),
+        [
+            (two.clone(), vec![("merged".to_string(), false)]),
+            (
+                one.clone(),
+                vec![
+                    ("side".to_string(), true),
+                    ("origin/main".to_string(), false),
+                    ("v1".to_string(), false),
+                ]
+            ),
+        ]
+    );
+    let labels: Vec<&str> = picker.items().iter().map(|r| r.label()).collect();
+    let split = crate::say!("vcs.split-label", "side");
+    assert!(
+        labels[1].contains(&format!("[{split}, origin/main, v1]")),
+        "{}",
+        labels[1]
+    );
+    assert!(labels[0].contains("[merged]") && labels[0].contains("two, beside the side"));
+    assert!(
+        labels[0].ends_with(&two[..7]),
+        "the short hash last: {}",
+        labels[0]
+    );
+
+    // A name typed whole comes before a message that holds the word.
+    press(&mut ed, "side");
+    let first = ed.picker().unwrap().chosen();
+    assert!(
+        matches!(&first, Some(crate::picker::Item::Revision(_, r)) if r.hash == one),
+        "{first:?}"
+    );
+    ed.on_key(Key::Esc);
+
+    press(&mut ed, " g");
+    assert_eq!(
+        ed.picker().map(|p| p.title.clone()),
+        Some(crate::say!("picker.changed-files")),
+        "Space g lists what is uncommitted"
+    );
+    ed.on_key(Key::Esc);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`Enter` on a revision row lists the files changed since it**, from
+/// the split point on a row that is one; `A-t` counts from that branch's
+/// tip; the preview is the list `Enter` opens; `C-o` goes back to the
+/// revisions; a query no row answers is a revision, and git's words when
+/// it is none.
+#[test]
+fn a_revision_row_opens_the_files_changed_since_it() {
+    let (dir, one, _) = revisions_repo("enter");
+    let mut ed = Editor::new();
+    ed.set_history_clock(Some(1_700_000_500));
+    assert!(ed.set_working_dir(&dir));
+    let when = |secs: i64| crate::editor::versions::time_in_full(secs, 1_700_000_500);
+    let files = |ed: &Editor| -> Vec<String> {
+        let mut rows: Vec<String> = ed
+            .picker()
+            .expect("a picker")
+            .items()
+            .iter()
+            .map(|i| match i {
+                crate::picker::Item::Changed(path, Some((letter, _))) => format!("{letter} {path}"),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        rows.sort();
+        rows
+    };
+
+    ed.execute("git-changed").unwrap();
+    press(&mut ed, "side");
+    let title = crate::say!("picker.changed-since-split", "side", when(1_700_000_000));
+    let (heading, lines) = ed.picker_preview(20).expect("a preview");
+    assert_eq!(heading, title, "headed as the list Enter opens");
+    assert_eq!(lines, ["A two.md"]);
+    ed.on_key(Key::Enter);
+    assert_eq!(ed.picker().unwrap().title, title);
+    assert_eq!(files(&ed), ["A two.md"], "what side did is not counted");
+
+    // Back to the revisions, on the commit the list counted from.
+    ed.on_key(Key::Ctrl('o'));
+    assert!(ed.picker().unwrap().revisions);
+    assert!(
+        matches!(ed.picker().unwrap().chosen(), Some(crate::picker::Item::Revision(_, r)) if r.hash == one)
+    );
+
+    // The tip of the branch instead.
+    ed.on_key(Key::Alt('t'));
+    assert_eq!(
+        ed.picker().unwrap().title,
+        crate::say!("picker.changed-since-tip", "side", when(1_700_000_100))
+    );
+    assert_eq!(files(&ed), ["A two.md", "D side.md"]);
+    ed.on_key(Key::Esc);
+
+    // A row with no branch splitting off has no tip to count from.
+    ed.execute("git-changed").unwrap();
+    ed.on_key(Key::Alt('t'));
+    assert_eq!(ed.status(), crate::say!("vcs.no-split-here"));
+    assert!(ed.picker().unwrap().revisions, "the revisions stay");
+
+    // A plain row is named by its name.
+    ed.on_key(Key::Enter);
+    assert_eq!(
+        ed.picker().unwrap().title,
+        crate::say!("picker.changed-since", "merged", when(1_700_000_200))
+    );
+    assert_eq!(files(&ed), ["M two.md"]);
+    ed.on_key(Key::Esc);
+
+    // A revision typed, and one git cannot read.
+    ed.execute("git-changed").unwrap();
+    press(&mut ed, "HEAD~1");
+    assert!(ed.picker().unwrap().chosen().is_none(), "no row answers");
+    ed.on_key(Key::Enter);
+    assert_eq!(
+        ed.picker().unwrap().title,
+        crate::say!("picker.changed-since", "HEAD~1", when(1_700_000_000))
+    );
+    ed.on_key(Key::Esc);
+    ed.execute("git-changed").unwrap();
+    press(&mut ed, "no-such-rev");
+    ed.on_key(Key::Enter);
+    assert!(ed.status().contains("no-such-rev"), "{}", ed.status());
+    assert!(
+        ed.picker().unwrap().revisions,
+        "the revisions stay to retype"
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`Space B` reopens the files changed since the revision compared last,
+/// on the file opened from it last**, and is the revision picker before
+/// anything has been compared.
+#[test]
+fn space_b_comes_back_to_the_last_comparison() {
+    let (dir, _, _) = revisions_repo("space-b");
+    std::fs::write(dir.join("one.md"), "the first page, again\n").unwrap();
+    let mut ed = Editor::new();
+    assert!(ed.set_working_dir(&dir));
+    press(&mut ed, " B");
+    assert!(
+        ed.picker().is_some_and(|p| p.revisions),
+        "nothing compared yet"
+    );
+    press(&mut ed, "merged");
+    ed.on_key(Key::Enter);
+    press(&mut ed, "two.md");
+    ed.on_key(Key::Enter);
+    assert!(ed.diff_in_view(), "{}", ed.status());
+    press(&mut ed, " B");
+    let picker = ed.picker().expect("a picker");
+    assert!(picker.since.is_some(), "{}", picker.title);
+    assert_eq!(
+        picker.chosen().map(|r| r.label().to_string()),
+        Some("two.md".into()),
+        "listed after one.md, and the one opened last"
+    );
+    assert_eq!(picker.items().len(), 2, "one.md and two.md");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// **撤回棧分了叉、而正文又回到盤上那一份**。
 ///
 /// `:diff` 說「和《…》一個字都不差」時，`:q` 不許說「還有没存的改動」。`:diff` 比

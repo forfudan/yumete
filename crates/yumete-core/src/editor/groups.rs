@@ -1452,6 +1452,12 @@ pub(super) static SPACE: Group = Group {
             "hint.space.changed-files",
         ),
         ch(
+            'B',
+            NormalCmd::ChangedSincePicker,
+            "hint.space.changed-since",
+        )
+        .flavor(FlavorItem::ChangedSince),
+        ch(
             'y',
             NormalCmd::YankToClipboard,
             "hint.space.copy-to-clipboard",

@@ -656,10 +656,7 @@ pub fn parse_status(raw: &[u8]) -> Vec<FileStatus> {
 /// never shows. `commit` goes to git as typed and must name one commit: a
 /// range is refused in git's own words, as are a commit that does not exist
 /// and a directory outside a repository.
-pub fn changed_since(
-    dir: &Path,
-    commit: &str,
-) -> Result<(PathBuf, String, Vec<FileStatus>), String> {
+pub fn changed_since(dir: &Path, commit: &str) -> Result<ChangedSince, String> {
     let run = |at: &Path, args: &[&str]| -> Result<Vec<u8>, String> {
         let out = std::process::Command::new("git")
             .arg("--no-optional-locks")
@@ -703,7 +700,7 @@ pub fn changed_since(
     )?;
     // `a..b` is a range to `git diff`; asked for one commit, git says it is
     // not one.
-    run(
+    let one = run(
         &top,
         &[
             "rev-parse",
@@ -712,6 +709,9 @@ pub fn changed_since(
             &format!("{commit}^{{commit}}"),
         ],
     )?;
+    let one = String::from_utf8_lossy(&one).trim().to_string();
+    let when = run(&top, &["show", "-s", "--format=%at", &one])?;
+    let when = String::from_utf8_lossy(&when).trim().parse().unwrap_or(0);
     let mut files = parse_name_status(&raw);
     let untracked = run(&top, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     for path in untracked.split(|&b| b == 0).filter(|f| !f.is_empty()) {
@@ -725,7 +725,219 @@ pub fn changed_since(
             });
         }
     }
-    Ok((top, base, files))
+    Ok(ChangedSince {
+        top,
+        base: one,
+        when,
+        files,
+    })
+}
+
+/// [`changed_since`]'s answer: the repository's top, the hash of the commit
+/// the old texts are read from, when that commit was written (git's author date, in
+/// seconds), and the files changed since it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedSince {
+    pub top: PathBuf,
+    pub base: String,
+    pub when: i64,
+    pub files: Vec<FileStatus>,
+}
+
+/// **A branch or tag name on one of the current branch's commits**, as
+/// `git log --decorate` writes it beside the commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefLabel {
+    /// The name as git shortens it: `main`, `v0.27.0`, `origin/main`.
+    pub name: String,
+    /// The commit it stands on: the ref's tip, or — when the tip is not in
+    /// the current branch's history — the commit both histories share last,
+    /// where the ref's line left this one.
+    pub at: String,
+    /// `at` is that shared commit rather than the tip.
+    pub split: bool,
+}
+
+/// **The current branch's commits, newest first, and the names on them**
+/// (bare `:git-changed`), with the repository's top.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BranchLog {
+    pub top: PathBuf,
+    pub commits: Vec<Commit>,
+    pub labels: Vec<RefLabel>,
+}
+
+/// **Every commit of the branch checked out, and where every local branch,
+/// tag and remote-tracking branch stands against it**, or git's own words
+/// for why there is nothing to list (no repository, no commit yet).
+///
+/// The whole history in one `git log`, since a list cut short cannot be
+/// searched. A ref whose tip is in that history is a name on its tip; one
+/// whose tip is not is a name on the commit both histories share last, which
+/// is what `git merge-base HEAD <ref>` answers. That commit is found without
+/// asking git once per ref: one `git rev-list` lists every commit the
+/// diverged refs hold and the current branch does not, with their parents,
+/// and each ref's walk down from its tip stops at the commits of this
+/// branch it reaches. A ref that reaches none shares no history and has no
+/// name on the list. The branch checked out is not a name on its own list.
+pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
+    let run = |args: &[&str]| -> Result<Vec<u8>, String> {
+        let out = git()
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .map_err(|e| e.to_string())?;
+        match out.status.success() {
+            true => Ok(out.stdout),
+            false => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+        }
+    };
+    let top = run(&["rev-parse", "--show-toplevel"])?;
+    let top = PathBuf::from(String::from_utf8_lossy(&top).trim());
+    let log = run(&[
+        "-c",
+        "log.showSignature=false",
+        "log",
+        "--encoding=UTF-8",
+        "--no-color",
+        "--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%x1e",
+        "HEAD",
+        "--",
+    ])?;
+    let commits = parse_log(&log);
+    let refs = run(&[
+        "for-each-ref",
+        "--format=%(HEAD)%1f%(objecttype)%1f%(objectname)%1f%(*objecttype)%1f%(*objectname)%1f%(refname)%1f%(refname:short)",
+        "refs/heads",
+        "refs/remotes",
+        "refs/tags",
+    ])?;
+    let refs = parse_refs(&refs);
+    let here: std::collections::HashMap<&str, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.hash.as_str(), i))
+        .collect();
+    let apart: Vec<&str> = refs
+        .iter()
+        .map(|(_, tip)| tip.as_str())
+        .filter(|tip| !here.contains_key(tip))
+        .collect();
+    let mut beyond: std::collections::HashMap<String, Vec<String>> = Default::default();
+    if !apart.is_empty() {
+        let mut args = vec!["rev-list", "--parents"];
+        args.extend(apart.iter().copied());
+        args.extend(["--not", "HEAD", "--"]);
+        let raw = run(&args)?;
+        for line in String::from_utf8_lossy(&raw).lines() {
+            let mut hashes = line.split_whitespace().map(str::to_string);
+            if let Some(hash) = hashes.next() {
+                beyond.insert(hash, hashes.collect());
+            }
+        }
+    }
+    let labels = refs
+        .into_iter()
+        .filter_map(|(name, tip)| {
+            if here.contains_key(tip.as_str()) {
+                return Some(RefLabel {
+                    name,
+                    at: tip,
+                    split: false,
+                });
+            }
+            let at = split_point(&tip, &beyond, &here, &commits)?;
+            Some(RefLabel {
+                name,
+                at,
+                split: true,
+            })
+        })
+        .collect();
+    Ok(BranchLog {
+        top,
+        commits,
+        labels,
+    })
+}
+
+/// `git for-each-ref`'s lines, read: the name and the commit of every ref
+/// but the branch checked out, a remote's `HEAD`, and a tag on something
+/// other than a commit.
+fn parse_refs(raw: &[u8]) -> Vec<(String, String)> {
+    String::from_utf8_lossy(raw)
+        .lines()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\u{1f}').collect();
+            let [head, kind, object, peeled_kind, peeled, full, short] = f[..] else {
+                return None;
+            };
+            if head == "*" || (full.starts_with("refs/remotes/") && full.ends_with("/HEAD")) {
+                return None;
+            }
+            let tip = match (kind, peeled_kind) {
+                ("commit", _) => object,
+                (_, "commit") => peeled,
+                _ => return None,
+            };
+            Some((short.to_string(), tip.to_string()))
+        })
+        .collect()
+}
+
+/// **Where the line of a ref whose tip is not in the current branch left
+/// it**: the commits of the branch its walk from `tip` reaches through
+/// `beyond` (the commits only the diverged refs hold, each with its
+/// parents), less any that is an ancestor of another, and of those the one
+/// the branch's log lists first. `None` when the walk reaches none.
+fn split_point(
+    tip: &str,
+    beyond: &std::collections::HashMap<String, Vec<String>>,
+    here: &std::collections::HashMap<&str, usize>,
+    commits: &[Commit],
+) -> Option<String> {
+    let mut reached: Vec<usize> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut walk = vec![tip.to_string()];
+    while let Some(hash) = walk.pop() {
+        if !seen.insert(hash.clone()) {
+            continue;
+        }
+        match here.get(hash.as_str()) {
+            Some(&at) => reached.push(at),
+            None => walk.extend(beyond.get(&hash).into_iter().flatten().cloned()),
+        }
+    }
+    reached.sort_unstable();
+    reached.dedup();
+    // Only a merge brings in more than one; each is kept unless another
+    // reaches it by its parents.
+    if reached.len() > 1 {
+        let below = |from: usize| -> std::collections::HashSet<usize> {
+            let mut out = std::collections::HashSet::new();
+            let mut walk: Vec<usize> = commits[from]
+                .parents
+                .iter()
+                .filter_map(|p| here.get(p.as_str()).copied())
+                .collect();
+            while let Some(at) = walk.pop() {
+                if out.insert(at) {
+                    walk.extend(
+                        commits[at]
+                            .parents
+                            .iter()
+                            .filter_map(|p| here.get(p.as_str()).copied()),
+                    );
+                }
+            }
+            out
+        };
+        let under: std::collections::HashSet<usize> =
+            reached.iter().flat_map(|&at| below(at)).collect();
+        reached.retain(|at| !under.contains(at));
+    }
+    reached.first().map(|&at| commits[at].hash.clone())
 }
 
 /// Why a commit gave no text of a file ([`Changes::text_of`]).

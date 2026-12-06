@@ -69,6 +69,8 @@ pub(super) const PICKER_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Ctrl('s'), PlaceCmd::OpenEntryHsplit),
     (Key::Ctrl('v'), PlaceCmd::OpenEntryVsplit),
     (Key::Alt('\n'), PlaceCmd::OpenEntryKeepPicker),
+    (Key::Alt('t'), PlaceCmd::OpenEntryFromTip),
+    (Key::Ctrl('o'), PlaceCmd::BackToRevisions),
     (Key::Ctrl('t'), PlaceCmd::TogglePreview),
     (Key::Ctrl('f'), PlaceCmd::PagePreviewDown),
     (Key::Ctrl('b'), PlaceCmd::PagePreviewUp),

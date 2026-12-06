@@ -387,6 +387,11 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
         Key::Char('g'),
     ),
     (
+        NormalCmd::ChangedSincePicker,
+        |e, _| e.open_changed_since_last(),
+        Key::Char('B'),
+    ),
+    (
         NormalCmd::YankToClipboard,
         |e, _| e.copy_to_clipboard(true),
         Key::Char('y'),

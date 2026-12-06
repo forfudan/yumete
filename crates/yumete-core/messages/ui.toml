@@ -1145,10 +1145,22 @@ zhs = "改动过的文件"
 en = "changed files"
 
 [[message]]
-# : :git-changed 給了提交時那一扇挑選器的標題，{0} 是提交（草稿）
+# : :git-changed 給了提交時那一扇挑選器的標題，{0} 是提交（照打的或提交上的名字、短哈希），{1} 是那個提交的時間（草稿）
 key = "picker.changed-since"
-zhs = "自 {0} 以来改动过的文件"
-en = "changed since {0}"
+zhs = "自 {0}（{1}）以来改动过的文件"
+en = "changed since {0} ({1})"
+
+[[message]]
+# 挑選提交那一扇裏選了分叉點那一行，改動文件那一扇的標題；{0} 是分支名，{1} 是分叉點那個提交的時間（草稿）
+key = "picker.changed-since-split"
+zhs = "自 {0} 的分叉点（{1}）以来改动过的文件"
+en = "changed since the split from {0} ({1})"
+
+[[message]]
+# 挑選提交那一扇裏按 A-t，改動文件那一扇的標題；{0} 是分支名，{1} 是分支末端那個提交的時間（草稿）
+key = "picker.changed-since-tip"
+zhs = "自 {0} 的末端（{1}）以来改动过的文件"
+en = "changed since the tip of {0} ({1})"
 
 [[message]]
 # 挑選器標題：gd gD gy gi 找到不止一處時
@@ -1278,6 +1290,12 @@ en = "recent projects"
 key = "picker.references"
 zhs = "引用（{0} 处）"
 en = "references ({0})"
+
+[[message]]
+# 不帶參數的 :git-changed 那一扇挑選器的標題：挑一個本分支的提交，列出自它以來改動過的文件（草稿）
+key = "picker.revisions"
+zhs = "自哪个提交以来改动过的文件"
+en = "changed since which commit"
 
 [[message]]
 # 挑選器標題：這個文件的符號：語言服務器說的，沒有服務器時是大綱

@@ -82,6 +82,20 @@ pub enum Item {
     /// the row shown (time, what it is, the message's first line, the short
     /// hash last) and the commit's hash.
     Commit(String, String),
+    /// **A commit of the current branch** — bare `:git-changed`: the row
+    /// shown (time, what it is, the names on it, the message's first line,
+    /// the short hash last) and the commit with its names.
+    Revision(String, Revision),
+}
+
+/// **One commit the revision picker lists**: its hash, its short hash, and
+/// the branch and tag names on it, each with whether the commit is where
+/// that ref's line left the current branch's rather than its tip.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Revision {
+    pub hash: String,
+    pub short: String,
+    pub labels: Vec<(String, bool)>,
 }
 
 impl Item {
@@ -93,9 +107,21 @@ impl Item {
             }
             Item::Buffer(_, name) | Item::Paste(_, name) | Item::Action(_, name) => name,
             Item::Encoding(name, ..) => name,
-            Item::Version(row, ..) | Item::UndoState(row, ..) | Item::Commit(row, _) => row,
+            Item::Version(row, ..)
+            | Item::UndoState(row, ..)
+            | Item::Commit(row, _)
+            | Item::Revision(row, _) => row,
             Item::Place(label, ..) => label,
             Item::Wiki(name, _) => name,
+        }
+    }
+
+    /// **Whether a branch or tag name on this row is `query`**, all of it:
+    /// such a row is offered before rows that merely hold the text.
+    pub fn is_named(&self, query: &str) -> bool {
+        match self {
+            Item::Revision(_, row) => row.labels.iter().any(|(name, _)| name == query.trim()),
+            _ => false,
         }
     }
 
@@ -108,6 +134,10 @@ impl Item {
         }
     }
 }
+
+/// What a row named by the whole query is worth above any match's own
+/// score ([`Item::is_named`]).
+const NAMED: i64 = 1 << 40;
 
 /// A relative path as a picker row spells it for comparing: forward
 /// slashes, as git writes them, on every system.
@@ -203,6 +233,9 @@ pub struct Picker {
     /// (`:git-changed <commit>`): a file chosen opens beside what git had
     /// of it there.
     pub since: Option<Since>,
+    /// **The rows are the current branch's commits** (bare `:git-changed`):
+    /// `Enter` with nothing matching takes the query as a revision.
+    pub revisions: bool,
     /// **名單那一列有幾行**——翻一頁翻的就是這個數。
     ///
     /// 這個編輯器没有 viewport（`Editor::page_lines` 那一格同理），所以畫的那一
@@ -211,9 +244,9 @@ pub struct Picker {
 }
 
 /// **What `:git-changed <commit>` compares against**: the commit as typed,
-/// the commit git reads the old texts from (the same, but for `main...`,
-/// where it is the commit the branch left main at), and the names renamed
-/// files had there, new name to old, both from the repository's top.
+/// the hash of the commit git reads the old texts from (for `main...`, the
+/// commit the branch left main at), and the names renamed files had there,
+/// new name to old, both from the repository's top.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Since {
     pub commit: String,
@@ -267,6 +300,7 @@ impl Picker {
             live: false,
             preview_hidden: false,
             since: None,
+            revisions: false,
             // 畫之前先按過鍵的話（`--keys`、測試），一頁就是這個數。
             rows: 10,
         }
@@ -412,8 +446,12 @@ impl Picker {
                 .enumerate()
                 .filter_map(|(i, item)| {
                     matched(item.label(), &self.query, self.loose).map(|(s, _)| {
+                        let named = match item.is_named(&self.query) {
+                            true => NAMED,
+                            false => 0,
+                        };
                         (
-                            s + self.bonus.get(i).copied().unwrap_or(0),
+                            s + named + self.bonus.get(i).copied().unwrap_or(0),
                             rest(i),
                             i,
                             item,

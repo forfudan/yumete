@@ -869,6 +869,8 @@ impl Editor {
             | PlaceCmd::CycleHistoryMode
             | PlaceCmd::OpenEntryHsplit
             | PlaceCmd::OpenEntryVsplit
+            | PlaceCmd::OpenEntryFromTip
+            | PlaceCmd::BackToRevisions
             | PlaceCmd::TogglePreview
             | PlaceCmd::PagePreviewDown
             | PlaceCmd::PagePreviewUp
