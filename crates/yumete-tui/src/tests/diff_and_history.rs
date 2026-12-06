@@ -366,7 +366,7 @@ fn the_history_list_rules_its_blocks_and_heads_a_commit() {
         .position(|r| r.contains('│') && r.contains("A title"))
         .expect("the commit's text");
     assert!(
-        text > who + 2 && rows[text - 1].contains("────"),
+        text > who + 2 && rows[text - 1].contains("├────") && rows[text - 1].contains("────┤"),
         "a rule between the heading and the text: {rows:#?}"
     );
     let title = buf[(column_of(&rows[text], "A title"), text as u16)]

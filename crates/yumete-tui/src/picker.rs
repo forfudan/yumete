@@ -881,7 +881,8 @@ fn draw_preview(
     let shown = area.height.saturating_sub(2) as usize;
     // **A commit's preview stands under who wrote it and what they said**:
     // its short hash and author, then the message whole, in the quiet ink,
-    // and a solid rule between them and the text, drawn as the border is. Half the pane at most, so a long message cannot push
+    // and a rule joined to both walls between them and the text, as the
+    // list's count row is ruled off. Half the pane at most, so a long message cannot push
     // the text it describes off the pane.
     let head: Vec<String> = editor
         .picker_preview_head()
@@ -944,13 +945,10 @@ fn draw_preview(
             );
         }
         if !head.is_empty() {
-            let wide = limit.saturating_sub(inside.x) as usize / yumete_cjk::str_width("─").max(1);
-            put_text(
+            crate::chrome::cross_rule(
                 buf,
-                inside.x,
+                area,
                 area.y + 1 + head.len() as u16,
-                limit,
-                &"─".repeat(wide),
                 ground.fg(ink.rule()),
             );
         }
