@@ -1045,7 +1045,8 @@ fn looking_a_candidate_up_never_opens_the_sidebar() {
 /// **兩萬行的源碼裏打一個字要多久**（#423）。
 ///
 /// 報數用的，不是斷言：`YUMETE_BENCH=<檔> cargo test -p yumete-core --release
-/// key_in_a_big_file -- --ignored --nocapture`。
+/// a_keystroke_in_a_big_code_file -- --ignored --nocapture`。量的是哪一份源碼，見
+/// [`crate::code::big_rust_source`]。
 #[test]
 #[ignore = "報數用的；要跑加 --release --nocapture"]
 fn a_keystroke_in_a_big_code_file() {
@@ -1053,15 +1054,12 @@ fn a_keystroke_in_a_big_code_file() {
     // Warning: **要有個出廠路徑**。無條件 `expect` 一個環境變量的話，
     // `cargo test -- --ignored` 跑到這裏必 panic——而一條「本來就會紅」的忽略測試，
     // 和一條**鏽掉了**的忽略測試，從輸出上分不出來（見 §5.45、[^297]）。
-    let path = std::env::var("YUMETE_BENCH").unwrap_or_else(|_| {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../yumete-tui/src/tests.rs")
-            .to_string_lossy()
-            .into_owned()
-    });
-    let text = std::fs::read_to_string(&path).expect("讀得到");
+    let (from, text) = crate::code::big_rust_source();
+    // 編輯器開的是檔，所以那一份先寫進暫存目録；副檔名 `.rs` 讓它按 Rust 着色。
+    let path = std::env::temp_dir().join("yumete-big-rust-source.rs");
+    std::fs::write(&path, &text).expect("寫得進暫存目録");
     let mut ed = Editor::new();
-    ed.open_file(std::path::Path::new(&path)).unwrap();
+    ed.open_file(&path).unwrap();
     let rows = 50usize;
     let paint = |ed: &Editor| {
         let at = Instant::now();
@@ -1072,7 +1070,7 @@ fn a_keystroke_in_a_big_code_file() {
         (at.elapsed(), n)
     };
     println!(
-        "\n{path}：{} 行，{} KB",
+        "\n{from}：{} 行，{} KB",
         text.lines().count(),
         text.len() / 1024
     );

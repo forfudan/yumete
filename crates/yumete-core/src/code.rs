@@ -1903,6 +1903,36 @@ pub fn comment_tags(text: &[char]) -> Vec<CommentTag> {
     out
 }
 
+/// **量大檔用的那一份 Rust 源碼**：`YUMETE_BENCH` 指了檔就讀那個檔，没指就把終端
+/// 界面那一箱測試（`yumete-tui/src/tests/` 底下的 `.rs`）按檔名順序接成一份。
+///
+/// 要的是**兩萬多行、真寫出來的** Rust：單獨一個檔都没有那麼長，接起來纔量得出
+/// 大檔的數。回的是（從哪裏來，全文）。
+///
+/// Warning: **出廠那個路徑要從倉根算起，不是從當前目録**：`cargo test` 跑在**這個
+/// crate 的目録**裏，相對路徑於是找不到檔，一跑就 `NotFound`。帶 `#[ignore]` 的不
+/// 進閘，所以没人發現。
+#[cfg(test)]
+pub(crate) fn big_rust_source() -> (String, String) {
+    if let Ok(path) = std::env::var("YUMETE_BENCH") {
+        let text = std::fs::read_to_string(&path).expect("讀得到那個檔");
+        return (path, text);
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../yumete-tui/src/tests");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .expect("讀得到那個目録")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "rs"))
+        .collect();
+    files.sort();
+    let text = files
+        .iter()
+        .map(|path| std::fs::read_to_string(path).expect("讀得到"))
+        .collect();
+    (dir.to_string_lossy().into_owned(), text)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -2891,16 +2921,8 @@ struct 三 { 甲: u8 }
     #[test]
     #[ignore = "報數用的，不是斷言；要跑加 --release --nocapture"]
     fn the_three_numbers_behind_423() {
-        // Warning: **出廠那個路徑要從倉根算起，不是從當前目録**：
-        // `cargo test` 跑在**這個 crate 的目録**裏，相對路徑於是找不到檔，一跑就
-        // `NotFound`。帶 `#[ignore]` 的不進閘，所以没人發現。
-        let path = std::env::var("YUMETE_BENCH").unwrap_or_else(|_| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../yumete-tui/src/tests.rs")
-                .to_string_lossy()
-                .into_owned()
-        });
-        let text = std::fs::read_to_string(&path).expect("讀得到那個檔");
+        // 量的是哪一份、從哪裏讀，見 [`big_rust_source`]。
+        let (path, text) = big_rust_source();
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let language = Language::Rust;
         let mut source = String::new();
@@ -2933,8 +2955,8 @@ struct 三 { 甲: u8 }
         let (whole, n) = count(None);
         println!("  查詢整份        {whole:?}  {n} 處");
 
-        // 一屏大約五十行，取檔子中間那一段。
-        let mid = source.len() / 2;
+        // 一屏大約五十行，取檔子中間那一段。中間那個字節可能落在漢字裏，退到字的邊界。
+        let mid = source.floor_char_boundary(source.len() / 2);
         let window = source[..mid].rfind('\n').unwrap_or(0);
         let upto = source[window..]
             .char_indices()
