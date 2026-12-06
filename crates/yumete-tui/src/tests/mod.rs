@@ -556,7 +556,13 @@ const PROBLEM_COLUMN: u16 = 0;
 /// 開一個真的有路徑的檔——診斷是按**路徑**存的（服務器說的是一個檔），
 /// 而 `editor_with` 造出來的是一本無名的草稿。
 fn editor_on_disk(name: &str, text: &str) -> (Editor, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("yumete-problem-{}", std::process::id()));
+    // 每一次呼叫一個子目録：測試是並行跑的，好幾條都叫 `a.rs`，放在同一處的話，
+    // 一條剛寫進去，另一條開到的可能是別人那一份。
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir()
+        .join(format!("yumete-problem-{}", std::process::id()))
+        .join(call.to_string());
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
