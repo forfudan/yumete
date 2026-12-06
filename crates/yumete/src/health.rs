@@ -33,8 +33,7 @@ pub fn run(
     if !config.ime.data_dirs.is_empty() {
         yumete_config::set_data_dirs(config.ime.data_dirs.clone());
     }
-    let which =
-        |language: &str, command: &str| yumete_tui::server::where_is(language, command, &here);
+    let which = |_language: &str, command: &str| yumete_tui::server::where_is(command, &here);
     let out = match what.unwrap_or("all") {
         "all" => {
             let mut out = setup(&root, &problems);

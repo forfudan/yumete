@@ -658,7 +658,6 @@ impl Servers {
         language: &str,
         from: Option<&Path>,
     ) -> Vec<&'a yumete_config::Server> {
-        let from = from.filter(|_| from_the_project(language));
         config
             .lsp
             .get(language)
@@ -793,7 +792,7 @@ impl Servers {
                 if self.running.contains_key(&named.command) {
                     continue;
                 }
-                let from = from_the_project(language).then_some(here.as_path());
+                let from = Some(here.as_path());
                 let record = editor.kept_file(crate::trust::FILE);
                 let trust = |folder: &Path| self.trust.of(folder, record.as_deref());
                 let at = match locate(&named.command, from, trust) {
@@ -2157,9 +2156,6 @@ impl Servers {
         config: &yumete_config::Config,
     ) -> Option<(String, PathBuf)> {
         let language = self.find(editor, config)?;
-        if !from_the_project(language) {
-            return None;
-        }
         let here = Self::look_from(editor);
         config.lsp.get(language)?.iter().find_map(|server| {
             in_the_project(&server.command, Some(&here))
@@ -2242,15 +2238,15 @@ impl Servers {
     }
 }
 
-/// **Where this language's `command` would be found**, the way a file of it
-/// opened from `from` finds it: in the project first for the languages that
-/// look there, then on `PATH`. `ye --health` asks this, so it answers what
-/// the editor would do rather than what `which` says.
-pub fn where_is(language: &str, command: &str, from: &Path) -> Option<PathBuf> {
+/// **Where `command` would be found** by a file opened from `from`: in the
+/// project first, once its folder is trusted or still to be asked about, then
+/// on `PATH`. `ye --health` asks this, so it answers what the editor would do
+/// rather than what `which` says.
+pub fn where_is(command: &str, from: &Path) -> Option<PathBuf> {
     let record = yumete_config::data_dir().join(crate::trust::FILE);
     let kept = crate::trust::Answers::default();
     let trust = |folder: &Path| kept.of(folder, Some(&record));
-    match locate(command, from_the_project(language).then_some(from), trust) {
+    match locate(command, Some(from), trust) {
         Located::At(at) | Located::Ask { at, .. } => Some(at),
         Located::Missing => None,
     }
@@ -2443,16 +2439,6 @@ impl Servers {
     pub fn have_the_latest(&self, editor: &Editor) -> bool {
         self.told_the_latest(editor)
     }
-}
-
-/// **Whose servers may come from inside the project**: Python's
-/// and Mojo's, which need the project's own environment and are why the
-/// lookup exists. Every other language's come from `PATH`, as helix's do:
-/// with servers filled in for JSON, YAML and the rest, opening the
-/// `package.json` of an untrusted clone would otherwise run whatever that
-/// clone put in `node_modules/.bin`.
-fn from_the_project(language: &str) -> bool {
-    matches!(language, "python" | "mojo")
 }
 
 /// **Is this program on the machine?**
@@ -3301,8 +3287,9 @@ mod tests {
         // 找不到就回 `PATH` 上那一個：`sh` 哪臺機器都有。
         assert!(found_here("sh", Some(&deep)).is_some(), "退回 PATH");
 
-        // **Only Python's and Mojo's servers come from the project**:
-        // a clone's `node_modules/.bin` is not run for its JSON.
+        // **Every language's server is looked for in the project**, JSON's
+        // too: a clone's `node_modules/.bin` is found, and runs only once the
+        // folder is trusted ([`locate`]).
         let node = dir.join("node_modules/.bin");
         std::fs::create_dir_all(&node).unwrap();
         std::fs::write(node.join("vscode-json-language-server"), "#!/bin/sh\n").unwrap();
@@ -3314,8 +3301,8 @@ mod tests {
                 .collect()
         };
         assert!(
-            !commands("json").contains(&"vscode-json-language-server".to_string()),
-            "not from the clone"
+            commands("json").contains(&"vscode-json-language-server".to_string()),
+            "found in the project, to be asked about"
         );
         assert!(
             commands("python").contains(&"pylsp".to_string()),
