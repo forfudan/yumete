@@ -1125,6 +1125,7 @@ fn commit_rows(commits: &[crate::vcs::Commit], now: i64) -> Vec<Item> {
 /// **One commit's row**: the time padded to `wide`, the short hash where
 /// the other rows say what they are (a hash already says "commit"), the
 /// names on the commit when it has any, and the first line of the message.
+/// The hash is drawn quiet, so one blank either side sets it apart.
 pub(super) fn commit_row(
     time: &str,
     wide: usize,
@@ -1135,8 +1136,8 @@ pub(super) fn commit_row(
     let subject = subject.replace('\t', " ");
     let subject = subject.trim();
     match labels.is_empty() {
-        true => format!("{time:<wide$}  {short}  {subject}"),
-        false => format!("{time:<wide$}  {short}  {labels}  {subject}"),
+        true => format!("{time:<wide$} {short} {subject}"),
+        false => format!("{time:<wide$} {short} {labels}  {subject}"),
     }
 }
 
@@ -2063,7 +2064,7 @@ mod tests {
         let row = shown[3].label();
         let hash = short(&file, &second);
         assert!(
-            row.contains(&format!("  {hash}  ")),
+            row.contains(&format!(" {hash} ")),
             "the hash after the time: {row}"
         );
         assert!(

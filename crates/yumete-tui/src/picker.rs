@@ -611,27 +611,34 @@ pub(crate) fn draw_picker(
             };
             // **A commit's hash, the column after its time, in the quiet
             // ink**: the row is read by its time and its message, and the
-            // hash is there to be typed or copied, not read. Columns are
-            // two blanks apart; the time has one blank inside it.
-            let hash = match matches[which] {
-                yumete_core::picker::Item::Commit(..) | yumete_core::picker::Item::Revision(..) => {
-                    let gap = clusters
-                        .windows(2)
-                        .position(|w| w[0].1 == " " && w[1].1 == " ");
-                    let start = gap.map_or(clusters.len(), |at| {
-                        at + clusters[at..]
-                            .iter()
-                            .take_while(|&&(_, g)| g == " ")
-                            .count()
-                    });
-                    let end = clusters[start..]
-                        .iter()
-                        .position(|&(_, g)| g == " ")
-                        .map_or(clusters.len(), |n| start + n);
-                    start..end
-                }
-                _ => 0..0,
+            // hash is there to be typed or copied, not read. Being quiet it
+            // stands apart with one blank either side, so it is found as
+            // the first word that begins the commit's full hash.
+            let full = match matches[which] {
+                yumete_core::picker::Item::Commit(_, hash) => Some(hash.as_str()),
+                yumete_core::picker::Item::Revision(_, row) => Some(row.hash.as_str()),
+                _ => None,
             };
+            let hash = full
+                .and_then(|full| {
+                    let mut start = 0;
+                    for (i, &(_, g)) in clusters
+                        .iter()
+                        .enumerate()
+                        .chain([(clusters.len(), &(0, " "))])
+                    {
+                        if g != " " {
+                            continue;
+                        }
+                        let word: String = clusters[start..i].iter().map(|&(_, g)| g).collect();
+                        if word.len() >= 4 && full.starts_with(&word) {
+                            return Some(start..i);
+                        }
+                        start = i + 1;
+                    }
+                    None
+                })
+                .unwrap_or(0..0);
             let mut x = inside.x;
             if mark_wide > 0 {
                 let under = match picked {
@@ -874,7 +881,7 @@ fn draw_preview(
     let shown = area.height.saturating_sub(2) as usize;
     // **A commit's preview stands under who wrote it and what they said**:
     // its short hash and author, then the message whole, in the quiet ink,
-    // and a row of `┄` between them and the text, the list's own rule. Half the pane at most, so a long message cannot push
+    // and a solid rule between them and the text, drawn as the border is. Half the pane at most, so a long message cannot push
     // the text it describes off the pane.
     let head: Vec<String> = editor
         .picker_preview_head()
@@ -937,13 +944,13 @@ fn draw_preview(
             );
         }
         if !head.is_empty() {
-            let wide = limit.saturating_sub(inside.x) as usize / yumete_cjk::str_width("┄").max(1);
+            let wide = limit.saturating_sub(inside.x) as usize / yumete_cjk::str_width("─").max(1);
             put_text(
                 buf,
                 inside.x,
                 area.y + 1 + head.len() as u16,
                 limit,
-                &"┄".repeat(wide),
+                &"─".repeat(wide),
                 ground.fg(ink.rule()),
             );
         }
