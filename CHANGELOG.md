@@ -22,6 +22,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Fixed
 
+- **A file you cannot write opens read-only**, `[read-only]` on the status line, so you find out before typing rather than at `:w`. That was already so for a file nobody may write (`chmod 444`); now it is also so for one you may not, such as another user's `0644` file. A file that does not exist yet still opens unlocked, and `:readonly off` still unlocks.
 - **A wiki entry in the sidebar turns its pages with `C-d`, `C-u`, `PgDn` and `PgUp`**, from the text and with the sidebar focused; the keys moved nothing there, and only `j` `k` scrolled it.
 - **A config that still has `[editor] ruby_dialects` is told the setting is gone**: the notice was written but a global and a project config merged without it, so it never showed.
 - **`[editor] ambiguous_width = "double"` (or `full`, `single`, `half`, `ask`, `terminal`) is no longer reported as a mistake**: the editor already took these words, and the check now takes the same ones.

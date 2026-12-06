@@ -466,6 +466,38 @@ fn a_file_the_disk_calls_read_only_comes_up_locked() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **A file with a write bit that is not this user's to write** opens locked
+/// as well: the question is whether `:w` would work, not whether anybody at
+/// all could. `/etc/hosts` is root's `0644` file on every unix.
+#[cfg(unix)]
+#[test]
+fn a_file_this_user_cannot_write_comes_up_locked() {
+    use crate::buffer::disk_refuses_writes;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tmp().join(format!("yumete-rowho-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mine = dir.join("自己的.md");
+    std::fs::write(&mine, "寫得動\n").unwrap();
+    std::fs::set_permissions(&mine, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(!disk_refuses_writes(&mine), "the owner's own 0600 file");
+    std::fs::set_permissions(&mine, std::fs::Permissions::from_mode(0o444)).unwrap();
+    assert!(disk_refuses_writes(&mine), "no write bit at all");
+    assert!(!disk_refuses_writes(&dir.join("還没寫.md")), "unwritten");
+    std::fs::set_permissions(&mine, std::fs::Permissions::from_mode(0o644)).ok();
+    std::fs::remove_dir_all(&dir).ok();
+
+    let hosts = std::path::Path::new("/etc/hosts");
+    // SAFETY: `geteuid` reads the process's own id and cannot fail.
+    if unsafe { libc::geteuid() } == 0 || !hosts.is_file() {
+        println!("skipped: root writes /etc/hosts, or there is none");
+        return;
+    }
+    assert!(disk_refuses_writes(hosts), "root's 0644 file");
+    let mut ed = Editor::new();
+    ed.open_file(hosts).unwrap();
+    assert!(ed.is_readonly(), "read at open, not discovered at :w");
+}
+
 /// #213 × #214: locked is about *editing*. Taking a fresh copy of the file
 /// is the one thing a reader does want.
 #[test]

@@ -35,6 +35,38 @@ fn digest(text: &str) -> u64 {
     hasher.finish()
 }
 
+/// **Whether this user's `:w` would be refused by the disk**, asked when the
+/// file is opened.
+///
+/// On unix the question is put to the kernel (`access(W_OK)`), which knows
+/// the owner, the group and the ACLs: somebody else's `0644` file has a write
+/// bit and is still not this user's to write. A file with no write bit at all
+/// stays locked even for root, who may write anything — somebody `chmod 444`-ed
+/// it so that nobody would, as vim also reads it. Elsewhere the read-only
+/// attribute is the answer.
+///
+/// A file that does not exist yet is not read-only: it is unwritten, and
+/// whether it can be made is the save's question.
+pub(crate) fn disk_refuses_writes(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if meta.permissions().readonly() {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+            return false;
+        };
+        // SAFETY: `name` is a NUL-terminated string that outlives the call.
+        unsafe { libc::access(name.as_ptr(), libc::W_OK) != 0 }
+    }
+    #[cfg(not(unix))]
+    false
+}
+
 /// The same digest, asked of a rope **without物化它**。
 ///
 /// Warning: **逐塊寫位元組，最後補一個 `0xff`**——那正是 `impl Hash for str` 做的事
@@ -1174,17 +1206,10 @@ impl Buffer {
             syntax_guessed: named.is_none(),
             seen,
             read_as,
-            // **What the disk says, asked now rather than at `:w`.** A file
-            // somebody `chmod 444`-ed is one they meant nobody to change, and
-            // finding that out after an afternoon of typing is the whole
-            // complaint. A file that does not exist yet is not read-only — it
-            // is unwritten.
-            //
-            // Only half the complaint, mind: `readonly()` on unix is
-            // 「no write bit at all」, so somebody else's `0644` file — which
-            // this user cannot write either — still opens unlocked, and still
-            // says so at `:w`.
-            readonly: fs::metadata(path).is_ok_and(|m| m.permissions().readonly()),
+            // **What the disk says, asked now rather than at `:w`.** Finding
+            // out that a file cannot be written after an afternoon of typing
+            // is the whole complaint. See [`disk_refuses_writes`].
+            readonly: disk_refuses_writes(path),
             ..Buffer::blank(rope)
         };
         buffer.take_pristine(read_as);
