@@ -1283,3 +1283,27 @@ fn only_the_command_line_gets_a_menu() {
     let buffer = render_with(&editor, &config, no_ime(), 90, 24);
     assert!(!buffer_text(&buffer).contains("redo"));
 }
+
+/// **The `::` panel covers the status line**, as the `:` panel does: its
+/// bottom edge is the status row, empty or not, so the panel does not jump a
+/// row the moment the first word finds something.
+#[test]
+fn the_find_a_command_panel_covers_the_status_line_empty_or_not() {
+    let mut editor = editor_with("那年冬天，山下起了大雪。\n");
+    let config = Config::default();
+    editor.on_key(Key::Char(':'));
+    editor.on_key(Key::Char(':'));
+    let status_row = |editor: &Editor| -> String {
+        let b = render(editor, &config, 70, 24);
+        (0..b.area.width)
+            .map(|x| at(&b, x, b.area.height - 2))
+            .collect()
+    };
+    let empty = status_row(&editor);
+    assert!(empty.starts_with('╰'), "nothing typed yet: {empty}");
+    for c in "sort".chars() {
+        editor.on_key(Key::Char(c));
+    }
+    let found = status_row(&editor);
+    assert!(found.starts_with('╰'), "with matches: {found}");
+}

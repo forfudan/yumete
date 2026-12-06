@@ -788,7 +788,7 @@ pub(crate) fn draw_lookfor_menu(
                 about: &[],
                 state: None,
                 wide: false,
-                over_status: false,
+                over_status: true,
                 items: &[],
                 focus: 0,
                 highlight: None,
