@@ -836,12 +836,17 @@ impl Editor {
     }
 
     /// **What stands above a commit's preview**: its short hash and who
-    /// wrote it, then its message whole. Empty on every other row.
+    /// wrote it, then its message whole — a `:history` commit row's, or a
+    /// revision row's in the revision picker. Empty on every other row.
     pub fn picker_preview_head(&self) -> Vec<String> {
-        let Some(Item::Commit(_, hash)) = self.history_row() else {
-            return Vec::new();
+        let commit = match self.picker.as_ref().and_then(crate::picker::Picker::chosen) {
+            Some(Item::Commit(_, hash)) => self.commit_of(&hash),
+            Some(Item::Revision(_, row)) => {
+                self.revision_commits.iter().find(|c| c.hash == row.hash)
+            }
+            _ => None,
         };
-        let Some(commit) = self.commit_of(&hash) else {
+        let Some(commit) = commit else {
             return Vec::new();
         };
         std::iter::once(format!("{}  {}", commit.short, commit.author))

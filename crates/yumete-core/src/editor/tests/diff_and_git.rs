@@ -502,6 +502,12 @@ fn bare_git_changed_lists_the_branch_s_commits_and_their_names() {
     ed.execute("git-changed").unwrap();
     let picker = ed.picker().expect("a picker");
     assert_eq!(picker.title, crate::say!("picker.revisions"));
+    // The preview is headed as a `:history` commit's: hash and author,
+    // then the message whole.
+    let head = ed.picker_preview_head();
+    assert!(head[0].starts_with(&two[..7]), "{head:?}");
+    assert!(head.iter().any(|l| l == "two, beside the side"), "{head:?}");
+    let picker = ed.picker().expect("a picker");
     assert_eq!(
         revision_rows(&ed),
         [

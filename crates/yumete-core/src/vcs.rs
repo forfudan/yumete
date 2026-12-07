@@ -801,7 +801,7 @@ pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
         "log",
         "--encoding=UTF-8",
         "--no-color",
-        "--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%x1e",
+        "--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%B%x1e",
         "HEAD",
         "--",
     ])?;

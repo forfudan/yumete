@@ -159,6 +159,7 @@ impl Editor {
         let items = revision_rows(&log, self.history_now());
         let mut picker = crate::picker::Picker::new(&say!("picker.revisions"), items);
         picker.root = Some(log.top);
+        self.revision_commits = log.commits;
         picker.verbatim = true;
         picker.ordered = true;
         picker.revisions = true;

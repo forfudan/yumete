@@ -4115,6 +4115,10 @@ pub struct Editor {
     /// carries its hash, and the rest — the version before it, who wrote
     /// it, the whole message — is asked here.
     history_commits: Vec<crate::vcs::Commit>,
+    /// **The commits the open revision picker lists** (bare
+    /// `:git-changed`): a row carries its hash, and who wrote it and the
+    /// whole message are asked here for the preview's head.
+    revision_commits: Vec<crate::vcs::Commit>,
     /// **The buffer the `:history` list was made of.** A list is of one
     /// file: every row of it — a saved version, an unsaved state, a commit —
     /// is read, opened and put back only while the keys are in that file.
@@ -5500,6 +5504,7 @@ impl Editor {
             history_warned: false,
             history_mode: crate::versions::HistoryMode::Open,
             history_commits: Vec::new(),
+            revision_commits: Vec::new(),
             history_of: None,
             history_read: RefCell::new(None),
             compared: None,
