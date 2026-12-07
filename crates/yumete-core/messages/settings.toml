@@ -1377,10 +1377,10 @@ zhs = "{0} 项单独设置"
 en = "{0} set individually"
 
 [[message]]
-# 設置面板：另一套鍵位的那幾項
+# 設置面板：另一套鍵位在某一檔的那幾項；{0} 是鍵位，{1} 是檔（基本、完整）（草稿）
 key = "settings.flavor.only-under"
-zhs = "只在 {0} 下"
-en = "only under {0}"
+zhs = "只在 {0} 下 · {1}"
+en = "only under {0} · {1}"
 
 [[message]]
 # 設置面板：這一項的鍵被配置佔了

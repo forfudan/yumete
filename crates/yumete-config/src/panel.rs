@@ -681,8 +681,8 @@ pub enum FlavorRow {
 pub enum FlavorSection {
     Basic,
     Full,
-    /// Items for the other keymap, kept for when you switch.
-    Other(KeyPreset),
+    /// Items for the other keymap at one level, kept for when you switch.
+    Other(KeyPreset, FlavorLevel),
 }
 
 /// Where an item's state comes from.
@@ -1558,7 +1558,8 @@ impl Panel {
     }
 
     /// Every row the page has: the level, then this keymap's basic items,
-    /// its full items, and the other keymap's.
+    /// the other keymap's basic items, this keymap's full items, and the
+    /// other keymap's full items — each level read before the next.
     pub fn every_flavor_row(&self) -> Vec<(Option<FlavorSection>, FlavorRow)> {
         let keymap = self.flavor_keymap();
         let mut rows = vec![(None, FlavorRow::Level)];
@@ -1574,17 +1575,25 @@ impl Panel {
                 .filter(|i| i.info().keymaps.contains(&keymap) && i.info().level == level)
                 .collect()
         };
-        push(FlavorSection::Basic, here(FlavorLevel::Basic));
-        push(FlavorSection::Full, here(FlavorLevel::Full));
-        for other in KeyPreset::ALL.into_iter().filter(|k| *k != keymap) {
-            let items: Vec<FlavorItem> = FlavorItem::ALL
+        let other_at = |other: KeyPreset, level: FlavorLevel| -> Vec<FlavorItem> {
+            FlavorItem::ALL
                 .iter()
                 .copied()
                 .filter(|i| {
-                    !i.info().keymaps.contains(&keymap) && i.info().keymaps.contains(&other)
+                    !i.info().keymaps.contains(&keymap)
+                        && i.info().keymaps.contains(&other)
+                        && i.info().level == level
                 })
-                .collect();
-            push(FlavorSection::Other(other), items);
+                .collect()
+        };
+        for (level, section) in [
+            (FlavorLevel::Basic, FlavorSection::Basic),
+            (FlavorLevel::Full, FlavorSection::Full),
+        ] {
+            push(section, here(level));
+            for other in KeyPreset::ALL.into_iter().filter(|k| *k != keymap) {
+                push(FlavorSection::Other(other, level), other_at(other, level));
+            }
         }
         rows
     }

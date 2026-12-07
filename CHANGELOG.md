@@ -21,6 +21,8 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **The commit list's preview is headed by the commit**, as a `:history` commit's is: its short hash and author, the whole message, and a rule above the files changed since it.
+- **The flavour page reads one level at a time**: the basic items, then the other keymap's basic items, then the full items and the other keymap's full ones, each heading of the other keymap naming its level (`only under vim · basic`).
 - **The Windows keys in Insert mode are a `full` item of the flavour**: `[keys] flavor = "full"` turns them on, and at `basic` or `off` a `windows_keys = true` line under `[keys.flavor_items]` still does. The settings panel's flavour page lists them among the `full` items, and its "by name only" heading is gone.
 - **A commit's row in `:history` shows its short hash where it said `commit`**, right after its time, so the hash is never cut off at the row's end; typing the first letters of a hash finds the commit. In the preview, a rule joined to both walls now separates the commit's hash, author and message from its text.
 - **A list of files changed since a commit names that commit and its time in its title**, and says whether it counts from a branch's split point or its tip.

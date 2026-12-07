@@ -2900,7 +2900,14 @@ fn draw_flavor_page(
             lines.push(PageLine::Heading(match section {
                 FlavorSection::Basic => say!("keys.flavor.basic"),
                 FlavorSection::Full => say!("keys.flavor.full"),
-                FlavorSection::Other(other) => say!("settings.flavor.only-under", other.name()),
+                FlavorSection::Other(other, level) => say!(
+                    "settings.flavor.only-under",
+                    other.name(),
+                    match level {
+                        yumete_cjk::FlavorLevel::Full => say!("keys.flavor.full"),
+                        _ => say!("keys.flavor.basic"),
+                    }
+                ),
             }));
         }
         lines.push(PageLine::Row(i, row));
