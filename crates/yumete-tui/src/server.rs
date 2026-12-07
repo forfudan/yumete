@@ -630,6 +630,13 @@ struct Cannot {
 }
 
 impl Servers {
+    /// **Only the factory's list for this language, and nothing from
+    /// `[lsp."*"]`** — the reader asked for no server here.
+    fn factory_only(config: &yumete_config::Config, language: &str) -> bool {
+        config.lsp.get(language) == yumete_config::factory_servers().get(language)
+            && !config.every_language_serves(language)
+    }
+
     /// **Which program answers for this language**, or `None` for 「none」.
     ///
     /// A language may name several candidates and **the first one installed
@@ -659,14 +666,10 @@ impl Servers {
         from: Option<&Path>,
     ) -> Vec<&'a yumete_config::Server> {
         config
-            .lsp
-            .get(language)
-            .map(|all| {
-                all.iter()
-                    .filter(|s| !s.command.is_empty() && on_the_path(&s.command, from))
-                    .collect()
-            })
-            .unwrap_or_default()
+            .servers(language)
+            .into_iter()
+            .filter(|s| on_the_path(&s.command, from))
+            .collect()
     }
 
     /// 這種語言此刻跑着的那幾個命令名，按配置的次序。
@@ -731,12 +734,7 @@ impl Servers {
     ) -> Option<&'static str> {
         self.prose = ["markdown", "typst", "text"]
             .into_iter()
-            .filter(|kind| {
-                config
-                    .lsp
-                    .get(*kind)
-                    .is_some_and(|v| v.iter().any(|s| !s.command.is_empty()))
-            })
+            .filter(|kind| !config.servers(kind).is_empty())
             .collect();
         let language = self.language_of(editor)?;
         if Self::named(config, language, Some(&Self::look_from(editor))).is_some() {
@@ -755,17 +753,17 @@ impl Servers {
         // 「not installed」.
         if self.told_about.insert(language.to_string())
             && !(matches!(language, "markdown" | "typst" | "text")
-                && config.lsp.get(language) == yumete_config::factory_servers().get(language))
+                && Self::factory_only(config, language))
         {
             // The factory's list is nobody's spelling to check.
-            let factory =
-                config.lsp.get(language) == yumete_config::factory_servers().get(language);
-            self.says = Some(match config.lsp.get(language).filter(|v| !v.is_empty()) {
-                Some(wanted) if factory => {
-                    say!("lsp.not-installed-factory", Self::the_names(wanted))
+            let factory = Self::factory_only(config, language);
+            let wanted = config.servers(language);
+            self.says = Some(match wanted.is_empty() {
+                false if factory => {
+                    say!("lsp.not-installed-factory", Self::the_names(&wanted))
                 }
-                Some(wanted) => say!("lsp.not-installed", Self::the_names(wanted)),
-                None => say!("lsp.no-server-configured", language),
+                false => say!("lsp.not-installed", Self::the_names(&wanted)),
+                true => say!("lsp.no-server-configured", language),
             });
         }
         None
@@ -789,7 +787,14 @@ impl Servers {
         if !self.failed.contains(language) && !self.stopped.contains(language) {
             let here = Self::look_from(editor);
             for named in Self::all_named(config, language, Some(&here)) {
+                // **One program, one process**: a server already running for
+                // another language (`[lsp."*"]`'s checker, or `asm-lsp` for
+                // both assemblers) is told this language's files too.
                 if self.running.contains_key(&named.command) {
+                    let mine = self.serving.entry(language.to_string()).or_default();
+                    if !mine.contains(&named.command) {
+                        mine.push(named.command.clone());
+                    }
                     continue;
                 }
                 let from = Some(here.as_path());
@@ -1038,22 +1043,17 @@ impl Servers {
         if !running.is_empty() {
             return Standing::Serving(running);
         }
-        let Some(wanted) = config
-            .lsp
-            .get(language)
-            .filter(|v| v.iter().any(|s| !s.command.is_empty()))
-        else {
+        let wanted = config.servers(language);
+        if wanted.is_empty() {
             return Standing::Unserved;
-        };
+        }
         // The rule `follow` keeps for its 「not installed」: a manuscript with
         // only the factory's list was never promised a server.
-        if matches!(language, "markdown" | "text")
-            && config.lsp.get(language) == yumete_config::factory_servers().get(language)
-        {
+        if matches!(language, "markdown" | "text") && Self::factory_only(config, language) {
             return Standing::Unserved;
         }
         if self.missing.contains(language) {
-            return Standing::NotFound(Self::the_names(wanted));
+            return Standing::NotFound(Self::the_names(&wanted));
         }
         if editor.current_buffer().path().is_none() {
             return Standing::Unsaved;
@@ -1329,7 +1329,7 @@ impl Servers {
     }
 
     /// 這個語言配了哪幾個候選，頓號隔開——找不到的時候要全說出來。
-    fn the_names(wanted: &[yumete_config::Server]) -> String {
+    fn the_names(wanted: &[&yumete_config::Server]) -> String {
         wanted
             .iter()
             .map(|s| s.command.as_str())
@@ -1353,23 +1353,23 @@ impl Servers {
         language: &str,
     ) -> Option<Cannot> {
         // 一、設置裏這個語言根本沒寫服務器。
-        let Some(wanted) = config.lsp.get(language).filter(|v| !v.is_empty()) else {
+        let wanted = config.servers(language);
+        if wanted.is_empty() {
             return Some(Cannot {
                 word: say!("lsp.no-server-configured", language),
                 for_now: false,
             });
-        };
+        }
         // 二、寫了，可這臺機器上一個都找不到。
         //
         // Warning: **把找過的全列出來**。python 出廠配了四個候選（`ty`/`ruff`/
         // `pylsp`/`jedi-language-server`，抄的 helix），只說第一個的話讀者只會
         // 去裝 `ty`，其實裝哪一個都行。
         if Self::named(config, language, Some(&Self::look_from(editor))).is_none() {
-            let word =
-                match config.lsp.get(language) == yumete_config::factory_servers().get(language) {
-                    true => say!("lsp.not-installed-factory", Self::the_names(wanted)),
-                    false => say!("lsp.not-installed", Self::the_names(wanted)),
-                };
+            let word = match Self::factory_only(config, language) {
+                true => say!("lsp.not-installed-factory", Self::the_names(&wanted)),
+                false => say!("lsp.not-installed", Self::the_names(&wanted)),
+            };
             return Some(Cannot {
                 word,
                 for_now: false,
@@ -1895,15 +1895,20 @@ impl Servers {
     fn lost(&mut self, command: &str, editor: &mut Editor, why: Gone) {
         // Warning: **進來的是命令名，不是語言名**（#425）。一種語言
         // 跑得了好幾個，死的是其中一個——別的還在聽。
-        let Some(language) = self
+        //
+        // Warning: **一個程序可以同時服務幾種語言**（`[lsp."*"]` 的拼寫檢查），
+        // 所以它死了，每一種都要把它摘掉。
+        let mut languages: Vec<String> = self
             .serving
             .iter()
-            .find(|(_, names)| names.iter().any(|name| name == command))
+            .filter(|(_, names)| names.iter().any(|name| name == command))
             .map(|(language, _)| language.clone())
-        else {
+            .collect();
+        languages.sort();
+        if languages.is_empty() {
             self.bury(command);
             return;
-        };
+        }
         let buried = self.bury(command);
         let ran = buried.as_ref().is_some_and(|s| s.ready);
         // **Written down as well as said** (`:log-open`): the status line
@@ -1915,45 +1920,46 @@ impl Servers {
             (Gone::Died, false) => "exited before it answered",
         };
         let tail = buried.map(|s| s.tail()).unwrap_or_default();
-        yumete_core::diag::note("lsp", &format!("{command} ({language}) {what}\n{tail}"));
+        yumete_core::diag::note(
+            "lsp",
+            &format!("{command} ({}) {what}\n{tail}", languages.join(", ")),
+        );
         // 這種語言還剩着別的服務器，那就只是少了一個，不是整個沒了。
-        if self.take_off(command, &language, editor) {
+        let bare: Vec<String> = languages
+            .into_iter()
+            .filter(|language| !self.take_off(command, language, editor))
+            .collect();
+        let Some(language) = bare.first().cloned() else {
             self.says = Some(say!("lsp.stopped", command));
             return;
-        }
-        self.gone.insert(
-            language.clone(),
-            match why {
-                Gone::Mute => Lost::NoAnswer(command.to_string()),
-                Gone::Died => Lost::Exited(command.to_string()),
-            },
-        );
-        // （那句「分析中」不必單獨收——下面這一句無論如何都要蓋上去。）
-        if why == Gone::Mute {
-            self.failed.insert(language.clone());
-            self.says = Some(say!(
-                "lsp.no-answer",
-                language,
-                Self::HANDSHAKE_GRACE.as_secs()
-            ));
-            return;
-        }
-        self.says = Some(match ran {
-            // A crash after it was working is not 「this machine has no
-            // rust-analyzer」: the next file starts a fresh one, which is the
-            // whole of the 「restart without taking the editor down」 rule.
-            true => say!("lsp.stopped", language),
-            // Warning: **One that never答上話 is written off**, or the editor spawns
-            // one per turn of the loop, for ever. A rustup shim
+        };
+        for language in &bare {
+            self.gone.insert(
+                language.clone(),
+                match why {
+                    Gone::Mute => Lost::NoAnswer(command.to_string()),
+                    Gone::Died => Lost::Exited(command.to_string()),
+                },
+            );
+            // Warning: **One that never答上話 is written off**, or the editor
+            // spawns one per turn of the loop, for ever. A rustup shim
             // (`~/.cargo/bin/rust-analyzer`) whose component is not installed
             // starts, prints one line to stderr and exits, so `spawn()`
             // succeeds and `try_wait` immediately says it is gone. That looks
             // exactly like a working server that has just stopped, and a retry
             // would make it a fork bomb in slow motion.
-            false => {
+            if why == Gone::Mute || !ran {
                 self.failed.insert(language.clone());
-                say!("lsp.never-started", language)
             }
+        }
+        // （那句「分析中」不必單獨收——下面這一句無論如何都要蓋上去。）
+        self.says = Some(match (why, ran) {
+            (Gone::Mute, _) => say!("lsp.no-answer", language, Self::HANDSHAKE_GRACE.as_secs()),
+            // A crash after it was working is not 「this machine has no
+            // rust-analyzer」: the next file starts a fresh one, which is the
+            // whole of the 「restart without taking the editor down」 rule.
+            (Gone::Died, true) => say!("lsp.stopped", language),
+            (Gone::Died, false) => say!("lsp.never-started", language),
         });
     }
 }
@@ -2015,7 +2021,18 @@ impl Servers {
                 server.say_now(lsp::exit());
             }
             self.bury(name);
-            self.take_off(name, language, editor);
+            // **A program shared with other languages is down for them too**
+            // (`[lsp."*"]`): one process, so it comes off every list, and the
+            // next file of theirs starts it again.
+            let all: Vec<String> = self
+                .serving
+                .iter()
+                .filter(|(_, serving)| serving.contains(name))
+                .map(|(other, _)| other.clone())
+                .collect();
+            for other in all {
+                self.take_off(name, &other, editor);
+            }
         }
         Some((language, names))
     }
@@ -2196,7 +2213,7 @@ impl Servers {
         // (`[language.*]`), which go through the same question.
         let servers: Vec<String> = self
             .find(editor, config)
-            .and_then(|language| config.lsp.get(language))
+            .map(|language| config.servers(language))
             .into_iter()
             .flatten()
             .map(|server| server.command.clone())
@@ -2272,11 +2289,7 @@ impl Servers {
             .iter()
             .map(|(language, lost)| (language.clone(), lost.in_words()))
             .chain(self.missing.iter().map(|language| {
-                let names = config
-                    .lsp
-                    .get(language)
-                    .map(|v| Self::the_names(v))
-                    .unwrap_or_default();
+                let names = Self::the_names(&config.servers(language));
                 (language.clone(), say!("file.server-not-found", names))
             }))
             .collect();
@@ -4605,6 +4618,69 @@ mod tests {
 
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&plain);
+    }
+
+    /// **`[lsp."*"]`'s server is one process for every language** (#1117):
+    /// running for Rust, it is told a Python file and a plain-text one under
+    /// their own ids, stays out of an excepted language, and a crash takes it
+    /// off all of them.
+    #[test]
+    fn a_server_for_every_language_is_one_process_told_each_language() {
+        let absent = "yumete-no-such-server-9z";
+        let every = Servers::findable();
+        let mut config = yumete_config::Config {
+            lsp: yumete_config::factory_servers(),
+            ..Default::default()
+        };
+        for language in ["rust", "python", "toml"] {
+            config.lsp.insert(
+                language.to_string(),
+                vec![yumete_config::Server {
+                    command: absent.into(),
+                    ..Default::default()
+                }],
+            );
+        }
+        config.every_language = vec![yumete_config::ForEvery {
+            server: yumete_config::Server {
+                command: every.clone(),
+                ..Default::default()
+            },
+            except: vec!["toml".into()],
+        }];
+        let (mut servers, heard, _tell) = Servers::pretend("rust");
+        let opened = |heard: &Receiver<String>, id: &str| {
+            let sent: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
+            sent.iter().any(|m| {
+                m.contains("textDocument/didOpen") && m.contains(&format!(r#""languageId":"{id}""#))
+            })
+        };
+
+        let (mut editor, py) = editor_on("every.py", "x = 1\n");
+        servers.follow(&mut editor, &config);
+        assert!(opened(&heard, "python"), "told the Python file");
+        assert_eq!(servers.running.len(), 1, "one process");
+        assert_eq!(servers.serving("python"), std::slice::from_ref(&every));
+
+        let (mut editor, txt) = editor_on("every.txt", "a line\n");
+        editor.execute(":syntax text").unwrap();
+        servers.follow(&mut editor, &config);
+        assert!(opened(&heard, "plaintext"), "a file of no language too");
+
+        let (mut editor, toml) = editor_on("every.toml", "a = 1\n");
+        servers.follow(&mut editor, &config);
+        assert!(!opened(&heard, "toml"), "excepted");
+        assert!(servers.serving("toml").is_empty());
+
+        servers.lost(&every, &mut editor, Gone::Died);
+        for language in ["rust", "python", "text"] {
+            assert!(servers.serving(language).is_empty(), "{language}");
+        }
+        assert!(servers.running.is_empty());
+
+        for path in [py, txt, toml] {
+            let _ = std::fs::remove_file(&path);
+        }
     }
 
     /// **The look before the first frame**: `find` alone says a server is

@@ -19,6 +19,8 @@ Written for people who use it to write, not for the commit log: each line says w
 - **`Space B` reopens the files changed since the commit compared last**, on the file opened from it last, or the list of commits when none was compared yet. It is the flavour's `changed_since` item.
 - **The settings panel's search finds the rows of its pages too**: `/windows` finds the flavour items row by the Windows keys item on its page, and lands on it, and opening it lists only the items the search holds, under their headings; the annotation modes page is searched the same way, by a field's name, its mode or its TOML key. A row found by its own name still opens its whole page, and `Esc` on the list lets the search go from the pages too.
 
+- **`[lsp."*"]` starts a server in every language**, beside each language's own: a spelling or grammar checker such as `harper-ls` or `typos-lsp` written once reads the comments of every language and plain-text files (`text`) too. `except = ["toml"]` keeps it out of a language whose own server is still wanted, since a language's `command = ""` turns off only its own. Nothing is filled in, and one process serves every language. `ye --health` lists it on its own row.
+
 ### Changed
 
 - **The commit list's preview is headed by the commit**, as a `:history` commit's is: its short hash and author, the whole message, and a rule above the files changed since it.

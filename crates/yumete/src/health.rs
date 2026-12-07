@@ -179,10 +179,16 @@ fn languages(
         .collect();
     names.sort();
     for language in names {
-        let servers: Vec<&yumete_config::Server> = config.lsp[language]
-            .iter()
-            .filter(|s| !s.command.is_empty())
-            .collect();
+        // One language named: what runs for it, `[lsp."*"]` included. The
+        // whole list gives `[lsp."*"]` its own rows below instead of a copy
+        // under every language.
+        let servers: Vec<&yumete_config::Server> = match only {
+            Some(_) => config.servers(language),
+            None => config.lsp[language]
+                .iter()
+                .filter(|s| !s.command.is_empty())
+                .collect(),
+        };
         let lead = match only {
             Some(_) => String::new(),
             None => format!("{language}  "),
@@ -195,6 +201,21 @@ fn languages(
                 out,
                 "  {lead}{}",
                 found_line(&server.command, which(language, &server.command))
+            );
+        }
+    }
+    if only.is_none() {
+        let every = yumete_config::EVERY_LANGUAGE;
+        for one in config
+            .every_language
+            .iter()
+            .filter(|o| !o.server.command.is_empty())
+        {
+            let command = &one.server.command;
+            let _ = writeln!(
+                out,
+                "  {every}  {}",
+                found_line(command, which(every, command))
             );
         }
     }

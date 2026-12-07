@@ -3742,7 +3742,59 @@ pub struct Config {
     ///
     /// Some are filled in for you ([`factory_servers`]); naming a language
     /// here replaces its whole list, and `command = ""` turns it off.
+    ///
+    /// Warning: **`[lsp."*"]` is not here**: it is in [`Config::every_language`],
+    /// so no language can be named `*` and nothing has to skip it.
     pub lsp: HashMap<String, Vec<Server>>,
+    /// **`[lsp."*"]`: servers for every language**, started beside each
+    /// language's own — a spelling or grammar checker (`harper-ls`,
+    /// `typos-lsp`) has something to say in a comment of any language and in
+    /// plain text. Nothing comes filled in. Read through [`Config::servers`].
+    pub every_language: Vec<ForEvery>,
+}
+
+/// One server of `[lsp."*"]`, and the languages it stays out of.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ForEvery {
+    pub server: Server,
+    /// **Where it does not start**: `except = ["toml", "text"]`. A language's
+    /// own `command = ""` turns off its own servers only, so this is how a
+    /// checker is kept out of a language whose own server is still wanted.
+    pub except: Vec<String>,
+}
+
+/// The key of `[lsp."*"]`.
+pub const EVERY_LANGUAGE: &str = "*";
+
+impl Config {
+    /// **What runs for `language`**, in order: its own list, then the servers
+    /// of `[lsp."*"]` that do not except it. A program on both lists starts
+    /// once, as the language's own.
+    ///
+    /// Warning: **Its own list first**: the questions that go to one server
+    /// (`first_for`) go to the language's own, not to a spelling checker.
+    pub fn servers(&self, language: &str) -> Vec<&Server> {
+        let own = self.lsp.get(language).into_iter().flatten();
+        let every = self
+            .every_language
+            .iter()
+            .filter(|one| !one.except.iter().any(|name| name == language))
+            .map(|one| &one.server);
+        let mut out: Vec<&Server> = Vec::new();
+        for server in own.chain(every) {
+            if !server.command.is_empty() && !out.iter().any(|s| s.command == server.command) {
+                out.push(server);
+            }
+        }
+        out
+    }
+
+    /// Whether `[lsp."*"]` adds a server to `language`.
+    pub fn every_language_serves(&self, language: &str) -> bool {
+        self.every_language.iter().any(|one| {
+            !one.server.command.is_empty() && !one.except.iter().any(|name| name == language)
+        })
+    }
 }
 
 /// The program that answers for one language, and how it is started.
@@ -4394,6 +4446,28 @@ impl Config {
                 "ruby_dialects 已经没有了——两种注音写法本来就都认".to_string(),
                 "ruby_dialects 已經没有了——兩種注音寫法本來就都認".to_string(),
                 "ruby_dialects is gone: both ruby syntaxes are always read".to_string(),
+            ));
+        }
+        // **`except` is `[lsp."*"]`'s alone**: on a language it would read as
+        // 「not this language」, which that language says with `command = ""`.
+        let mut excepting: Vec<&String> = raw
+            .lsp
+            .iter()
+            .filter(|(language, servers)| {
+                language.as_str() != EVERY_LANGUAGE
+                    && match servers {
+                        RawServers::One(one) => !one.except.is_empty(),
+                        RawServers::Any(all) => all.iter().any(|one| !one.except.is_empty()),
+                    }
+            })
+            .map(|(language, _)| language)
+            .collect();
+        excepting.sort();
+        for language in excepting {
+            problems.push(said(
+                format!("[lsp.{language}] 的 except 不起作用——except 只写在 [lsp.\"*\"] 里；关掉 {language} 自己的服务器写 command = \"\""),
+                format!("[lsp.{language}] 的 except 不起作用——except 只寫在 [lsp.\"*\"] 裏；關掉 {language} 自己的服務器寫 command = \"\""),
+                format!("except in [lsp.{language}] does nothing: except belongs in [lsp.\"*\"]; to turn off {language}'s own servers write command = \"\""),
             ));
         }
 
@@ -5401,6 +5475,9 @@ struct RawServer {
     /// Any table; see [`Server::config`].
     #[serde(default)]
     config: Option<serde_json::Value>,
+    /// Only in `[lsp."*"]`; see [`ForEvery::except`].
+    #[serde(default)]
+    except: Vec<String>,
 }
 
 /// What `[lsp.<語言>]` may be: one server, or a list of candidates.
@@ -6093,7 +6170,13 @@ impl RawConfig {
         // setting, and `[editor]`, read after it, says otherwise.
         flavor_items_as_settings(&keys.flavor_items, &mut config.editor);
         editor_into(editor, &mut config.editor, problems);
-        languages_into(language, lsp, &mut config.language, &mut config.lsp);
+        languages_into(
+            language,
+            lsp,
+            &mut config.language,
+            &mut config.lsp,
+            &mut config.every_language,
+        );
         ime_into(ime, &mut config.ime);
         config.syntax.by_name = syntax;
         theme_into(theme, &mut config.theme, problems);
@@ -6528,6 +6611,7 @@ fn languages_into(
     raw_servers: HashMap<String, RawServers>,
     runners: &mut HashMap<String, HashMap<String, Runner>>,
     servers: &mut HashMap<String, Vec<Server>>,
+    every: &mut Vec<ForEvery>,
 ) {
     // **What each language can be told to run**: the ones that come filled
     // in, then the file's, verb by verb. A command that will not do what it
@@ -6560,17 +6644,21 @@ fn languages_into(
     // merging into it: half of somebody else's command line and half of
     // yours is not a command anybody wrote.
     *servers = factory_servers();
+    every.clear();
     for (language, raw) in raw_servers {
-        let named: Vec<Server> = raw
-            .into_list()
-            .into_iter()
-            .map(|one| Server {
+        let named = raw.into_list().into_iter().map(|one| {
+            let server = Server {
                 command: one.command,
                 args: one.args,
                 config: one.config,
-            })
-            .collect();
-        servers.insert(language, named);
+            };
+            (server, one.except)
+        });
+        if language == EVERY_LANGUAGE {
+            every.extend(named.map(|(server, except)| ForEvery { server, except }));
+            continue;
+        }
+        servers.insert(language, named.map(|(server, _)| server).collect());
     }
 }
 
@@ -7565,6 +7653,74 @@ command = \"\"
 ",
         );
         assert!(off.lsp["rust"][0].command.is_empty(), "關掉了");
+    }
+
+    /// **`[lsp."*"]` runs beside each language's own** (#1117): after them,
+    /// once where a language already names the same program, and not where
+    /// it is excepted. Nothing comes filled in.
+    #[test]
+    fn a_server_for_every_language_comes_after_each_language_s_own() {
+        assert!(
+            Config::from_toml("").every_language.is_empty(),
+            "nothing filled in"
+        );
+        let config = Config::from_toml(
+            "[lsp.\"*\"]
+command = \"harper-ls\"
+args = [\"--stdio\"]
+except = [\"toml\"]
+
+[lsp.rust]
+command = \"rust-analyzer\"
+
+[[lsp.go]]
+command = \"gopls\"
+[[lsp.go]]
+command = \"harper-ls\"
+
+[lsp.yaml]
+command = \"\"
+",
+        );
+        assert!(!config.lsp.contains_key("*"), "not a language");
+        let names = |language: &str| -> Vec<String> {
+            config
+                .servers(language)
+                .iter()
+                .map(|s| s.command.clone())
+                .collect()
+        };
+        assert_eq!(names("rust"), ["rust-analyzer", "harper-ls"]);
+        assert_eq!(config.servers("rust")[1].args, ["--stdio"]);
+        assert_eq!(names("go"), ["gopls", "harper-ls"], "started once");
+        assert_eq!(names("toml"), ["taplo", "tombi"], "excepted");
+        assert_eq!(
+            names("yaml"),
+            ["harper-ls"],
+            "`command = \"\"` is its own servers only"
+        );
+        assert_eq!(names("text"), ["harper-ls"], "a file of no language too");
+        assert!(config.every_language_serves("text"));
+        assert!(!config.every_language_serves("toml"));
+    }
+
+    /// **`except` on a language is said, not dropped**: there it would read as
+    /// 「not this language」, which is `command = ""`.
+    #[test]
+    fn except_on_one_language_is_said() {
+        let (_, problems) = Config::from_toml_saying(
+            "[lsp.rust]
+command = \"rust-analyzer\"
+except = [\"go\"]
+
+[lsp.\"*\"]
+command = \"harper-ls\"
+except = [\"toml\"]
+",
+        );
+        let said: Vec<&String> = problems.iter().filter(|p| p.contains("except")).collect();
+        assert_eq!(said.len(), 1, "{problems:?}");
+        assert!(said[0].contains("[lsp.rust]"), "{said:?}");
     }
 
     /// **`config` is helix's**: any table, kept as written to go
