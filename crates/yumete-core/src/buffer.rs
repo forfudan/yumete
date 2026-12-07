@@ -45,6 +45,10 @@ fn digest(text: &str) -> u64 {
 /// it so that nobody would, as vim also reads it. Elsewhere the read-only
 /// attribute is the answer.
 ///
+/// The folder that holds the file is asked as well: a save puts a new file
+/// in the folder and renames it over the old one, so a folder that takes no
+/// new entry refuses the save as surely as the file would.
+///
 /// A file that does not exist yet is not read-only: it is unwritten, and
 /// whether it can be made is the save's question.
 pub(crate) fn disk_refuses_writes(path: &Path) -> bool {
@@ -57,11 +61,16 @@ pub(crate) fn disk_refuses_writes(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
-        let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-            return false;
+        let refuses = |path: &Path| {
+            let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+                return false;
+            };
+            // SAFETY: `name` is a NUL-terminated string that outlives the call.
+            unsafe { libc::access(name.as_ptr(), libc::W_OK) != 0 }
         };
-        // SAFETY: `name` is a NUL-terminated string that outlives the call.
-        unsafe { libc::access(name.as_ptr(), libc::W_OK) != 0 }
+        // The save follows a link to the file it names, and writes there.
+        let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        refuses(path) || real.parent().is_some_and(refuses)
     }
     #[cfg(not(unix))]
     false

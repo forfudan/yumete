@@ -484,11 +484,23 @@ fn a_file_this_user_cannot_write_comes_up_locked() {
     assert!(disk_refuses_writes(&mine), "no write bit at all");
     assert!(!disk_refuses_writes(&dir.join("還没寫.md")), "unwritten");
     std::fs::set_permissions(&mine, std::fs::Permissions::from_mode(0o644)).ok();
+    // SAFETY: `geteuid` reads the process's own id and cannot fail.
+    let root = unsafe { libc::geteuid() } == 0;
+    // A save puts a new file in the folder, so a folder that takes none
+    // refuses it whatever the file's own mode says.
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    match root {
+        true => println!("skipped: root writes into any folder"),
+        false => assert!(
+            disk_refuses_writes(&mine),
+            "a folder that takes no new file"
+        ),
+    }
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).ok();
     std::fs::remove_dir_all(&dir).ok();
 
     let hosts = std::path::Path::new("/etc/hosts");
-    // SAFETY: `geteuid` reads the process's own id and cannot fail.
-    if unsafe { libc::geteuid() } == 0 || !hosts.is_file() {
+    if root || !hosts.is_file() {
         println!("skipped: root writes /etc/hosts, or there is none");
         return;
     }
@@ -1836,7 +1848,7 @@ fn forced_write_quit_all_keeps_what_it_could_not_save() {
 /// `:wqa` on the settings panel saves every buffer and never closes the
 /// editor.
 #[test]
-fn write_quit_all_on_the_settings_panel_closes_the_panel() {
+fn write_quit_all_on_the_settings_panel_saves_and_stays() {
     let dir = tmp().join(format!("yumete-wqa-panel-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
