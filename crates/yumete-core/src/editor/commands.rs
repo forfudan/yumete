@@ -2220,7 +2220,7 @@ impl Editor {
         at: &str,
         folder: &Path,
         shown: &str,
-        tracked: bool,
+        tracked: impl FnOnce() -> bool,
         fallback: bool,
     ) -> bool {
         if self.query.is_some() {
@@ -2232,7 +2232,7 @@ impl Editor {
             say!("lsp.trust-what", program),
             say!("lsp.trust-risk")
         );
-        if tracked {
+        if tracked() {
             body.push('\n');
             body.push_str(&say!("lsp.trust-tracked"));
         }

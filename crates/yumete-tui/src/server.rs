@@ -497,6 +497,18 @@ pub struct Servers {
     serving: HashMap<String, Vec<String>>,
     /// Languages that could not be started, so the editor says so once.
     failed: HashSet<String>,
+    /// **Programs written off**: one that never answered, exited before it
+    /// answered, or kept exiting soon after it did. Not started again for any
+    /// language until `:lsp-restart`.
+    ///
+    /// Warning: **By program as well as by language.** A language that still
+    /// has another server is not in `failed`, and a shared checker
+    /// (`[lsp."*"]`) stands beside every language's own, so without this a
+    /// broken one would be started again on every turn of the loop.
+    written_off: HashSet<String>,
+    /// How many times running each program has ended within [`Servers::SOON`]
+    /// of answering.
+    short_lived: HashMap<String, u32>,
     /// **Languages `:lsp-stop` put down**: not started again by opening a
     /// file, only by `:lsp-restart`. A stop that the next keystroke undid
     /// would be no stop at all.
@@ -599,6 +611,8 @@ impl Default for Servers {
             running: HashMap::new(),
             serving: HashMap::new(),
             failed: HashSet::new(),
+            written_off: HashSet::new(),
+            short_lived: HashMap::new(),
             stopped: HashSet::new(),
             missing: HashSet::new(),
             gone: HashMap::new(),
@@ -769,14 +783,45 @@ impl Servers {
         None
     }
 
+    /// **One turn of the loop**: what the reader said about the servers
+    /// (`:lsp-restart`, `:lsp-stop`, `:lsp-info`, an answer about a folder),
+    /// then what the current file needs.
+    ///
+    /// Warning: **The word before the look.** An answer about a folder is
+    /// kept before [`Servers::follow`] looks at that folder again, or it
+    /// would find the folder still unanswered for and put the question
+    /// straight back over the answer, to be answered by the next key typed.
+    pub fn turn(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
+        if let Some(control) = editor.take_lsp_control() {
+            self.obey(control, editor, config);
+        }
+        self.follow(editor, config);
+        self.forget_closed_files(editor);
+    }
+
     /// Start, open, and update — everything that depends on where the cursor
     /// is. Called once a turn, after the keys have been handled.
     pub fn follow(&mut self, editor: &mut Editor, config: &yumete_config::Config) {
-        let Some(language) = self.find(editor, config) else {
-            return;
-        };
+        let found = self.find(editor, config);
         let Some(path) = editor.current_buffer().path().map(Path::to_path_buf) else {
             // An unsaved buffer has no URI, and a server answers about files.
+            return;
+        };
+        // **A file whose language changed (`:syntax`) is closed wherever it
+        // was open**, and opened again below under its new name by whoever
+        // serves that, if anybody does.
+        if self.whose.get(&path).is_some_and(|was| Some(*was) != found) {
+            for server in self.running.values_mut() {
+                if server.open.remove(&path) {
+                    server.say(lsp::did_close(&path));
+                }
+            }
+            self.whose.remove(&path);
+            self.sent.remove(&path);
+            self.saved.remove(&path);
+            self.waiting_on.remove(&path);
+        }
+        let Some(language) = found else {
             return;
         };
         // A prose file with a server gets the diagnostics lane.
@@ -795,6 +840,9 @@ impl Servers {
                     if !mine.contains(&named.command) {
                         mine.push(named.command.clone());
                     }
+                    continue;
+                }
+                if self.written_off.contains(&named.command) {
                     continue;
                 }
                 let from = Some(here.as_path());
@@ -816,7 +864,7 @@ impl Servers {
                             &crate::trust::shown(&at),
                             &folder,
                             &crate::trust::shown(&folder),
-                            crate::trust::tracked(&at),
+                            || crate::trust::tracked(&at),
                             fallback.is_some(),
                         );
                         continue;
@@ -893,6 +941,35 @@ impl Servers {
             return;
         }
         if known == Some(revision) {
+            // **A server that came later is told the file as it stands**: one
+            // started again, or a shared one only now serving this language,
+            // has never had this file opened, whatever the others know.
+            let untold: Vec<&String> = mine
+                .iter()
+                .filter(|name| {
+                    self.running
+                        .get(*name)
+                        .is_some_and(|server| !server.open.contains(&path))
+                })
+                .collect();
+            if !untold.is_empty() {
+                let text = editor.current_buffer().rope().to_string();
+                for name in untold {
+                    let Some(server) = self.running.get_mut(name) else {
+                        continue;
+                    };
+                    server.version += 1;
+                    server.open.insert(path.clone());
+                    server.say(lsp::did_open(
+                        &path,
+                        language_id(language),
+                        server.version,
+                        &text,
+                    ));
+                    server.told += 1;
+                    server.waiting = true;
+                }
+            }
             // The text is as told. **A save still has to be told**, and told
             // *after* the text it saved — so it waits here, one turn behind
             // the `didChange` above, rather than racing it.
@@ -941,14 +1018,7 @@ impl Servers {
             let message = match server.open.contains(&path) {
                 false => {
                     server.open.insert(path.clone());
-                    // LSP's own words where they differ from ours: plain text is
-                    // `plaintext`, TSX is `typescriptreact` (helix's language-id).
-                    let id = match language {
-                        "text" => "plaintext",
-                        "tsx" => "typescriptreact",
-                        other => other,
-                    };
-                    lsp::did_open(&path, id, server.version, &text)
+                    lsp::did_open(&path, language_id(language), server.version, &text)
                 }
                 true => lsp::did_change(&path, server.version, &text),
             };
@@ -1060,6 +1130,16 @@ impl Servers {
         }
         if let Some(lost) = self.gone.get(language) {
             return Standing::Lost(lost.clone());
+        }
+        // The project keeps the only copy and its folder may not run it.
+        let here = Self::look_from(editor);
+        let record = editor.kept_file(crate::trust::FILE);
+        let trust = |folder: &Path| self.trust.of(folder, record.as_deref());
+        if wanted
+            .iter()
+            .all(|s| matches!(locate(&s.command, Some(&here), trust), Located::Missing))
+        {
+            return Standing::NotFound(Self::the_names(&wanted));
         }
         // Found and not yet started: `follow` starts it this turn.
         Standing::Serving(
@@ -1911,6 +1991,28 @@ impl Servers {
         }
         let buried = self.bury(command);
         let ran = buried.as_ref().is_some_and(|s| s.ready);
+        // Warning: **One that keeps ending soon after it answered is written
+        // off too.** A server that takes the handshake and dies on the first
+        // file is started again by the next turn's look at that same file,
+        // and would be for ever.
+        let soon = buried
+            .as_ref()
+            .is_some_and(|s| s.started.elapsed() < Self::SOON);
+        let again = match ran && soon {
+            true => {
+                let count = self.short_lived.entry(command.to_string()).or_default();
+                *count += 1;
+                *count >= Self::SHORT_LIVES
+            }
+            false => {
+                self.short_lived.remove(command);
+                false
+            }
+        };
+        let off = why == Gone::Mute || !ran || again;
+        if off {
+            self.written_off.insert(command.to_string());
+        }
         // **Written down as well as said** (`:log-open`): the status line
         // holds it until the next key, and the stderr tail is the server's own
         // account of why, which nothing else ever shows.
@@ -1930,7 +2032,10 @@ impl Servers {
             .filter(|language| !self.take_off(command, language, editor))
             .collect();
         let Some(language) = bare.first().cloned() else {
-            self.says = Some(say!("lsp.stopped", command));
+            self.says = Some(match off {
+                true => say!("lsp.never-started", command),
+                false => say!("lsp.stopped", command),
+            });
             return;
         };
         for language in &bare {
@@ -1948,7 +2053,7 @@ impl Servers {
             // succeeds and `try_wait` immediately says it is gone. That looks
             // exactly like a working server that has just stopped, and a retry
             // would make it a fork bomb in slow motion.
-            if why == Gone::Mute || !ran {
+            if off {
                 self.failed.insert(language.clone());
             }
         }
@@ -1958,9 +2063,27 @@ impl Servers {
             // A crash after it was working is not 「this machine has no
             // rust-analyzer」: the next file starts a fresh one, which is the
             // whole of the 「restart without taking the editor down」 rule.
-            (Gone::Died, true) => say!("lsp.stopped", language),
-            (Gone::Died, false) => say!("lsp.never-started", language),
+            (Gone::Died, true) if !off => say!("lsp.stopped", language),
+            (Gone::Died, _) => say!("lsp.never-started", language),
         });
+    }
+
+    /// How soon after it started a server's end counts as short-lived.
+    const SOON: std::time::Duration = std::time::Duration::from_secs(10);
+    /// How many short lives in a row write a program off.
+    const SHORT_LIVES: u32 = 3;
+
+    /// **Forget every reason not to start `language`'s servers**: the reader
+    /// asked for them again.
+    fn try_again(&mut self, language: &str, config: &yumete_config::Config) {
+        for reasons in [&mut self.stopped, &mut self.failed, &mut self.told_about] {
+            reasons.remove(language);
+        }
+        self.gone.remove(language);
+        for server in config.servers(language) {
+            self.written_off.remove(&server.command);
+            self.short_lived.remove(&server.command);
+        }
     }
 }
 
@@ -2016,25 +2139,46 @@ impl Servers {
         let language = self.language_of(editor)?;
         let names = self.serving(language);
         for name in &names {
-            if let Some(server) = self.running.get(name) {
-                server.say_now(lsp::shutdown(GOODBYE));
-                server.say_now(lsp::exit());
-            }
-            self.bury(name);
-            // **A program shared with other languages is down for them too**
-            // (`[lsp."*"]`): one process, so it comes off every list, and the
-            // next file of theirs starts it again.
-            let all: Vec<String> = self
-                .serving
-                .iter()
-                .filter(|(_, serving)| serving.contains(name))
-                .map(|(other, _)| other.clone())
-                .collect();
-            for other in all {
-                self.take_off(name, &other, editor);
-            }
+            self.put_down_one(name, editor);
         }
         Some((language, names))
+    }
+
+    /// Put down the one server `name`, for every language it serves.
+    fn put_down_one(&mut self, name: &String, editor: &mut Editor) {
+        if let Some(server) = self.running.get(name) {
+            server.say_now(lsp::shutdown(GOODBYE));
+            server.say_now(lsp::exit());
+        }
+        self.bury(name);
+        // **A program shared with other languages is down for them too**
+        // (`[lsp."*"]`): one process, so it comes off every list, and the
+        // next file of theirs starts it again.
+        let all: Vec<String> = self
+            .serving
+            .iter()
+            .filter(|(_, serving)| serving.contains(name))
+            .map(|(other, _)| other.clone())
+            .collect();
+        for other in all {
+            self.take_off(name, &other, editor);
+        }
+    }
+
+    /// **Put down every server running from inside `folder`**, whichever
+    /// language started it: the folder's own copies, once the folder may no
+    /// longer run them. The next look at a file of theirs takes `PATH`'s.
+    fn put_down_the_folders(&mut self, folder: &Path, editor: &mut Editor) {
+        let mut names: Vec<String> = self
+            .found
+            .iter()
+            .filter(|(name, at)| at.starts_with(folder) && self.running.contains_key(*name))
+            .map(|(name, _)| name.clone())
+            .collect();
+        names.sort();
+        for name in &names {
+            self.put_down_one(name, editor);
+        }
     }
 
     /// **`:lsp-restart`, `:lsp-stop` and `:lsp-info`** (the first two
@@ -2075,10 +2219,7 @@ impl Servers {
                     self.says = Some(say!("lsp.not-served"));
                     return;
                 };
-                for reasons in [&mut self.stopped, &mut self.failed, &mut self.told_about] {
-                    reasons.remove(language);
-                }
-                self.gone.remove(language);
+                self.try_again(language, config);
                 self.says = None;
                 self.follow(editor, config);
                 let now = self.serving(language);
@@ -2108,8 +2249,9 @@ impl Servers {
                     Err(err) => err.to_string(),
                 });
                 // A copy of the project's own that was running is one the
-                // reader no longer trusts.
+                // reader no longer trusts, in whichever language.
                 let said = self.says.take();
+                self.put_down_the_folders(&folder, editor);
                 self.start_again(editor, config);
                 self.says = said;
             }
@@ -2135,6 +2277,9 @@ impl Servers {
         if let Err(err) = self.trust.say(&folder, trust, record.as_deref()) {
             self.says = Some(err.to_string());
             return;
+        }
+        if trust != Trust::Trusted {
+            self.put_down_the_folders(&folder, editor);
         }
         self.start_again(editor, config);
         let shown = crate::trust::shown(&folder);
@@ -2176,7 +2321,7 @@ impl Servers {
                     &crate::trust::shown(&at),
                     &folder,
                     &crate::trust::shown(&folder),
-                    crate::trust::tracked(&at),
+                    || crate::trust::tracked(&at),
                     fallback.is_some(),
                 );
                 ToRun::Asked
@@ -2193,10 +2338,7 @@ impl Servers {
         let Some((language, _)) = self.put_down(editor) else {
             return;
         };
-        for reasons in [&mut self.stopped, &mut self.failed, &mut self.told_about] {
-            reasons.remove(language);
-        }
-        self.gone.remove(language);
+        self.try_again(language, config);
         self.follow(editor, config);
     }
 
@@ -2301,6 +2443,26 @@ impl Servers {
             }
         }
         out
+    }
+}
+
+/// LSP's own word for a language where it differs from ours: plain text is
+/// `plaintext`, TSX is `typescriptreact` (helix's language-id).
+fn language_id(language: &str) -> &str {
+    match language {
+        "text" => "plaintext",
+        "tsx" => "typescriptreact",
+        other => other,
+    }
+}
+
+/// **Where `command` is on `PATH`**, or at the path it is named with: the
+/// programs the editor runs by name alone (git, typst, pandoc, the clipboard
+/// readers), which are never looked for in the project.
+pub fn where_on_path(command: &str) -> Option<PathBuf> {
+    match named_with_a_path(command) {
+        Some(named) => named,
+        None => on_path(command),
     }
 }
 
@@ -2728,7 +2890,7 @@ fn in_the_project(command: &str, from: Option<&Path>) -> Option<(PathBuf, PathBu
                 }
             }
         }
-        if Some(step) == outermost {
+        if outermost.is_none_or(|top| step == top) {
             break;
         }
     }
@@ -4681,6 +4843,164 @@ mod tests {
         for path in [py, txt, toml] {
             let _ = std::fs::remove_file(&path);
         }
+    }
+
+    /// **The answer about a folder is kept on the turn it is given**, so the
+    /// question is gone with the key that answered it and no later key is
+    /// taken for a second answer.
+    #[test]
+    fn an_answer_about_a_folder_is_kept_before_the_folder_is_looked_at_again() {
+        use yumete_core::input::Key;
+        for (key, said) in [
+            (Key::Char('x'), Trust::Never),
+            (Key::Char('n'), Trust::NotNow),
+        ] {
+            let dir = tmp().join(format!("yumete-trust-turn-{said:?}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join(".git")).unwrap();
+            std::fs::create_dir_all(dir.join(".venv/bin")).unwrap();
+            let program = "yumete-sample-server-9x";
+            std::fs::write(dir.join(".venv/bin").join(program), "#!/bin/sh\n").unwrap();
+            let file = dir.join("a.py");
+            std::fs::write(&file, "x = 1\n").unwrap();
+            let mut editor = Editor::new();
+            editor.open_file(&file).unwrap();
+            let mut config = yumete_config::Config {
+                lsp: yumete_config::factory_servers(),
+                ..Default::default()
+            };
+            config.lsp.insert(
+                "python".into(),
+                vec![yumete_config::Server {
+                    command: program.into(),
+                    ..Default::default()
+                }],
+            );
+            let mut servers = Servers::default();
+            servers.turn(&mut editor, &config);
+            assert!(editor.query().is_some(), "asked before it starts");
+            editor.on_key(key);
+            servers.turn(&mut editor, &config);
+            assert!(editor.query().is_none(), "{said:?}: answered once");
+            assert_eq!(servers.trust.of(&dir, None), said);
+            servers.turn(&mut editor, &config);
+            assert!(editor.query().is_none(), "{said:?}: and not asked again");
+            assert!(servers.running.is_empty(), "nothing of the folder's ran");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// **A server that comes later is told the files already open**, and a
+    /// file whose language changes is closed where it was open.
+    #[test]
+    fn a_server_that_comes_later_is_told_the_file_as_it_stands() {
+        let mut config = Servers::stocked("rust");
+        config.lsp.insert(
+            "python".into(),
+            vec![yumete_config::Server {
+                command: "yumete-no-such-server-9w".into(),
+                ..Default::default()
+            }],
+        );
+        let (mut editor, path) = editor_on("later.rs", "fn main() {}\n");
+        let (mut servers, heard, _tell) = Servers::pretend("rust");
+        servers.follow(&mut editor, &config);
+        assert_eq!(method(&heard.try_recv().unwrap()), "textDocument/didOpen");
+
+        let (late, _tell_late) = servers.pretend_one("rust", "late-9x");
+        servers.follow(&mut editor, &config);
+        assert_eq!(method(&late.try_recv().unwrap()), "textDocument/didOpen");
+        assert!(heard.try_recv().is_err(), "the first is not told twice");
+
+        editor.execute(":syntax python").unwrap();
+        servers.follow(&mut editor, &config);
+        assert_eq!(method(&heard.try_recv().unwrap()), "textDocument/didClose");
+        assert_eq!(method(&late.try_recv().unwrap()), "textDocument/didClose");
+        servers.follow(&mut editor, &config);
+        assert!(heard.try_recv().is_err(), "closed once");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// **A program that ends before it answers, or keeps ending soon after,
+    /// is not started again**, even for a language that still has another
+    /// server; `:lsp-restart` forgives it.
+    #[test]
+    fn a_program_that_keeps_dying_is_written_off_by_its_own_name() {
+        let (mut servers, _heard, _tell) = Servers::pretend("rust");
+        let (mut editor, path) = editor_on("off.rs", "fn main() {}\n");
+        let _broken = servers.pretend_one("rust", "broken-9x");
+        servers.running.get_mut("broken-9x").unwrap().ready = false;
+        servers.lost("broken-9x", &mut editor, Gone::Died);
+        assert!(servers.written_off.contains("broken-9x"));
+        assert!(!servers.failed.contains("rust"), "its own still runs");
+
+        let mut config = Servers::stocked("rust");
+        config
+            .lsp
+            .get_mut("rust")
+            .unwrap()
+            .push(yumete_config::Server {
+                command: "broken-9x".into(),
+                ..Default::default()
+            });
+        servers.try_again("rust", &config);
+        assert!(
+            !servers.written_off.contains("broken-9x"),
+            "asked for again"
+        );
+
+        for life in 1..=Servers::SHORT_LIVES {
+            let _flaky = servers.pretend_one("rust", "flaky-9x");
+            servers.lost("flaky-9x", &mut editor, Gone::Died);
+            assert_eq!(
+                servers.written_off.contains("flaky-9x"),
+                life == Servers::SHORT_LIVES,
+                "short life {life}"
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// **A folder that may no longer run its programs loses every server
+    /// running from it**, whichever language started it, and no other.
+    #[test]
+    fn a_folders_servers_are_all_put_down_with_its_trust() {
+        let (mut servers, _heard, _tell) = Servers::pretend("rust");
+        let (mut editor, path) = editor_on("down.rs", "fn main() {}\n");
+        let _theirs = servers.pretend_one("typescript", "theirs-9x");
+        let folder = PathBuf::from("/somewhere/demo");
+        servers.found.insert(
+            "theirs-9x".into(),
+            folder.join("node_modules/.bin/theirs-9x"),
+        );
+        servers
+            .found
+            .insert(Servers::findable(), PathBuf::from("/elsewhere/bin/own"));
+        servers.put_down_the_folders(&folder, &mut editor);
+        assert!(!servers.running.contains_key("theirs-9x"));
+        assert!(servers.serving("typescript").is_empty());
+        assert!(servers.running.contains_key(&Servers::findable()));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// **Outside any repository only the file's own folder is looked in**:
+    /// a loose file is not offered a `.venv` from somewhere up the tree.
+    #[test]
+    fn a_loose_file_looks_no_further_than_its_own_folder() {
+        let dir = tmp().join(format!("yumete-loose-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let deep = dir.join("deep/er");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(dir.join(".venv/bin")).unwrap();
+        std::fs::write(dir.join(".venv/bin/loose-9x"), "#!/bin/sh\n").unwrap();
+        assert!(in_the_project("loose-9x", Some(&deep)).is_none());
+        assert!(in_the_project("loose-9x", Some(&dir)).is_some());
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        assert!(
+            in_the_project("loose-9x", Some(&deep)).is_some(),
+            "in a repository"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// **The look before the first frame**: `find` alone says a server is

@@ -2118,14 +2118,21 @@ fn the_project_program_question_hands_its_answer_to_the_front_end() {
             "~/demo/.venv/bin/pyright-langserver",
             &folder,
             "~/demo",
-            true,
+            || true,
             true,
         ));
         let asked = ed.query().expect("asked");
         let keys: Vec<char> = asked.choices.iter().map(|a| a.key).collect();
         assert_eq!(keys, ['y', 'n', 'x']);
         assert!(
-            !ed.ask_about_a_project_program("other", "x", &folder, "~", false, false),
+            !ed.ask_about_a_project_program(
+                "other",
+                "x",
+                &folder,
+                "~",
+                || panic!("a question already standing looks nothing up"),
+                false
+            ),
             "one question at a time"
         );
         ed.on_key(Key::Char('j'));

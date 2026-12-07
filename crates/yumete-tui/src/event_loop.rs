@@ -568,13 +568,7 @@ pub fn run(
         // **語言服務器**（#53/#54）: start what this file needs, tell it what
         // changed, and take whatever has come back. Both halves are
         // non-blocking; what is not here yet lands on the next turn round.
-        servers.follow(editor, config);
-        servers.forget_closed_files(editor);
-        // `:lsp-restart`, `:lsp-stop`, `:lsp-info`: after `follow`, so a
-        // restart starts the new one on this same turn.
-        if let Some(control) = editor.take_lsp_control() {
-            servers.obey(control, editor, config);
-        }
+        servers.turn(editor, config);
         // **yumete 自己的設定檔，也要有人挑毛病。** 同一個鉤子，不開服務器：
         // 查的規矩本來就在手上，畫的地方（槽邊的標記、診斷面板）也是現成的。
         config_watch.follow(editor);
@@ -992,6 +986,9 @@ pub fn run(
                 // behind**: asked again, and whatever was typed while it
                 // answered goes in ahead of what is still to come.
                 crate::theme::ask_again(config);
+                // The asking took the page's paper off the terminal: the
+                // next turn says it again, in whichever mood now holds.
+                last_caret = None;
                 for event in crate::terminal::typed_keys().into_iter().rev() {
                     inbox.push_front(event);
                 }

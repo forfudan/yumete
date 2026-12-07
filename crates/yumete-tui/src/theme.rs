@@ -131,6 +131,9 @@ static MOOD: AtomicU8 = AtomicU8::new(0);
 /// answer is read). `0` is「沒問到」.
 static ANSWERED: AtomicU8 = AtomicU8::new(0);
 
+/// Whether the terminal, asked again from inside the loop, said nothing.
+static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Remember what the terminal turned out to be.
 pub fn set_dark(dark: bool) {
     MOOD.store(u8::from(dark), Ordering::Relaxed);
@@ -272,20 +275,35 @@ pub fn terminal_answer() -> Option<bool> {
 /// kept off the terminal while the answer is read, or it would take the
 /// reply as a run of keys; a terminal that does not answer leaves the mood
 /// as it was.
+///
+/// Warning: **The page's own paper is taken off the terminal first** (OSC
+/// 111). The loop tells the terminal the page's paper as its ground, and a
+/// terminal asked for its ground then answers with that, which is the mood
+/// already in force and never the one it was switched to. The caller says
+/// the paper again afterwards.
+///
+/// Warning: **A terminal that once says nothing is not asked again.** Each
+/// ask would cost its whole wait at every return to the window, and a reply
+/// that comes after the wait is read as keys.
 #[cfg(unix)]
 pub(crate) fn ask_again(config: &Config) -> bool {
+    use std::io::Write as _;
     let follows = match CHOSEN_MOOD.load(Ordering::Relaxed) {
         true => CHOSE_SYSTEM.load(Ordering::Relaxed),
         false => matches!(config.theme.mode, Mode::Auto),
     };
-    if !follows {
+    if !follows || SILENT.load(Ordering::Relaxed) {
         return false;
     }
     let was = dark();
     crate::pause_the_reader();
+    let mut out = std::io::stdout();
+    let _ = out.write_all(b"\x1b]111\x07");
+    let _ = out.flush();
     let asked = ask_the_terminal();
     crate::resume_the_reader();
     let Some(now) = asked else {
+        SILENT.store(true, Ordering::Relaxed);
         return false;
     };
     ANSWERED.store(if now { 1 } else { 2 }, Ordering::Relaxed);

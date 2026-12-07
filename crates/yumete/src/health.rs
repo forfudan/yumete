@@ -34,22 +34,30 @@ pub fn run(
         yumete_config::set_data_dirs(config.ime.data_dirs.clone());
     }
     let which = |_language: &str, command: &str| yumete_tui::server::where_is(command, &here);
+    // Git, typst, pandoc and the clipboard readers are run by name alone.
+    let on_path = |_language: &str, command: &str| yumete_tui::server::where_on_path(command);
     let out = match what.unwrap_or("all") {
         "all" => {
             let mut out = setup(&root, &problems);
             out.push('\n');
-            out.push_str(&clipboard(&which));
+            out.push_str(&clipboard(&on_path));
             out.push('\n');
-            out.push_str(&tools(&which));
+            out.push_str(&tools(&on_path));
             out.push('\n');
             out.push_str(&tables());
             out.push('\n');
             out.push_str(&languages(&config, None, &which));
             out
         }
-        "clipboard" => clipboard(&which),
+        "clipboard" => clipboard(&on_path),
         "languages" => languages(&config, None, &which),
-        language if config.lsp.contains_key(language) => languages(&config, Some(language), &which),
+        // `text` has no entry of its own, and `[lsp."*"]` serves it.
+        language
+            if config.lsp.contains_key(language)
+                || (language == "text" && !config.servers(language).is_empty()) =>
+        {
+            languages(&config, Some(language), &which)
+        }
         other => {
             eprintln!("{}", say!("cli.health-no-such-language", other));
             return ExitCode::from(2);
@@ -172,11 +180,17 @@ fn languages(
         Some(language) => format!("{}\n", say!("cli.health-lsp-for", language)),
         None => format!("{}\n", say!("cli.health-lsp")),
     };
-    let mut names: Vec<&String> = config
+    let mut names: Vec<&str> = config
         .lsp
         .keys()
-        .filter(|l| only.is_none_or(|o| o == l.as_str()))
+        .map(String::as_str)
+        .filter(|l| only.is_none_or(|o| o == *l))
         .collect();
+    // A language with no entry of its own that `[lsp."*"]` still serves,
+    // such as `text`.
+    if let Some(only) = only.filter(|o| !config.lsp.contains_key(*o)) {
+        names.push(only);
+    }
     names.sort();
     for language in names {
         // One language named: what runs for it, `[lsp."*"]` included. The

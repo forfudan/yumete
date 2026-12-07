@@ -69,6 +69,11 @@ impl Answers {
         let Some(file) = file else {
             return Ok(());
         };
+        // A path with a line break in it would be read back as two folders,
+        // the second of the path's own choosing: it lasts this session only.
+        if spans_lines(folder) {
+            return Ok(());
+        }
         let mut kept = read(file);
         match trust {
             Trust::Trusted | Trust::Never => {
@@ -97,6 +102,12 @@ impl Answers {
     }
 }
 
+/// Whether a path holds a line break, which the record's one-folder-a-line
+/// cannot carry.
+fn spans_lines(path: &Path) -> bool {
+    path.to_string_lossy().contains(['\n', '\r'])
+}
+
 /// The record, or nothing when there is none or it cannot be read.
 fn read(file: &Path) -> HashMap<PathBuf, Trust> {
     let Ok(text) = std::fs::read_to_string(file) else {
@@ -120,6 +131,7 @@ fn read(file: &Path) -> HashMap<PathBuf, Trust> {
 fn write(file: &Path, kept: &HashMap<PathBuf, Trust>) -> io::Result<()> {
     let mut lines: Vec<String> = kept
         .iter()
+        .filter(|(path, _)| !spans_lines(path))
         .filter_map(|(path, trust)| {
             let word = match trust {
                 Trust::Trusted => "trust",
@@ -154,11 +166,17 @@ pub(crate) fn shown(path: &Path) -> String {
 
 /// **Whether git keeps this file**, so it came with the repository rather
 /// than being made on this machine. No git, or no repository, is no.
+///
+/// Warning: **Asked with the repository's `core.fsmonitor` off.** That
+/// setting names a program git runs to list changes, and this is asked while
+/// the folder is still unanswered for: a folder must not get a program run by
+/// the question about whether its programs may run.
 pub(crate) fn tracked(file: &Path) -> bool {
     let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
         return false;
     };
     std::process::Command::new("git")
+        .args(["-c", "core.fsmonitor=false"])
         .arg("-C")
         .arg(dir)
         .args(["ls-files", "--error-unmatch", "--"])
@@ -230,6 +248,33 @@ mod tests {
             !answers.forget(&a, Some(&file)).unwrap(),
             "nothing left to forget"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_whose_path_holds_a_line_break_is_never_written_to_the_record() {
+        let dir = scratch("lines");
+        let file = dir.join(FILE);
+        let other = dir.join("other");
+        let forged = dir.join(format!("x\ntrust\t{}", other.display()));
+        let mut answers = Answers::default();
+        answers.say(&forged, Trust::Never, Some(&file)).unwrap();
+        answers
+            .say(&dir.join("plain"), Trust::Never, Some(&file))
+            .unwrap();
+        assert_eq!(
+            answers.of(&forged, Some(&file)),
+            Trust::Never,
+            "this session"
+        );
+        let next = Answers::default();
+        assert_eq!(
+            next.of(&other, Some(&file)),
+            Trust::Unknown,
+            "nothing forged"
+        );
+        assert_eq!(next.of(&forged, Some(&file)), Trust::Unknown);
+        assert_eq!(next.of(&dir.join("plain"), Some(&file)), Trust::Never);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

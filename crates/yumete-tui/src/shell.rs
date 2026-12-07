@@ -447,10 +447,8 @@ pub(crate) fn shellexpand(path: &str) -> String {
 ///
 /// **No shell.** The line is split by [`yumete_config::Runner::argv`] and the
 /// placeholders become whole arguments, so nothing in a file name can turn
-/// into a second command — which is what makes it safe for a *project's* config
-/// to declare these, and a project's config is where they belong: whether a
-/// `.typ` is formatted by `typstfmt` is a fact about this book, not about the
-/// editor.
+/// into a second command. The line still names a program, so it is read from
+/// the global config only, as `[lsp.*]` is.
 ///
 /// Warning: **The program is looked for as a server is** ([`crate::server::Servers::program_to_run`]):
 /// in the project first, a project's own copy only once its folder is trusted,

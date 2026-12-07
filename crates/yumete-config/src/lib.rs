@@ -5062,7 +5062,18 @@ pub fn config_dir() -> PathBuf {
     if let Some(home) = home_dir() {
         return home.join(".config").join("yumete");
     }
-    PathBuf::from(".config").join("yumete")
+    homeless().join(".config").join("yumete")
+}
+
+/// **Where the config and data directories hang when there is no home**
+/// (`env -i`, some containers): the filesystem's root.
+///
+/// Warning: **Never the working directory.** The global config names
+/// programs to run and the data directory keeps which folders are trusted;
+/// a relative path would read both out of whatever folder the editor was
+/// started in, which is the one place they must not come from.
+fn homeless() -> PathBuf {
+    PathBuf::from(std::path::MAIN_SEPARATOR_STR)
 }
 
 /// The user data directory.
@@ -5089,7 +5100,7 @@ pub fn data_dir() -> PathBuf {
     if let Some(home) = home_dir() {
         return home.join(".local").join("share").join("yumete");
     }
-    PathBuf::from(".local").join("share").join("yumete")
+    homeless().join(".local").join("share").join("yumete")
 }
 
 /// The install-prefix data directories that ship alongside the binary.
@@ -6221,7 +6232,7 @@ fn as_declared(
         true => 0,
         false => want.clamp(low, high),
     };
-    let range = match zeroed {
+    let range = match zeroed && low > 0 {
         true => zero_or(low, high),
         false => span(low, high),
     };
