@@ -2228,9 +2228,21 @@ fn parameter_spans(label: &str, parameters: &[serde_json::Value]) -> Vec<Option<
                     _ => None,
                 }
             }
+            // **As a whole word where it is one**: `a` in `clamp(value: float,
+            // a: float)` is the parameter, not the letter in `float`. A name
+            // found nowhere as a word is taken where it first stands.
             Some(serde_json::Value::String(name)) if !name.is_empty() => label
                 .get(from..)
-                .and_then(|rest| rest.find(name.as_str()))
+                .and_then(|rest| {
+                    let wordy = |c: char| c.is_alphanumeric() || c == '_';
+                    rest.match_indices(name.as_str())
+                        .map(|(at, _)| at)
+                        .find(|&at| {
+                            !rest[..at].chars().next_back().is_some_and(wordy)
+                                && !rest[at + name.len()..].chars().next().is_some_and(wordy)
+                        })
+                        .or_else(|| rest.find(name.as_str()))
+                })
                 .map(|at| {
                     let at = from + at;
                     from = at + name.len();
@@ -3392,6 +3404,11 @@ mod tests {
             one("def pair(a, a)", &["a", "a"], 1),
             (Some((12, 13)), Some("a".to_string())),
             "the second `a` is the second"
+        );
+        assert_eq!(
+            one("clamp(value: float, a: float)", &["value", "a"], 1),
+            (Some((20, 21)), Some("a".to_string())),
+            "the word `a`, not the letter in `float`"
         );
         assert_eq!(
             one("text(fill: color, body: content)", &["fill:", "body:"], 1)

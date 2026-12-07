@@ -396,6 +396,23 @@ fn a_place_named_when_opening_wins_over_the_remembered_line() {
     ed.open_at(usize::MAX, None);
     assert_eq!(ed.cursor_line(), 40);
 
+    // A column inside a cluster is the cluster's start, and an empty file
+    // has only its one place.
+    let family = dir.join("family.md");
+    std::fs::write(&family, "ab\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}cd\n").unwrap();
+    ed.open_file(&family).unwrap();
+    for column in 3..=7 {
+        ed.open_at(1, Some(column));
+        assert_eq!(ed.cursor(), 2, "column {column} is inside the family");
+    }
+    ed.open_at(1, Some(8));
+    assert_eq!(ed.current_buffer().rope().char(ed.cursor()), 'c');
+    let empty = dir.join("empty.md");
+    std::fs::write(&empty, "").unwrap();
+    ed.open_file(&empty).unwrap();
+    ed.open_at(1, Some(5));
+    assert_eq!(ed.cursor(), 0);
+
     std::fs::remove_dir_all(&dir).ok();
 }
 

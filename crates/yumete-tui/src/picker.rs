@@ -884,9 +884,16 @@ fn draw_preview(
     // and a rule joined to both walls between them and the text, as the
     // list's count row is ruled off. Half the pane at most, so a long message cannot push
     // the text it describes off the pane.
+    let pane = (area.width as usize)
+        .saturating_sub(2 * crate::chrome::wall() as usize)
+        .max(8);
     let head: Vec<String> = editor
         .picker_preview_head()
         .into_iter()
+        .flat_map(|line| match line.is_empty() {
+            true => vec![line],
+            false => crate::fit::wrap_to(&line, pane),
+        })
         .take(shown / 2)
         .collect();
     let head_rows = match head.is_empty() {

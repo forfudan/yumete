@@ -516,6 +516,10 @@ fn a_signature_is_drawn_in_its_grammar_s_colours() {
             "{name}: only the first paragraph"
         );
         assert!(
+            row_of(&buffer, "…").is_some(),
+            "{name}: and a mark that there is more, on a row of its own or after the last one"
+        );
+        assert!(
             row_of(&buffer, "1/3").is_some(),
             "{name}: which overload, of how many"
         );

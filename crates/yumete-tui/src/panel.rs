@@ -1212,7 +1212,30 @@ pub fn draw(
     };
     // **打字時跟着光標的那一扇不寫讀到第幾行**：它翻不動，那個數字說的「還有，
     // 翻得到」是空話，而底邊右端還要寫 `2/10`。
+    //
+    // Warning: **Cut at its foot, its last row ends in `…`.** The rows
+    // below cannot be paged to here, and without the mark a row cut in the
+    // middle of a sentence reads as the end of it. The mark goes after the
+    // row's own words, cut to make room for it, so no row is spent on it.
+    let (count, mut lines) = (count, lines);
     if panel.typing {
+        if let (Some((at, all)), Some(last)) = (read, lines.last_mut()) {
+            if at < all && last.trim() != "…" {
+                let mark = " …";
+                let room = inner.saturating_sub(yumete_cjk::str_width(mark));
+                let mut kept = String::new();
+                let mut wide = 0;
+                for g in yumete_cjk::graphemes(last) {
+                    let w = yumete_cjk::grapheme_width(g);
+                    if wide + w > room {
+                        break;
+                    }
+                    kept.push_str(g);
+                    wide += w;
+                }
+                *last = format!("{}{mark}", kept.trim_end());
+            }
+        }
         read = None;
     }
     // 竪排的那個數字站在左框上，一格寬，往下讀——它不佔底邊，所以不進這一道。

@@ -878,7 +878,20 @@ impl Editor {
             let rope = self.current_buffer().rope();
             let start = rope.line_to_char(rope.char_to_line(self.sel.head()));
             let last = motion::line_end(rope, start).saturating_sub(1).max(start);
-            self.move_head((start + column.saturating_sub(1)).min(last));
+            let at = (start + column.saturating_sub(1)).min(last);
+            // A column that falls inside a cluster (an emoji family's
+            // joiner) is the cluster: the cursor never stands inside one.
+            // Read from a short run before it, not from the line's start.
+            let from = at.saturating_sub(64).max(start);
+            let whole = match at < rope.len_chars() {
+                true => {
+                    let run: String = rope.slice(from..=at).chars().collect();
+                    let inside = yumete_cjk::grapheme::prev_grapheme_boundary(&run, run.len());
+                    from + run[..inside].chars().count()
+                }
+                false => at,
+            };
+            self.move_head(whole);
         }
         self.buffers[self.current].save_cursor(self.sel.head());
         self.centre_here();

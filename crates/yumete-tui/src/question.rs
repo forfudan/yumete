@@ -108,10 +108,13 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
     // body is the only thing here that wraps, so it decides the width.
     let want = 56usize.min(area.width.saturating_sub(4 + 2 * crate::chrome::wall()) as usize);
     let body = wrap_to(&asked.body, want.max(16));
+    // A choice wider than the window has its path shortened as the status
+    // line shortens one, so the folder it names can still be read.
+    let most = (area.width as usize).saturating_sub(2 + 2 * crate::chrome::wall() as usize);
     let keys: Vec<String> = asked
         .choices
         .iter()
-        .map(|a| format!("{}  {}", a.key, a.label))
+        .map(|a| crate::status::fit_said(&format!("{}  {}", a.key, a.label), most))
         .collect();
     let inner = body
         .iter()

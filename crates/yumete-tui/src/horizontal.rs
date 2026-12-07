@@ -308,19 +308,18 @@ fn diff_columns(editor: &Editor, config: &Config, rect: Rect) -> Vec<Rect> {
             true => centred_margin(rect.width, used),
             false => 0,
         };
-    let right = x + width + PAGE_GAP;
+    // A window too narrow for two columns and the gap keeps both inside it,
+    // the right one with whatever is left, even nothing.
+    let end = rect.x + rect.width;
+    let right = (x + width + PAGE_GAP).min(end);
+    let width = width.min(end.saturating_sub(x));
     vec![
         Rect::new(x, rect.y, width, rect.height),
         // The right column keeps the window's right edge, as the last page
         // of a spread does: the cells past its measure are its own page, not
         // a strip of margin tint between the text and the scrollbar. Both
         // fold at the left column's width (`settle_the_pages`).
-        Rect::new(
-            right,
-            rect.y,
-            (rect.x + rect.width).saturating_sub(right).max(width),
-            rect.height,
-        ),
+        Rect::new(right, rect.y, end.saturating_sub(right), rect.height),
     ]
 }
 
