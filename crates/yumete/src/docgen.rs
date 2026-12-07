@@ -516,7 +516,7 @@ fn flavor() -> String {
         for item in FlavorItem::ALL
             .iter()
             .copied()
-            .filter(|i| i.info().level == level && !i.by_name())
+            .filter(|i| i.info().level == level)
         {
             let _ = writeln!(
                 out,
@@ -529,24 +529,6 @@ fn flavor() -> String {
         }
         out.push('\n');
     }
-    // The items no level turns on, under a heading of their own.
-    let _ = write!(
-        out,
-        "## {}\n\n{}",
-        word("keys.flavor.by-name"),
-        header(&["docgen.item", "helix", "vim", "docgen.what-it-does"])
-    );
-    for item in FlavorItem::ALL.iter().copied().filter(|i| i.by_name()) {
-        let _ = writeln!(
-            out,
-            "| [`{id}`](#{id}) | {} | {} | {} |",
-            keys_under(item, KeyPreset::Helix),
-            keys_under(item, KeyPreset::Vim),
-            cell(&say(item.info().label, &[])),
-            id = item.info().id,
-        );
-    }
-    out.push('\n');
     let _ = write!(out, "## {}\n\n", word("docgen.item-changes-head"));
     for item in FlavorItem::ALL.iter().copied() {
         let info = item.info();

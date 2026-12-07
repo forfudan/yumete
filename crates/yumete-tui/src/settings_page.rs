@@ -26,8 +26,8 @@ use ratatui::widgets::Clear;
 use ratatui::Frame;
 
 use yumete_config::panel::{
-    all_rows, CellView, FlavorRow, FlavorSection, ItemFrom, Layer, Panel, Refusal, SaveError,
-    Saved, Subpage, Typing,
+    all_rows, AnnotationRow, CellView, FlavorRow, FlavorSection, ItemFrom, Layer, PageFound, Panel,
+    Refusal, SaveError, Saved, Subpage, Typing,
 };
 use yumete_config::settings_ui::{Kind, Setting, GROUPS, THEME_COLOURS, THEME_COLOURS_ROW};
 use yumete_config::Config;
@@ -1190,9 +1190,7 @@ impl Seat {
             (Some(Typing::Search), Some(answer)) => {
                 page.typing = None;
                 page.search = answer.unwrap_or_default();
-                let found = found(&page.search);
-                let best = best_found(&page.search, found.as_deref());
-                page.narrow_to(found, best);
+                apply_search(page);
             }
             (Some(_), None) if editor.mode() != yumete_core::input::Mode::Value => {
                 page.typing = None;
@@ -1208,9 +1206,7 @@ impl Seat {
             if let Some(text) = editor.value_typed() {
                 if text != page.search {
                     page.search = text.to_string();
-                    let found = found(&page.search);
-                    let best = best_found(&page.search, found.as_deref());
-                    page.narrow_to(found, best);
+                    apply_search(page);
                 }
             }
         }
@@ -1296,29 +1292,63 @@ fn said_of_a_write(
     }
 }
 
+/// **How well a text holds a search.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fit {
+    No,
+    /// Its letters in order, near one another (`windows` in `window_sides`).
+    Near,
+    /// Whole, in either script, or as its reading.
+    Whole,
+}
+
+/// **How well a text holds the search**, any case, or `None` with no
+/// search. **Either script, or the reading**: 「預覽」 finds 预览, and a full
+/// pinyin reading such as `yulan` finds the name it reads, as the picker
+/// finds 「書齋」 by `shuzhai`.
+fn matcher(text: &str) -> Option<impl Fn(&str) -> Fit> {
+    let text = text.trim().to_lowercase();
+    if text.is_empty() {
+        return None;
+    }
+    let needle: Vec<char> = text.chars().collect();
+    let reading = yumete_core::pinyin::atoms(&text);
+    Some(move |t: &str| {
+        let t = t.to_lowercase();
+        if t.contains(&text) {
+            return Fit::Whole;
+        }
+        let hay: Vec<char> = t.chars().collect();
+        let spans = yumete_core::nearby::spans(&hay, &needle, true, true);
+        let read = reading
+            .as_ref()
+            .is_some_and(|r| !yumete_core::pinyin::spans_of(&t, r, true).is_empty());
+        match () {
+            _ if read || spans.iter().any(|(a, b)| b - a == needle.len()) => Fit::Whole,
+            _ if !spans.is_empty() => Fit::Near,
+            _ => Fit::No,
+        }
+    })
+}
+
+/// **The rows of a page a search holds**: those it holds whole, or, when it
+/// holds none whole, those it holds near; a page lists the rows that answer
+/// the search best, not every row a loose match reaches.
+fn best_fits<R>(rows: impl IntoIterator<Item = (R, Fit)>) -> Vec<R> {
+    let rows: Vec<(R, Fit)> = rows.into_iter().filter(|(_, fit)| *fit > Fit::No).collect();
+    let best = rows.iter().map(|(_, fit)| *fit).max();
+    rows.into_iter()
+        .filter(|(_, fit)| Some(*fit) == best)
+        .map(|(row, _)| row)
+        .collect()
+}
+
 /// **The rows a search leaves**, as places in [`all_rows`]: a setting whose
 /// name, description or TOML key holds the text, any case, or whose entry
 /// has it among the words it is also found by ([`also`]). Empty is no
 /// search.
 fn found(text: &str) -> Option<Vec<usize>> {
-    let text = text.trim().to_lowercase();
-    if text.is_empty() {
-        return None;
-    }
-    // **Either script, or the reading**: 「預覽」 finds 预览, and a full
-    // pinyin reading such as `yulan` finds the name it reads, as the picker
-    // finds 「書齋」 by `shuzhai`.
-    let needle: Vec<char> = text.chars().collect();
-    let reading = yumete_core::pinyin::atoms(&text);
-    let matches = |t: &str| {
-        let t = t.to_lowercase();
-        let hay: Vec<char> = t.chars().collect();
-        t.contains(&text)
-            || !yumete_core::nearby::spans(&hay, &needle, true, true).is_empty()
-            || reading
-                .as_ref()
-                .is_some_and(|r| !yumete_core::pinyin::spans_of(&t, r, true).is_empty())
-    };
+    let matches = matcher(text)?;
     Some(
         all_rows()
             .iter()
@@ -1332,11 +1362,120 @@ fn found(text: &str) -> Option<Vec<usize>> {
                     also(s.hint),
                 ]
                 .iter()
-                .any(|t| matches(t))
+                .any(|t| matches(t) > Fit::No)
             })
             .map(|(i, _)| i)
             .collect(),
     )
+}
+
+/// Each page's row in the list (a place in [`all_rows`]), with the names of
+/// the rows a search found on its page.
+type Inside = Vec<(usize, Vec<String>)>;
+
+/// **What a search finds, the pages' rows too**: the list's rows
+/// ([`found`]), and a page's row among them when the search holds any row of
+/// that page, which the page then narrows to ([`PageFound`]). A page's row
+/// found by its own name keeps every row of its page. With each page's row,
+/// the names of the rows found on it, for [`best_found`].
+fn searched(text: &str, panel: &Panel) -> (Option<Vec<usize>>, PageFound, Inside) {
+    let (Some(mut rows), Some(matches)) = (found(text), matcher(text)) else {
+        return (None, PageFound::default(), Vec::new());
+    };
+    let all = all_rows();
+    let at = |path: &str| all.iter().position(|s| s.path() == path);
+    let mut pages = PageFound::default();
+    let mut inner = Vec::new();
+    let fit = |texts: Vec<String>| texts.iter().map(|t| matches(t)).max().unwrap_or(Fit::No);
+    let flavor: Vec<FlavorRow> = best_fits(
+        panel
+            .every_flavor_row()
+            .into_iter()
+            .map(|(_, row)| (row, fit(flavor_row_texts(panel, row)))),
+    );
+    if let Some(i) = at("keys.flavor_items").filter(|_| !flavor.is_empty()) {
+        inner.push((
+            i,
+            flavor
+                .iter()
+                .flat_map(|row| flavor_row_names(*row))
+                .collect(),
+        ));
+        if !rows.contains(&i) {
+            rows.push(i);
+            pages.flavor = Some(flavor);
+        }
+    }
+    let annotation: Vec<AnnotationRow> =
+        best_fits(panel.every_annotation_row().into_iter().map(|(_, row)| {
+            let fit = fit(annotation_row_texts(&row));
+            (row, fit)
+        }));
+    if let Some(i) = at("ime.annotation_modes").filter(|_| !annotation.is_empty()) {
+        inner.push((
+            i,
+            annotation
+                .iter()
+                .flat_map(|row| {
+                    [
+                        said(yumete_config::annotation_field_label(row.field)),
+                        row.field.to_string(),
+                    ]
+                })
+                .collect(),
+        ));
+        if !rows.contains(&i) {
+            rows.push(i);
+            pages.annotation = Some(annotation);
+        }
+    }
+    rows.sort_unstable();
+    (Some(rows), pages, inner)
+}
+
+/// What a row of the flavour's page is found by: its name, its description,
+/// its keys, its TOML key, and the words its entry is also found by.
+fn flavor_row_texts(panel: &Panel, row: FlavorRow) -> Vec<String> {
+    match row {
+        FlavorRow::Level => vec![
+            said("settings.keys.flavor"),
+            said(SETTINGS_FLAVOR_HINT),
+            "keys.flavor".to_string(),
+            also("settings.keys.flavor"),
+            also(SETTINGS_FLAVOR_HINT),
+        ],
+        FlavorRow::Item(item) => {
+            let info = item.info();
+            vec![
+                said(info.label),
+                said(info.hint),
+                item_keys(item.keys_under(panel.item_keymap(item))),
+                format!("keys.flavor_items.{}", item.id()),
+                also(info.label),
+                also(info.hint),
+            ]
+        }
+    }
+}
+
+/// A flavour row's names, as drawn and as the config writes them.
+fn flavor_row_names(row: FlavorRow) -> Vec<String> {
+    match row {
+        FlavorRow::Level => vec![said("settings.keys.flavor"), "flavor".to_string()],
+        FlavorRow::Item(item) => vec![said(item.info().label), item.id().to_string()],
+    }
+}
+
+/// What a field of the annotation page is found by: its name, its mode's,
+/// its TOML key, and the words its entry is also found by.
+fn annotation_row_texts(row: &AnnotationRow) -> Vec<String> {
+    let label = yumete_config::annotation_field_label(row.field);
+    vec![
+        said(label),
+        crate::annotation_label(Some(&row.mode)),
+        format!("ime.annotation_modes.{}.{}", row.mode, row.field),
+        also(label),
+    ]
 }
 
 /// **The words a message is also found by**: its entry's `find` line, which
@@ -1354,17 +1493,32 @@ fn also(tag: &str) -> String {
 /// **The row a search lands on**: the setting the text
 /// names — its name as drawn, or its key — then the first of the table it
 /// names, then one whose name begins with it or that is also found by the
-/// very word, then the first in list order.
-fn best_found(text: &str, found: Option<&[usize]>) -> Option<usize> {
+/// very word, then the first in list order. A page's row is ranked by the
+/// rows found on its page as well (`inner`, from [`searched`]).
+fn best_found(
+    text: &str,
+    found: Option<&[usize]>,
+    inner: &[(usize, Vec<String>)],
+) -> Option<usize> {
     let text = text.trim().to_lowercase();
     let all = all_rows();
+    let names_of = |i: usize| {
+        inner
+            .iter()
+            .filter(|(at, _)| *at == i)
+            .flat_map(|(_, names)| names.iter().map(|n| n.trim().to_lowercase()))
+            .collect::<Vec<String>>()
+    };
     found?.iter().copied().min_by_key(|&i| {
         let s = all[i];
         let name = said(s.label).trim().to_lowercase();
+        let inside = names_of(i);
         let rank = match () {
             _ if name == text || s.key == text || s.path() == text => 0,
+            _ if inside.contains(&text) => 0,
             _ if s.table == text => 1,
             _ if name.starts_with(&text) || s.key.starts_with(&text) => 2,
+            _ if inside.iter().any(|n| n.starts_with(&text)) => 2,
             _ if also(s.label)
                 .split_whitespace()
                 .chain(also(s.hint).split_whitespace())
@@ -1376,6 +1530,15 @@ fn best_found(text: &str, found: Option<&[usize]>) -> Option<usize> {
         };
         (rank, i)
     })
+}
+
+/// **The search in force, applied**: the list narrowed to what it finds, the
+/// pages too, the cursor on the best row.
+fn apply_search(page: &mut Panel) {
+    let (found, pages, inner) = searched(&page.search, page);
+    let best = best_found(&page.search, found.as_deref(), &inner);
+    page.page_found = pages;
+    page.narrow_to(found, best);
 }
 
 /// Pasted text made one line: a break is one space, with the spaces either
@@ -2737,7 +2900,6 @@ fn draw_flavor_page(
             lines.push(PageLine::Heading(match section {
                 FlavorSection::Basic => say!("keys.flavor.basic"),
                 FlavorSection::Full => say!("keys.flavor.full"),
-                FlavorSection::ByName => say!("keys.flavor.by-name"),
                 FlavorSection::Other(other) => say!("settings.flavor.only-under", other.name()),
             }));
         }
@@ -3950,11 +4112,93 @@ mod tests {
         }
         let found = found("reopen").unwrap();
         assert_eq!(
-            best_found("reopen", Some(&found))
+            best_found("reopen", Some(&found), &[])
                 .map(|i| all_rows()[i].path())
                 .as_deref(),
             Some("editor.session")
         );
+    }
+
+    /// **The search reads the pages' rows too**: `windows` is no setting's
+    /// name, but it is a flavour item's, so the flavour's row is found and
+    /// the search lands on it; its page shows that item alone, under its
+    /// level's heading. Back on the list the search holds, and the page
+    /// with it; Esc lets the search go and the page is whole again.
+    #[test]
+    fn a_search_finds_a_row_on_a_page() {
+        use yumete_cjk::FlavorItem;
+        let dir = scratch("search-page");
+        let (mut ed, mut seat) = seated(&dir, "", "editor.layout");
+        let whole = page(&seat).every_flavor_row().len();
+        keys(&mut seat, &mut ed, &[Key::Char('/')]);
+        keys(&mut seat, &mut ed, &chars("windows"));
+        keys(&mut seat, &mut ed, &[Key::Enter]);
+        let rows: Vec<String> = page(&seat).rows().iter().map(|s| s.path()).collect();
+        assert!(rows.contains(&"keys.flavor_items".to_string()), "{rows:?}");
+        assert_eq!(
+            page(&seat).here().map(|s| s.path()).as_deref(),
+            Some("keys.flavor_items"),
+            "{rows:?}"
+        );
+        keys(&mut seat, &mut ed, &[Key::Enter]);
+        assert_eq!(
+            page(&seat).flavor_rows(),
+            vec![(
+                Some(FlavorSection::Full),
+                FlavorRow::Item(FlavorItem::WindowsKeys)
+            )]
+        );
+        assert_eq!(
+            page(&seat).flavor_here(),
+            Some(FlavorRow::Item(FlavorItem::WindowsKeys))
+        );
+        let drawn = shot(page(&seat), 110, 34);
+        assert!(
+            drawn.contains(&said("keys.flavor.item.windows-keys")),
+            "{drawn}"
+        );
+        assert!(!drawn.contains(&said("keys.flavor.item.tables")), "{drawn}");
+        keys(&mut seat, &mut ed, &[Key::Esc]);
+        assert_eq!(page(&seat).page, None);
+        assert_eq!(page(&seat).search, "windows", "the search holds");
+        keys(&mut seat, &mut ed, &[Key::Enter]);
+        assert_eq!(page(&seat).page_len(), 1, "and the page with it");
+        keys(&mut seat, &mut ed, &[Key::Esc, Key::Esc]);
+        assert!(page(&seat).search.is_empty());
+        assert_eq!(page(&seat).flavor_rows().len(), whole);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A page found by its own name shows every row**; a field of the
+    /// annotation page finds that page's row, which narrows to it; and a
+    /// search that only a page's row holds lands on that row.
+    #[test]
+    fn a_page_found_by_its_own_name_is_whole() {
+        let p = Panel::open(None, None);
+        let all = all_rows();
+        let flavor = all
+            .iter()
+            .position(|s| s.path() == "keys.flavor_items")
+            .unwrap();
+        let (found, pages, _) = searched("keys.flavor_items", &p);
+        assert!(found.unwrap().contains(&flavor));
+        assert_eq!(pages.flavor, None);
+        let annotation = all
+            .iter()
+            .position(|s| s.path() == "ime.annotation_modes")
+            .unwrap();
+        let field = yumete_config::ANNOTATION_FIELDS[0];
+        let (found, pages, _) = searched(&format!("annotation_modes.multi.{field}"), &p);
+        assert!(found.unwrap().contains(&annotation));
+        let row = AnnotationRow {
+            mode: "multi".to_string(),
+            field,
+        };
+        assert!(pages.annotation.unwrap().contains(&row));
+        let (found, pages, inner) = searched("windows", &p);
+        let found = found.unwrap();
+        assert_eq!(best_found("windows", Some(&found), &inner), Some(flavor));
+        assert!(pages.flavor.is_some());
     }
 
     /// **`/` narrows the list as it is typed**, across groups; Enter keeps

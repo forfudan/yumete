@@ -2965,12 +2965,6 @@ zhs = "基本"
 en = "basic"
 
 [[message]]
-# 風味的一節：哪一檔都不開、要在 [keys.flavor_items] 裏點名纔開的幾項（草稿）
-key = "keys.flavor.by-name"
-zhs = "点名才开"
-en = "by name only"
-
-[[message]]
 # 風味報告：開着幾項
 key = "keys.flavor.count"
 zhs = "已开 {0}/{1} 项"
@@ -3402,8 +3396,8 @@ en = "Insert: Windows keys"
 [[message]]
 # 風味的一項：設置面板上的說明（草稿）
 key = "keys.flavor.item.windows-keys.hint"
-zhs = "开：插入模式下 C-s 保存，C-z、C-y 按句撤销、重做，C-v 粘贴剪贴板，Shift 加方向键、Home、End 选字，打字替换选中的字，C-c 复制，C-x 剪切，C-a 全选。关：这些键照键位原样。哪一档都不会打开它，要点名才开。"
-en = "On: in Insert mode C-s saves, C-z and C-y undo and redo a sentence at a time, C-v pastes the clipboard, Shift with an arrow, Home or End selects, typing replaces what is selected, C-c copies it, C-x cuts it and C-a selects everything. Off: the keys are the keymap's own. No level turns it on; it is switched on by name."
+zhs = "开：插入模式下 C-s 保存，C-z、C-y 按句撤销、重做，C-v 粘贴剪贴板，Shift 加方向键、Home、End 选字，打字替换选中的字，C-c 复制，C-x 剪切，C-a 全选。关：这些键照键位原样。"
+en = "On: in Insert mode C-s saves, C-z and C-y undo and redo a sentence at a time, C-v pastes the clipboard, Shift with an arrow, Home or End selects, typing replaces what is selected, C-c copies it, C-x cuts it and C-a selects everything. Off: the keys are the keymap's own."
 
 [[message]]
 # 風味的一項：設置面板上的名字

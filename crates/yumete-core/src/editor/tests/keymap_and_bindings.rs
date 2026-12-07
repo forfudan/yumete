@@ -3152,12 +3152,19 @@ fn the_windows_keys_save_from_insert_mode() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// **No level turns the Windows keys on, and they are Insert mode's
-/// alone**: off, Shift with an arrow is the arrow and `C-z` steps nothing;
-/// on, Normal mode's keys are the keymap's.
+/// **The Windows keys come with `full`, and they are Insert mode's
+/// alone**: below it, Shift with an arrow is the arrow and `C-z` steps
+/// nothing; at `full`, Shift with an arrow selects; on, Normal mode's keys
+/// are the keymap's.
 #[test]
-fn the_windows_keys_are_off_unless_named_and_never_normal_modes() {
-    for level in yumete_cjk::FlavorLevel::ALL {
+fn the_windows_keys_come_at_full_and_never_in_normal_mode() {
+    let mut ed = Editor::new();
+    ed.set_auto_pairs(crate::editor::AutoPairs::Off);
+    ed.set_flavor_level(yumete_cjk::FlavorLevel::Full);
+    ed.on_key(Key::Char('i'));
+    press(&mut ed, "abc。def");
+    assert!(ed.selects_with_shift(), "full");
+    for level in [yumete_cjk::FlavorLevel::Off, yumete_cjk::FlavorLevel::Basic] {
         let mut ed = Editor::new();
         ed.set_auto_pairs(crate::editor::AutoPairs::Off);
         ed.set_flavor_level(level);

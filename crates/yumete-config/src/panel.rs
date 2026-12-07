@@ -445,6 +445,9 @@ pub struct Panel {
     /// is every row. The front end works it out, because the
     /// names a search reads are in the reader's language.
     pub found: Option<Vec<usize>>,
+    /// **The rows a search left on the pages**, while [`Panel::found`] is
+    /// in force: see [`PageFound`].
+    pub page_found: PageFound,
     /// The row the cursor is on, of [`Panel::rows`].
     pub row: usize,
     /// **Every key shown**, `?`: a short window gives the keys one row, and
@@ -606,8 +609,44 @@ pub struct Spot {
     into: Which,
     popup: Option<Popup>,
     found: Option<Vec<usize>>,
+    page_found: PageFound,
     typing: Option<Typing>,
     texts: (String, String),
+}
+
+/// **What a search left on each page.** A search finds a page's row in the
+/// list by the page's own rows too, and the page then shows only those;
+/// `None` is every row of the page, as when the search found the row by its
+/// own name. The front end works it out, as it does [`Panel::found`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageFound {
+    pub flavor: Option<Vec<FlavorRow>>,
+    pub annotation: Option<Vec<AnnotationRow>>,
+}
+
+/// **A page's rows narrowed to `keep`**, each heading moved onto the first
+/// row of its run still there, and a run with no row left going whole.
+fn narrowed<S: Clone + PartialEq, R>(
+    rows: Vec<(Option<S>, R)>,
+    keep: impl Fn(&R) -> bool,
+) -> Vec<(Option<S>, R)> {
+    let mut run: Option<S> = None;
+    let mut headed: Option<S> = None;
+    let mut out = Vec::new();
+    for (heading, row) in rows {
+        if heading.is_some() {
+            run = heading;
+        }
+        if keep(&row) {
+            let heading = match run != headed {
+                true => run.clone(),
+                false => None,
+            };
+            headed = run.clone();
+            out.push((heading, row));
+        }
+    }
+    out
 }
 
 /// The pages a row can open.
@@ -642,8 +681,6 @@ pub enum FlavorRow {
 pub enum FlavorSection {
     Basic,
     Full,
-    /// Items no level turns on ([`FlavorItem::by_name`]).
-    ByName,
     /// Items for the other keymap, kept for when you switch.
     Other(KeyPreset),
 }
@@ -689,6 +726,7 @@ impl Panel {
             local: Sheet::read(local),
             into: Which::Global,
             found: None,
+            page_found: PageFound::default(),
             row: 0,
             all_keys: false,
             cell: None,
@@ -714,6 +752,7 @@ impl Panel {
             into: self.into,
             popup: self.popup.clone(),
             found: self.found.clone(),
+            page_found: self.page_found.clone(),
             typing: self.typing,
             texts: (self.global.text.clone(), self.local.text.clone()),
         }
@@ -760,6 +799,9 @@ impl Panel {
     /// still there, and goes to the first otherwise.
     pub fn narrow(&mut self, found: Option<Vec<usize>>) {
         let was = self.here().map(|s| s.path());
+        if found.is_none() {
+            self.page_found = PageFound::default();
+        }
         self.found = found;
         self.row = was
             .and_then(|path| self.rows().iter().position(|s| s.path() == path))
@@ -813,6 +855,7 @@ impl Panel {
         match by_path.or_else(by_key).or_else(by_label) {
             Some(at) => {
                 self.found = None;
+                self.page_found = PageFound::default();
                 self.page = None;
                 self.colours = None;
                 self.popup = None;
@@ -1504,10 +1547,19 @@ impl Panel {
             .collect()
     }
 
-    /// The page's rows, each with the heading that starts at it: the level,
-    /// then this keymap's basic items, its full items, and the other
-    /// keymap's.
+    /// The page's rows, each with the heading that starts at it: those of
+    /// [`Panel::every_flavor_row`] a search in force left.
     pub fn flavor_rows(&self) -> Vec<(Option<FlavorSection>, FlavorRow)> {
+        let rows = self.every_flavor_row();
+        match (&self.found, &self.page_found.flavor) {
+            (Some(_), Some(keep)) => narrowed(rows, |row| keep.contains(row)),
+            _ => rows,
+        }
+    }
+
+    /// Every row the page has: the level, then this keymap's basic items,
+    /// its full items, and the other keymap's.
+    pub fn every_flavor_row(&self) -> Vec<(Option<FlavorSection>, FlavorRow)> {
         let keymap = self.flavor_keymap();
         let mut rows = vec![(None, FlavorRow::Level)];
         let mut push = |section: FlavorSection, items: Vec<FlavorItem>| {
@@ -1519,19 +1571,11 @@ impl Panel {
             FlavorItem::ALL
                 .iter()
                 .copied()
-                .filter(|i| {
-                    i.info().keymaps.contains(&keymap) && i.info().level == level && !i.by_name()
-                })
+                .filter(|i| i.info().keymaps.contains(&keymap) && i.info().level == level)
                 .collect()
         };
         push(FlavorSection::Basic, here(FlavorLevel::Basic));
         push(FlavorSection::Full, here(FlavorLevel::Full));
-        let named: Vec<FlavorItem> = FlavorItem::ALL
-            .iter()
-            .copied()
-            .filter(|i| i.info().keymaps.contains(&keymap) && i.by_name())
-            .collect();
-        push(FlavorSection::ByName, named);
         for other in KeyPreset::ALL.into_iter().filter(|k| *k != keymap) {
             let items: Vec<FlavorItem> = FlavorItem::ALL
                 .iter()
@@ -1706,9 +1750,19 @@ impl Panel {
         names
     }
 
-    /// The page's rows: each mode's eight fields, the mode's name heading
-    /// its first.
+    /// The page's rows, each with the heading that starts at it: those of
+    /// [`Panel::every_annotation_row`] a search in force left.
     pub fn annotation_rows(&self) -> Vec<(Option<String>, AnnotationRow)> {
+        let rows = self.every_annotation_row();
+        match (&self.found, &self.page_found.annotation) {
+            (Some(_), Some(keep)) => narrowed(rows, |row| keep.contains(row)),
+            _ => rows,
+        }
+    }
+
+    /// Every row the page has: each mode's eight fields, the mode's name
+    /// heading its first.
+    pub fn every_annotation_row(&self) -> Vec<(Option<String>, AnnotationRow)> {
         let mut rows = Vec::new();
         for mode in self.annotation_modes() {
             for (n, field) in crate::ANNOTATION_FIELDS.iter().enumerate() {
@@ -2857,6 +2911,52 @@ mod tests {
         assert_eq!(p.line_here(), 5, "the table's header");
         let p = on(p, "export.page");
         assert_eq!(p.line_here(), 0, "not in the file");
+    }
+
+    /// **A search narrows a page to the rows it found there**, the headings
+    /// of the runs left over them; the search let go, every row is back.
+    #[test]
+    fn a_search_narrows_a_page_to_its_rows() {
+        use yumete_cjk::FlavorItem;
+        let mut p = Panel::open(None, None);
+        let every = p.flavor_rows();
+        let row = all_rows()
+            .iter()
+            .position(|s| s.path() == "keys.flavor_items")
+            .unwrap();
+        p.page_found.flavor = Some(vec![FlavorRow::Item(FlavorItem::WindowsKeys)]);
+        assert_eq!(p.flavor_rows(), every, "no search, no narrowing");
+        p.narrow(Some(vec![row]));
+        assert_eq!(
+            p.flavor_rows(),
+            vec![(
+                Some(FlavorSection::Full),
+                FlavorRow::Item(FlavorItem::WindowsKeys)
+            )]
+        );
+        p.open_page();
+        assert_eq!(p.page_len(), 1);
+        assert_eq!(
+            p.flavor_here(),
+            Some(FlavorRow::Item(FlavorItem::WindowsKeys))
+        );
+        p.close_page();
+        let multi = |field| AnnotationRow {
+            mode: "multi".to_string(),
+            field,
+        };
+        let fields = crate::ANNOTATION_FIELDS;
+        p.page_found.annotation = Some(vec![multi(fields[1]), multi(fields[2])]);
+        assert_eq!(
+            p.annotation_rows(),
+            vec![
+                (Some("multi".to_string()), multi(fields[1])),
+                (None, multi(fields[2])),
+            ]
+        );
+        p.narrow(None);
+        assert_eq!(p.flavor_rows(), every);
+        assert_eq!(p.page_found, PageFound::default());
     }
 
     /// **The flavour's page**: a tick written into
