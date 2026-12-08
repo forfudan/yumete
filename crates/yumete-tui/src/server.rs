@@ -533,6 +533,9 @@ pub struct Servers {
     /// **Which project folders may run their own copy of a server**
     /// ([`crate::trust`]): this session's answers over the kept record.
     trust: crate::trust::Answers,
+    /// Whether git's reading calls have been told the folders the record
+    /// trusts ([`Servers::mind_the_filters`]): once, at the first turn.
+    told_git: bool,
     /// The buffer revision each open file was last sent at, so a file is not
     /// re-sent for a keystroke that changed nothing.
     sent: HashMap<PathBuf, u64>,
@@ -626,6 +629,7 @@ impl Default for Servers {
             told_about: HashSet::new(),
             found: HashMap::new(),
             trust: crate::trust::Answers::default(),
+            told_git: false,
             sent: HashMap::new(),
             saved: HashMap::new(),
             whose: HashMap::new(),
@@ -803,7 +807,80 @@ impl Servers {
             self.obey(control, editor, config);
         }
         self.follow(editor, config);
+        self.mind_the_filters(editor);
         self.forget_closed_files(editor);
+    }
+
+    /// **The repositories whose own settings have git run a filter**, of
+    /// those the editor reads for the current file: the one the file is in,
+    /// and the one the working directory is in (the changed-files list and
+    /// the commit list are asked of that one).
+    fn filters_here(editor: &Editor) -> Vec<yumete_core::vcs::OwnFilters> {
+        let mut found: Vec<yumete_core::vcs::OwnFilters> = Vec::new();
+        for dir in [Self::look_from(editor), editor.working_dir()] {
+            if let Some(own) = yumete_core::vcs::own_filters(&dir) {
+                if !found.iter().any(|known| known.folder == own.folder) {
+                    found.push(own);
+                }
+            }
+        }
+        found
+    }
+
+    /// **A repository's own git filters wait for the word about its
+    /// folder** ([`yumete_core::vcs::OwnFilters`]): git's reading calls are
+    /// told what has been said about each folder they read here, and a
+    /// folder nobody has spoken about is asked about, with the question a
+    /// project's own server is asked with.
+    ///
+    /// The core holds the filters back until it is told otherwise, so
+    /// nothing runs before this has looked. What it read under an older
+    /// word (the marks beside the lines, who committed each) is read again
+    /// when the word changes.
+    fn mind_the_filters(&mut self, editor: &mut Editor) {
+        let record = editor.kept_file(crate::trust::FILE);
+        if !std::mem::replace(&mut self.told_git, true) {
+            for folder in record
+                .iter()
+                .flat_map(|file| crate::trust::trusted_in(file))
+            {
+                yumete_core::vcs::let_filters_run(&folder, true);
+            }
+        }
+        let mut changed = false;
+        for own in Self::filters_here(editor) {
+            let said = self.trust.of(&own.folder, record.as_deref());
+            changed |= yumete_core::vcs::let_filters_run(&own.folder, said == Trust::Trusted);
+            if said == Trust::Unknown {
+                editor.ask_about_a_repositorys_filters(
+                    &own.programs,
+                    &own.folder,
+                    &crate::trust::shown(&own.folder),
+                );
+            }
+        }
+        if changed {
+            editor.refresh_vcs(true);
+            editor.refresh_blame(true);
+        }
+    }
+
+    /// **The folders `:workspace-trust` and its two siblings speak about**
+    /// when typed with no question standing: the one that keeps a program
+    /// of the current file's, then each whose settings have git run a
+    /// filter.
+    fn folders_here(&mut self, editor: &Editor, config: &yumete_config::Config) -> Vec<PathBuf> {
+        let mut folders: Vec<PathBuf> = self
+            .project_program(editor, config)
+            .map(|(_, folder)| folder)
+            .into_iter()
+            .collect();
+        for own in Self::filters_here(editor) {
+            if !folders.contains(&own.folder) {
+                folders.push(own.folder);
+            }
+        }
+        folders
     }
 
     /// Start, open, and update — everything that depends on where the cursor
@@ -2279,17 +2356,30 @@ impl Servers {
             LspControl::Exclude(folder) => self.answer(folder, Trust::Never, editor, config),
             LspControl::NotNow(folder) => self.answer(Some(folder), Trust::NotNow, editor, config),
             LspControl::Untrust => {
-                let Some((_, folder)) = self.project_program(editor, config) else {
+                let record = editor.kept_file(crate::trust::FILE);
+                // The first folder here that anything was said about, so a
+                // second `:workspace-untrust` reaches the next one.
+                let folders = self.folders_here(editor, config);
+                let Some(folder) = folders
+                    .iter()
+                    .find(|folder| self.trust.of(folder, record.as_deref()) != Trust::Unknown)
+                    .or(folders.first())
+                    .cloned()
+                else {
                     self.says = Some(say!("lsp.trust-no-project-program"));
                     return;
                 };
-                let record = editor.kept_file(crate::trust::FILE);
                 let shown = crate::trust::shown(&folder);
                 self.says = Some(match self.trust.forget(&folder, record.as_deref()) {
                     Ok(true) => say!("lsp.trust-forgotten", shown),
                     Ok(false) => say!("lsp.trust-nothing-kept", shown),
                     Err(err) => err.to_string(),
                 });
+                // The filters wait again, and are asked about at this turn.
+                if yumete_core::vcs::let_filters_run(&folder, false) {
+                    editor.refresh_vcs(true);
+                    editor.refresh_blame(true);
+                }
                 // A copy of the project's own that was running is one the
                 // reader no longer trusts, in whichever language.
                 let said = self.says.take();
@@ -2311,11 +2401,21 @@ impl Servers {
         config: &yumete_config::Config,
     ) {
         let found = self.project_program(editor, config);
-        let Some(folder) = folder.or_else(|| found.as_ref().map(|(_, f)| f.clone())) else {
+        let record = editor.kept_file(crate::trust::FILE);
+        // Typed rather than answered: the first folder here that the word
+        // would change, so a second `:workspace-trust` reaches the next.
+        let folder = folder.or_else(|| {
+            let folders = self.folders_here(editor, config);
+            folders
+                .iter()
+                .find(|folder| self.trust.of(folder, record.as_deref()) != trust)
+                .or(folders.first())
+                .cloned()
+        });
+        let Some(folder) = folder else {
             self.says = Some(say!("lsp.trust-no-project-program"));
             return;
         };
-        let record = editor.kept_file(crate::trust::FILE);
         // **A record that cannot be written still leaves the answer in force
         // for this session**, so the servers follow it before the error is
         // said.
@@ -2324,11 +2424,21 @@ impl Servers {
             self.put_down_the_folders(&folder, editor);
         }
         self.start_again(editor, config);
+        if yumete_core::vcs::let_filters_run(&folder, trust == Trust::Trusted) {
+            editor.refresh_vcs(true);
+            editor.refresh_blame(true);
+        }
         if let Some(err) = unkept {
             self.says = Some(err.to_string());
             return;
         }
         let shown = crate::trust::shown(&folder);
+        // A folder that keeps no program of the file's, and whose settings
+        // name a filter, was asked about for the filters.
+        let filters_only = found.as_ref().is_none_or(|(_, kept)| *kept != folder)
+            && Self::filters_here(editor)
+                .iter()
+                .any(|own| own.folder == folder);
         let program = found.map(|(command, _)| command).unwrap_or_default();
         let running = self
             .find(editor, config)
@@ -2337,6 +2447,7 @@ impl Servers {
         self.says = Some(match trust {
             Trust::Trusted => say!("lsp.trust-done", shown),
             Trust::Never => say!("lsp.trust-excluded", shown),
+            Trust::NotNow | Trust::Unknown if filters_only => say!("lsp.trust-filters-declined"),
             Trust::NotNow if started => say!("lsp.trust-declined-path", program),
             Trust::NotNow | Trust::Unknown => say!("lsp.trust-declined-none", program),
         });
@@ -4958,6 +5069,189 @@ mod tests {
             assert!(servers.running.is_empty(), "nothing of the folder's ran");
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    /// A repository of its own with one committed file, `a.txt`, that an
+    /// attribute hands to the filter `sample`, set up with nobody's
+    /// configuration; with `own`, the repository's settings define that
+    /// filter as a program leaving a mark. The repository, and the mark.
+    #[cfg(unix)]
+    fn repo_with_a_filter(name: &str, own: bool) -> (PathBuf, PathBuf) {
+        let dir = tmp().join(format!("yumete-trust-filter-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let nobodys = dir.join("no-config");
+        std::fs::write(&nobodys, "").unwrap();
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(&repo)
+                .env("GIT_CONFIG_GLOBAL", &nobodys)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_AUTHOR_NAME", "Ann Writer")
+                .env("GIT_AUTHOR_EMAIL", "ann@example.org")
+                .env("GIT_COMMITTER_NAME", "Ann Writer")
+                .env("GIT_COMMITTER_EMAIL", "ann@example.org")
+                .output()
+                .expect("git runs");
+            assert!(out.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "main", "."]);
+        std::fs::write(repo.join("a.txt"), "a line of the sample\n").unwrap();
+        std::fs::write(repo.join(".gitattributes"), "*.txt filter=sample\n").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "first"]);
+        let mark = dir.join("mark");
+        if own {
+            let settings = repo.join(".git/config");
+            let was = std::fs::read_to_string(&settings).unwrap();
+            let filter = format!(
+                "[filter \"sample\"]\n\tclean = \"touch '{}'; cat\"\n",
+                mark.display()
+            );
+            std::fs::write(&settings, format!("{was}{filter}")).unwrap();
+        }
+        (repo, mark)
+    }
+
+    /// Whether a look at the repository's changed files, as `Space g` asks
+    /// for it, ran the planted filter: the file is written again as it is
+    /// at another time first, so git has to read it.
+    #[cfg(unix)]
+    fn a_look_runs_the_filter(repo: &Path, mark: &Path) -> bool {
+        static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let tick = TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let file = repo.join("a.txt");
+        std::fs::write(&file, std::fs::read(&file).unwrap()).unwrap();
+        let then = std::time::SystemTime::UNIX_EPOCH
+            + std::time::Duration::from_secs(1_600_000_000 + tick * 60);
+        let touched = std::fs::File::options().write(true).open(&file).unwrap();
+        touched.set_modified(then).unwrap();
+        assert!(yumete_core::vcs::status(repo).is_some());
+        let ran = mark.exists();
+        let _ = std::fs::remove_file(mark);
+        ran
+    }
+
+    /// **A repository's own git filter waits for the folder question**: it
+    /// is asked when a file of the repository is open, names what git would
+    /// run, and nothing runs until the answer is yes. `n` is not asked
+    /// again, `:workspace-trust` trusts the folder later, and
+    /// `:workspace-untrust` has it asked about again.
+    #[cfg(unix)]
+    #[test]
+    fn a_repositorys_own_filter_is_asked_about_and_runs_only_after_yes() {
+        use yumete_core::input::Key;
+        let (repo, mark) = repo_with_a_filter("asked", true);
+        let config = yumete_config::Config::default();
+        let mut editor = Editor::new();
+        editor.open_file(repo.join("a.txt")).unwrap();
+        let mut servers = Servers::default();
+        servers.turn(&mut editor, &config);
+        let asked = editor.query().expect("asked when the file is open");
+        assert_eq!(asked.title, say!("lsp.trust-title"));
+        assert!(asked.body.starts_with(&say!("lsp.trust-filter-what")));
+        let named = asked.body.lines().nth(1).unwrap_or_default();
+        assert!(
+            format!("touch '{}'; cat", mark.display()).starts_with(named.trim_end_matches('…')),
+            "the question names what git would run: {named}"
+        );
+        assert!(!a_look_runs_the_filter(&repo, &mark), "nothing said yet");
+
+        assert!(editor.the_question_was_seen());
+        editor.on_key(Key::Char('n'));
+        servers.turn(&mut editor, &config);
+        assert!(editor.query().is_none(), "answered");
+        assert_eq!(servers.trust.of(&repo, None), Trust::NotNow);
+        assert_eq!(
+            servers.says.take(),
+            Some(say!("lsp.trust-filters-declined"))
+        );
+        servers.turn(&mut editor, &config);
+        assert!(editor.query().is_none(), "and not asked again");
+        assert!(!a_look_runs_the_filter(&repo, &mark), "not now");
+
+        editor.execute("workspace-trust").unwrap();
+        servers.turn(&mut editor, &config);
+        assert_eq!(servers.trust.of(&repo, None), Trust::Trusted);
+        assert_eq!(
+            servers.says.take(),
+            Some(say!("lsp.trust-done", crate::trust::shown(&repo)))
+        );
+        assert!(editor.query().is_none());
+        assert!(a_look_runs_the_filter(&repo, &mark), "trusted: git runs it");
+
+        editor.execute("workspace-untrust").unwrap();
+        servers.turn(&mut editor, &config);
+        assert!(editor.query().is_some(), "forgotten, so asked about again");
+        assert!(!a_look_runs_the_filter(&repo, &mark), "and held back again");
+        assert!(editor.the_question_was_seen());
+        editor.on_key(Key::Char('y'));
+        servers.turn(&mut editor, &config);
+        assert!(editor.query().is_none());
+        assert!(a_look_runs_the_filter(&repo, &mark), "yes on the question");
+
+        editor.execute("workspace-exclude").unwrap();
+        servers.turn(&mut editor, &config);
+        assert_eq!(servers.trust.of(&repo, None), Trust::Never);
+        servers.turn(&mut editor, &config);
+        assert!(editor.query().is_none(), "never asked about");
+        assert!(!a_look_runs_the_filter(&repo, &mark), "and never run");
+        let _ = std::fs::remove_dir_all(repo.parent().unwrap());
+    }
+
+    /// **The question is only about a repository's own filter**: one that
+    /// names a filter its settings do not define, and a folder in no
+    /// repository, are not asked about, and the three commands have nothing
+    /// to speak of there.
+    #[cfg(unix)]
+    #[test]
+    fn a_repository_with_no_filter_of_its_own_is_not_asked_about() {
+        let (repo, _) = repo_with_a_filter("plain", false);
+        let config = yumete_config::Config::default();
+        let outside = repo.parent().unwrap().join("b.txt");
+        std::fs::write(&outside, "in no repository\n").unwrap();
+        for file in [repo.join("a.txt"), outside] {
+            let mut editor = Editor::new();
+            editor.open_file(&file).unwrap();
+            let mut servers = Servers::default();
+            servers.turn(&mut editor, &config);
+            servers.turn(&mut editor, &config);
+            assert!(editor.query().is_none(), "{}", file.display());
+            editor.execute("workspace-trust").unwrap();
+            servers.turn(&mut editor, &config);
+            assert_eq!(
+                servers.says.take(),
+                Some(say!("lsp.trust-no-project-program"))
+            );
+        }
+        let _ = std::fs::remove_dir_all(repo.parent().unwrap());
+    }
+
+    /// **A folder the record trusts is read as git means it from the first
+    /// look**, and is not asked about.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_trusted_in_the_record_has_its_filters_run_unasked() {
+        let (repo, mark) = repo_with_a_filter("kept", true);
+        let config = yumete_config::Config::default();
+        let data = repo.parent().unwrap().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(
+            data.join(crate::trust::FILE),
+            format!("trust\t{}\n", repo.display()),
+        )
+        .unwrap();
+        let mut editor = Editor::new();
+        editor.knows_its_paths(data.clone(), data);
+        editor.open_file(repo.join("a.txt")).unwrap();
+        let mut servers = Servers::default();
+        servers.turn(&mut editor, &config);
+        assert!(editor.query().is_none(), "trusted before");
+        assert!(a_look_runs_the_filter(&repo, &mark));
+        let _ = std::fs::remove_dir_all(repo.parent().unwrap());
     }
 
     /// **A server that comes later is told the files already open**, and a

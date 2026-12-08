@@ -2099,6 +2099,55 @@ fn the_lsp_commands_wait_for_the_front_end() {
     }
 }
 
+/// **A repository's own git filters are asked about with the same question**:
+/// it names the commands git would run, each as one line of plain text, and
+/// its three answers go to the front end as the other's do.
+#[test]
+fn the_filter_question_names_what_git_would_run_and_answers_as_the_program_one() {
+    use crate::editor::LspControl;
+    let folder = PathBuf::from("/somewhere/vault");
+    let long = format!("sample-filter {}", "x".repeat(200));
+    let programs = [
+        "sample-crypt clean".to_string(),
+        "sample-large\u{1b}[2J\n    filter-process".to_string(),
+        long,
+        "a fourth".to_string(),
+    ];
+    for (key, control) in [
+        (Key::Char('y'), LspControl::Trust(Some(folder.clone()))),
+        (Key::Char('x'), LspControl::Exclude(Some(folder.clone()))),
+        (Key::Char('n'), LspControl::NotNow(folder.clone())),
+    ] {
+        let mut ed = Editor::new();
+        assert!(ed.ask_about_a_repositorys_filters(&programs, &folder, "~/vault"));
+        let asked = ed.query().expect("asked");
+        let lines: Vec<&str> = asked.body.lines().collect();
+        assert_eq!(lines.len(), 6, "{lines:?}");
+        assert_eq!(lines[1], "sample-crypt clean");
+        assert_eq!(
+            lines[2], "sample-large [2J filter-process",
+            "no control character, and its blanks closed up"
+        );
+        assert!(lines[3].ends_with('…') && lines[3].chars().count() == 161);
+        assert_eq!(lines[4], "…", "the fourth is not listed");
+        let keys: Vec<char> = asked.choices.iter().map(|a| a.key).collect();
+        assert_eq!(keys, ['y', 'n', 'x']);
+        assert!(asked.choices[0].label.contains("~/vault"));
+        assert!(
+            !ed.ask_about_a_repositorys_filters(&programs, &folder, "~/vault"),
+            "one question at a time"
+        );
+        // Raised by a file opening: a key typed before it is drawn answers
+        // nothing.
+        ed.on_key(key);
+        assert!(ed.query().is_some(), "typed ahead of the question");
+        assert!(ed.the_question_was_seen());
+        ed.on_key(key);
+        assert!(ed.query().is_none(), "{key:?} answers");
+        assert_eq!(ed.take_lsp_control(), Some(control), "{key:?}");
+    }
+}
+
 /// **Whether a project folder's own program may run is asked, and the answer
 /// goes to the front end**: `y` trusts the folder, `x` never, `n` and `Esc`
 /// not now. Every other key leaves the question standing.

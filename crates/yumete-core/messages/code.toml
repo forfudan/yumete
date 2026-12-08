@@ -730,6 +730,18 @@ zhs = "不信任 {0}，以后不再问；改主意：:workspace-trust"
 en = "{0} not trusted, and not asked about again; to change your mind: :workspace-trust"
 
 [[message]]
+# 問要不要讓倉庫自己設置裏的 git 過濾器運行：第一行，要運行的命令另起一行接在後面（草稿）
+key = "lsp.trust-filter-what"
+zhs = "这个仓库自己的设置让 git 对其中的文件运行程序："
+en = "This repository's own settings have git run a program on its files:"
+
+[[message]]
+# 過濾器那一問選了 n：過濾器這一次不運行（草稿）
+key = "lsp.trust-filters-declined"
+zhs = "这个仓库自带的 git 过滤器没有运行；:workspace-trust 信任这个文件夹"
+en = "this repository's own git filters are not run; :workspace-trust trusts this folder"
+
+[[message]]
 # :workspace-untrust 之後：{0} 文件夾（草稿）
 key = "lsp.trust-forgotten"
 zhs = "不再信任 {0}"

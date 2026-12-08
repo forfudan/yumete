@@ -13,6 +13,11 @@
 //! Warning: **Kept in the data directory, never in the project.** A record a
 //! project could write is one it could write in its own favour.
 //!
+//! The filters a repository's own settings have git run wait for the same
+//! word about the folder that holds those settings
+//! ([`yumete_core::vcs::OwnFilters`]): git's reading calls are made in the
+//! core, which is told each folder's answer as it is known here.
+//!
 //! Warning: **A folder is its path.** Moved or copied elsewhere it is a
 //! different folder and is asked about again; nothing is matched by name or
 //! by what it holds.
@@ -107,6 +112,17 @@ impl Answers {
     }
 }
 
+/// **Every folder the record at `file` trusts**: what git's reading calls
+/// are told when a session starts, so a folder trusted in an earlier one is
+/// read as git means it from the first call.
+pub(crate) fn trusted_in(file: &Path) -> Vec<PathBuf> {
+    read(file)
+        .into_iter()
+        .filter(|(_, trust)| *trust == Trust::Trusted)
+        .map(|(folder, _)| folder)
+        .collect()
+}
+
 /// Whether a path holds a line break, which the record's one-folder-a-line
 /// cannot carry.
 fn spans_lines(path: &Path) -> bool {
@@ -181,7 +197,7 @@ pub(crate) fn tracked(file: &Path) -> bool {
     let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
         return false;
     };
-    yumete_core::vcs::reading_git()
+    yumete_core::vcs::reading_git(dir)
         .arg("-C")
         .arg(dir)
         .args(["ls-files", "--error-unmatch", "--"])

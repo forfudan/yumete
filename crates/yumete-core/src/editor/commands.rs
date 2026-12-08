@@ -2301,6 +2301,79 @@ impl Editor {
         true
     }
 
+    /// **Ask whether the filters a repository's own settings name may
+    /// run**, unless a question is already standing. Whether it was asked is
+    /// the answer.
+    ///
+    /// The same question as a project's own program
+    /// ([`Self::ask_about_a_project_program`]), about the same folder and
+    /// with the same three answers: a filter is a program the folder
+    /// carries, named in its settings where a server lies in its `.venv`.
+    /// `programs` are the commands git would run, `folder` the folder that
+    /// would be trusted and `shown` that folder as the panel writes it.
+    pub fn ask_about_a_repositorys_filters(
+        &mut self,
+        programs: &[String],
+        folder: &Path,
+        shown: &str,
+    ) -> bool {
+        if self.query.is_some() {
+            return false;
+        }
+        // **A command is the repository's to word**, so it is shown as
+        // plain text with its blanks closed up, where padding could push
+        // its end out of sight, and cut where no honest command reaches:
+        // the first few name what would run, and a long list is not read
+        // through anyway.
+        const SHOWN: usize = 3;
+        const LONGEST: usize = 160;
+        let mut body = say!("lsp.trust-filter-what");
+        for program in programs.iter().take(SHOWN) {
+            let plain: String = program
+                .chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .collect();
+            let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+            let cut: String = plain.chars().take(LONGEST).collect();
+            body.push('\n');
+            body.push_str(&cut);
+            if plain.chars().count() > LONGEST {
+                body.push('…');
+            }
+        }
+        if programs.len() > SHOWN {
+            body.push_str("\n…");
+        }
+        body.push('\n');
+        body.push_str(&say!("lsp.trust-risk"));
+        // Raised by a file opening and not by a key, as the other is.
+        self.query_unseen = true;
+        self.query = Some(Query {
+            title: say!("lsp.trust-title"),
+            body,
+            choices: vec![
+                Answer {
+                    key: 'y',
+                    label: say!("lsp.trust-yes", shown),
+                },
+                Answer {
+                    key: 'n',
+                    label: say!("lsp.trust-not-now"),
+                },
+                Answer {
+                    key: 'x',
+                    label: say!("lsp.trust-never"),
+                },
+            ],
+            what: Asking::WorkspaceTrust {
+                folder: folder.to_path_buf(),
+            },
+            about: None,
+            paths: vec![shown.to_string()],
+        });
+        true
+    }
+
     /// The question `:write` asks when [`Self::oversize_write`] says to.
     fn oversize_query(&self, path: Option<&str>) -> Option<Query> {
         let (was, now) = self.oversize_write(path)?;

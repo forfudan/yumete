@@ -85,7 +85,7 @@ impl Blame {
             Some(dir) if !dir.as_os_str().is_empty() => dir,
             _ => here,
         };
-        let mut child = crate::vcs::reading_git()
+        let mut child = crate::vcs::reading_git(dir)
             .args([
                 "blame",
                 "--no-textconv",

@@ -4920,8 +4920,10 @@ pub enum LspControl {
     /// A page about every server this session has.
     Info,
     /// **`:workspace-trust`, or `y` on the question**: the programs a
-    /// project folder carries itself (`.venv/bin`, `.pixi/envs/…`) may run.
-    /// `None` is the folder the current file's servers would be taken from.
+    /// project folder carries itself (`.venv/bin`, `.pixi/envs/…`, the
+    /// filters its repository's settings have git run) may run. `None` is
+    /// the folder the current file's servers would be taken from, or the
+    /// one that holds its repository's settings.
     Trust(Option<PathBuf>),
     /// **`:workspace-exclude`, or `x`**: never take them, and never ask.
     Exclude(Option<PathBuf>),
@@ -5124,7 +5126,9 @@ enum Asking {
     /// (`.venv/bin`, `.pixi/envs/…`), and nobody has said whether its programs
     /// may run. Any file in a cloned folder can be one of them, so it is
     /// asked once, before it starts; the answer goes to the front end, which
-    /// keeps it ([`LspControl::Trust`]).
+    /// keeps it ([`LspControl::Trust`]). The filters a repository's own
+    /// settings have git run are asked about the same way
+    /// ([`Editor::ask_about_a_repositorys_filters`]).
     WorkspaceTrust { folder: PathBuf },
 }
 

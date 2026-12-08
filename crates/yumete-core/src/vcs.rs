@@ -29,6 +29,21 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+mod filters;
+pub use filters::{let_filters_run, own_filters, OwnFilters};
+
+/// **What every `git diff` the editor runs is told**: the two sides are
+/// compared by git itself and never handed to a program the settings name
+/// (`diff.external`, `diff.<driver>.command`, `diff.<driver>.textconv`),
+/// and a submodule is compared by the commit it stands on alone. Looking
+/// inside one would run git there under the submodule's own settings, its
+/// filters with them.
+const PLAIN_DIFF: [&str; 3] = [
+    "--no-ext-diff",
+    "--no-textconv",
+    "--ignore-submodules=dirty",
+];
+
 /// 一段行的來歷。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Change {
@@ -220,7 +235,7 @@ impl Changes {
         let mut arg = std::ffi::OsString::from(commit);
         arg.push(":./");
         arg.push(name);
-        let out = git()
+        let out = git(dir)
             .arg("show")
             .arg(&arg)
             .current_dir(dir)
@@ -260,7 +275,7 @@ impl Changes {
         let mut arg = std::ffi::OsString::from(commit);
         arg.push(":./");
         arg.push(name);
-        let out = git()
+        let out = git(dir)
             .arg("show")
             .arg(&arg)
             .current_dir(dir)
@@ -293,7 +308,7 @@ impl Changes {
         commit: &str,
         encoding: &'static crate::encoding::Encoding,
     ) -> Result<String, NoText> {
-        let out = git()
+        let out = git(top)
             .arg("show")
             .arg(format!("{commit}:{name}"))
             .current_dir(top)
@@ -312,7 +327,7 @@ impl Changes {
 
     /// Whether the repository `dir` is in has `commit`, whatever it holds.
     fn holds_commit(dir: &Path, commit: &str) -> bool {
-        git()
+        git(dir)
             .args(["cat-file", "-e"])
             .arg(format!("{commit}^{{commit}}"))
             .current_dir(dir)
@@ -340,6 +355,12 @@ impl Changes {
     /// `base` 是 [`Changes::head_text`] 取來的那一份（按 buffer 存住，不必每次
     /// 重取）；`text` 是緩衝區現在的樣子。
     pub fn against(base: &str, text: &str, lines: usize) -> Option<Changes> {
+        Self::compared_under(&std::env::temp_dir(), base, text, lines)
+    }
+
+    /// [`Changes::against`], with the two texts written to a folder made
+    /// under `under`.
+    fn compared_under(under: &Path, base: &str, text: &str, lines: usize) -> Option<Changes> {
         // A byte-order mark is not text: the buffer holds none, and a file
         // read from disk with one would otherwise mark line 1 as changed.
         let strip = |s: &str| {
@@ -354,23 +375,21 @@ impl Changes {
         // over each other's `head` and delete the directory under the other.
         static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("yumete-vcs-{}-{call}", std::process::id()));
+        let dir = under.join(format!("yumete-vcs-{}-{call}", std::process::id()));
         std::fs::create_dir_all(&dir).ok()?;
         let (a, b) = (dir.join("head"), dir.join("now"));
         std::fs::write(&a, strip(base)).ok()?;
         std::fs::write(&b, strip(text)).ok()?;
         // Run from the scratch folder, so no repository's attributes or
         // settings are read for a comparison of two files that are in none.
-        let out = reading_git()
-            .args([
-                "diff",
-                "--no-color",
-                "--no-ext-diff",
-                "--no-textconv",
-                "-U0",
-                "--no-index",
-                "--",
-            ])
+        // Should the scratch folders lie in a repository after all, its
+        // filters are held back as for any other call: asked of the folder
+        // they are all made in, so the answer is kept from one call to the
+        // next.
+        let out = reading_git(under)
+            .args(["diff", "--no-color"])
+            .args(PLAIN_DIFF)
+            .args(["-U0", "--no-index", "--"])
             .arg(&a)
             .arg(&b)
             .current_dir(&dir)
@@ -402,18 +421,11 @@ impl Changes {
             Some(dir) if !dir.as_os_str().is_empty() => dir,
             _ => here,
         };
-        let out = reading_git()
-            .args([
-                "diff",
-                "--no-color",
-                // 使用者自己配的 difftool 吐的不是 unified diff。
-                "--no-ext-diff",
-                "--no-textconv",
-                // 要的只有 `@@` 那一行，一行上下文都不要。
-                "-U0",
-                "HEAD",
-                "--",
-            ])
+        let out = reading_git(dir)
+            .args(["diff", "--no-color"])
+            .args(PLAIN_DIFF)
+            // 要的只有 `@@` 那一行，一行上下文都不要。
+            .args(["-U0", "HEAD", "--"])
             .arg(path)
             .current_dir(dir)
             .output()
@@ -594,12 +606,25 @@ pub struct FileStatus {
 /// never while drawing. `None` outside a repository or without git.
 pub fn status(dir: &Path) -> Option<(PathBuf, Vec<FileStatus>)> {
     let run = |args: &[&str]| -> Option<Vec<u8>> {
-        let out = reading_git().arg("-C").arg(dir).args(args).output().ok()?;
+        let out = reading_git(dir)
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .ok()?;
         out.status.success().then_some(out.stdout)
     };
     let top = run(&["rev-parse", "--show-toplevel"])?;
     let top = PathBuf::from(String::from_utf8_lossy(&top).trim());
-    let raw = run(&["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+    // A submodule is listed when it stands on another commit, and never
+    // looked into: see [`PLAIN_DIFF`].
+    let raw = run(&[
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignore-submodules=dirty",
+    ])?;
     Some((top, parse_status(&raw)))
 }
 
@@ -670,7 +695,7 @@ pub fn parse_status(raw: &[u8]) -> Vec<FileStatus> {
 /// and a directory outside a repository.
 pub fn changed_since(dir: &Path, commit: &str) -> Result<ChangedSince, String> {
     let run = |at: &Path, args: &[&str]| -> Result<Vec<u8>, String> {
-        let out = reading_git()
+        let out = reading_git(at)
             .arg("-C")
             .arg(at)
             .args(args)
@@ -709,6 +734,9 @@ pub fn changed_since(dir: &Path, commit: &str) -> Result<ChangedSince, String> {
         &top,
         &[
             "diff",
+            PLAIN_DIFF[0],
+            PLAIN_DIFF[1],
+            PLAIN_DIFF[2],
             "--name-status",
             "-z",
             "--find-renames",
@@ -803,7 +831,7 @@ pub struct BranchLog {
 /// name on the list. The branch checked out is not a name on its own list.
 pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
     let run = |args: &[&str]| -> Result<Vec<u8>, String> {
-        let out = git()
+        let out = git(dir)
             .arg("-C")
             .arg(dir)
             .args(args)
@@ -817,8 +845,6 @@ pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
     let top = run(&["rev-parse", "--show-toplevel"])?;
     let top = PathBuf::from(String::from_utf8_lossy(&top).trim());
     let log = run(&[
-        "-c",
-        "log.showSignature=false",
         "log",
         "--encoding=UTF-8",
         "--no-color",
@@ -886,10 +912,10 @@ pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
 /// **A commit's whole message**, its trailing blank lines off: what
 /// [`branch_log`] leaves unread. `None` when git has no such commit.
 pub fn message_of(dir: &Path, hash: &str) -> Option<String> {
-    let out = git()
+    let out = git(dir)
         .arg("-C")
         .arg(dir)
-        .args(["-c", "log.showSignature=false", "log", "-1"])
+        .args(["log", "-1"])
         .args(["--encoding=UTF-8", "--no-color", "--format=%B"])
         .args(["--end-of-options", hash, "--"])
         .output()
@@ -987,36 +1013,66 @@ pub enum NoText {
     Git(String),
 }
 
-/// **git, asked for what a version of a file was**: reading only, a name
-/// taken to the letter and not as a pattern, and no question put to the
-/// terminal — a repository that fetches what it lacks would otherwise stop
-/// the editor at a password prompt drawn over the page.
-fn git() -> std::process::Command {
-    let mut git = reading_git();
+/// **git, asked for what a version of a file was** in the repository
+/// holding `dir`: reading only, and a name taken to the letter and not as a
+/// pattern.
+fn git(dir: &Path) -> std::process::Command {
+    let mut git = reading_git(dir);
     git.arg("--literal-pathspecs");
     git
 }
 
-/// **git as the editor runs it to read a repository**: no lock taken beside
-/// another git, no question put to the terminal, and nothing fetched.
+/// **git as the editor runs it to read the repository holding `dir`**: no
+/// lock taken beside another git, no question put to the terminal, nothing
+/// fetched, and no program run that the repository names.
 ///
-/// Warning: **A repository's own settings name programs git would run**: a
-/// file-system monitor (`core.fsmonitor`) for every look at the work tree,
-/// a remote's `uploadpack` for a blob that is not there. The editor reads a
-/// repository when a file in it is merely opened, before anybody has said
-/// anything about the folder, so both are turned off for every call. A
-/// repository whose monitor is git's own daemon is read a little slower for
-/// it.
+/// Warning: **A repository's own settings name programs git would run**,
+/// and the editor reads a repository when a file in it is merely opened,
+/// before anybody has said anything about the folder. So every call is made
+/// with each of them off ([`settled_git`]), and with the repository's own
+/// filters held back until its folder is trusted ([`filters`]).
 ///
-/// Nothing a reading call does needs a transport, so every protocol is
-/// refused as well: a git too old to know `GIT_NO_LAZY_FETCH` fetches
-/// nothing either.
-pub fn reading_git() -> std::process::Command {
+/// `dir` is only what the filters are asked about: where git runs is still
+/// the caller's to say.
+pub fn reading_git(dir: &Path) -> std::process::Command {
+    let mut git = settled_git();
+    filters::hold_back(&mut git, dir);
+    git
+}
+
+/// **git with every program a repository's settings could name turned
+/// off**, but for its filters, which are held back by name
+/// ([`reading_git`]):
+///
+/// - no pager (`core.pager`, `pager.<command>`);
+/// - no file-system monitor (`core.fsmonitor`), which git would start for
+///   every look at the work tree. A repository whose monitor is git's own
+///   daemon is read a little slower for it;
+/// - no transport, so no remote's `uploadpack`, no `core.sshCommand` and
+///   no credential helper for a blob that is not there. Nothing a reading
+///   call does needs one. The list of protocols git may use is given
+///   empty in its environment (`GIT_ALLOW_PROTOCOL`), which no setting
+///   overrides: `protocol.allow` alone gives way to a repository that
+///   allows one protocol by name, and a git too old to know
+///   `GIT_NO_LAZY_FETCH` would then fetch through it;
+/// - no signature checked (`log.showSignature`), which would start
+///   `gpg.program` for every signed commit listed. No format the editor
+///   asks for holds one of the `G` placeholders, which check a signature
+///   whatever is set;
+/// - no hook (`core.hooksPath`): a comparison that finds a file only
+///   touched writes the index back, which would run `post-index-change`.
+///
+/// What is said per command stands beside it: a diff's external program
+/// and text conversion ([`PLAIN_DIFF`]), blame's text conversion.
+fn settled_git() -> std::process::Command {
     let mut git = std::process::Command::new("git");
-    git.args(["--no-optional-locks", "-c", "core.fsmonitor=false"])
-        .args(["-c", "protocol.allow=never"])
+    git.args(["--no-pager", "--no-optional-locks"])
+        .args(["-c", "core.fsmonitor=false", "-c", "protocol.allow=never"])
+        .args(["-c", "log.showSignature=false"])
+        .args(["-c", "core.hooksPath=/dev/null"])
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_NO_LAZY_FETCH", "1");
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "");
     git
 }
 
@@ -1102,8 +1158,8 @@ pub fn log_of(path: &Path) -> Result<Vec<Commit>, String> {
     let Some(name) = path.file_name() else {
         return Err(path.display().to_string());
     };
-    let out = git()
-        .args(["-c", "log.follow=false", "-c", "log.showSignature=false"])
+    let out = git(dir)
+        .args(["-c", "log.follow=false"])
         .args(["log", "--parents", "--encoding=UTF-8"])
         .arg("--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%B%x1e")
         .arg("--")
