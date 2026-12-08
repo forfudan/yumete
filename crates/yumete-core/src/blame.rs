@@ -86,7 +86,14 @@ impl Blame {
             _ => here,
         };
         let mut child = crate::vcs::reading_git()
-            .args(["blame", "--porcelain", "--contents", "-", "--"])
+            .args([
+                "blame",
+                "--no-textconv",
+                "--porcelain",
+                "--contents",
+                "-",
+                "--",
+            ])
             .arg(path.file_name()?)
             .current_dir(dir)
             .stdin(std::process::Stdio::piped())

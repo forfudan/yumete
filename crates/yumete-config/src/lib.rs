@@ -5245,10 +5245,8 @@ pub fn yume_data_dirs() -> Vec<PathBuf> {
     }
     #[cfg(not(windows))]
     {
-        let base = match env::var("XDG_DATA_HOME") {
-            Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-            _ => home_dir().map(|home| home.join(".local").join("share")),
-        };
+        let base = xdg("XDG_DATA_HOME")
+            .or_else(|| home_dir().map(|home| home.join(".local").join("share")));
         if let Some(base) = base {
             dirs.push(base.join("yume").join("data").join("compiled"));
             dirs.push(base.join("yume"));
@@ -5292,9 +5290,9 @@ pub fn yume_user_dir() -> Option<PathBuf> {
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        match env::var("XDG_DATA_HOME") {
-            Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir).join("yume")),
-            _ => home_dir().map(|home| home.join(".local").join("share").join("yume")),
+        match xdg("XDG_DATA_HOME") {
+            Some(dir) => Some(dir.join("yume")),
+            None => home_dir().map(|home| home.join(".local").join("share").join("yume")),
         }
     }
 }

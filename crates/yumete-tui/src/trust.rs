@@ -95,7 +95,12 @@ impl Answers {
             let mut kept = read(file);
             if kept.remove(folder).is_some() {
                 had = true;
-                write(file, &kept)?;
+                // A record that cannot be written still says the old answer:
+                // this session asks again all the same.
+                if let Err(err) = write(file, &kept) {
+                    self.here.insert(folder.to_path_buf(), Trust::Unknown);
+                    return Err(err);
+                }
             }
         }
         Ok(had)
@@ -167,16 +172,16 @@ pub(crate) fn shown(path: &Path) -> String {
 /// **Whether git keeps this file**, so it came with the repository rather
 /// than being made on this machine. No git, or no repository, is no.
 ///
-/// Warning: **Asked with the repository's `core.fsmonitor` off.** That
-/// setting names a program git runs to list changes, and this is asked while
-/// the folder is still unanswered for: a folder must not get a program run by
-/// the question about whether its programs may run.
+/// Warning: **Asked as the editor reads any repository**
+/// ([`yumete_core::vcs::reading_git`]), with the settings that name a
+/// program off: this is asked while the folder is still unanswered for, and
+/// a folder must not get a program run by the question about whether its
+/// programs may run.
 pub(crate) fn tracked(file: &Path) -> bool {
     let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
         return false;
     };
-    std::process::Command::new("git")
-        .args(["-c", "core.fsmonitor=false"])
+    yumete_core::vcs::reading_git()
         .arg("-C")
         .arg(dir)
         .args(["ls-files", "--error-unmatch", "--"])

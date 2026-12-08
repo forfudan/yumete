@@ -1482,8 +1482,17 @@ impl Servers {
         // Nothing runs and nothing will: the only copy is a project's whose
         // folder may not run it, or the program was written off.
         if self.serving(language).is_empty() && self.none_can_start(editor, &wanted) {
+            // A copy the project keeps is there and not trusted, which is
+            // not the same as not installed.
+            let here = Self::look_from(editor);
+            let kept = wanted
+                .iter()
+                .find(|s| in_the_project(&s.command, Some(&here)).is_some());
             return Some(Cannot {
-                word: say!("lsp.not-installed", Self::the_names(&wanted)),
+                word: match kept {
+                    Some(server) => say!("lsp.trust-declined-none", server.command),
+                    None => say!("lsp.not-installed", Self::the_names(&wanted)),
+                },
                 for_now: false,
             });
         }

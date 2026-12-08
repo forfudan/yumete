@@ -966,9 +966,14 @@ fn git() -> std::process::Command {
 /// anything about the folder, so both are turned off for every call. A
 /// repository whose monitor is git's own daemon is read a little slower for
 /// it.
-pub(crate) fn reading_git() -> std::process::Command {
+///
+/// Nothing a reading call does needs a transport, so every protocol is
+/// refused as well: a git too old to know `GIT_NO_LAZY_FETCH` fetches
+/// nothing either.
+pub fn reading_git() -> std::process::Command {
     let mut git = std::process::Command::new("git");
     git.args(["--no-optional-locks", "-c", "core.fsmonitor=false"])
+        .args(["-c", "protocol.allow=never"])
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_NO_LAZY_FETCH", "1");
     git
