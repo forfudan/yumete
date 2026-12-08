@@ -466,6 +466,86 @@ fn a_file_the_disk_calls_read_only_comes_up_locked() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **`:reload` asks the disk again whether the file can be written**: a
+/// lock the disk put on goes when the disk lifts it and comes when the disk
+/// sets it, until the reader has said `:readonly` either way, which then
+/// stands.
+#[cfg(unix)]
+#[test]
+fn reload_asks_the_disk_again_whether_the_file_is_read_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tmp().join(format!("yumete-reload-ro-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("notes.md");
+    std::fs::write(&file, "reed\n").unwrap();
+    let chmod = |mode| std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode));
+    chmod(0o444).unwrap();
+
+    let mut ed = Editor::new();
+    ed.open_file(&file).unwrap();
+    assert!(ed.is_readonly(), "locked at open");
+    chmod(0o644).unwrap();
+    ed.execute("reload").unwrap();
+    assert!(!ed.is_readonly(), "the disk lifted it");
+    chmod(0o444).unwrap();
+    ed.execute("reload").unwrap();
+    assert!(ed.is_readonly(), "the disk set it again");
+
+    // What the reader said stands over the disk's answer.
+    ed.execute("readonly off").unwrap();
+    ed.execute("reload").unwrap();
+    assert!(!ed.is_readonly(), "unlocked by hand stays unlocked");
+    chmod(0o644).unwrap();
+    ed.execute("readonly on").unwrap();
+    ed.execute("reload").unwrap();
+    assert!(ed.is_readonly(), "locked by hand stays locked");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **A file the user may write, in a folder that takes no new file, is
+/// written in place**: the save cannot put a new file beside it to rename
+/// over it, and the file itself still takes the text. It opens locked, and
+/// `:readonly off` then `:w` saves it.
+#[cfg(unix)]
+#[test]
+fn a_writable_file_in_a_folder_that_takes_no_new_file_is_saved_in_place() {
+    use std::os::unix::fs::PermissionsExt;
+    // SAFETY: `geteuid` reads the process's own id and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        println!("skipped: root writes into any folder");
+        return;
+    }
+    let dir = tmp().join(format!("yumete-inplace-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("notes.md");
+    std::fs::write(&file, "reed\n").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let mut ed = Editor::new();
+    ed.open_file(&file).unwrap();
+    assert!(ed.is_readonly(), "locked at open");
+    ed.execute("readonly off").unwrap();
+    press(&mut ed, "iheron ");
+    ed.on_key(Key::Esc);
+    let saved = ed.execute("w");
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).ok();
+    saved.expect("written in place");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "heron reed\n");
+    assert!(!ed.current_buffer().is_modified());
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o640,
+        "the file's own mode kept"
+    );
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing left");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// **A file with a write bit that is not this user's to write** opens locked
 /// as well: the question is whether `:w` would work, not whether anybody at
 /// all could. `/etc/hosts` is root's `0644` file on every unix.

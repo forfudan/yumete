@@ -572,6 +572,11 @@ pub struct Buffer {
     /// itself when the file's permissions say so — which until now was only
     /// discovered at `:w`, after an afternoon of typing.
     readonly: bool,
+    /// **The lock is still the disk's answer**: nobody has said `:readonly`
+    /// either way, so reading the file again asks the disk again
+    /// ([`Self::reread`]). What the reader said stands until they say
+    /// otherwise.
+    lock_is_the_disks: bool,
     /// **Whether the editor wrote this, rather than a disk**.
     ///
     /// `:git-diff`, `:diff`, `:check-punct`, `:count-progress` and the `:write`
@@ -1030,6 +1035,7 @@ impl Buffer {
             version_due: None,
             input_ink: None,
             readonly: false,
+            lock_is_the_disks: true,
             computed: false,
             preview: None,
         }
@@ -1303,6 +1309,7 @@ impl Buffer {
     pub fn set_readonly(&mut self, on: bool) {
         // A preview has no text to unlock.
         self.readonly = on || self.preview.is_some();
+        self.lock_is_the_disks = false;
     }
 
     /// Whether the file has changed since this buffer last read or wrote it.
@@ -1413,6 +1420,12 @@ impl Buffer {
         self.on_disk = self.encoding;
         self.read_as = Some(digest(&text));
         self.beyond_the_file = false;
+        // Whether the disk would take a save is asked with the text: a
+        // file made writable since it was opened is no longer locked, and
+        // one made read-only is.
+        if self.lock_is_the_disks {
+            self.readonly = disk_refuses_writes(&path);
+        }
         self.rope = Rope::from_str(text.as_ref());
         // Read again: the text may be anything now, so the manual folds go.
         for set in self.folds.values_mut() {
@@ -4199,11 +4212,29 @@ fn write_bytes_with_model(
         }
     }
     let tmp = temp_path_for(&path);
+    let created = fs::File::create(&tmp);
+    // **A folder that takes no new file leaves the file itself to write
+    // to.** The user may write the file and not make one beside it (a
+    // shared folder, a mount that gives out single files), so the text goes
+    // in place, its old bytes kept outside the folder until the new ones
+    // are on disk.
+    #[cfg(unix)]
+    if created
+        .as_ref()
+        .is_err_and(|err| err.kind() == io::ErrorKind::PermissionDenied)
+        && fs::metadata(&path).is_ok_and(|m| m.is_file())
+    {
+        let aside = match temp_path_for(&path).file_name() {
+            Some(name) => std::env::temp_dir().join(name),
+            None => std::env::temp_dir(),
+        };
+        return write_in_place(&path, &aside, write);
+    }
     // Every way out of the write leaves the directory as it found it, not only
     // the rename: a disk-full `:w` on a 9.6 MB novel must not leave a temporary
     // file beside the manuscript, once per attempt.
     let written = (|| -> io::Result<()> {
-        let mut file = fs::File::create(&tmp)?;
+        let mut file = created?;
         // The manuscript's own permissions, kept: `File::create` takes the
         // umask, so a 0600 diary came back 0644. When the target does not
         // exist yet — a recovery copy's first write — the caller may name the
@@ -4260,8 +4291,9 @@ fn write_bytes_with_model(
 /// Warning: **Not atomic, which is why the copy exists.** A failure halfway leaves a
 /// cut-short file under the writer's own name; the old bytes are then copied
 /// back. Only when that fails as well is the copy left where it is, and the
-/// message names it, since it is the one whole version left. Only a file
-/// with more than one hard link takes this road, so only Unix has it.
+/// message names it, since it is the one whole version left. A file with
+/// more than one hard link takes this road, and one in a folder that takes
+/// no new file; Unix only.
 #[cfg(unix)]
 fn write_in_place(
     path: &Path,
