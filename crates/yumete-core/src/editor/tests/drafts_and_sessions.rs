@@ -1415,3 +1415,98 @@ fn copies_left_beside_the_file_are_still_offered_and_discarded() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// **A session keeps the sizes of windows sized by hand** and brings them
+/// back to the cell on the same screen; a zoom is not kept. A split's line
+/// carries its two weights only in a row that was sized, so a session of
+/// windows nobody sized reads as it always did — and one written before
+/// windows had sizes opens with its rows shared equally.
+#[test]
+fn a_session_keeps_the_sizes_of_windows_and_not_the_zoom() {
+    let dir = tmp().join(format!("yumete-session-sizes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (data, work) = (dir.join("data"), dir.join("work"));
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    let note = work.join("note.md");
+    std::fs::write(&note, "a pond\nand a frog\n").unwrap();
+    let fresh = || {
+        let mut ed = Editor::new();
+        ed.knows_its_paths(dir.join("config"), data.clone());
+        ed.keep_session_in(data.join("sessions"), &work);
+        ed
+    };
+    let area = crate::window::Area::new(0, 0, 120, 40);
+    let sizes = |ed: &Editor| {
+        let (placed, _) = ed.windows().place(area);
+        placed
+            .iter()
+            .map(|p| (p.area.width, p.area.height))
+            .collect::<Vec<_>>()
+    };
+    let kept = || {
+        let file = std::fs::read_dir(data.join("sessions"))
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .find(|p| p.to_string_lossy().ends_with("windows.txt"))
+            .expect("the windows are kept");
+        (file.clone(), std::fs::read_to_string(file).unwrap())
+    };
+
+    // 1 | 2 | (3 / 4), nobody having sized a thing.
+    let mut ed = fresh();
+    ed.note_text_area(area);
+    ed.open_file(&note).unwrap();
+    ed.execute(":vsplit").unwrap();
+    ed.execute(":vsplit").unwrap();
+    ed.execute(":hsplit").unwrap();
+    ed.save_session();
+    let (file, plain) = kept();
+    let splits = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| l.starts_with("be"))
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(splits(&plain), ["beside", "beside", "below"]);
+
+    // The first 20 wide, the last column 39, the lowest window 11 high.
+    ed.execute(":window-width 39").unwrap();
+    ed.execute(":window-height 11").unwrap();
+    let first = ed.windows().leaves()[0];
+    ed.focus_window(first);
+    ed.execute(":window-width 20").unwrap();
+    let sized = sizes(&ed);
+    assert_eq!(sized, [(20, 40), (59, 40), (39, 29), (39, 11)]);
+    ed.execute(":window-zoom on").unwrap();
+    assert!(ed.zoomed());
+    ed.save_session();
+    let (_, text) = kept();
+    assert_eq!(
+        splits(&text),
+        ["beside\t20\t98", "beside\t59\t39", "below\t29\t11"]
+    );
+
+    let mut back = fresh();
+    back.note_text_area(area);
+    assert!(back.restore_session() > 0);
+    back.restore_windows();
+    assert!(!back.zoomed(), "a zoom is not kept");
+    assert_eq!(sizes(&back), sized);
+
+    // The same windows as 0.32 wrote them: no weights, every row equal.
+    std::fs::write(&file, &plain).unwrap();
+    let mut old = fresh();
+    assert!(old.restore_session() > 0);
+    old.restore_windows();
+    assert_eq!(sizes(&old), [(39, 40), (39, 40), (40, 20), (40, 20)]);
+
+    // A line that is neither is no tree, and the session opens in one window.
+    std::fs::write(&file, text.replace("below\t29\t11", "below\t29")).unwrap();
+    let mut broken = fresh();
+    assert!(broken.restore_session() > 0);
+    broken.restore_windows();
+    assert_eq!(broken.windows().len(), 1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

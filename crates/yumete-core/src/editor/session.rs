@@ -1020,7 +1020,9 @@ impl Editor {
     ///
     /// One line a node, first half first: `below` or `beside` for a split
     /// (`beside⇥rtl` for one laid out from the right; a session without it
-    /// reads its splits left to right), then its
+    /// reads its splits left to right), with `⇥a⇥b` after it — the weights
+    /// of its two halves — when its row was sized by hand (a split without
+    /// them is one of a row shared equally), then its
     /// two halves; `window⇥path⇥cursor⇥anchor` for a window, the
     /// path empty for a buffer with no file, and `⇥preview` after it for a
     /// window showing the preview of that file. Then `keys⇥n` (the n-th
@@ -1038,11 +1040,20 @@ impl Editor {
             return Vec::new();
         }
         let mut out = Vec::new();
+        let mut shares = windows.shares().into_iter();
         for step in windows.steps() {
             match step {
-                Step::Split(Split::Below, _) => out.push("below".to_string()),
-                Step::Split(Split::Beside, false) => out.push("beside".to_string()),
-                Step::Split(Split::Beside, true) => out.push("beside\trtl".to_string()),
+                Step::Split(how, rtl) => {
+                    let mut line = match (how, rtl) {
+                        (Split::Below, _) => "below".to_string(),
+                        (Split::Beside, false) => "beside".to_string(),
+                        (Split::Beside, true) => "beside\trtl".to_string(),
+                    };
+                    if let Some((first, second)) = shares.next().flatten() {
+                        line.push_str(&format!("\t{first}\t{second}"));
+                    }
+                    out.push(line);
+                }
                 Step::Window(id) => {
                     let (buffer, cursor, anchor) = match id == self.live {
                         true => (
@@ -1318,7 +1329,10 @@ impl Editor {
             shape.prune(&|leaf| found.contains_key(&(leaf.path.clone(), leaf.preview)))
         {
             let mut placed = Vec::new();
-            self.grow(self.live, shape, &mut placed);
+            let mut shares = Vec::new();
+            self.grow(self.live, shape, &mut placed, &mut shares);
+            // The sizes, when the tree grown is the one they were kept for.
+            self.windows.set_shares(&shares);
             let mut keys_in = None;
             // The kept folds name a window by its place in the tree as it
             // was saved; one dropped above shifts the others.
@@ -1385,21 +1399,24 @@ impl Editor {
     }
 
     /// Split `at` along `shape`, first halves keeping `at`, and hand back
-    /// each window with what it is to show.
+    /// each window with what it is to show, and the weights each split
+    /// made was kept with, in the order the splits were made.
     fn grow(
         &mut self,
         at: crate::window::WindowId,
         shape: Shape,
         out: &mut Vec<(crate::window::WindowId, Leaf)>,
+        shares: &mut Vec<Option<(u32, u32)>>,
     ) {
         match shape {
-            Shape::Split(how, rtl, first, second) => {
+            Shape::Split(how, rtl, weights, first, second) => {
                 match self.windows.split_on(at, how, false, rtl) {
                     Some(fresh) => {
-                        self.grow(at, *first, out);
-                        self.grow(fresh, *second, out);
+                        shares.push(weights);
+                        self.grow(at, *first, out, shares);
+                        self.grow(fresh, *second, out, shares);
                     }
-                    None => self.grow(at, *first, out),
+                    None => self.grow(at, *first, out, shares),
                 }
             }
             Shape::Leaf(leaf) => out.push((at, leaf)),
@@ -2143,8 +2160,15 @@ impl TableChoice {
 
 /// A kept window tree, read back ([`Editor::restore_windows`]).
 enum Shape {
-    /// How the halves lie, and whether from the right.
-    Split(crate::window::Split, bool, Box<Shape>, Box<Shape>),
+    /// How the halves lie, whether from the right, and the weights of the
+    /// two when the row was sized by hand.
+    Split(
+        crate::window::Split,
+        bool,
+        Option<(u32, u32)>,
+        Box<Shape>,
+        Box<Shape>,
+    ),
     Leaf(Leaf),
 }
 
@@ -2167,18 +2191,32 @@ impl Shape {
     fn read<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Option<Shape> {
         use crate::window::Split;
         let line = lines.next()?;
-        match line {
-            "below" | "beside" | "beside\trtl" => {
-                let how = if line == "below" {
+        let mut words = line.split('\t');
+        match words.next() {
+            Some(word @ ("below" | "beside")) => {
+                let how = if word == "below" {
                     Split::Below
                 } else {
                     Split::Beside
+                };
+                let mut rest: Vec<&str> = words.collect();
+                let rtl = how == Split::Beside && rest.first() == Some(&"rtl");
+                if rtl {
+                    rest.remove(0);
+                }
+                // The two weights, or none: a line written before windows
+                // had sizes is a split of an equal row.
+                let weights = match rest.as_slice() {
+                    [] => None,
+                    [first, second] => Some((first.parse().ok()?, second.parse().ok()?)),
+                    _ => return None,
                 };
                 let first = Shape::read(lines)?;
                 let second = Shape::read(lines)?;
                 Some(Shape::Split(
                     how,
-                    line == "beside\trtl",
+                    rtl,
+                    weights,
                     Box::new(first),
                     Box::new(second),
                 ))
@@ -2226,7 +2264,7 @@ impl Shape {
     /// Mark the `n`-th window, counting first halves first.
     fn mark(&mut self, n: usize, seen: &mut usize) {
         match self {
-            Shape::Split(_, _, first, second) => {
+            Shape::Split(_, _, _, first, second) => {
                 first.mark(n, seen);
                 second.mark(n, seen);
             }
@@ -2242,7 +2280,7 @@ impl Shape {
     /// left out.
     fn paths(&self) -> Vec<(PathBuf, bool)> {
         match self {
-            Shape::Split(_, _, first, second) => [first.paths(), second.paths()].concat(),
+            Shape::Split(_, _, _, first, second) => [first.paths(), second.paths()].concat(),
             Shape::Leaf(leaf) if leaf.path.as_os_str().is_empty() => Vec::new(),
             Shape::Leaf(leaf) => vec![(leaf.path.clone(), leaf.preview)],
         }
@@ -2252,9 +2290,11 @@ impl Shape {
     /// loses one half becomes the other.
     fn prune(self, kept: &dyn Fn(&Leaf) -> bool) -> Option<Shape> {
         match self {
-            Shape::Split(how, rtl, first, second) => {
+            Shape::Split(how, rtl, weights, first, second) => {
                 match (first.prune(kept), second.prune(kept)) {
-                    (Some(a), Some(b)) => Some(Shape::Split(how, rtl, Box::new(a), Box::new(b))),
+                    (Some(a), Some(b)) => {
+                        Some(Shape::Split(how, rtl, weights, Box::new(a), Box::new(b)))
+                    }
                     (one, other) => one.or(other),
                 }
             }

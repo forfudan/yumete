@@ -972,10 +972,10 @@ impl Windows {
 
     /// **Put the weights in order after the tree changed shape.** A half
     /// that carries a row on must weigh the sum of what it holds; where it
-    /// does not, a row has just been joined to the one round it — a window
-    /// split along its row, a split turned, a column closed down to the row
-    /// inside it — and **what it holds shares the weight it had**, so no
-    /// window outside it moves. Rows nobody sized join as one equal row.
+    /// does not, a row has just been joined to the one round it — a split
+    /// turned, a column closed down to the row inside it, a window moved to
+    /// an edge, a session's tree read back — and **what it holds shares the
+    /// weight it had**, so no window outside it moves. Rows nobody sized join as one equal row.
     /// A row joined is written in its lowest terms, and any equal row as
     /// ones, which is how a row nobody sized is known.
     fn mend(&mut self) {
