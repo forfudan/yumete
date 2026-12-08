@@ -40,7 +40,6 @@ pub fn restore_terminal() {
         stdout(),
         DisableMouseCapture,
         DisableBracketedPaste,
-        DisableFocusChange,
         PopKeyboardEnhancementFlags
     );
     let _ = ratatui::try_restore();

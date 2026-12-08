@@ -978,6 +978,10 @@ pub fn run(
             // The release is not coming: whatever was held when focus left is
             // not a tap any more. Upstream keeps a `reset` for exactly this,
             // and without calling it the *next* genuine tap is eaten.
+            //
+            // **Focus reports are not asked of the terminal**: asking would
+            // hand the system input method back and take it again at every
+            // change of window. One that reports them unasked is still read.
             Ok(Event::FocusLost) => {
                 shift.reset();
                 // **And give the keyboard back** — the window in front is
@@ -1157,14 +1161,10 @@ impl Drop for Screen {
             unsafe { std::mem::ManuallyDrop::drop(&mut self.terminal) };
             return;
         }
-        // Focus reports are asked for once a program has had the terminal
-        // and given it back; left on, the shell is sent one at every change
-        // of window.
         let _ = execute!(
             stdout(),
             DisableBracketedPaste,
             DisableMouseCapture,
-            DisableFocusChange,
             SetCursorStyle::DefaultUserShape
         );
         MOUSE_HELD.store(false, std::sync::atomic::Ordering::Relaxed);

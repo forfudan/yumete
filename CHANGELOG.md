@@ -15,6 +15,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Changed
 
+- **Switching windows no longer touches the system input method after an external command**: once `:!`, lazygit or a file manager had run, yumete asked the terminal to report focus and from then on handed 宇浩 (or your input source) back at every change of window and took it again on return; a session that had run none never did. It no longer asks, so a session behaves one way throughout.
 - **Under the vim keys, `!` in Visual mode filters the selected lines**: it opens the command line at `:pipe`, and the command's output replaces the lines, so `Vj!sort` sorts two lines as in vim. Whole lines go to the command from `v` and `C-v` too, each with its line break, and Visual mode ends when the line does. It is the `vim_filter_lines` action, and does not depend on the flavour's `shell_on_bang`, which is Normal mode's `!`. helix's select mode still opens `:!`.
 
 ### Fixed

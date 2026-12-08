@@ -247,7 +247,6 @@ fn step_aside<B: ratatui::backend::Backend + io::Write>(
         stdout(),
         DisableMouseCapture,
         DisableBracketedPaste,
-        DisableFocusChange,
         SetCursorStyle::DefaultUserShape
     );
     let _ = write!(stdout(), "\x1b]110\x07\x1b]111\x07\x1b]112\x07");
@@ -281,13 +280,7 @@ fn step_back<B: ratatui::backend::Backend + io::Write>(
     if MOUSE_HELD.load(std::sync::atomic::Ordering::Relaxed) {
         let _ = execute!(stdout(), EnableMouseCapture);
     }
-    let _ = execute!(
-        stdout(),
-        EnableBracketedPaste,
-        // Asked for so a lost Shift release can be noticed: ⌘-Tab away with a
-        // modifier down and the release never arrives (see `ShiftTap`).
-        EnableFocusChange
-    );
+    let _ = execute!(stdout(), EnableBracketedPaste);
     if enhanced {
         let base = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
             | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
