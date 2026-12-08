@@ -1674,6 +1674,7 @@ impl Editor {
             ],
             what: Asking::RecoverDraft,
             about: Some(self.current),
+            paths: Vec::new(),
         })
     }
 
@@ -1699,6 +1700,7 @@ impl Editor {
             ],
             what: Asking::RecoverConfirm,
             about: Some(self.current),
+            paths: Vec::new(),
         })
     }
 

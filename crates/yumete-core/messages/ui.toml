@@ -1849,6 +1849,12 @@ zhs = "切开: "
 en = "split:"
 
 [[message]]
+# 有一個問題站着（例如是否信任這個文件夾），可是窗口太小，連選項都畫不下：寫在最底下一行（草稿）
+key = "ui.question-no-room"
+zhs = "窗口太小，显示不出等你回答的问题：把窗口拉大，或按 Esc 回答「否」"
+en = "the window is too small to show a question that is waiting: enlarge it, or Esc answers no"
+
+[[message]]
 # 狀態欄：這一份是只讀的(:readonly on，或磁盤上就不許寫)
 key = "ui.readonly-tag"
 zhs = " [只读]"

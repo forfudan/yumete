@@ -766,6 +766,27 @@ pub(crate) fn fit_said(text: &str, room: usize) -> String {
     format!("{}…", kept.trim_end())
 }
 
+/// **[`fit_said`], told the paths the text holds.** A path with spaces in it
+/// is not found by reading the text, so one the caller knows is shortened
+/// first, in the middle and down to its last name at the least, as a path
+/// found is; what is left is fitted as any message.
+pub(crate) fn fit_said_naming(text: &str, room: usize, paths: &[String]) -> String {
+    let mut said = text.to_string();
+    for path in paths {
+        let over = yumete_cjk::str_width(&said).saturating_sub(room);
+        let (wide, floor) = (yumete_cjk::str_width(path), path_floor(path));
+        let Some(at) = said
+            .find(path.as_str())
+            .filter(|_| over > 0 && wide > floor)
+        else {
+            continue;
+        };
+        let short = shorten_path(path, wide.saturating_sub(over).max(floor));
+        said = format!("{}{short}{}", &said[..at], &said[at + path.len()..]);
+    }
+    fit_said(&said, room)
+}
+
 /// The paths in a message, by byte offset: a run without spaces, its
 /// quotes and closing punctuation taken off, that starts at a root (`/`,
 /// `~`, `.`) or has two slashes in it — so `up/down` is not one.

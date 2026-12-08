@@ -4966,6 +4966,11 @@ pub struct Query {
     /// 一起，換了檔就把它收走（没答過的那一份不算「暫時不管」，翻回
     /// 去自己會再問）。`None` ＝ 跟緩衝無關的問題，例如 `:w` 那個大小核驗。
     pub(crate) about: Option<usize>,
+    /// **The paths the choices name**, as they are written there. A front
+    /// end that has to shorten a choice shortens these in the middle and
+    /// keeps the last name; a path may hold spaces, so it cannot be told
+    /// from the words around it by reading the line.
+    pub paths: Vec<String>,
 }
 
 /// One answer to a [`Query`]: the key that takes it, and what it says.

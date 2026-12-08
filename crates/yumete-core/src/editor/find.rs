@@ -1873,6 +1873,7 @@ impl Editor {
             ],
             what: crate::editor::Asking::AbortTheReplace,
             about: None,
+            paths: Vec::new(),
         });
     }
 
@@ -1961,6 +1962,7 @@ impl Editor {
             ],
             what: crate::editor::Asking::ReplaceEverywhere,
             about: None,
+            paths: Vec::new(),
         }
     }
 
@@ -2018,6 +2020,7 @@ impl Editor {
             ],
             what: crate::editor::Asking::ReplaceEverywhere,
             about: None,
+            paths: Vec::new(),
         }
     }
 
@@ -2494,6 +2497,7 @@ impl Editor {
             choices,
             what: crate::editor::Asking::UndoTheReplace,
             about: None,
+            paths: Vec::new(),
         }
     }
 
@@ -2564,6 +2568,7 @@ impl Editor {
                 }],
                 what: crate::editor::Asking::ReplaceUndoneInPart,
                 about: None,
+                paths: Vec::new(),
             });
         }
     }

@@ -126,7 +126,9 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
     let keys: Vec<String> = asked
         .choices
         .iter()
-        .map(|a| crate::status::fit_said(&format!("{}  {}", a.key, a.label), most))
+        .map(|a| {
+            crate::status::fit_said_naming(&format!("{}  {}", a.key, a.label), most, &asked.paths)
+        })
         .collect();
     let inner = body
         .iter()
@@ -139,21 +141,31 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
     let wall = crate::chrome::wall() as usize;
     let inner = inner + inner % wall;
     let width = (inner + 2 + 2 * wall).min(area.width as usize) as u16;
-    // **A window too short for the whole of it keeps the choices**, and as
-    // much of the body above them as there is room for: a question that
-    // takes the keys has to be on the screen.
-    let room = (area.height as usize).saturating_sub(keys.len() + 5);
+    // **A window too short for the whole of it gives up what is around the
+    // question before the question**: first the two rows under the panel
+    // (the status line and the command row, which the editor stopped
+    // behind it is not using), then the blank row between the body and the
+    // choices. Only then is the body cut, from its end, and the choices are
+    // kept: a question that takes the keys has to be on the screen, and
+    // what it asks about is its first lines.
+    let rows = (area.height as usize).saturating_sub(keys.len());
+    let (gap, spare, room) = [(1, 2, 5), (1, 0, 3), (0, 0, 2)]
+        .into_iter()
+        .map(|(gap, spare, taken)| (gap, spare, rows.saturating_sub(taken)))
+        .find(|&(_, _, room)| body.len() <= room)
+        .unwrap_or((0, 0, rows.saturating_sub(2)));
     if body.len() > room {
         body.truncate(room);
         if let Some(last) = body.last_mut() {
             *last = crate::fit::elide(&format!("{last}…"), want.max(16));
         }
     }
-    let height = (body.len() + keys.len() + 3) as u16;
-    // Nowhere to put it is not a reason to answer for the writer: the question
-    // stays open and the status line still carries the command that asked it.
-    if width < 12 || height + 2 > area.height {
-        return;
+    let height = (body.len() + keys.len() + 2 + gap) as u16;
+    // Nowhere to put it is not a reason to answer for the writer: the
+    // question stays open, no key but `Esc` answers what nobody could read,
+    // and the bottom row says that one is waiting.
+    if width < 12 || height + spare > area.height {
+        return draw_no_room(frame, config, area);
     }
     DRAWN.with(|drawn| drawn.set(true));
     let Some(panel) = crate::chrome::place(area, (width, height), crate::chrome::Anchor::Centre)
@@ -194,7 +206,7 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
         put_text(buf, left, y, limit, line, ground.fg(ink.text()));
         y += 1;
     }
-    y += 1;
+    y += gap as u16;
     for (a, row) in asked.choices.iter().zip(&keys) {
         // The key is gold and what it does is text: the same two rungs the
         // which-key panel uses, so one glance reads the same way in both.
@@ -216,4 +228,26 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
         );
         y += 1;
     }
+}
+
+/// **A question is waiting and the window cannot show it**: said on the
+/// bottom row, with the one key that still answers.
+fn draw_no_room(frame: &mut Frame, config: &Config, area: Rect) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+    let ink = crate::theme::Palette::of(config);
+    let style = Style::default()
+        .fg(ink.gold())
+        .bg(crate::chrome::panel_ground(ink));
+    let y = area.y + area.height - 1;
+    let limit = area.x + area.width;
+    let said = crate::status::fit_said(&say!("ui.question-no-room"), area.width as usize);
+    let buf = frame.buffer_mut();
+    for x in area.x..limit {
+        if let Some(cell) = buf.cell_mut((x, y)) {
+            cell.set_symbol(" ").set_style(style);
+        }
+    }
+    put_text(buf, area.x, y, limit, &said, style);
 }

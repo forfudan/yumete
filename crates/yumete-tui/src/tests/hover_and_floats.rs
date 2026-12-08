@@ -1588,3 +1588,86 @@ fn only_one_thing_floats_over_the_page_at_a_time() {
     editor.on_key(Key::Char(':'));
     assert_eq!(rings(&editor), 1, "the command menu, alone");
 }
+
+/// The trust question about a program of a project in `folder`.
+fn asked_about(folder: &str) -> Editor {
+    let mut editor = editor_with("reed\nheron\n");
+    assert!(editor.ask_about_a_project_program(
+        "wren-server",
+        ".venv/bin/wren-server",
+        std::path::Path::new(folder),
+        folder,
+        || false,
+        true,
+    ));
+    editor
+}
+
+/// **A folder whose name holds spaces is shortened in the middle**, as any
+/// path is: the question's `y` row keeps the folder's own name, which is
+/// what tells one project from another.
+#[test]
+fn a_folder_with_spaces_in_its_name_keeps_its_last_name_in_the_question() {
+    let config = Config::default();
+    let folder = "~/Writing Desk/Drafts of the Year/A River Book";
+    let editor = asked_about(folder);
+    let screen = buffer_to_text(&render(&editor, &config, 44, 20));
+    let row = screen
+        .lines()
+        .find(|row| row.contains("y  "))
+        .unwrap_or_else(|| panic!("no y row:\n{screen}"));
+    assert!(
+        row.contains("A River Book"),
+        "the folder's own name:\n{screen}"
+    );
+    assert!(
+        row.contains("~/") && row.contains('…'),
+        "cut in the middle:\n{screen}"
+    );
+    // Wide enough, it is whole.
+    let screen = buffer_to_text(&render(&editor, &config, 100, 20));
+    assert!(screen.contains(folder), "{screen}");
+}
+
+/// **A short window still says which program and where**: the question
+/// may take the whole window, the status line included, since the editor
+/// is stopped behind it. In a window with no room for its choices a line
+/// on the bottom row says a question is waiting and what `Esc` does.
+#[test]
+fn the_trust_question_in_a_short_window_names_the_program_and_its_place() {
+    let config = Config::default();
+    let editor = asked_about("~/river-book");
+    let choices = ["y  ", "n  ", "x  "];
+    for h in [20u16, 10, 9, 8, 7] {
+        let screen = buffer_to_text(&render(&editor, &config, 80, h));
+        assert!(
+            screen.contains("wren-server") && screen.contains(".venv/bin/wren-server"),
+            "the program and its place at {h} rows:\n{screen}"
+        );
+        for key in choices {
+            assert!(screen.contains(key), "{key:?} at {h} rows:\n{screen}");
+        }
+        assert!(crate::question::was_drawn(), "drawn at {h} rows");
+    }
+    // Five rows hold the choices and nothing else.
+    let screen = buffer_to_text(&render(&editor, &config, 80, 5));
+    assert!(choices.iter().all(|key| screen.contains(key)), "{screen}");
+    assert!(crate::question::was_drawn());
+    // Fewer hold no question: the bottom row says one is waiting.
+    for h in [4u16, 3, 2] {
+        let buffer = render(&editor, &config, 80, h);
+        let screen = buffer_to_text(&buffer);
+        assert!(!crate::question::was_drawn(), "not drawn at {h} rows");
+        assert!(
+            row_text(&buffer, h - 1).contains(&say!("ui.question-no-room")),
+            "the bottom row says so at {h} rows:\n{screen}"
+        );
+    }
+    // Too narrow for the walls is the same.
+    let buffer = render(&editor, &config, 10, 20);
+    assert!(!crate::question::was_drawn());
+    assert!(
+        !row_text(&buffer, 19).trim().is_empty(),
+        "something is said"
+    );
+}

@@ -323,6 +323,7 @@ impl Editor {
             ],
             what: Asking::TrashFile { path },
             about: None,
+            paths: Vec::new(),
         });
     }
 

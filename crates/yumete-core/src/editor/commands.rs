@@ -2210,6 +2210,7 @@ impl Editor {
                 then: None,
             },
             about: None,
+            paths: Vec::new(),
         }
     }
 
@@ -2272,6 +2273,7 @@ impl Editor {
                 folder: folder.to_path_buf(),
             },
             about: None,
+            paths: vec![shown.to_string()],
         });
         true
     }
@@ -2307,6 +2309,7 @@ impl Editor {
                 path: path.map(str::to_string),
             },
             about: None,
+            paths: Vec::new(),
         })
     }
 
