@@ -71,9 +71,11 @@ pub enum Ambiguity {
 }
 
 impl Ambiguity {
-    /// The three names [`Ambiguity::parse`] answers to, each also known by
-    /// the words beside it in `parse`.
-    pub const NAMES: &'static [&'static str] = &["auto", "wide", "narrow"];
+    /// Every word [`Ambiguity::parse`] answers to, each value's own name
+    /// first: what a complaint about a misspelt one lists.
+    pub const NAMES: &'static [&'static str] = &[
+        "auto", "ask", "terminal", "wide", "double", "full", "narrow", "single", "half",
+    ];
 
     /// `[editor] ambiguous_width` as written: `wide`, `double` or `full`;
     /// `narrow`, `single` or `half`; `auto`, `ask` or `terminal`. Case and
@@ -8853,6 +8855,18 @@ mod a_typo_is_said_out_loud {
             "[editor]\nambiguous_width = \"double\"\n",
         ] {
             assert_eq!(said(text), baseline, "{text:?} 是對的，不該報");
+        }
+        // A misspelt width is told every word that would have been taken.
+        let wrong = said("[editor]\nambiguous_width = \"wde\"\n");
+        let about = wrong
+            .iter()
+            .find(|p| p.contains("ambiguous_width"))
+            .expect("a complaint");
+        for word in [
+            "auto", "ask", "terminal", "wide", "double", "full", "narrow", "single", "half",
+        ] {
+            assert!(Ambiguity::parse(word).is_some(), "{word} is taken");
+            assert!(about.contains(word), "{word} is listed: {about}");
         }
     }
 
