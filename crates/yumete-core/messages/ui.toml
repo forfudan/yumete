@@ -1088,10 +1088,40 @@ zhs = "该窗口的文件已关闭"
 en = "the file that window was showing is closed"
 
 [[message]]
+# :window-height 不帶參數：這個窗口有幾行高，狀態行算在內；{0} 是行數（草稿）
+key = "pane.height"
+zhs = "此窗口高 {0} 行"
+en = "this window is {0|row|rows} high"
+
+[[message]]
 # 狀態欄：分窗會讓一個窗口小得放不下字，没有分
 key = "pane.no-room"
 zhs = "空间不足，无法再分割窗口"
 en = "no room for another window"
+
+[[message]]
+# :window-width 不帶參數：這個窗口有幾列寬；{0} 是列數（草稿）
+key = "pane.width"
+zhs = "此窗口宽 {0} 列"
+en = "this window is {0|column|columns} wide"
+
+[[message]]
+# :window-zoom、C-w m：還原，所有窗口照原來的佈局畫出來（草稿）
+key = "pane.zoom-off"
+zhs = "窗口放大：关"
+en = "zoom: off"
+
+[[message]]
+# :window-zoom、C-w m：這個窗口佔滿整個編輯區，其他窗口暫不顯示（草稿）
+key = "pane.zoom-on"
+zhs = "窗口放大：开"
+en = "zoom: on"
+
+[[message]]
+# :window-zoom、C-w m：只有一個窗口，沒有可放大的（草稿）
+key = "pane.zoom-one-window"
+zhs = "只有一个窗口，无需放大"
+en = "only one window: nothing to zoom"
 
 [[message]]
 # 候選面板的名字：底行
@@ -1970,3 +2000,9 @@ en = "-- SIDEBAR --  {0}"
 key = "ui.switch-now"
 zhs = "现在："
 en = "Now: "
+
+[[message]]
+# 狀態行上的一格：這個窗口放大着；{0} 是它是第幾個窗口，{1} 是一共幾個（草稿）
+key = "ui.zoom-of"
+zhs = "放大 {0}/{1}"
+en = "zoom {0}/{1}"

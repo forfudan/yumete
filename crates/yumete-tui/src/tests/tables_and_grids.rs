@@ -2459,7 +2459,9 @@ fn a_click_in_a_grid_lands_where_it_was_pointed() {
 fn two_halves(buffer: &ratatui::buffer::Buffer) -> (String, String) {
     let rows = buffer.area.height.saturating_sub(3);
     let at = (0..buffer.area.width)
-        .find(|&x| (0..rows).all(|y| buffer[(x, y + 1)].symbol() == "\u{2502}"))
+        .find(|&x| {
+            (0..rows).all(|y| matches!(buffer[(x, y + 1)].symbol(), "\u{2502}" | BORDER_GRIP))
+        })
         .expect("a divider") as usize;
     let mut left = String::new();
     let mut right = String::new();

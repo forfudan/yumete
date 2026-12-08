@@ -1262,6 +1262,46 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
         Key::Char('o'),
     ),
     (
+        NormalCmd::WindowTaller,
+        |e, cx| e.resize_window_by(crate::window::Split::Below, cx.count, true),
+        Key::Char('+'),
+    ),
+    (
+        NormalCmd::WindowShorter,
+        |e, cx| e.resize_window_by(crate::window::Split::Below, cx.count, false),
+        Key::Char('-'),
+    ),
+    (
+        NormalCmd::WindowWider,
+        |e, cx| e.resize_window_by(crate::window::Split::Beside, cx.count, true),
+        Key::Char('>'),
+    ),
+    (
+        NormalCmd::WindowNarrower,
+        |e, cx| e.resize_window_by(crate::window::Split::Beside, cx.count, false),
+        Key::Char('<'),
+    ),
+    (
+        NormalCmd::WindowHeight,
+        |e, cx| e.resize_window_to(crate::window::Split::Below, cx.operator_count),
+        Key::Char('_'),
+    ),
+    (
+        NormalCmd::WindowWidth,
+        |e, cx| e.resize_window_to(crate::window::Split::Beside, cx.operator_count),
+        Key::Char('|'),
+    ),
+    (
+        NormalCmd::WindowEqual,
+        |e, _| e.equalise_windows(),
+        Key::Char('='),
+    ),
+    (
+        NormalCmd::WindowZoom,
+        |e, _| e.zoom_window(crate::command::Switch::Flip),
+        Key::Char('m'),
+    ),
+    (
         NormalCmd::TransposeView,
         |e, _| e.transpose_window(),
         Key::Char('t'),

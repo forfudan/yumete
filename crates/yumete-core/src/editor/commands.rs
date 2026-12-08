@@ -394,6 +394,21 @@ impl Editor {
                 self.close_other_regions();
                 Ok(CommandOutcome::Continue)
             }
+            Command::WindowSize { along, size } => {
+                match size {
+                    Some(size) => self.resize_window(along, size),
+                    None => self.say_the_window_size(along),
+                }
+                Ok(CommandOutcome::Continue)
+            }
+            Command::WindowEqual => {
+                self.equalise_windows();
+                Ok(CommandOutcome::Continue)
+            }
+            Command::WindowZoom(on) => {
+                self.zoom_window(on);
+                Ok(CommandOutcome::Continue)
+            }
             Command::QuitAll { force } => self.quit_all(force),
             // Unsaved changes do not hold it up: it is the way to say 「no」.
             Command::QuitError { code, .. } => {
@@ -2604,6 +2619,7 @@ impl Editor {
             Command::SetLineBreaks(_) => self.line_breaks,
             Command::SetCentre(_) => self.centre,
             Command::SetZen(_) => self.zen,
+            Command::WindowZoom(_) => self.zoomed(),
             Command::SetScrollbar(_) => self.scrollbar,
             Command::SetHeadingPath(_) => self.heading_path,
             // The switch is a kind's, so the kind is read too: with none

@@ -862,3 +862,257 @@ fn a_count_on_ctrl_w_w_goes_to_that_window_under_helix_keys_too() {
         "the first window, as vim's `1 C-w w`"
     );
 }
+
+/// The widths, or the heights, of the windows on a screen of `area`.
+fn window_sizes(ed: &Editor, area: crate::window::Area, wide: bool) -> Vec<u16> {
+    let (placed, _) = ed.windows().place(area);
+    placed
+        .iter()
+        .map(|p| if wide { p.area.width } else { p.area.height })
+        .collect()
+}
+
+/// **The sizes of windows, on vim's keys under both keymaps**: `C-w +` `-`
+/// `>` `<` with a count, `C-w =`, and `C-w _` `|` with a count or without
+/// (each as nvim did it on three windows, the next one paying). helix
+/// binds none of the seven, so they are an item of the flavour there.
+#[test]
+fn the_window_size_keys_take_counts_under_both_keymaps() {
+    let area = crate::window::Area::new(0, 0, 120, 40);
+    for vim in [false, true] {
+        let mut ed = typed("那年冬天。\n");
+        if vim {
+            ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+        }
+        ed.note_text_area(area);
+        let cw = |ed: &mut Editor, count: &str, key: char| {
+            press(ed, count);
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char(key));
+        };
+        cw(&mut ed, "", 'v');
+        cw(&mut ed, "", 'v');
+        cw(&mut ed, "", 'h');
+        let wide = |ed: &Editor| window_sizes(ed, area, true);
+        assert_eq!(wide(&ed), [39, 39, 40], "vim {vim}");
+        cw(&mut ed, "5", '>');
+        assert_eq!(wide(&ed), [39, 44, 35], "vim {vim}: the next one pays");
+        cw(&mut ed, "", '<');
+        assert_eq!(wide(&ed), [39, 43, 36], "vim {vim}");
+        cw(&mut ed, "20", '|');
+        assert_eq!(wide(&ed), [39, 20, 59], "vim {vim}");
+        cw(&mut ed, "", '|');
+        assert_eq!(
+            wide(&ed),
+            [8, 102, 8],
+            "vim {vim}: the others at their floors"
+        );
+        cw(&mut ed, "", '=');
+        assert_eq!(wide(&ed), [39, 39, 40], "vim {vim}");
+        // The heights, in a column of the middle window and one below it.
+        cw(&mut ed, "", 's');
+        let high = |ed: &Editor| window_sizes(ed, area, false);
+        assert_eq!(high(&ed), [40, 20, 20, 40], "vim {vim}");
+        cw(&mut ed, "", 'k');
+        cw(&mut ed, "3", '+');
+        assert_eq!(high(&ed), [40, 23, 17, 40], "vim {vim}");
+        cw(&mut ed, "8", '-');
+        assert_eq!(high(&ed), [40, 15, 25, 40], "vim {vim}");
+        cw(&mut ed, "9", '_');
+        assert_eq!(high(&ed), [40, 9, 31, 40], "vim {vim}");
+        cw(&mut ed, "", '_');
+        assert_eq!(high(&ed), [40, 37, 3, 40], "vim {vim}");
+        // A width from inside the column is the column's.
+        cw(&mut ed, "4", '>');
+        assert_eq!(wide(&ed), [39, 43, 43, 36], "vim {vim}");
+        cw(&mut ed, "", '=');
+        assert_eq!(wide(&ed), [39, 39, 39, 40], "vim {vim}");
+        assert_eq!(high(&ed), [40, 20, 20, 40], "vim {vim}");
+        // `Space w` is the same group.
+        if !vim {
+            press(&mut ed, " w>");
+            assert_eq!(wide(&ed), [39, 40, 40, 39]);
+        }
+    }
+    // With the item off helix's group has none of the keys; vim's has its
+    // own seven still, and loses only the zoom.
+    let mut ed = typed("那年冬天。\n");
+    ed.note_text_area(area);
+    ed.set_flavor(yumete_cjk::Flavor {
+        level: yumete_cjk::FlavorLevel::Basic,
+        items: [(yumete_cjk::FlavorItem::WindowSizes, false)].into(),
+    });
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('v'));
+    for key in ['>', 'm'] {
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char(key));
+    }
+    assert_eq!(window_sizes(&ed, area, true), [59, 60]);
+    assert!(!ed.zoomed());
+    ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+    for key in ['>', 'm'] {
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char(key));
+    }
+    assert_eq!(window_sizes(&ed, area, true), [58, 61]);
+    assert!(!ed.zoomed());
+}
+
+/// `:window-width` and `:window-height` set a size, change it, or say it;
+/// `:resize` is vim's name for the height; `:window-equal` shares the rows
+/// out again.
+#[test]
+fn the_window_size_commands_set_change_and_say() {
+    let area = crate::window::Area::new(0, 0, 120, 40);
+    let mut ed = typed("那年冬天。\n");
+    ed.note_text_area(area);
+    ed.execute(":vsplit").unwrap();
+    ed.execute(":hsplit").unwrap();
+    // 1 | (2 / 3), the keys in 3.
+    ed.execute(":window-width 30").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [89, 30, 30]);
+    ed.execute(":window-width +5").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [84, 35, 35]);
+    ed.execute(":window-width -15").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [99, 20, 20]);
+    ed.execute(":window-width").unwrap();
+    assert_eq!(ed.status(), say!("pane.width", 20));
+    ed.execute(":window-height 12").unwrap();
+    assert_eq!(window_sizes(&ed, area, false), [40, 28, 12]);
+    ed.execute(":resize +3").unwrap();
+    assert_eq!(window_sizes(&ed, area, false), [40, 25, 15]);
+    ed.execute(":res").unwrap();
+    assert_eq!(ed.status(), say!("pane.height", 15));
+    assert!(ed.execute(":window-width wide").is_err());
+    assert!(ed.execute(":window-height +").is_err());
+    ed.execute(":window-equal").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [59, 60, 60]);
+    assert_eq!(window_sizes(&ed, area, false), [40, 20, 20]);
+    // A size is stopped at the floor a split is refused under.
+    ed.execute(":window-height 1").unwrap();
+    assert_eq!(window_sizes(&ed, area, false), [40, 37, 3]);
+    ed.execute(":window-width 500").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [8, 111, 111]);
+}
+
+/// **Zoom**: the window with the keys has the whole text area and the
+/// others wait, the layout kept; `C-w m` under both keymaps and
+/// `:window-zoom [on|off]`. One window has nothing to zoom. Going to
+/// another window, and whatever moves, sizes, opens or closes one, lays
+/// them all out again first; going into a sidebar does not.
+#[test]
+fn a_window_is_zoomed_and_what_moves_a_window_ends_it() {
+    let area = crate::window::Area::new(0, 0, 120, 40);
+    let three = |vim: bool| {
+        let mut ed = typed("那年冬天。\n");
+        if vim {
+            ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+        }
+        ed.note_text_area(area);
+        ed.execute(":vsplit").unwrap();
+        ed.execute(":vsplit").unwrap();
+        ed.execute(":window-width 30").unwrap();
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char('h'));
+        ed
+    };
+    let mut ed = Editor::new();
+    ed.note_text_area(area);
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('m'));
+    assert!(!ed.zoomed());
+    assert_eq!(ed.status(), say!("pane.zoom-one-window"));
+    for vim in [false, true] {
+        let mut ed = three(vim);
+        assert_eq!(window_sizes(&ed, area, true), [39, 49, 30]);
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char('m'));
+        assert!(ed.zoomed(), "vim {vim}");
+        assert_eq!(ed.status(), say!("pane.zoom-on"));
+        assert_eq!(ed.zoom_place(), Some((2, 3)));
+        assert_eq!(window_sizes(&ed, area, true), [0, 120, 0]);
+        assert_eq!(ed.switch_state(":window-zoom"), Some(true));
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char('m'));
+        assert!(!ed.zoomed(), "vim {vim}");
+        assert_eq!(ed.status(), say!("pane.zoom-off"));
+        assert_eq!(ed.zoom_place(), None);
+        assert_eq!(window_sizes(&ed, area, true), [39, 49, 30], "as it was");
+    }
+    ed.execute(":window-zoom on").unwrap();
+    assert!(!ed.zoomed());
+    let mut ed = three(false);
+    ed.execute(":window-zoom on").unwrap();
+    ed.execute(":window-zoom on").unwrap();
+    assert!(ed.zoomed());
+    ed.execute(":window-zoom off").unwrap();
+    assert!(!ed.zoomed());
+    // Each of these ends it and then does what it does.
+    fn run(ed: &mut Editor, line: &str) {
+        ed.execute(line).unwrap();
+    }
+    type Act<'a> = &'a dyn Fn(&mut Editor);
+    let ends: [(&str, Act); 12] = [
+        ("to the next window", &|ed| {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char('w'));
+        }),
+        ("to the window on the left", &|ed| {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char('h'));
+        }),
+        ("a split", &|ed| run(ed, ":hsplit")),
+        ("a new window", &|ed| run(ed, ":vnew")),
+        ("a close", &|ed| run(ed, ":close")),
+        ("only", &|ed| run(ed, ":only")),
+        ("a swap", &|ed| {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char('L'));
+        }),
+        ("a turn", &|ed| {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char('t'));
+        }),
+        ("a width", &|ed| run(ed, ":window-width +1")),
+        ("a height with no stack to size", &|ed| {
+            run(ed, ":window-height +1")
+        }),
+        ("equal", &|ed| run(ed, ":window-equal")),
+        ("a window closed from elsewhere", &|ed| {
+            let other = ed.windows().leaves()[0];
+            ed.close_window(other);
+        }),
+    ];
+    for (what, act) in ends {
+        let mut ed = three(false);
+        ed.execute(":window-zoom").unwrap();
+        act(&mut ed);
+        assert!(!ed.zoomed(), "{what}");
+    }
+    // vim's own: exchange, rotate, to an edge.
+    for key in ['x', 'r', 'K'] {
+        let mut ed = three(true);
+        ed.execute(":window-zoom").unwrap();
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char(key));
+        assert!(!ed.zoomed(), "C-w {key}");
+    }
+    // The keys in a sidebar and back: the zoom is of the window still.
+    let mut ed = three(false);
+    ed.execute(":window-zoom").unwrap();
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('E'));
+    assert!(ed.panel_focus().is_some());
+    assert!(ed.zoomed(), "into a sidebar");
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('l'));
+    assert!(ed.panel_focus().is_none());
+    assert!(ed.zoomed(), "and back to the window zoomed");
+    assert_eq!(ed.zoom_place(), Some((2, 3)));
+    // Zen is another switch.
+    ed.execute(":view-zen").unwrap();
+    assert!(ed.zoomed() && ed.zen());
+    ed.execute(":view-zen off").unwrap();
+    assert!(ed.zoomed());
+}

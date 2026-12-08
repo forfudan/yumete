@@ -37,6 +37,12 @@ zhs = "auto"
 en = "auto"
 
 [[message]]
+# 命令參數的佔位：幾格，或加幾格、減幾格（:window-width、:window-height）（草稿）
+key = "cmd.arg.cells"
+zhs = "<N｜+N｜-N>"
+en = "<N｜+N｜-N>"
+
+[[message]]
 # 命令參數的佔位：幾個字，:view-wrap-height、:view-long-line（草稿）
 key = "cmd.arg.characters"
 zhs = "<几字>"
@@ -2750,6 +2756,12 @@ zhs = "不小于 {0} 的整数"
 en = "a whole number from {0} up"
 
 [[message]]
+# :window-width、:window-height 收的參數（草稿）
+key = "cmd.takes.cells"
+zhs = "整数(格数)，或 +N、-N 增减 N 格"
+en = "a whole number of cells, or +N or -N to change it by N"
+
+[[message]]
 # 路徑的引號没有收尾（草稿）
 key = "cmd.takes.closed-quote"
 zhs = "引号成对的路径"
@@ -3254,6 +3266,34 @@ key = "cmd.wikis.reload"
 zhs = "重新读取百科及其引用的所有文件"
 en = "reload the wiki and every file it includes"
 find = "百科 詞條 词条 重讀 重读 刷新 wiki reload"
+
+[[message]]
+# 命令說明：:window-equal（草稿）
+key = "cmd.window.equal"
+zhs = "每一排、每一列窗口重新平分"
+en = "share every row and column of windows equally again"
+find = "平分 均分 等寬 等宽 等高 窗口 大小 equal balance sizes"
+
+[[message]]
+# 命令說明：:window-height —— vim 的 :resize（草稿）
+key = "cmd.window.height"
+zhs = "此窗口的高度(行数)；`12` 设为 12 行，`+3`、`-3` 增减，不带参数则显示当前高度(vim 的 `:resize`，简写 `:res`)"
+en = "this window's height in rows; `12` sets it, `+3` and `-3` change it, bare says it (vim's `:resize`, short: `:res`)"
+find = "窗口 高度 調整 调整 大小 resize height"
+
+[[message]]
+# 命令說明：:window-width（草稿）
+key = "cmd.window.width"
+zhs = "此窗口的宽度(列数)；`40` 设为 40 列，`+5`、`-5` 增减，不带参数则显示当前宽度"
+en = "this window's width in columns; `40` sets it, `+5` and `-5` change it, bare says it"
+find = "窗口 寬度 宽度 調整 调整 大小 resize width vertical"
+
+[[message]]
+# 命令說明：:window-zoom（草稿）
+key = "cmd.window.zoom"
+zhs = "放大此窗口：占满整个编辑区，其他窗口暂不显示，布局保留"
+en = "zoom this window: it takes the whole text area, the other windows are not drawn, and the layout is kept"
+find = "放大 縮放 缩放 最大化 全屏 窗口 zoom maximize maximise"
 
 [[message]]
 # : 命令選單裏 balanced 那一項的説明(word-levels 組)

@@ -1108,3 +1108,199 @@ fn the_wheel_beside_a_picker_does_not_scroll_the_text_behind_it() {
         "with the picker shut the wheel scrolls it"
     );
 }
+
+/// One press, drag or release of the left button at a cell.
+fn mouse_at(
+    editor: &mut Editor,
+    config: &Config,
+    size: ratatui::layout::Size,
+    seats: &mut Seats,
+    pointer: &mut Pointer,
+    kind: &str,
+    (x, y): (u16, u16),
+) {
+    left_button(
+        editor,
+        config,
+        Some(size),
+        seats,
+        pointer,
+        button(kind, x, y),
+    );
+}
+
+/// **A rule dragged moves the edge between its two windows to the
+/// pointer's column**, cell by cell, the windows beyond them as they were
+/// and each of the two no narrower than its floor; a press let go where it
+/// was moves nothing; a second press on it shares the row equally again.
+/// The rule beside a column moves the whole column.
+#[test]
+fn a_rule_is_dragged_to_the_pointer_and_a_double_click_shares_the_row() {
+    let mut editor = editor_with("山高月小，水落石出。\n");
+    let config = Config::default();
+    // 1 | (2 / 3) | 4, the keys in 1.
+    editor.execute(":vsplit").unwrap();
+    editor.execute(":vsplit").unwrap();
+    editor.on_key(Key::Ctrl('w'));
+    editor.on_key(Key::Char('h'));
+    editor.execute(":hsplit").unwrap();
+    editor.on_key(Key::Ctrl('w'));
+    editor.on_key(Key::Char('h'));
+    let size = ratatui::layout::Size::new(121, 30);
+    let screen = Rect::new(0, 0, size.width, size.height);
+    let mut seats = Seats::default();
+    let mut pointer = Pointer::default();
+    let live = editor.live_window();
+    let widths = |editor: &Editor| -> Vec<u16> {
+        let areas = page_areas(editor, &config, screen, 0);
+        (0..4).map(|i| areas.with_bar(i).width).collect()
+    };
+    assert_eq!(widths(&editor), [39, 39, 39, 41]);
+    let rule = page_areas(&editor, &config, screen, 0).dividers[1];
+    assert_eq!(rule.x, 79, "the rule right of the column");
+    let mut act = |editor: &mut Editor, pointer: &mut Pointer, kind: &str, at: (u16, u16)| {
+        mouse_at(editor, &config, size, &mut seats, pointer, kind, at)
+    };
+    act(&mut editor, &mut pointer, "down", (79, rule.y + 2));
+    assert!(pointer.edge.is_some(), "any row of the rule holds it");
+    act(&mut editor, &mut pointer, "up", (79, rule.y + 2));
+    assert_eq!(pointer.edge, None);
+    assert_eq!(widths(&editor), [39, 39, 39, 41], "let go where it was");
+    // The foot of the rule, on the status-line row, is the rule's too.
+    act(
+        &mut editor,
+        &mut pointer,
+        "down",
+        (79, rule.y + rule.height - 1),
+    );
+    act(&mut editor, &mut pointer, "drag", (90, 3));
+    assert_eq!(widths(&editor), [39, 50, 50, 30], "the column moves whole");
+    assert_eq!(page_areas(&editor, &config, screen, 0).dividers[1].x, 90);
+    act(&mut editor, &mut pointer, "drag", (89, 20));
+    assert_eq!(widths(&editor), [39, 49, 49, 31], "a cell at a time");
+    act(&mut editor, &mut pointer, "drag", (120, 20));
+    assert_eq!(widths(&editor), [39, 72, 72, 8], "stopped at the floor");
+    act(&mut editor, &mut pointer, "drag", (2, 20));
+    assert_eq!(
+        widths(&editor),
+        [39, 8, 8, 72],
+        "the first is not this edge's"
+    );
+    act(&mut editor, &mut pointer, "up", (2, 20));
+    assert_eq!(pointer.edge, None);
+    assert_eq!(editor.live_window(), live, "the keys stay where they were");
+    assert!(!editor.has_selection(), "and nothing is selected");
+    // Twice on the rule where it stands now: that row equal again.
+    let rule = page_areas(&editor, &config, screen, 0).dividers[1];
+    for _ in 0..2 {
+        act(&mut editor, &mut pointer, "down", (rule.x, rule.y + 4));
+        act(&mut editor, &mut pointer, "up", (rule.x, rule.y + 4));
+    }
+    assert_eq!(widths(&editor), [39, 39, 39, 41]);
+}
+
+/// **In a stack the upper window's status line is the handle**, anywhere
+/// along it: dragged, the edge under it follows the pointer's row. The
+/// lowest window's line holds nothing, and a drag that begins in the text
+/// selects text and sizes no window.
+#[test]
+fn a_status_line_over_another_window_drags_the_edge_and_the_lowest_holds_nothing() {
+    let text: String = (1..=60)
+        .map(|n| format!("第{n}行，雲深不知處。\n"))
+        .collect();
+    let mut editor = editor_with(&text);
+    let config = Config::default();
+    // 1 | (2 / 3), the keys in 3.
+    editor.execute(":vsplit").unwrap();
+    editor.execute(":hsplit").unwrap();
+    let size = ratatui::layout::Size::new(121, 31);
+    let screen = Rect::new(0, 0, size.width, size.height);
+    let mut seats = Seats::default();
+    let mut pointer = Pointer::default();
+    let lines = |editor: &Editor| page_areas(editor, &config, screen, 0).lines;
+    let was = lines(&editor);
+    let (upper, lower, left) = (was[1], was[2], was[0]);
+    assert_eq!(upper.y + 1 + (lower.y - upper.y), lower.y + 1);
+    let mut act = |editor: &mut Editor, pointer: &mut Pointer, kind: &str, at: (u16, u16)| {
+        mouse_at(editor, &config, size, &mut seats, pointer, kind, at)
+    };
+    // Far along the line, not at its start.
+    let x = upper.x + upper.width - 4;
+    act(&mut editor, &mut pointer, "down", (x, upper.y));
+    assert!(pointer.edge.is_some());
+    assert_eq!(
+        editor.live_window(),
+        editor.windows().leaves()[1],
+        "a press on a status line gives its window the keys"
+    );
+    act(&mut editor, &mut pointer, "drag", (x - 9, upper.y + 5));
+    assert_eq!(
+        lines(&editor)[1].y,
+        upper.y + 5,
+        "the line is under the pointer"
+    );
+    assert_eq!(lines(&editor)[2].y, lower.y, "the foot of the column stays");
+    act(&mut editor, &mut pointer, "drag", (x, 200));
+    assert_eq!(
+        lines(&editor)[1].y,
+        lower.y - 3,
+        "the lower window keeps its floor of three rows"
+    );
+    act(&mut editor, &mut pointer, "up", (x, 200));
+    // The lowest lines of both columns are no edge.
+    for line in [lines(&editor)[2], left] {
+        act(&mut editor, &mut pointer, "down", (line.x + 5, line.y));
+        assert_eq!(pointer.edge, None, "nothing under it to size");
+        act(&mut editor, &mut pointer, "drag", (line.x + 5, line.y - 6));
+        act(&mut editor, &mut pointer, "up", (line.x + 5, line.y - 6));
+    }
+    assert_eq!(lines(&editor)[1].y, lower.y - 3);
+    assert_eq!(lines(&editor)[2].y, lower.y);
+    // A drag from the text across the status line and the rule is a
+    // selection, and the windows are where they were.
+    let before = page_areas(&editor, &config, screen, 0);
+    let pane = before.panes[1];
+    act(&mut editor, &mut pointer, "down", (pane.x + 8, pane.y + 1));
+    assert_eq!(pointer.edge, None);
+    act(&mut editor, &mut pointer, "drag", (pane.x + 12, pane.y + 3));
+    act(
+        &mut editor,
+        &mut pointer,
+        "drag",
+        (pane.x + 12, before.lines[1].y),
+    );
+    act(
+        &mut editor,
+        &mut pointer,
+        "drag",
+        (before.dividers[0].x, pane.y + 2),
+    );
+    act(
+        &mut editor,
+        &mut pointer,
+        "up",
+        (before.dividers[0].x, pane.y + 2),
+    );
+    assert!(editor.has_selection(), "the drag selected text");
+    let after = page_areas(&editor, &config, screen, 0);
+    assert_eq!(after.lines, before.lines);
+    assert_eq!(after.dividers, before.dividers);
+    // Twice on the upper line: the stack equal again.
+    let line = lines(&editor)[1];
+    for _ in 0..2 {
+        act(&mut editor, &mut pointer, "down", (line.x + 3, line.y));
+        act(&mut editor, &mut pointer, "up", (line.x + 3, line.y));
+    }
+    assert_eq!(lines(&editor)[1].y, upper.y);
+    // Zen draws no status line, so a stack has no handle there.
+    editor.execute(":view-zen").unwrap();
+    let areas = page_areas(&editor, &config, screen, 0);
+    let (x, y) = (
+        areas.panes[1].x + 3,
+        areas.panes[1].y + areas.panes[1].height - 1,
+    );
+    assert_eq!(
+        crate::mouse::window_edge_at(&editor, &config, Some(size), &seats, left_click(x, y)),
+        None
+    );
+}

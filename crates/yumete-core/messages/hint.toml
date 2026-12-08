@@ -1340,6 +1340,12 @@ zhs = "关闭窗口但不退出"
 en = "close window, don't quit"
 
 [[message]]
+# C-w =：每一排窗口重新平分（草稿）
+key = "hint.region.equal"
+zhs = "各窗口平分"
+en = "equal sizes"
+
+[[message]]
 # C-w x(vim)：和下一個窗口對調
 key = "hint.region.exchange"
 zhs = "与下一个窗口交换"
@@ -1376,6 +1382,12 @@ zhs = "按方向切换"
 en = "go in that direction"
 
 [[message]]
+# C-w _：窗口高度設為計數那麼多行，沒有計數就儘量高（草稿）
+key = "hint.region.height"
+zhs = "高度设为计数；无计数则最高"
+en = "height to the count, or the most"
+
+[[message]]
 # C-w E / C-w I：開出來並且走進去
 key = "hint.region.into-bar"
 zhs = "进入左/右侧栏"
@@ -1398,6 +1410,12 @@ en = "previous window"
 key = "hint.region.last-file-below"
 zhs = "下方打开上一个文件"
 en = "previous file, below"
+
+[[message]]
+# C-w <：窗口窄一列，計數是幾列（草稿）
+key = "hint.region.narrower"
+zhs = "减小宽度"
+en = "narrower"
 
 [[message]]
 # C-w 提示：n 開一個空白窗口（helix 那裏是一組，後面跟 s 或 v）
@@ -1448,6 +1466,12 @@ zhs = "本排窗口向前轮换"
 en = "rotate this row back"
 
 [[message]]
+# C-w -：窗口矮一行，計數是幾行（草稿）
+key = "hint.region.shorter"
+zhs = "减小高度"
+en = "shorter"
+
+[[message]]
 # C-w s：切一刀，分成上下兩個編輯區
 key = "hint.region.split"
 zhs = "向下拆分"
@@ -1478,6 +1502,12 @@ zhs = "与该方向的窗口交换"
 en = "swap with the window that way"
 
 [[message]]
+# C-w +：窗口高一行，計數是幾行（草稿）
+key = "hint.region.taller"
+zhs = "增加高度"
+en = "taller"
+
+[[message]]
 # C-w/空格 w 那一組的標題
 key = "hint.region.title"
 zhs = "区域"
@@ -1500,6 +1530,24 @@ en = "toggle the left / right sidebar"
 key = "hint.region.transpose"
 zhs = "并排与上下互换"
 en = "flip the split: beside / below"
+
+[[message]]
+# C-w >：窗口寬一列，計數是幾列（草稿）
+key = "hint.region.wider"
+zhs = "增加宽度"
+en = "wider"
+
+[[message]]
+# C-w |：窗口寬度設為計數那麼多列，沒有計數就儘量寬（草稿）
+key = "hint.region.width"
+zhs = "宽度设为计数；无计数则最宽"
+en = "width to the count, or the most"
+
+[[message]]
+# C-w m：這個窗口佔滿整個編輯區，再按一次還原（草稿）
+key = "hint.region.zoom"
+zhs = "放大此窗口，再按还原"
+en = "zoom this window, or back"
 
 [[message]]
 # " 之後那張小表：# 那一行(選區序號，#405 Phase 3)

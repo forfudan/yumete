@@ -703,8 +703,9 @@ impl Editor {
         self.window_neighbour(self.live, direction)
     }
 
-    /// The windows laid on a nominal screen — the tree splits by halves, so
-    /// which window is where does not depend on the real size.
+    /// The windows laid on a nominal screen — a window's share of its row
+    /// is a share of whatever room there is, so which window is where does
+    /// not depend on the real size.
     fn window_neighbour(
         &self,
         id: crate::window::WindowId,

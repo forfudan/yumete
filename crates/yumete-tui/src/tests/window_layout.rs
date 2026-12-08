@@ -903,3 +903,201 @@ fn the_rule_says_which_sidebar_has_the_keys() {
     let buffer = render(&editor, &config, 80, 10);
     assert_eq!(walls(&buffer), [false; 4], "鍵在正文裏，誰都不金");
 }
+
+/// **A rule between two windows carries the grip a sidebar's wall has**,
+/// on the two rows at its middle; the status line that bounds a stack
+/// shows none.
+#[test]
+fn a_rule_between_windows_carries_the_grip() {
+    let mut editor = editor_with("秋水共長天一色。\n");
+    let config = Config::default();
+    editor.execute(":vsplit").unwrap();
+    editor.execute(":vsplit").unwrap();
+    editor.execute(":hsplit").unwrap();
+    let (w, h) = (120u16, 30u16);
+    let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
+    let buffer = render(&editor, &config, w, h);
+    assert_eq!(areas.dividers.len(), 2);
+    for rule in &areas.dividers {
+        let gripped: Vec<u16> = (rule.y..rule.y + rule.height)
+            .filter(|&y| buffer[(rule.x, y)].symbol() == BORDER_GRIP)
+            .collect();
+        let middle = rule.y + (rule.height - 2) / 2;
+        assert_eq!(gripped, vec![middle, middle + 1], "two rows at the middle");
+        assert!((rule.y..rule.y + rule.height).all(|y| is_rule(&buffer, rule.x, y)));
+    }
+    for line in &areas.lines {
+        assert!(
+            (line.x..line.x + line.width).all(|x| buffer[(x, line.y)].symbol() != BORDER_GRIP),
+            "no grip on a status line"
+        );
+    }
+    // A rule one row high is all grip; none has no cell to draw.
+    assert_eq!(
+        crate::frame::grip_cells(yumete_core::window::Split::Beside, Rect::new(7, 3, 1, 1)),
+        [(7, 3)]
+    );
+    assert!(
+        crate::frame::grip_cells(yumete_core::window::Split::Beside, Rect::new(7, 3, 1, 0))
+            .is_empty()
+    );
+}
+
+/// **A zoomed window is drawn alone over the whole text area**: no rule,
+/// no other window's text or status line, and its own line saying which
+/// window of how many it is. The others keep a place of no size in the
+/// order, which everything that reads the layout has to take: a frame, a
+/// click, a drag, the wheel, the scrollbar's thumb, the heading path, the
+/// layout's number, a vertical page, the keys in a sidebar. Unzoomed, each
+/// window is where it was, scrolled as it was.
+#[test]
+fn a_zoomed_window_is_drawn_alone_and_the_rest_keep_their_places() {
+    let text: String = (1..=80).map(|n| format!("第{n}行，風過竹林。\n")).collect();
+    let mut editor = editor_with(&text);
+    let config = Config::default();
+    editor.execute(":view-heading-path on").unwrap();
+    editor.execute(":vsplit").unwrap();
+    editor.execute(":hsplit").unwrap();
+    for _ in 0..40 {
+        editor.on_key(Key::Char('j'));
+    }
+    // 1 | (2 / 3): the keys go to 2, in the middle of the order.
+    editor.on_key(Key::Ctrl('w'));
+    editor.on_key(Key::Char('k'));
+    let (w, h) = (120u16, 30u16);
+    let size = Some(ratatui::layout::Size::new(w, h));
+    let screen = Rect::new(0, 0, w, h);
+    let mut seats = Seats::default();
+    let frame = |editor: &Editor, seats: &mut Seats| {
+        crate::theme::settle(&config, None);
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), seats, None))
+            .unwrap();
+        terminal.backend().buffer().clone()
+    };
+    frame(&editor, &mut seats);
+    let before = page_areas(&editor, &config, screen, 0);
+    let tops: Vec<_> = (0..3).map(|i| seats[i].top).collect();
+    assert_eq!(editor.live_pane(), 1);
+    let unzoomed = layout_of(&editor, &config, ratatui::layout::Size::new(w, h));
+
+    editor.execute(":window-zoom").unwrap();
+    let areas = page_areas(&editor, &config, screen, 0);
+    assert!(areas.dividers.is_empty());
+    assert_eq!(areas.panes.len(), 3);
+    for i in [0, 2] {
+        for rect in [
+            areas.panes[i],
+            areas.lines[i],
+            areas.bars[i],
+            areas.paths[i],
+        ] {
+            assert_eq!(rect.width * rect.height, 0, "window {i} has no cell");
+        }
+    }
+    let whole = Rect::new(
+        areas.paths[1].x,
+        areas.paths[1].y,
+        areas.with_bar(1).width,
+        areas.paths[1].height + areas.panes[1].height + areas.lines[1].height,
+    );
+    assert_eq!(whole, areas.text, "the zoomed window has the text area");
+    assert_ne!(
+        layout_of(&editor, &config, ratatui::layout::Size::new(w, h)),
+        unzoomed,
+        "a zoom is a new layout to draw"
+    );
+    let buffer = frame(&editor, &mut seats);
+    let line = row_text(&buffer, areas.lines[1].y);
+    assert!(line.contains(&say!("ui.zoom-of", 2, 3)), "{line}");
+    for y in areas.text.y..areas.text.y + areas.text.height {
+        for x in areas.text.x..areas.text.x + areas.text.width {
+            assert_ne!(buffer[(x, y)].symbol(), BORDER_GRIP, "no rule at {x},{y}");
+        }
+    }
+    assert_eq!(
+        (areas.text.y..areas.text.y + areas.text.height)
+            .filter(|&y| row_text(&buffer, y).contains("NOR"))
+            .count(),
+        1,
+        "one status line"
+    );
+    assert_eq!((seats[0].top, seats[2].top), (tops[0], tops[2]));
+
+    // Wherever the pointer is in the text area, the window is the zoomed one.
+    let live = editor.live_window();
+    let mut pointer = Pointer::default();
+    for rect in [before.panes[0], before.panes[2], before.lines[0]] {
+        let (x, y) = (rect.x + rect.width / 2, rect.y + rect.height / 2);
+        assert_eq!(
+            window_at(&editor, &config, size, &seats, left_click(x, y)),
+            Some(live)
+        );
+        assert_eq!(
+            crate::mouse::window_edge_at(&editor, &config, size, &seats, left_click(x, y)),
+            None
+        );
+        for kind in ["down", "drag", "up"] {
+            left_button(
+                &mut editor,
+                &config,
+                size,
+                &mut seats,
+                &mut pointer,
+                button(kind, x, y + u16::from(kind == "drag")),
+            );
+        }
+        assert_eq!(editor.live_window(), live);
+        assert!(editor.zoomed(), "a click in the window keeps the zoom");
+        wheel_scroll(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            notch(false, x, y),
+            1,
+            false,
+        );
+        frame(&editor, &mut seats);
+    }
+    let _ = held_bar(&mut editor, &config, size, &mut seats);
+    let path = areas.paths[1];
+    let _ = crate::heading_path::row_at(
+        &editor,
+        &config,
+        size,
+        &seats,
+        left_click(path.x + 2, path.y),
+    );
+    assert_eq!((seats[0].top, seats[2].top), (tops[0], tops[2]));
+
+    // The keys in a sidebar: the window is zoomed still and says so.
+    editor.on_key(Key::Ctrl('w'));
+    editor.on_key(Key::Char('E'));
+    assert!(editor.panel_focus().is_some() && editor.zoomed());
+    let buffer = frame(&editor, &mut seats);
+    let areas = page_areas(&editor, &config, screen, 0);
+    let line = row_text(&buffer, areas.lines[1].y);
+    assert!(line.contains(&say!("ui.zoom-of", 2, 3)), "{line}");
+    editor.on_key(Key::Ctrl('w'));
+    editor.on_key(Key::Char('l'));
+    assert!(editor.panel_focus().is_none() && editor.zoomed());
+    editor.on_key(Key::Ctrl('w'));
+    editor.on_key(Key::Char('e'));
+    // A vertical page, and zen, each with the zoom.
+    editor.execute(":vertical").unwrap();
+    frame(&editor, &mut seats);
+    editor.execute(":vertical").unwrap();
+    editor.execute(":view-zen").unwrap();
+    frame(&editor, &mut seats);
+    editor.execute(":view-zen off").unwrap();
+    assert!(editor.zoomed());
+
+    editor.execute(":window-zoom off").unwrap();
+    frame(&editor, &mut seats);
+    let after = page_areas(&editor, &config, screen, 0);
+    assert_eq!(after.panes, before.panes);
+    assert_eq!(after.dividers, before.dividers);
+    assert_eq!((seats[0].top, seats[2].top), (tops[0], tops[2]));
+}

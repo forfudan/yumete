@@ -158,6 +158,18 @@ pub enum Command {
     /// `:quit-others` (vim's `:only`, `:on`) — keep this window; the other
     /// windows and the sidebars close.
     QuitOthers,
+    /// `:window-width [N|+N|-N]` and `:window-height [N|+N|-N]` (vim's
+    /// `:resize`) — this window's width or height in cells, set or changed;
+    /// bare, said.
+    WindowSize {
+        along: crate::window::Split,
+        size: Option<crate::window::Size>,
+    },
+    /// `:window-equal` — every row and column of windows shared equally.
+    WindowEqual,
+    /// `:window-zoom [on|off]` — this window over the whole text area, the
+    /// others not drawn; bare, the other way.
+    WindowZoom(Switch),
     /// `:quitall` (alias `:qa`) or `:quitall!` / `:qa!` — leave, however many
     /// files are open.
     QuitAll {
@@ -2283,6 +2295,36 @@ fn switched(p: &Parsed) -> Switch {
         None => Switch::Flip,
         Some(word) => Switch::To(word == "on"),
     }
+}
+
+/// A window's size as `:window-width` and `:window-height` read it: `N`
+/// cells, `+N` more or `-N` fewer; nothing, to be told the size.
+fn cells(p: &Parsed) -> Result<Option<crate::window::Size>, CommandError> {
+    use crate::window::Size;
+    let Some(text) = p.arg(0) else {
+        return Ok(None);
+    };
+    let refused = || CommandError::Wants {
+        command: p.name,
+        value: text.to_string(),
+        wants: Wants::Said("cmd.takes.cells"),
+    };
+    // More than a screen has is as much as it has: the floors stop it.
+    let cells = |digits: &str| -> Result<u16, CommandError> {
+        let all_digits = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+        match all_digits {
+            true => Ok(digits.parse().unwrap_or(u16::MAX)),
+            false => Err(refused()),
+        }
+    };
+    let size = match text.strip_prefix(['+', '-']) {
+        Some(by) => {
+            let by = i32::from(cells(by)?);
+            Size::By(if text.starts_with('-') { -by } else { by })
+        }
+        None => Size::To(cells(text)?),
+    };
+    Ok(Some(size))
 }
 
 /// A subcommand of this command, written with a space instead of a hyphen.
@@ -5048,6 +5090,53 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[],
         build: Some(|_| Ok(Command::QuitOthers)),
+    },
+    Entry {
+        name: "window-width",
+        aliases: &[],
+        help: "cmd.window.width",
+        needs: &[],
+        params: &[Param::Free("cmd.arg.cells")],
+        build: Some(|p| {
+            Ok(Command::WindowSize {
+                along: crate::window::Split::Beside,
+                size: cells(p)?,
+            })
+        }),
+    },
+    Entry {
+        // vim's `:resize` is the height; its width is `:vertical resize`,
+        // a modifier there is none of here.
+        name: "window-height",
+        aliases: &["resize", "res"],
+        help: "cmd.window.height",
+        needs: &[],
+        params: &[Param::Free("cmd.arg.cells")],
+        build: Some(|p| {
+            Ok(Command::WindowSize {
+                along: crate::window::Split::Below,
+                size: cells(p)?,
+            })
+        }),
+    },
+    Entry {
+        name: "window-equal",
+        aliases: &[],
+        help: "cmd.window.equal",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::WindowEqual)),
+    },
+    Entry {
+        name: "window-zoom",
+        aliases: &[],
+        help: "cmd.window.zoom",
+        needs: &[],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| Ok(Command::WindowZoom(switched(p)))),
     },
     Entry {
         name: "quit-all",

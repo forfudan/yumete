@@ -299,6 +299,19 @@ flavor_items! {
         label: "keys.flavor.item.window-sides",
         hint: "keys.flavor.item.window-sides.hint",
     },
+    /// The sizes of windows from the `C-w` group, on keys helix leaves free:
+    /// vim's `+` `-` `<` `>` `=` `_` `|`, and `m` to zoom one window. vim's
+    /// group has the sizes of its own, and this adds only `m` there.
+    WindowSizes => ItemInfo {
+        id: "window_sizes",
+        level: FlavorLevel::Basic,
+        keymaps: &[KeyPreset::Helix, KeyPreset::Vim],
+        keys: &["C-w+", "C-w-", "C-w<", "C-w>", "C-w=", "C-w_", "C-w|", "C-wm"],
+        vim_keys: Some(&["C-wm"]),
+        insert: false,
+        label: "keys.flavor.item.window-sizes",
+        hint: "keys.flavor.item.window-sizes.hint",
+    },
     /// mini.splitjoin's `gS`: the brackets round the cursor,
     /// one item per line, or back onto one line. Free in helix and vim.
     SplitJoin => ItemInfo {

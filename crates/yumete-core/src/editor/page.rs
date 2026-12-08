@@ -1355,6 +1355,8 @@ impl Editor {
         highlight: Option<(usize, usize)>,
         caption: String,
     ) {
+        // What is shown beside is to be seen.
+        self.windows.unzoom();
         let buffer = self.current_buffer().id();
         let at = at.min(self.current_buffer().rope().len_chars());
         let pane = Pane {
@@ -1392,6 +1394,7 @@ impl Editor {
         // with while being handed another file's offsets is a pane that names
         // one document and shows another — and `空格 w` then goes to the one it
         // names.
+        self.windows.unzoom();
         let buffer = self.current_buffer().id();
         let table = self.kept_table();
         match self.other_window().and_then(|w| self.panes.get_mut(&w)) {
@@ -1422,6 +1425,7 @@ impl Editor {
     /// split is the file's.
     pub(super) fn split_window_on(&mut self, how: crate::window::Split, before: bool) -> bool {
         self.leave_a_copy();
+        self.windows.unzoom();
         // **As many as fit**: a split that
         // would leave a window under a line of text or a few columns is
         // refused, so the keys never go into a window that is not drawn.
@@ -1507,6 +1511,7 @@ impl Editor {
     /// **helix's `C-w t` (`transpose_view`)**: the split this window is a
     /// half of turns, beside to below and back, when the halves still fit.
     pub(super) fn transpose_window(&mut self) {
+        self.windows.unzoom();
         let mut tried = self.windows.clone();
         if tried.transpose(self.live) {
             self.lay_out_if_it_fits(tried);
@@ -1534,6 +1539,7 @@ impl Editor {
         if self.panel_focus().is_some() {
             return;
         }
+        self.windows.unzoom();
         let mut tried = self.windows.clone();
         if tried.to_edge(self.live, edge, false) {
             self.lay_out_if_it_fits(tried);
@@ -1548,6 +1554,7 @@ impl Editor {
         if self.panel_focus().is_some() {
             return;
         }
+        self.windows.unzoom();
         if let Some(other) = self.windows.exchange(self.live, nth) {
             self.switch_to(other);
         }
@@ -1560,6 +1567,7 @@ impl Editor {
         if self.panel_focus().is_some() || self.windows.len() < 2 {
             return;
         }
+        self.windows.unzoom();
         if !self.windows.rotate(self.live, forward) {
             self.status = say!("pane.cannot-rotate");
         }
@@ -1571,6 +1579,7 @@ impl Editor {
         if self.panel_focus().is_some() {
             return;
         }
+        self.windows.unzoom();
         if let Some(other) = self.window_neighbour_for_swap(direction) {
             self.windows.swap(self.live, other);
         }
@@ -1579,6 +1588,136 @@ impl Editor {
     /// The smallest window a split may make.
     pub(super) const WINDOW_MIN_ROWS: u16 = 3;
     pub(super) const WINDOW_MIN_COLUMNS: u16 = 8;
+
+    /// …and the smallest a resize leaves one.
+    const WINDOW_FLOORS: crate::window::Floors = crate::window::Floors {
+        columns: Self::WINDOW_MIN_COLUMNS,
+        rows: Self::WINDOW_MIN_ROWS,
+    };
+
+    /// **`:window-width`, `:window-height` and the `C-w` keys behind
+    /// them**: this window's width or height set or changed, in cells
+    /// ([`crate::window::Windows::resize`]). The same under every keymap.
+    /// Nothing before the first frame has said how large the text area is,
+    /// and nothing from a sidebar, which has a border of its own to drag.
+    pub(super) fn resize_window(&mut self, along: crate::window::Split, size: crate::window::Size) {
+        if self.panel_focus().is_some() {
+            return;
+        }
+        if let Some(area) = self.text_area.get() {
+            self.windows
+                .resize(self.live, along, size, area, Self::WINDOW_FLOORS);
+        }
+    }
+
+    /// `C-w +` `-` `>` `<`: `count` cells more, or fewer.
+    pub(super) fn resize_window_by(
+        &mut self,
+        along: crate::window::Split,
+        count: usize,
+        more: bool,
+    ) {
+        let cells = count.min(0xffff) as i32;
+        let cells = if more { cells } else { -cells };
+        self.resize_window(along, crate::window::Size::By(cells));
+    }
+
+    /// `C-w _` and `C-w |`: the count's cells, or with none as many as the
+    /// other windows of the row can spare (vim's, measured in nvim).
+    pub(super) fn resize_window_to(&mut self, along: crate::window::Split, count: Option<usize>) {
+        let size = match count {
+            Some(cells) => crate::window::Size::To(cells.min(0xffff) as u16),
+            None => crate::window::Size::Most,
+        };
+        self.resize_window(along, size);
+    }
+
+    /// The bare `:window-width` or `:window-height`: how many cells this
+    /// window has that way, its status line counted in its height.
+    pub(super) fn say_the_window_size(&mut self, along: crate::window::Split) {
+        let Some(area) = self.text_area.get() else {
+            return;
+        };
+        let (placed, _) = self.windows.place(area);
+        let Some(mine) = placed.iter().find(|p| p.id == self.live) else {
+            return;
+        };
+        self.status = match along {
+            crate::window::Split::Beside => say!("pane.width", mine.area.width),
+            crate::window::Split::Below => say!("pane.height", mine.area.height),
+        };
+    }
+
+    /// `:window-equal`, `C-w =`: every row and column shared equally again.
+    pub(super) fn equalise_windows(&mut self) {
+        self.windows.equalise();
+    }
+
+    /// **A drag of the edge between two windows**, to the cell the pointer
+    /// is on: the rule's column, or the row of the upper window's status
+    /// line. `edge` is how the edge lies and the windows either side of it,
+    /// as [`crate::window::Rule`] names them. `false` when it does not move.
+    pub fn drag_window_edge(
+        &mut self,
+        edge: (
+            crate::window::Split,
+            crate::window::WindowId,
+            crate::window::WindowId,
+        ),
+        to: u16,
+    ) -> bool {
+        match self.text_area.get() {
+            Some(area) => self.windows.drag(edge, to, area, Self::WINDOW_FLOORS),
+            None => false,
+        }
+    }
+
+    /// A double click on an edge: its row shared equally again.
+    pub fn equalise_window_row(
+        &mut self,
+        edge: (
+            crate::window::Split,
+            crate::window::WindowId,
+            crate::window::WindowId,
+        ),
+    ) -> bool {
+        self.windows.equalise_row(edge)
+    }
+
+    /// **`:window-zoom`, `C-w m`**: the window with the keys over the
+    /// whole text area, the others not drawn and the layout kept for when
+    /// it is switched off. Not kept in a session. Going to another window,
+    /// and whatever moves, sizes, opens or closes one, switches it off
+    /// first.
+    pub(super) fn zoom_window(&mut self, on: crate::command::Switch) {
+        let want = on.over(self.zoomed());
+        if want && self.windows.len() < 2 {
+            self.status = say!("pane.zoom-one-window");
+            return;
+        }
+        self.status = match want {
+            true => {
+                self.windows.zoom(self.live);
+                say!("pane.zoom-on")
+            }
+            false => {
+                self.windows.unzoom();
+                say!("pane.zoom-off")
+            }
+        };
+    }
+
+    /// Whether a window is zoomed.
+    pub fn zoomed(&self) -> bool {
+        self.windows.zoomed().is_some()
+    }
+
+    /// **What a zoomed window's status line says**: which window of how
+    /// many it is, counted in the order `C-w w` walks. `None` unzoomed.
+    pub fn zoom_place(&self) -> Option<(usize, usize)> {
+        let zoomed = self.windows.zoomed()?;
+        Some((self.windows.index_of(zoomed)? + 1, self.windows.len()))
+    }
 
     /// The text area the front end laid the windows out in this frame.
     pub fn note_text_area(&self, area: crate::window::Area) {
@@ -1747,6 +1886,8 @@ impl Editor {
             .retain(|&w| w != window && w != leaving && self.windows.has(w));
         self.window_history.insert(0, leaving);
         self.live = window;
+        // A zoom is of the window the keys were in.
+        self.windows.unzoom();
         self.refresh_goal_column();
         true
     }

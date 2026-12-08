@@ -65,11 +65,18 @@ enum Node {
     /// `rtl`: a **beside** split laid out from the right, its first half on
     /// the right. Always `false` below, so a column is one column however
     /// its splits were made.
+    ///
+    /// `shares`: **the weight of each half in its row**, the row's room
+    /// being shared in proportion to them. A run of splits lying alike is
+    /// one row, so a half that only carries the run on has no weight of
+    /// its own: its number is the sum of the weights under it, which is
+    /// what it weighs the moment the run is taken apart.
     Split {
         how: Split,
         rtl: bool,
         first: Box<Node>,
         second: Box<Node>,
+        shares: (u32, u32),
     },
 }
 
@@ -78,6 +85,26 @@ enum Node {
 pub struct Windows {
     root: Node,
     next: WindowId,
+    /// The window laid over the whole area while the others wait, the tree
+    /// as it was ([`Self::zoom`]).
+    zoomed: Option<WindowId>,
+}
+
+/// **The smallest a window is left**: what a split is refused under, and
+/// where a resize stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Floors {
+    pub columns: u16,
+    pub rows: u16,
+}
+
+/// What a resize asks for, in cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Size {
+    To(u16),
+    By(i32),
+    /// As large as the floors of the others in the row allow.
+    Most,
 }
 
 /// One window's place on screen, and the rule drawn after it when it has a
@@ -105,6 +132,7 @@ impl Default for Windows {
         Windows {
             root: Node::Window(1),
             next: 2,
+            zoomed: None,
         }
     }
 }
@@ -189,6 +217,7 @@ impl Windows {
                         rtl,
                         first: Box::new(Node::Window(first)),
                         second: Box::new(Node::Window(second)),
+                        shares: (1, 1),
                     };
                     true
                 }
@@ -200,6 +229,7 @@ impl Windows {
             }
         }
         let fresh = self.next;
+        let (row, was_at) = self.row_weights(at);
         if !go(
             &mut self.root,
             at,
@@ -211,12 +241,65 @@ impl Windows {
             return None;
         }
         self.next += 1;
+        self.zoomed = None;
+        self.edit_row_of(fresh, |weights, _, _| {
+            // Split across its row, the two are a row of their own.
+            if row.len() < 2 || weights.len() != row.len() + 1 {
+                return;
+            }
+            if shares_equally(all_alike(&row)) {
+                return weights.fill(1);
+            }
+            // The two halves share what the window had, less the rule that
+            // now stands between them, and the row's others keep theirs.
+            let whole = row[was_at]
+                .saturating_sub(u32::from(how == Split::Beside))
+                .max(2);
+            weights[..was_at].copy_from_slice(&row[..was_at]);
+            weights[was_at] = whole - whole / 2;
+            weights[was_at + 1] = whole / 2;
+            weights[was_at + 2..].copy_from_slice(&row[was_at + 1..]);
+        });
+        self.mend();
         Some(fresh)
     }
 
     /// Close window `id`; its sibling takes the whole of their split. The
     /// last window cannot be closed: `false`.
+    ///
+    /// **Its room goes to its heir** ([`Self::heir`]) in a row sized by
+    /// hand; a row nobody sized stays equal.
     pub fn close(&mut self, id: WindowId) -> bool {
+        if self.len() < 2 || !self.has(id) {
+            return false;
+        }
+        self.zoomed = None;
+        // The window weighs nothing before it goes, so every sum above it
+        // is already the sum without it.
+        self.edit_row_of(id, |weights, at, how| {
+            let untouched = all_alike(weights);
+            let gone = std::mem::take(&mut weights[at]);
+            let heir = match at + 1 < weights.len() {
+                true => at + 1,
+                false => at.saturating_sub(1),
+            };
+            match shares_equally(untouched) {
+                true => weights.fill(1),
+                // …and the rule that stood between the two.
+                false => {
+                    weights[heir] = weights[heir]
+                        .saturating_add(gone)
+                        .saturating_add(u32::from(how == Split::Beside))
+                }
+            }
+            weights[at] = 0;
+        });
+        let closed = self.close_in_the_tree(id);
+        self.mend();
+        closed
+    }
+
+    fn close_in_the_tree(&mut self, id: WindowId) -> bool {
         fn go(node: &mut Node, id: WindowId) -> bool {
             let Node::Split { first, second, .. } = node else {
                 return false;
@@ -297,6 +380,7 @@ impl Windows {
                     rtl,
                     first,
                     second,
+                    ..
                 } => {
                     out.push(Step::Split(*how, *rtl));
                     walk(first, out);
@@ -315,6 +399,7 @@ impl Windows {
             return false;
         }
         self.root = Node::Window(id);
+        self.zoomed = None;
         true
     }
 
@@ -325,6 +410,11 @@ impl Windows {
     /// out from the right (a session may still hold one) has its halves
     /// trade order as it turns, or its left window would go to the bottom.
     /// `false` when `id` is no half of a split.
+    ///
+    /// **The two halves keep their weights**: a half that carried a row on
+    /// stands in the turned split with the sum of what it holds, and one
+    /// that now carries the turned row on shares its own weight out among
+    /// what it holds ([`Self::mend`]).
     pub fn transpose(&mut self, id: WindowId) -> bool {
         fn go(node: &mut Node, id: WindowId) -> bool {
             let Node::Split {
@@ -332,6 +422,7 @@ impl Windows {
                 rtl,
                 first,
                 second,
+                shares,
             } = node
             else {
                 return false;
@@ -341,6 +432,7 @@ impl Windows {
             {
                 if *how == Split::Beside && *rtl {
                     std::mem::swap(first, second);
+                    *shares = (shares.1, shares.0);
                 }
                 *how = match how {
                     Split::Beside => Split::Below,
@@ -351,7 +443,12 @@ impl Windows {
             }
             go(first, id) || go(second, id)
         }
-        go(&mut self.root, id)
+        let turned = go(&mut self.root, id);
+        if turned {
+            self.zoomed = None;
+            self.mend();
+        }
+        turned
     }
 
     /// **helix's `C-w H` `J` `K` `L` (`swap_view_*`)**: two windows trade
@@ -372,6 +469,7 @@ impl Windows {
             return false;
         }
         go(&mut self.root, a, b);
+        self.zoomed = None;
         true
     }
 
@@ -434,6 +532,7 @@ impl Windows {
             }
         }
         go(&mut self.root, &row, &moved);
+        self.zoomed = None;
         true
     }
 
@@ -442,7 +541,7 @@ impl Windows {
     /// `rtl` makes the new beside split one laid out from the right, as on
     /// a 縱書 page, where the second half is the left one; the window lands
     /// on the edge asked for either way. `false` when `id` is the only
-    /// window.
+    /// window. The split at the root is a new one, equal.
     pub fn to_edge(&mut self, id: WindowId, edge: Direction, rtl: bool) -> bool {
         if self.len() < 2 || !self.close(id) {
             return false;
@@ -454,12 +553,14 @@ impl Windows {
             rtl,
             first,
             second,
+            shares: (1, 1),
         };
         let below = |first, second| Node::Split {
             how: Split::Below,
             rtl: false,
             first,
             second,
+            shares: (1, 1),
         };
         self.root = match (edge, rtl) {
             (Direction::Left, false) | (Direction::Right, true) => beside(one, rest),
@@ -467,86 +568,105 @@ impl Windows {
             (Direction::Up, _) => below(one, rest),
             (Direction::Down, _) => below(rest, one),
         };
+        // The window takes half of the screen and the rest keep their
+        // shares of the other half; rows nobody sized are one equal row.
+        self.mend();
         true
     }
 
     /// The windows laid into `area`, with the rules between them. The
-    /// windows of a row or column share its room equally less the rules,
-    /// as vim's (`equalalways`) and helix's do; what does not divide goes
-    /// to the last. A **beside** row opened from the right is laid out
-    /// from the right, as a 縱書 page reads — each split by its own order,
-    /// never by the page the keys are on now.
+    /// windows of a row or column share its room, less the rules, in
+    /// proportion to their weights — equally until one is sized, as vim's
+    /// (`equalalways`) and helix's do; what does not divide goes to the
+    /// last. A **beside** row opened from the right is laid out from the
+    /// right, as a 縱書 page reads — each split by its own order, never by
+    /// the page the keys are on now.
     ///
     /// **Only a beside split has a rule.** Every window's area ends in its
     /// own status line, so in a stack the upper window's line is the
     /// boundary, as in helix and vim: a rule there would be a second one.
+    ///
+    /// **A zoomed window has the whole of `area`** and the others none: an
+    /// empty area each, in their places in tree order, and no rule.
     pub fn place(&self, area: Area) -> (Vec<Placed>, Vec<Rule>) {
-        fn go(node: &Node, area: Area, out: &mut Vec<Placed>, rules: &mut Vec<Rule>) {
-            let Some((how, rtl)) = lie_of(node) else {
+        if let Some(zoomed) = self.zoomed() {
+            let placed = self
+                .leaves()
+                .into_iter()
+                .map(|id| Placed {
+                    id,
+                    area: match id == zoomed {
+                        true => area,
+                        false => Area::new(area.x, area.y, 0, 0),
+                    },
+                })
+                .collect();
+            return (placed, Vec::new());
+        }
+        let (placed, rules, _) = self.lay(area);
+        (placed, rules)
+    }
+
+    /// **Where a stack is taken hold of**: for each window with another
+    /// under it in its column, the last row of its place — its status
+    /// line, or the status lines of what stands side by side in it. `how`
+    /// is [`Split::Below`], `first` and `second` the windows either side
+    /// as a [`Rule`]'s are. None while a window is zoomed.
+    pub fn stack_edges(&self, area: Area) -> Vec<Rule> {
+        match self.zoomed() {
+            Some(_) => Vec::new(),
+            None => self.lay(area).2,
+        }
+    }
+
+    /// The tree laid into `area` whatever is zoomed: every window, the
+    /// rules of the beside rows, and the edges inside the stacks.
+    fn lay(&self, area: Area) -> (Vec<Placed>, Vec<Rule>, Vec<Rule>) {
+        fn go(
+            node: &Node,
+            area: Area,
+            out: &mut Vec<Placed>,
+            rules: &mut Vec<Rule>,
+            edges: &mut Vec<Rule>,
+        ) {
+            let Some(lie) = lie_of(node) else {
                 if let Node::Window(id) = node {
                     out.push(Placed { id: *id, area });
                 }
                 return;
             };
             let mut row = Vec::new();
-            children(node, (how, rtl), &mut row);
-            let n = row.len() as u16;
-            let length = match how {
-                Split::Below => area.height,
-                Split::Beside => area.width,
-            };
-            let gap = u16::from(how == Split::Beside);
-            let share = length.saturating_sub((n - 1) * gap) / n;
-            let mut from = 0u16;
-            for (i, child) in row.iter().enumerate() {
-                let last = i + 1 == row.len();
-                let size = match last {
-                    true => length.saturating_sub(from),
-                    false => share,
+            children(node, lie, &mut row);
+            let parts = parts(lie, area, &weights(node, lie));
+            for (i, (child, (part, edge))) in row.iter().zip(parts).enumerate() {
+                go(child, part, out, rules, edges);
+                let Some(next) = row.get(i + 1) else {
+                    continue;
                 };
-                let (part, rule) = match how {
-                    Split::Below => (
-                        Area::new(area.x, area.y + from, area.width, size),
-                        Area::new(area.x, area.y + from + size, area.width, 1),
-                    ),
-                    Split::Beside => {
-                        let x = match rtl {
-                            true => area.x + length.saturating_sub(from + size),
-                            false => area.x + from,
-                        };
-                        let rule_x = match rtl {
-                            true => x.saturating_sub(1),
-                            false => x + size,
-                        };
-                        (
-                            Area::new(x, area.y, size, area.height),
-                            Area::new(rule_x, area.y, 1, area.height),
-                        )
-                    }
+                let edge = Rule {
+                    area: edge,
+                    how: lie.0,
+                    first: last_leaf(child),
+                    second: first_leaf(next),
                 };
-                go(child, part, out, rules);
-                if !last && gap > 0 {
-                    rules.push(Rule {
-                        area: rule,
-                        how,
-                        first: last_leaf(child),
-                        second: first_leaf(row[i + 1]),
-                    });
+                match lie.0 {
+                    Split::Beside => rules.push(edge),
+                    Split::Below if part.height > 0 => edges.push(edge),
+                    Split::Below => {}
                 }
-                from = (from + size + gap).min(length);
             }
         }
-        let mut out = Vec::new();
-        let mut rules = Vec::new();
-        go(&self.root, area, &mut out, &mut rules);
-        (out, rules)
+        let (mut out, mut rules, mut edges) = (Vec::new(), Vec::new(), Vec::new());
+        go(&self.root, area, &mut out, &mut rules, &mut edges);
+        (out, rules, edges)
     }
 
     /// The window in `direction` from `id` on a screen laid out as `area`:
     /// the one whose area the step from `id`'s edge lands in, nearest to the
-    /// middle of that edge. `None` at the screen's edge.
+    /// middle of that edge. `None` at the screen's edge. Read from the
+    /// tree, so a zoomed window still has its neighbours.
     pub fn neighbour(&self, id: WindowId, direction: Direction, area: Area) -> Option<WindowId> {
-        let (placed, _) = self.place(area);
+        let (placed, _, _) = self.lay(area);
         let me = placed.iter().find(|p| p.id == id)?.area;
         let (x, y) = match direction {
             Direction::Left => (me.x.checked_sub(2)?, me.y + me.height / 2),
@@ -558,6 +678,517 @@ impl Windows {
             .iter()
             .find(|p| p.id != id && p.area.contains(x, y))
             .map(|p| p.id)
+    }
+
+    /// **Zoom**: `id` laid over the whole area, the others not drawn, the
+    /// tree and every weight as they were. `false` with one window, which
+    /// has the whole area already, and for no window.
+    pub fn zoom(&mut self, id: WindowId) -> bool {
+        if self.len() < 2 || !self.has(id) {
+            return false;
+        }
+        self.zoomed = Some(id);
+        true
+    }
+
+    /// Lay every window out again. `false` when none was zoomed.
+    pub fn unzoom(&mut self) -> bool {
+        self.zoomed.take().is_some()
+    }
+
+    /// The window zoomed, while it is one.
+    pub fn zoomed(&self) -> Option<WindowId> {
+        self.zoomed.filter(|&id| self.has(id))
+    }
+
+    /// **Set the width (`along` [`Split::Beside`]) or the height
+    /// ([`Split::Below`]) of `id`'s place** in the nearest row lying that
+    /// way round it: for a window in a column a width is the column's, as
+    /// in vim. The next window of the row pays or is paid, the one before
+    /// for the last (measured in nvim); it is taken no smaller than its
+    /// floor, and no window further along is pushed. [`Size::Most`] leaves
+    /// every other one of the row at its floor.
+    ///
+    /// **The row's cells are read, changed and written back as its
+    /// weights**, so the change is exact to the cell, and the row comes
+    /// back to these cells whenever `area` comes back to this size.
+    /// `false` when no row lies that way round `id`.
+    pub fn resize(
+        &mut self,
+        id: WindowId,
+        along: Split,
+        size: Size,
+        area: Area,
+        floors: Floors,
+    ) -> bool {
+        self.zoomed = None;
+        let holds = |node: &Node| lie_of(node).is_some_and(|lie| lie.0 == along) && has(node, id);
+        // The innermost such row is the last one met on the way down.
+        let mut rows = 0;
+        self.each_row(area, &mut |node, _| {
+            rows += usize::from(holds(node));
+            false
+        });
+        let mut met = 0;
+        let done = self.each_row(area, &mut |node, area| {
+            met += usize::from(holds(node));
+            if met < rows || !holds(node) {
+                return false;
+            }
+            let mut row = Row::of(node, area, floors);
+            let Some(me) = row.kids.iter().position(|kid| kid.contains(&id)) else {
+                return false;
+            };
+            let other = match me + 1 < row.cells.len() {
+                true => me + 1,
+                false => me.saturating_sub(1),
+            };
+            match size {
+                Size::To(cells) => row.trade(me, other, cells),
+                Size::By(cells) => {
+                    let to = (i64::from(row.cells[me]) + i64::from(cells)).clamp(0, 0xffff);
+                    row.trade(me, other, to as u16)
+                }
+                Size::Most => row.most(me),
+            }
+            row.write(node);
+            true
+        });
+        self.mend();
+        done
+    }
+
+    /// **Move the edge between two windows to cell `to`** — a column for a
+    /// rule, a row for a stack's edge — as a drag of it does. `how`,
+    /// `first` and `second` are the [`Rule`]'s: the edge belongs to the row
+    /// that made it, so the rule beside a column moves the whole column.
+    /// Only the two places either side change, each no smaller than its
+    /// floor. `false` when there is no such edge or it stays where it is.
+    pub fn drag(
+        &mut self,
+        (how, first, second): (Split, WindowId, WindowId),
+        to: u16,
+        area: Area,
+        floors: Floors,
+    ) -> bool {
+        self.zoomed = None;
+        let mut moved = false;
+        self.each_row(area, &mut |node, area| {
+            let mut row = Row::of(node, area, floors);
+            let Some(at) = row.edge(how, first, second) else {
+                return false;
+            };
+            let part = row.parts[at];
+            let cells = match (how, row.lie.1) {
+                (Split::Beside, false) => to.saturating_sub(part.x),
+                (Split::Beside, true) => (part.x + part.width).saturating_sub(to + 1),
+                (Split::Below, _) => (to + 1).saturating_sub(part.y),
+            };
+            let was = row.cells[at];
+            row.trade(at, at + 1, cells);
+            moved = row.cells[at] != was;
+            row.write(node);
+            true
+        });
+        self.mend();
+        moved
+    }
+
+    /// **Every row shared equally again** (`C-w =`).
+    pub fn equalise(&mut self) {
+        fn go(node: &mut Node) {
+            if let Node::Split {
+                first,
+                second,
+                shares,
+                ..
+            } = node
+            {
+                *shares = (1, 1);
+                go(first);
+                go(second);
+            }
+        }
+        self.zoomed = None;
+        go(&mut self.root);
+        self.mend();
+    }
+
+    /// The row an edge belongs to shared equally again, as a double click
+    /// on the edge asks. `false` when there is no such edge.
+    pub fn equalise_row(&mut self, (how, first, second): (Split, WindowId, WindowId)) -> bool {
+        self.zoomed = None;
+        let found = self.each_row(Area::default(), &mut |node, area| {
+            let mut row = Row::of(
+                node,
+                area,
+                Floors {
+                    columns: 0,
+                    rows: 0,
+                },
+            );
+            if row.edge(how, first, second).is_none() {
+                return false;
+            }
+            row.cells.fill(1);
+            row.write(node);
+            true
+        });
+        self.mend();
+        found
+    }
+
+    /// The two weights of each split, in the order [`Self::steps`] names
+    /// the splits: what a session keeps beside the tree. `None` for a split
+    /// of a row shared equally, which has nothing to keep.
+    pub fn shares(&self) -> Vec<Option<(u32, u32)>> {
+        fn walk(node: &Node, top: bool, plain: bool, out: &mut Vec<Option<(u32, u32)>>) {
+            let Node::Split {
+                first,
+                second,
+                shares,
+                ..
+            } = node
+            else {
+                return;
+            };
+            let lie = lie_of(node);
+            let plain = match top {
+                true => all_alike(&weights(node, lie.unwrap_or((Split::Below, false)))),
+                false => plain,
+            };
+            out.push((!plain).then_some(*shares));
+            walk(first, lie_of(first) != lie, plain, out);
+            walk(second, lie_of(second) != lie, plain, out);
+        }
+        let mut out = Vec::new();
+        walk(&self.root, true, true, &mut out);
+        out
+    }
+
+    /// Take back what [`Self::shares`] gave, for a tree of the same shape:
+    /// a split with no weights kept is one of an equal row. `false`, and
+    /// nothing changed, when there is not one entry a split.
+    pub fn set_shares(&mut self, kept: &[Option<(u32, u32)>]) -> bool {
+        fn count(node: &Node) -> usize {
+            match node {
+                Node::Window(_) => 0,
+                Node::Split { first, second, .. } => 1 + count(first) + count(second),
+            }
+        }
+        fn go(node: &mut Node, kept: &mut impl Iterator<Item = Option<(u32, u32)>>) {
+            if let Node::Split {
+                first,
+                second,
+                shares,
+                ..
+            } = node
+            {
+                let (a, b) = kept.next().flatten().unwrap_or((1, 1));
+                *shares = (a.max(1), b.max(1));
+                go(first, kept);
+                go(second, kept);
+            }
+        }
+        if count(&self.root) != kept.len() {
+            return false;
+        }
+        go(&mut self.root, &mut kept.iter().copied());
+        self.mend();
+        true
+    }
+
+    /// The weights of the row `id` is a window of, in order, and where
+    /// `id` stands in it. Empty when it is the only window.
+    fn row_weights(&self, id: WindowId) -> (Vec<u32>, usize) {
+        let mut found = (Vec::new(), 0);
+        self.clone()
+            .edit_row_of(id, |weights, at, _| found = (weights.to_vec(), at));
+        found
+    }
+
+    /// Hand the weights of the row `id` is a window of to `edit`, with
+    /// where `id` stands in it and how the row lies, and write back what
+    /// it leaves.
+    fn edit_row_of(&mut self, id: WindowId, edit: impl FnOnce(&mut [u32], usize, Split)) {
+        let mut edit = Some(edit);
+        self.each_row(Area::default(), &mut |node, _| {
+            let Some(lie) = lie_of(node) else {
+                return false;
+            };
+            let mut row = Vec::new();
+            children(node, lie, &mut row);
+            let Some(at) = row.iter().position(|kid| **kid == Node::Window(id)) else {
+                return false;
+            };
+            let mut found = weights(node, lie);
+            if let Some(edit) = edit.take() {
+                edit(&mut found, at, lie.0);
+            }
+            assign(node, lie, &mut found.into_iter());
+            true
+        });
+    }
+
+    /// Call `visit` with each row — the split a run of splits lying alike
+    /// starts at — and the area it is laid into, outer rows first, until
+    /// one answers `true`. `true` when one did.
+    fn each_row(&mut self, area: Area, visit: &mut dyn FnMut(&mut Node, Area) -> bool) -> bool {
+        fn go(node: &mut Node, area: Area, visit: &mut dyn FnMut(&mut Node, Area) -> bool) -> bool {
+            let Some(lie) = lie_of(node) else {
+                return false;
+            };
+            if visit(node, area) {
+                return true;
+            }
+            let parts: Vec<Area> = parts(lie, area, &weights(node, lie))
+                .into_iter()
+                .map(|(part, _)| part)
+                .collect();
+            under(node, lie, &mut parts.into_iter(), visit)
+        }
+        fn under(
+            node: &mut Node,
+            lie: (Split, bool),
+            parts: &mut impl Iterator<Item = Area>,
+            visit: &mut dyn FnMut(&mut Node, Area) -> bool,
+        ) -> bool {
+            let Node::Split { first, second, .. } = node else {
+                return false;
+            };
+            for half in [first, second] {
+                let done = match lie_of(half) == Some(lie) {
+                    true => under(half, lie, parts, visit),
+                    false => go(half, parts.next().unwrap_or_default(), visit),
+                };
+                if done {
+                    return true;
+                }
+            }
+            false
+        }
+        go(&mut self.root, area, visit)
+    }
+
+    /// **Put the weights in order after the tree changed shape.** A half
+    /// that carries a row on must weigh the sum of what it holds; where it
+    /// does not, a row has just been joined to the one round it — a window
+    /// split along its row, a split turned, a column closed down to the row
+    /// inside it — and **what it holds shares the weight it had**, so no
+    /// window outside it moves. Rows nobody sized join as one equal row.
+    /// A row joined is written in its lowest terms, and any equal row as
+    /// ones, which is how a row nobody sized is known.
+    fn mend(&mut self) {
+        /// Each weight of the row under `node` as a fraction of the row,
+        /// `scale` being what the halves above have shared out so far.
+        /// `plain`: every weight met is 1, a joined half's own included.
+        fn gather(
+            node: &Node,
+            lie: (Split, bool),
+            scale: (u128, u128),
+            out: &mut Vec<(u128, u128)>,
+            joined: &mut bool,
+            plain: &mut bool,
+        ) -> Option<()> {
+            let Node::Split {
+                first,
+                second,
+                shares,
+                ..
+            } = node
+            else {
+                return Some(());
+            };
+            for (half, weight) in [(first, shares.0), (second, shares.1)] {
+                let weight = u128::from(weight);
+                match &**half {
+                    Node::Split { shares: inner, .. } if lie_of(half) == Some(lie) => {
+                        let held = (u128::from(inner.0) + u128::from(inner.1)).max(1);
+                        let scale = match held == weight {
+                            true => scale,
+                            false => {
+                                *joined = true;
+                                *plain &= weight == 1;
+                                // Weights are cells where a row was sized,
+                                // and the rules that stood inside the half
+                                // are the row's own now.
+                                let count = weights(half, lie).len() as u128;
+                                let rules = match lie.0 {
+                                    Split::Beside => count.saturating_sub(1),
+                                    Split::Below => 0,
+                                };
+                                let weight = match weight > rules + count {
+                                    true => weight - rules,
+                                    false => weight,
+                                };
+                                (scale.0.checked_mul(weight)?, scale.1.checked_mul(held)?)
+                            }
+                        };
+                        gather(half, lie, scale, out, joined, plain)?;
+                    }
+                    _ => {
+                        *plain &= weight == 1;
+                        out.push((scale.0.checked_mul(weight)?, scale.1));
+                    }
+                }
+            }
+            Some(())
+        }
+        /// The fractions over one denominator, as whole numbers.
+        fn whole(parts: &[(u128, u128)]) -> Option<Vec<u128>> {
+            let over = parts.iter().try_fold(1u128, |over, &(_, den)| {
+                (over / gcd(over, den)).checked_mul(den)
+            })?;
+            parts
+                .iter()
+                .map(|&(num, den)| num.checked_mul(over / den))
+                .collect()
+        }
+        fn gcd(a: u128, b: u128) -> u128 {
+            match b {
+                0 => a.max(1),
+                _ => gcd(b, a % b),
+            }
+        }
+        fn go(node: &mut Node) {
+            let Some(lie) = lie_of(node) else {
+                return;
+            };
+            let (mut parts, mut joined, mut plain) = (Vec::new(), false, true);
+            let fair = gather(node, lie, (1, 1), &mut parts, &mut joined, &mut plain)
+                .and_then(|()| whole(&parts))
+                .filter(|_| !(joined && plain));
+            let count = parts.len();
+            let mut found = fair.unwrap_or_else(|| vec![1; count]);
+            let alike = found.windows(2).all(|pair| pair[0] == pair[1]);
+            let by = match (alike, joined) {
+                (true, _) => found.first().copied().unwrap_or(1).max(1),
+                (false, true) => found.iter().fold(0, |by, &w| gcd(w, by)),
+                (false, false) => 1,
+            };
+            // Kept small enough that a sum of them is far inside a `u32`.
+            let most = found.iter().copied().max().unwrap_or(1);
+            let cut = (most / by).div_ceil(1 << 20).max(1);
+            for weight in &mut found {
+                *weight = (*weight / by / cut).max(1);
+            }
+            assign(node, lie, &mut found.into_iter().map(|w| w as u32));
+            each_child(node, lie, &mut go);
+        }
+        /// The halves under a row that are no part of it.
+        fn each_child(node: &mut Node, lie: (Split, bool), visit: &mut dyn FnMut(&mut Node)) {
+            let Node::Split { first, second, .. } = node else {
+                return;
+            };
+            for half in [first, second] {
+                match lie_of(half) == Some(lie) {
+                    true => each_child(half, lie, visit),
+                    false => visit(half),
+                }
+            }
+        }
+        go(&mut self.root);
+    }
+}
+
+/// **What a split and a close do to a row sized by hand.** `untouched`:
+/// every window of the row has the same share, so nobody sized it. As it
+/// stands a row keeps its sizes: a split halves only the window split, a
+/// close gives the room to the window's heir, and an untouched row stays
+/// equal. Answering `true` whatever the row is shares it out equally on
+/// every split and close instead, as vim's `equalalways` does.
+fn shares_equally(untouched: bool) -> bool {
+    untouched
+}
+
+fn all_alike(weights: &[u32]) -> bool {
+    weights.windows(2).all(|pair| pair[0] == pair[1])
+}
+
+/// One row with its cells, as a resize reads it and writes it back.
+struct Row {
+    lie: (Split, bool),
+    /// The windows under each child, in order.
+    kids: Vec<Vec<WindowId>>,
+    parts: Vec<Area>,
+    /// Each child's length along the row, and the least it may have.
+    cells: Vec<u16>,
+    least: Vec<u16>,
+}
+
+impl Row {
+    /// The row starting at `node`, laid into `area`. `node` is a split.
+    fn of(node: &Node, area: Area, floors: Floors) -> Row {
+        let lie = lie_of(node).unwrap_or((Split::Below, false));
+        let mut row = Vec::new();
+        children(node, lie, &mut row);
+        let parts: Vec<Area> = parts(lie, area, &weights(node, lie))
+            .into_iter()
+            .map(|(part, _)| part)
+            .collect();
+        Row {
+            lie,
+            kids: row
+                .iter()
+                .map(|kid| {
+                    let mut under = Vec::new();
+                    leaves_of(kid, &mut under);
+                    under
+                })
+                .collect(),
+            cells: parts
+                .iter()
+                .map(|part| match lie.0 {
+                    Split::Below => part.height,
+                    Split::Beside => part.width,
+                })
+                .collect(),
+            least: row.iter().map(|kid| floor(kid, lie.0, floors)).collect(),
+            parts,
+        }
+    }
+
+    /// Where the edge between `first` and `second` is in this row: the
+    /// child it comes after.
+    fn edge(&self, how: Split, first: WindowId, second: WindowId) -> Option<usize> {
+        if self.lie.0 != how {
+            return None;
+        }
+        self.kids
+            .windows(2)
+            .position(|pair| pair[0].last() == Some(&first) && pair[1].first() == Some(&second))
+    }
+
+    /// Child `at` takes `cells`, as near as the floors allow, and `other`
+    /// pays or is paid the difference.
+    fn trade(&mut self, at: usize, other: usize, cells: u16) {
+        if at == other {
+            return;
+        }
+        let (mine, theirs) = (self.cells[at], self.cells[other]);
+        let low = mine.min(self.least[at]);
+        let high = mine + theirs.saturating_sub(self.least[other]);
+        let cells = cells.clamp(low, high);
+        self.cells[other] = theirs + mine - cells;
+        self.cells[at] = cells;
+    }
+
+    /// Child `at` takes all but the floors of the others.
+    fn most(&mut self, at: usize) {
+        let room: u16 = self.cells.iter().sum();
+        for (i, cells) in self.cells.iter_mut().enumerate() {
+            if i != at {
+                *cells = (*cells).min(self.least[i]);
+            }
+        }
+        let others: u16 = self.cells.iter().sum::<u16>() - self.cells[at];
+        self.cells[at] = room - others;
+    }
+
+    /// The cells written into the tree as the row's weights.
+    fn write(&self, node: &mut Node) {
+        let mut cells = self.cells.iter().map(|&cells| u32::from(cells.max(1)));
+        assign(node, self.lie, &mut cells);
     }
 }
 
@@ -579,6 +1210,145 @@ fn children<'a>(node: &'a Node, lie: (Split, bool), out: &mut Vec<&'a Node>) {
             children(second, lie, out);
         }
         _ => out.push(node),
+    }
+}
+
+/// The weights of the row starting at `node`, one for each of
+/// [`children`]'s.
+fn weights(node: &Node, lie: (Split, bool)) -> Vec<u32> {
+    fn walk(node: &Node, lie: (Split, bool), out: &mut Vec<u32>) {
+        let Node::Split {
+            first,
+            second,
+            shares,
+            ..
+        } = node
+        else {
+            return;
+        };
+        for (half, weight) in [(first, shares.0), (second, shares.1)] {
+            match lie_of(half) == Some(lie) {
+                true => walk(half, lie, out),
+                false => out.push(weight),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if lie_of(node) == Some(lie) {
+        walk(node, lie, &mut out);
+    }
+    out
+}
+
+/// Write `weights` to the row starting at `node`, in [`children`]'s order,
+/// each half that carries the row on taking the sum of what it holds.
+/// Answers the sum of the whole.
+fn assign(node: &mut Node, lie: (Split, bool), weights: &mut impl Iterator<Item = u32>) -> u32 {
+    let Node::Split {
+        first,
+        second,
+        shares,
+        ..
+    } = node
+    else {
+        return 0;
+    };
+    let mut take = |half: &mut Node| match lie_of(half) == Some(lie) {
+        true => assign(half, lie, weights),
+        false => weights.next().unwrap_or(1),
+    };
+    *shares = (take(first), take(second));
+    shares.0.saturating_add(shares.1)
+}
+
+/// **How a row's children share `area`**: each one's part, and the edge
+/// after it — the rule's column for a beside row, the part's own last row
+/// in a stack. Each has its weight's share of the length less the rules;
+/// what does not divide goes to the last.
+fn parts((how, rtl): (Split, bool), area: Area, weights: &[u32]) -> Vec<(Area, Area)> {
+    let n = weights.len() as u16;
+    let length = match how {
+        Split::Below => area.height,
+        Split::Beside => area.width,
+    };
+    let gap = u16::from(how == Split::Beside);
+    let room = u64::from(length.saturating_sub(n.saturating_sub(1) * gap));
+    let whole: u64 = weights.iter().map(|&w| u64::from(w)).sum::<u64>().max(1);
+    let mut from = 0u16;
+    weights
+        .iter()
+        .enumerate()
+        .map(|(i, &weight)| {
+            let size = match i + 1 == weights.len() {
+                true => length.saturating_sub(from),
+                false => (room * u64::from(weight) / whole) as u16,
+            };
+            let laid = match how {
+                Split::Below => (
+                    Area::new(area.x, area.y + from, area.width, size),
+                    Area::new(
+                        area.x,
+                        (area.y + from + size).saturating_sub(1),
+                        area.width,
+                        1,
+                    ),
+                ),
+                Split::Beside => {
+                    let x = match rtl {
+                        true => area.x + length.saturating_sub(from + size),
+                        false => area.x + from,
+                    };
+                    let rule_x = match rtl {
+                        true => x.saturating_sub(1),
+                        false => x + size,
+                    };
+                    (
+                        Area::new(x, area.y, size, area.height),
+                        Area::new(rule_x, area.y, 1, area.height),
+                    )
+                }
+            };
+            from = (from + size + gap).min(length);
+            laid
+        })
+        .collect()
+}
+
+/// The least `node` may have along `along`: a window's floor, the sum of
+/// what stands in a row lying that way with its rules, the most of what
+/// lies across.
+fn floor(node: &Node, along: Split, floors: Floors) -> u16 {
+    match node {
+        Node::Window(_) => match along {
+            Split::Beside => floors.columns,
+            Split::Below => floors.rows,
+        },
+        Node::Split {
+            how, first, second, ..
+        } => {
+            let (a, b) = (floor(first, along, floors), floor(second, along, floors));
+            match *how == along {
+                true => a + b + u16::from(along == Split::Beside),
+                false => a.max(b),
+            }
+        }
+    }
+}
+
+fn has(node: &Node, id: WindowId) -> bool {
+    match node {
+        Node::Window(w) => *w == id,
+        Node::Split { first, second, .. } => has(first, id) || has(second, id),
+    }
+}
+
+fn leaves_of(node: &Node, out: &mut Vec<WindowId>) {
+    match node {
+        Node::Window(id) => out.push(*id),
+        Node::Split { first, second, .. } => {
+            leaves_of(first, out);
+            leaves_of(second, out);
+        }
     }
 }
 
@@ -894,5 +1664,372 @@ mod tests {
             "縱書 puts the second half on the left"
         );
         assert_eq!(w.neighbour(1, Direction::Right, area), None);
+    }
+
+    const FLOORS: Floors = Floors {
+        columns: 8,
+        rows: 3,
+    };
+
+    fn widths(w: &Windows, area: Area) -> Vec<u16> {
+        w.place(area).0.iter().map(|p| p.area.width).collect()
+    }
+
+    fn heights(w: &Windows, area: Area) -> Vec<u16> {
+        w.place(area).0.iter().map(|p| p.area.height).collect()
+    }
+
+    /// Three beside, sized 20, 59 and 39 of 120 columns.
+    fn three_sized() -> Windows {
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        w.split(two, Split::Beside);
+        let area = Area::new(0, 0, 120, 30);
+        assert_eq!(widths(&w, area), [39, 39, 40]);
+        assert!(w.resize(1, Split::Beside, Size::To(20), area, FLOORS));
+        assert_eq!(widths(&w, area), [20, 58, 40], "the next one pays");
+        assert!(w.resize(3, Split::Beside, Size::To(39), area, FLOORS));
+        assert_eq!(
+            widths(&w, area),
+            [20, 59, 39],
+            "and the one before, for the last"
+        );
+        w
+    }
+
+    /// A resize is exact to the cell, the row's other windows stay, and
+    /// the widths come back when the screen does.
+    #[test]
+    fn a_resize_is_exact_to_the_cell_and_comes_back_with_the_screen() {
+        let mut w = three_sized();
+        let area = Area::new(0, 0, 120, 30);
+        assert_eq!(widths(&w, Area::new(0, 0, 80, 30)), [13, 39, 26]);
+        assert_eq!(widths(&w, area), [20, 59, 39], "120, 80, 120");
+        assert!(w.resize(2, Split::Beside, Size::By(-9), area, FLOORS));
+        assert_eq!(widths(&w, area), [20, 50, 48], "the next one is paid");
+        assert!(w.resize(2, Split::Beside, Size::By(9), area, FLOORS));
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+        // A height where no stack is: nothing to size.
+        assert!(!w.resize(2, Split::Below, Size::By(1), area, FLOORS));
+        assert!(!Windows::one().resize(1, Split::Beside, Size::By(1), area, FLOORS));
+        // Shared equally again.
+        w.equalise();
+        assert_eq!(widths(&w, area), [39, 39, 40]);
+        assert_eq!(w.shares(), [None, None]);
+    }
+
+    /// A resize stops at a floor and pushes no window further along; the
+    /// most a window may have leaves every other one at its floor.
+    #[test]
+    fn a_resize_stops_at_the_floors() {
+        let area = Area::new(0, 0, 120, 30);
+        let mut w = three_sized();
+        w.resize(2, Split::Beside, Size::By(100), area, FLOORS);
+        assert_eq!(widths(&w, area), [20, 90, 8], "the first is not pushed");
+        w.resize(2, Split::Beside, Size::To(1), area, FLOORS);
+        assert_eq!(widths(&w, area), [20, 8, 90]);
+        let mut w = three_sized();
+        w.resize(2, Split::Beside, Size::Most, area, FLOORS);
+        assert_eq!(widths(&w, area), [8, 102, 8]);
+        // A column of two side by side needs both floors and their rule.
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Below).unwrap();
+        let three = w.split(two, Split::Beside).unwrap();
+        let four = w.split(1, Split::Beside).unwrap();
+        // (1 | 4) over (2 | 3), then 4 split below: 1 | (4 / 5).
+        let five = w.split(four, Split::Below).unwrap();
+        assert_eq!(w.leaves(), [1, four, five, two, three]);
+        w.resize(two, Split::Below, Size::Most, area, FLOORS);
+        assert_eq!(
+            heights(&w, area),
+            [6, 3, 3, 24, 24],
+            "the row above keeps two windows' rows"
+        );
+        w.resize(1, Split::Beside, Size::Most, area, FLOORS);
+        assert_eq!(widths(&w, area)[..3], [111, 8, 8]);
+    }
+
+    /// A width set on a window of a column moves the column's edge, as
+    /// vim's `:vertical resize` does (measured in nvim on A | B/C | D).
+    #[test]
+    fn a_width_in_a_column_is_the_columns() {
+        let area = Area::new(0, 0, 121, 30);
+        let mut w = Windows::one();
+        let b = w.split(1, Split::Beside).unwrap();
+        let d = w.split(b, Split::Beside).unwrap();
+        let c = w.split(b, Split::Below).unwrap();
+        assert_eq!(w.leaves(), [1, b, c, d]);
+        assert_eq!(widths(&w, area), [39, 39, 39, 41]);
+        assert!(w.resize(c, Split::Beside, Size::By(10), area, FLOORS));
+        assert_eq!(widths(&w, area), [39, 49, 49, 31]);
+        assert!(w.resize(d, Split::Beside, Size::By(6), area, FLOORS));
+        assert_eq!(widths(&w, area), [39, 43, 43, 37], "the column pays");
+        // …and a height on it is its own, the window below paying.
+        assert!(w.resize(b, Split::Below, Size::To(20), area, FLOORS));
+        assert_eq!(heights(&w, area), [30, 20, 10, 30]);
+    }
+
+    /// The edge a drag moves is the row's that made it: only the two
+    /// places either side change, a rule beside a column moves the column,
+    /// and a stack's edge is the upper window's last row.
+    #[test]
+    fn a_drag_moves_one_edge_to_the_cell() {
+        let area = Area::new(0, 0, 121, 30);
+        let mut w = Windows::one();
+        let b = w.split(1, Split::Beside).unwrap();
+        let d = w.split(b, Split::Beside).unwrap();
+        let c = w.split(b, Split::Below).unwrap();
+        let (_, rules) = w.place(area);
+        // 1 | b/c | d: the rule after the column is at 79, c its near side.
+        let right = rules.iter().find(|r| r.second == d).copied().unwrap();
+        assert_eq!((right.area.x, right.first), (79, c));
+        let edge = |r: Rule| (r.how, r.first, r.second);
+        assert!(w.drag(edge(right), 90, area, FLOORS));
+        assert_eq!(widths(&w, area), [39, 50, 50, 30]);
+        assert_eq!(
+            w.place(area).1[1].area.x,
+            90,
+            "the rule is under the pointer"
+        );
+        assert!(
+            !w.drag(edge(right), 90, area, FLOORS),
+            "it is there already"
+        );
+        assert!(w.drag(edge(right), 200, area, FLOORS));
+        assert_eq!(widths(&w, area), [39, 72, 72, 8], "stopped at the floor");
+        assert!(w.drag(edge(right), 0, area, FLOORS));
+        assert_eq!(
+            widths(&w, area),
+            [39, 8, 8, 72],
+            "the first window is not the edge's"
+        );
+        // The stack in the column: b's last row is the edge, at row 14.
+        let edges = w.stack_edges(area);
+        assert_eq!(edges.len(), 1);
+        let stack = edges[0];
+        assert_eq!((stack.first, stack.second), (b, c));
+        assert_eq!(stack.area, Area::new(40, 14, 8, 1));
+        assert!(w.drag(edge(stack), 20, area, FLOORS));
+        assert_eq!(heights(&w, area), [30, 21, 9, 30]);
+        assert_eq!(w.stack_edges(area)[0].area.y, 20);
+        assert!(w.drag(edge(stack), 29, area, FLOORS));
+        assert_eq!(heights(&w, area), [30, 27, 3, 30]);
+        // A double click's answer: that row equal again, the other as it is.
+        assert!(w.equalise_row(edge(stack)));
+        assert_eq!(heights(&w, area), [30, 15, 15, 30]);
+        assert_eq!(widths(&w, area), [39, 8, 8, 72]);
+        assert!(!w.equalise_row((Split::Below, 1, d)), "no such edge");
+    }
+
+    /// A row laid out from the right is sized by the same rules, mirrored:
+    /// the next window, which pays, is the one on the left.
+    #[test]
+    fn a_row_from_the_right_is_sized_mirrored() {
+        let area = Area::new(0, 0, 92, 10);
+        let mut w = Windows::one();
+        let two = w.split_on(1, Split::Beside, false, true).unwrap();
+        let three = w.split_on(two, Split::Beside, false, true).unwrap();
+        let xs = |w: &Windows| -> Vec<(u16, u16)> {
+            w.place(area)
+                .0
+                .iter()
+                .map(|p| (p.area.x, p.area.width))
+                .collect()
+        };
+        assert_eq!(xs(&w), [(62, 30), (31, 30), (0, 30)]);
+        assert!(w.resize(1, Split::Beside, Size::By(5), area, FLOORS));
+        assert_eq!(xs(&w), [(57, 35), (31, 25), (0, 30)]);
+        // The rule between 2 and 3 stands at 30; dragged to the left edge
+        // it stops at 3's floor, and 2 has the room.
+        let rule = w.place(area).1[1];
+        assert_eq!((rule.area.x, rule.first, rule.second), (30, two, three));
+        assert!(w.drag((rule.how, rule.first, rule.second), 20, area, FLOORS));
+        assert_eq!(xs(&w), [(57, 35), (21, 35), (0, 20)]);
+        assert!(w.drag((rule.how, rule.first, rule.second), 0, area, FLOORS));
+        assert_eq!(xs(&w), [(57, 35), (9, 47), (0, 8)]);
+    }
+
+    /// **A row sized by hand keeps its sizes**: a split halves the window
+    /// split, a close gives the room to the heir — both to the cell, as
+    /// vim's do without `equalalways` (measured in nvim: 20 59 39, then
+    /// 20 29 29 39, then 20 59 39) — and a row nobody sized stays equal.
+    #[test]
+    fn a_split_and_a_close_keep_the_sizes_of_a_row_sized_by_hand() {
+        let area = Area::new(0, 0, 120, 30);
+        let mut w = three_sized();
+        let four = w.split(2, Split::Beside).unwrap();
+        assert_eq!(w.leaves(), [1, 2, four, 3]);
+        assert_eq!(widths(&w, area), [20, 29, 29, 39]);
+        assert_eq!(w.heir(four), Some(3));
+        assert!(w.close(four));
+        assert_eq!(widths(&w, area), [20, 29, 69]);
+        let mut w = three_sized();
+        let four = w.split(2, Split::Beside).unwrap();
+        assert!(w.close(2));
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+        assert_eq!(w.leaves(), [1, four, 3]);
+        // The last one's room goes to the one before it.
+        assert!(w.close(3));
+        assert_eq!(widths(&w, area), [20, 99]);
+        // Split across the row, the window keeps its place in it.
+        let mut w = three_sized();
+        w.split(2, Split::Below);
+        assert_eq!(widths(&w, area), [20, 59, 59, 39]);
+        assert_eq!(heights(&w, area), [30, 15, 15, 30]);
+        // A stack has no rule to take out of the halves.
+        let tall = Area::new(0, 0, 80, 40);
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Below).unwrap();
+        w.resize(1, Split::Below, Size::To(11), tall, FLOORS);
+        assert_eq!(heights(&w, tall), [11, 29]);
+        w.split(two, Split::Below);
+        assert_eq!(heights(&w, tall), [11, 15, 14]);
+        assert!(w.close(two));
+        assert_eq!(heights(&w, tall), [11, 29]);
+        // Nobody sized this one: four, then three, equal.
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        let three = w.split(two, Split::Beside).unwrap();
+        let four = w.split(1, Split::Beside).unwrap();
+        assert_eq!(widths(&w, Area::new(0, 0, 123, 9)), [30, 30, 30, 30]);
+        assert!(w.close(two));
+        assert_eq!(w.leaves(), [1, four, three]);
+        assert_eq!(widths(&w, Area::new(0, 0, 122, 9)), [40, 40, 40]);
+    }
+
+    /// **A run taken apart weighs the sum under it**, and one put together
+    /// shares the weight it had: turning a split and turning it back
+    /// leaves every width where it was.
+    #[test]
+    fn a_turned_split_keeps_its_two_weights() {
+        let area = Area::new(0, 0, 120, 30);
+        let mut w = three_sized();
+        // 1 | 2 | 3 as 1 | (2 | 3): turning 1's split puts 1 over 2 | 3,
+        // which weighs 59 + 39 against 1's 20.
+        assert!(w.transpose(1));
+        assert_eq!(heights(&w, area), [5, 25, 25]);
+        assert_eq!(widths(&w, area), [120, 71, 48]);
+        assert!(w.transpose(1));
+        assert_eq!(widths(&w, area), [20, 59, 39], "and back");
+        // Turning the inner split stacks 2 on 3 in the room they had.
+        assert!(w.transpose(3));
+        assert_eq!(widths(&w, area), [20, 99, 99]);
+        assert_eq!(heights(&w, area), [30, 18, 12]);
+        assert!(w.transpose(3));
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+        // Rows nobody sized are one equal row once joined.
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        let three = w.split(two, Split::Below).unwrap();
+        assert!(w.transpose(three));
+        assert_eq!(widths(&w, Area::new(0, 0, 92, 10)), [30, 30, 30]);
+        // A column closed down to the row inside it: 1 | (2 / (3 | 4)).
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        let three = w.split(two, Split::Below).unwrap();
+        w.split(three, Split::Beside);
+        w.resize(1, Split::Beside, Size::To(20), area, FLOORS);
+        assert_eq!(widths(&w, area), [20, 99, 49, 49]);
+        assert!(w.close(two));
+        assert_eq!(
+            widths(&w, area),
+            [20, 49, 49],
+            "the row inside shares the column's room"
+        );
+        // Windows trade places and the places keep their sizes.
+        let mut w = three_sized();
+        assert!(w.swap(1, 3));
+        assert_eq!(w.leaves(), [3, 2, 1]);
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+        assert!(w.rotate(1, true));
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+        // To an edge: a new equal split at the root, the rest as they were.
+        assert!(w.to_edge(2, Direction::Up, false));
+        assert_eq!(heights(&w, area), [15, 15, 15]);
+        assert!(w.only(2));
+        assert_eq!(w.place(area).0[0].area, area);
+    }
+
+    /// A zoomed window has the whole area, the others an empty one each in
+    /// their places in the order, and the tree is as it was underneath.
+    #[test]
+    fn a_zoomed_window_has_the_whole_area() {
+        let area = Area::new(3, 2, 120, 30);
+        let mut w = three_sized();
+        assert!(!Windows::one().zoom(1), "one window has it all already");
+        assert!(!w.zoom(9));
+        assert!(w.zoom(2));
+        let (placed, rules) = w.place(area);
+        assert!(rules.is_empty());
+        assert!(w.stack_edges(area).is_empty());
+        assert_eq!(placed.iter().map(|p| p.id).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(placed[1].area, area);
+        assert_eq!(placed[0].area, Area::new(3, 2, 0, 0));
+        assert_eq!(placed[2].area, Area::new(3, 2, 0, 0));
+        assert_eq!(
+            w.neighbour(2, Direction::Right, area),
+            Some(3),
+            "its neighbours are the tree's"
+        );
+        assert!(w.unzoom());
+        assert!(!w.unzoom());
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+        // Whatever moves a window or sizes one lays them all out again.
+        let acts: [&dyn Fn(&mut Windows); 9] = [
+            &|w| {
+                w.split(2, Split::Below);
+            },
+            &|w| {
+                w.close(1);
+            },
+            &|w| {
+                w.only(2);
+            },
+            &|w| {
+                w.transpose(2);
+            },
+            &|w| {
+                w.swap(1, 2);
+            },
+            &|w| {
+                w.rotate(2, true);
+            },
+            &|w| {
+                w.to_edge(2, Direction::Down, false);
+            },
+            &|w| {
+                w.resize(2, Split::Beside, Size::By(1), area, FLOORS);
+            },
+            &|w| w.equalise(),
+        ];
+        for act in acts {
+            let mut w = three_sized();
+            w.zoom(2);
+            act(&mut w);
+            assert_eq!(w.zoomed(), None);
+        }
+    }
+
+    /// What a session keeps: nothing for a row shared equally, the two
+    /// weights of each split of a row sized by hand.
+    #[test]
+    fn the_weights_are_given_and_taken_back() {
+        let area = Area::new(0, 0, 120, 30);
+        let mut w = three_sized();
+        w.split(1, Split::Below);
+        // beside(below(1, 4), beside(2, 3)): the stack is equal.
+        let kept = w.shares();
+        assert_eq!(kept, [Some((20, 98)), None, Some((59, 39))]);
+        let mut again = Windows::one();
+        let two = again.split(1, Split::Beside).unwrap();
+        again.split(two, Split::Beside);
+        again.split(1, Split::Below);
+        assert_eq!(widths(&again, area), [39, 39, 39, 40]);
+        assert!(again.set_shares(&kept));
+        assert_eq!(widths(&again, area), [20, 20, 59, 39]);
+        assert_eq!(again, w);
+        assert!(!again.set_shares(&[None]), "not this tree's");
+        assert!(again.set_shares(&[None, None, None]));
+        assert_eq!(widths(&again, area), [39, 39, 39, 40]);
     }
 }

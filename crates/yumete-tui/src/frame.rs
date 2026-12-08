@@ -1039,6 +1039,10 @@ fn settle_control_characters(buf: &mut ratatui::buffer::Buffer) {
 /// the status-line row included, so the two lines read as two.
 ///
 /// No caption: every window names its own file on its own status line.
+///
+/// **The rule is a handle**: the whole column drags the edge between the
+/// two windows ([`crate::mouse::window_edge_at`]), and the grip a
+/// sidebar's wall has says so, in the rule's own ink ([`grip_cells`]).
 fn draw_divider(frame: &mut Frame, config: &Config, area: Rect) {
     let ink = crate::theme::Palette::of(config);
     let rule = ink.page().fg(ink.rule());
@@ -1049,6 +1053,27 @@ fn draw_divider(frame: &mut Frame, config: &Config, area: Rect) {
                 cell.set_symbol("│").set_style(rule);
             }
         }
+    }
+    for at in grip_cells(yumete_core::window::Split::Beside, area) {
+        if let Some(cell) = buf.cell_mut(at) {
+            cell.set_symbol(crate::sidebar::BORDER_GRIP).set_style(rule);
+        }
+    }
+}
+
+/// **The cells of an edge between two windows that show its grip**, the
+/// one place that says where a grip is drawn. A rule has it on the two
+/// rows at its middle, or the one row there is. The edge inside a stack is
+/// the upper window's status line, which is taken hold of anywhere along
+/// it and shows no grip: the line's words are what it is for.
+pub(crate) fn grip_cells(how: yumete_core::window::Split, edge: Rect) -> Vec<(u16, u16)> {
+    match how {
+        yumete_core::window::Split::Beside => {
+            let rows = edge.height.min(2);
+            let first = edge.y + (edge.height - rows) / 2;
+            (first..first + rows).map(|y| (edge.x, y)).collect()
+        }
+        yumete_core::window::Split::Below => Vec::new(),
     }
 }
 

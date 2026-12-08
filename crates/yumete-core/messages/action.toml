@@ -3395,6 +3395,18 @@ en = "On: in the C-w n (Space w n) group, h j k l open a blank window on the lef
 
 [[message]]
 # 風味的一項：設置面板上的名字（草稿）
+key = "keys.flavor.item.window-sizes"
+zhs = "窗口大小与放大"
+en = "window sizes and zoom"
+
+[[message]]
+# 風味的一項：設置面板上的說明（草稿）
+key = "keys.flavor.item.window-sizes.hint"
+zhs = "开：C-w（␣w）组里 + - 增减高度，> < 增减宽度，= 平分，_ | 设高度、宽度，m 放大此窗口；vim 键位下前七个键是 vim 自带的，本项只管 m。关：未绑定。"
+en = "On: in the C-w (Space w) group, + and - change the height, > and < the width, = shares equally, _ and | set the height and the width, and m zooms the window; under the vim keys the first seven are vim's own and this is only m. Off: unbound."
+
+[[message]]
+# 風味的一項：設置面板上的名字（草稿）
 key = "keys.flavor.item.windows-keys"
 zhs = "插入模式：Windows 的键"
 en = "Insert: Windows keys"

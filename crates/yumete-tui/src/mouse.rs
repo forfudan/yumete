@@ -21,6 +21,60 @@ pub(crate) struct Pointer {
     /// scrollbar, a sidebar, a tab — leaves it empty, so dragging on from
     /// there into the text selects nothing.
     text: Option<yumete_core::window::WindowId>,
+    /// The edge between two windows held, from a press on it to the
+    /// release ([`window_edge_at`]): a drag moves it to the pointer's cell
+    /// ([`Editor::drag_window_edge`]), and a press let go where it was
+    /// moves nothing.
+    pub(crate) edge: Option<WindowEdge>,
+}
+
+/// An edge between two windows as the window tree names it: how it lies,
+/// and the windows either side.
+pub(crate) type WindowEdge = (
+    yumete_core::window::Split,
+    yumete_core::window::WindowId,
+    yumete_core::window::WindowId,
+);
+
+/// **The edge between two windows under the pointer**, by the rectangles
+/// the frame drew: a rule between windows side by side, any row of its
+/// column, or the status line of a window that has another under it in
+/// its column, any cell of it. The cell where a rule's foot crosses such a
+/// line is the rule's. The lowest window's line is no edge, nor is any
+/// line while the windows draw none (`:view-zen`), and a zoomed window has
+/// no edge at all.
+pub(crate) fn window_edge_at(
+    editor: &Editor,
+    config: &Config,
+    size: Option<ratatui::layout::Size>,
+    seats: &Seats,
+    mouse: ratatui::crossterm::event::MouseEvent,
+) -> Option<WindowEdge> {
+    let areas = drawn_areas(editor, config, size?, seats);
+    let over = |x: u16, y: u16, width: u16, height: u16| {
+        (x..x.saturating_add(width)).contains(&mouse.column)
+            && (y..y.saturating_add(height)).contains(&mouse.row)
+    };
+    let text = yumete_core::window::Area::new(
+        areas.text.x,
+        areas.text.y,
+        areas.text.width,
+        areas.text.height,
+    );
+    let (_, rules) = editor.windows().place(text);
+    let on_a_line = areas
+        .lines
+        .iter()
+        .any(|line| over(line.x, line.y, line.width, line.height));
+    let stacks = match on_a_line {
+        true => editor.windows().stack_edges(text),
+        false => Vec::new(),
+    };
+    rules
+        .iter()
+        .chain(&stacks)
+        .find(|edge| over(edge.area.x, edge.area.y, edge.area.width, edge.area.height))
+        .map(|edge| (edge.how, edge.first, edge.second))
 }
 
 /// **How `window` was last drawn**, for the wheel to scroll it where it
@@ -162,7 +216,32 @@ pub(crate) fn left_button(
         pointer.bar = None;
         pointer.border = None;
         pointer.text = None;
+        pointer.edge = None;
         return;
+    }
+    if let Some(edge) = pointer.edge {
+        match mouse.kind {
+            // To the pointer's cell, whatever it has moved past: the edge
+            // stops at the floors of the two windows it is between.
+            MouseEventKind::Drag(_) => {
+                // The text area as it is laid out now is what the cell is
+                // read against.
+                if let Some(size) = size {
+                    drawn_areas(editor, config, size, seats);
+                }
+                let to = match edge.0 {
+                    yumete_core::window::Split::Beside => mouse.column,
+                    yumete_core::window::Split::Below => mouse.row,
+                };
+                editor.drag_window_edge(edge, to);
+                return;
+            }
+            MouseEventKind::Up(_) => {
+                pointer.edge = None;
+                return;
+            }
+            _ => pointer.edge = None,
+        }
     }
     if let Some(side) = pointer.border {
         match mouse.kind {
@@ -212,6 +291,28 @@ pub(crate) fn left_button(
             // for the wheel, so this costs nothing but the arithmetic.
             if let Some(side) = sidebar_border_at(editor, config, size, mouse) {
                 pointer.border = Some(side);
+            } else if let Some(edge) = window_edge_at(editor, config, size, seats, mouse) {
+                // **A press on an edge between two windows takes hold of
+                // it**, and a second one there shares its row out equally
+                // again. A status line is its window's still: the press
+                // gives that window the keys, as it does on a line with
+                // nothing under it.
+                let now = std::time::Instant::now();
+                let double = is_double_click(pointer.last_press, now, mouse.column, mouse.row);
+                pointer.last_press = (!double).then_some((now, mouse.column, mouse.row));
+                match double {
+                    true => {
+                        editor.equalise_window_row(edge);
+                    }
+                    false => pointer.edge = Some(edge),
+                }
+                if edge.0 == yumete_core::window::Split::Below {
+                    if let Some(window) = window_at(editor, config, size, seats, mouse)
+                        .filter(|&w| w != editor.live_window() || editor.panel_focus().is_some())
+                    {
+                        editor.focus_window(window);
+                    }
+                }
             } else if let Some(side) = sidebar_block_at(editor, config, size, mouse) {
                 editor.toggle_sidebar(side);
             } else if let Some((side, row)) = sidebar_row_at(editor, config, size, seats, mouse) {

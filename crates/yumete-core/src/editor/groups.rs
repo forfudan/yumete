@@ -1974,6 +1974,38 @@ pub(super) static WINDOW: Group = Group {
         ch('n', NormalCmd::WindowNewMode, "hint.region.new"),
         ch('q', NormalCmd::Wclose, "hint.region.close"),
         ch('o', NormalCmd::Wonly, "hint.region.only"),
+        // vim's sizes, with its counts (measured in nvim): its
+        // own under the vim keys, and yumete's under helix's, which bind
+        // none of the seven. `m` zooms under both.
+        ch('+', NormalCmd::WindowTaller, "hint.region.taller").when(Only::Vim),
+        ch('-', NormalCmd::WindowShorter, "hint.region.shorter").when(Only::Vim),
+        ch('>', NormalCmd::WindowWider, "hint.region.wider").when(Only::Vim),
+        ch('<', NormalCmd::WindowNarrower, "hint.region.narrower").when(Only::Vim),
+        ch('_', NormalCmd::WindowHeight, "hint.region.height").when(Only::Vim),
+        ch('|', NormalCmd::WindowWidth, "hint.region.width").when(Only::Vim),
+        ch('=', NormalCmd::WindowEqual, "hint.region.equal").when(Only::Vim),
+        ch('+', NormalCmd::WindowTaller, "hint.region.taller")
+            .when(Only::Helix)
+            .flavor(FlavorItem::WindowSizes),
+        ch('-', NormalCmd::WindowShorter, "hint.region.shorter")
+            .when(Only::Helix)
+            .flavor(FlavorItem::WindowSizes),
+        ch('>', NormalCmd::WindowWider, "hint.region.wider")
+            .when(Only::Helix)
+            .flavor(FlavorItem::WindowSizes),
+        ch('<', NormalCmd::WindowNarrower, "hint.region.narrower")
+            .when(Only::Helix)
+            .flavor(FlavorItem::WindowSizes),
+        ch('_', NormalCmd::WindowHeight, "hint.region.height")
+            .when(Only::Helix)
+            .flavor(FlavorItem::WindowSizes),
+        ch('|', NormalCmd::WindowWidth, "hint.region.width")
+            .when(Only::Helix)
+            .flavor(FlavorItem::WindowSizes),
+        ch('=', NormalCmd::WindowEqual, "hint.region.equal")
+            .when(Only::Helix)
+            .flavor(FlavorItem::WindowSizes),
+        ch('m', NormalCmd::WindowZoom, "hint.region.zoom").flavor(FlavorItem::WindowSizes),
         // helix's. vim's `C-w t` is the top window and its
         // `H` `J` `K` `L` move a window to an edge, so these are helix's;
         // `C-w f` is the same in both.

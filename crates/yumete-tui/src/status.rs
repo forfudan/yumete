@@ -422,6 +422,9 @@ fn ordinary_status(
     } else {
         String::new()
     };
+    // …and a zoomed window which window it is, since the others are not
+    // on the screen to count.
+    let which = format!("{which}{}", zoom_tag(editor));
     // **The session's standing marks belong to the command row**; with no
     // command row they come here, since a mark nobody can see is not one.
     let (recording, preview) = match command_row {
@@ -913,6 +916,16 @@ fn name_can_shrink(name: &str, now: Option<usize>) -> bool {
 /// ground under its line is the one with the keys. As the window narrows
 /// the blank place goes first, then the lock, then the name is cut from the
 /// left; `[+]` stays.
+/// **What a zoomed window's status line says of the zoom**: the word and
+/// which window of how many, a space before it; empty unzoomed. Plain
+/// text, in the line's own ink.
+fn zoom_tag(editor: &Editor) -> String {
+    match editor.zoom_place() {
+        Some((n, of)) => format!(" {}", say!("ui.zoom-of", n, of)),
+        None => String::new(),
+    }
+}
+
 pub(crate) fn draw_other_status(
     frame: &mut Frame,
     editor: &Editor,
@@ -932,6 +945,12 @@ pub(crate) fn draw_other_status(
     };
     let locked = match buffer.is_readonly() && !page {
         true => say!("ui.readonly-tag"),
+        false => String::new(),
+    };
+    // The zoomed window, the keys in a sidebar: the last thing on its
+    // line, cut by the line's end when there is no room.
+    let zoom = match editor.windows().zoomed() == Some(id) {
+        true => zoom_tag(editor),
         false => String::new(),
     };
     let ink = crate::theme::Palette::of(config);
@@ -978,7 +997,7 @@ pub(crate) fn draw_other_status(
                     cell.set_symbol(" ").set_style(bar);
                 }
             }
-            let text = format!("{shown}{dirty}{lock}");
+            let text = format!("{shown}{dirty}{lock}{zoom}");
             put_text(
                 buf,
                 area.x + lead_now as u16,
@@ -1011,6 +1030,9 @@ pub(crate) fn draw_other_status(
             // thing about another window worth catching the eye.
             put_text(buf, x, area.y, end, dirty, ink.page().fg(ink.gold()));
             x += yumete_cjk::str_width(dirty) as u16;
+            let zoom = drawable(&zoom);
+            put_text(buf, x, area.y, end, &zoom, ink.page().fg(ink.quiet()));
+            x += yumete_cjk::str_width(&zoom) as u16;
             put_text(buf, x, area.y, end, " ", ink.page());
         }
     }
