@@ -711,6 +711,11 @@ pub(super) const NORMAL_COMMANDS: &[NormalCommand] = &[
         |e, _| e.open_the_command_line("!"),
         Key::Char('!'),
     ),
+    (
+        NormalCmd::VimFilterLines,
+        Editor::cmd_vim_filter_lines,
+        Key::Char('!'),
+    ),
     (NormalCmd::Search, Editor::cmd_search, Key::Char('/')),
     (NormalCmd::Rsearch, Editor::cmd_rsearch, Key::Char('?')),
     (
@@ -1342,11 +1347,12 @@ pub(super) const FLAVOR_NORMAL: &[(Key, NormalCmd, FlavorItem, super::groups::On
         FlavorItem::LineStartKeys,
         Only::Always,
     ),
+    // vim's Visual `!` is its filter, a row of the vim table.
     (
         Key::Char('!'),
         NormalCmd::ShellCommandLine,
         FlavorItem::ShellOnBang,
-        Only::Always,
+        Only::OutsideVimVisual,
     ),
     // With `delete_keeps_register` too, `D` follows `d` and `A-D` `A-d`.
     (
@@ -1443,6 +1449,13 @@ pub(super) const VIM_NORMAL: &[(Key, NormalCmd, Option<When>)] = &[
     // vim's `=` re-indents over a motion; helix's formats through the
     // server.
     (Key::Char('='), NormalCmd::OperatorReindent, None),
+    // vim's `!` filters lines through a command: in Visual mode the lines
+    // selected. In Normal mode it waits for a motion, which is not offered.
+    (
+        Key::Char('!'),
+        NormalCmd::VimFilterLines,
+        Some(when::extending),
+    ),
     (Key::Char('!'), NormalCmd::NoOp, None),
     (Key::Char('q'), NormalCmd::VimRecordMacro, None),
     (Key::Char('@'), NormalCmd::VimReplayMacro, None),
@@ -3916,6 +3929,21 @@ impl Editor {
             continuing_zong,
         } = cx;
         self.open_the_command_line("pipe ");
+    }
+
+    /// **vim's `!` in Visual mode**: the command line at `:pipe`, for the
+    /// lines the selection touches whichever Visual mode chose them, as
+    /// vim's `:'<,'>!` takes whole lines. Visual ends with the line.
+    pub(super) fn cmd_vim_filter_lines(&mut self, _: Cx) {
+        self.run_the_filter_line();
+    }
+
+    /// The command line of [`Self::cmd_vim_filter_lines`], for a Visual
+    /// selection of any kind.
+    pub(super) fn run_the_filter_line(&mut self) {
+        self.vim_lines = self.extend;
+        self.open_the_command_line("pipe ");
+        self.line_from_visual = self.extend;
     }
 
     #[allow(unused_variables)]

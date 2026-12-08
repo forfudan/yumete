@@ -805,6 +805,58 @@ fn bang_opens_the_command_line_at_a_shell_command_under_either_keymap() {
     assert!(ed.prompt().is_none(), "vim's ! with the item off");
 }
 
+/// **vim's `!` in Visual mode filters the selected lines**: it opens the
+/// command line at `:pipe`, whole lines go to the command whichever Visual
+/// mode chose them, and Visual ends with the line. helix's select mode keeps
+/// the flavour's `:!`.
+#[test]
+fn bang_in_vim_visual_filters_the_selected_lines() {
+    use crate::editor::{How, Put};
+    let asked = |ed: &mut Editor| ed.prompt().map(|(_, text)| text.to_string());
+    for keys in ["Vj", "lvj", "l\u{16}j"] {
+        let mut ed = typed_vim("pear x\napple y\nfig\n");
+        for c in keys.chars() {
+            ed.on_key(match c {
+                '\u{16}' => Key::Ctrl('v'),
+                c => Key::Char(c),
+            });
+        }
+        ed.on_key(Key::Char('!'));
+        assert_eq!(asked(&mut ed).as_deref(), Some("pipe "), "{keys}!");
+        press(&mut ed, "sort");
+        ed.on_key(Key::Enter);
+        let want = ed.take_shell_request().expect("a shell request");
+        assert_eq!(
+            want.how,
+            How::Pipe("pear x\napple y\n".to_string(), Put::Replace),
+            "{keys}! feeds whole lines"
+        );
+        assert!(!ed.is_extending(), "{keys}! ends Visual");
+        ed.provide_pipe_output("apple y\npear x\n", Put::Replace);
+        assert_eq!(ed.current_buffer().text(), "apple y\npear x\nfig\n");
+    }
+    // Given up, the line ends Visual and changes nothing.
+    let mut ed = typed_vim("pear x\napple y\n");
+    press(&mut ed, "Vj!");
+    ed.on_key(Key::Esc);
+    assert!(ed.prompt().is_none() && !ed.is_extending());
+    assert!(ed.take_shell_request().is_none());
+    // The flavour's `shell_on_bang` is Normal mode's `!`: off, Visual's `!`
+    // still filters.
+    let mut ed = typed_vim("pear x\napple y\n");
+    let mut flavor = yumete_cjk::Flavor::default();
+    flavor
+        .items
+        .insert(yumete_cjk::FlavorItem::ShellOnBang, false);
+    ed.set_flavor(flavor);
+    press(&mut ed, "V!");
+    assert_eq!(asked(&mut ed).as_deref(), Some("pipe "));
+    // helix's select mode: the flavour's `:!`, as in Normal mode.
+    let mut ed = typed("pear x\napple y\n");
+    press(&mut ed, "vj!");
+    assert_eq!(asked(&mut ed).as_deref(), Some("!"));
+}
+
 #[test]
 fn the_four_shell_keys_each_do_their_own_thing() {
     let asked = |key: Key| {

@@ -921,6 +921,7 @@ normal_commands! {
     VimSelectNextMatch = "vim_select_next_match",
     VimSelectPrevMatch = "vim_select_prev_match",
     VimMatchBrackets = "vim_match_brackets",
+    VimFilterLines = "vim_filter_lines",
     VimKillToLineStart = "vim_kill_to_line_start",
     VimInsertIndent = "vim_insert_indent",
     VimInsertUnindent = "vim_insert_unindent",
@@ -1853,6 +1854,7 @@ pub const ALL: &[Action] = &[
         NormalCmd::VimSelectPrevMatch,
     ),
     normal("action.vim-match-brackets", NormalCmd::VimMatchBrackets),
+    normal("action.vim-filter-lines", NormalCmd::VimFilterLines),
     normal(
         "action.vim-kill-to-line-start",
         NormalCmd::VimKillToLineStart,

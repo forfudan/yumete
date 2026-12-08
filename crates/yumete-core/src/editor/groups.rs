@@ -52,6 +52,8 @@ pub(super) enum Only {
     Block,
     Md,
     File,
+    /// Everywhere but the vim preset's Visual mode, whose key is vim's own.
+    OutsideVimVisual,
     /// Another flavour item is on as well: a flavour row that two items
     /// shape together.
     Also(FlavorItem),
@@ -387,6 +389,7 @@ impl Context {
             Only::Flat => !self.vertical,
             Only::Code => self.code,
             Only::Selecting => self.extend,
+            Only::OutsideVimVisual => !(self.vim && self.extend),
             Only::Pane => self.pane,
             Only::Block => self.table == Some(Bounds::Block),
             Only::Md => self.table == Some(Bounds::Md),
@@ -876,9 +879,20 @@ impl Editor {
                 }
             }
             // A vim key the flavour takes first (Space, for the menu) is the
-            // flavour's.
-            for (key, n, _) in VIM_NORMAL {
-                if n.name() == name && !flavor_took(key, true) {
+            // flavour's; one it leaves to vim in Visual mode is still the
+            // key of vim's row for that mode.
+            let left_in_visual = |key: &Key| {
+                FLAVOR_NORMAL
+                    .iter()
+                    .filter(|(k, _, item, _)| k == key && factory(true).has(Some(*item)))
+                    .all(|(_, _, _, only)| *only == Only::OutsideVimVisual)
+            };
+            for (key, n, when) in VIM_NORMAL {
+                let reached = match when {
+                    Some(_) => left_in_visual(key),
+                    None => !flavor_took(key, true),
+                };
+                if n.name() == name && reached && !vim.contains(&one(*key)) {
                     vim.push(one(*key));
                 }
             }

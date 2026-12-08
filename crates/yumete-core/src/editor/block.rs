@@ -478,6 +478,11 @@ impl super::Editor {
                     self.undo_lands_at = None;
                     return;
                 }
+                // vim's `!` filters the block's whole lines, as from `V`.
+                Key::Char('!') if self.as_vim() => {
+                    self.block_to_visual(block, true);
+                    return self.run_the_filter_line();
+                }
                 Key::Char('c' | 's' | 'C') => {
                     let block = match key {
                         Key::Char('C') => Block {

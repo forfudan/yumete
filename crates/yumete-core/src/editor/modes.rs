@@ -219,7 +219,7 @@ impl Editor {
     /// where they are: from the first line's start to the last one's last
     /// character, as the selection it shows and the one a command reads.
     /// `None` outside it.
-    fn visual_lines(&self) -> Option<(usize, usize)> {
+    pub(super) fn visual_lines(&self) -> Option<(usize, usize)> {
         if !(self.extend
             && self.vim_lines
             && self.mode == Mode::Normal

@@ -2561,6 +2561,12 @@ zhs = "删掉光标下的字，不删换行(vim 的 x)"
 en = "delete the character under the cursor, never the line break (vim's x)"
 
 [[message]]
+# 命令說明：vim_filter_lines（草稿）
+key = "action.vim-filter-lines"
+zhs = "用外部命令处理选中的各行并替换(vim 可视模式的 !)"
+en = "pipe the selected lines through a command, replacing them (vim's ! in Visual mode)"
+
+[[message]]
 # 命令說明：vim_flip_selections
 key = "action.vim-flip-selections"
 zhs = "换到选区的另一头(vim 可视模式的 o)"

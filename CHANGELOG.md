@@ -2,6 +2,12 @@
 
 Written for people who use it to write, not for the commit log: each line says what you can *do*, and what changed under you. The numbers are the feature table in `docs/development.md` §5.2.
 
+## Unreleased
+
+### Changed
+
+- **Under the vim keys, `!` in Visual mode filters the selected lines**: it opens the command line at `:pipe`, and the command's output replaces the lines, so `Vj!sort` sorts two lines as in vim. Whole lines go to the command from `v` and `C-v` too, each with its line break, and Visual mode ends when the line does. It is the `vim_filter_lines` action, and does not depend on the flavour's `shell_on_bang`, which is Normal mode's `!`. helix's select mode still opens `:!`.
+
 ## 0.32.0 · 2026-12-08
 
 ### Added

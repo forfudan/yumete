@@ -62,6 +62,15 @@ impl Editor {
     pub(super) fn ask_the_shell(&mut self, line: String, put: crate::editor::Put) {
         use crate::editor::Put;
         let (start, end) = self.selection();
+        // vim's linewise Visual gives a filter its lines whole, the last
+        // one's break with them, as `:'<,'>!` does.
+        let end = match self.visual_lines() {
+            Some(_) => {
+                let rope = self.current_buffer().rope();
+                rope.line_to_char(rope.char_to_line(end.saturating_sub(1).max(start)) + 1)
+            }
+            None => end,
+        };
         let fed = match put {
             Put::Replace | Put::Nowhere => {
                 self.current_buffer().rope().slice(start..end).to_string()

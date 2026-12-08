@@ -382,8 +382,8 @@ flavor_items! {
     /// `!` opens the command line at `:!`, so a shell command is one key
     /// away: typed, it is handed the terminal until it ends. Off, helix's
     /// `!` inserts a command's output before the selection (`A-!` and
-    /// `:insert-output` do that either way), and vim's is unbound, its
-    /// filter being `:pipe` here.
+    /// `:insert-output` do that either way), and vim's is unbound. vim's
+    /// Visual `!` is its filter either way (`vim_filter_lines`).
     ShellOnBang => ItemInfo {
         id: "shell_on_bang",
         level: FlavorLevel::Basic,
