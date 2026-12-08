@@ -647,6 +647,90 @@ fn a_revision_row_opens_the_files_changed_since_it() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **A branch that shares no commit with this one has no split point**,
+/// and `name...` says so: git answers that with no word of its own.
+#[test]
+fn a_split_from_a_branch_with_no_shared_history_says_so() {
+    let (dir, _, _) = revisions_repo("no-shared");
+    let mut ed = Editor::new();
+    assert!(ed.set_working_dir(&dir));
+    ed.execute("git-changed lone...").unwrap();
+    assert!(ed.picker().is_none(), "nothing to list");
+    assert_eq!(
+        ed.status(),
+        crate::say!(
+            "diff.git-said",
+            "lone...",
+            crate::say!("vcs.no-shared-history", "lone")
+        )
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **The revision picker reads each commit's first line, and a message
+/// whole only for the row it previews**: a history of any length is one
+/// line a commit to read.
+#[test]
+fn the_revision_picker_reads_a_whole_message_only_for_the_row_previewed() {
+    let (dir, _, two) = revisions_repo("bodies");
+    let git = |args: &[&str]| crate::vcs::git_at(&dir, 1_700_000_300, args);
+    git(&[
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "three",
+        "-m",
+        "its second paragraph",
+    ]);
+    let three = git(&["rev-parse", "HEAD"]);
+    let log = crate::vcs::branch_log(&dir).expect("a log");
+    assert_eq!(log.commits.len(), 3);
+    assert_eq!(log.commits[0].subject, "three");
+    assert!(
+        log.commits.iter().all(|c| c.message.is_empty()),
+        "no message read with the list"
+    );
+    assert_eq!(
+        crate::vcs::message_of(&dir, &three).as_deref(),
+        Some("three\n\nits second paragraph")
+    );
+
+    let mut ed = Editor::new();
+    assert!(ed.set_working_dir(&dir));
+    ed.execute("git-changed").unwrap();
+    let head = ed.picker_preview_head();
+    assert!(head[0].starts_with(&three[..7]), "{head:?}");
+    assert_eq!(head[1..], ["three", "", "its second paragraph"], "{head:?}");
+    // The next row's message, then the first again.
+    ed.on_key(Key::Down);
+    let head = ed.picker_preview_head();
+    assert!(head[0].starts_with(&two[..7]), "{head:?}");
+    assert_eq!(head[1..], ["two, beside the side"]);
+    ed.on_key(Key::Up);
+    assert_eq!(ed.picker_preview_head()[1], "three");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **A file new since the commit a list counts from opens alone**, and the
+/// status line says it is new, in the editor's words and not git's.
+#[test]
+fn a_file_new_since_the_base_opens_alone_and_says_so() {
+    let (dir, _, _) = revisions_repo("new-file");
+    let mut ed = Editor::new();
+    assert!(ed.set_working_dir(&dir));
+    ed.execute("git-changed").unwrap();
+    press(&mut ed, "side");
+    ed.on_key(Key::Alt('t'));
+    press(&mut ed, "two.md");
+    ed.on_key(Key::Enter);
+    assert!(ed.picker().is_none());
+    assert!(!ed.diff_in_view(), "nothing to stand beside");
+    assert_eq!(ed.current_buffer().display_name(), "two.md");
+    assert_eq!(ed.status(), crate::say!("diff.new-since", "side"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// **`Space B` reopens the files changed since the revision compared last,
 /// on the file opened from it last**, and is the revision picker before
 /// anything has been compared.

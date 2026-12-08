@@ -271,13 +271,7 @@ impl Changes {
                 .filter(|text| !text.contains('\0'))
                 .ok_or(NoText::Unreadable);
         }
-        let there = git()
-            .args(["cat-file", "-e"])
-            .arg(format!("{commit}^{{commit}}"))
-            .current_dir(dir)
-            .output()
-            .is_ok_and(|found| found.status.success());
-        match there {
+        match Self::holds_commit(dir, commit) {
             true => Err(NoText::Missing),
             false => Err(NoText::Git(
                 String::from_utf8_lossy(&out.stderr).trim().to_string(),
@@ -289,19 +283,41 @@ impl Changes {
     /// (`:git-changed <commit>`): a renamed file is asked for by the name
     /// it had then, and a deleted one whose folder went with it has no
     /// directory left to stand in.
+    ///
+    /// A commit that is there and does not hold the file is
+    /// [`NoText::Missing`], told as [`Self::text_of`] tells it: the file is
+    /// new since then.
     pub fn text_in(
         top: &Path,
         name: &str,
         commit: &str,
         encoding: &'static crate::encoding::Encoding,
-    ) -> Result<String, String> {
+    ) -> Result<String, NoText> {
         let out = git()
             .arg("show")
             .arg(format!("{commit}:{name}"))
             .current_dir(top)
             .output()
-            .map_err(|e| e.to_string())?;
-        Self::shown(&out, &top.join(name), encoding)
+            .map_err(|e| NoText::Git(e.to_string()))?;
+        if out.status.success() {
+            return Self::shown(&out, &top.join(name), encoding).map_err(NoText::Git);
+        }
+        match Self::holds_commit(top, commit) {
+            true => Err(NoText::Missing),
+            false => Err(NoText::Git(
+                String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            )),
+        }
+    }
+
+    /// Whether the repository `dir` is in has `commit`, whatever it holds.
+    fn holds_commit(dir: &Path, commit: &str) -> bool {
+        git()
+            .args(["cat-file", "-e"])
+            .arg(format!("{commit}^{{commit}}"))
+            .current_dir(dir)
+            .output()
+            .is_ok_and(|found| found.status.success())
     }
 
     /// What `git show` printed, read in `encoding`, or what git said instead.
@@ -675,7 +691,15 @@ pub fn changed_since(dir: &Path, commit: &str) -> Result<ChangedSince, String> {
         .filter(|name| !name.is_empty() && !name.contains(".."))
     {
         Some(name) => {
-            let shared = run(&top, &["merge-base", "--end-of-options", name, "HEAD"])?;
+            // Two branches with no commit in common: git exits 1 and says
+            // nothing, so the reason is said here.
+            let shared =
+                run(&top, &["merge-base", "--end-of-options", name, "HEAD"]).map_err(|why| {
+                    match why.is_empty() {
+                        true => crate::say!("vcs.no-shared-history", name),
+                        false => why,
+                    }
+                })?;
             String::from_utf8_lossy(&shared).trim().to_string()
         }
         None => commit.to_string(),
@@ -767,7 +791,9 @@ pub struct BranchLog {
 /// for why there is nothing to list (no repository, no commit yet).
 ///
 /// The whole history in one `git log`, since a list cut short cannot be
-/// searched. A ref whose tip is in that history is a name on its tip; one
+/// searched; each commit's first line and no more of its message, so a
+/// long history is one line a commit to read ([`message_of`] reads a whole
+/// message when it is wanted). A ref whose tip is in that history is a name on its tip; one
 /// whose tip is not is a name on the commit both histories share last, which
 /// is what `git merge-base HEAD <ref>` answers. That commit is found without
 /// asking git once per ref: one `git rev-list` lists every commit the
@@ -796,7 +822,7 @@ pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
         "log",
         "--encoding=UTF-8",
         "--no-color",
-        "--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%B%x1e",
+        "--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%x1e",
         "HEAD",
         "--",
     ])?;
@@ -855,6 +881,21 @@ pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
         commits,
         labels,
     })
+}
+
+/// **A commit's whole message**, its trailing blank lines off: what
+/// [`branch_log`] leaves unread. `None` when git has no such commit.
+pub fn message_of(dir: &Path, hash: &str) -> Option<String> {
+    let out = git()
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "log.showSignature=false", "log", "-1"])
+        .args(["--encoding=UTF-8", "--no-color", "--format=%B"])
+        .args(["--end-of-options", hash, "--"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
 }
 
 /// `git for-each-ref`'s lines, read: the name and the commit of every ref

@@ -839,19 +839,39 @@ impl Editor {
     /// wrote it, then its message whole — a `:history` commit row's, or a
     /// revision row's in the revision picker. Empty on every other row.
     pub fn picker_preview_head(&self) -> Vec<String> {
-        let commit = match self.picker.as_ref().and_then(crate::picker::Picker::chosen) {
-            Some(Item::Commit(_, hash)) => self.commit_of(&hash),
+        let (commit, message) = match self.picker.as_ref().and_then(crate::picker::Picker::chosen) {
+            Some(Item::Commit(_, hash)) => match self.commit_of(&hash) {
+                Some(commit) => (commit, commit.message.clone()),
+                None => return Vec::new(),
+            },
             Some(Item::Revision(_, row)) => {
-                self.revision_commits.iter().find(|c| c.hash == row.hash)
+                match self.revision_commits.iter().find(|c| c.hash == row.hash) {
+                    Some(commit) => (commit, self.revision_message_of(commit)),
+                    None => return Vec::new(),
+                }
             }
-            _ => None,
-        };
-        let Some(commit) = commit else {
-            return Vec::new();
+            _ => return Vec::new(),
         };
         std::iter::once(format!("{}  {}", commit.short, commit.author))
-            .chain(commit.message.lines().map(str::to_string))
+            .chain(message.lines().map(str::to_string))
             .collect()
+    }
+
+    /// **A revision row's whole message**, read from git the first time the
+    /// row is previewed and kept while it stays the one previewed. Its
+    /// first line stands for it when git cannot be asked.
+    fn revision_message_of(&self, commit: &crate::vcs::Commit) -> String {
+        if let Some((hash, message)) = self.revision_message.borrow().as_ref() {
+            if *hash == commit.hash {
+                return message.clone();
+            }
+        }
+        let top = self.picker.as_ref().and_then(|p| p.root.clone());
+        let message =
+            crate::vcs::message_of(&top.unwrap_or_else(|| self.working_dir()), &commit.hash)
+                .unwrap_or_else(|| commit.subject.clone());
+        *self.revision_message.borrow_mut() = Some((commit.hash.clone(), message.clone()));
+        message
     }
 
     /// **`Enter` on a saved version or a commit**, the picker closed:

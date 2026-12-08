@@ -4119,6 +4119,10 @@ pub struct Editor {
     /// `:git-changed`): a row carries its hash, and who wrote it and the
     /// whole message are asked here for the preview's head.
     revision_commits: Vec<crate::vcs::Commit>,
+    /// **The whole message of the revision row previewed last**, by its
+    /// hash: the list holds first lines only, and a message is read from git
+    /// once, when its row is first under the highlight.
+    revision_message: RefCell<Option<(String, String)>>,
     /// **The buffer the `:history` list was made of.** A list is of one
     /// file: every row of it — a saved version, an unsaved state, a commit —
     /// is read, opened and put back only while the keys are in that file.
@@ -5509,6 +5513,7 @@ impl Editor {
             history_mode: crate::versions::HistoryMode::Open,
             history_commits: Vec::new(),
             revision_commits: Vec::new(),
+            revision_message: RefCell::new(None),
             history_of: None,
             history_read: RefCell::new(None),
             compared: None,

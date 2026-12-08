@@ -2302,7 +2302,19 @@ impl Editor {
                             &since.base,
                             encoding,
                         );
-                        self.show_git_diff(&since.commit, text);
+                        match text {
+                            Ok(text) => self.show_git_diff(&since.commit, Ok(text)),
+                            // New since the commit: nothing to stand beside.
+                            Err(crate::vcs::NoText::Missing) => {
+                                self.status = say!("diff.new-since", since.commit)
+                            }
+                            Err(crate::vcs::NoText::Unreadable) => {
+                                self.status = say!("history.commit-unreadable")
+                            }
+                            Err(crate::vcs::NoText::Git(why)) => {
+                                self.show_git_diff(&since.commit, Err(why))
+                            }
+                        }
                     }
                 }
             }
