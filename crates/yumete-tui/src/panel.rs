@@ -1220,7 +1220,7 @@ pub fn draw(
     let (count, mut lines) = (count, lines);
     if panel.typing {
         if let (Some((at, all)), Some(last)) = (read, lines.last_mut()) {
-            if at < all && last.trim() != "…" {
+            if at < all && !last.trim_end().ends_with('…') {
                 let mark = " …";
                 let room = inner.saturating_sub(yumete_cjk::str_width(mark));
                 let mut kept = String::new();

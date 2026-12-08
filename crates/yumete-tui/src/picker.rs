@@ -884,18 +884,25 @@ fn draw_preview(
     // and a rule joined to both walls between them and the text, as the
     // list's count row is ruled off. Half the pane at most, so a long message cannot push
     // the text it describes off the pane.
+    // One cell short of the pane: the wrap lets a closing mark hang one
+    // cell past its measure.
     let pane = (area.width as usize)
-        .saturating_sub(2 * crate::chrome::wall() as usize)
+        .saturating_sub(2 * crate::chrome::wall() as usize + 1)
         .max(8);
-    let head: Vec<String> = editor
+    let mut head: Vec<String> = editor
         .picker_preview_head()
         .into_iter()
         .flat_map(|line| match line.is_empty() {
             true => vec![line],
             false => crate::fit::wrap_to(&line, pane),
         })
-        .take(shown / 2)
         .collect();
+    if head.len() > shown / 2 {
+        head.truncate(shown / 2);
+        if let Some(last) = head.last_mut() {
+            *last = crate::fit::elide(&format!("{last} …"), pane);
+        }
+    }
     let head_rows = match head.is_empty() {
         true => 0,
         false => head.len() as u16 + 1,
