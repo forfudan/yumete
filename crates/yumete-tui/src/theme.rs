@@ -119,20 +119,17 @@ pub fn set_fill(how: yumete_core::command::Switch, config: &Config) -> bool {
 
 /// Which mood is in force, once the terminal has been asked.
 ///
-/// A global, like the language: it is settled at startup and again when the
-/// terminal answers differently ([`ask_again`]), and every part of the drawing
-/// needs it without having anywhere to have been handed it.
+/// A global, like the language: it is settled once at startup, and every part
+/// of the drawing needs it without having anywhere to have been handed it.
 static MOOD: AtomicU8 = AtomicU8::new(0);
 
 /// What the terminal said when it was asked, so `system` can be gone back to.
 ///
-/// Asked at start-up and again each time the window comes back to the front
-/// ([`ask_again`], which keeps the key reader off the terminal while the
-/// answer is read). `0` is「沒問到」.
+/// Asked once, at start-up, and remembered: the question cannot be put again
+/// from inside the alternate screen without racing the key reader for the
+/// answer, and a terminal's ground rarely changes under a running program.
+/// `0` is「沒問到」.
 static ANSWERED: AtomicU8 = AtomicU8::new(0);
-
-/// Whether the terminal, asked again from inside the loop, said nothing.
-static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Remember what the terminal turned out to be.
 pub fn set_dark(dark: bool) {
@@ -253,67 +250,13 @@ pub fn settle_at_startup(config: &Config) {
     settle(config, asked);
 }
 
-/// What the terminal answered when it was last asked, if it answered.
+/// What the terminal answered at start-up, if it answered.
 pub fn terminal_answer() -> Option<bool> {
     match ANSWERED.load(Ordering::Relaxed) {
         1 => Some(true),
         2 => Some(false),
         _ => None,
     }
-}
-
-/// **Ask the terminal again when its window comes back to the front**, and
-/// follow it if its ground went light or dark meanwhile. Whether the mood
-/// changed is the answer, so the caller knows to draw.
-///
-/// The window coming back is when a switch is seen: the terminal was put in
-/// the other mood while the reader was elsewhere, or the whole desktop was.
-/// A switch made while the window stays in front waits for the next return.
-///
-/// Only a mood that follows the terminal is asked about: `mode = "auto"`
-/// with nothing chosen over it, or `:theme-mode system`. The key reader is
-/// kept off the terminal while the answer is read, or it would take the
-/// reply as a run of keys; a terminal that does not answer leaves the mood
-/// as it was.
-///
-/// Warning: **The page's own paper is taken off the terminal first** (OSC
-/// 111). The loop tells the terminal the page's paper as its ground, and a
-/// terminal asked for its ground then answers with that, which is the mood
-/// already in force and never the one it was switched to. The caller says
-/// the paper again afterwards.
-///
-/// Warning: **A terminal that once says nothing is not asked again.** Each
-/// ask would cost its whole wait at every return to the window, and a reply
-/// that comes after the wait is read as keys.
-#[cfg(unix)]
-pub(crate) fn ask_again(config: &Config) -> bool {
-    use std::io::Write as _;
-    let follows = match CHOSEN_MOOD.load(Ordering::Relaxed) {
-        true => CHOSE_SYSTEM.load(Ordering::Relaxed),
-        false => matches!(config.theme.mode, Mode::Auto),
-    };
-    if !follows || SILENT.load(Ordering::Relaxed) {
-        return false;
-    }
-    let was = dark();
-    crate::pause_the_reader();
-    let mut out = std::io::stdout();
-    let _ = out.write_all(b"\x1b]111\x07");
-    let _ = out.flush();
-    let asked = ask_the_terminal();
-    crate::resume_the_reader();
-    let Some(now) = asked else {
-        SILENT.store(true, Ordering::Relaxed);
-        return false;
-    };
-    ANSWERED.store(if now { 1 } else { 2 }, Ordering::Relaxed);
-    set_dark(now);
-    now != was
-}
-
-#[cfg(not(unix))]
-pub(crate) fn ask_again(_config: &Config) -> bool {
-    false
 }
 
 /// Ask the terminal what colour its ground is (OSC 11).
@@ -1475,7 +1418,7 @@ pub fn set_theme(
         match mood {
             Mood::Dark => crate::theme::choose_mood(true),
             Mood::Light => crate::theme::choose_mood(false),
-            // Back to whatever the terminal said last; a terminal that
+            // Back to whatever the terminal said at start-up; a terminal that
             // never answered keeps what the config settled on.
             Mood::System => crate::theme::choose_the_terminals_mood(
                 crate::theme::terminal_answer().unwrap_or(crate::theme::dark()),

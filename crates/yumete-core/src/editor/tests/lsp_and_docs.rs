@@ -2124,6 +2124,11 @@ fn the_project_program_question_hands_its_answer_to_the_front_end() {
         let asked = ed.query().expect("asked");
         let keys: Vec<char> = asked.choices.iter().map(|a| a.key).collect();
         assert_eq!(keys, ['y', 'n', 'x']);
+        // A key typed before the question was drawn answers nothing.
+        ed.on_key(Key::Char('y'));
+        assert!(ed.query().is_some(), "typed ahead of the question");
+        assert_eq!(ed.take_lsp_control(), None);
+        assert!(ed.the_question_was_seen());
         assert!(
             !ed.ask_about_a_project_program(
                 "other",

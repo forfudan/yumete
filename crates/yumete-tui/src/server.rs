@@ -498,8 +498,10 @@ pub struct Servers {
     /// Languages that could not be started, so the editor says so once.
     failed: HashSet<String>,
     /// **Programs written off**: one that never answered, exited before it
-    /// answered, or kept exiting soon after it did. Not started again for any
-    /// language until `:lsp-restart`.
+    /// answered, or kept exiting soon after it started. Not started again
+    /// for any language until `:lsp-restart`.
+    ///
+    /// Why a language has no server asks this too ([`Servers::none_can_start`]).
     ///
     /// Warning: **By program as well as by language.** A language that still
     /// has another server is not in `failed`, and a shared checker
@@ -507,8 +509,12 @@ pub struct Servers {
     /// broken one would be started again on every turn of the loop.
     written_off: HashSet<String>,
     /// How many times running each program has ended within [`Servers::SOON`]
-    /// of answering.
+    /// of starting, having answered.
     short_lived: HashMap<String, u32>,
+    /// **Which running servers are a project folder's own copy**, and the
+    /// folder: the ones that go down when the folder may no longer run its
+    /// programs. One found on `PATH` is not here, wherever it lies.
+    theirs: HashMap<String, PathBuf>,
     /// **Languages `:lsp-stop` put down**: not started again by opening a
     /// file, only by `:lsp-restart`. A stop that the next keystroke undid
     /// would be no stop at all.
@@ -613,6 +619,7 @@ impl Default for Servers {
             failed: HashSet::new(),
             written_off: HashSet::new(),
             short_lived: HashMap::new(),
+            theirs: HashMap::new(),
             stopped: HashSet::new(),
             missing: HashSet::new(),
             gone: HashMap::new(),
@@ -811,9 +818,12 @@ impl Servers {
         // was open**, and opened again below under its new name by whoever
         // serves that, if anybody does.
         if self.whose.get(&path).is_some_and(|was| Some(*was) != found) {
-            for server in self.running.values_mut() {
+            for (name, server) in self.running.iter_mut() {
                 if server.open.remove(&path) {
                     server.say(lsp::did_close(&path));
+                    // What it said about the file goes with the close: few
+                    // servers take their own complaints back on it.
+                    editor.set_problems(path.clone(), name.clone(), Vec::new());
                 }
             }
             self.whose.remove(&path);
@@ -897,6 +907,13 @@ impl Servers {
                             short.display(),
                             say!("lsp.ready")
                         )));
+                        if let Some((copy, folder)) =
+                            in_the_project(&named.command, from).filter(|(copy, _)| *copy == at)
+                        {
+                            if !is_paths_own(&named.command, &copy) {
+                                self.theirs.insert(named.command.clone(), folder);
+                            }
+                        }
                         self.found.insert(named.command.clone(), at);
                         if mine {
                             self.says = Some(say!("lsp.from-the-project", named.command));
@@ -1131,14 +1148,7 @@ impl Servers {
         if let Some(lost) = self.gone.get(language) {
             return Standing::Lost(lost.clone());
         }
-        // The project keeps the only copy and its folder may not run it.
-        let here = Self::look_from(editor);
-        let record = editor.kept_file(crate::trust::FILE);
-        let trust = |folder: &Path| self.trust.of(folder, record.as_deref());
-        if wanted
-            .iter()
-            .all(|s| matches!(locate(&s.command, Some(&here), trust), Located::Missing))
-        {
+        if self.none_can_start(editor, &wanted) {
             return Standing::NotFound(Self::the_names(&wanted));
         }
         // Found and not yet started: `follow` starts it this turn.
@@ -1469,6 +1479,14 @@ impl Servers {
                 for_now: false,
             });
         }
+        // Nothing runs and nothing will: the only copy is a project's whose
+        // folder may not run it, or the program was written off.
+        if self.serving(language).is_empty() && self.none_can_start(editor, &wanted) {
+            return Some(Cannot {
+                word: say!("lsp.not-installed", Self::the_names(&wanted)),
+                for_now: false,
+            });
+        }
         // 五、正在起，或者剛握上手還沒說 ready。
         // 起了幾個就看幾個：只要有一個 ready 就問得出去。
         match self
@@ -1483,6 +1501,19 @@ impl Servers {
                 for_now: true,
             }),
         }
+    }
+
+    /// **Whether none of `wanted` can be started from this file**: each is
+    /// written off, or is nowhere a program may run from, a project's own
+    /// copy in a folder that may not run it counting as nowhere.
+    fn none_can_start(&self, editor: &Editor, wanted: &[&yumete_config::Server]) -> bool {
+        let here = Self::look_from(editor);
+        let record = editor.kept_file(crate::trust::FILE);
+        let trust = |folder: &Path| self.trust.of(folder, record.as_deref());
+        wanted.iter().all(|s| {
+            self.written_off.contains(&s.command)
+                || matches!(locate(&s.command, Some(&here), trust), Located::Missing)
+        })
     }
 
     /// **Send the 「what is this?」 question** (`空格 k`, #53 ③).
@@ -1991,8 +2022,8 @@ impl Servers {
         }
         let buried = self.bury(command);
         let ran = buried.as_ref().is_some_and(|s| s.ready);
-        // Warning: **One that keeps ending soon after it answered is written
-        // off too.** A server that takes the handshake and dies on the first
+        // Warning: **One that answers and keeps ending soon after it started
+        // is written off too.** A server that takes the handshake and dies on the first
         // file is started again by the next turn's look at that same file,
         // and would be for ever.
         let soon = buried
@@ -2095,6 +2126,7 @@ impl Servers {
     /// the next server of the language is told them afresh (`didOpen`).
     fn take_off(&mut self, command: &str, language: &str, editor: &mut Editor) -> bool {
         self.found.remove(command);
+        self.theirs.remove(command);
         if let Some(names) = self.serving.get_mut(language) {
             names.retain(|name| name != command);
         }
@@ -2165,14 +2197,15 @@ impl Servers {
         }
     }
 
-    /// **Put down every server running from inside `folder`**, whichever
-    /// language started it: the folder's own copies, once the folder may no
-    /// longer run them. The next look at a file of theirs takes `PATH`'s.
+    /// **Put down every server that is `folder`'s own copy**, whichever
+    /// language started it, once the folder may no longer run its programs.
+    /// The next look at a file of theirs takes `PATH`'s. A folder inside it
+    /// that was answered for in its own right keeps its servers.
     fn put_down_the_folders(&mut self, folder: &Path, editor: &mut Editor) {
         let mut names: Vec<String> = self
-            .found
+            .theirs
             .iter()
-            .filter(|(name, at)| at.starts_with(folder) && self.running.contains_key(*name))
+            .filter(|(name, its)| its.as_path() == folder && self.running.contains_key(*name))
             .map(|(name, _)| name.clone())
             .collect();
         names.sort();
@@ -2274,14 +2307,18 @@ impl Servers {
             return;
         };
         let record = editor.kept_file(crate::trust::FILE);
-        if let Err(err) = self.trust.say(&folder, trust, record.as_deref()) {
-            self.says = Some(err.to_string());
-            return;
-        }
+        // **A record that cannot be written still leaves the answer in force
+        // for this session**, so the servers follow it before the error is
+        // said.
+        let unkept = self.trust.say(&folder, trust, record.as_deref()).err();
         if trust != Trust::Trusted {
             self.put_down_the_folders(&folder, editor);
         }
         self.start_again(editor, config);
+        if let Some(err) = unkept {
+            self.says = Some(err.to_string());
+            return;
+        }
         let shown = crate::trust::shown(&folder);
         let program = found.map(|(command, _)| command).unwrap_or_default();
         let running = self
@@ -2786,6 +2823,18 @@ fn on_path(command: &str) -> Option<PathBuf> {
     std::env::split_paths(&path).find_map(|dir| executable_in(&dir, command))
 }
 
+/// Whether the copy at `at` is the one `PATH` finds under this name.
+fn is_paths_own(command: &str, at: &Path) -> bool {
+    let same = |a: &Path, b: &Path| {
+        a == b
+            || matches!(
+                (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+                (Ok(a), Ok(b)) if a == b
+            )
+    };
+    on_path(command).is_some_and(|on| same(&on, at))
+}
+
 /// What [`locate`] answers.
 enum Located {
     /// Run this one.
@@ -2812,6 +2861,12 @@ fn locate(command: &str, from: Option<&Path>, trust: impl Fn(&Path) -> Trust) ->
     let Some((at, folder)) = in_the_project(command, from) else {
         return on_path(command).map_or(Located::Missing, Located::At);
     };
+    // **`PATH`'s copy is the reader's own choice wherever it lies**: with
+    // the project's environment activated, the copy in the project is the
+    // one `PATH` names, and there is nothing to ask.
+    if is_paths_own(command, &at) {
+        return Located::At(at);
+    }
     match trust(&folder) {
         Trust::Trusted => Located::At(at),
         Trust::Unknown => Located::Ask {
@@ -4879,6 +4934,12 @@ mod tests {
             let mut servers = Servers::default();
             servers.turn(&mut editor, &config);
             assert!(editor.query().is_some(), "asked before it starts");
+            // Typed before the question was drawn, a key answers nothing.
+            editor.on_key(Key::Char('y'));
+            servers.turn(&mut editor, &config);
+            assert!(editor.query().is_some(), "typed ahead of the question");
+            assert_eq!(servers.trust.of(&dir, None), Trust::Unknown);
+            assert!(editor.the_question_was_seen());
             editor.on_key(key);
             servers.turn(&mut editor, &config);
             assert!(editor.query().is_none(), "{said:?}: answered once");
@@ -4969,14 +5030,16 @@ mod tests {
         let (mut editor, path) = editor_on("down.rs", "fn main() {}\n");
         let _theirs = servers.pretend_one("typescript", "theirs-9x");
         let folder = PathBuf::from("/somewhere/demo");
-        servers.found.insert(
-            "theirs-9x".into(),
-            folder.join("node_modules/.bin/theirs-9x"),
-        );
+        servers.theirs.insert("theirs-9x".into(), folder.clone());
+        let _inner = servers.pretend_one("python", "inner-9x");
         servers
-            .found
-            .insert(Servers::findable(), PathBuf::from("/elsewhere/bin/own"));
+            .theirs
+            .insert("inner-9x".into(), folder.join("inner"));
         servers.put_down_the_folders(&folder, &mut editor);
+        assert!(
+            servers.running.contains_key("inner-9x"),
+            "a folder inside it, answered for in its own right"
+        );
         assert!(!servers.running.contains_key("theirs-9x"));
         assert!(servers.serving("typescript").is_empty());
         assert!(servers.running.contains_key(&Servers::findable()));

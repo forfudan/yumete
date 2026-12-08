@@ -4270,6 +4270,10 @@ pub struct Editor {
     viewing_wrap: Cell<Option<usize>>,
     /// The question the editor has stopped to ask, if it has (#295).
     query: Option<Query>,
+    /// **A question nobody asked for has not been drawn yet**
+    /// ([`Editor::ask_about_a_project_program`]): until the front end says
+    /// it has ([`Editor::the_question_was_seen`]), no key answers it.
+    query_unseen: bool,
     /// One write may go through with the oversize gate already answered (#306).
     /// Set only for the duration of the write the reader said 「yes」 to.
     oversize_answered: bool,
@@ -5550,6 +5554,7 @@ impl Editor {
             viewing: Cell::new(None),
             viewing_wrap: Cell::new(None),
             query: None,
+            query_unseen: false,
             oversize_answered: false,
             encodings_to_ask: Vec::new(),
             end_of_line_diagnostics: None,

@@ -101,13 +101,25 @@ pub(crate) fn draw_replacing(frame: &mut Frame, editor: &Editor, config: &Config
     put_fit(buf, left, panel.y + 5, limit, &foot, ground.fg(ink.quiet()));
 }
 
+thread_local! {
+    /// Whether the frame being drawn put a question on the screen.
+    static DRAWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// **Whether a question was drawn since this was last asked.** One that
+/// could not be placed was not, and no key may answer what nobody could
+/// read.
+pub(crate) fn was_drawn() -> bool {
+    DRAWN.with(|drawn| drawn.replace(false))
+}
+
 pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, area: Rect) {
     let Some(asked) = editor.query() else { return };
     let ink = crate::theme::Palette::of(config);
     // Wide enough to read a sentence on, narrow enough to read as a panel: the
     // body is the only thing here that wraps, so it decides the width.
     let want = 56usize.min(area.width.saturating_sub(4 + 2 * crate::chrome::wall()) as usize);
-    let body = wrap_to(&asked.body, want.max(16));
+    let mut body = wrap_to(&asked.body, want.max(16));
     // A choice wider than the window has its path shortened as the status
     // line shortens one, so the folder it names can still be read.
     let most = (area.width as usize).saturating_sub(2 + 2 * crate::chrome::wall() as usize);
@@ -127,12 +139,23 @@ pub(crate) fn draw_query(frame: &mut Frame, editor: &Editor, config: &Config, ar
     let wall = crate::chrome::wall() as usize;
     let inner = inner + inner % wall;
     let width = (inner + 2 + 2 * wall).min(area.width as usize) as u16;
+    // **A window too short for the whole of it keeps the choices**, and as
+    // much of the body above them as there is room for: a question that
+    // takes the keys has to be on the screen.
+    let room = (area.height as usize).saturating_sub(keys.len() + 5);
+    if body.len() > room {
+        body.truncate(room);
+        if let Some(last) = body.last_mut() {
+            *last = crate::fit::elide(&format!("{last}…"), want.max(16));
+        }
+    }
     let height = (body.len() + keys.len() + 3) as u16;
     // Nowhere to put it is not a reason to answer for the writer: the question
     // stays open and the status line still carries the command that asked it.
     if width < 12 || height + 2 > area.height {
         return;
     }
+    DRAWN.with(|drawn| drawn.set(true));
     let Some(panel) = crate::chrome::place(area, (width, height), crate::chrome::Anchor::Centre)
     else {
         return;

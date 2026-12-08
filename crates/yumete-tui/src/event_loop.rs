@@ -430,6 +430,13 @@ pub fn run(
                 Err(err) => break Err(err),
             };
             last_frame = began.elapsed();
+            // **A question that came by itself is now on the screen**: the
+            // keys typed before this frame were typed at something else and
+            // are let go, so only a key pressed at the question answers it.
+            if crate::question::was_drawn() && editor.the_question_was_seen() {
+                take_what_arrived(&events, &mut inbox);
+                inbox.retain(|event| !matches!(event, Event::Key(_) | Event::Paste(_)));
+            }
             painted = std::time::Instant::now();
             // **The page as just drawn, for the keys that come next.** Said
             // only before the draw, it would be the frame before this one:
@@ -982,16 +989,6 @@ pub fn run(
             Ok(Event::FocusGained) => {
                 system_ime.set_focus(true);
                 ime.refresh_user_words();
-                // **The terminal may have gone light or dark while it was
-                // behind**: asked again, and whatever was typed while it
-                // answered goes in ahead of what is still to come.
-                crate::theme::ask_again(config);
-                // The asking took the page's paper off the terminal: the
-                // next turn says it again, in whichever mood now holds.
-                last_caret = None;
-                for event in crate::terminal::typed_keys().into_iter().rev() {
-                    inbox.push_front(event);
-                }
             }
             Ok(_) => {}
             Err(err) => break Err(err),
@@ -1160,10 +1157,14 @@ impl Drop for Screen {
             unsafe { std::mem::ManuallyDrop::drop(&mut self.terminal) };
             return;
         }
+        // Focus reports are asked for once a program has had the terminal
+        // and given it back; left on, the shell is sent one at every change
+        // of window.
         let _ = execute!(
             stdout(),
             DisableBracketedPaste,
             DisableMouseCapture,
+            DisableFocusChange,
             SetCursorStyle::DefaultUserShape
         );
         MOUSE_HELD.store(false, std::sync::atomic::Ordering::Relaxed);

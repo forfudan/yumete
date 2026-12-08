@@ -104,7 +104,13 @@ impl Editor {
         // the answer is about this file at this moment, not about the sequence
         // being recorded.
         if self.query.is_some() {
-            self.answer_query(key);
+            // A key typed before the question was on the screen was not an
+            // answer to it: it goes nowhere. `Esc` is the one way out of a
+            // question a window is too small to show, and it answers no.
+            if !self.query_unseen || key == Key::Esc {
+                self.query_unseen = false;
+                self.answer_query(key);
+            }
             return KeyOutcome::Continue;
         }
         // **按「那裏寫的什麼」跳的時候，鍵先歸它**（`gx`/`gz`，§5.73）——和底下

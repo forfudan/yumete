@@ -176,12 +176,12 @@ shoot() {
         # `target/` 底下一個空的，所以底片只跟代碼走——他那邊開着幾扇 yumete、
         # 詞庫裏有什麼，一格都影響不到。
         # The config too: `hard_wrap = 80` in the user's own
-        # config changed the settings frame. An empty folder beside the run,
-        # named relatively so the settings page shows the same path on every
-        # machine. And an empty HOME: the binary carries its own
+        # config changed the settings frame. An empty HOME beside the run
+        # holds it, so the settings page shows the same `~/.config/…` path on
+        # every machine; and the binary carries its own
         # tables now, so the input-method frames no longer read the ones
         # installed on this machine, and do not change when Yume is updated.
-        if ! ( cd "${work}" && mkdir -p ../config ../home && HOME="${PWD}/../home" XDG_CONFIG_HOME=../config XDG_DATA_HOME="${PWD}/../data" "${BIN}" --lang=zh --shot="${size}" --keys="${pressed}" 文.md ) \
+        if ! ( cd "${work}" && mkdir -p ../home && HOME="${PWD}/../home" XDG_CONFIG_HOME= XDG_DATA_HOME="${PWD}/../data" "${BIN}" --lang=zh --shot="${size}" --keys="${pressed}" 文.md ) \
             > "${into}/${name}.txt" 2> "${whined}"; then
             printf 'Warning: 拍 %s 的時候 yumete 自己就退出了：\n' "${name}" >&2
             sed 's/^/    /' "${whined}" >&2

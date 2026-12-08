@@ -5050,10 +5050,8 @@ fn appdata_dir() -> Option<PathBuf> {
 /// Windows shell that sets them (MSYS, WSL-adjacent tooling) is saying it on
 /// purpose.
 pub fn config_dir() -> PathBuf {
-    if let Ok(dir) = env::var("XDG_CONFIG_HOME") {
-        if !dir.is_empty() {
-            return PathBuf::from(dir).join("yumete");
-        }
+    if let Some(dir) = xdg("XDG_CONFIG_HOME") {
+        return dir.join("yumete");
     }
     #[cfg(windows)]
     if let Some(appdata) = appdata_dir() {
@@ -5076,6 +5074,14 @@ fn homeless() -> PathBuf {
     PathBuf::from(std::path::MAIN_SEPARATOR_STR)
 }
 
+/// An XDG base directory from the environment: set, and a whole path. The
+/// XDG rules say a relative one is to be ignored, and for the reason
+/// [`homeless`] gives it must be.
+fn xdg(name: &str) -> Option<PathBuf> {
+    let dir = PathBuf::from(env::var_os(name)?);
+    dir.is_absolute().then_some(dir)
+}
+
 /// The user data directory.
 ///
 /// `$XDG_DATA_HOME/yumete` or `~/.local/share/yumete`; on Windows,
@@ -5088,10 +5094,8 @@ fn homeless() -> PathBuf {
 /// This is where user-added scheme tables and 碼表 live; see the development
 /// plan's data-management section for the full resolution order.
 pub fn data_dir() -> PathBuf {
-    if let Ok(dir) = env::var("XDG_DATA_HOME") {
-        if !dir.is_empty() {
-            return PathBuf::from(dir).join("yumete");
-        }
+    if let Some(dir) = xdg("XDG_DATA_HOME") {
+        return dir.join("yumete");
     }
     #[cfg(windows)]
     if let Some(appdata) = appdata_dir() {

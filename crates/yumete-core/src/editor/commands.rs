@@ -1877,6 +1877,13 @@ impl Editor {
         self.query.as_ref()
     }
 
+    /// **The question standing has been drawn**, said by the front end after
+    /// the frame that shows it; whether there was one that had been waiting
+    /// for that, so the keys typed before it can be let go.
+    pub fn the_question_was_seen(&mut self) -> bool {
+        std::mem::take(&mut self.query_unseen) && self.query.is_some()
+    }
+
     /// Answer the open question. Every key comes here while one stands.
     ///
     /// A key that is not one of the choices **leaves the question standing**
@@ -2232,6 +2239,11 @@ impl Editor {
             say!("lsp.trust-what", program),
             say!("lsp.trust-risk")
         );
+        // Warning: **This question comes by itself**, raised by a file
+        // opening and not by a key, so the keys already typed were typed at
+        // something else: the `y` of `yyp` must not trust a folder. No key
+        // answers until the front end has drawn it.
+        self.query_unseen = true;
         if tracked() {
             body.push('\n');
             body.push_str(&say!("lsp.trust-tracked"));
