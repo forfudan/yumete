@@ -343,18 +343,21 @@ impl Changes {
         let (a, b) = (dir.join("head"), dir.join("now"));
         std::fs::write(&a, strip(base)).ok()?;
         std::fs::write(&b, strip(text)).ok()?;
-        let out = std::process::Command::new("git")
+        // Run from the scratch folder, so no repository's attributes or
+        // settings are read for a comparison of two files that are in none.
+        let out = reading_git()
             .args([
-                "--no-optional-locks",
                 "diff",
                 "--no-color",
                 "--no-ext-diff",
+                "--no-textconv",
                 "-U0",
                 "--no-index",
                 "--",
             ])
             .arg(&a)
             .arg(&b)
+            .current_dir(&dir)
             .output()
             .ok();
         let _ = std::fs::remove_dir_all(&dir);
@@ -383,15 +386,13 @@ impl Changes {
             Some(dir) if !dir.as_os_str().is_empty() => dir,
             _ => here,
         };
-        let out = std::process::Command::new("git")
+        let out = reading_git()
             .args([
-                // 只是讀，別為它去碰 index 的鎖：另一個 git 正在跑的時候這一句
-                // 是「不要跟它搶」。
-                "--no-optional-locks",
                 "diff",
                 "--no-color",
                 // 使用者自己配的 difftool 吐的不是 unified diff。
                 "--no-ext-diff",
+                "--no-textconv",
                 // 要的只有 `@@` 那一行，一行上下文都不要。
                 "-U0",
                 "HEAD",
@@ -577,12 +578,7 @@ pub struct FileStatus {
 /// never while drawing. `None` outside a repository or without git.
 pub fn status(dir: &Path) -> Option<(PathBuf, Vec<FileStatus>)> {
     let run = |args: &[&str]| -> Option<Vec<u8>> {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .ok()?;
+        let out = reading_git().arg("-C").arg(dir).args(args).output().ok()?;
         out.status.success().then_some(out.stdout)
     };
     let top = run(&["rev-parse", "--show-toplevel"])?;
@@ -658,8 +654,7 @@ pub fn parse_status(raw: &[u8]) -> Vec<FileStatus> {
 /// and a directory outside a repository.
 pub fn changed_since(dir: &Path, commit: &str) -> Result<ChangedSince, String> {
     let run = |at: &Path, args: &[&str]| -> Result<Vec<u8>, String> {
-        let out = std::process::Command::new("git")
-            .arg("--no-optional-locks")
+        let out = reading_git()
             .arg("-C")
             .arg(at)
             .args(args)
@@ -956,9 +951,26 @@ pub enum NoText {
 /// terminal — a repository that fetches what it lacks would otherwise stop
 /// the editor at a password prompt drawn over the page.
 fn git() -> std::process::Command {
+    let mut git = reading_git();
+    git.arg("--literal-pathspecs");
+    git
+}
+
+/// **git as the editor runs it to read a repository**: no lock taken beside
+/// another git, no question put to the terminal, and nothing fetched.
+///
+/// Warning: **A repository's own settings name programs git would run**: a
+/// file-system monitor (`core.fsmonitor`) for every look at the work tree,
+/// a remote's `uploadpack` for a blob that is not there. The editor reads a
+/// repository when a file in it is merely opened, before anybody has said
+/// anything about the folder, so both are turned off for every call. A
+/// repository whose monitor is git's own daemon is read a little slower for
+/// it.
+pub(crate) fn reading_git() -> std::process::Command {
     let mut git = std::process::Command::new("git");
-    git.args(["--no-optional-locks", "--literal-pathspecs"])
-        .env("GIT_TERMINAL_PROMPT", "0");
+    git.args(["--no-optional-locks", "-c", "core.fsmonitor=false"])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1");
     git
 }
 

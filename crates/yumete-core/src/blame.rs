@@ -85,15 +85,8 @@ impl Blame {
             Some(dir) if !dir.as_os_str().is_empty() => dir,
             _ => here,
         };
-        let mut child = std::process::Command::new("git")
-            .args([
-                "--no-optional-locks",
-                "blame",
-                "--porcelain",
-                "--contents",
-                "-",
-                "--",
-            ])
+        let mut child = crate::vcs::reading_git()
+            .args(["blame", "--porcelain", "--contents", "-", "--"])
             .arg(path.file_name()?)
             .current_dir(dir)
             .stdin(std::process::Stdio::piped())
