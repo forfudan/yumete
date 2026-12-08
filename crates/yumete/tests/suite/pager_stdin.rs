@@ -313,3 +313,30 @@ fn reverse_video_shows_in_both_layouts_and_on_the_terminal_ground() {
         "the terminal reverses it: {frame:?}"
     );
 }
+
+/// **vim's `+2` with `-`**: what is piped in opens at that line, whichever
+/// of the two is written first, and a bare `+` is its last line.
+#[test]
+fn a_plus_line_opens_standard_input_at_that_line() {
+    let dir = scratch("plus-line");
+    let status = |args: &[&str]| {
+        let mut all = vec!["--lang=en", "--shot=60x8"];
+        all.extend_from_slice(args);
+        let out = run(&dir, &all, b"reed\nheron\nstone\nmoss\n");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find(|l| l.contains(" NOR "))
+            .unwrap_or_default()
+            .to_string()
+    };
+    assert!(status(&["+2", "-"]).contains("Ln 2,"), "+2 -");
+    assert!(status(&["-", "+3"]).contains("Ln 3,"), "- +3");
+    assert!(status(&["+", "-"]).contains("Ln 4,"), "+ -");
+    assert!(status(&["-"]).contains("Ln 1,"), "-");
+    let _ = std::fs::remove_dir_all(&dir);
+}

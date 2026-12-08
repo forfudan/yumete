@@ -147,6 +147,9 @@ pub(crate) struct Cli {
     /// as one nameless buffer (`vim -`). `--pager`: a read-only viewer of what
     /// is piped in or of the files named, which `q` leaves. See `pager.rs`.
     pub(crate) dash: bool,
+    /// The line a `+12` beside `-` named: where standard input opens, as
+    /// `vim +12 -` opens it.
+    pub(crate) dash_line: Option<usize>,
     pub(crate) pager: bool,
     /// `--new` says no to picking up where you left off. Opening the editor to
     /// jot one thing down and getting five chapters back is the same annoyance
@@ -522,7 +525,12 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Cli, ExitCode> {
             }
             // **A lone `-` is standard input**, as it is to vim; a file truly
             // named `-` is `./-`.
-            "-" => cli.dash = true,
+            "-" => {
+                cli.dash = true;
+                if let Some((_, line)) = line_for_next.take() {
+                    cli.dash_line = Some(line);
+                }
+            }
             s if s.starts_with('-') => {
                 eprintln!("yumete: unknown option '{s}'");
                 eprintln!("try 'yumete --help'");
@@ -549,6 +557,8 @@ pub(crate) fn parse_args(args: &[String]) -> Result<Cli, ExitCode> {
     if let Some((written, line)) = line_for_next {
         match cli.places.last_mut() {
             Some(place) => *place = Some((line, None)),
+            // `ye - +12`: no file named, so the line is standard input's.
+            None if cli.dash => cli.dash_line = Some(line),
             None => {
                 eprintln!("yumete: {written} is a line in a file, and no file is named");
                 eprintln!("try 'yumete --help'");

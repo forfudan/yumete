@@ -868,6 +868,9 @@ fn open_what_was_asked(
         if let Some(syntax) = named_syntax {
             editor.set_syntax(syntax);
         }
+        if let Some(line) = cli.dash_line {
+            editor.open_at(line, None);
+        }
         first_opened.get_or_insert(editor.buffer_position().0.saturating_sub(1));
     }
     if first_opened.is_some() {
@@ -2914,7 +2917,7 @@ Documentation: https://yumete.shurufa.app/
 USAGE:
     yumete [FILE]...
     yumete FILE:LINE[:COLUMN]   or   yumete +LINE FILE
-    COMMAND | yumete -
+    COMMAND | yumete [+LINE] -
     COMMAND | yumete --pager
 
 ARGS:
