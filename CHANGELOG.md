@@ -17,6 +17,11 @@ Written for people who use it to write, not for the commit log: each line says w
 - **`:reload` asks the disk again whether the file can be written**: a file opened read-only and since made writable (`chmod u+w`) is unlocked by the reload, and one made read-only is locked. A lock you set or lifted yourself with `:readonly` stays as you left it.
 - **A file you may write, in a folder where you may not create files, is saved in place**: it still opens read-only, and after `:readonly off`, `:w` now writes it, where it failed with `Permission denied`. The old text is kept in the system's temporary folder until the new one is on disk.
 - **A misspelt `[editor] ambiguous_width` lists every word it takes**: `auto`, `ask`, `terminal`, `wide`, `double`, `full`, `narrow`, `single` and `half`, where it listed three of them.
+- **The `:` panel no longer covers the row the line is typed on in a short window**: its help is cut from the end, with `…`, to what fits above that row, and the list of commands stays. In a ten-row terminal `!` used to draw its six rows of help over the prompt, and in a nine-row one no panel at all.
+- **The names `Tab` offers on a shell line (`:!`, `:sh`, `:pipe`) stand above the `:` panel**, where they covered the panel's help; in a window with fewer than three rows above the panel they stand over it as before.
+- **What a scrollbar mark says under the pointer stays clear of the status line and the command row**: it goes above the pointer when it does not fit between it and the status line, as the hover on a word does now too.
+- **The trust question shortens a folder whose name has spaces in the middle**, keeping its last name, where it cut the name's end off.
+- **The trust question still says which program and where in a short window**: it gives up the rows under it and its blank row before it cuts its text, so an eight-row terminal shows the program, its place and the choices, and a seven-row one the program and its place. In a window too small even for the choices, the bottom row says a question is waiting and that `Esc` answers no.
 - **`C-o` after `%` comes back to where the cursor was**: helix's `%` selects the whole file and now leaves the place it left on the jump list; under the vim keys `%` pressed on a bracket is a jump as it already was off one, as in vim.
 
 ## 0.32.0 · 2026-12-08
