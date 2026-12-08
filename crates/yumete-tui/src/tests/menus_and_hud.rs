@@ -1307,3 +1307,81 @@ fn the_find_a_command_panel_covers_the_status_line_empty_or_not() {
     let found = status_row(&editor);
     assert!(found.starts_with('╰'), "with matches: {found}");
 }
+
+/// **The `:` panel never stands on the row the line is typed on**: in a
+/// window too short for its list and all of its words, the list stays and
+/// the words are cut from their end, the cut said with an ellipsis.
+#[test]
+fn the_command_panel_keeps_off_the_row_the_line_is_typed_on() {
+    let config = Config::default();
+    let mut editor = editor_with("reed\nheron\n");
+    editor.on_key(Key::Char('!'));
+    let label = editor.prompt_label().expect("a prompt");
+    let last_words = say!("ui.shell-line-keys.run");
+    for h in [6u16, 8, 9, 10, 11, 20] {
+        let buffer = render(&editor, &config, 100, h);
+        let screen = buffer_to_text(&buffer);
+        assert!(
+            command_line(&buffer).trim_start().starts_with(label.trim()),
+            "the line's own row at {h} rows:\n{screen}"
+        );
+        assert!(
+            screen.contains(&say!("ui.commands")) && screen.contains(":!command"),
+            "the panel and its list at {h} rows:\n{screen}"
+        );
+        // Top wall, five rows of words, the rule, the list's row, and the
+        // bottom wall on the status line: nine rows above the line's own.
+        assert_eq!(
+            screen.contains(&last_words),
+            h >= 10,
+            "the last of the words at {h} rows:\n{screen}"
+        );
+        assert_eq!(
+            screen.contains('…'),
+            h < 10,
+            "a cut is said, and only a cut, at {h} rows:\n{screen}"
+        );
+    }
+}
+
+/// **A shell line's list of names stands above the panel**, so the words
+/// the panel says about the line stay readable under it.
+#[test]
+fn a_shell_lines_names_stand_above_the_panels_words() {
+    let dir = tmp().join(format!("yumete-shell-float-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["reedbed.md", "reedmace.md"] {
+        std::fs::write(dir.join(name), "").unwrap();
+    }
+    let config = Config::default();
+    let mut editor = editor_with("heron\n");
+    assert!(editor.set_working_dir(&dir));
+    for c in ":!wc reed".chars() {
+        editor.on_key(Key::Char(c));
+    }
+    assert!(editor.shell_offers().is_some());
+    let buffer = render(&editor, &config, 100, 24);
+    let screen = buffer_to_text(&buffer);
+    let row_of = |word: &str| {
+        screen
+            .lines()
+            .position(|row| row.contains(word))
+            .unwrap_or_else(|| panic!("{word:?} is not on the screen:\n{screen}"))
+    };
+    let top = row_of(&say!("ui.commands"));
+    assert!(
+        row_of("reedbed.md") < top && row_of("reedmace.md") < top,
+        "{screen}"
+    );
+    for key in [
+        "ui.shell-line-keys.complete",
+        "ui.shell-line-keys.take",
+        "ui.shell-line-keys.history",
+        "ui.shell-line-keys.run",
+    ] {
+        let words = yumete_core::messages::say(key, &[]);
+        assert!(row_of(&words) > top, "{words:?} under the list:\n{screen}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

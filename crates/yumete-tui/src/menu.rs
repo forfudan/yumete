@@ -321,6 +321,31 @@ fn draw_list(
     if let Some((head, word, _)) = &now {
         said.push(format!("{head}{word}"));
     }
+    // **Never over the row a line is typed on.** The panel's foot is on
+    // `bottom`, or just above it, so a window too short for the list and
+    // all of the words above it keeps the list and cuts the words from
+    // their end, the cut said with an ellipsis.
+    let ceiling = match over_status {
+        true => bottom + 1,
+        false => bottom,
+    }
+    .saturating_sub(area.y) as usize;
+    let beside = match items.is_empty() {
+        true => 2,
+        // The list between its walls, and the rule above it.
+        false => height as usize + 1,
+    };
+    let now = match said.len() + beside > ceiling {
+        true => {
+            said.truncate(ceiling.saturating_sub(beside));
+            if let Some(last) = said.last_mut() {
+                let room = width.saturating_sub(1 + 2 * wall as u16) as usize;
+                *last = crate::fit::elide(&format!("{last}…"), room);
+            }
+            None
+        }
+        false => now,
+    };
     // 說明塊 ＋ 一道橫線，兩樣一起加在高度上（定下來的是「panel grows」）。
     //
     // 橫線隔的是說明和單子；單子空着就不畫它，也不佔那一行。
@@ -527,6 +552,7 @@ fn draw_shell_offers(
     config: &Config,
     area: Rect,
     status: Rect,
+    panel: Option<Rect>,
 ) -> Option<Rect> {
     let (items, picked, lead) = editor.shell_offers()?;
     let rows: Vec<yumete_core::editor::completion::CompletionRow> = items
@@ -544,18 +570,37 @@ fn draw_shell_offers(
     // Two cells back for the `› `, so the names line up with it.
     let x = (area.x + (yumete_cjk::str_width(&label) + yumete_cjk::str_width(&lead)) as u16)
         .saturating_sub(2);
-    // Its last row just above the status line, which stays in sight.
+    // **Above the 命令 panel**, whose words say what the line's keys do and
+    // stay readable under the list; the panel keeps its place whatever the
+    // list holds. Where the panel leaves too few rows above it, or is not
+    // up, the list's last row is just above the status line, which stays in
+    // sight.
+    let wanted = config.editor.completion_page_size.max(1).min(rows.len());
+    let above = panel
+        .map(|panel| Rect {
+            height: panel.y.saturating_sub(area.y),
+            ..area
+        })
+        .filter(|above| above.height as usize >= wanted.min(LEAST_ABOVE));
+    let (room, floor) = match above {
+        Some(above) => (above, above.y + above.height),
+        None => (area, status.y),
+    };
     crate::completion::draw_rows(
         frame,
         config,
-        area,
-        status.y,
-        crate::chrome::Spot::cell((x, status.y)),
+        room,
+        floor,
+        crate::chrome::Spot::cell((x, floor)),
         false,
         &rows,
         picked,
     )
 }
+
+/// The fewest rows above the 命令 panel that a shell line's list of names
+/// is worth standing in: with fewer, the list stands over the panel.
+const LEAST_ABOVE: usize = 3;
 
 /// The `:` command menu — Helix's completion popup, not a wall.
 pub(crate) fn draw_command_menu(
@@ -570,13 +615,15 @@ pub(crate) fn draw_command_menu(
         return None;
     };
     let ink = crate::theme::Palette::of(config);
-    // **A shell line's programs and files float at the caret**, drawn the way
-    // code completion is. The 命令 panel keeps its place and
-    // keeps only what the line will do; the float is drawn after it, over
-    // it, so the panel does not move as the list grows and shrinks.
+    // **A shell line's programs and files float over the word being
+    // completed**, drawn the way code completion is. The 命令 panel keeps
+    // its place and keeps only what the line will do; the float is drawn
+    // after it and above it, so the panel does not move as the list grows
+    // and shrinks.
     let offering = editor.shell_offers().is_some();
-    let float = |frame: &mut Frame| draw_shell_offers(frame, editor, config, area, status);
-    let joined = |frame: &mut Frame, menu: Option<Rect>| match (menu, float(frame)) {
+    let float =
+        |frame: &mut Frame, menu| draw_shell_offers(frame, editor, config, area, status, menu);
+    let joined = |frame: &mut Frame, menu: Option<Rect>| match (menu, float(frame, menu)) {
         (Some(menu), Some(over)) => Some(menu.union(over)),
         (menu, over) => menu.or(over),
     };
