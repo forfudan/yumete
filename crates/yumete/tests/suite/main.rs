@@ -21,6 +21,7 @@ mod inert_notice;
 mod open_at_place;
 mod own_output;
 mod pager_stdin;
+mod paging_long_paragraphs;
 mod preview_heading;
 mod shot_ansi;
 mod shot_drafts;

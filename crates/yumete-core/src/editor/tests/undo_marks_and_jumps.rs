@@ -2104,3 +2104,27 @@ fn vims_undo_of_a_change_that_changed_nothing_lands_where_it_began() {
         assert_eq!(vim_at(&ed), want, "{keys}");
     }
 }
+
+/// **`C-o` after `%` comes back to where the cursor was**: helix's `%`
+/// selects the whole file and the vim preset's jumps to the matching
+/// bracket, and both leave the place they left on the jump list.
+#[test]
+fn ctrl_o_after_percent_returns_to_where_the_cursor_was() {
+    let mut ed = typed("reed (heron\nstone) moss\nfern\n");
+    ed.goto_line(2);
+    press(&mut ed, "ll");
+    let was = ed.cursor();
+    press(&mut ed, "%");
+    assert_eq!(ed.span(), (0, 28), "helix's % selects the file");
+    ed.on_key(Key::Ctrl('o'));
+    assert_eq!(ed.cursor(), was, "helix: back on the line it left");
+
+    let mut ed = typed_vim("reed (heron\nstone) moss\nfern\n");
+    press(&mut ed, "f(");
+    let was = ed.cursor();
+    press(&mut ed, "%");
+    assert_ne!(ed.cursor(), was, "vim's % went to a bracket");
+    assert_eq!(ed.cursor_line(), 1, "the closing one, a line down");
+    ed.on_key(Key::Ctrl('o'));
+    assert_eq!(ed.cursor(), was, "vim: back where % was pressed");
+}

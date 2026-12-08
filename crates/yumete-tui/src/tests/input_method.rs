@@ -1342,3 +1342,43 @@ fn alt_enter_is_not_enter() {
         (KeyCode::Enter, KeyModifiers::ALT)
     );
 }
+
+/// **Esc and then a letter, as two key events, are Esc and the letter.** A
+/// terminal without the Kitty keyboard protocol sends `A-j` as the bytes
+/// `ESC j` together, which crossterm hands over as one event, the letter
+/// with Alt. An Esc that comes as an event of its own is Esc at once,
+/// whatever follows: nothing here holds it back to see whether a letter
+/// comes and joins the two.
+#[test]
+fn esc_then_a_letter_as_two_events_is_esc_then_the_letter() {
+    let feed = |editor: &mut Editor, events: &[(KeyCode, KeyModifiers)]| {
+        for &(code, mods) in events {
+            let key = map_key(code, mods).expect("a key the editor has");
+            editor.on_key(key);
+        }
+    };
+    let text = "reed\nheron\nstone";
+    for vim in [false, true] {
+        let mut editor = editor_with(text);
+        if vim {
+            editor.execute(":keymap vim").unwrap();
+        }
+        editor.on_key(Key::Char('i'));
+        assert_eq!(editor.mode(), yumete_core::Mode::Insert);
+        feed(
+            &mut editor,
+            &[
+                (KeyCode::Esc, KeyModifiers::NONE),
+                (KeyCode::Char('j'), KeyModifiers::NONE),
+            ],
+        );
+        assert_eq!(editor.mode(), yumete_core::Mode::Normal, "vim {vim}");
+        assert_eq!(editor.cursor_line(), 1, "j moved down a line (vim {vim})");
+        assert_eq!(editor.current_buffer().text(), text, "vim {vim}");
+    }
+    // The chord is one event, and another key: the flavour's `A-j` moves
+    // the line down.
+    let mut editor = editor_with(text);
+    feed(&mut editor, &[(KeyCode::Char('j'), KeyModifiers::ALT)]);
+    assert_eq!(editor.current_buffer().text(), "heron\nreed\nstone");
+}

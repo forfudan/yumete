@@ -4419,6 +4419,9 @@ impl Editor {
             operator_count,
             continuing_zong,
         } = cx;
+        // The head goes to the file's end, so the place left is one to
+        // come back to with `C-o`; the page is not centred as after a jump.
+        self.note_where_we_came_from();
         self.select_all();
     }
 

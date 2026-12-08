@@ -89,7 +89,14 @@ impl Editor {
             }
         }
         match self.matching_bracket() {
-            Some(pos) => self.move_head(pos),
+            // vim's `%` is a jump (`:h jump-motions`), on a bracket as off
+            // one; helix's `mm` leaves the jump list alone.
+            Some(pos) => {
+                if self.as_vim() {
+                    self.remember_jump();
+                }
+                self.move_head(pos)
+            }
             // **A key that does nothing says why**: the arm that confines a
             // pair to its cell holds that 「saying so is better than jumping
             // out of the record」, so the `None` is said, not dropped.
