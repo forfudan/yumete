@@ -1177,7 +1177,8 @@ mod tests {
         use ratatui::style::Color;
         assert_eq!(MARK, "\u{2590}", "RIGHT HALF BLOCK, East Asian width N");
         let config = yumete_config::Config::default();
-        let ink = crate::theme::Palette::of(&config);
+        // A mood named here: the test may be the first to ask for a palette.
+        let ink = crate::theme::Palette::of_theme(&config.theme, true);
         let bar = Rect::new(0, 0, 1, 4);
         let mut buf = Buffer::empty(bar);
         buf[(0, 1)].set_symbol("\u{240a}");
