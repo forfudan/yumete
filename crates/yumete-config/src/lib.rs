@@ -520,9 +520,10 @@ pub struct EditorConfig {
     pub key_menu_delay: i64,
     /// **The kinds of mark the scrollbar carries**, any of `search` (the
     /// lines a search hit, while its count shows), `listing` (the lines of
-    /// this file the last listing points at), `changes` (what
-    /// `:view-diff` marks) and `problems` (the language server's errors and
-    /// warnings). The first two by default; empty for none.
+    /// this file the last listing points at), `selections` (the line each
+    /// selection's cursor is on, while there is more than one), `changes`
+    /// (what `:view-diff` marks) and `problems` (the language server's
+    /// errors and warnings). The first three by default; empty for none.
     /// `:view-scrollbar-marks` turns one at a time.
     pub scrollbar_marks: Vec<String>,
     /// The width `:hard-wrap` fills to when given none, in cells; `0` for
@@ -769,7 +770,11 @@ impl Default for EditorConfig {
             scrollbar: true,
             hud: "full".to_string(),
             key_menu_delay: 500,
-            scrollbar_marks: vec!["search".to_string(), "listing".to_string()],
+            scrollbar_marks: vec![
+                "search".to_string(),
+                "listing".to_string(),
+                "selections".to_string(),
+            ],
             hard_wrap: 0,
             char_info: true,
             status_count: "text".to_string(),
@@ -972,7 +977,8 @@ pub const CHARSET_SORT_WORDS: &[&str] = &["original", "common", "tonggui", "harm
 /// The words `[ime] single_char` and `sentence_single_char` take, yume's own.
 pub const SINGLE_CHAR_WORDS: &[&str] = &["both", "primary", "strict"];
 /// The words `[editor] scrollbar_marks` takes.
-pub const SCROLLBAR_MARK_WORDS: &[&str] = &["search", "listing", "changes", "problems"];
+pub const SCROLLBAR_MARK_WORDS: &[&str] =
+    &["search", "listing", "selections", "changes", "problems"];
 /// The words `[ime] word_show` takes.
 pub const WORD_SHOW_WORDS: &[&str] = &["two", "three", "four", "longer", "whitelist"];
 /// The charsets a lane may be, yume's named seven.
@@ -8533,14 +8539,20 @@ mod tests {
         assert_eq!(c.theme.dark.ink, ThemeConfig::default().dark.ink);
     }
 
-    /// **`[editor] scrollbar_marks`**: a search's hits and the listing's
-    /// rows out of the box, the words written when written, an empty list
-    /// none, and a word that names no kind left out.
+    /// **`[editor] scrollbar_marks`**: a search's hits, the listing's rows
+    /// and the selections out of the box, the words written when written,
+    /// an empty list none, and a word that names no kind left out.
     #[test]
-    fn scrollbar_marks_read_their_four_words() {
+    fn scrollbar_marks_read_their_five_words() {
         assert_eq!(
             Config::from_toml("").editor.scrollbar_marks,
-            ["search", "listing"]
+            ["search", "listing", "selections"]
+        );
+        assert_eq!(
+            Config::from_toml("[editor]\nscrollbar_marks = [\"selections\"]\n")
+                .editor
+                .scrollbar_marks,
+            ["selections"]
         );
         let config = Config::from_toml(
             "[editor]\nscrollbar_marks = [\"changes\", \"colours\", \"problems\"]\n",
@@ -8552,7 +8564,7 @@ mod tests {
             .is_empty());
         assert_eq!(
             SCROLLBAR_MARK_WORDS,
-            ["search", "listing", "changes", "problems"]
+            ["search", "listing", "selections", "changes", "problems"]
         );
     }
 

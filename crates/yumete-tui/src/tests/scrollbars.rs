@@ -457,7 +457,7 @@ fn a_slow_table_waits_for_the_typing_to_stop() {
 
 /// The marks on a frame's scrollbar, a letter a cell: `s` a search hit,
 /// `l` a listing's row, `e` an error, `w` a warning, `a`, `r` and `c` an
-/// added, a removed and a changed line, `.` none. A mark is read in the
+/// added, a removed and a changed line, `h` a selection's head, `.` none. A mark is read in the
 /// colour it has where it stands, softer on the thumb, so one in the
 /// wrong colour for its place is `?`.
 fn mark_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> String {
@@ -471,6 +471,7 @@ fn mark_cells(buffer: &ratatui::buffer::Buffer, config: &Config, bar: Rect) -> S
         (Mark::Added, 'a'),
         (Mark::Removed, 'r'),
         (Mark::Changed, 'c'),
+        (Mark::Selection, 'h'),
     ];
     (bar.y..bar.y + bar.height)
         .map(|y| {
@@ -698,7 +699,7 @@ fn changes_and_problems_wait_to_be_asked_for() {
     editor.execute(":view-scrollbar-marks problems").unwrap();
     assert_eq!(
         editor.scrollbar_marks().words(),
-        ["search", "listing", "changes", "problems"]
+        ["search", "listing", "selections", "changes", "problems"]
     );
     let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
     // Twenty added lines of 121 rows in twelve cells: the first two.
@@ -713,13 +714,15 @@ fn changes_and_problems_wait_to_be_asked_for() {
     assert_eq!(mark_cells(&buffer, &config, bar), ".....e...w..");
 }
 
-/// **One cell, the loudest mark**: an error over a search hit, a hit
-/// over a listing's row, a listing's row over a warning, a warning over
-/// a change, a change over lines only one side has.
+/// **One cell, the loudest mark**: a selection over an error, an error
+/// over a search hit, a hit over a listing's row, a listing's row over a
+/// warning, a warning over a change, a change over lines only one side
+/// has.
 #[test]
 fn the_loudest_mark_takes_a_shared_cell() {
     use crate::scrollbar::Mark;
     use yumete_core::problem::Severity;
+    assert!(Mark::Selection > Mark::Error);
     assert!(Mark::Error > Mark::Search && Mark::Search > Mark::Listing);
     assert!(
         Mark::Listing > Mark::Warning
@@ -845,16 +848,7 @@ fn a_side_by_side_view_marks_its_differences() {
 fn marks_on_the_thumb_stay_marks() {
     use crate::scrollbar::{colour, on_the_thumb, Mark};
     use crate::theme::{apart, Palette};
-    let names: Vec<&str> = yumete_config::settings_ui::SETTINGS
-        .iter()
-        .filter(|s| (s.table, s.key) == ("theme", "name"))
-        .flat_map(|s| match s.kind {
-            yumete_config::settings_ui::Kind::Pick(choices)
-            | yumete_config::settings_ui::Kind::PickOr(choices) => choices,
-            _ => &[],
-        })
-        .map(|c| c.word)
-        .collect();
+    let names = built_in_themes();
     assert!(names.len() >= 10, "{names:?}");
     let kinds = [
         Mark::Added,
@@ -864,6 +858,7 @@ fn marks_on_the_thumb_stay_marks() {
         Mark::Listing,
         Mark::Search,
         Mark::Error,
+        Mark::Selection,
     ];
     let mut short = Vec::new();
     for name in names {
@@ -890,6 +885,304 @@ fn marks_on_the_thumb_stay_marks() {
         }
     }
     assert!(short.is_empty(), "{short:#?}");
+}
+
+/// Every built-in theme's name, as the settings panel lists them.
+fn built_in_themes() -> Vec<&'static str> {
+    yumete_config::settings_ui::SETTINGS
+        .iter()
+        .filter(|s| (s.table, s.key) == ("theme", "name"))
+        .flat_map(|s| match s.kind {
+            yumete_config::settings_ui::Kind::Pick(choices)
+            | yumete_config::settings_ui::Kind::PickOr(choices) => choices,
+            _ => &[],
+        })
+        .map(|c| c.word)
+        .collect()
+}
+
+/// **A selection's mark is told from a search hit's and a change's**, in
+/// every built-in theme and both moods: it is drawn in the caret's ink,
+/// which is no accent, and stands well off the hit's azure and the diff's
+/// three colours. On the thumb every mark is softened toward one tint, so
+/// they stand nearer; the lines under the thumb are on the page as well,
+/// where the selections themselves are drawn.
+#[test]
+fn a_selections_mark_is_told_from_a_hits_and_a_changes() {
+    use crate::scrollbar::{on_the_thumb, Mark};
+    use crate::theme::{apart, Palette};
+    let others = [Mark::Added, Mark::Removed, Mark::Changed, Mark::Search];
+    let names = built_in_themes();
+    assert!(names.len() >= 10, "{names:?}");
+    let mut near = Vec::new();
+    for name in names {
+        let theme = yumete_config::ThemeConfig::named(name).unwrap();
+        for dark in [false, true] {
+            let ink = Palette::of_theme(&theme, dark);
+            for (thumb, least) in [(false, 20.0), (true, 6.0)] {
+                let own = on_the_thumb(Mark::Selection, ink, thumb);
+                for other in others {
+                    let gap = apart(own, on_the_thumb(other, ink, thumb));
+                    if gap < least {
+                        near.push(format!(
+                            "{name} dark={dark} thumb={thumb} {other:?}: ΔE {gap:.1}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(near.is_empty(), "{near:#?}");
+}
+
+/// Every `word` of the file its own selection: `%`, `s`, the word.
+fn select_every(editor: &mut Editor, word: &str) {
+    editor.on_key(Key::Char('%'));
+    editor.on_key(Key::Char('s'));
+    for c in word.chars() {
+        editor.on_key(Key::Char(c));
+    }
+    editor.on_key(Key::Enter);
+}
+
+/// **The selections mark the bar while there is more than one**: a lone
+/// caret marks nothing; each selection's line is marked in the cell its
+/// row falls in, the ones off the page in the caret's ink and the ones on
+/// it softer, on the thumb; back to one selection, the marks go, and
+/// `:view-scrollbar-marks selections off` draws none.
+#[test]
+fn selections_mark_the_bar_while_there_is_more_than_one() {
+    use crate::scrollbar::{colour, on_the_thumb, Mark};
+    let config = bare();
+    let (w, h) = (30u16, 14u16);
+    let mut seats = Seats::default();
+    let mut editor = editor_with(&harbour_lines());
+    let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
+    let none = ".".repeat(bar.height as usize);
+    assert_eq!(
+        editor.scrollbar_marks().words(),
+        ["search", "listing", "selections"],
+        "on out of the box"
+    );
+    editor.on_key(Key::Char('G'));
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    assert_eq!(mark_cells(&buffer, &config, bar), none, "one caret");
+    select_every(&mut editor, "harbour");
+    assert_eq!(editor.selection_counter().map(|(_, n)| n), Some(7));
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    let cells = mark_cells(&buffer, &config, bar);
+    // Seven heads, lines 17, 34 … 119, in twelve cells of 121 rows.
+    let want: String = (0..bar.height as usize)
+        .map(|cell| {
+            match [16usize, 33, 50, 67, 84, 101, 118]
+                .iter()
+                .any(|l| l * 12 / 121 == cell)
+            {
+                true => 'h',
+                false => '.',
+            }
+        })
+        .collect();
+    assert_eq!(cells, want, "{}", buffer_to_text(&buffer));
+    let ink = ink(&config);
+    let thumb = thumb_cells(&buffer, &config, bar);
+    let inks = |on: bool| -> Vec<Color> {
+        cells
+            .char_indices()
+            .filter(|&(n, c)| c == 'h' && (thumb.as_bytes()[n] == b'#') == on)
+            .map(|(n, _)| buffer[(bar.x, bar.y + n as u16)].fg)
+            .collect()
+    };
+    let (off, on) = (inks(false), inks(true));
+    assert!(!off.is_empty() && !on.is_empty(), "{cells}\n{thumb}");
+    assert!(
+        off.iter().all(|&c| c == colour(Mark::Selection, ink)),
+        "off the page: the caret's ink"
+    );
+    assert_eq!(colour(Mark::Selection, ink), ink.text(), "the caret's ink");
+    assert!(
+        on.iter()
+            .all(|&c| c == on_the_thumb(Mark::Selection, ink, true) && !off.contains(&c)),
+        "on the thumb: softer"
+    );
+    editor
+        .execute(":view-scrollbar-marks selections off")
+        .unwrap();
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    assert_eq!(mark_cells(&buffer, &config, bar), none, "the kind off");
+    editor.execute(":view-scrollbar-marks selections").unwrap();
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    assert_eq!(mark_cells(&buffer, &config, bar), want, "and on again");
+    editor.on_key(Key::Char(','));
+    assert!(!editor.has_many_selections());
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    assert_eq!(mark_cells(&buffer, &config, bar), none, "one selection");
+}
+
+/// **A selection's mark takes a cell an error and a search hit share**,
+/// and the cells that hold a hit alone keep the hit's.
+#[test]
+fn a_selection_outranks_a_hit_and_an_error_in_one_cell() {
+    use yumete_core::problem::Severity;
+    let config = bare();
+    let (w, h) = (30u16, 14u16);
+    let mut seats = Seats::default();
+    let text: String = (1..=120)
+        .map(|n| match n {
+            50 | 51 | 90 => "by the lantern\n".to_string(),
+            _ => format!("line {n}\n"),
+        })
+        .collect();
+    let (mut editor, path) = editor_on_disk("selection-over-all.md", &text);
+    editor.execute(":view-scrollbar-marks problems on").unwrap();
+    editor.set_problems(path, "test".into(), vec![said(49, Severity::Error)]);
+    search_for(&mut editor, "lantern");
+    let (cells, screen) = frame_marks(&mut editor, &config, w, h, &mut seats);
+    let (shared, alone) = (49 * cells.len() / 121, 89 * cells.len() / 121);
+    assert_eq!(cells.chars().nth(shared), Some('e'), "{screen}");
+    assert_eq!(cells.chars().nth(alone), Some('s'), "{screen}");
+    // The hit copied onto the next line, and the first one primary again:
+    // the caret stands in the hit, so the search still counts.
+    editor.on_key(Key::Char('C'));
+    editor.on_key(Key::Char('('));
+    assert_eq!(editor.selection_counter(), Some((1, 2)));
+    assert!(editor.search_index().is_some());
+    let (cells, screen) = frame_marks(&mut editor, &config, w, h, &mut seats);
+    assert_eq!(cells.chars().nth(shared), Some('h'), "{screen}");
+    assert_eq!(cells.chars().nth(alone), Some('s'), "{screen}");
+}
+
+/// **Ten thousand selections are placed as two are**: every cell a head
+/// falls in is marked and no other, with a stretch of the file that holds
+/// none left clear — the walk goes cell by cell, not selection by
+/// selection, and misses none.
+#[test]
+fn a_file_of_selections_marks_every_cell_one_falls_in() {
+    let config = bare();
+    let (w, h) = (30u16, 14u16);
+    let mut seats = Seats::default();
+    let holds = |n: usize| !(4_000..7_000).contains(&n);
+    let text: String = (0..10_000)
+        .map(|n| match holds(n) {
+            true => format!("row {n} of reed\n"),
+            false => format!("row {n}\n"),
+        })
+        .collect();
+    let (mut editor, _) = editor_on_disk("many-selections.md", &text);
+    let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
+    select_every(&mut editor, "reed");
+    assert_eq!(editor.selection_counter().map(|(_, n)| n), Some(7_000));
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    let cells = bar.height as usize;
+    let mut want = vec!['.'; cells];
+    for line in (0..10_000).filter(|&n| holds(n)) {
+        want[line * cells / 10_001] = 'h';
+    }
+    let want: String = want.into_iter().collect();
+    assert!(want.contains('.'), "{want}");
+    assert_eq!(mark_cells(&buffer, &config, bar), want);
+}
+
+/// **Resting on a selection's mark says how many selections its cell
+/// holds.**
+#[test]
+fn a_selections_mark_says_how_many_it_holds() {
+    let config = bare();
+    let (w, h) = (30u16, 14u16);
+    let mut seats = Seats::default();
+    let text: String = (1..=120)
+        .map(|n| match n {
+            95..=97 => "a gull on the mast\n".to_string(),
+            _ => format!("line {n}\n"),
+        })
+        .collect();
+    let mut editor = editor_with(&text);
+    let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
+    select_every(&mut editor, "gull");
+    assert_eq!(editor.selection_counter().map(|(_, n)| n), Some(3));
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    let cells = mark_cells(&buffer, &config, bar);
+    let n = cells.find('h').unwrap_or_else(|| panic!("{cells}"));
+    assert_eq!(cells.matches('h').count(), 1, "{cells}");
+    let (shown, screen) = rested_on_with(
+        &editor,
+        &config,
+        no_ime(),
+        (w, h),
+        (bar.x, bar.y + n as u16),
+    );
+    assert!(shown, "a panel on the mark:\n{screen}");
+    assert!(
+        screen.contains(&yumete_core::say!("hover.scrollbar-selections", 3)),
+        "{screen}"
+    );
+}
+
+/// **The selections mark a vertical page's bar too**, along its foot.
+#[test]
+fn selections_mark_a_vertical_pages_bar() {
+    use crate::scrollbar::{on_the_thumb, Mark};
+    let config = vertical_config();
+    let (w, h) = (40u16, 14u16);
+    let text: String = (1..=60)
+        .map(|n| match n {
+            10 | 50 => "這一段裏有一隻白鷺。\n".to_string(),
+            _ => format!("第{n}段寫在這裏，長短不一。\n"),
+        })
+        .collect();
+    let mut editor = editor_with(&text);
+    editor.on_key(Key::Esc);
+    let mut seats = Seats::default();
+    vertical_frame(&mut editor, &config, w, h, &mut seats);
+    let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
+    let marked = |buffer: &ratatui::buffer::Buffer| -> Vec<usize> {
+        (0..bar.width as usize)
+            .filter(|&n| buffer[(vertical::along_x(bar, n), bar.y)].symbol() == scrollbar::MARK)
+            .collect()
+    };
+    let buffer = vertical_frame(&mut editor, &config, w, h, &mut seats);
+    assert!(marked(&buffer).is_empty(), "one caret");
+    select_every(&mut editor, "白鷺");
+    assert_eq!(editor.selection_counter().map(|(_, n)| n), Some(2));
+    vertical_frame(&mut editor, &config, w, h, &mut seats);
+    let buffer = vertical_frame(&mut editor, &config, w, h, &mut seats);
+    let at = marked(&buffer);
+    assert_eq!(at.len(), 2, "{}", buffer_to_text(&buffer));
+    assert!(
+        at[0] < bar.width as usize / 2 && at[1] > bar.width as usize / 2,
+        "lines 10 and 50 of 60, from the right: {at:?}"
+    );
+    let ink = ink(&config);
+    for n in at {
+        let cell = &buffer[(vertical::along_x(bar, n), bar.y)];
+        let thumb = cell.bg == ink.scrollbar();
+        assert_eq!(cell.fg, on_the_thumb(Mark::Selection, ink, thumb));
+    }
+}
+
+/// **A window without the keys marks no selections**: they are the keyed
+/// window's, and the other keeps one caret.
+#[test]
+fn a_window_without_the_keys_marks_no_selections() {
+    let config = bare();
+    let (w, h) = (61u16, 16u16);
+    let mut seats = Seats::default();
+    let mut editor = editor_with(&harbour_lines());
+    editor.execute(":vsplit").unwrap();
+    select_every(&mut editor, "harbour");
+    assert!(editor.has_many_selections());
+    let (buffer, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    let areas = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0);
+    let live = editor.live_pane();
+    for (which, bar) in areas.bars.iter().enumerate() {
+        let cells = mark_cells(&buffer, &config, *bar);
+        assert_eq!(
+            cells.contains('h'),
+            which == live,
+            "window {which}: {cells}\n{}",
+            buffer_to_text(&buffer)
+        );
+    }
 }
 
 /// **No marks while the file fits**: no thumb, and nowhere else for a

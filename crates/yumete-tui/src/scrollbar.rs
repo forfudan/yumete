@@ -401,9 +401,10 @@ pub(crate) fn line_at(rows: &Rows, folds: &[(usize, usize)], row: usize) -> (usi
 }
 
 /// **What a mark on the scrollbar says**, quietest first: where two fall in
-/// one cell, the later one in this list is drawn. An error is the one thing
-/// that must not be missed; a search hit and a listing's row are what the
-/// writer has just asked for; a warning and a change are what the file
+/// one cell, the later one in this list is drawn. A selection is where the
+/// next key lands, so nothing covers it; an error is the one thing in the
+/// file that must not be missed; a search hit and a listing's row are what
+/// the writer has just asked for; a warning and a change are what the file
 /// holds anyway. Of the changes, one both texts have lines in says the most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Mark {
@@ -423,6 +424,9 @@ pub(crate) enum Mark {
     Search,
     /// An error from a language server.
     Error,
+    /// The line a selection's head stands on, while there is more than one
+    /// selection.
+    Selection,
 }
 
 /// The glyph a mark is drawn with: the right half of the cell, in the
@@ -482,6 +486,21 @@ impl<'a> Places<'a> {
         self.cell_of_row(self.row(line))
     }
 
+    /// The first of `lines` lines whose mark goes in cell `cell` or a later
+    /// one, `lines` when none does: a line's cell never comes before the
+    /// cell of the line above, so one search finds it.
+    fn first_line_from(&self, cell: usize, lines: usize) -> usize {
+        let (mut lo, mut hi) = (0, lines);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            match self.line(mid) < cell {
+                true => lo = mid + 1,
+                false => hi = mid,
+            }
+        }
+        lo
+    }
+
     /// Every cell a run of lines spans, at least the one its first line is
     /// in.
     fn run(&self, lines: std::ops::Range<usize>) -> std::ops::RangeInclusive<usize> {
@@ -511,9 +530,10 @@ impl<'a> Places<'a> {
 /// **The marks on a bar `bar` cells long**, one or none a cell: each kind
 /// the reader has on (`:view-scrollbar-marks`), read off what the editor
 /// already holds — the lines the last search counted, the listing's rows,
-/// the diff's runs, the servers' complaints — and placed through the same
-/// rows as the thumb, `total` of them less what folds hide. As cheap as
-/// the marks and the cells: nothing is searched or counted to draw them.
+/// the diff's runs, the servers' complaints, the selections' heads — and
+/// placed through the same rows as the thumb, `total` of them less what
+/// folds hide. As cheap as the marks and the cells: nothing is searched or
+/// counted to draw them.
 pub(crate) fn marks(
     editor: &Editor,
     rows: &Rows,
@@ -589,6 +609,25 @@ pub(crate) fn marks(
     if kinds.search {
         for &line in editor.search_hit_lines() {
             put(places.line(line as usize), Mark::Search);
+        }
+    }
+    // **A cell is asked once, however many selections stand in it**: the
+    // heads go up with the text, so after one is placed the walk goes on
+    // from the first line of the next cell, and the first head at or past
+    // it is one search of the selections. A bar's worth of steps at most,
+    // with two selections or with fifty thousand.
+    if kinds.selections {
+        let rope = editor.current_buffer().rope();
+        let (chars, lines) = (rope.len_chars(), rope.len_lines());
+        let mut nth = 0;
+        while let Some(head) = editor.selection_head(nth) {
+            let cell = places.line(rope.char_to_line(head.min(chars)));
+            put(cell, Mark::Selection);
+            let next = places.first_line_from(cell + 1, lines);
+            if next >= lines {
+                break;
+            }
+            nth = editor.selection_heads_before(rope.line_to_char(next));
         }
     }
     cells
@@ -668,16 +707,32 @@ pub(crate) fn covered(
             .filter(|&&line| places.line(line as usize) == cell)
             .count();
     }
+    // The heads on the lines of this cell, counted as two searches of the
+    // selections: those before the cell's first line off those before the
+    // next cell's.
+    if kinds.selections {
+        let rope = editor.current_buffer().rope();
+        let lines = rope.len_lines();
+        let before = |cell: usize| match places.first_line_from(cell, lines) {
+            line if line >= lines => editor.selection_heads_before(usize::MAX),
+            line => editor.selection_heads_before(rope.line_to_char(line)),
+        };
+        covered.selections = before(cell + 1).saturating_sub(before(cell));
+    }
     covered
 }
 
 /// The colour a mark is drawn in: the colour the same thing has elsewhere
 /// on the page — a search's hit, the gold of what the reader puts on the
 /// page, the gutter's green and blue, a side-by-side view's 朱 for what the
-/// old text had, 朱 for an error.
+/// old text had, 朱 for an error, the caret's own ink for a selection.
 pub(crate) fn colour(mark: Mark, ink: crate::theme::Palette) -> ratatui::style::Color {
     use crate::theme::Accent;
     match mark {
+        Mark::Selection => {
+            let (r, g, b) = ink.caret();
+            Color::Rgb(r, g, b)
+        }
         Mark::Added => ink.vcs(Accent::Green),
         Mark::Removed => ink.vcs(Accent::Mark),
         Mark::Changed => ink.vcs(Accent::Azure),

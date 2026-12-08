@@ -1138,17 +1138,21 @@ pub enum Hud {
 /// **Which kinds of mark the scrollbar carries** (`[editor] scrollbar_marks`,
 /// `:view-scrollbar-marks`).
 ///
-/// Out of the box only the two a writer has just asked for: the hits of a
-/// search and the rows of the last listing. The file's changes and the
-/// language server's complaints are there for a reader who wants them; on
-/// by default they would cover the bar on a draft that is all new lines, or
-/// a file a linter has opinions about, and hide the thumb they sit on.
+/// Out of the box only what a writer has just asked for: the hits of a
+/// search, the rows of the last listing, and the selections while there is
+/// more than one. The file's changes and the language server's complaints
+/// are there for a reader who wants them; on by default they would cover
+/// the bar on a draft that is all new lines, or a file a linter has
+/// opinions about, and hide the thumb they sit on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScrollbarMarks {
     /// The lines a search found hits on, while its count is shown.
     pub search: bool,
     /// The rows of the last listing that point into this file.
     pub listing: bool,
+    /// The lines the selections' heads stand on, while there is more than
+    /// one selection.
+    pub selections: bool,
     /// The lines `:view-diff` marks as added, changed or cut.
     pub changes: bool,
     /// The language server's errors and warnings.
@@ -1160,6 +1164,7 @@ impl Default for ScrollbarMarks {
         ScrollbarMarks {
             search: true,
             listing: true,
+            selections: true,
             changes: false,
             problems: false,
         }
@@ -1169,12 +1174,13 @@ impl Default for ScrollbarMarks {
 impl ScrollbarMarks {
     /// The words a kind is written with, in the config and on the command
     /// line, in the order they are listed.
-    pub const WORDS: [&'static str; 4] = ["search", "listing", "changes", "problems"];
+    pub const WORDS: [&'static str; 5] = ["search", "listing", "selections", "changes", "problems"];
 
     /// None of them.
     pub const NONE: ScrollbarMarks = ScrollbarMarks {
         search: false,
         listing: false,
+        selections: false,
         changes: false,
         problems: false,
     };
@@ -1195,6 +1201,7 @@ impl ScrollbarMarks {
         Some(match word {
             "search" => self.search,
             "listing" => self.listing,
+            "selections" => self.selections,
             "changes" => self.changes,
             "problems" => self.problems,
             _ => return None,
@@ -1206,6 +1213,7 @@ impl ScrollbarMarks {
         match word {
             "search" => self.search = on,
             "listing" => self.listing = on,
+            "selections" => self.selections = on,
             "changes" => self.changes = on,
             "problems" => self.problems = on,
             _ => {}

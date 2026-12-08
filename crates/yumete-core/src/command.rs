@@ -560,7 +560,8 @@ pub enum Command {
     /// `:view-scrollbar` — every text window keeps its rightmost column for
     /// a bar saying where the page is in the file.
     SetScrollbar(Switch),
-    /// `:view-scrollbar-marks [search|listing|changes|problems] [on|off]` —
+    /// `:view-scrollbar-marks [search|listing|selections|changes|problems]
+    /// [on|off]` —
     /// one kind of mark on the scrollbar on or off; bare, which are on.
     SetScrollbarMarks(Option<(String, Switch)>),
     /// `:view-long-line`：一行長過多少列就不上色。`None` ＝裸的，報告現在多少。
@@ -4325,6 +4326,11 @@ const SCROLLBAR_MARKS: &[Word] = &[
     Word {
         name: "listing",
         help: "cmd.scrollbar-marks.listing",
+        needs: &[],
+    },
+    Word {
+        name: "selections",
+        help: "cmd.scrollbar-marks.selections",
         needs: &[],
     },
     Word {
@@ -11859,6 +11865,10 @@ mod tests {
         assert_eq!(
             parse(":view-scrollbar-marks problems"),
             marks("problems", Switch::Flip)
+        );
+        assert_eq!(
+            parse(":view-scrollbar-marks selections off"),
+            marks("selections", Switch::To(false))
         );
         assert_eq!(
             parse(":view-scrollbar-marks"),

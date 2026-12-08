@@ -4,6 +4,10 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ## Unreleased
 
+### Added
+
+- **The scrollbar marks your selections**: with more than one selection — after `%s` or `C`, say — each selection's line gets a `▐` in the cursor's colour, so the ones off the page show where the next key will land. A single cursor marks nothing, a selection's mark is drawn over any other kind in its cell, and the pointer resting on one says how many selections the cell holds. It is the `selections` kind, on by default: `:view-scrollbar-marks selections off`, or leave it out of `[editor] scrollbar_marks`. A vertical page marks them on the bar along its foot.
+
 ### Changed
 
 - **Under the vim keys, `!` in Visual mode filters the selected lines**: it opens the command line at `:pipe`, and the command's output replaces the lines, so `Vj!sort` sorts two lines as in vim. Whole lines go to the command from `v` and `C-v` too, each with its line break, and Visual mode ends when the line does. It is the `vim_filter_lines` action, and does not depend on the flavour's `shell_on_bang`, which is Normal mode's `!`. helix's select mode still opens `:!`.

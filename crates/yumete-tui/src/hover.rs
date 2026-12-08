@@ -685,6 +685,8 @@ pub struct Covered {
     pub errors: (usize, Option<String>),
     /// Warnings, and the first one's message.
     pub warnings: (usize, Option<String>),
+    /// Selections whose head stands there, while there is more than one.
+    pub selections: usize,
     /// Lines a search hit.
     pub search: usize,
     /// Lines of the last listing.
@@ -704,6 +706,9 @@ pub fn scrollbar_words(covered: &Covered) -> Option<Said> {
     let mut rows = Vec::new();
     let one =
         |message: &Option<String>| message.as_deref().map(str::trim).unwrap_or("").to_string();
+    if covered.selections > 0 {
+        rows.push(say!("hover.scrollbar-selections", covered.selections));
+    }
     if covered.errors.0 > 0 {
         rows.push(say!(
             "hover.scrollbar-errors",
@@ -1353,6 +1358,7 @@ mod tests {
         let covered = Covered {
             errors: (2, Some("expected `;`".into())),
             warnings: (0, None),
+            selections: 4,
             search: 3,
             listing: 0,
             changes: 1,
@@ -1366,6 +1372,26 @@ mod tests {
                 .contains(&say!("hover.scrollbar-errors", 2, "expected `;`")),
             "{}",
             words.body
+        );
+        assert!(
+            words
+                .body
+                .starts_with(&say!("hover.scrollbar-selections", 4)),
+            "the loudest first: {}",
+            words.body
+        );
+        assert_eq!(
+            scrollbar_words(&Covered {
+                selections: 1,
+                ..Covered::default()
+            })
+            .map(|said| said.body),
+            Some(format!(
+                "{}\n\n{}",
+                say!("hover.scrollbar-selections", 1),
+                say!("hover.scrollbar-click")
+            )),
+            "a cell that holds one selection only"
         );
         assert!(words.body.contains(&say!("hover.scrollbar-search", 3)));
         assert!(words.body.contains(&say!("hover.scrollbar-changes", 1)));

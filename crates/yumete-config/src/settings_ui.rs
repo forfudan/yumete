@@ -2261,7 +2261,7 @@ pub const LATER: &[&str] = &[
     // row of ticks of its own, as Yume's 更多詞語功能設置 has. The config holds
     // them meanwhile.
     "ime.word_show",
-    // Four kinds, each on or off: a row of ticks of its own, as `word_show`
+    // Five kinds, each on or off: a row of ticks of its own, as `word_show`
     // wants. `:view-scrollbar-marks` turns each meanwhile.
     "editor.scrollbar_marks",
     "editor.usage_groups",

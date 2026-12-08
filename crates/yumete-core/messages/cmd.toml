@@ -2460,6 +2460,12 @@ zhs = "搜索：搜索命中的行，状态栏显示计数时才有"
 en = "search: the lines a search hit, while the status line counts them"
 
 [[message]]
+# `:view-scrollbar-marks` 可选的一种：selections（草稿）
+key = "cmd.scrollbar-marks.selections"
+zhs = "选区：每个选区光标所在的行，有多个选区时才有"
+en = "selections: the line each selection's cursor is on, while there is more than one"
+
+[[message]]
 # :set 給的一項都不認
 key = "cmd.set-takes"
 zhs = ":set 只认 ft、ts、sw、et、tw；「{0}」不在其中"
@@ -3128,7 +3134,7 @@ find = "滚动条 滾動條 捲軸 位置 scrollbar scroll bar thumb"
 key = "cmd.view.scrollbar-marks"
 zhs = "滚动条标记：在滚动条上标出搜索命中、清单各行、改动或报错所在的行"
 en = "scrollbar marks: mark the lines of search hits, listing rows, changes or errors on the scrollbar"
-find = "滚动条 滾動條 标记 標記 命中 改动 改動 报错 報錯 scrollbar marks search listing changes problems"
+find = "滚动条 滾動條 标记 標記 命中 选区 選區 改动 改動 报错 報錯 scrollbar marks search listing selections changes problems"
 
 [[message]]
 # : 命令選單裏 sentence 那一項的説明(view 組)

@@ -252,6 +252,18 @@ impl Selections {
         self.normalize()
     }
 
+    /// **How many heads stand before `at`.** The ranges are in order and
+    /// none overlaps the next, so their heads go up with them and the answer
+    /// is one search, whatever the number of ranges.
+    pub fn heads_before(&self, at: usize) -> usize {
+        self.ranges.partition_point(|one| one.head < at)
+    }
+
+    /// The head of range `nth`, in the ranges' order.
+    pub fn head_of(&self, nth: usize) -> Option<usize> {
+        self.ranges.get(nth).map(|one| one.head)
+    }
+
     /// 主選區是第幾段（從 0 數）。
     pub fn primary_index(&self) -> usize {
         self.primary

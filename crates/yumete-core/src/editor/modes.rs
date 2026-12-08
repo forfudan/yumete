@@ -148,6 +148,31 @@ impl Editor {
             .then(|| (self.sel.primary_index() + 1, self.sel.len()))
     }
 
+    /// **The heads a scrollbar marks**, as a list asked by position: how
+    /// many of them stand before the character `at`. Nothing with a single
+    /// selection, whose caret the page already shows, and nothing for a text
+    /// drawn without the keys, which keeps one selection only. One search
+    /// of the selections, never a walk of them.
+    pub fn selection_heads_before(&self, at: usize) -> usize {
+        match self.marks_its_selections() {
+            true => self.sel.heads_before(at),
+            false => 0,
+        }
+    }
+
+    /// The `nth` of the heads [`Self::selection_heads_before`] counts, in
+    /// the order of the text.
+    pub fn selection_head(&self, nth: usize) -> Option<usize> {
+        self.marks_its_selections()
+            .then(|| self.sel.head_of(nth))
+            .flatten()
+    }
+
+    /// Whether the text being drawn has selections to mark on its bar.
+    fn marks_its_selections(&self) -> bool {
+        self.sel.is_plural() && self.viewing.get().is_none()
+    }
+
     /// **The register a macro is being recorded into**, while it is:
     /// helix's and vim's `@q` mark.
     pub fn recording_register(&self) -> Option<char> {

@@ -828,6 +828,12 @@ zhs = "搜索命中 {0} 行"
 en = "{0|line|lines} hit by the search"
 
 [[message]]
+# 鼠标悬停在滚动条的标记上：那一格里有几个选区的光标（草稿）
+key = "hover.scrollbar-selections"
+zhs = "选区 {0} 个"
+en = "{0|selection|selections}"
+
+[[message]]
 # 鼠标悬停在滚动条的标记上：那一格里有几个警告，和第一个警告说的话（草稿）
 key = "hover.scrollbar-warnings"
 zhs = "警告 {0} 处：{1}"

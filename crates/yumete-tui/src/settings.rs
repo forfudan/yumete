@@ -403,6 +403,7 @@ fn view_lines(editor: &Editor) -> Vec<String> {
         // One line a kind, so the session keeps only the kinds turned.
         format!("view-scrollbar-marks search {}", on(marks.search)),
         format!("view-scrollbar-marks listing {}", on(marks.listing)),
+        format!("view-scrollbar-marks selections {}", on(marks.selections)),
         format!("view-scrollbar-marks changes {}", on(marks.changes)),
         format!("view-scrollbar-marks problems {}", on(marks.problems)),
         match editor.rulers() {
@@ -1255,7 +1256,7 @@ mod config_watch_tests {
         assert!(!ed.scrollbar(), "the reload puts the config's back");
     }
 
-    /// **`[editor] scrollbar_marks`**: the config's kinds, the same four
+    /// **`[editor] scrollbar_marks`**: the config's kinds, the same five
     /// words as the command's; a kind turned by `:view-scrollbar-marks` is
     /// kept by the session as its own line, and the reload puts the
     /// config's back.
@@ -1271,7 +1272,10 @@ mod config_watch_tests {
         let mut ed = yumete_core::Editor::new();
         super::apply_to_editor(&config, &mut ed, None);
         assert_eq!(ed.scrollbar_marks(), ScrollbarMarks::default());
-        assert_eq!(ed.scrollbar_marks().words(), ["search", "listing"]);
+        assert_eq!(
+            ed.scrollbar_marks().words(),
+            ["search", "listing", "selections"]
+        );
         config.editor.scrollbar_marks = vec!["problems".into()];
         super::apply_to_editor(&config, &mut ed, None);
         assert_eq!(
@@ -1280,9 +1284,14 @@ mod config_watch_tests {
             "the config's kinds"
         );
         ed.execute(":view-scrollbar-marks changes on").unwrap();
+        ed.execute(":view-scrollbar-marks selections on").unwrap();
         let kept = super::view_to_keep(&ed, &config);
         assert!(
             kept.contains(&"view-scrollbar-marks changes on".to_string()),
+            "{kept:?}"
+        );
+        assert!(
+            kept.contains(&"view-scrollbar-marks selections on".to_string()),
             "{kept:?}"
         );
         assert!(
