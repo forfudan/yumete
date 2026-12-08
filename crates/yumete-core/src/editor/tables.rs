@@ -3317,18 +3317,26 @@ impl Editor {
     /// question — and text landing before a row's leading `|` is a line that
     /// stops being a row, which is the same damage by the other door.
     ///
+    /// **A cell is its box, wall to wall** ([`Self::row_cell_boxes`]), not
+    /// the content inside its padding: a space typed at the end of a word, or
+    /// into an empty cell, is padding the moment it is typed, and the letter
+    /// after it lands past the content while still between the same two
+    /// walls. Both ends of a box are in it — just after the wall that opens
+    /// it and just before the one that closes it — so the only places a row
+    /// refuses are before its first wall and after its last.
+    ///
     /// A line that is not a row of this table answers `true`: not knowing is
     /// not a reason to refuse.
     pub(super) fn inside_a_cell(&self, at: usize) -> bool {
         let rope = self.current_buffer().rope();
         let at = at.min(rope.len_chars());
         let line = rope.char_to_line(at);
-        let start = rope.line_to_char(line);
-        let cells = self.row_cells(line);
-        if cells.is_empty() {
+        let start = self.record_base(line);
+        let boxes = self.row_cell_boxes(line);
+        if boxes.is_empty() {
             return true;
         }
-        cells
+        boxes
             .iter()
             .any(|&(a, b)| (start + a..=start + b).contains(&at))
     }

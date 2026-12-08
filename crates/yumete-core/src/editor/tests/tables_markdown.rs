@@ -2321,3 +2321,147 @@ fn a_table_without_outer_pipes_is_a_table() {
         ["姓", "名"]
     );
 }
+
+/// A squared-up table of fruit with an empty cell, the grid open and the
+/// caret in that cell: row 3, the second column.
+fn fruit_with_an_empty_cell() -> Editor {
+    let mut ed = typed("| 果 | 色 |\n| -- | -- |\n| 梨 |    |\n| 桃 | 紅 |\n");
+    ed.goto_line(3);
+    assert!(ed.enter_table(), "{}", ed.status());
+    press(&mut ed, " tt");
+    ed.on_key(Key::Tab);
+    assert_eq!(ed.cell_position(), Some((2, 1)));
+    ed
+}
+
+/// The text of line `line`, without its break.
+fn row_text(ed: &Editor, line: usize) -> String {
+    ed.current_buffer()
+        .rope()
+        .line(line)
+        .to_string()
+        .trim_end_matches('\n')
+        .to_string()
+}
+
+/// **A space is typed in a `|` cell like any letter**: a cell is its box,
+/// wall to wall, so the letter after a space — which is padding the moment
+/// it is typed — still lands in the cell. Into an empty cell, and at the
+/// end of a filled one; leaving Insert lays the table out again with the
+/// inner space kept, and the caret in the cell it was typed in.
+#[test]
+fn a_space_is_typed_in_a_pipe_cell() {
+    let mut ed = fruit_with_an_empty_cell();
+    press(&mut ed, "ia b");
+    assert_eq!(ed.status(), "", "nothing refused");
+    assert!(row_text(&ed, 2).contains("a b"), "{}", row_text(&ed, 2));
+    ed.on_key(Key::Esc);
+    assert_eq!(row_text(&ed, 2), "| 梨 | a b |");
+    assert_eq!(row_text(&ed, 3), "| 桃 | 紅  |", "the table square");
+    assert_eq!(ed.cell_position(), Some((2, 1)), "the caret in its cell");
+    let (a, b) = ed.row_cells(2)[1];
+    let at = ed.caret() - ed.current_buffer().rope().line_to_char(2);
+    assert!((a..b).contains(&at), "on the content: {at} in {a}..{b}");
+
+    // A word, a space and a word after what a cell already holds.
+    let mut ed = fruit_with_an_empty_cell();
+    ed.goto_line(4);
+    ed.on_key(Key::Tab);
+    assert_eq!(ed.cell_position(), Some((3, 1)));
+    press(&mut ed, "A 透了 的");
+    assert_eq!(ed.status(), "", "nothing refused");
+    ed.on_key(Key::Esc);
+    assert_eq!(row_text(&ed, 3), "| 桃 | 紅 透了 的 |");
+    assert_eq!(ed.cell_position(), Some((3, 1)));
+}
+
+/// **Spaces at a cell's ends are its padding, and the ones inside it are
+/// its text**: typed first they go when the table is laid out again, typed
+/// between two words they stay, however many, and a full-width space
+/// between two characters stays as well.
+#[test]
+fn spaces_inside_a_cell_are_kept_and_spaces_at_its_ends_are_padding() {
+    let mut ed = fruit_with_an_empty_cell();
+    press(&mut ed, "i  a  b ");
+    assert_eq!(ed.status(), "", "nothing refused");
+    ed.on_key(Key::Esc);
+    assert_eq!(row_text(&ed, 2), "| 梨 | a  b |");
+    assert_eq!(ed.cell_position(), Some((2, 1)));
+
+    let mut ed = fruit_with_an_empty_cell();
+    press(&mut ed, "i青\u{3000}白");
+    assert_eq!(ed.status(), "", "nothing refused");
+    ed.on_key(Key::Esc);
+    assert_eq!(row_text(&ed, 2), "| 梨 | 青\u{3000}白 |");
+
+    // A space alone, then out and in again: the cell is still empty, and
+    // still takes a letter.
+    let mut ed = fruit_with_an_empty_cell();
+    press(&mut ed, "i ");
+    ed.on_key(Key::Esc);
+    assert_eq!(ed.cell_position(), Some((2, 1)), "the caret in its cell");
+    press(&mut ed, "i綠");
+    assert_eq!(ed.status(), "", "nothing refused");
+    ed.on_key(Key::Esc);
+    assert_eq!(row_text(&ed, 2), "| 梨 | 綠 |");
+}
+
+/// **Text still may not land outside a row's walls**: before its first
+/// pipe or after its last the line would stop being a row. Every place
+/// between them is a cell's, both sides of each wall; a line of prose
+/// under the table refuses nothing.
+#[test]
+fn text_outside_a_rows_walls_is_still_refused() {
+    let mut ed = fruit_with_an_empty_cell();
+    let rope = ed.current_buffer().rope().clone();
+    let start = rope.line_to_char(2);
+    let row: Vec<char> = row_text(&ed, 2).chars().collect();
+    let refused = Some(say!("table.not-inside-a-cell"));
+    assert_eq!(ed.cell_refuses_text_at(Some(start), "x"), refused, "before");
+    assert_eq!(
+        ed.cell_refuses_text_at(Some(start + row.len()), "x"),
+        refused,
+        "after the closing pipe"
+    );
+    for at in 1..row.len() {
+        assert_eq!(
+            ed.cell_refuses_text_at(Some(start + at), "x"),
+            None,
+            "between the walls, at {at} of {:?}",
+            row_text(&ed, 2)
+        );
+    }
+    // And typed there for real: `I` in the first cell writes after the wall.
+    ed.on_key(Key::BackTab);
+    press(&mut ed, "I雪 ");
+    assert_eq!(ed.status(), "", "nothing refused");
+    ed.on_key(Key::Esc);
+    assert_eq!(row_text(&ed, 2), "| 雪 梨 |    |");
+    assert!(row_text(&ed, 2).starts_with('|'), "still a row");
+}
+
+/// **A delimited table takes a space wherever it took one**: its cells
+/// run delimiter to delimiter, and nowhere on a record is outside one.
+#[test]
+fn a_delimited_cell_takes_spaces_as_before() {
+    let dir = tmp().join(format!("yumete-csv-spaces-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("orchard.csv");
+    std::fs::write(&csv, "果,色\n梨,\n桃,紅\n").unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&csv).unwrap();
+    assert!(ed.enter_table(), "{}", ed.status());
+    ed.goto_line(2);
+    ed.on_key(Key::Tab);
+    assert_eq!(ed.cell_position(), Some((1, 1)));
+    press(&mut ed, "ia b ");
+    assert_eq!(ed.status(), "", "nothing refused");
+    ed.on_key(Key::Esc);
+    assert_eq!(ed.current_buffer().text(), "果,色\n梨,a b \n桃,紅\n");
+    let rope = ed.current_buffer().rope().clone();
+    for at in rope.line_to_char(1)..rope.line_to_char(2) {
+        assert_eq!(ed.cell_refuses_text_at(Some(at), "x"), None, "{at}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

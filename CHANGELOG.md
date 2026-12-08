@@ -14,6 +14,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Fixed
 
+- **A space can be typed at the end of a Markdown table cell**: in the grid, the letter after a space typed into an empty cell, or after the last word of a filled one, was refused with "not inside a cell; Tab moves into one", so `a b` came out as `a`. A cell now takes text anywhere between its two `|`; only before a row's first `|` and after its last is text still refused. Spaces at a cell's two ends are its padding as before, and go when the table is laid out again; the ones between words stay.
 - **`cmd | ye +2 -` opens what is piped in at line 2**, as vim does, where it was refused for naming no file; `ye - +2` and a bare `+` for the last line work too.
 - **`:git-changed main...` on a branch that shares no commit with `main` says so**, where the message ended at its colon.
 - **`:git-changed` alone no longer reads every commit's whole message at once**: the list reads one line a commit, and a message whole only for the commit under the highlight, so a repository with a very long history opens its list without the wait. What the list and its preview show is unchanged.
