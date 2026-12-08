@@ -3545,6 +3545,10 @@ pub struct Editor {
     scrollbar: bool,
     /// Which kinds of mark the scrollbar carries (`:view-scrollbar-marks`).
     scrollbar_marks: ScrollbarMarks,
+    /// Whether each Markdown or Typst window keeps its top row for the path
+    /// of the heading its caret is under (`:view-heading-path`). Off until
+    /// the front end says otherwise: the default is the config's.
+    heading_path: bool,
     /// Whether the window with the keys has a cell past the end of a full row
     /// (the scrollbar's column, or the gap between two pages), so the caret
     /// resting after a row that fills the width stands there instead of on a
@@ -4622,6 +4626,16 @@ pub struct Editor {
     pub(crate) outline_never_waits: bool,
     /// How many times a slot's rows were built from the text.
     panel_builds: u64,
+    /// Each text's headings as last read for its path row
+    /// ([`Editor::heading_path_at`]), by the buffer's id: read once for a
+    /// text and kept while it stands, behind a cell because the frame that
+    /// asks only reads the editor.
+    heading_paths: RefCell<std::collections::HashMap<u64, render::PathHeadings>>,
+    /// Since when a text's headings have waited for the typing to stop
+    /// before being read again, for the loop to wake at the end of the wait.
+    heading_path_owed: Cell<Option<std::time::Instant>>,
+    /// How many times a text's headings were read for its path row.
+    heading_path_builds: Cell<u64>,
     /// The panel each side showed when it was last closed, which opening the
     /// side again brings back, not always the first.
     last_view: [Option<crate::sidebar::View>; 2],
@@ -5370,6 +5384,7 @@ impl Editor {
             zen: false,
             scrollbar: true,
             scrollbar_marks: ScrollbarMarks::default(),
+            heading_path: false,
             cell_past_the_row: std::cell::Cell::new(false),
             diff_gutter: false,
             vcs: HashMap::new(),
@@ -5658,6 +5673,9 @@ impl Editor {
             outline_cost: std::time::Duration::ZERO,
             outline_never_waits: false,
             panel_builds: 0,
+            heading_paths: RefCell::default(),
+            heading_path_owed: Cell::new(None),
+            heading_path_builds: Cell::new(0),
             last_view: [None, None],
             width: [crate::sidebar::Width::default(); 2],
             window: (u16::MAX, u16::MAX),
@@ -7728,6 +7746,7 @@ mod normal;
 pub(crate) use normal::default_key_written;
 mod page;
 pub use page::{DrawnWindow, Pointed};
+pub use render::PathHeading;
 mod books;
 mod page_preview;
 pub use page_preview::{in_the_book, PageStep, PageTarget, PageWindow, PreviewFit, PreviewState};

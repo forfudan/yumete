@@ -560,6 +560,9 @@ pub enum Command {
     /// `:view-scrollbar` — every text window keeps its rightmost column for
     /// a bar saying where the page is in the file.
     SetScrollbar(Switch),
+    /// `:view-heading-path` — each Markdown or Typst window keeps its top
+    /// row for the path of the heading the caret is under.
+    SetHeadingPath(Switch),
     /// `:view-scrollbar-marks [search|listing|selections|changes|problems]
     /// [on|off]` —
     /// one kind of mark on the scrollbar on or off; bare, which are on.
@@ -6121,6 +6124,20 @@ pub const COMMANDS: &[Entry] = &[
         build: Some(|p| Ok(Command::SetScrollbar(switched(p)))),
     },
     Entry {
+        // helix and vim have no such row of their own to name it after;
+        // the family is the view one, beside the other things a window
+        // keeps a row or a column for.
+        name: "view-heading-path",
+        aliases: &[],
+        help: "cmd.view.heading-path",
+        needs: &[],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| Ok(Command::SetHeadingPath(switched(p)))),
+    },
+    Entry {
         // One kind at a time, as `:view-scrollbar` turns the bar: the
         // kind, then the switch, so a session or a key can say each
         // exactly; bare, the status line says which are on.
@@ -11090,7 +11107,7 @@ mod tests {
         // A family with no head of its own keeps the hyphen, which is what
         // says it is a family and not a command, and nothing else: `view-w` is
         // `view-wrap`'s spelling, not the thirteen's.
-        assert_eq!(row("", "view-"), ":view- +25");
+        assert_eq!(row("", "view-"), ":view- +26");
         assert_eq!(row("", "check-"), ":check- +8");
         // …and a stem is a stem however many are under it.
         assert_eq!(row("", "markdown-"), ":markdown- +2");
@@ -11847,6 +11864,25 @@ mod tests {
         assert_eq!(names("e").first().map(String::as_str), Some("open"));
         assert_eq!(names("w").first().map(String::as_str), Some("write"));
         assert_eq!(names("ru"), ["ruby", "rulers", "run"]);
+    }
+
+    /// **`:view-heading-path` is a switch**: bare it flips, and it takes
+    /// `on` and `off`.
+    #[test]
+    fn the_heading_path_is_a_switch() {
+        assert_eq!(
+            parse(":view-heading-path"),
+            Ok(Command::SetHeadingPath(Switch::Flip))
+        );
+        assert_eq!(
+            parse(":view-heading-path on"),
+            Ok(Command::SetHeadingPath(Switch::To(true)))
+        );
+        assert_eq!(
+            parse(":view-heading-path off"),
+            Ok(Command::SetHeadingPath(Switch::To(false)))
+        );
+        assert!(parse(":view-heading-path sometimes").is_err());
     }
 
     /// **`:view-scrollbar-marks` turns one kind at a time**: the kind and

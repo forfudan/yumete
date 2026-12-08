@@ -505,6 +505,12 @@ pub struct EditorConfig {
     /// file, the column blank while the whole file fits. On by default;
     /// `:view-scrollbar` toggles. Off gives the column back to the text.
     pub scrollbar: bool,
+    /// Whether each Markdown or Typst window keeps its top row for the path
+    /// of the heading the cursor is under: the headings above its line, the
+    /// outermost first, shortened to the one row when they are wider. A
+    /// click on one goes to it. Previews, zen and code files have no such
+    /// row. Off by default; `:view-heading-path` toggles.
+    pub heading_path: bool,
     /// **What is typed so far, shown beside the cursor** (the count and keys
     /// of a command not yet finished): `"full"` (default) a bordered panel
     /// under the cursor, `"basic"` a pill in the nearest margin that covers
@@ -768,6 +774,7 @@ impl Default for EditorConfig {
             measure: 0,
             centre_measure: true,
             scrollbar: true,
+            heading_path: false,
             hud: "full".to_string(),
             key_menu_delay: 500,
             scrollbar_marks: vec![
@@ -5670,6 +5677,7 @@ struct RawEditor {
     measure: Option<usize>,
     centre_measure: Option<bool>,
     scrollbar: Option<bool>,
+    heading_path: Option<bool>,
     hud: Option<String>,
     key_menu_delay: Option<i64>,
     scrollbar_marks: Option<Vec<String>>,
@@ -6019,6 +6027,7 @@ impl RawConfig {
                 measure,
                 centre_measure,
                 scrollbar,
+                heading_path,
                 hud,
                 key_menu_delay,
                 scrollbar_marks,
@@ -6287,7 +6296,8 @@ fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String
         maths_in_place, preview_fit, preview_theme, preview_vertical, screenshot, indent_hint,
         auto_pairs, undo_steps, session, remember, history, signature_help_docs, show_ruby,
         usage_groups, code_highlight, show_line_breaks, hanging_punctuation, soft_wrap,
-        insert_final_newline, reload_auto, autosave, centre_measure, scrollbar, hud, char_info,
+        insert_final_newline, reload_auto, autosave, centre_measure, scrollbar, heading_path, hud,
+        char_info,
         inactive_status, status_count, unicode_alarm, signature, sidebar_buttons, command_line,
         fuzzy_search, smart_case, syntax, language,
     );

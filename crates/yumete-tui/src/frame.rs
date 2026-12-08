@@ -57,6 +57,7 @@ pub(crate) fn draw<'a>(
         panels: slots,
         panes,
         bars,
+        paths,
         dividers,
         tabs: tab_area,
         blocks,
@@ -116,6 +117,7 @@ pub(crate) fn draw<'a>(
     let leaves = editor.windows().leaves();
     let mut cursor = (text_area.x, text_area.y);
     for (which, rect) in panes.iter().enumerate() {
+        viewport[which].path.clear();
         if rect.width == 0 || rect.height == 0 {
             continue;
         }
@@ -161,6 +163,11 @@ pub(crate) fn draw<'a>(
         // about *that* half's document and place.
         let _viewing =
             peek.map(|pane| editor.view_pane_wrapped(pane, folded.unwrap_or(rect.width as usize)));
+        // **Its heading path**, on the row above the writing: of the text
+        // the window shows and the line its own caret is on.
+        if let Some(&row) = paths.get(which).filter(|row| row.height > 0) {
+            heading_path::draw(frame, editor, config, row, peek.is_some(), &mut seat.path);
+        }
         let at = match editor.layout() {
             // A grid is not prose and is not drawn as prose: no wrapping, no
             // markup, one row per line, columns that line up.

@@ -3004,6 +3004,13 @@ en = "hanging punctuation: stops and commas sit in the margin"
 find = "標點 标点 旁置 懸掛 悬挂 句讀 punctuation"
 
 [[message]]
+# : 命令菜单里 heading-path 那一项的说明(view 组)：窗口顶上一行写光标所在的各级标题（草稿）
+key = "cmd.view.heading-path"
+zhs = "标题路径：每个 Markdown、Typst 窗口顶上留一行，写出光标所在的各级标题"
+en = "heading path: each Markdown or Typst window keeps a row at its top naming the headings the cursor is under"
+find = "标题 標題 路径 路徑 章节 章節 面包屑 麵包屑 heading path breadcrumb breadcrumbs section"
+
+[[message]]
 # : 命令選單裏 hud 那一項的説明(view 組)
 key = "cmd.view.hud"
 zhs = "光标提示：不显示、胶囊、面板"

@@ -49,6 +49,7 @@ mod frame;
 pub mod genda_page;
 pub mod graphics;
 mod gutter;
+mod heading_path;
 mod horizontal;
 mod hover;
 mod hud;

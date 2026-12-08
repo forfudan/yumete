@@ -1020,6 +1020,15 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         table: "editor",
+        key: "heading_path",
+        group: Group::Layout,
+        kind: Kind::Tick,
+        label: "settings.editor.heading-path",
+        hint: "settings.editor.heading-path.hint",
+        factory: "false",
+    },
+    Setting {
+        table: "editor",
         key: "hard_wrap",
         group: Group::Layout,
         kind: Kind::Count {

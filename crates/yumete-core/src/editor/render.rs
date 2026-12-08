@@ -1871,6 +1871,67 @@ impl Editor {
         outline_of(buffer.rope(), buffer.syntax(), &|line| self.block_of(line))
     }
 
+    /// **The headings above `line`**, the outermost first and the nearest
+    /// last: the path a window's top row writes for the line its caret is on
+    /// (`:view-heading-path`). Each is the last heading of its level before
+    /// the line that no heading of a lesser level comes after. Empty before
+    /// the first heading, and in a text that is neither Markdown nor Typst.
+    ///
+    /// **The headings are read once for a text and kept** by its revision
+    /// ([`PathHeadings`]), each with the one it stands under, so a caret
+    /// that moves costs one search for its line and a step a level; a text
+    /// that has not changed is never read again. The same headings as
+    /// [`Self::outline`] lists, read from the text alone: a file the text
+    /// `#include`s is not opened, and the line that names it is no heading.
+    ///
+    /// **A long text's headings wait for the typing to stop**, as its
+    /// outline in the sidebar does: when the last reading took longer than
+    /// [`Self::OUTLINE_EVERY_KEY`], the path stands on the text as it was
+    /// until [`Self::OUTLINE_IDLE`] has gone by without an edit, and
+    /// [`Self::lists_due_in`] wakes the loop for it.
+    pub fn heading_path_at(&self, line: usize) -> Vec<PathHeading> {
+        let buffer = self.current_buffer();
+        let syntax = buffer.syntax();
+        if !matches!(
+            syntax,
+            crate::syntax::Syntax::Markdown | crate::syntax::Syntax::Typst
+        ) {
+            return Vec::new();
+        }
+        let (id, revision) = (buffer.id(), buffer.revision());
+        let mut kept = self.heading_paths.borrow_mut();
+        let stands = match kept.get_mut(&id) {
+            None => false,
+            Some(read) if (read.revision, read.syntax) == (revision, syntax) => true,
+            Some(read) => {
+                let slow = read.cost > Self::OUTLINE_EVERY_KEY && !self.outline_never_waits;
+                if read.changed.0 != revision {
+                    read.changed = (revision, std::time::Instant::now());
+                }
+                let waits = slow && read.changed.1.elapsed() < Self::OUTLINE_IDLE;
+                if waits {
+                    self.heading_path_owed.set(Some(read.changed.1));
+                }
+                waits
+            }
+        };
+        if !stands {
+            let began = std::time::Instant::now();
+            let read = PathHeadings::read(self.outline(), buffer.rope(), syntax, revision, began);
+            kept.retain(|id, _| self.buffers.iter().any(|b| b.id() == *id));
+            kept.insert(id, read);
+            self.heading_path_builds
+                .set(self.heading_path_builds.get() + 1);
+        }
+        kept.get(&id).map_or_else(Vec::new, |read| read.above(line))
+    }
+
+    /// How many times a text's headings were read for its path row.
+    #[cfg(test)]
+    pub(super) fn heading_path_builds(&self) -> u64 {
+        self.heading_path_builds.get()
+    }
+
     /// The outline of a file, with the chapters it includes opened out.
     ///
     /// A main file is a table of contents: thirty `#include`s and nothing else
@@ -1929,6 +1990,103 @@ impl Editor {
             }
         }
         rows
+    }
+}
+
+/// One level of a heading path: the line the heading is written on, its
+/// depth, and what it reads as with its markup gone
+/// ([`crate::headings::visible_title`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathHeading {
+    pub line: usize,
+    pub level: usize,
+    pub title: String,
+}
+
+/// **A text's headings as they were last read**, for the path row: in the
+/// order of the text, each with the heading it stands under, so the path of
+/// a line is its nearest heading and then one step a level.
+pub(super) struct PathHeadings {
+    /// What the headings were read from.
+    revision: u64,
+    syntax: crate::syntax::Syntax,
+    headings: Vec<PathHeading>,
+    /// For each heading, the nearest one before it of a lesser level.
+    under: Vec<Option<usize>>,
+    /// How long the reading took: past [`Editor::OUTLINE_EVERY_KEY`], the
+    /// next one waits for the typing to stop.
+    cost: std::time::Duration,
+    /// The revision last seen while these headings stood for an older one,
+    /// and when the text was seen to change to it: the wait is counted from
+    /// there.
+    changed: (u64, std::time::Instant),
+}
+
+impl PathHeadings {
+    /// Keep `outline` — a text's `(line, depth, title)` — as its headings.
+    fn read(
+        outline: Vec<(usize, usize, String)>,
+        rope: &ropey::Rope,
+        syntax: crate::syntax::Syntax,
+        revision: u64,
+        began: std::time::Instant,
+    ) -> PathHeadings {
+        let typst = syntax == crate::syntax::Syntax::Typst;
+        let mut headings: Vec<PathHeading> = Vec::with_capacity(outline.len());
+        let mut under = Vec::with_capacity(outline.len());
+        // The headings still open above the one being read, outermost first.
+        let mut open: Vec<usize> = Vec::new();
+        for (line, level, title) in outline {
+            // A file pulled in is a row of the outline and no heading of
+            // this text: what follows the line is not written under it.
+            if typst
+                && rope
+                    .get_line(line)
+                    .is_some_and(|l| l.to_string().trim_start().starts_with("#include"))
+            {
+                continue;
+            }
+            while open.last().is_some_and(|&i| headings[i].level >= level) {
+                open.pop();
+            }
+            under.push(open.last().copied());
+            open.push(headings.len());
+            headings.push(PathHeading {
+                line,
+                level,
+                title: crate::headings::visible_title(&title, typst),
+            });
+        }
+        PathHeadings {
+            revision,
+            syntax,
+            headings,
+            under,
+            cost: began.elapsed(),
+            changed: (revision, began),
+        }
+    }
+
+    /// As if this reading had taken too long to follow every key.
+    #[cfg(test)]
+    pub(super) fn slow_for_a_test(&mut self) {
+        self.cost = Editor::OUTLINE_EVERY_KEY * 4;
+    }
+
+    /// The headings `line` stands under, the outermost first; a heading's
+    /// own line stands under it.
+    fn above(&self, line: usize) -> Vec<PathHeading> {
+        let mut path = Vec::new();
+        let mut at = self
+            .headings
+            .partition_point(|h| h.line <= line)
+            .checked_sub(1);
+        while let Some(i) = at {
+            path.push(self.headings[i].clone());
+            at = self.under[i];
+        }
+        path.reverse();
+        path
     }
 }
 

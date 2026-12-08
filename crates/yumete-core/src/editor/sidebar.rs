@@ -863,6 +863,9 @@ impl Editor {
     /// [`Self::lists_due_in`] wakes the loop for it. A short one follows every
     /// key.
     pub fn keep_the_lists_current(&mut self) {
+        // A path row still waiting says so again in the frame about to be
+        // drawn ([`Self::heading_path_at`]).
+        self.heading_path_owed.set(None);
         let owed = self.panel_owed.take();
         for side in crate::sidebar::Side::BOTH {
             let Some(view) = self.panel(side).map(|p| p.view()) else {
@@ -898,11 +901,18 @@ impl Editor {
     pub const OUTLINE_IDLE: std::time::Duration = std::time::Duration::from_millis(150);
 
     /// When the loop has to wake for a 大綱 rebuild that is waiting on the
-    /// typing; `None` when none is.
+    /// typing, in the sidebar or for a window's heading path; `None` when
+    /// none is.
     pub fn lists_due_in(&self) -> Option<std::time::Duration> {
-        self.panel_owed
-            .as_ref()
-            .map(|(_, since)| Self::OUTLINE_IDLE.saturating_sub(since.elapsed()))
+        let since = [
+            self.panel_owed.as_ref().map(|(_, since)| *since),
+            self.heading_path_owed.get(),
+        ];
+        since
+            .into_iter()
+            .flatten()
+            .map(|since| Self::OUTLINE_IDLE.saturating_sub(since.elapsed()))
+            .min()
     }
 
     /// How many times a slot's rows were built from the text.

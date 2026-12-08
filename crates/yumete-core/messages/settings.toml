@@ -367,6 +367,18 @@ zhs = "开：Markdown 和 Typst 每个标题下的一节可以折叠，初始全
 en = "On: each Markdown or Typst heading folds its section; all start open. Off: vim's, only folds made with zf."
 
 [[message]]
+# 设置：窗口顶上的标题路径（草稿）
+key = "settings.editor.heading-path"
+zhs = "标题路径"
+en = "heading path"
+
+[[message]]
+# 设置：标题路径——一句话（草稿）
+key = "settings.editor.heading-path.hint"
+zhs = "每个 Markdown、Typst 窗口顶上留一行，从最外一级起写出光标所在的各级标题；点其中一级就跳到那个标题。预览、禅模式和代码文件没有这一行"
+en = "each Markdown or Typst window keeps a row at its top naming the headings the cursor is under, the outermost first; a click on one goes to it. Previews, zen and code files have none"
+
+[[message]]
 # 設置：[editor] history（草稿）
 key = "settings.editor.history"
 zhs = "保存时留下历史版本"

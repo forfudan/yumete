@@ -400,6 +400,7 @@ fn view_lines(editor: &Editor) -> Vec<String> {
         format!("view-wrap {}", on(editor.soft_wrap())),
         format!("view-centre {}", on(editor.centre())),
         format!("view-scrollbar {}", on(editor.scrollbar())),
+        format!("view-heading-path {}", on(editor.heading_path())),
         // One line a kind, so the session keeps only the kinds turned.
         format!("view-scrollbar-marks search {}", on(marks.search)),
         format!("view-scrollbar-marks listing {}", on(marks.listing)),
@@ -759,6 +760,7 @@ fn apply_to_editor(
     editor.set_line_breaks(config.editor.show_line_breaks);
     editor.set_centre(config.editor.centre_measure);
     editor.set_scrollbar(config.editor.scrollbar);
+    editor.set_heading_path(config.editor.heading_path);
     if let Some(how) = yumete_core::editor::Hud::parse(&config.editor.hud) {
         editor.set_hud(how);
     }
@@ -1254,6 +1256,57 @@ mod config_watch_tests {
         assert!(kept.contains(&"view-scrollbar on".to_string()), "{kept:?}");
         super::view_back_to_config(&mut ed, &config);
         assert!(!ed.scrollbar(), "the reload puts the config's back");
+    }
+
+    /// **`[editor] heading_path`**: off out of the box, `true` in the config
+    /// keeps the row, a `:view-heading-path` the config would not give is
+    /// kept by the session and put back by its replay, and the reload puts
+    /// the config's back.
+    #[test]
+    fn the_heading_path_switch_comes_from_the_config_and_is_kept_by_the_session() {
+        let mut config = yumete_config::Config::default();
+        assert!(!config.editor.heading_path, "off out of the box");
+        assert!(
+            !yumete_config::Config::from_toml("").editor.heading_path
+                && yumete_config::Config::from_toml("[editor]\nheading_path = true\n")
+                    .editor
+                    .heading_path,
+            "the config reads it"
+        );
+        let mut ed = yumete_core::Editor::new();
+        super::apply_to_editor(&config, &mut ed, None);
+        assert!(!ed.heading_path());
+        assert!(
+            !super::view_to_keep(&ed, &config)
+                .iter()
+                .any(|l| l.starts_with("view-heading-path")),
+            "what the config gives is not kept"
+        );
+        ed.execute(":view-heading-path").unwrap();
+        assert!(ed.heading_path(), "the bare command turns it round");
+        assert_eq!(ed.status(), yumete_core::say!("layout.heading-path-on"));
+        let kept = super::view_to_keep(&ed, &config);
+        assert!(
+            kept.contains(&"view-heading-path on".to_string()),
+            "{kept:?}"
+        );
+        let mut replayed = yumete_core::Editor::new();
+        super::apply_to_editor(&config, &mut replayed, None);
+        for line in &kept {
+            replayed.execute_quietly(&format!(":{line}"));
+        }
+        assert!(replayed.heading_path(), "the session puts it back");
+        super::view_back_to_config(&mut ed, &config);
+        assert!(!ed.heading_path(), "the reload puts the config's back");
+        config.editor.heading_path = true;
+        super::apply_to_editor(&config, &mut ed, None);
+        assert!(ed.heading_path(), "the config turns it on");
+        ed.execute(":view-heading-path off").unwrap();
+        assert_eq!(ed.status(), yumete_core::say!("layout.heading-path-off"));
+        assert!(
+            super::view_to_keep(&ed, &config).contains(&"view-heading-path off".to_string()),
+            "off over a config that says on is kept too"
+        );
     }
 
     /// **`[editor] scrollbar_marks`**: the config's kinds, the same five

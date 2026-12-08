@@ -6,6 +6,7 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Added
 
+- **The path of the current heading at the top of each window**: `:view-heading-path` (or `[editor] heading_path = true`) keeps the first row of every Markdown or Typst window for the headings the cursor is under, the outermost first — `第二卷 渡口 › 第七章 守燈人 › 第3節 潮`. It is always one row, so the text never moves as you cross a heading; a path wider than the window shortens the outer levels with `…` first, then leaves the middle ones out, and cuts the innermost last, each keeping its beginning. Click a heading in the row to go to it (`C-o` comes back); rest the pointer on a shortened one to read it whole. Each window of a split has its own, a vertical window writes it across its top, and previews, zen and code have none. Off by default; the session remembers it.
 - **The scrollbar marks your selections**: with more than one selection — after `%s` or `C`, say — each selection's line gets a `▐` in the cursor's colour, so the ones off the page show where the next key will land. A single cursor marks nothing, a selection's mark is drawn over any other kind in its cell, and the pointer resting on one says how many selections the cell holds. It is the `selections` kind, on by default: `:view-scrollbar-marks selections off`, or leave it out of `[editor] scrollbar_marks`. A vertical page marks them on the bar along its foot.
 
 ### Changed

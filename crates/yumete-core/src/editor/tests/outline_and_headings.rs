@@ -1197,3 +1197,220 @@ fn heading_level_turns_an_underlined_title_into_marks_below_two() {
         "一\n===\n正文\n\n二\n===\n正文\n"
     );
 }
+
+/// The titles of the path of line `line`, outermost first.
+fn path_titles(ed: &Editor, line: usize) -> Vec<String> {
+    ed.heading_path_at(line)
+        .into_iter()
+        .map(|h| h.title)
+        .collect()
+}
+
+/// **The path of a line is the headings it stands under**, outermost
+/// first: nothing before the first heading, a heading's own line under
+/// itself, a heading of the same level or a lesser one closing what was
+/// open, and each with the line it is written on and its level.
+#[test]
+fn the_heading_path_is_the_headings_a_line_stands_under() {
+    let ed = markdown(
+        "序言一行\n\n# 上卷 渡口\n\n霧起。\n\n## 第一章 守燈人\n\n燈亮。\n\n### 第1節 潮\n\n潮退。\n\n## 第二章 船\n\n船來。\n\n# 下卷 歸途\n\n歸。\n",
+    );
+    assert_eq!(path_titles(&ed, 0), [] as [&str; 0], "before the first");
+    assert_eq!(path_titles(&ed, 2), ["上卷 渡口"], "the heading's own line");
+    assert_eq!(path_titles(&ed, 4), ["上卷 渡口"]);
+    assert_eq!(path_titles(&ed, 8), ["上卷 渡口", "第一章 守燈人"]);
+    assert_eq!(
+        path_titles(&ed, 12),
+        ["上卷 渡口", "第一章 守燈人", "第1節 潮"]
+    );
+    assert_eq!(
+        path_titles(&ed, 16),
+        ["上卷 渡口", "第二章 船"],
+        "a heading of the same level closes the one before it"
+    );
+    assert_eq!(path_titles(&ed, 20), ["下卷 歸途"]);
+    assert_eq!(path_titles(&ed, 999), ["下卷 歸途"], "past the end");
+    let path = ed.heading_path_at(12);
+    assert_eq!(
+        path.iter().map(|h| (h.line, h.level)).collect::<Vec<_>>(),
+        [(2, 1), (6, 2), (10, 3)]
+    );
+}
+
+/// **A level skipped is not made up**: a `###` straight under a `#` stands
+/// under it, and a `##` after it closes the `###`.
+#[test]
+fn a_heading_path_skips_no_level_it_was_not_given() {
+    let ed = markdown("# 卷\n\n### 節\n\n字。\n\n## 章\n\n字。\n");
+    assert_eq!(path_titles(&ed, 4), ["卷", "節"]);
+    assert_eq!(path_titles(&ed, 8), ["卷", "章"]);
+}
+
+/// **The path reads what the outline reads, by its words**: a heading
+/// underlined with `===` or `---`, a closing run of `#`s and emphasis left
+/// off the title, a `#` inside a fence no heading at all, and a note's `#`
+/// none either.
+#[test]
+fn the_heading_path_reads_setext_headings_and_no_hash_in_a_fence() {
+    let ed = markdown(
+        "海邊的集子\n=========\n\n開頭。\n\n夜航 **第二稿**\n---------\n\n字。\n\n```sh\n# not a heading\necho tide\n```\n\n末尾。\n\n### 燈塔 ###\n\n光。\n",
+    );
+    assert_eq!(path_titles(&ed, 3), ["海邊的集子"]);
+    assert_eq!(path_titles(&ed, 8), ["海邊的集子", "夜航 第二稿"]);
+    assert_eq!(
+        path_titles(&ed, 12),
+        ["海邊的集子", "夜航 第二稿"],
+        "inside the fence"
+    );
+    assert_eq!(
+        path_titles(&ed, 15),
+        ["海邊的集子", "夜航 第二稿"],
+        "after the fence: its `#` opened nothing"
+    );
+    assert_eq!(
+        path_titles(&ed, 19),
+        ["海邊的集子", "夜航 第二稿", "燈塔"],
+        "the closing hashes are not the title"
+    );
+}
+
+/// **Typst's `=` headings make a path too**, a label left off the title;
+/// a `#import` is code and a `#include` names a file, neither a heading.
+#[test]
+fn the_heading_path_reads_typst_headings() {
+    let mut ed = markdown(
+        "#import \"style.typ\": *\n\n= 潮汐表 <tides>\n\n說明。\n\n== 春季\n\n數字。\n\n#include \"summer.typ\"\n\n夏季另見。\n",
+    );
+    ed.execute(":syntax typst").unwrap();
+    assert_eq!(path_titles(&ed, 0), [] as [&str; 0]);
+    assert_eq!(path_titles(&ed, 4), ["潮汐表"]);
+    assert_eq!(path_titles(&ed, 8), ["潮汐表", "春季"]);
+    assert_eq!(
+        path_titles(&ed, 12),
+        ["潮汐表", "春季"],
+        "the line that pulls a file in opens nothing"
+    );
+}
+
+/// **A text that marks no headings has no path**: plain text and a
+/// program are asked nothing.
+#[test]
+fn a_text_without_markup_has_no_heading_path() {
+    let mut ed = markdown("# 卷\n\n字。\n");
+    assert_eq!(path_titles(&ed, 2), ["卷"]);
+    let built = ed.heading_path_builds();
+    ed.execute(":syntax text").unwrap();
+    assert_eq!(path_titles(&ed, 2), [] as [&str; 0]);
+    assert_eq!(
+        ed.heading_path_builds(),
+        built,
+        "and nothing is read for it"
+    );
+}
+
+/// **The headings are read once for a text**: a caret that moves, a frame
+/// drawn again and a path asked for another line read nothing; an edit is
+/// a new text and is read once more, and so is an undo.
+#[test]
+fn the_heading_path_reads_a_text_once_for_each_revision() {
+    let mut text = String::new();
+    for i in 0..200 {
+        text.push_str(&format!("## 第{i}章\n\n一行字。\n\n"));
+    }
+    let mut ed = markdown(&text);
+    ed.outline_never_waits = true;
+    assert_eq!(ed.heading_path_builds(), 0, "nothing until it is asked");
+    assert_eq!(path_titles(&ed, 2), ["第0章"]);
+    assert_eq!(ed.heading_path_builds(), 1);
+    for line in (0..800).step_by(7) {
+        assert_eq!(path_titles(&ed, line), [format!("第{}章", line / 4)]);
+    }
+    for _ in 0..40 {
+        press(&mut ed, "j");
+        ed.heading_path_at(ed.cursor_line());
+    }
+    assert_eq!(
+        ed.heading_path_builds(),
+        1,
+        "motions and frames read nothing"
+    );
+    press(&mut ed, "ggA 改");
+    ed.on_key(Key::Esc);
+    assert_eq!(path_titles(&ed, 2), ["第0章 改"]);
+    assert_eq!(path_titles(&ed, 6), ["第1章"]);
+    assert_eq!(ed.heading_path_builds(), 2, "once for the edit");
+    press(&mut ed, "u");
+    assert_eq!(path_titles(&ed, 2), ["第0章"]);
+    assert_eq!(ed.heading_path_builds(), 3, "and once for the undo");
+}
+
+/// **A long text's headings wait for the typing to stop**, as its outline
+/// does: the path stands on the text as it was, the loop is owed a wake,
+/// and the first asking after the pause reads the text again.
+#[test]
+fn a_long_texts_heading_path_waits_for_the_typing_to_stop() {
+    let mut ed = markdown("# 渡口\n\n字。\n");
+    assert_eq!(path_titles(&ed, 2), ["渡口"]);
+    // As if that reading had been slow.
+    ed.heading_paths
+        .borrow_mut()
+        .values_mut()
+        .for_each(|read| read.slow_for_a_test());
+    press(&mut ed, "A 夜");
+    assert_eq!(path_titles(&ed, 2), ["渡口"], "not on every key");
+    assert_eq!(ed.heading_path_builds(), 1);
+    let wait = ed.lists_due_in().expect("a reading is owed");
+    assert!(wait <= Editor::OUTLINE_IDLE);
+    std::thread::sleep(Editor::OUTLINE_IDLE + std::time::Duration::from_millis(20));
+    ed.keep_the_lists_current();
+    assert_eq!(path_titles(&ed, 2), ["渡口 夜"]);
+    assert_eq!(ed.heading_path_builds(), 2);
+    assert_eq!(ed.lists_due_in(), None, "nothing more is owed");
+}
+
+/// **Each window's path is of its own text**: asked while another window
+/// is being drawn, it reads that window's file.
+#[test]
+fn a_heading_path_is_of_the_window_being_drawn() {
+    let dir = tmp().join(format!("yumete-heading-path-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (north, south) = (dir.join("north.md"), dir.join("south.md"));
+    std::fs::write(&north, "# 北岸\n\n霜。\n").unwrap();
+    std::fs::write(&south, "# 南岸\n\n## 稻田\n\n雨。\n").unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&north).unwrap();
+    ed.execute(":vsplit").unwrap();
+    ed.open_file(&south).unwrap();
+    press(&mut ed, "G");
+    assert_eq!(path_titles(&ed, ed.cursor_line()), ["南岸", "稻田"]);
+    let other = ed
+        .windows()
+        .leaves()
+        .into_iter()
+        .find(|&w| w != ed.live_window())
+        .unwrap();
+    let pane = ed.pane_of(other).unwrap();
+    {
+        let _viewing = ed.view_pane(pane);
+        assert_eq!(path_titles(&ed, ed.cursor_line()), ["北岸"]);
+    }
+    assert_eq!(path_titles(&ed, ed.cursor_line()), ["南岸", "稻田"]);
+    assert_eq!(ed.heading_path_builds(), 2, "one reading a text");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A click on a heading of the path goes to it and is a jump**: `C-o`
+/// comes back to where the caret was.
+#[test]
+fn going_to_a_heading_of_the_path_is_a_jump() {
+    let mut ed = markdown("# 渡口\n\n霧。\n\n## 守燈人\n\n燈。\n\n末行。\n");
+    press(&mut ed, "G");
+    let was = ed.cursor_line();
+    let path = ed.heading_path_at(was);
+    assert_eq!(path.len(), 2);
+    ed.go_to_heading(path[0].line);
+    assert_eq!(ed.cursor_line(), 0);
+    ed.on_key(Key::Ctrl('o'));
+    assert_eq!(ed.cursor_line(), was, "{}", ed.status());
+}

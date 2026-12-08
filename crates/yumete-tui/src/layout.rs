@@ -27,6 +27,12 @@ pub(crate) struct Areas {
     /// row along its foot, inside the pane ([`vertical::Bar`]). Zero wide in
     /// a window that keeps none. Still the window's for [`window_at`].
     pub(crate) bars: Vec<Rect>,
+    /// **Each window's heading path**, the row above its writing, in the
+    /// same order as `panes` ([`keeps_a_heading_path`]): taken off the
+    /// window's height when it is laid out, as its status line is, so the
+    /// wrap, the drawing, a click and the scrollbar all count from the
+    /// shorter `panes`. No rows high in a window that keeps none.
+    pub(crate) paths: Vec<Rect>,
     /// **Each window's own status line**, the row under its writing, in the
     /// same order as `panes`. In a stack the upper window's line is the
     /// boundary between the two, as in helix and vim.
@@ -111,15 +117,16 @@ pub(crate) fn window_at(
     );
     let leaves = editor.windows().leaves();
     // A window's status line is the window's too: a click on it goes there.
-    // …and so is its scrollbar's column.
+    // …and so are its scrollbar's column and its heading path's row.
     areas.panes.iter().enumerate().find_map(|(i, a)| {
         let bottom = areas
             .lines
             .get(i)
             .map_or(a.y + a.height, |l| l.y + l.height);
+        let top = areas.paths.get(i).map_or(a.y, |p| p.y);
         let right = a.x + a.width + areas.bars.get(i).map_or(0, |&b| beside(*a, b));
         let inside =
-            mouse.column >= a.x && mouse.column < right && mouse.row >= a.y && mouse.row < bottom;
+            mouse.column >= a.x && mouse.column < right && mouse.row >= top && mouse.row < bottom;
         inside.then(|| leaves.get(i).copied()).flatten()
     })
 }
@@ -322,13 +329,25 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
     // Zen draws no status line, while there is a command row to type a `:`
     // on; with none, the status line is where it is typed, and stays.
     let status_rows = u16::from(!editor.zen() || command_rows == 0);
-    let (panes, lines): (Vec<Rect>, Vec<Rect>) = windows
+    // **The first row of a Markdown or Typst window is its heading path**,
+    // when that is asked for: one row whatever the path, so the writing
+    // under it never moves as the caret does.
+    let (paths, (panes, lines)): (Vec<Rect>, (Vec<Rect>, Vec<Rect>)) = windows
         .iter()
-        .map(|w| {
+        .enumerate()
+        .map(|(i, w)| {
             let writing = w.height.saturating_sub(status_rows);
+            let path = u16::from(keeps_a_heading_path(
+                editor,
+                leaves.get(i).copied(),
+                writing,
+            ));
             (
-                Rect::new(w.x, w.y, w.width, writing),
-                Rect::new(w.x, w.y + writing, w.width, w.height.min(status_rows)),
+                Rect::new(w.x, w.y, w.width, path),
+                (
+                    Rect::new(w.x, w.y + path, w.width, writing - path),
+                    Rect::new(w.x, w.y + writing, w.width, w.height.min(status_rows)),
+                ),
             )
         })
         .unzip();
@@ -389,12 +408,39 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
         text,
         panes,
         bars,
+        paths,
         lines,
         dividers,
         status,
         floor,
         command,
     }
+}
+
+/// **Whether a window keeps its top row for its heading path**
+/// (`:view-heading-path`): a window of Markdown or Typst, the switch on, and
+/// a row of writing left under it. Not a preview, which is a picture of the
+/// page; not zen, which is the page alone; not a text with no headings to
+/// name — plain text, a diff, a program; and not a side-by-side comparison,
+/// whose window shows two texts.
+pub(crate) fn keeps_a_heading_path(
+    editor: &Editor,
+    leaf: Option<yumete_core::window::WindowId>,
+    writing: u16,
+) -> bool {
+    if !editor.heading_path() || editor.zen() || writing < 2 {
+        return false;
+    }
+    if leaf.is_some_and(|id| editor.is_page_window(id)) {
+        return false;
+    }
+    let _viewing = leaf
+        .and_then(|id| editor.pane_of(id))
+        .map(|p| editor.view_pane(p));
+    matches!(
+        editor.syntax(),
+        yumete_core::syntax::Syntax::Markdown | yumete_core::syntax::Syntax::Typst
+    ) && !editor.diff_in_view()
 }
 
 /// **Where the lines break** — the one answer motion and drawing have to share.

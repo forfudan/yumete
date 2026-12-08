@@ -861,6 +861,7 @@ mod carets_and_glyphs;
 mod diff_and_history;
 mod frames_and_costs;
 mod gutter_and_marks;
+mod heading_path;
 mod horizontal_page;
 mod hover_and_floats;
 mod input_method;

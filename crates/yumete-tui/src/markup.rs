@@ -634,6 +634,24 @@ impl BlankMarks {
     }
 }
 
+/// **The style a heading of `level` is written in**: the theme's colour for
+/// that level where it has one a level, its one heading colour otherwise,
+/// and bold either way.
+pub(crate) fn heading_style(level: usize, ink: crate::theme::Palette) -> Style {
+    let level = level.clamp(1, 6);
+    let own = match ink.borrowed() {
+        true => Some(
+            ink.pinned(|p| p.headings[level - 1])
+                .unwrap_or_else(|| ink.text()),
+        ),
+        false => ink.prose(|p| p.headings[level - 1]),
+    };
+    match own {
+        Some(colour) => Style::default().fg(colour).add_modifier(Modifier::BOLD),
+        None => markup_style(yumete_core::markdown::Kind::Heading, ink),
+    }
+}
+
 /// How a whole row is set, given the block its line belongs to.
 ///
 /// Blocks colour the *row*, inline runs colour the characters, and the two

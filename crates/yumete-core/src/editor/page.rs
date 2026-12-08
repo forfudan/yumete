@@ -1885,6 +1885,23 @@ impl Editor {
         self.scrollbar = on;
     }
 
+    /// Whether each Markdown or Typst window keeps its top row for the path
+    /// of the heading its caret is under (`:view-heading-path`).
+    pub fn heading_path(&self) -> bool {
+        self.heading_path
+    }
+
+    /// Keep the path row, or give it back to the text.
+    pub fn set_heading_path(&mut self, on: bool) {
+        self.heading_path = on;
+    }
+
+    /// **Go to the heading written on `line`**, as a click on its name in a
+    /// path row does: a jump, so `C-o` comes back.
+    pub fn go_to_heading(&mut self, line: usize) {
+        self.goto_line(line + 1);
+    }
+
     /// Which kinds of mark the scrollbar carries (`:view-scrollbar-marks`).
     pub fn scrollbar_marks(&self) -> ScrollbarMarks {
         self.scrollbar_marks

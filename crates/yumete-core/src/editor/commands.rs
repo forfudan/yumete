@@ -636,6 +636,14 @@ impl Editor {
                 };
                 Ok(CommandOutcome::Continue)
             }
+            Command::SetHeadingPath(on) => {
+                self.heading_path = on.over(self.heading_path);
+                self.said_toggle(
+                    self.heading_path,
+                    say!("layout.heading-path-on"),
+                    say!("layout.heading-path-off"),
+                )
+            }
             Command::SetScrollbar(on) => {
                 self.scrollbar = on.over(self.scrollbar);
                 self.said_toggle(
@@ -2597,6 +2605,7 @@ impl Editor {
             Command::SetCentre(_) => self.centre,
             Command::SetZen(_) => self.zen,
             Command::SetScrollbar(_) => self.scrollbar,
+            Command::SetHeadingPath(_) => self.heading_path,
             // The switch is a kind's, so the kind is read too: with none
             // typed yet there is nothing to say.
             Command::SetScrollbarMarks(_) => {

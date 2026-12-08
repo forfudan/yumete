@@ -220,6 +220,18 @@ zhs = "焦点：开(其余内容变淡)"
 en = "focus: on (the rest dims)"
 
 [[message]]
+# :view-heading-path off — 顶上那一行还给正文（草稿）
+key = "layout.heading-path-off"
+zhs = "标题路径：关"
+en = "heading path off"
+
+[[message]]
+# :view-heading-path on — 每个 Markdown、Typst 窗口顶上留一行写标题路径（草稿）
+key = "layout.heading-path-on"
+zhs = "标题路径：开"
+en = "heading path on"
+
+[[message]]
 # 排版換成橫排
 key = "layout.horizontal"
 zhs = "排版：横排"

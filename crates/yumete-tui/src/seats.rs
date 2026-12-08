@@ -38,6 +38,10 @@ pub(crate) struct Viewport {
     /// Which column of a side-by-side diff `top` is in, so that the keys
     /// crossing to the other column keep the page where it was.
     pub(crate) diff_side: Option<yumete_core::align::Side>,
+    /// **The headings of the window's path row as last drawn**
+    /// (`crate::heading_path`), for a click on one; empty in a frame that
+    /// drew the window no such row.
+    pub(crate) path: Vec<heading_path::Seat>,
 }
 
 /// Where each work area is scrolled to (Feature #176).

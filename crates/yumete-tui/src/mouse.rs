@@ -218,6 +218,19 @@ pub(crate) fn left_button(
                 editor.click_sidebar(side, row);
             } else if let Some(i) = tab_at(editor, config, size, mouse) {
                 editor.show_buffer_at(i);
+            } else if let Some((window, heading)) =
+                heading_path::row_at(editor, config, size, seats, mouse)
+            {
+                // **A click on a heading of a path row goes to it**, in the
+                // window whose row it is, which takes the keys as it does
+                // from a click on its text. The rest of the row is the
+                // window's and no place in its text: the caret stays.
+                if window != editor.live_window() || editor.panel_focus().is_some() {
+                    editor.focus_window(window);
+                }
+                if let Some(line) = heading {
+                    editor.go_to_heading(line);
+                }
             } else if let Some(window) = bar_at(editor, config, size, seats, mouse) {
                 // **A press on a bar gives its window the keys**, as a click
                 // on its text does, and takes the thumb.
