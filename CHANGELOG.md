@@ -10,6 +10,13 @@ Written for people who use it to write, not for the commit log: each line says w
 
 ### Fixed
 
+- **`cmd | ye +2 -` opens what is piped in at line 2**, as vim does, where it was refused for naming no file; `ye - +2` and a bare `+` for the last line work too.
+- **`:git-changed main...` on a branch that shares no commit with `main` says so**, where the message ended at its colon.
+- **`:git-changed` alone no longer reads every commit's whole message at once**: the list reads one line a commit, and a message whole only for the commit under the highlight, so a repository with a very long history opens its list without the wait. What the list and its preview show is unchanged.
+- **A file new since the commit a changed-files list counts from opens alone and says it is new**, where the status line carried git's own error (`fatal: path … exists on disk, but not in …`).
+- **`:reload` asks the disk again whether the file can be written**: a file opened read-only and since made writable (`chmod u+w`) is unlocked by the reload, and one made read-only is locked. A lock you set or lifted yourself with `:readonly` stays as you left it.
+- **A file you may write, in a folder where you may not create files, is saved in place**: it still opens read-only, and after `:readonly off`, `:w` now writes it, where it failed with `Permission denied`. The old text is kept in the system's temporary folder until the new one is on disk.
+- **A misspelt `[editor] ambiguous_width` lists every word it takes**: `auto`, `ask`, `terminal`, `wide`, `double`, `full`, `narrow`, `single` and `half`, where it listed three of them.
 - **`C-o` after `%` comes back to where the cursor was**: helix's `%` selects the whole file and now leaves the place it left on the jump list; under the vim keys `%` pressed on a bracket is a jump as it already was off one, as in vim.
 
 ## 0.32.0 · 2026-12-08
