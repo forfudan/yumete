@@ -489,10 +489,12 @@ pub(crate) fn draw<'a>(
     let taken = !panels.is_empty() || picker_caret.is_some();
     // **A hover panel**, over the caret's floats while it is up: the
     // pointer is where the reader is looking. What it says was offered by
-    // the place under the pointer as that place was drawn, above.
+    // the place under the pointer as that place was drawn, above. It stands
+    // on the floor as every float does, clear of the status line and the
+    // command row.
     let hover_panel = match taken {
         true => None,
-        false => crate::hover::draw(frame, config, area),
+        false => crate::hover::draw(frame, config, room),
     };
     viewport.hover.drawn(hover_panel.is_some());
     panels.extend(hover_panel);

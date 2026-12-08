@@ -396,8 +396,9 @@ pub fn draw(frame: &mut Frame, config: &Config, area: Rect) -> Option<Rect> {
         let (word, said) = word?;
         return draw_word(frame, config, area, asked?, &word, said);
     };
-    // Under the pointer's row: the floor is the bottom of the screen, or
-    // the pointer's own row for a panel that stands above it.
+    // Under the pointer's row: the floor is the bottom of `area`, the row
+    // the floats stand on, or the pointer's own row for a panel that stands
+    // above it.
     let bottom = match found.above {
         true => found.at.1,
         false => area.y + area.height,

@@ -1708,3 +1708,62 @@ fn a_vertical_pages_bar_turns_the_page() {
     );
     assert!(along_cells(&buffer, &config, bar).starts_with('#'));
 }
+
+/// **What a mark says stands clear of the status line and the command
+/// row**: resting on a mark near the bar's foot, the panel goes above the
+/// pointer when it does not fit between it and the status line.
+#[test]
+fn a_marks_words_keep_off_the_status_line() {
+    let config = bare();
+    let (w, h) = (40u16, 14u16);
+    let text: String = (1..=120)
+        .map(|n| match n % 4 {
+            0 => format!("row {n} holds the lantern\n"),
+            _ => format!("row {n} plain\n"),
+        })
+        .collect();
+    let mut editor = editor_with(&text);
+    let mut seats = Seats::default();
+    ink(&config);
+    centred_frame(&mut editor, &config, w, h, &mut seats);
+    search_for(&mut editor, "lantern");
+    centred_frame(&mut editor, &config, w, h, &mut seats);
+    let (plain, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+    let bar = page_areas(&editor, &config, Rect::new(0, 0, w, h), 0).bars[0];
+    let marked: Vec<u16> = (bar.y..bar.y + bar.height)
+        .filter(|&y| plain[(bar.x, y)].symbol() == scrollbar::MARK)
+        .collect();
+    assert_eq!(
+        marked.len(),
+        bar.height as usize,
+        "a mark in every cell:\n{}",
+        buffer_to_text(&plain)
+    );
+    let mut t = std::time::Instant::now();
+    seats
+        .hover
+        .configure(true, std::time::Duration::from_millis(500));
+    for y in marked {
+        seats.hover.moved(Some((bar.x, y)), t);
+        t += std::time::Duration::from_millis(500);
+        seats.hover.tick(t);
+        let (hovered, _) = centred_frame(&mut editor, &config, w, h, &mut seats);
+        let screen = buffer_to_text(&hovered);
+        assert!(seats.hover.on_screen(), "a panel on row {y}:\n{screen}");
+        assert!(
+            screen.contains(&yumete_core::say!("hover.scrollbar")),
+            "{screen}"
+        );
+        assert_eq!(
+            status_line(&hovered),
+            status_line(&plain),
+            "the status line as it was, the pointer on row {y}:\n{screen}"
+        );
+        assert_eq!(
+            command_line(&hovered),
+            command_line(&plain),
+            "the command row as it was, the pointer on row {y}:\n{screen}"
+        );
+        t += std::time::Duration::from_millis(500);
+    }
+}
