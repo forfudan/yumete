@@ -727,28 +727,17 @@ impl Editor {
             Layout::Vertical => crate::window::Split::Below,
             Layout::Horizontal => crate::window::Split::Beside,
         };
-        if let Some(area) = self.text_area.get() {
-            let mut tried = self.windows.clone();
-            let room = tried
-                .split_on(from, how, false, false)
-                .is_some_and(|fresh| {
-                    let (placed, _) = tried.place(area);
-                    placed
-                        .iter()
-                        .filter(|p| p.id == fresh || p.id == from)
-                        .all(|p| {
-                            p.area.height >= Self::WINDOW_MIN_ROWS
-                                && p.area.width >= Self::WINDOW_MIN_COLUMNS
-                        })
-                });
-            if !room {
-                // Nothing was opened, so neither is the tab.
-                if fresh_tab {
-                    self.drop_preview_tab(preview);
-                }
-                self.status = say!("pane.no-room");
-                return None;
+        let mut tried = self.windows.clone();
+        let room = tried
+            .split_on(from, how, false, false)
+            .is_some_and(|fresh| self.keeps_the_floors(&tried, fresh));
+        if !room {
+            // Nothing was opened, so neither is the tab.
+            if fresh_tab {
+                self.drop_preview_tab(preview);
             }
+            self.status = say!("pane.no-room");
+            return None;
         }
         let fresh = self.windows.split_on(from, how, false, false)?;
         let caption = self

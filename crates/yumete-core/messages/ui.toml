@@ -1088,7 +1088,7 @@ zhs = "该窗口的文件已关闭"
 en = "the file that window was showing is closed"
 
 [[message]]
-# :window-height 不帶參數：這個窗口有幾行高，狀態行算在內；{0} 是行數（草稿）
+# :window-height 不帶參數：這個窗口有幾行高，狀態行不算在內；{0} 是行數（草稿）
 key = "pane.height"
 zhs = "此窗口高 {0} 行"
 en = "this window is {0|row|rows} high"

@@ -329,6 +329,7 @@ pub(crate) fn page_areas(editor: &Editor, config: &Config, area: Rect, head_rows
     // Zen draws no status line, while there is a command row to type a `:`
     // on; with none, the status line is where it is typed, and stays.
     let status_rows = u16::from(!editor.zen() || command_rows == 0);
+    editor.note_status_rows(status_rows);
     // **The first row of a Markdown or Typst window is its heading path**,
     // when that is asked for: one row whatever the path, so the writing
     // under it never moves as the caret does.

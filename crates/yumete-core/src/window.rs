@@ -90,13 +90,21 @@ pub struct Windows {
     zoomed: Option<WindowId>,
 }
 
-/// **The smallest a window is left**: what a split is refused under, and
-/// where a resize stops.
+/// **The smallest a window is left**: what a split is refused under,
+/// where a resize stops, and what a window is laid out with while its row
+/// has the room ([`parts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Floors {
     pub columns: u16,
     pub rows: u16,
 }
+
+/// A window's floors: a few columns of text, and two rows over its status
+/// line.
+pub const FLOORS: Floors = Floors {
+    columns: 8,
+    rows: 3,
+};
 
 /// What a resize asks for, in cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,7 +276,8 @@ impl Windows {
     /// last window cannot be closed: `false`.
     ///
     /// **Its room goes to its heir** ([`Self::heir`]) in a row sized by
-    /// hand; a row nobody sized stays equal.
+    /// hand, so a window split and its new window closed is the size it
+    /// was; a row nobody sized stays equal.
     pub fn close(&mut self, id: WindowId) -> bool {
         if self.len() < 2 || !self.has(id) {
             return false;
@@ -279,10 +288,7 @@ impl Windows {
         self.edit_row_of(id, |weights, at, how| {
             let untouched = all_alike(weights);
             let gone = std::mem::take(&mut weights[at]);
-            let heir = match at + 1 < weights.len() {
-                true => at + 1,
-                false => at.saturating_sub(1),
-            };
+            let heir = heir_in_a_row(at, weights.len());
             match shares_equally(untouched) {
                 true => weights.fill(1),
                 // …and the rule that stood between the two.
@@ -317,18 +323,20 @@ impl Windows {
         go(&mut self.root, id)
     }
 
-    /// The window that takes `id`'s place when it closes: the next window
-    /// of its row or column, or the one before when it is the last — vim's
-    /// choice (`nosplitbelow`; measured in nvim). A neighbour
-    /// split the other way answers its window touching `id`. `None` for the
-    /// last window.
+    /// The window that takes `id`'s place when it closes: the window
+    /// before it in its row or column, or the next one when it is the
+    /// first — vim's choice where a new window opens after the one it was
+    /// split from, as it does here (`splitbelow`, `splitright`; measured
+    /// in nvim). A neighbour split the other way answers its window
+    /// touching `id`. `None` for the last window.
     pub fn heir(&self, id: WindowId) -> Option<WindowId> {
         let row = self.row_nodes(id);
         let at = row.iter().position(|node| **node == Node::Window(id))?;
-        match row.get(at + 1) {
-            Some(next) => Some(first_leaf(next)),
-            None => Some(last_leaf(row.get(at.checked_sub(1)?)?)),
-        }
+        let heir = *row.get(heir_in_a_row(at, row.len()))?;
+        Some(match at {
+            0 => first_leaf(heir),
+            _ => last_leaf(heir),
+        })
     }
 
     /// The nodes of the row or column `id` stands in, in order: a run of
@@ -578,7 +586,9 @@ impl Windows {
     /// windows of a row or column share its room, less the rules, in
     /// proportion to their weights — equally until one is sized, as vim's
     /// (`equalalways`) and helix's do; what does not divide goes to the
-    /// last. A **beside** row opened from the right is laid out from the
+    /// last, and none is under its floor while the row has the room for
+    /// every floor ([`parts`]). A **beside** row opened from the right is
+    /// laid out from the
     /// right, as a 縱書 page reads — each split by its own order, never by
     /// the page the keys are on now.
     ///
@@ -637,7 +647,7 @@ impl Windows {
             };
             let mut row = Vec::new();
             children(node, lie, &mut row);
-            let parts = parts(lie, area, &weights(node, lie));
+            let parts = laid(node, lie, area);
             for (i, (child, (part, edge))) in row.iter().zip(parts).enumerate() {
                 go(child, part, out, rules, edges);
                 let Some(next) = row.get(i + 1) else {
@@ -691,6 +701,19 @@ impl Windows {
         true
     }
 
+    /// **A split taken back**: the layout as `kept` had it before a window
+    /// was opened and closed again, every weight and the zoom. Ids go on
+    /// from where they are, so the window that went is never named again.
+    /// `false`, and nothing changed, when the windows are not `kept`'s.
+    pub fn put_back(&mut self, kept: Windows) -> bool {
+        if kept.leaves() != self.leaves() {
+            return false;
+        }
+        let next = self.next.max(kept.next);
+        *self = Windows { next, ..kept };
+        true
+    }
+
     /// Lay every window out again. `false` when none was zoomed.
     pub fn unzoom(&mut self) -> bool {
         self.zoomed.take().is_some()
@@ -711,17 +734,12 @@ impl Windows {
     ///
     /// **The row's cells are read, changed and written back as its
     /// weights**, so the change is exact to the cell, and the row comes
-    /// back to these cells whenever `area` comes back to this size.
-    /// `false` when no row lies that way round `id`.
-    pub fn resize(
-        &mut self,
-        id: WindowId,
-        along: Split,
-        size: Size,
-        area: Area,
-        floors: Floors,
-    ) -> bool {
-        self.zoomed = None;
+    /// back to these cells whenever `area` comes back to this size. **A
+    /// size the window already has writes nothing**: a row nobody sized is
+    /// still one, and shares that a small `area` is holding at the floors
+    /// are still the row's. `false`, and a zoom left on, when no row lies
+    /// that way round `id`.
+    pub fn resize(&mut self, id: WindowId, along: Split, size: Size, area: Area) -> bool {
         let holds = |node: &Node| lie_of(node).is_some_and(|lie| lie.0 == along) && has(node, id);
         // The innermost such row is the last one met on the way down.
         let mut rows = 0;
@@ -735,10 +753,11 @@ impl Windows {
             if met < rows || !holds(node) {
                 return false;
             }
-            let mut row = Row::of(node, area, floors);
+            let mut row = Row::of(node, area);
             let Some(me) = row.kids.iter().position(|kid| kid.contains(&id)) else {
                 return false;
             };
+            let was = row.cells.clone();
             let other = match me + 1 < row.cells.len() {
                 true => me + 1,
                 false => me.saturating_sub(1),
@@ -751,10 +770,15 @@ impl Windows {
                 }
                 Size::Most => row.most(me),
             }
-            row.write(node);
+            if row.cells != was {
+                row.write(node);
+            }
             true
         });
-        self.mend();
+        if done {
+            self.zoomed = None;
+            self.mend();
+        }
         done
     }
 
@@ -763,18 +787,17 @@ impl Windows {
     /// `first` and `second` are the [`Rule`]'s: the edge belongs to the row
     /// that made it, so the rule beside a column moves the whole column.
     /// Only the two places either side change, each no smaller than its
-    /// floor. `false` when there is no such edge or it stays where it is.
+    /// floor. `false`, and nothing written, when there is no such edge or
+    /// it stays where it is.
     pub fn drag(
         &mut self,
         (how, first, second): (Split, WindowId, WindowId),
         to: u16,
         area: Area,
-        floors: Floors,
     ) -> bool {
-        self.zoomed = None;
         let mut moved = false;
         self.each_row(area, &mut |node, area| {
-            let mut row = Row::of(node, area, floors);
+            let mut row = Row::of(node, area);
             let Some(at) = row.edge(how, first, second) else {
                 return false;
             };
@@ -787,10 +810,15 @@ impl Windows {
             let was = row.cells[at];
             row.trade(at, at + 1, cells);
             moved = row.cells[at] != was;
-            row.write(node);
+            if moved {
+                row.write(node);
+            }
             true
         });
-        self.mend();
+        if moved {
+            self.zoomed = None;
+            self.mend();
+        }
         moved
     }
 
@@ -817,16 +845,8 @@ impl Windows {
     /// The row an edge belongs to shared equally again, as a double click
     /// on the edge asks. `false` when there is no such edge.
     pub fn equalise_row(&mut self, (how, first, second): (Split, WindowId, WindowId)) -> bool {
-        self.zoomed = None;
         let found = self.each_row(Area::default(), &mut |node, area| {
-            let mut row = Row::of(
-                node,
-                area,
-                Floors {
-                    columns: 0,
-                    rows: 0,
-                },
-            );
+            let mut row = Row::of(node, area);
             if row.edge(how, first, second).is_none() {
                 return false;
             }
@@ -834,7 +854,10 @@ impl Windows {
             row.write(node);
             true
         });
-        self.mend();
+        if found {
+            self.zoomed = None;
+            self.mend();
+        }
         found
     }
 
@@ -941,7 +964,7 @@ impl Windows {
             if visit(node, area) {
                 return true;
             }
-            let parts: Vec<Area> = parts(lie, area, &weights(node, lie))
+            let parts: Vec<Area> = laid(node, lie, area)
                 .into_iter()
                 .map(|(part, _)| part)
                 .collect();
@@ -1101,6 +1124,15 @@ fn shares_equally(untouched: bool) -> bool {
     untouched
 }
 
+/// Which place of a row of `len` takes the room of the one closed at
+/// `at`: the one before, the one after for the first.
+fn heir_in_a_row(at: usize, len: usize) -> usize {
+    match at.checked_sub(1) {
+        Some(before) => before,
+        None => 1.min(len.saturating_sub(1)),
+    }
+}
+
 fn all_alike(weights: &[u32]) -> bool {
     weights.windows(2).all(|pair| pair[0] == pair[1])
 }
@@ -1118,11 +1150,11 @@ struct Row {
 
 impl Row {
     /// The row starting at `node`, laid into `area`. `node` is a split.
-    fn of(node: &Node, area: Area, floors: Floors) -> Row {
+    fn of(node: &Node, area: Area) -> Row {
         let lie = lie_of(node).unwrap_or((Split::Below, false));
         let mut row = Vec::new();
         children(node, lie, &mut row);
-        let parts: Vec<Area> = parts(lie, area, &weights(node, lie))
+        let parts: Vec<Area> = laid(node, lie, area)
             .into_iter()
             .map(|(part, _)| part)
             .collect();
@@ -1143,7 +1175,7 @@ impl Row {
                     Split::Beside => part.width,
                 })
                 .collect(),
-            least: row.iter().map(|kid| floor(kid, lie.0, floors)).collect(),
+            least: leasts(node, lie),
             parts,
         }
     }
@@ -1261,28 +1293,38 @@ fn assign(node: &mut Node, lie: (Split, bool), weights: &mut impl Iterator<Item 
     shares.0.saturating_add(shares.1)
 }
 
+/// The row starting at `node` laid into `area` ([`parts`]).
+fn laid(node: &Node, lie: (Split, bool), area: Area) -> Vec<(Area, Area)> {
+    parts(lie, area, &weights(node, lie), &leasts(node, lie))
+}
+
+/// The least each child of the row starting at `node` may have along it.
+fn leasts(node: &Node, lie: (Split, bool)) -> Vec<u16> {
+    let mut row = Vec::new();
+    children(node, lie, &mut row);
+    row.iter().map(|kid| floor(kid, lie.0)).collect()
+}
+
 /// **How a row's children share `area`**: each one's part, and the edge
 /// after it — the rule's column for a beside row, the part's own last row
-/// in a stack. Each has its weight's share of the length less the rules;
-/// what does not divide goes to the last.
-fn parts((how, rtl): (Split, bool), area: Area, weights: &[u32]) -> Vec<(Area, Area)> {
+/// in a stack ([`lengths`]).
+fn parts(
+    (how, rtl): (Split, bool),
+    area: Area,
+    weights: &[u32],
+    least: &[u16],
+) -> Vec<(Area, Area)> {
     let n = weights.len() as u16;
     let length = match how {
         Split::Below => area.height,
         Split::Beside => area.width,
     };
     let gap = u16::from(how == Split::Beside);
-    let room = u64::from(length.saturating_sub(n.saturating_sub(1) * gap));
-    let whole: u64 = weights.iter().map(|&w| u64::from(w)).sum::<u64>().max(1);
+    let room = length.saturating_sub(n.saturating_sub(1) * gap);
     let mut from = 0u16;
-    weights
-        .iter()
-        .enumerate()
-        .map(|(i, &weight)| {
-            let size = match i + 1 == weights.len() {
-                true => length.saturating_sub(from),
-                false => (room * u64::from(weight) / whole) as u16,
-            };
+    lengths(room, weights, least)
+        .into_iter()
+        .map(|size| {
             let laid = match how {
                 Split::Below => (
                     Area::new(area.x, area.y + from, area.width, size),
@@ -1314,21 +1356,94 @@ fn parts((how, rtl): (Split, bool), area: Area, weights: &[u32]) -> Vec<(Area, A
         .collect()
 }
 
+/// **The length each child of a row has of `room`**, the row's length
+/// less its rules. Each has its weight's share, and what does not divide
+/// goes to the last.
+///
+/// **No child is under its floor while the room has every floor in it**:
+/// one whose share falls short is given its floor, out of what the others
+/// have over theirs and in proportion to it. The weights are left as they
+/// are, so the shares are back when the room is. A room with not every
+/// floor in it is shared equally, the floors no longer to be had.
+fn lengths(room: u16, weights: &[u32], least: &[u16]) -> Vec<u16> {
+    let shared = |weights: &[u32]| -> Vec<u16> {
+        let whole: u64 = weights.iter().map(|&w| u64::from(w)).sum::<u64>().max(1);
+        let mut left = room;
+        let mut sizes: Vec<u16> = weights
+            .iter()
+            .map(|&weight| {
+                let size = (u64::from(room) * u64::from(weight) / whole) as u16;
+                left = left.saturating_sub(size);
+                size
+            })
+            .collect();
+        if let Some(last) = sizes.last_mut() {
+            *last += left;
+        }
+        sizes
+    };
+    let mut sizes = shared(weights);
+    let short = |sizes: &[u16]| sizes.iter().zip(least).any(|(size, least)| size < least);
+    if !short(&sizes) {
+        return sizes;
+    }
+    if least.iter().map(|&l| u32::from(l)).sum::<u32>() > u32::from(room) {
+        return shared(&vec![1; weights.len()]);
+    }
+    let spare = |sizes: &[u16]| -> Vec<u32> {
+        sizes
+            .iter()
+            .zip(least)
+            .map(|(&size, &least)| u32::from(size.saturating_sub(least)))
+            .collect()
+    };
+    let mut need = 0u32;
+    for (size, &least) in sizes.iter_mut().zip(least) {
+        need += u32::from(least.saturating_sub(*size));
+        *size = (*size).max(least);
+    }
+    let over = spare(&sizes);
+    let whole: u32 = over.iter().sum::<u32>().max(1);
+    let mut taken = 0u32;
+    for (size, &over) in sizes.iter_mut().zip(&over) {
+        let take = (u64::from(need) * u64::from(over) / u64::from(whole)) as u32;
+        *size -= take as u16;
+        taken += take;
+    }
+    // What the shares left over, a cell each from the last one back.
+    let mut owed = need.saturating_sub(taken);
+    while owed > 0 {
+        let before = owed;
+        for (size, &least) in sizes.iter_mut().zip(least).rev() {
+            if owed > 0 && *size > least {
+                *size -= 1;
+                owed -= 1;
+            }
+        }
+        if owed == before {
+            break;
+        }
+    }
+    sizes
+}
+
 /// The least `node` may have along `along`: a window's floor, the sum of
 /// what stands in a row lying that way with its rules, the most of what
 /// lies across.
-fn floor(node: &Node, along: Split, floors: Floors) -> u16 {
+fn floor(node: &Node, along: Split) -> u16 {
     match node {
         Node::Window(_) => match along {
-            Split::Beside => floors.columns,
-            Split::Below => floors.rows,
+            Split::Beside => FLOORS.columns,
+            Split::Below => FLOORS.rows,
         },
         Node::Split {
             how, first, second, ..
         } => {
-            let (a, b) = (floor(first, along, floors), floor(second, along, floors));
+            let (a, b) = (floor(first, along), floor(second, along));
             match *how == along {
-                true => a + b + u16::from(along == Split::Beside),
+                true => a
+                    .saturating_add(b)
+                    .saturating_add(u16::from(along == Split::Beside)),
                 false => a.max(b),
             }
         }
@@ -1596,8 +1711,9 @@ mod tests {
         let three = w.split_on(two, Split::Below, true, false).unwrap();
         assert_eq!(w.leaves(), [three, two, 1]);
         assert_eq!(w.row_of(1), [Some(three), Some(two), Some(1)]);
-        assert_eq!(w.heir(two), Some(1), "the middle's goes below");
+        assert_eq!(w.heir(two), Some(three), "the middle's goes up");
         assert_eq!(w.heir(1), Some(two), "the last's goes up");
+        assert_eq!(w.heir(three), Some(two), "the first's goes below");
         // Three beside, then the first to the right edge: thirds still.
         let mut w = Windows::one();
         let two = w.split(1, Split::Beside).unwrap();
@@ -1625,20 +1741,28 @@ mod tests {
 
     #[test]
     fn the_heir_is_the_window_that_takes_the_room() {
-        // Three stacked, as measured in vim: the middle's room and
-        // the keys go below, the top's to the middle, the bottom's up.
+        // Three stacked, as measured in nvim with `splitbelow`: the
+        // middle's room and the keys go up, the top's to the middle, the
+        // bottom's up.
         let mut w = Windows::one();
         let two = w.split(1, Split::Below).unwrap();
         let three = w.split(two, Split::Below).unwrap();
-        assert_eq!(w.heir(two), Some(three));
+        assert_eq!(w.heir(two), Some(1));
         assert_eq!(w.heir(1), Some(two));
         assert_eq!(w.heir(three), Some(two));
-        // 1 | (2 / 3): closing 1 goes to the top of the column beside it.
+        // 1 | (2 / 3): closing 1 goes to the top of the column beside it,
+        // and closing 3 to the window over it.
         let mut w = Windows::one();
         let two = w.split(1, Split::Beside).unwrap();
         let three = w.split(two, Split::Below).unwrap();
         assert_eq!(w.heir(1), Some(two));
         assert_eq!(w.heir(two), Some(three));
+        assert_eq!(w.heir(three), Some(two));
+        // (1 / 2) | 3: closing 3 goes to the foot of the column before it.
+        let mut w = Windows::one();
+        let three = w.split(1, Split::Beside).unwrap();
+        let two = w.split(1, Split::Below).unwrap();
+        assert_eq!(w.heir(three), Some(two));
         assert_eq!(Windows::one().heir(1), None);
     }
 
@@ -1666,11 +1790,6 @@ mod tests {
         assert_eq!(w.neighbour(1, Direction::Right, area), None);
     }
 
-    const FLOORS: Floors = Floors {
-        columns: 8,
-        rows: 3,
-    };
-
     fn widths(w: &Windows, area: Area) -> Vec<u16> {
         w.place(area).0.iter().map(|p| p.area.width).collect()
     }
@@ -1686,9 +1805,9 @@ mod tests {
         w.split(two, Split::Beside);
         let area = Area::new(0, 0, 120, 30);
         assert_eq!(widths(&w, area), [39, 39, 40]);
-        assert!(w.resize(1, Split::Beside, Size::To(20), area, FLOORS));
+        assert!(w.resize(1, Split::Beside, Size::To(20), area));
         assert_eq!(widths(&w, area), [20, 58, 40], "the next one pays");
-        assert!(w.resize(3, Split::Beside, Size::To(39), area, FLOORS));
+        assert!(w.resize(3, Split::Beside, Size::To(39), area));
         assert_eq!(
             widths(&w, area),
             [20, 59, 39],
@@ -1705,13 +1824,13 @@ mod tests {
         let area = Area::new(0, 0, 120, 30);
         assert_eq!(widths(&w, Area::new(0, 0, 80, 30)), [13, 39, 26]);
         assert_eq!(widths(&w, area), [20, 59, 39], "120, 80, 120");
-        assert!(w.resize(2, Split::Beside, Size::By(-9), area, FLOORS));
+        assert!(w.resize(2, Split::Beside, Size::By(-9), area));
         assert_eq!(widths(&w, area), [20, 50, 48], "the next one is paid");
-        assert!(w.resize(2, Split::Beside, Size::By(9), area, FLOORS));
+        assert!(w.resize(2, Split::Beside, Size::By(9), area));
         assert_eq!(widths(&w, area), [20, 59, 39]);
         // A height where no stack is: nothing to size.
-        assert!(!w.resize(2, Split::Below, Size::By(1), area, FLOORS));
-        assert!(!Windows::one().resize(1, Split::Beside, Size::By(1), area, FLOORS));
+        assert!(!w.resize(2, Split::Below, Size::By(1), area));
+        assert!(!Windows::one().resize(1, Split::Beside, Size::By(1), area));
         // Shared equally again.
         w.equalise();
         assert_eq!(widths(&w, area), [39, 39, 40]);
@@ -1724,12 +1843,12 @@ mod tests {
     fn a_resize_stops_at_the_floors() {
         let area = Area::new(0, 0, 120, 30);
         let mut w = three_sized();
-        w.resize(2, Split::Beside, Size::By(100), area, FLOORS);
+        w.resize(2, Split::Beside, Size::By(100), area);
         assert_eq!(widths(&w, area), [20, 90, 8], "the first is not pushed");
-        w.resize(2, Split::Beside, Size::To(1), area, FLOORS);
+        w.resize(2, Split::Beside, Size::To(1), area);
         assert_eq!(widths(&w, area), [20, 8, 90]);
         let mut w = three_sized();
-        w.resize(2, Split::Beside, Size::Most, area, FLOORS);
+        w.resize(2, Split::Beside, Size::Most, area);
         assert_eq!(widths(&w, area), [8, 102, 8]);
         // A column of two side by side needs both floors and their rule.
         let mut w = Windows::one();
@@ -1739,13 +1858,13 @@ mod tests {
         // (1 | 4) over (2 | 3), then 4 split below: 1 | (4 / 5).
         let five = w.split(four, Split::Below).unwrap();
         assert_eq!(w.leaves(), [1, four, five, two, three]);
-        w.resize(two, Split::Below, Size::Most, area, FLOORS);
+        w.resize(two, Split::Below, Size::Most, area);
         assert_eq!(
             heights(&w, area),
             [6, 3, 3, 24, 24],
             "the row above keeps two windows' rows"
         );
-        w.resize(1, Split::Beside, Size::Most, area, FLOORS);
+        w.resize(1, Split::Beside, Size::Most, area);
         assert_eq!(widths(&w, area)[..3], [111, 8, 8]);
     }
 
@@ -1760,12 +1879,12 @@ mod tests {
         let c = w.split(b, Split::Below).unwrap();
         assert_eq!(w.leaves(), [1, b, c, d]);
         assert_eq!(widths(&w, area), [39, 39, 39, 41]);
-        assert!(w.resize(c, Split::Beside, Size::By(10), area, FLOORS));
+        assert!(w.resize(c, Split::Beside, Size::By(10), area));
         assert_eq!(widths(&w, area), [39, 49, 49, 31]);
-        assert!(w.resize(d, Split::Beside, Size::By(6), area, FLOORS));
+        assert!(w.resize(d, Split::Beside, Size::By(6), area));
         assert_eq!(widths(&w, area), [39, 43, 43, 37], "the column pays");
         // …and a height on it is its own, the window below paying.
-        assert!(w.resize(b, Split::Below, Size::To(20), area, FLOORS));
+        assert!(w.resize(b, Split::Below, Size::To(20), area));
         assert_eq!(heights(&w, area), [30, 20, 10, 30]);
     }
 
@@ -1784,20 +1903,17 @@ mod tests {
         let right = rules.iter().find(|r| r.second == d).copied().unwrap();
         assert_eq!((right.area.x, right.first), (79, c));
         let edge = |r: Rule| (r.how, r.first, r.second);
-        assert!(w.drag(edge(right), 90, area, FLOORS));
+        assert!(w.drag(edge(right), 90, area));
         assert_eq!(widths(&w, area), [39, 50, 50, 30]);
         assert_eq!(
             w.place(area).1[1].area.x,
             90,
             "the rule is under the pointer"
         );
-        assert!(
-            !w.drag(edge(right), 90, area, FLOORS),
-            "it is there already"
-        );
-        assert!(w.drag(edge(right), 200, area, FLOORS));
+        assert!(!w.drag(edge(right), 90, area), "it is there already");
+        assert!(w.drag(edge(right), 200, area));
         assert_eq!(widths(&w, area), [39, 72, 72, 8], "stopped at the floor");
-        assert!(w.drag(edge(right), 0, area, FLOORS));
+        assert!(w.drag(edge(right), 0, area));
         assert_eq!(
             widths(&w, area),
             [39, 8, 8, 72],
@@ -1809,10 +1925,10 @@ mod tests {
         let stack = edges[0];
         assert_eq!((stack.first, stack.second), (b, c));
         assert_eq!(stack.area, Area::new(40, 14, 8, 1));
-        assert!(w.drag(edge(stack), 20, area, FLOORS));
+        assert!(w.drag(edge(stack), 20, area));
         assert_eq!(heights(&w, area), [30, 21, 9, 30]);
         assert_eq!(w.stack_edges(area)[0].area.y, 20);
-        assert!(w.drag(edge(stack), 29, area, FLOORS));
+        assert!(w.drag(edge(stack), 29, area));
         assert_eq!(heights(&w, area), [30, 27, 3, 30]);
         // A double click's answer: that row equal again, the other as it is.
         assert!(w.equalise_row(edge(stack)));
@@ -1837,40 +1953,51 @@ mod tests {
                 .collect()
         };
         assert_eq!(xs(&w), [(62, 30), (31, 30), (0, 30)]);
-        assert!(w.resize(1, Split::Beside, Size::By(5), area, FLOORS));
+        assert!(w.resize(1, Split::Beside, Size::By(5), area));
         assert_eq!(xs(&w), [(57, 35), (31, 25), (0, 30)]);
         // The rule between 2 and 3 stands at 30; dragged to the left edge
         // it stops at 3's floor, and 2 has the room.
         let rule = w.place(area).1[1];
         assert_eq!((rule.area.x, rule.first, rule.second), (30, two, three));
-        assert!(w.drag((rule.how, rule.first, rule.second), 20, area, FLOORS));
+        assert!(w.drag((rule.how, rule.first, rule.second), 20, area));
         assert_eq!(xs(&w), [(57, 35), (21, 35), (0, 20)]);
-        assert!(w.drag((rule.how, rule.first, rule.second), 0, area, FLOORS));
+        assert!(w.drag((rule.how, rule.first, rule.second), 0, area));
         assert_eq!(xs(&w), [(57, 35), (9, 47), (0, 8)]);
     }
 
     /// **A row sized by hand keeps its sizes**: a split halves the window
     /// split, a close gives the room to the heir — both to the cell, as
-    /// vim's do without `equalalways` (measured in nvim: 20 59 39, then
-    /// 20 29 29 39, then 20 59 39) — and a row nobody sized stays equal.
+    /// vim's do without `equalalways` (measured in nvim with `splitright`
+    /// and `splitbelow`: 20 30 69, the last split and its new window
+    /// closed, 20 30 69 again; the first closed, 51 69; the middle, 51 69;
+    /// the last, 20 100) — and a row nobody sized stays equal.
     #[test]
     fn a_split_and_a_close_keep_the_sizes_of_a_row_sized_by_hand() {
         let area = Area::new(0, 0, 120, 30);
+        // A window split and the new one closed is the size it was,
+        // wherever it stands in its row.
+        for at in [1, 2, 3] {
+            let mut w = three_sized();
+            let four = w.split(at, Split::Beside).unwrap();
+            assert_eq!(w.heir(four), Some(at));
+            assert!(w.close(four));
+            assert_eq!(widths(&w, area), [20, 59, 39], "split at {at}");
+        }
         let mut w = three_sized();
         let four = w.split(2, Split::Beside).unwrap();
         assert_eq!(w.leaves(), [1, 2, four, 3]);
         assert_eq!(widths(&w, area), [20, 29, 29, 39]);
-        assert_eq!(w.heir(four), Some(3));
-        assert!(w.close(four));
-        assert_eq!(widths(&w, area), [20, 29, 69]);
-        let mut w = three_sized();
-        let four = w.split(2, Split::Beside).unwrap();
+        // The middle's room goes to the one before it, with their rule.
         assert!(w.close(2));
-        assert_eq!(widths(&w, area), [20, 59, 39]);
+        assert_eq!(widths(&w, area), [50, 29, 39]);
         assert_eq!(w.leaves(), [1, four, 3]);
-        // The last one's room goes to the one before it.
+        // The last one's too…
         assert!(w.close(3));
-        assert_eq!(widths(&w, area), [20, 99]);
+        assert_eq!(widths(&w, area), [50, 69]);
+        // …and the first one's to the one after it.
+        let mut w = three_sized();
+        assert!(w.close(1));
+        assert_eq!(widths(&w, area), [80, 39]);
         // Split across the row, the window keeps its place in it.
         let mut w = three_sized();
         w.split(2, Split::Below);
@@ -1880,11 +2007,15 @@ mod tests {
         let tall = Area::new(0, 0, 80, 40);
         let mut w = Windows::one();
         let two = w.split(1, Split::Below).unwrap();
-        w.resize(1, Split::Below, Size::To(11), tall, FLOORS);
+        w.resize(1, Split::Below, Size::To(11), tall);
         assert_eq!(heights(&w, tall), [11, 29]);
-        w.split(two, Split::Below);
+        let three = w.split(two, Split::Below).unwrap();
         assert_eq!(heights(&w, tall), [11, 15, 14]);
-        assert!(w.close(two));
+        assert!(w.close(three));
+        assert_eq!(heights(&w, tall), [11, 29]);
+        let three = w.split(1, Split::Below).unwrap();
+        assert_eq!(heights(&w, tall), [6, 5, 29]);
+        assert!(w.close(three));
         assert_eq!(heights(&w, tall), [11, 29]);
         // Nobody sized this one: four, then three, equal.
         let mut w = Windows::one();
@@ -1928,7 +2059,7 @@ mod tests {
         let two = w.split(1, Split::Beside).unwrap();
         let three = w.split(two, Split::Below).unwrap();
         w.split(three, Split::Beside);
-        w.resize(1, Split::Beside, Size::To(20), area, FLOORS);
+        w.resize(1, Split::Beside, Size::To(20), area);
         assert_eq!(widths(&w, area), [20, 99, 49, 49]);
         assert!(w.close(two));
         assert_eq!(
@@ -1948,6 +2079,114 @@ mod tests {
         assert_eq!(heights(&w, area), [15, 15, 15]);
         assert!(w.only(2));
         assert_eq!(w.place(area).0[0].area, area);
+    }
+
+    /// **No window is laid out under its floor while its row has the room
+    /// for every floor**: the short ones have their floors out of what the
+    /// others have over theirs, the weights stay, and the sizes set by
+    /// hand are back when the room is. A room with not every floor in it
+    /// is shared equally.
+    #[test]
+    fn a_small_room_lays_no_window_under_its_floor() {
+        let area = Area::new(0, 0, 120, 30);
+        let w = three_sized();
+        let kept = w.shares();
+        // 38 cells to share: by the weights 6, 19 and 13.
+        let small = widths(&w, Area::new(0, 0, 40, 30));
+        assert_eq!(small, [8, 18, 12]);
+        assert_eq!(w.shares(), kept, "laying out writes nothing");
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+        // The floors and nothing over: 8 | 8 | 8 with two rules.
+        assert_eq!(widths(&w, Area::new(0, 0, 26, 30)), [8, 8, 8]);
+        // Not every floor: an equal row, as one nobody sized is there.
+        let mut equal = Windows::one();
+        let two = equal.split(1, Split::Beside).unwrap();
+        equal.split(two, Split::Beside);
+        for width in [25, 20, 9, 2, 0] {
+            let tight = Area::new(0, 0, width, 30);
+            assert_eq!(widths(&w, tight), widths(&equal, tight), "{width}");
+        }
+        // One window at the most, then the room taken by two sidebars.
+        let mut w = three_sized();
+        w.resize(2, Split::Beside, Size::Most, area);
+        assert_eq!(widths(&w, area), [8, 102, 8]);
+        assert_eq!(widths(&w, Area::new(0, 0, 48, 30)), [8, 30, 8]);
+        // A stack: 5 rows over 25, in 10 rows and in 5.
+        let mut w = Windows::one();
+        w.split(1, Split::Below);
+        w.resize(1, Split::Below, Size::To(5), area);
+        assert_eq!(heights(&w, area), [5, 25]);
+        assert_eq!(heights(&w, Area::new(0, 0, 120, 10)), [3, 7]);
+        assert_eq!(heights(&w, Area::new(0, 0, 120, 5)), [2, 3]);
+        // A half that is a row of its own needs all of its floors:
+        // 1 | (2 / (3 | 4 | 5)) in 40 columns, 26 of them the column's.
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        let three = w.split(two, Split::Below).unwrap();
+        let four = w.split(three, Split::Beside).unwrap();
+        w.split(four, Split::Beside);
+        assert_eq!(
+            widths(&w, Area::new(0, 0, 40, 30)),
+            [13, 26, 8, 8, 8],
+            "the equal halves would leave 3, 4 and 5 six columns each"
+        );
+        // A resize in a room held at the floors that changes nothing
+        // leaves the weights the row had.
+        let mut w = three_sized();
+        let small = Area::new(0, 0, 40, 30);
+        assert!(w.resize(1, Split::Beside, Size::To(8), small));
+        assert!(w.resize(1, Split::Beside, Size::To(1), small));
+        assert_eq!(w.shares(), kept);
+        assert_eq!(widths(&w, area), [20, 59, 39]);
+    }
+
+    /// **A size a window already has writes nothing**, so a row nobody
+    /// sized is still shared equally when the next window opens in it.
+    #[test]
+    fn a_resize_that_changes_nothing_leaves_a_row_equal() {
+        let area = Area::new(0, 0, 100, 10);
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        assert_eq!(widths(&w, area), [49, 50]);
+        assert!(w.resize(two, Split::Beside, Size::To(50), area));
+        assert!(w.resize(two, Split::Beside, Size::By(0), area));
+        assert!(w.resize(1, Split::Beside, Size::To(49), area));
+        let rule = w.place(area).1[0];
+        assert!(!w.drag((rule.how, rule.first, rule.second), rule.area.x, area));
+        assert_eq!(w.shares(), [None], "nobody sized it");
+        w.split(two, Split::Beside);
+        assert_eq!(widths(&w, area), [32, 32, 34]);
+        // One that changes a cell makes it a row sized by hand.
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        assert!(w.resize(1, Split::Beside, Size::To(50), area));
+        w.split(two, Split::Beside);
+        assert_eq!(widths(&w, area), [50, 24, 24]);
+    }
+
+    /// A split taken back leaves every weight and the zoom as they were,
+    /// and the id the new window had is not given out again.
+    #[test]
+    fn a_split_is_taken_back() {
+        let area = Area::new(0, 0, 122, 30);
+        let mut w = Windows::one();
+        let two = w.split(1, Split::Beside).unwrap();
+        w.resize(1, Split::Beside, Size::To(81), area);
+        assert_eq!(widths(&w, area), [81, 40]);
+        w.zoom(two);
+        let kept = w.clone();
+        // 81 less the rule halves to 40 and 40: three alike, an equal row.
+        let three = w.split(1, Split::Beside).unwrap();
+        assert_eq!(widths(&w, area), [40, 40, 40]);
+        let mut other = w.clone();
+        assert!(!other.put_back(kept.clone()), "the windows are not its");
+        assert_eq!(other, w);
+        assert!(w.close(three));
+        assert!(w.put_back(kept));
+        assert_eq!(w.zoomed(), Some(two));
+        w.unzoom();
+        assert_eq!(widths(&w, area), [81, 40]);
+        assert!(w.split(1, Split::Below).unwrap() > three);
     }
 
     /// A zoomed window has the whole area, the others an empty one each in
@@ -1998,7 +2237,7 @@ mod tests {
                 w.to_edge(2, Direction::Down, false);
             },
             &|w| {
-                w.resize(2, Split::Beside, Size::By(1), area, FLOORS);
+                w.resize(2, Split::Beside, Size::By(1), area);
             },
             &|w| w.equalise(),
         ];
@@ -2007,6 +2246,21 @@ mod tests {
             w.zoom(2);
             act(&mut w);
             assert_eq!(w.zoomed(), None);
+        }
+        // What finds nothing to do leaves the zoom on.
+        let idle: [&dyn Fn(&mut Windows) -> bool; 6] = [
+            &|w| w.resize(2, Split::Below, Size::By(1), area),
+            &|w| w.drag((Split::Below, 1, 2), 9, area),
+            &|w| w.equalise_row((Split::Below, 1, 2)),
+            &|w| w.transpose(9),
+            &|w| w.swap(2, 2),
+            &|w| w.close(9),
+        ];
+        for act in idle {
+            let mut w = three_sized();
+            w.zoom(2);
+            assert!(!act(&mut w));
+            assert_eq!(w.zoomed(), Some(2));
         }
     }
 

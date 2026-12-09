@@ -920,7 +920,7 @@ fn vim_reads_a_count_typed_after_c_w() {
     // `0` is a digit after another, and no command alone.
     let mut ed = three(true);
     keys(&mut ed, "", &digits("10_"));
-    assert_eq!(high(&ed)[0], 10, "C-w 1 0 _");
+    assert_eq!(high(&ed)[0], 11, "C-w 1 0 _: ten rows and the status line");
     let mut ed = three(true);
     keys(&mut ed, "", &digits("0"));
     assert!(ed.pending == Pending::None, "C-w 0 is no command");
@@ -1009,7 +1009,11 @@ fn the_window_size_keys_take_counts_under_both_keymaps() {
         cw(&mut ed, "8", '-');
         assert_eq!(high(&ed), [40, 15, 25, 40], "vim {vim}");
         cw(&mut ed, "9", '_');
-        assert_eq!(high(&ed), [40, 9, 31, 40], "vim {vim}");
+        assert_eq!(
+            high(&ed),
+            [40, 10, 30, 40],
+            "vim {vim}: nine rows over the status line"
+        );
         cw(&mut ed, "", '_');
         assert_eq!(high(&ed), [40, 37, 3, 40], "vim {vim}");
         // A width from inside the column is the column's.
@@ -1068,12 +1072,23 @@ fn the_window_size_commands_set_change_and_say() {
     assert_eq!(window_sizes(&ed, area, true), [99, 20, 20]);
     ed.execute(":window-width").unwrap();
     assert_eq!(ed.status(), say!("pane.width", 20));
+    // Twelve rows over the status line, as vim's `:resize 12` gives.
     ed.execute(":window-height 12").unwrap();
-    assert_eq!(window_sizes(&ed, area, false), [40, 28, 12]);
+    assert_eq!(window_sizes(&ed, area, false), [40, 27, 13]);
+    ed.execute(":window-height").unwrap();
+    assert_eq!(ed.status(), say!("pane.height", 12));
     ed.execute(":resize +3").unwrap();
-    assert_eq!(window_sizes(&ed, area, false), [40, 25, 15]);
+    assert_eq!(window_sizes(&ed, area, false), [40, 24, 16]);
     ed.execute(":res").unwrap();
     assert_eq!(ed.status(), say!("pane.height", 15));
+    // Where no status line is drawn the rows asked for are all of them.
+    ed.note_status_rows(0);
+    ed.execute(":resize 12").unwrap();
+    assert_eq!(window_sizes(&ed, area, false), [40, 28, 12]);
+    ed.execute(":resize").unwrap();
+    assert_eq!(ed.status(), say!("pane.height", 12));
+    ed.note_status_rows(1);
+    ed.execute(":resize 15").unwrap();
     assert!(ed.execute(":window-width wide").is_err());
     assert!(ed.execute(":window-height +").is_err());
     ed.execute(":window-equal").unwrap();
@@ -1143,7 +1158,7 @@ fn a_window_is_zoomed_and_what_moves_a_window_ends_it() {
         ed.execute(line).unwrap();
     }
     type Act<'a> = &'a dyn Fn(&mut Editor);
-    let ends: [(&str, Act); 12] = [
+    let ends: [(&str, Act); 11] = [
         ("to the next window", &|ed| {
             ed.on_key(Key::Ctrl('w'));
             ed.on_key(Key::Char('w'));
@@ -1165,9 +1180,6 @@ fn a_window_is_zoomed_and_what_moves_a_window_ends_it() {
             ed.on_key(Key::Char('t'));
         }),
         ("a width", &|ed| run(ed, ":window-width +1")),
-        ("a height with no stack to size", &|ed| {
-            run(ed, ":window-height +1")
-        }),
         ("equal", &|ed| run(ed, ":window-equal")),
         ("a window closed from elsewhere", &|ed| {
             let other = ed.windows().leaves()[0];
@@ -1188,6 +1200,44 @@ fn a_window_is_zoomed_and_what_moves_a_window_ends_it() {
         ed.on_key(Key::Char(key));
         assert!(!ed.zoomed(), "C-w {key}");
     }
+    // **What ends up doing nothing leaves the zoom on**: a height with no
+    // stack to size, a file to open where the line names none, and, in a
+    // text area with no room for it, a split, a turn and a window sent to
+    // an edge.
+    let mut ed = three(false);
+    ed.execute(":window-zoom").unwrap();
+    ed.execute(":window-height +1").unwrap();
+    assert!(ed.zoomed(), "a height with no stack to size");
+    for key in ['f', 'F'] {
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char(key));
+        assert_eq!(ed.status(), say!("buffer.no-file-named-on-this-line"));
+        assert!(ed.zoomed(), "C-w {key} with no file named");
+        assert_eq!(ed.zoom_place(), Some((2, 3)));
+    }
+    ed.execute(":window-zoom off").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [39, 49, 30], "as it was");
+    let tight = crate::window::Area::new(0, 0, 40, 4);
+    for (vim, keys) in [(false, "vst"), (true, "vsK")] {
+        let mut ed = typed("那年冬天。\n");
+        if vim {
+            ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+        }
+        ed.note_text_area(tight);
+        for _ in 0..3 {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char('v'));
+        }
+        ed.execute(":window-zoom").unwrap();
+        let before = ed.windows().clone();
+        for key in keys.chars() {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char(key));
+            assert_eq!(ed.status(), say!("pane.no-room"), "C-w {key}");
+            assert!(ed.zoomed(), "C-w {key} with no room");
+            assert!(ed.windows() == &before, "C-w {key}");
+        }
+    }
     // The keys in a sidebar and back: the zoom is of the window still.
     let mut ed = three(false);
     ed.execute(":window-zoom").unwrap();
@@ -1205,4 +1255,138 @@ fn a_window_is_zoomed_and_what_moves_a_window_ends_it() {
     assert!(ed.zoomed() && ed.zen());
     ed.execute(":view-zen off").unwrap();
     assert!(ed.zoomed());
+}
+
+/// **A window split and its new window closed is the size it was**, in a
+/// row or a stack sized by hand: the room goes back to the window the new
+/// one was split from (nvim with `splitright` and `splitbelow` gives it to
+/// the window before the one closed, and to the next for the first). A
+/// `C-w f` or `C-w F` that finds no file to open changes no size at all.
+#[test]
+fn a_split_closed_again_gives_its_room_back() {
+    let dir = tmp().join(format!("yumete-split-back-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (tea, bridge) = (dir.join("tea.md"), dir.join("bridge.md"));
+    std::fs::write(&tea, "山腳下的茶鋪每日清晨開門。\n掌櫃的先把銅壺擦亮。\n").unwrap();
+    std::fs::write(&bridge, "石橋三孔。\n").unwrap();
+    let cw = |ed: &mut Editor, key: char| {
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char(key));
+    };
+    // tea | bridge in 121 columns, tea made 40 wide.
+    let area = crate::window::Area::new(0, 0, 121, 9);
+    let mut ed = Editor::new();
+    ed.open_file(&tea).unwrap();
+    ed.note_text_area(area);
+    ed.execute(&format!(":vsplit {}", bridge.display()))
+        .unwrap();
+    cw(&mut ed, 'h');
+    ed.execute(":window-width 40").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [40, 80]);
+    cw(&mut ed, 'v');
+    assert_eq!(window_sizes(&ed, area, true), [20, 19, 80]);
+    cw(&mut ed, 'q');
+    assert_eq!(window_sizes(&ed, area, true), [40, 80]);
+    ed.execute(":window-width").unwrap();
+    assert_eq!(ed.status(), say!("pane.width", 40));
+    // The last of the row split, and the first of the pair closed: the
+    // room goes on to the one left of the two.
+    cw(&mut ed, 'l');
+    cw(&mut ed, 'v');
+    cw(&mut ed, 'h');
+    assert_eq!(window_sizes(&ed, area, true), [40, 40, 39]);
+    cw(&mut ed, 'q');
+    assert_eq!(window_sizes(&ed, area, true), [81, 39]);
+
+    // A stack of two, the upper one 14 rows over its status line.
+    let area = crate::window::Area::new(0, 0, 100, 22);
+    for key in ['f', 'F'] {
+        let mut ed = Editor::new();
+        ed.open_file(&tea).unwrap();
+        ed.note_text_area(area);
+        cw(&mut ed, 's');
+        cw(&mut ed, 'k');
+        ed.execute(":resize 14").unwrap();
+        ed.execute(":window-width 30").unwrap();
+        let before = ed.windows().clone();
+        assert_eq!(window_sizes(&ed, area, false), [15, 7]);
+        cw(&mut ed, key);
+        assert_eq!(ed.status(), say!("buffer.no-file-named-on-this-line"));
+        assert_eq!(window_sizes(&ed, area, false), [15, 7], "C-w {key}");
+        assert!(
+            ed.windows().shares() == before.shares(),
+            "C-w {key}: every share is the one it was"
+        );
+        ed.execute(":window-height").unwrap();
+        assert_eq!(ed.status(), say!("pane.height", 14));
+        // One opened by hand and closed, the same.
+        cw(&mut ed, 's');
+        assert_eq!(window_sizes(&ed, area, false), [8, 7, 7]);
+        cw(&mut ed, 'q');
+        assert_eq!(window_sizes(&ed, area, false), [15, 7]);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A size a window already has leaves a row nobody sized equal**: the
+/// next split shares the row out as it would have without the command.
+#[test]
+fn a_size_already_had_leaves_the_row_equal() {
+    let area = crate::window::Area::new(0, 0, 100, 9);
+    let cw = |ed: &mut Editor, key: char| {
+        ed.on_key(Key::Ctrl('w'));
+        ed.on_key(Key::Char(key));
+    };
+    let mut plain = typed("渡口的燈還亮着。\n");
+    plain.note_text_area(area);
+    cw(&mut plain, 'v');
+    assert_eq!(window_sizes(&plain, area, true), [49, 50]);
+    let mut ed = typed("渡口的燈還亮着。\n");
+    ed.note_text_area(area);
+    cw(&mut ed, 'v');
+    ed.execute(":window-width 50").unwrap();
+    ed.execute(":window-width +0").unwrap();
+    ed.execute(":window-height 8").unwrap();
+    press(&mut ed, "50");
+    cw(&mut ed, '|');
+    assert_eq!(window_sizes(&ed, area, true), [49, 50]);
+    let (_, rules) = ed.windows().place(area);
+    let rule = rules[0];
+    assert!(!ed.drag_window_edge((rule.how, rule.first, rule.second), rule.area.x));
+    cw(&mut ed, 'v');
+    cw(&mut plain, 'v');
+    assert_eq!(window_sizes(&plain, area, true), [32, 32, 34]);
+    assert_eq!(window_sizes(&ed, area, true), [32, 32, 34]);
+}
+
+/// **A very uneven split turns when equal halves would fit**: the two
+/// keep their weights, and the short one is laid out at its floor.
+#[test]
+fn an_uneven_split_turns_with_the_short_half_at_its_floor() {
+    let area = crate::window::Area::new(0, 0, 120, 6);
+    let mut ed = typed("渡口的燈還亮着。\n");
+    ed.note_text_area(area);
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('v'));
+    ed.execute(":window-width 20").unwrap();
+    assert_eq!(window_sizes(&ed, area, true), [99, 20]);
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('t'));
+    assert_ne!(ed.status(), say!("pane.no-room"));
+    assert_eq!(window_sizes(&ed, area, true), [120, 120], "turned");
+    assert_eq!(window_sizes(&ed, area, false), [3, 3]);
+    // In the rows of a taller terminal the weights are the ones kept.
+    let tall = crate::window::Area::new(0, 0, 120, 60);
+    assert_eq!(window_sizes(&ed, tall, false), [49, 11]);
+    // With no room for two floors it is refused as before.
+    let mut ed = typed("渡口的燈還亮着。\n");
+    let flat = crate::window::Area::new(0, 0, 120, 5);
+    ed.note_text_area(flat);
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('v'));
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('t'));
+    assert_eq!(ed.status(), say!("pane.no-room"));
+    assert_eq!(window_sizes(&ed, flat, true), [59, 60]);
 }

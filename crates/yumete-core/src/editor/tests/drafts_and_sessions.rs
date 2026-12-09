@@ -1470,9 +1470,10 @@ fn a_session_keeps_the_sizes_of_windows_and_not_the_zoom() {
     };
     assert_eq!(splits(&plain), ["beside", "beside", "below"]);
 
-    // The first 20 wide, the last column 39, the lowest window 11 high.
+    // The first 20 wide, the last column 39, the lowest window 11 high
+    // with its status line.
     ed.execute(":window-width 39").unwrap();
-    ed.execute(":window-height 11").unwrap();
+    ed.execute(":window-height 10").unwrap();
     let first = ed.windows().leaves()[0];
     ed.focus_window(first);
     ed.execute(":window-width 20").unwrap();
@@ -1492,6 +1493,15 @@ fn a_session_keeps_the_sizes_of_windows_and_not_the_zoom() {
     assert!(back.restore_session() > 0);
     back.restore_windows();
     assert!(!back.zoomed(), "a zoom is not kept");
+    assert_eq!(sizes(&back), sized);
+    // Opened in a terminal a third the size, no window is under its floor,
+    // and the sizes are the kept ones when the room is back.
+    let (small, _) = back.windows().place(crate::window::Area::new(0, 0, 40, 10));
+    let small: Vec<_> = small
+        .iter()
+        .map(|p| (p.area.width, p.area.height))
+        .collect();
+    assert_eq!(small, [(8, 10), (18, 10), (12, 7), (12, 3)]);
     assert_eq!(sizes(&back), sized);
 
     // The same windows as 0.32 wrote them: no weights, every row equal.

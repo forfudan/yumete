@@ -1425,29 +1425,18 @@ impl Editor {
     /// split is the file's.
     pub(super) fn split_window_on(&mut self, how: crate::window::Split, before: bool) -> bool {
         self.leave_a_copy();
-        self.windows.unzoom();
         // **As many as fit**: a split that
         // would leave a window under a line of text or a few columns is
         // refused, so the keys never go into a window that is not drawn.
+        // One refused changes nothing: a zoom stays on.
         let rtl = false;
-        if let Some(area) = self.text_area.get() {
-            let mut tried = self.windows.clone();
-            let room = tried
-                .split_on(self.live, how, before, rtl)
-                .is_some_and(|fresh| {
-                    let (placed, _) = tried.place(area);
-                    placed
-                        .iter()
-                        .filter(|p| p.id == fresh || p.id == self.live)
-                        .all(|p| {
-                            p.area.height >= Self::WINDOW_MIN_ROWS
-                                && p.area.width >= Self::WINDOW_MIN_COLUMNS
-                        })
-                });
-            if !room {
-                self.status = say!("pane.no-room");
-                return false;
-            }
+        let mut tried = self.windows.clone();
+        let room = tried
+            .split_on(self.live, how, before, rtl)
+            .is_some_and(|fresh| self.keeps_the_floors(&tried, fresh));
+        if !room {
+            self.status = say!("pane.no-room");
+            return false;
         }
         let here = Pane {
             buffer: self.current_buffer().id(),
@@ -1481,8 +1470,11 @@ impl Editor {
 
     /// **helix's `C-w f` / `C-w F` (`goto_file_hsplit` / `_vsplit`)**: what
     /// `gf` opens, in a new window below or beside. When `gf` finds nothing
-    /// the new window goes again and its answer stays on the status line.
+    /// the new window goes again, its answer stays on the status line, and
+    /// every window has the size it had, a zoomed one its zoom.
     pub(super) fn goto_file_in_split(&mut self, how: crate::window::Split, before: bool) {
+        self.leave_a_copy();
+        let kept = self.windows.clone();
         if !self.split_window_on(how, before) {
             return;
         }
@@ -1491,8 +1483,36 @@ impl Editor {
         if self.live == fresh && self.current_buffer().id() == buffer && self.sel.head() == head {
             let said = std::mem::take(&mut self.status);
             self.close_this_region(false);
+            self.windows.put_back(kept);
             self.status = said;
         }
+    }
+
+    /// Whether `tried`, the windows after a split that made `fresh`, gives
+    /// `fresh` its floors in the text area and takes them from no window
+    /// that has them now. Before the first frame has said how large the
+    /// text area is, any split does.
+    pub(super) fn keeps_the_floors(
+        &self,
+        tried: &crate::window::Windows,
+        fresh: crate::window::WindowId,
+    ) -> bool {
+        let Some(area) = self.text_area.get() else {
+            return true;
+        };
+        let fits = |p: &crate::window::Placed| {
+            p.area.height >= Self::WINDOW_MIN_ROWS && p.area.width >= Self::WINDOW_MIN_COLUMNS
+        };
+        let mut now = self.windows.clone();
+        now.unzoom();
+        let (now, _) = now.place(area);
+        let (then, _) = tried.place(area);
+        then.iter().all(|p| {
+            fits(p)
+                || (p.id != fresh
+                    && p.id != self.live
+                    && now.iter().any(|was| was.id == p.id && !fits(was)))
+        })
     }
 
     /// **vim's `C-w ^`**: the file before this one, in a new window below.
@@ -1511,7 +1531,6 @@ impl Editor {
     /// **helix's `C-w t` (`transpose_view`)**: the split this window is a
     /// half of turns, beside to below and back, when the halves still fit.
     pub(super) fn transpose_window(&mut self) {
-        self.windows.unzoom();
         let mut tried = self.windows.clone();
         if tried.transpose(self.live) {
             self.lay_out_if_it_fits(tried);
@@ -1519,7 +1538,7 @@ impl Editor {
     }
 
     /// Take `tried` as the windows when every one of them is still big
-    /// enough to draw; otherwise say there is no room.
+    /// enough to draw; otherwise say there is no room, and change nothing.
     fn lay_out_if_it_fits(&mut self, tried: crate::window::Windows) {
         if let Some(area) = self.text_area.get() {
             let (placed, _) = tried.place(area);
@@ -1539,7 +1558,6 @@ impl Editor {
         if self.panel_focus().is_some() {
             return;
         }
-        self.windows.unzoom();
         let mut tried = self.windows.clone();
         if tried.to_edge(self.live, edge, false) {
             self.lay_out_if_it_fits(tried);
@@ -1554,7 +1572,6 @@ impl Editor {
         if self.panel_focus().is_some() {
             return;
         }
-        self.windows.unzoom();
         if let Some(other) = self.windows.exchange(self.live, nth) {
             self.switch_to(other);
         }
@@ -1567,7 +1584,6 @@ impl Editor {
         if self.panel_focus().is_some() || self.windows.len() < 2 {
             return;
         }
-        self.windows.unzoom();
         if !self.windows.rotate(self.live, forward) {
             self.status = say!("pane.cannot-rotate");
         }
@@ -1579,34 +1595,36 @@ impl Editor {
         if self.panel_focus().is_some() {
             return;
         }
-        self.windows.unzoom();
         if let Some(other) = self.window_neighbour_for_swap(direction) {
             self.windows.swap(self.live, other);
         }
     }
 
-    /// The smallest window a split may make.
-    pub(super) const WINDOW_MIN_ROWS: u16 = 3;
-    pub(super) const WINDOW_MIN_COLUMNS: u16 = 8;
-
-    /// …and the smallest a resize leaves one.
-    const WINDOW_FLOORS: crate::window::Floors = crate::window::Floors {
-        columns: Self::WINDOW_MIN_COLUMNS,
-        rows: Self::WINDOW_MIN_ROWS,
-    };
+    /// The smallest window a split may make, and a resize leaves.
+    pub(super) const WINDOW_MIN_ROWS: u16 = crate::window::FLOORS.rows;
+    pub(super) const WINDOW_MIN_COLUMNS: u16 = crate::window::FLOORS.columns;
 
     /// **`:window-width`, `:window-height` and the `C-w` keys behind
     /// them**: this window's width or height set or changed, in cells
     /// ([`crate::window::Windows::resize`]). The same under every keymap.
     /// Nothing before the first frame has said how large the text area is,
     /// and nothing from a sidebar, which has a border of its own to drag.
+    ///
+    /// **A height asked for is the rows over the window's status line**,
+    /// as vim's `:resize N` and `N C-w _` are (measured in vim and nvim):
+    /// the rows of text, and the heading path's row where a window keeps
+    /// one, which vim counts its `winbar` among the same way.
     pub(super) fn resize_window(&mut self, along: crate::window::Split, size: crate::window::Size) {
+        use crate::window::{Size, Split};
         if self.panel_focus().is_some() {
             return;
         }
+        let size = match (along, size) {
+            (Split::Below, Size::To(rows)) => Size::To(rows.saturating_add(self.status_rows.get())),
+            _ => size,
+        };
         if let Some(area) = self.text_area.get() {
-            self.windows
-                .resize(self.live, along, size, area, Self::WINDOW_FLOORS);
+            self.windows.resize(self.live, along, size, area);
         }
     }
 
@@ -1633,7 +1651,8 @@ impl Editor {
     }
 
     /// The bare `:window-width` or `:window-height`: how many cells this
-    /// window has that way, its status line counted in its height.
+    /// window has that way, its height being the rows over its status
+    /// line, as the height asked for is.
     pub(super) fn say_the_window_size(&mut self, along: crate::window::Split) {
         let Some(area) = self.text_area.get() else {
             return;
@@ -1644,7 +1663,10 @@ impl Editor {
         };
         self.status = match along {
             crate::window::Split::Beside => say!("pane.width", mine.area.width),
-            crate::window::Split::Below => say!("pane.height", mine.area.height),
+            crate::window::Split::Below => say!(
+                "pane.height",
+                mine.area.height.saturating_sub(self.status_rows.get())
+            ),
         };
     }
 
@@ -1667,7 +1689,7 @@ impl Editor {
         to: u16,
     ) -> bool {
         match self.text_area.get() {
-            Some(area) => self.windows.drag(edge, to, area, Self::WINDOW_FLOORS),
+            Some(area) => self.windows.drag(edge, to, area),
             None => false,
         }
     }
@@ -1722,6 +1744,12 @@ impl Editor {
     /// The text area the front end laid the windows out in this frame.
     pub fn note_text_area(&self, area: crate::window::Area) {
         self.text_area.set(Some(area));
+    }
+
+    /// How many rows at the foot of each window the front end keeps for
+    /// its status line: one, or none while the lines are not drawn.
+    pub fn note_status_rows(&self, rows: u16) {
+        self.status_rows.set(rows);
     }
 
     /// A new window holding a new empty buffer, the keys in it: `C-w n`,

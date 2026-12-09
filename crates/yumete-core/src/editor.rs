@@ -3513,6 +3513,10 @@ pub struct Editor {
     /// drew it: what "as many as fit" is measured against. `None` before the
     /// first frame (and in tests), when a split is not refused.
     text_area: std::cell::Cell<Option<crate::window::Area>>,
+    /// The rows at the foot of each window that are its status line, as
+    /// the front end last drew them: what a window's height is counted
+    /// over.
+    status_rows: std::cell::Cell<u16>,
     /// What each window **other than the live one** is showing: its buffer
     /// and its place (Feature #176). The live window's state is the editor's
     /// own (`current`, `sel`, `extend`); its entry here is stale until the
@@ -5378,6 +5382,7 @@ impl Editor {
             dictionary: None,
             windows: crate::window::Windows::one(),
             text_area: std::cell::Cell::new(None),
+            status_rows: std::cell::Cell::new(1),
             panes: std::collections::HashMap::new(),
             live: 1,
             window_history: Vec::new(),
