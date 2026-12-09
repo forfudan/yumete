@@ -37,6 +37,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **The trust question shortens a folder whose name has spaces in the middle**, keeping its last name, where it cut the name's end off.
 - **The trust question still says which program and where in a short window**: it gives up the rows under it and its blank row before it cuts its text, so an eight-row terminal shows the program, its place and the choices, and a seven-row one the program and its place. In a window too small even for the choices, the bottom row says a question is waiting and that `Esc` answers no.
 - **`C-o` after `%` comes back to where the cursor was**: helix's `%` selects the whole file and now leaves the place it left on the jump list; under the vim keys `%` pressed on a bracket is a jump as it already was off one, as in vim.
+- **`ye notes.md:1:70` lands on the start of a very long cluster**: a column inside a run of more than thirty-two flags, or inside one joined emoji sequence longer than 64 characters, put the cursor one character off, in the middle of a cluster.
 
 ## 0.32.0 · 2026-12-08
 

@@ -416,6 +416,41 @@ fn a_place_named_when_opening_wins_over_the_remembered_line() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **A column inside a cluster longer than the run read before it is still
+/// the cluster's start**: forty flags pair from the first of them, and a
+/// joined family of eighty-one characters is one cluster from its first.
+#[test]
+fn a_place_named_inside_a_long_cluster_is_the_cluster_s_start() {
+    let dir = tmp().join(format!("yumete-open-at-long-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let flags = dir.join("flags.md");
+    let text = format!("ab{}cd\n", "\u{1F1EF}\u{1F1F5}".repeat(40));
+    std::fs::write(&flags, text).unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&flags).unwrap();
+    for at in 2..82 {
+        ed.open_at(1, Some(at + 1));
+        assert_eq!(ed.cursor(), at - at % 2, "column {} is in a flag", at + 1);
+    }
+    ed.open_at(1, Some(83));
+    assert_eq!(ed.current_buffer().rope().char(ed.cursor()), 'c');
+
+    let family = dir.join("family.md");
+    let text = format!("ab{}\u{1F467}cd\n", "\u{1F469}\u{200D}".repeat(40));
+    std::fs::write(&family, text).unwrap();
+    ed.open_file(&family).unwrap();
+    for column in 3..=83 {
+        ed.open_at(1, Some(column));
+        assert_eq!(ed.cursor(), 2, "column {column} is inside the family");
+    }
+    ed.open_at(1, Some(84));
+    assert_eq!(ed.current_buffer().rope().char(ed.cursor()), 'c');
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn closing_a_file_does_not_send_a_jump_into_a_different_one() {
     // `close_buffer` removes one and every later buffer shifts down, so a

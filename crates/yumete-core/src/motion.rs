@@ -136,6 +136,40 @@ pub fn right(rope: &Rope, pos: usize) -> usize {
     pos + col_of_byte(&text, next)
 }
 
+/// **The start of the cluster the character at `at` is in**, on the line
+/// that starts at `line_start`.
+///
+/// Read from a short run before `at`, not from the line's start, and the run
+/// begins where a cluster ends for certain ([`breaks_for_certain`]): a run of
+/// flags or one long joined sequence is read from its first character,
+/// however long it is. For a place named once, as a file is opened; the keys
+/// that move by a cluster read [`GRAPHEME_REACH`] and no further.
+pub fn cluster_start(rope: &Rope, line_start: usize, at: usize) -> usize {
+    if at >= rope.len_chars() {
+        return at;
+    }
+    let mut from = at.saturating_sub(GRAPHEME_REACH).max(line_start);
+    while from > line_start && !breaks_for_certain(rope.char(from - 1), rope.char(from)) {
+        from -= 1;
+    }
+    let run: String = rope.slice(from..=at).chars().collect();
+    let inside = prev_grapheme_boundary(&run, run.len());
+    from + run[..inside].chars().count()
+}
+
+/// Whether a cluster ends between `before` and `after` whatever stands
+/// around them.
+///
+/// Warning: **Not after a regional indicator, a mark or a joiner.** Flags
+/// pair from the first of their run, and what follows a mark or a joiner
+/// joins or not by what the mark stands on; the two characters alone do not
+/// say.
+fn breaks_for_certain(before: char, after: char) -> bool {
+    let apart = |a: char, b: char| graphemes(&String::from_iter([a, b])).count() == 2;
+    let flag = ('\u{1F1E6}'..='\u{1F1FF}').contains(&before);
+    !flag && apart('a', before) && apart(before, after)
+}
+
 /// One grapheme to the right **in the buffer**, stepping over a line break
 /// onto the next line.
 ///
