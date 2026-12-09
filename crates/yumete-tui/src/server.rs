@@ -811,14 +811,14 @@ impl Servers {
         self.forget_closed_files(editor);
     }
 
-    /// **The repositories whose own settings have git run a filter**, of
-    /// those the editor reads for the current file: the one the file is in,
+    /// **The folders answering for settings that have git run a filter**,
+    /// of the repositories the editor reads for the current file: the one the file is in,
     /// and the one the working directory is in (the changed-files list and
     /// the commit list are asked of that one).
     fn filters_here(editor: &Editor) -> Vec<yumete_core::vcs::OwnFilters> {
         let mut found: Vec<yumete_core::vcs::OwnFilters> = Vec::new();
         for dir in [Self::look_from(editor), editor.working_dir()] {
-            if let Some(own) = yumete_core::vcs::own_filters(&dir) {
+            for own in yumete_core::vcs::own_filters(&dir) {
                 if !found.iter().any(|known| known.folder == own.folder) {
                     found.push(own);
                 }

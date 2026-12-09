@@ -168,25 +168,33 @@ impl Changes {
     /// Warning: **一個子進程都不生。** 這一支要在每一次停手時問，而 `git rev-parse`
     /// 一次十幾毫秒；讀兩個小檔是微秒級的。倉在哪由 `.git` 往上找，和
     /// `book_root` 同一個走法。
+    ///
+    /// Warning: **What the repository names is not trusted to be a small
+    /// file.** `HEAD` can name any path, and any file can be a pipe that
+    /// never answers, a device or a gigabyte: a ref is followed only when it
+    /// is a name under `refs/` that climbs nowhere, and every file is read
+    /// only when it is a plain file, without waiting, and only so far
+    /// ([`small_file`]). Anything else is no mark.
     pub fn head_mark(path: &Path) -> Option<String> {
         let dir = path
             .parent()
             .filter(|d| !d.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        let git = dir
+        let mark = dir
             .ancestors()
             .map(|d| d.join(".git"))
             .find(|d| d.exists())?;
-        // 工作樹（`git worktree`）的 `.git` 是一個檔，寫着真正的 git 目錄在哪。
-        let git = match git.is_dir() {
-            true => git,
+        // 工作樹（`git worktree`）的 `.git` 是一個檔，寫着真正的 git 目錄在哪，
+        // relative to the folder holding it.
+        let git = match mark.is_dir() {
+            true => mark,
             false => {
-                let said = std::fs::read_to_string(&git).ok()?;
+                let said = small_file(&mark, POINTER_MOST)?;
                 let at = said.strip_prefix("gitdir:")?.trim();
-                PathBuf::from(at)
+                mark.parent()?.join(at)
             }
         };
-        let head = std::fs::read_to_string(git.join("HEAD")).ok()?;
+        let head = small_file(&git.join("HEAD"), REF_MOST)?;
         let head = head.trim().to_string();
         // `ref: refs/heads/main` —— 再讀那個 ref 纔知道它此刻是哪一個提交。
         // 讀不到不要緊（packed-refs 裏的分支就讀不到），那時候分支名本身還在，
@@ -194,7 +202,15 @@ impl Changes {
         let Some(at) = head.strip_prefix("ref:").map(str::trim) else {
             return Some(head);
         };
-        let now = std::fs::read_to_string(git.join(at)).unwrap_or_default();
+        let at = ref_name(at)?;
+        // A second work tree keeps its branches in the repository it shares.
+        let shared =
+            small_file(&git.join("commondir"), POINTER_MOST).map(|said| git.join(said.trim()));
+        let now = [Some(&git), shared.as_ref()]
+            .into_iter()
+            .flatten()
+            .find_map(|dir| small_file(&dir.join(at), REF_MOST))
+            .unwrap_or_default();
         // reflog 每一次 `HEAD` 動過都追加一行，所以它的長度也是指紋的一部分——
         // packed-refs 底下那個 ref 檔不存在，光靠分支名看不出提交。
         let logged = std::fs::metadata(git.join("logs/HEAD"))
@@ -219,7 +235,9 @@ impl Changes {
     /// 倉裏的檔是常事，呼叫者的 cwd 說了不算。
     ///
     /// The committed bytes are read in `encoding`, the buffer's:
-    /// a Big5 file read back as UTF-8 marked every line changed.
+    /// a Big5 file read back as UTF-8 marked every line changed. What the
+    /// commit holds there that is no file, a submodule's commit or a
+    /// folder, is no text ([`blob_at`]).
     pub fn text_at(
         path: &Path,
         commit: &str,
@@ -232,16 +250,16 @@ impl Changes {
         let Some(name) = path.file_name() else {
             return Err(path.display().to_string());
         };
-        let mut arg = std::ffi::OsString::from(commit);
-        arg.push(":./");
-        arg.push(name);
-        let out = git(dir)
-            .arg("show")
-            .arg(&arg)
-            .current_dir(dir)
-            .output()
-            .map_err(|e| e.to_string())?;
-        Self::shown(&out, path, encoding)
+        let mut file = std::ffi::OsString::from("./");
+        file.push(name);
+        match blob_at(dir, commit, &file) {
+            Held::Bytes(bytes) => crate::encoding::read_bytes(&bytes, encoding)
+                .ok_or_else(|| crate::say!("encoding.refused", path.display())),
+            Held::NoBlob => Err(crate::say!("history.commit-unreadable")),
+            // git 的抱怨自己就是最好的說明（「exists on disk, but not in
+            // 'HEAD'」「not a git repository」），照搬，別另編一句。
+            Held::Refused(why) => Err(why),
+        }
     }
 
     /// **The file as one commit of its own history had it**, with the three
@@ -258,7 +276,7 @@ impl Changes {
     /// preview, compare or put back.
     ///
     /// 「The commit does not hold the file」 is not read off git's sentence,
-    /// which is written in the reader's language: `git show` failed and the
+    /// which is written in the reader's language: the file could not be read and the
     /// commit itself is there.
     pub fn text_of(
         path: &Path,
@@ -272,25 +290,20 @@ impl Changes {
         let Some(name) = path.file_name() else {
             return Err(NoText::Git(path.display().to_string()));
         };
-        let mut arg = std::ffi::OsString::from(commit);
-        arg.push(":./");
-        arg.push(name);
-        let out = git(dir)
-            .arg("show")
-            .arg(&arg)
-            .current_dir(dir)
-            .output()
-            .map_err(|e| NoText::Git(e.to_string()))?;
-        if out.status.success() {
-            return crate::encoding::read_bytes(&out.stdout, encoding)
-                .filter(|text| !text.contains('\0'))
-                .ok_or(NoText::Unreadable);
-        }
+        let mut file = std::ffi::OsString::from("./");
+        file.push(name);
+        let why = match blob_at(dir, commit, &file) {
+            Held::Bytes(bytes) => {
+                return crate::encoding::read_bytes(&bytes, encoding)
+                    .filter(|text| !text.contains('\0'))
+                    .ok_or(NoText::Unreadable)
+            }
+            Held::NoBlob => return Err(NoText::Unreadable),
+            Held::Refused(why) => why,
+        };
         match Self::holds_commit(dir, commit) {
             true => Err(NoText::Missing),
-            false => Err(NoText::Git(
-                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-            )),
+            false => Err(NoText::Git(why)),
         }
     }
 
@@ -308,46 +321,29 @@ impl Changes {
         commit: &str,
         encoding: &'static crate::encoding::Encoding,
     ) -> Result<String, NoText> {
-        let out = git(top)
-            .arg("show")
-            .arg(format!("{commit}:{name}"))
-            .current_dir(top)
-            .output()
-            .map_err(|e| NoText::Git(e.to_string()))?;
-        if out.status.success() {
-            return Self::shown(&out, &top.join(name), encoding).map_err(NoText::Git);
-        }
+        let why = match blob_at(top, commit, std::ffi::OsStr::new(name)) {
+            Held::Bytes(bytes) => {
+                return crate::encoding::read_bytes(&bytes, encoding).ok_or_else(|| {
+                    NoText::Git(crate::say!("encoding.refused", top.join(name).display()))
+                })
+            }
+            Held::NoBlob => return Err(NoText::Unreadable),
+            Held::Refused(why) => why,
+        };
         match Self::holds_commit(top, commit) {
             true => Err(NoText::Missing),
-            false => Err(NoText::Git(
-                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-            )),
+            false => Err(NoText::Git(why)),
         }
     }
 
     /// Whether the repository `dir` is in has `commit`, whatever it holds.
     fn holds_commit(dir: &Path, commit: &str) -> bool {
         git(dir)
-            .args(["cat-file", "-e"])
+            .args(["cat-file", "-e", "--end-of-options"])
             .arg(format!("{commit}^{{commit}}"))
             .current_dir(dir)
             .output()
             .is_ok_and(|found| found.status.success())
-    }
-
-    /// What `git show` printed, read in `encoding`, or what git said instead.
-    fn shown(
-        out: &std::process::Output,
-        path: &Path,
-        encoding: &'static crate::encoding::Encoding,
-    ) -> Result<String, String> {
-        match out.status.success() {
-            true => crate::encoding::read_bytes(&out.stdout, encoding)
-                .ok_or_else(|| crate::say!("encoding.refused", path.display())),
-            // git 的抱怨自己就是最好的說明（「exists on disk, but not in
-            // 'HEAD'」「not a git repository」），照搬，別另編一句。
-            false => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
-        }
     }
 
     /// `HEAD` 那一份與**這一份正文**的逐行差。
@@ -448,6 +444,51 @@ impl Changes {
     pub fn from_diff(diff: &str, lines: usize) -> Changes {
         parse(diff, lines)
     }
+}
+
+/// How much of `HEAD` or a ref is read: a ref is one object name, `HEAD`
+/// one of those or one ref's name.
+const REF_MOST: u64 = 512;
+
+/// How much of a file pointing at a git directory is read: one path.
+const POINTER_MOST: u64 = 4200;
+
+/// **A small file a repository keeps, or nothing**: read only when it is a
+/// plain file, opened so that a pipe or a device put in its place cannot
+/// keep the reader waiting, and only when it is no longer than `most`
+/// bytes. Text of a file cut short would be some other name.
+fn small_file(path: &Path, most: u64) -> Option<String> {
+    use std::io::Read;
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let file = options.open(path).ok()?;
+    // What was opened is asked again: the name may have been changed over.
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(most + 1).read_to_end(&mut bytes).ok()?;
+    match bytes.len() as u64 > most {
+        true => None,
+        false => String::from_utf8(bytes).ok(),
+    }
+}
+
+/// **`HEAD`'s ref as a path inside the git directory**, when it is a ref's
+/// name: under `refs/`, every step a name, none of them `.` or `..`.
+fn ref_name(at: &str) -> Option<&Path> {
+    let named = at.starts_with("refs/")
+        && !at.contains(['\\', '\0'])
+        && at.split('/').all(|step| !matches!(step, "" | "." | ".."));
+    named.then(|| Path::new(at))
 }
 
 /// 一條 `@@ -a,b +c,d @@` 裏用得着的三個數：舊邊幾行、新邊從第幾行起、幾行。
@@ -757,7 +798,10 @@ pub fn changed_since(dir: &Path, commit: &str) -> Result<ChangedSince, String> {
         ],
     )?;
     let one = String::from_utf8_lossy(&one).trim().to_string();
-    let when = run(&top, &["show", "-s", "--format=%at", &one])?;
+    let when = run(
+        &top,
+        &["show", "-s", "--format=%at", "--end-of-options", &one],
+    )?;
     let when = String::from_utf8_lossy(&when).trim().parse().unwrap_or(0);
     let mut files = parse_name_status(&raw);
     let untracked = run(&top, &["ls-files", "--others", "--exclude-standard", "-z"])?;
@@ -846,9 +890,10 @@ pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
     let top = PathBuf::from(String::from_utf8_lossy(&top).trim());
     let log = run(&[
         "log",
+        "-z",
         "--encoding=UTF-8",
         "--no-color",
-        "--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%x1e",
+        &format!("--format={LOG_FORMAT}"),
         "HEAD",
         "--",
     ])?;
@@ -873,9 +918,11 @@ pub fn branch_log(dir: &Path) -> Result<BranchLog, String> {
         .collect();
     let mut beyond: std::collections::HashMap<String, Vec<String>> = Default::default();
     if !apart.is_empty() {
-        let mut args = vec!["rev-list", "--parents"];
+        // `^HEAD` rather than `--not HEAD`: past `--end-of-options` every
+        // word is a revision.
+        let mut args = vec!["rev-list", "--parents", "--end-of-options"];
         args.extend(apart.iter().copied());
-        args.extend(["--not", "HEAD", "--"]);
+        args.extend(["^HEAD", "--"]);
         let raw = run(&args)?;
         for line in String::from_utf8_lossy(&raw).lines() {
             let mut hashes = line.split_whitespace().map(str::to_string);
@@ -943,7 +990,7 @@ fn parse_refs(raw: &[u8]) -> Vec<(String, String)> {
                 (_, "commit") => peeled,
                 _ => return None,
             };
-            Some((short.to_string(), tip.to_string()))
+            is_hash(tip).then(|| (short.to_string(), tip.to_string()))
         })
         .collect()
 }
@@ -1013,6 +1060,60 @@ pub enum NoText {
     Git(String),
 }
 
+/// What a commit holds at a path ([`blob_at`]).
+enum Held {
+    /// A file's bytes, as git stored them.
+    Bytes(Vec<u8>),
+    /// Something that is no file: a folder, or a submodule's commit.
+    NoBlob,
+    /// Git's own words for why it gave nothing.
+    Refused(String),
+}
+
+/// **The bytes `commit` stores at `path`** (from `dir`, where git runs: a
+/// path written `./name` is that folder's, a bare one the repository's
+/// top's).
+///
+/// Warning: **Only ever a blob, and only as stored.** `git cat-file blob`
+/// prints the object's bytes and nothing else: no text conversion, no
+/// filter, no pretty format. `git show` would print whatever the path
+/// names, and a submodule's entry names a commit, which it prints with its
+/// patch through the repository's text conversion, and with a format of the
+/// settings' that may check a signature. Asked for an entry that is no
+/// blob, `cat-file` refuses; the entry's kind is then read off the tree.
+fn blob_at(dir: &Path, commit: &str, path: &std::ffi::OsStr) -> Held {
+    let mut spec = std::ffi::OsString::from(commit);
+    spec.push(":");
+    spec.push(path);
+    let out = match git(dir)
+        .args(["cat-file", "blob", "--end-of-options"])
+        .arg(&spec)
+        .current_dir(dir)
+        .output()
+    {
+        Ok(out) => out,
+        Err(e) => return Held::Refused(e.to_string()),
+    };
+    if out.status.success() {
+        return Held::Bytes(out.stdout);
+    }
+    let listed = git(dir)
+        .args(["ls-tree", "-z", "--end-of-options", commit, "--"])
+        .arg(path)
+        .current_dir(dir)
+        .output()
+        .ok()
+        .filter(|listed| listed.status.success())
+        .map(|listed| listed.stdout)
+        .unwrap_or_default();
+    // `<mode> <kind> <object>\t<path>\0`, one entry for one path.
+    let kind = listed.split(|&b| b == b' ').nth(1);
+    match kind {
+        Some(kind) if kind != b"blob" => Held::NoBlob,
+        _ => Held::Refused(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+    }
+}
+
 /// **git, asked for what a version of a file was** in the repository
 /// holding `dir`: reading only, and a name taken to the letter and not as a
 /// pattern.
@@ -1029,10 +1130,12 @@ fn git(dir: &Path) -> std::process::Command {
 /// Warning: **A repository's own settings name programs git would run**,
 /// and the editor reads a repository when a file in it is merely opened,
 /// before anybody has said anything about the folder. So every call is made
-/// with each of them off ([`settled_git`]), and with the repository's own
-/// filters held back until its folder is trusted ([`filters`]).
+/// with each of them off ([`settled_git`]), with every hook the
+/// configuration names off by its name, and with the repository's own
+/// filters held back until the folder answering for them is trusted
+/// ([`filters`]).
 ///
-/// `dir` is only what the filters are asked about: where git runs is still
+/// `dir` is only what the settings are asked about: where git runs is still
 /// the caller's to say.
 pub fn reading_git(dir: &Path) -> std::process::Command {
     let mut git = settled_git();
@@ -1059,8 +1162,17 @@ pub fn reading_git(dir: &Path) -> std::process::Command {
 ///   `gpg.program` for every signed commit listed. No format the editor
 ///   asks for holds one of the `G` placeholders, which check a signature
 ///   whatever is set;
-/// - no hook (`core.hooksPath`): a comparison that finds a file only
-///   touched writes the index back, which would run `post-index-change`.
+/// - no hook: a comparison that finds a file only touched writes the
+///   index back, which would run `post-index-change`. A hook kept as a
+///   file is off by its folder (`core.hooksPath`); one the configuration
+///   names (`hook.<name>.command`) is off for each event a reading call
+///   could reach (`hook.<event>.enabled`), and each hook by its own name
+///   besides ([`reading_git`]), which a git that reads the first kind but
+///   not the second switch still obeys. A git older than either reads
+///   neither and runs no hook of that kind. The write itself is not
+///   avoided: git's comparisons that leave the index alone (`diff-index`)
+///   report a file only touched as changed until the index is written;
+///   so it is kept, and nothing is let run after it;
 ///
 /// What is said per command stands beside it: a diff's external program
 /// and text conversion ([`PLAIN_DIFF`]), blame's text conversion.
@@ -1070,6 +1182,11 @@ fn settled_git() -> std::process::Command {
         .args(["-c", "core.fsmonitor=false", "-c", "protocol.allow=never"])
         .args(["-c", "log.showSignature=false"])
         .args(["-c", "core.hooksPath=/dev/null"])
+        .args(
+            filters::HOOK_EVENTS
+                .iter()
+                .flat_map(|event| ["-c".to_string(), format!("hook.{event}.enabled=false")]),
+        )
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "");
@@ -1130,10 +1247,25 @@ pub struct Commit {
     pub message: String,
 }
 
-/// The two separators of [`log_of`]'s format: between fields, and after a
-/// commit. A message holds line breaks and tabs, never these.
-const LOG_FIELD: char = '\u{1f}';
-const LOG_END: char = '\u{1e}';
+/// **[`log_of`]'s and [`branch_log`]'s format**, each commit a record that
+/// `-z` ends with a NUL: the hash, the short hash, the parents, the time,
+/// the writer's name and the subject, a line each, and after them the
+/// message whole, or nothing.
+///
+/// Warning: **No field a commit's writer fills in can stand for another.**
+/// Every field before the message is one line long (git keeps a name and a
+/// subject on one line), so the message, free text, comes last
+/// and is all the rest; git refuses a NUL in a message, so none ends a
+/// record early. A commit made to hold one anyway gives a record whose
+/// hashes are no hashes, which is left out ([`is_hash`]): what the list
+/// keeps is handed back to git as revisions.
+const LOG_FORMAT: &str = "%H%n%h%n%P%n%at%n%an%n%s%n";
+
+/// **Whether `word` is a whole object name**: SHA-1's 40 hexadecimal digits
+/// or SHA-256's 64.
+fn is_hash(word: &str) -> bool {
+    matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_hexdigit())
+}
 
 /// **Every commit that changed `path`**, newest first as git lists them, or
 /// git's own words for why it has none to give (no repository, no git).
@@ -1160,8 +1292,8 @@ pub fn log_of(path: &Path) -> Result<Vec<Commit>, String> {
     };
     let out = git(dir)
         .args(["-c", "log.follow=false"])
-        .args(["log", "--parents", "--encoding=UTF-8"])
-        .arg("--format=%H%x1f%h%x1f%P%x1f%at%x1f%an%x1f%s%x1f%B%x1e")
+        .args(["log", "-z", "--parents", "--encoding=UTF-8"])
+        .arg(format!("--format={LOG_FORMAT}%B"))
         .arg("--")
         .arg(name)
         .current_dir(dir)
@@ -1173,21 +1305,27 @@ pub fn log_of(path: &Path) -> Result<Vec<Commit>, String> {
     }
 }
 
-/// [`log_of`]'s output, read: seven fields a commit, a line break between
-/// commits. A record with too few fields is left out.
+/// [`log_of`]'s output, read ([`LOG_FORMAT`]): seven fields a commit, a NUL
+/// after each. A record with too few fields, or whose hashes are not
+/// hashes, is left out.
 pub fn parse_log(raw: &[u8]) -> Vec<Commit> {
-    let text = String::from_utf8_lossy(raw);
-    text.split(LOG_END)
+    raw.split(|&b| b == 0)
         .filter_map(|record| {
-            let record = record.trim_start_matches(['\n', '\r']);
-            let mut fields = record.splitn(7, LOG_FIELD);
-            let hash = fields.next().filter(|h| !h.is_empty())?.to_string();
-            let short = fields.next()?.to_string();
-            let parents = fields
+            let record = String::from_utf8_lossy(record);
+            let mut fields = record.splitn(7, '\n');
+            let hash = fields.next().filter(|h| is_hash(h))?.to_string();
+            let short = fields
+                .next()
+                .filter(|h| h.len() >= 4 && hash.starts_with(*h))?
+                .to_string();
+            let parents: Vec<String> = fields
                 .next()?
                 .split_whitespace()
                 .map(str::to_string)
                 .collect();
+            if !parents.iter().all(|p| is_hash(p)) {
+                return None;
+            }
             let time = fields.next()?.trim().parse().unwrap_or(0);
             let author = fields.next()?.to_string();
             let subject = fields.next()?.to_string();
@@ -1256,19 +1394,98 @@ mod tests {
         assert_eq!(Changes::default().hunk_at_the_end(true), None);
     }
 
+    /// **A `HEAD` naming what is no small file of the repository's is no
+    /// mark**, and nothing it names keeps the reader waiting: a path outside
+    /// `refs/`, one that climbs out, a pipe, a device or a file too long to
+    /// be a ref. Each look is timed, so a regression fails rather than
+    /// hangs.
+    #[cfg(unix)]
+    #[test]
+    fn a_head_naming_what_is_no_small_file_is_no_mark() {
+        let dir = std::env::temp_dir().join(format!("yumete-head-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let git = dir.join("repo/.git");
+        std::fs::create_dir_all(git.join("refs/heads")).unwrap();
+        let file = dir.join("repo/a.md");
+        std::fs::write(&file, "a line\n").unwrap();
+        let pipe = |at: &Path| {
+            let made = std::process::Command::new("mkfifo").arg(at).status();
+            assert!(made.is_ok_and(|s| s.success()), "mkfifo {}", at.display());
+        };
+        let fifo = dir.join("fifo");
+        pipe(&fifo);
+        let look = |file: &Path| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let file = file.to_path_buf();
+            std::thread::spawn(move || {
+                let _ = tx.send(Changes::head_mark(&file));
+            });
+            rx.recv_timeout(std::time::Duration::from_secs(10))
+                .expect("head_mark answers without waiting")
+        };
+        let head = |text: &str| std::fs::write(git.join("HEAD"), text).unwrap();
+        let hash = "e".repeat(40);
+        std::fs::write(git.join("refs/heads/main"), format!("{hash}\n")).unwrap();
+        head("ref: refs/heads/main\n");
+        assert!(look(&file).is_some_and(|mark| mark.contains(&hash)));
+
+        for named in [
+            format!("ref: {}\n", fifo.display()),
+            "ref: refs/../../../fifo\n".to_string(),
+            "ref: refs/heads/../../HEAD\n".to_string(),
+            "ref: /dev/zero\n".to_string(),
+            "ref: heads/main\n".to_string(),
+        ] {
+            head(&named);
+            assert_eq!(look(&file), None, "{named:?}");
+        }
+        // A ref that is a pipe or a device is not read: the branch's name
+        // stands alone.
+        pipe(&git.join("refs/heads/piped"));
+        head("ref: refs/heads/piped\n");
+        assert!(look(&file).is_some_and(|mark| mark.contains("piped")));
+        std::os::unix::fs::symlink("/dev/zero", git.join("refs/heads/zero")).unwrap();
+        head("ref: refs/heads/zero\n");
+        assert!(look(&file).is_some_and(|mark| mark.contains("zero")));
+        // `HEAD` itself a pipe, or longer than a ref can be.
+        std::fs::remove_file(git.join("HEAD")).unwrap();
+        pipe(&git.join("HEAD"));
+        assert_eq!(look(&file), None, "HEAD a pipe");
+        std::fs::remove_file(git.join("HEAD")).unwrap();
+        let big = std::fs::File::create(git.join("HEAD")).unwrap();
+        big.set_len(1 << 30).unwrap();
+        assert_eq!(look(&file), None, "HEAD a gigabyte");
+
+        // A `.git` file points from the folder holding it, and a second
+        // work tree finds its branch in the repository it shares.
+        let tree = dir.join("tree");
+        let private = git.join("worktrees/tree");
+        std::fs::create_dir_all(&private).unwrap();
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(tree.join(".git"), "gitdir: ../repo/.git/worktrees/tree\n").unwrap();
+        std::fs::write(private.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(private.join("commondir"), "../..\n").unwrap();
+        let other = tree.join("b.md");
+        assert!(look(&other).is_some_and(|mark| mark.contains(&hash)));
+        std::fs::remove_file(tree.join(".git")).unwrap();
+        pipe(&tree.join(".git"));
+        assert_eq!(look(&other), None, "a .git that is a pipe");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A log of two commits: the fields, a message of several lines, the
     /// parents as a list, and the commit that added the file with none.
     #[test]
     fn a_log_is_read_into_commits() {
-        let raw = "aaaa1111\u{1f}aaaa\u{1f}bbbb2222 cccc3333\u{1f}1700000100\u{1f}Ann Lee\u{1f}[core] second\u{1f}[core] second\n\nwith a body\n\u{1e}\nbbbb2222\u{1f}bbbb\u{1f}\u{1f}1700000000\u{1f}Ann Lee\u{1f}first\u{1f}first\n\u{1e}\n";
+        let (a, b, c) = ("a".repeat(40), "b".repeat(40), "c".repeat(64));
+        let raw = format!(
+            "{a}\naaaa\n{b} {c}\n1700000100\nAnn Lee\n[core] second\n[core] second\n\nwith a body\n\0{b}\nbbbb\n\n1700000000\nAnn Lee\nfirst\nfirst\n\0"
+        );
         let got = parse_log(raw.as_bytes());
         assert_eq!(got.len(), 2);
-        assert_eq!(got[0].hash, "aaaa1111");
+        assert_eq!(got[0].hash, a);
         assert_eq!(got[0].short, "aaaa");
-        assert_eq!(
-            got[0].parents,
-            vec!["bbbb2222".to_string(), "cccc3333".to_string()]
-        );
+        assert_eq!(got[0].parents, vec![b.clone(), c]);
         assert_eq!(got[0].time, 1_700_000_100);
         assert_eq!(got[0].author, "Ann Lee");
         assert_eq!(got[0].subject, "[core] second");
@@ -1281,7 +1498,23 @@ mod tests {
     #[test]
     fn an_empty_or_cut_log_is_no_commits() {
         assert!(parse_log(b"").is_empty());
-        assert!(parse_log("aaaa1111\u{1f}aaaa\u{1f}".as_bytes()).is_empty());
+        assert!(parse_log(format!("{}\naaaa\n", "a".repeat(40)).as_bytes()).is_empty());
+    }
+
+    /// **A record whose hashes are not hashes is no commit**: what the
+    /// list keeps goes back to git as a revision, and a word made to look
+    /// like an option must never be one.
+    #[test]
+    fn a_record_with_no_hash_is_no_commit() {
+        let b = "b".repeat(40);
+        for bad in [
+            "--output=x\nabcd\n\n1\nAnn\ns\nm\0".to_string(),
+            "abc1234\nabc1\n\n1\nAnn\ns\nm\0".to_string(),
+            format!("{b}\nxyz\n\n1\nAnn\ns\nm\0"),
+            format!("{b}\nbbbb\n--all\n1\nAnn\ns\nm\0"),
+        ] {
+            assert!(parse_log(bad.as_bytes()).is_empty(), "{bad:?}");
+        }
     }
 
     /// `git status -z` read into VS Code's letters, coloured by the index:

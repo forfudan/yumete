@@ -21,7 +21,14 @@
 //! Warning: **The folder is where the settings lie, not where git says the
 //! work tree is.** The settings can point the work tree at any folder
 //! (`core.worktree`), a trusted one included, and trusting a folder is a
-//! word about what that folder holds.
+//! word about what that folder holds. Likewise a git directory of a work
+//! tree's own can name any repository as the one it shares: what it brings
+//! itself is the folder's that holds the `.git` pointing at it, unless the
+//! shared repository lists it as one of its own work trees ([`learn`]).
+//!
+//! The hooks the configuration names are learnt here too, from the same
+//! listing: every reading call turns each of them off by its name, whoever's
+//! configuration names it and whatever has been said about the folder.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -29,13 +36,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-/// What a repository's own settings have git run as filters.
+/// What a repository's own settings have git run as filters, of the
+/// settings one folder answers for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnFilters {
-    /// **The folder that holds those settings**, spelled as the path asked
-    /// about spells it: the folder of the `.git` they lie in, which for a
-    /// submodule or a second work tree is the main repository's. A
-    /// repository kept in no `.git` is its own folder.
+    /// **The folder that answers for those settings**, spelled as the path
+    /// asked about spells it ([`learn`]): the folder of the `.git` they lie
+    /// in, which for a submodule or a second work tree is the main
+    /// repository's. A repository kept in no `.git` is its own folder.
     pub folder: PathBuf,
     /// What git would run, one command a name: the long-running process
     /// when there is one, the command for one file otherwise.
@@ -51,10 +59,22 @@ pub struct OwnFilters {
 /// there.
 type Seen = (PathBuf, Option<(SystemTime, u64)>);
 
+/// **What the settings git reads for one directory name**, of what a
+/// reading call must keep from running.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Learnt {
+    /// The repository's own filters, one entry for each folder that
+    /// answers for some of them.
+    filters: Vec<OwnFilters>,
+    /// **Every hook the configuration names** ([`HOOK_EVENTS`]), whoever's
+    /// configuration it is: a reading call runs none, whatever the trust.
+    hooks: Vec<OsString>,
+}
+
 /// What was learnt about one directory, and what it was read from.
 struct Known {
     stamp: Stamp,
-    own: Option<OwnFilters>,
+    learnt: Learnt,
 }
 
 /// **What an answer was read from**: asked again when any of it differs.
@@ -63,8 +83,11 @@ struct Stamp {
     /// Every `.git` and `HEAD` from the directory up, the two names git
     /// finds a repository by, so a repository made or removed is seen.
     marks: Vec<PathBuf>,
-    /// The settings files, each with its time and length when it is there:
-    /// the repository's, a work tree's own, and every file they include.
+    /// The files the answer was read from, each with its time and length
+    /// when it is there: every settings file git read and every file they
+    /// name, the reader's own where they would be, and the git directory's
+    /// `HEAD` and pointers, which say which branch a condition sees and
+    /// which repository is shared.
     files: Vec<Seen>,
 }
 
@@ -87,9 +110,9 @@ fn state() -> std::sync::MutexGuard<'static, State> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// **Say whether the filters of the repository whose settings `folder`
-/// holds may run** ([`OwnFilters::folder`]). Whether that changed anything
-/// is the answer, so what was read under the old word can be read again.
+/// **Say whether the filters whose settings `folder` answers for may run**
+/// ([`OwnFilters::folder`]). Whether that changed anything is the answer,
+/// so what was read under the old word can be read again.
 pub fn let_filters_run(folder: &Path, may: bool) -> bool {
     let home = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
     let mut state = state();
@@ -99,16 +122,26 @@ pub fn let_filters_run(folder: &Path, may: bool) -> bool {
     }
 }
 
-/// **The filters the repository holding `dir` defines itself**, or `None`
-/// when `dir` is in no repository or the repository defines none.
+/// **The filters the repository holding `dir` defines itself**, one entry
+/// for each folder that answers for some of them: none when `dir` is in no
+/// repository or the repository defines none.
 ///
 /// Asked of git the first time, then kept for the directory until the
 /// settings it was read from change: every reading call asks this first,
 /// and a second process before each would double them.
-pub fn own_filters(dir: &Path) -> Option<OwnFilters> {
+pub fn own_filters(dir: &Path) -> Vec<OwnFilters> {
+    learnt(dir).filters
+}
+
+/// What the settings git reads for `dir` name, kept as [`own_filters`]
+/// keeps it.
+fn learnt(dir: &Path) -> Learnt {
     let dir = match dir.is_absolute() {
         true => dir.to_path_buf(),
-        false => std::env::current_dir().ok()?.join(dir),
+        false => match std::env::current_dir() {
+            Ok(here) => here.join(dir),
+            Err(_) => return Learnt::default(),
+        },
     };
     let marks = marks(&dir);
     if let Some(known) = state().known.get(&dir) {
@@ -119,7 +152,7 @@ pub fn own_filters(dir: &Path) -> Option<OwnFilters> {
                 .iter()
                 .all(|(file, was)| stat(file) == *was)
         {
-            return known.own.clone();
+            return known.learnt.clone();
         }
     }
     // Git is asked with the lock let go: two directories are two answers.
@@ -127,28 +160,36 @@ pub fn own_filters(dir: &Path) -> Option<OwnFilters> {
     {
         *state().asked.entry(dir.clone()).or_default() += 1;
     }
-    let (files, own) = learn(&dir);
+    let (files, learnt) = learn(&dir);
     let stamp = Stamp { marks, files };
     let known = Known {
         stamp,
-        own: own.clone(),
+        learnt: learnt.clone(),
     };
     state().known.insert(dir, known);
-    own
+    learnt
 }
 
-/// **Turn the repository's own filters off for this one call**, unless its
-/// folder is trusted.
+/// **Turn off, for this one call, every hook the configuration names, and
+/// the repository's own filters of each folder not trusted.**
 pub(super) fn hold_back(git: &mut std::process::Command, dir: &Path) {
-    let Some(own) = own_filters(dir) else {
-        return;
+    let learnt = learnt(dir);
+    let filters: Vec<OsString> = {
+        let state = state();
+        learnt
+            .filters
+            .iter()
+            .filter(|own| !state.trusted.contains(&own.home))
+            .flat_map(|own| own.names.iter().cloned())
+            .collect()
     };
-    if state().trusted.contains(&own.home) {
+    let settings = turned_off(&filters, &learnt.hooks);
+    if settings.is_empty() {
         return;
     }
-    let by_environment = own.names.iter().all(|name| on_the_command_line(name))
+    let by_environment = settings.iter().all(|(key, _)| on_the_command_line(key))
         || git_reads_settings_from_its_environment();
-    blank(git, &own.names, by_environment);
+    blank(git, &settings, by_environment);
 }
 
 /// The four settings that turn one filter off. `required` goes with its
@@ -161,23 +202,57 @@ const OFF: [(&str, &str); 4] = [
     ("required", "false"),
 ];
 
-/// Whether a filter of this name can be turned off with `-c`, which cuts
-/// what it is given at the first `=`.
-fn on_the_command_line(name: &OsStr) -> bool {
-    !name.as_encoded_bytes().contains(&b'=')
+/// **The events a reading call could reach**, each turned off whatever
+/// hook stands for it ([`super::settled_git`]): writing the index back after
+/// a comparison is `post-index-change`; the other two are a ref moved and
+/// a repository tidied, which no reading call means to do and none may
+/// start a program for if git ever does them on its own.
+pub(super) const HOOK_EVENTS: [&str; 3] =
+    ["post-index-change", "reference-transaction", "pre-auto-gc"];
+
+/// **The settings that turn off the filters `filters` and the hooks
+/// `hooks`**, each a whole key and its value.
+fn turned_off(filters: &[OsString], hooks: &[OsString]) -> Vec<(OsString, &'static str)> {
+    let key = |section: &str, name: &OsStr, var: &str| {
+        let mut full = OsString::from(section);
+        full.push(".");
+        full.push(name);
+        full.push(".");
+        full.push(var);
+        full
+    };
+    let mut settings: Vec<(OsString, &'static str)> = Vec::new();
+    for name in filters {
+        settings.extend(OFF.map(|(var, value)| (key("filter", name, var), value)));
+    }
+    for name in hooks {
+        settings.push((key("hook", name, "enabled"), "false"));
+    }
+    settings
 }
 
-/// **Give `git` the settings that turn the filters `names` off.**
+/// Whether a setting of this key can be given with `-c`, which cuts what
+/// it is given at the first `=`.
+fn on_the_command_line(key: &OsStr) -> bool {
+    !key.as_encoded_bytes().contains(&b'=')
+}
+
+/// **Give `git` the settings `settings`.**
 ///
 /// Twice over: on the command line (`-c`), which every git reads but which
-/// cannot carry a name with an `=` in it, and in the environment
+/// cannot carry a key with an `=` in it, and in the environment
 /// (`GIT_CONFIG_COUNT`, after whatever the environment already holds
-/// there), which carries any name but which an older git does not read.
+/// there), which carries any key but which an older git does not read.
 ///
-/// A name only the environment can carry, for a git that does not read it
-/// (`by_environment` false), cannot be turned off at all: the call is then
-/// pointed at no repository, and reads nothing rather than run it.
-fn blank(git: &mut std::process::Command, names: &[OsString], by_environment: bool) {
+/// A key only the environment can carry, for a git that does not read it
+/// (`by_environment` false), cannot be given at all: the call is then
+/// pointed at no repository, and reads nothing rather than run what the
+/// setting would have turned off.
+fn blank(
+    git: &mut std::process::Command,
+    settings: &[(OsString, &'static str)],
+    by_environment: bool,
+) {
     if !by_environment {
         git.env("GIT_DIR", "/dev/null/no-repository");
         return;
@@ -186,22 +261,16 @@ fn blank(git: &mut std::process::Command, names: &[OsString], by_environment: bo
         .ok()
         .and_then(|n| n.parse::<usize>().ok())
         .unwrap_or(0);
-    for name in names {
-        for (key, value) in OFF {
-            let mut full = OsString::from("filter.");
-            full.push(name);
-            full.push(".");
-            full.push(key);
-            if on_the_command_line(name) {
-                let mut setting = full.clone();
-                setting.push("=");
-                setting.push(value);
-                git.arg("-c").arg(setting);
-            }
-            git.env(format!("GIT_CONFIG_KEY_{count}"), full)
-                .env(format!("GIT_CONFIG_VALUE_{count}"), value);
-            count += 1;
+    for (key, value) in settings {
+        if on_the_command_line(key) {
+            let mut setting = key.clone();
+            setting.push("=");
+            setting.push(value);
+            git.arg("-c").arg(setting);
         }
+        git.env(format!("GIT_CONFIG_KEY_{count}"), key)
+            .env(format!("GIT_CONFIG_VALUE_{count}"), value);
+        count += 1;
     }
     git.env("GIT_CONFIG_COUNT", count.to_string());
 }
@@ -256,25 +325,56 @@ fn os(bytes: &[u8]) -> OsString {
     }
 }
 
-/// A filter's commands by their keys, `clean` and `process`.
-type Programs = HashMap<&'static str, Vec<u8>>;
-
-/// One setting git listed: the file it stands in, its key, its value.
+/// One setting git listed: whose it is (`local`, `worktree`, `global`,
+/// `system`, `command`), the file it stands in, its key, its value.
 struct Setting {
-    origin: PathBuf,
+    scope: Vec<u8>,
+    origin: Option<PathBuf>,
     key: Vec<u8>,
     value: Vec<u8>,
 }
 
-/// **Ask git what the repository holding `dir` defines**: the settings
-/// files the answer hangs on, and the filters.
+/// **Where the reader's own settings would be**, there or not: a file
+/// written there later is seen.
+fn the_readers_own() -> Vec<PathBuf> {
+    if let Some(file) = std::env::var_os("GIT_CONFIG_GLOBAL") {
+        return vec![PathBuf::from(file)];
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".config")));
+    [
+        home.map(|home| home.join(".gitconfig")),
+        config.map(|dir| dir.join("git/config")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// **Ask git what the settings it reads for `dir` define**: the files the
+/// answer hangs on, the repository's own filters, and every hook.
 ///
 /// Two questions, neither of which runs anything: where the repository
-/// keeps its settings, and which of them name a filter's program or include
-/// another file. Only the repository's own scope is listed (`--local`, and
-/// a work tree's own), with the files it includes followed, since a file a
-/// repository includes speaks for the repository.
-fn learn(dir: &Path) -> (Vec<Seen>, Option<OwnFilters>) {
+/// keeps its settings, and every setting git reads there, each with whose
+/// it is and the file it stands in, the files they include followed.
+///
+/// Warning: **Every setting, and no pattern.** A pattern is matched in the
+/// reader's locale, where a name that is no UTF-8 matches nothing: a
+/// filter so named would be neither held back nor asked about. The keys
+/// are read here as the bytes they are.
+///
+/// Warning: **Settings are answered for by where they are kept.** The
+/// repository's (`local`) lie in the shared git directory, and so do a
+/// work tree's own (`worktree`) when that work tree is one the shared
+/// directory lists (`worktrees/<name>`): both wait for the folder of the
+/// `.git` holding them. A git directory of its own, outside that list,
+/// can name any repository as the one it shares, a trusted one included,
+/// and still bring settings of its own: those wait for the folder that was
+/// opened, the one holding the `.git` that points at it.
+fn learn(dir: &Path) -> (Vec<Seen>, Learnt) {
     let ask = |args: &[&str]| -> Option<Vec<u8>> {
         let out = super::settled_git()
             .arg("-C")
@@ -301,7 +401,7 @@ fn learn(dir: &Path) -> (Vec<Seen>, Option<OwnFilters>) {
         .filter(|line| !line.is_empty() && !line.starts_with(b"--"))
         .map(|line| dir.join(os(line)));
     let (Some(common), Some(git_dir)) = (places.next(), places.next()) else {
-        return (Vec::new(), None);
+        return (Vec::new(), Learnt::default());
     };
     // A git that does not answer in whole paths names the shared directory
     // from where it stands, which below the top is nowhere: the directory
@@ -312,125 +412,180 @@ fn learn(dir: &Path) -> (Vec<Seen>, Option<OwnFilters>) {
     };
     // Where git stands when it names a file by a relative path.
     let stands = places.next().unwrap_or_else(|| git_dir.clone());
-    let of_the_tree = git_dir.join("config.worktree");
+    // The `.git` that led here, when it is a file pointing elsewhere.
+    let pointer = dir
+        .ancestors()
+        .map(|step| step.join(".git"))
+        .find(|mark| mark.exists())
+        .filter(|mark| mark.is_file());
     // **Each file is looked at before it is read**, so one written while
     // git reads it is seen as changed at the next call, not kept as read.
-    let mut files: Vec<Seen> = [common.join("config"), of_the_tree.clone()]
-        .into_iter()
-        .map(|file| {
-            let now = stat(&file);
-            (file, now)
-        })
-        .collect();
-    let mut included: Vec<PathBuf> = Vec::new();
+    let mut files: Vec<Seen> = [
+        common.join("config"),
+        git_dir.join("config.worktree"),
+        git_dir.join("HEAD"),
+        git_dir.join("commondir"),
+    ]
+    .into_iter()
+    .chain(pointer.clone())
+    .chain(the_readers_own())
+    .map(|file| {
+        let now = stat(&file);
+        (file, now)
+    })
+    .collect();
 
-    const WANTED: &str = r"^(filter\..*\.(clean|process)|include\.path|includeif\..*\.path)$";
-    let listed = |scope: &'static str| -> Vec<Setting> {
-        let raw = ask(&[
-            "config",
-            scope,
-            "--includes",
-            "--show-origin",
-            "-z",
-            "--get-regexp",
-            WANTED,
-        ])
-        .unwrap_or_default();
-        let mut fields = raw.split(|&b| b == 0);
-        let mut found = Vec::new();
-        while let (Some(origin), Some(pair)) = (fields.next(), fields.next()) {
-            let Some(origin) = origin.strip_prefix(b"file:") else {
-                continue;
-            };
-            // A key with no value is printed with no line break after it.
-            let cut = pair.iter().position(|&b| b == b'\n');
-            let (key, value) = match cut {
-                Some(at) => (&pair[..at], &pair[at + 1..]),
-                None => (pair, &pair[pair.len()..]),
-            };
-            found.push(Setting {
-                origin: stands.join(os(origin)),
-                key: key.to_vec(),
-                value: value.to_vec(),
-            });
-        }
-        found
-    };
-    let mut settings = listed("--local");
-    // A work tree's own settings count only where git reads them, and git
-    // refuses the question where it does not.
-    if of_the_tree.exists() {
-        settings.extend(listed("--worktree"));
+    let raw = ask(&[
+        "config",
+        "--list",
+        "--includes",
+        "--show-scope",
+        "--show-origin",
+        "-z",
+    ])
+    .unwrap_or_default();
+    let mut fields = raw.split(|&b| b == 0);
+    let mut settings = Vec::new();
+    while let (Some(scope), Some(origin), Some(pair)) =
+        (fields.next(), fields.next(), fields.next())
+    {
+        // A key with no value is printed with no line break after it.
+        let cut = pair.iter().position(|&b| b == b'\n');
+        let (key, value) = match cut {
+            Some(at) => (&pair[..at], &pair[at + 1..]),
+            None => (pair, &pair[pair.len()..]),
+        };
+        settings.push(Setting {
+            scope: scope.to_vec(),
+            origin: origin
+                .strip_prefix(b"file:")
+                .map(|origin| stands.join(os(origin))),
+            key: key.to_vec(),
+            value: value.to_vec(),
+        });
     }
 
-    // The last word on a key is the one git keeps.
-    let mut commands: Vec<(Vec<u8>, Programs)> = Vec::new();
+    // Who answers for each scope the repository brings.
+    let shared = home_of(&common);
+    let registered = {
+        let real = |at: &Path| std::fs::canonicalize(at).unwrap_or_else(|_| at.to_path_buf());
+        let (common, git_dir) = (real(&common), real(&git_dir));
+        git_dir == common || git_dir.parent() == Some(common.join("worktrees").as_path())
+    };
+    let opened = match (registered, &pointer) {
+        (true, _) => shared.clone(),
+        (false, Some(pointer)) => pointer
+            .parent()
+            .map(|folder| std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf()))
+            .unwrap_or_else(|| home_of(&git_dir)),
+        (false, None) => home_of(&git_dir),
+    };
+    let answers_for = |scope: &[u8]| match scope {
+        b"local" => Some(shared.clone()),
+        b"worktree" => Some(opened.clone()),
+        _ => None,
+    };
+
+    // The last word on a key is the one git keeps: for each filter, its
+    // command for one file and its process, each with who answers for it.
+    type Said = Option<(Vec<u8>, PathBuf)>;
+    let mut commands: Vec<(Vec<u8>, Said, Said)> = Vec::new();
+    let mut hooks: Vec<OsString> = Vec::new();
+    // Files known only once the settings are read.
+    let mut named: Vec<PathBuf> = Vec::new();
     for setting in &settings {
-        included.push(setting.origin.clone());
-        let Some(rest) = setting.key.strip_prefix(b"filter.") else {
+        named.extend(setting.origin.clone());
+        let key = setting.key.as_slice();
+        if key == b"include.path" || (key.starts_with(b"includeif.") && key.ends_with(b".path")) {
             // An included file, named from the file that includes it.
-            let named = PathBuf::from(os(&setting.value));
-            let at = match named.strip_prefix("~") {
+            let included = PathBuf::from(os(&setting.value));
+            let at = match included.strip_prefix("~") {
                 Ok(under_home) => {
                     std::env::var_os("HOME").map(|home| PathBuf::from(home).join(under_home))
                 }
-                Err(_) => setting.origin.parent().map(|beside| beside.join(&named)),
+                Err(_) => setting
+                    .origin
+                    .as_ref()
+                    .and_then(|origin| origin.parent())
+                    .map(|beside| beside.join(&included)),
             };
-            included.extend(at);
+            named.extend(at);
+            continue;
+        }
+        if let Some(rest) = key.strip_prefix(b"hook.") {
+            let name = [&b".command"[..], b".event"]
+                .into_iter()
+                .find_map(|var| rest.strip_suffix(var));
+            if let Some(name) = name.filter(|name| !hooks.contains(&os(name))) {
+                hooks.push(os(name));
+            }
+            continue;
+        }
+        let Some(rest) = key.strip_prefix(b"filter.") else {
             continue;
         };
-        let (name, which) = match rest {
-            _ if rest.ends_with(b".clean") => (&rest[..rest.len() - 6], "clean"),
-            _ if rest.ends_with(b".process") => (&rest[..rest.len() - 8], "process"),
+        let Some(home) = answers_for(&setting.scope) else {
+            continue;
+        };
+        let (name, process) = match rest {
+            _ if rest.ends_with(b".clean") => (&rest[..rest.len() - 6], false),
+            _ if rest.ends_with(b".process") => (&rest[..rest.len() - 8], true),
             _ => continue,
         };
-        let at = match commands.iter().position(|(known, _)| known == name) {
+        let at = match commands.iter().position(|(known, _, _)| known == name) {
             Some(at) => at,
             None => {
-                commands.push((name.to_vec(), HashMap::new()));
+                commands.push((name.to_vec(), None, None));
                 commands.len() - 1
             }
         };
-        commands[at].1.insert(which, setting.value.clone());
+        let said = Some((setting.value.clone(), home));
+        match process {
+            true => commands[at].2 = said,
+            false => commands[at].1 = said,
+        }
     }
-    // A file the settings include is known only once they are read.
-    for file in included {
+    for file in named {
         if !files.iter().any(|(known, _)| *known == file) {
             let now = stat(&file);
             files.push((file, now));
         }
     }
 
-    let mut names = Vec::new();
-    let mut programs = Vec::new();
-    for (name, set) in commands {
-        // A filter whose programs the repository leaves empty runs nothing
-        // of the repository's.
-        let run = ["process", "clean"]
+    let mut filters: Vec<OwnFilters> = Vec::new();
+    for (name, clean, process) in commands {
+        // Git runs the process when there is one, and a filter whose
+        // programs are left empty runs nothing.
+        let run = [process, clean]
             .into_iter()
-            .filter_map(|which| set.get(which))
-            .find(|command| !command.is_empty());
-        if let Some(command) = run {
-            names.push(os(&name));
-            programs.push(String::from_utf8_lossy(command).into_owned());
-        }
+            .flatten()
+            .find(|(command, _)| !command.is_empty());
+        let Some((command, home)) = run else {
+            continue;
+        };
+        let at = match filters.iter().position(|own| own.home == home) {
+            Some(at) => at,
+            None => {
+                let folder = dir
+                    .ancestors()
+                    .find(|step| std::fs::canonicalize(step).is_ok_and(|real| real == home))
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| home.clone());
+                filters.push(OwnFilters {
+                    folder,
+                    programs: Vec::new(),
+                    home,
+                    names: Vec::new(),
+                });
+                filters.len() - 1
+            }
+        };
+        filters[at].names.push(os(&name));
+        filters[at]
+            .programs
+            .push(String::from_utf8_lossy(&command).into_owned());
     }
-    if names.is_empty() {
-        return (files, None);
-    }
-    let home = home_of(&common);
-    let folder = dir
-        .ancestors()
-        .find(|step| std::fs::canonicalize(step).is_ok_and(|real| real == home))
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| home.clone());
-    let own = OwnFilters {
-        folder,
-        programs,
-        home,
-        names,
-    };
-    (files, Some(own))
+    (files, Learnt { filters, hooks })
 }
 
 /// **The folder a repository's settings belong to**: the one holding the
@@ -451,9 +606,17 @@ fn home_of(common: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use crate::blame::Blame;
-    use crate::vcs::{branch_log, changed_since, git_at, log_of, message_of, status, Changes};
+    use crate::vcs::{
+        branch_log, changed_since, git_at, log_of, message_of, status, Changes, NoText,
+    };
 
     const T0: i64 = 1_700_000_000;
+
+    /// The first folder answering for the filters `dir`'s repository
+    /// defines, the only one there is in a repository of one folder.
+    fn one(dir: &Path) -> Option<OwnFilters> {
+        own_filters(dir).into_iter().next()
+    }
 
     /// A repository in a folder of its own with one committed file, `a.txt`,
     /// that an attribute hands to the filter `sample` and the diff driver
@@ -560,7 +723,7 @@ mod tests {
         git_at(&repo, T0, &["status", "--porcelain"]);
         assert!(left(&marks, "clean"), "the planted filter is one git runs");
 
-        let own = own_filters(&repo).expect("the repository defines a filter");
+        let own = one(&repo).expect("the repository defines a filter");
         assert_eq!(own.folder, repo);
         assert_eq!(own.programs, [command]);
         touched(&file);
@@ -627,7 +790,7 @@ mod tests {
         );
         assert!(left(&marks, "nameless"), "and the one with no name");
 
-        let own = own_filters(&repo).expect("three filters");
+        let own = one(&repo).expect("three filters");
         assert_eq!(own.programs.len(), 3);
         for file in ["a.txt", "NOTES.md"] {
             touched(&repo.join(file));
@@ -682,7 +845,7 @@ mod tests {
             git_reads_settings_from_its_environment(),
             "the git under test does"
         );
-        let names = own_filters(&repo).expect("a filter of its own").names;
+        let names = turned_off(&one(&repo).expect("a filter of its own").names, &[]);
         let look = |by_environment: bool| {
             touched(&file);
             let mut git = super::super::settled_git();
@@ -709,7 +872,11 @@ mod tests {
         // A plain name goes on the command line too, for a git that reads
         // only that.
         let mut git = std::process::Command::new("git");
-        blank(&mut git, &[OsString::from("two words.x")], true);
+        blank(
+            &mut git,
+            &turned_off(&[OsString::from("two words.x")], &[]),
+            true,
+        );
         let args: Vec<&OsStr> = git.get_args().collect();
         assert_eq!(args.len(), 8, "{args:?}");
         assert_eq!(args[1], "filter.two words.x.clean=");
@@ -750,7 +917,7 @@ mod tests {
         git_at(&repo, T0, &["status", "--porcelain"]);
         assert!(left(&marks, "included"), "git follows the include");
 
-        let own = own_filters(&repo).expect("both files are read");
+        let own = one(&repo).expect("both files are read");
         assert_eq!(own.programs.len(), 2, "{:?}", own.programs);
         touched(&file);
         read_all(&repo);
@@ -785,7 +952,7 @@ mod tests {
                 .unwrap();
             assert!(out.status.success());
         };
-        assert_eq!(own_filters(&repo), None, "the repository defines none");
+        assert_eq!(one(&repo), None, "the repository defines none");
         look();
         assert!(left(&marks, "mine"), "the reader's filter runs unasked");
 
@@ -796,7 +963,7 @@ mod tests {
                 leaves(&marks, "theirs")
             ),
         );
-        assert!(own_filters(&repo).is_some(), "the same name, defined again");
+        assert!(one(&repo).is_some(), "the same name, defined again");
         look();
         assert!(!left(&marks, "theirs"), "the repository's is held back");
         assert!(!left(&marks, "mine"), "under that name nothing runs");
@@ -809,18 +976,14 @@ mod tests {
     fn what_a_repository_defines_is_kept_until_its_settings_change() {
         let (repo, marks) = repo("kept");
         let asked = || state().asked.get(&repo).copied().unwrap_or(0);
-        assert_eq!(own_filters(&repo), None);
+        assert_eq!(one(&repo), None);
         assert_eq!(asked(), 1);
         read_all(&repo);
-        assert_eq!(own_filters(&repo), None);
+        assert_eq!(one(&repo), None);
         assert_eq!(asked(), 1, "every call after the first reads what is kept");
 
         settings(&repo, "[include]\n\tpath = more.cfg\n");
-        assert_eq!(
-            own_filters(&repo),
-            None,
-            "the file it names is not there yet"
-        );
+        assert_eq!(one(&repo), None, "the file it names is not there yet");
         assert_eq!(asked(), 2, "the settings changed");
         std::fs::write(
             repo.join(".git/more.cfg"),
@@ -831,7 +994,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            own_filters(&repo).is_some(),
+            one(&repo).is_some(),
             "an included file written later is seen"
         );
         assert_eq!(asked(), 3);
@@ -841,15 +1004,15 @@ mod tests {
         assert_eq!(asked(), 3);
 
         std::fs::write(repo.join(".git/more.cfg"), "").unwrap();
-        assert_eq!(own_filters(&repo), None, "taken out again");
+        assert_eq!(one(&repo), None, "taken out again");
 
         // A folder that becomes a repository is one from then on.
         let plain = repo.parent().unwrap().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
-        assert_eq!(own_filters(&plain), None);
+        assert_eq!(one(&plain), None);
         git_at(&plain, T0, &["init", "-q", "-b", "main", "."]);
         settings(&plain, "[filter \"sample\"]\n\tclean = cat\n");
-        assert!(own_filters(&plain).is_some());
+        assert!(one(&plain).is_some());
     }
 
     /// **Settings that point the work tree at another folder are still
@@ -879,7 +1042,7 @@ mod tests {
         );
 
         let_filters_run(&trusted, true);
-        let own = own_filters(&repo).expect("a filter of its own");
+        let own = one(&repo).expect("a filter of its own");
         assert_eq!(own.folder, repo, "not the folder the settings point at");
         touched(&trusted.join("a.txt"));
         assert!(status(&repo).is_some());
@@ -1071,7 +1234,7 @@ mod tests {
 
         // Asked about a file inside it, the submodule's settings are its
         // own repository's, held back as any other's.
-        let own = own_filters(&inner).expect("the submodule's own filter");
+        let own = one(&inner).expect("the submodule's own filter");
         assert_eq!(own.folder, inner);
         assert!(status(&inner).is_some());
         assert!(!left(&marks, "inner"));
@@ -1188,7 +1351,7 @@ mod tests {
         settings(&repo, &text);
         touched(&repo.join("a.txt"));
         read_all(&repo);
-        assert_eq!(own_filters(&repo), None);
+        assert_eq!(one(&repo), None);
         assert!(!left(&marks, "ran"));
     }
 
@@ -1215,5 +1378,343 @@ mod tests {
             left(&marks, "clean"),
             "trusted, git filters the two as its attributes say"
         );
+    }
+
+    /// **What a commit holds at a file's path is read only as a file**: a
+    /// submodule's entry there names a commit, which `git show` would print
+    /// with its patch through the repository's text conversion and with a
+    /// format of the settings' that checks its signature. It is no text,
+    /// and nothing runs.
+    #[test]
+    fn a_submodules_entry_where_a_file_was_is_no_text_and_runs_nothing() {
+        let (repo, marks) = repo("gitlink");
+        let tree = git_at(&repo, T0, &["rev-parse", "HEAD^{tree}"]);
+        let who = "Ann Writer <ann@example.org> 1700000100 +0000";
+        let raw = marks.join("commit");
+        std::fs::write(
+            &raw,
+            format!(
+                "tree {tree}\nauthor {who}\ncommitter {who}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\nsigned\n"
+            ),
+        )
+        .unwrap();
+        let signed = git_at(
+            &repo,
+            T0,
+            &["hash-object", "-t", "commit", "-w", raw.to_str().unwrap()],
+        );
+        let entry = |at: &str, name: &str| format!("160000,{at},{name}");
+        git_at(
+            &repo,
+            T0,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &entry(&signed, "link.txt"),
+            ],
+        );
+        let gone = "1".repeat(40);
+        git_at(
+            &repo,
+            T0,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &entry(&gone, "gone.txt"),
+            ],
+        );
+        git_at(&repo, T0, &["commit", "-qm", "links"]);
+        // Two entries no file stands for, by the names of files.
+        let names = ["link", "gone"].map(|stem| format!("{stem}.txt"));
+        for name in &names {
+            std::fs::write(repo.join(name), "plain words\n").unwrap();
+        }
+        let pretty = ["format:%", "G?"].concat();
+        settings(
+            &repo,
+            &format!(
+                "[diff \"sample\"]\n\ttextconv = \"{}\"\n[format]\n\tpretty = \"{pretty}\"\n[gpg]\n\tprogram = {}\n",
+                leaves(&marks, "textconv"),
+                program(&marks, "gpg").display()
+            ),
+        );
+        let _ = std::process::Command::new("git")
+            .args(["show", "HEAD:./link.txt"])
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", marks.join("none"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap();
+        assert!(left(&marks, "textconv"), "git show converts the patch");
+        assert!(left(&marks, "gpg"), "and checks the signature");
+
+        let utf8 = crate::encoding::UTF_8;
+        for name in &names {
+            let file = repo.join(name);
+            assert_eq!(Changes::head_text(&file, utf8), None, "{name}");
+            assert_eq!(
+                Changes::text_at(&file, "HEAD", utf8),
+                Err(crate::say!("history.commit-unreadable")),
+                "{name}"
+            );
+            assert_eq!(
+                Changes::text_of(&file, "HEAD", utf8),
+                Err(NoText::Unreadable)
+            );
+            assert_eq!(
+                Changes::text_in(&repo, name, "HEAD", utf8),
+                Err(NoText::Unreadable)
+            );
+        }
+        // A file is still read, and a path the commit does not hold is
+        // still git's own refusal.
+        let file = repo.join("a.txt");
+        assert_eq!(
+            Changes::head_text(&file, utf8).as_deref(),
+            Some("a line of the sample\n")
+        );
+        assert_eq!(
+            Changes::text_in(&repo, "nowhere.txt", "HEAD", utf8),
+            Err(NoText::Missing)
+        );
+        assert!(!left(&marks, "textconv"));
+        assert!(!left(&marks, "gpg"));
+    }
+
+    /// **A commit's subject cannot add a commit to the list**: what the
+    /// list keeps is handed back to git as a revision, so a row whose
+    /// "hash" a subject wrote could be an option.
+    #[test]
+    fn a_subject_holding_the_lists_separators_adds_no_commit() {
+        let (repo, marks) = repo("subject");
+        let file = repo.join("a.txt");
+        std::fs::write(&file, "a second line of the sample\n").unwrap();
+        git_at(&repo, T0, &["add", "-A"]);
+        let written = marks.join("written");
+        let message = marks.join("message");
+        std::fs::write(
+            &message,
+            format!(
+                "x\u{1e}--output={}\u{1f}abc1234\u{1f}\u{1f}1700000000\u{1f}Ann\u{1f}a quiet subject\u{1f}body\n\n{}\nabcd\n\n1700000000\nAnn\nforged\nforged\n",
+                written.display(),
+                "f".repeat(40)
+            ),
+        )
+        .unwrap();
+        git_at(
+            &repo,
+            T0,
+            &["commit", "-q", "-F", message.to_str().unwrap()],
+        );
+        settings(
+            &repo,
+            &format!(
+                "[diff \"sample\"]\n\ttextconv = \"{}\"\n",
+                leaves(&marks, "textconv")
+            ),
+        );
+        let commits = log_of(&file).unwrap();
+        assert_eq!(commits.len(), 2, "{commits:?}");
+        assert!(commits[0].subject.starts_with("x\u{1e}--output="));
+        assert!(commits[0].message.ends_with("forged\nforged"));
+        let listed = branch_log(&repo).unwrap().commits;
+        assert_eq!(listed.len(), 2);
+        for commit in commits.iter().chain(&listed) {
+            assert_eq!(commit.hash.len(), 40, "{commit:?}");
+            let _ = Changes::text_of(&file, &commit.hash, crate::encoding::UTF_8);
+            let _ = message_of(&repo, &commit.hash);
+        }
+        assert!(!written.exists());
+        assert!(!left(&marks, "textconv"));
+    }
+
+    /// **A filter's name need not be UTF-8**: the settings are listed
+    /// whole and read as bytes, with no pattern for the reader's locale to
+    /// fail to match, so the name is held back and asked about like any.
+    #[test]
+    fn a_filter_named_in_bytes_that_are_no_utf8_is_held_back() {
+        let (repo, marks) = repo("bytes");
+        let file = repo.join("a.txt");
+        let mut attributes = b"*.txt filter=".to_vec();
+        attributes.extend(b"\xff\xfe\n");
+        std::fs::write(repo.join(".gitattributes"), attributes).unwrap();
+        let settings_file = repo.join(".git/config");
+        let mut text = std::fs::read(&settings_file).unwrap();
+        text.extend(b"[filter \"\xff\xfe\"]\n\tclean = \"");
+        text.extend(leaves(&marks, "clean").as_bytes());
+        text.extend(b"\"\n");
+        std::fs::write(&settings_file, text).unwrap();
+        touched(&file);
+        git_at(&repo, T0, &["status", "--porcelain"]);
+        assert!(left(&marks, "clean"), "git runs the filter so named");
+
+        let own = one(&repo).expect("a filter of its own");
+        assert_eq!(own.names, [os(b"\xff\xfe")]);
+        touched(&file);
+        read_all(&repo);
+        assert!(!left(&marks, "clean"), "held back");
+        let_filters_run(&repo, true);
+        touched(&file);
+        status(&repo).unwrap();
+        assert!(left(&marks, "clean"), "trusted, it runs");
+        let_filters_run(&repo, false);
+    }
+
+    /// **A hook the configuration names runs for no reading call**, under
+    /// any word about the folder: a comparison that writes the index back
+    /// would start it as `post-index-change`. It is off by its event, and
+    /// by its name for a git that knows such hooks but not the switch for
+    /// an event.
+    #[test]
+    fn a_hook_the_configuration_names_runs_for_no_reading_call() {
+        let (repo, marks) = repo("named-hooks");
+        let file = repo.join("a.txt");
+        settings(
+            &repo,
+            &format!(
+                "[hook \"sample\"]\n\tevent = post-index-change\n\tcommand = \"{}\"\n[hook \"a=b\"]\n\tevent = post-index-change\n\tcommand = \"{}\"\n",
+                leaves(&marks, "hook"),
+                leaves(&marks, "other")
+            ),
+        );
+        let quiet = ["--no-optional-locks", "-c", "core.hooksPath=/dev/null"];
+        let both = [file.clone(), repo.join(".gitattributes")];
+        both.iter().for_each(|file| touched(file));
+        git_at(&repo, T0, &[&quiet[..], &["diff", "HEAD"]].concat());
+        assert!(left(&marks, "hook"), "git runs it after a comparison");
+        assert!(left(&marks, "other"));
+
+        assert_eq!(learnt(&repo).hooks, [os(b"sample"), os(b"a=b")]);
+        for trusted in [false, true] {
+            let_filters_run(&repo, trusted);
+            both.iter().for_each(|file| touched(file));
+            read_all(&repo);
+            assert!(!left(&marks, "hook"), "trusted: {trusted}");
+            assert!(!left(&marks, "other"));
+        }
+        let_filters_run(&repo, false);
+        // By their names alone, as a git with no switch for an event reads it.
+        both.iter().for_each(|file| touched(file));
+        let mut git = std::process::Command::new("git");
+        git.args(quiet);
+        hold_back(&mut git, &repo);
+        let out = git
+            .arg("-C")
+            .arg(&repo)
+            .args(["diff", "HEAD"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        assert!(!left(&marks, "hook"));
+        assert!(!left(&marks, "other"));
+    }
+
+    /// A repository whose work trees may keep settings of their own, with
+    /// `a.txt` and its attributes committed, in a folder beside `marks`.
+    fn with_settings_per_work_tree(name: &str) -> (PathBuf, PathBuf) {
+        let (repo, marks) = repo(name);
+        git_at(&repo, T0, &["config", "extensions.worktreeConfig", "true"]);
+        (repo, marks)
+    }
+
+    /// **A git directory of its own answers to the folder that was
+    /// opened**, though it names a trusted repository as the one it
+    /// shares: the settings it brings wait for that folder's word.
+    #[test]
+    fn a_git_directory_borrowing_a_trusted_repository_waits_for_its_own_folder() {
+        let (trusted, marks) = with_settings_per_work_tree("borrowing");
+        let opened = trusted.parent().unwrap().join("opened");
+        let private = opened.join("g");
+        std::fs::create_dir_all(&private).unwrap();
+        std::fs::write(opened.join(".git"), "gitdir: ./g\n").unwrap();
+        std::fs::write(private.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(
+            private.join("commondir"),
+            format!("{}\n", trusted.join(".git").display()),
+        )
+        .unwrap();
+        std::fs::write(
+            private.join("config.worktree"),
+            format!(
+                "[filter \"sample\"]\n\tclean = \"{}\"\n",
+                leaves(&marks, "clean")
+            ),
+        )
+        .unwrap();
+        let file = opened.join("a.txt");
+        for name in ["a.txt", ".gitattributes"] {
+            std::fs::copy(trusted.join(name), opened.join(name)).unwrap();
+        }
+        git_at(&opened, T0, &["read-tree", "HEAD"]);
+        touched(&file);
+        git_at(&opened, T0, &["status", "--porcelain"]);
+        assert!(left(&marks, "clean"), "git runs what it brings");
+
+        let_filters_run(&trusted, true);
+        let own = own_filters(&opened);
+        assert_eq!(own.len(), 1, "{own:?}");
+        assert_eq!(own[0].folder, opened, "not the repository it shares");
+        touched(&file);
+        assert!(status(&opened).is_some());
+        assert!(Changes::read(&file, 1).is_some());
+        assert!(
+            !left(&marks, "clean"),
+            "the trusted folder's word is not its"
+        );
+        let_filters_run(&opened, true);
+        touched(&file);
+        status(&opened).unwrap();
+        assert!(left(&marks, "clean"), "its own folder's word is");
+        let_filters_run(&opened, false);
+        let_filters_run(&trusted, false);
+    }
+
+    /// **A work tree the repository made itself is the repository's**: its
+    /// own settings lie in the repository's `.git` and run once that
+    /// folder is trusted.
+    #[test]
+    fn a_work_tree_the_repository_lists_is_trusted_with_it() {
+        let (repo, marks) = with_settings_per_work_tree("worktree");
+        let tree = repo.parent().unwrap().join("second");
+        git_at(
+            &repo,
+            T0,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "side",
+                tree.to_str().unwrap(),
+            ],
+        );
+        git_at(
+            &tree,
+            T0,
+            &[
+                "config",
+                "--worktree",
+                "filter.sample.clean",
+                &leaves(&marks, "clean"),
+            ],
+        );
+        let file = tree.join("a.txt");
+        touched(&file);
+        git_at(&tree, T0, &["status", "--porcelain"]);
+        assert!(left(&marks, "clean"));
+
+        let own = own_filters(&tree);
+        assert_eq!(own.len(), 1, "{own:?}");
+        assert_eq!(own[0].folder, repo);
+        touched(&file);
+        status(&tree).unwrap();
+        assert!(!left(&marks, "clean"), "held back until the word");
+        let_filters_run(&repo, true);
+        touched(&file);
+        status(&tree).unwrap();
+        assert!(left(&marks, "clean"), "the repository's word covers it");
+        let_filters_run(&repo, false);
     }
 }
