@@ -42,12 +42,37 @@ impl Editor {
         // something that went wrong.
         if let Err(EditorError::Io(why)) = &outcome {
             crate::diag::note("error", &format!("{}\n{why}", line.trim()));
+            self.say_where_the_old_text_is(why);
         }
         // Every save a command made is kept as a version before the command
         // answers — `:wq` answers by leaving.
         self.keep_saved_versions();
         self.keep_the_view_whole();
         outcome
+    }
+
+    /// **A save that lost the file and kept its old text elsewhere says
+    /// where in the central window** ([`crate::buffer::OldTextKept`]): the
+    /// path is the one thing the reader needs whole, and a status line cuts
+    /// a long one in the middle. Nothing for any other failure.
+    pub(super) fn say_where_the_old_text_is(&mut self, why: &std::io::Error) {
+        let Some(kept) = why
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<crate::buffer::OldTextKept>())
+        else {
+            return;
+        };
+        self.query = Some(Query {
+            title: say!("write.oversize-title"),
+            body: kept.to_string(),
+            choices: vec![Answer {
+                key: 'y',
+                label: say!("search.undone-ok"),
+            }],
+            what: Asking::OldTextKept,
+            about: None,
+            paths: Vec::new(),
+        });
     }
 
     /// **A range written backwards asks before it runs** (vim's 「Backwards
@@ -1967,7 +1992,7 @@ impl Editor {
                 _ => self.go_on_replacing(),
             },
             // 一顆按鈕的窗，按了就關——它不問什麼，只是不讓那句話從狀態欄滑過去。
-            Asking::ReplaceUndoneInPart => {}
+            Asking::ReplaceUndoneInPart | Asking::OldTextKept => {}
             // Answered before the choices are read, above.
             Asking::TrashFile { .. } => {}
             // **The front end keeps the answer**: it runs the servers and

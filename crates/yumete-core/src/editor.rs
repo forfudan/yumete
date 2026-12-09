@@ -5123,6 +5123,11 @@ enum Asking {
     /// 一個按鈕的窗，不是問句：名單可以有三十行，而「這幾個檔**没有**復原」是最
     /// 不該從狀態欄滑過去的一句話。IntelliJ 同樣用一扇窗交代它。
     ReplaceUndoneInPart,
+    /// **A save failed halfway and the old text could not be put back**:
+    /// where the one whole copy of it is, said in the central window, whose
+    /// body takes the path whole on as many rows as it needs; the status
+    /// line would cut it. One button, as the window above.
+    OldTextKept,
     /// **`d` on a picker's list**: move this file or folder to the trash.
     /// Only `y` does; every other key keeps it ([`Editor::answer_query`]).
     TrashFile { path: PathBuf },

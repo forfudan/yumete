@@ -2887,7 +2887,9 @@ impl Buffer {
             self.encoding,
             &crate::encoding::with_references(self.encoding, &text),
         );
-        write_bytes_atomically_like(path, None, |file| file.write_all(&bytes))
+        write_bytes_atomically_like(path, None, self.copies_dir.as_deref(), |file| {
+            file.write_all(&bytes)
+        })
     }
 
     /// **父目錄不在就不寫**，`force`（`:w!`）＝ 把它建出來。
@@ -2976,7 +2978,9 @@ impl Buffer {
             return Err(io::Error::other(found));
         }
         let bytes = crate::encoding::encode(self.encoding, &text);
-        write_bytes_atomically_like(path, like, |file| file.write_all(&bytes))
+        write_bytes_atomically_like(path, like, self.copies_dir.as_deref(), |file| {
+            file.write_all(&bytes)
+        })
     }
 
     /// The write itself. `mark` says whether the BOM the file arrived with goes
@@ -3000,7 +3004,7 @@ impl Buffer {
         mark: bool,
         finish: bool,
     ) -> io::Result<()> {
-        write_bytes_atomically_like(path, like, |file| {
+        write_bytes_atomically_like(path, like, self.copies_dir.as_deref(), |file| {
             // **The mark the file arrived with goes back on** (#310). Three
             // bytes, and for prose nobody would miss them — but a `.csv` is
             // read by somebody else's program, and Excel takes their absence
@@ -4040,13 +4044,16 @@ pub fn write_binary_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// [`write_bytes_atomically`], taking the new file's permissions from `like`
-/// when `path` has none of its own yet. See [`Buffer::write_atomically_like`].
+/// when `path` has none of its own yet (see [`Buffer::write_atomically_like`]),
+/// and keeping a spare copy of the old bytes in `spare` when one is needed
+/// and cannot stand beside the file ([`write_in_place`]).
 fn write_bytes_atomically_like(
     path: &Path,
     like: Option<&Path>,
+    spare: Option<&Path>,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
-    write_bytes_with_model(path, like, write)
+    write_bytes_with_model(path, like, spare, write)
 }
 
 /// **Which file a write to `path` would actually replace.**
@@ -4154,12 +4161,13 @@ fn write_bytes_atomically(
     path: &Path,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
-    write_bytes_with_model(path, None, write)
+    write_bytes_with_model(path, None, None, write)
 }
 
 fn write_bytes_with_model(
     path: &Path,
     like: Option<&Path>,
+    spare: Option<&Path>,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
     // Through the link, not over it: a chapter that is a symlink into a sync
@@ -4207,8 +4215,7 @@ fn write_bytes_with_model(
     {
         use std::os::unix::fs::MetadataExt;
         if fs::metadata(&path).is_ok_and(|m| m.nlink() > 1) {
-            let aside = temp_path_for(&path);
-            return write_in_place(&path, &aside, write);
+            return write_in_place(&path, &[dir.as_path()], write);
         }
     }
     let tmp = temp_path_for(&path);
@@ -4217,19 +4224,21 @@ fn write_bytes_with_model(
     // to.** The user may write the file and not make one beside it (a
     // shared folder, a mount that gives out single files), so the text goes
     // in place, its old bytes kept outside the folder until the new ones
-    // are on disk.
+    // are on disk: where the recovery copies are kept, which no restart
+    // clears, or in the temporary folder for a write that has no such
+    // place.
     #[cfg(unix)]
     if created
         .as_ref()
         .is_err_and(|err| err.kind() == io::ErrorKind::PermissionDenied)
         && fs::metadata(&path).is_ok_and(|m| m.is_file())
     {
-        let aside = match temp_path_for(&path).file_name() {
-            Some(name) => std::env::temp_dir().join(name),
-            None => std::env::temp_dir(),
-        };
-        return write_in_place(&path, &aside, write);
+        let temporary = std::env::temp_dir();
+        let places: Vec<&Path> = spare.into_iter().chain([temporary.as_path()]).collect();
+        return write_in_place(&path, &places, write);
     }
+    #[cfg(not(unix))]
+    let _ = spare;
     // Every way out of the write leaves the directory as it found it, not only
     // the rename: a disk-full `:w` on a 9.6 MB novel must not leave a temporary
     // file beside the manuscript, once per attempt.
@@ -4285,27 +4294,56 @@ fn write_bytes_with_model(
     Ok(())
 }
 
+/// **A write that failed halfway and could not put the old text back**:
+/// `at` is the one whole copy of it left. The error a save answers with
+/// then, so whoever shows it can show where the copy is in full.
+#[derive(Debug)]
+pub struct OldTextKept {
+    pub at: PathBuf,
+}
+
+impl std::fmt::Display for OldTextKept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&say!("buffer.in-place-lost", self.at.display().to_string()))
+    }
+}
+
+impl std::error::Error for OldTextKept {}
+
 /// Overwrite `path` itself rather than replace it, keeping its old bytes in
-/// `aside` until the new ones are on disk — vim's `backupcopy=yes`.
+/// a spare copy until the new ones are on disk — vim's `backupcopy=yes`.
+/// The copy goes in the first of `places` that takes it.
 ///
-/// Warning: **Not atomic, which is why the copy exists.** A failure halfway leaves a
-/// cut-short file under the writer's own name; the old bytes are then copied
-/// back. Only when that fails as well is the copy left where it is, and the
-/// message names it, since it is the one whole version left. A file with
-/// more than one hard link takes this road, and one in a folder that takes
-/// no new file; Unix only.
+/// **The file is opened for writing before anything is copied**: one that
+/// will not open was never touched, the error is the system's with the
+/// file's name before it, and nothing is left anywhere.
+///
+/// Warning: **Not atomic, which is why the copy exists**, and why it is on disk,
+/// its folder's entry with it, before the file is cut. A failure halfway
+/// leaves a cut-short file under the writer's own name; the old bytes are
+/// then copied back. Only when that fails as well is the copy left where it
+/// is, and the error names it ([`OldTextKept`]), since it is the one whole
+/// version left; every other way out removes it. A file with more than one
+/// hard link takes this road, and one in a folder that takes no new file;
+/// Unix only.
 #[cfg(unix)]
 fn write_in_place(
     path: &Path,
-    aside: &Path,
+    places: &[&Path],
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
-    fs::copy(path, aside)?;
-    let overwrite = |fill: &mut dyn FnMut(&mut fs::File) -> io::Result<()>| -> io::Result<()> {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(path)?;
+    use std::io::Seek as _;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .map_err(|err| {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            io::Error::new(err.kind(), format!("{}: {err}", name.to_string_lossy()))
+        })?;
+    let aside = spare_copy_of(path, places)?;
+    let mut overwrite = |fill: &mut dyn FnMut(&mut fs::File) -> io::Result<()>| -> io::Result<()> {
+        file.set_len(0)?;
+        file.seek(io::SeekFrom::Start(0))?;
         fill(&mut file)?;
         file.flush()?;
         file.sync_all()
@@ -4316,20 +4354,54 @@ fn write_in_place(
         None => Ok(()),
     });
     let Err(err) = written else {
-        let _ = fs::remove_file(aside);
+        let _ = fs::remove_file(&aside);
         return Ok(());
     };
-    let restored = overwrite(&mut |file| io::copy(&mut fs::File::open(aside)?, file).map(|_| ()));
+    let restored = overwrite(&mut |file| io::copy(&mut fs::File::open(&aside)?, file).map(|_| ()));
     match restored {
         Ok(()) => {
-            let _ = fs::remove_file(aside);
+            let _ = fs::remove_file(&aside);
             Err(err)
         }
-        Err(_) => Err(io::Error::new(
-            err.kind(),
-            say!("buffer.in-place-lost", aside.display().to_string()),
-        )),
+        Err(_) => Err(io::Error::new(err.kind(), OldTextKept { at: aside })),
     }
+}
+
+/// **The bytes of `path` copied whole into the first of `places` that takes
+/// them**, under a name of this write's own, for the writer alone to read,
+/// and on disk with the folder's entry for it before this answers. A copy
+/// that could not be finished is removed.
+#[cfg(unix)]
+fn spare_copy_of(path: &Path, places: &[&Path]) -> io::Result<PathBuf> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let named = temp_path_for(path);
+    let name = named.file_name().unwrap_or(named.as_os_str());
+    let mut last = io::Error::from(io::ErrorKind::NotFound);
+    for place in places {
+        let aside = place.join(name);
+        let copied = (|| -> io::Result<()> {
+            let mut to = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&aside)?;
+            let kept = io::copy(&mut fs::File::open(path)?, &mut to).and_then(|_| to.sync_all());
+            if kept.is_err() {
+                let _ = fs::remove_file(&aside);
+            }
+            kept
+        })();
+        match copied {
+            Ok(()) => {
+                if let Ok(folder) = fs::File::open(place) {
+                    let _ = folder.sync_all();
+                }
+                return Ok(aside);
+            }
+            Err(err) => last = err,
+        }
+    }
+    Err(last)
 }
 
 /// 給一份撞了名字的草稿找一個空名字，**而且還要找得回來**。
@@ -4729,7 +4801,8 @@ mod tests {
 
         let swap = dir.join(".日記.md.yumete");
         let _ = fs::remove_file(&swap);
-        write_bytes_with_model(&swap, Some(&manuscript), |f| f.write_all(b"draft")).expect("swap");
+        write_bytes_with_model(&swap, Some(&manuscript), None, |f| f.write_all(b"draft"))
+            .expect("swap");
         let mode = fs::metadata(&swap).expect("stat").permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "the copy leaked what the manuscript hid");
 
@@ -4737,7 +4810,7 @@ mod tests {
         // scratch buffer has no manuscript to be as private as.
         let loose = dir.join(".scratch.yumete");
         let _ = fs::remove_file(&loose);
-        write_bytes_with_model(&loose, None, |f| f.write_all(b"draft")).expect("swap");
+        write_bytes_with_model(&loose, None, None, |f| f.write_all(b"draft")).expect("swap");
         assert!(fs::metadata(&loose).is_ok());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -5149,6 +5222,180 @@ mod tests {
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
 
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    /// **A file written in place keeps its old bytes with the recovery
+    /// copies while it is written**, for the writer alone to read, and no
+    /// copy outlives the write but the one that is the last whole version:
+    /// a write that fails halfway puts the old bytes back and removes it,
+    /// and one that cannot put them back names where it is, whole.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_written_in_place_keeps_its_old_bytes_with_the_recovery_copies() {
+        use std::os::unix::fs::PermissionsExt;
+        // SAFETY: `geteuid` reads the process's own id and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            println!("skipped: root writes into any folder");
+            return;
+        }
+        let dir = tmp().join(format!("yumete-spare-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (shared, drafts) = (dir.join("shared"), dir.join("drafts"));
+        fs::create_dir_all(&shared).unwrap();
+        fs::create_dir_all(&drafts).unwrap();
+        let name = format!("ferry-{}.md", std::process::id());
+        let path = shared.join(&name);
+        fs::write(&path, "the old ferry timetable\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o555)).unwrap();
+        let spares = |place: &Path| -> Vec<PathBuf> {
+            fs::read_dir(place)
+                .unwrap()
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.to_string_lossy().contains(&name))
+                .collect()
+        };
+
+        // Written: the copy was whole, private and in the drafts folder
+        // while the file was being written, and is gone after.
+        write_bytes_with_model(&path, None, Some(&drafts), |file| {
+            let kept = spares(&drafts);
+            assert_eq!(kept.len(), 1, "one spare copy: {kept:?}");
+            assert_eq!(
+                fs::read_to_string(&kept[0]).unwrap(),
+                "the old ferry timetable\n"
+            );
+            assert_eq!(
+                fs::metadata(&kept[0]).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            file.write_all(b"the new ferry timetable\n")
+        })
+        .expect("written in place");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "the new ferry timetable\n"
+        );
+        assert!(spares(&drafts).is_empty());
+
+        // Failed halfway: the old bytes are back, and no copy is left.
+        let err = write_bytes_with_model(&path, None, Some(&drafts), |file| {
+            file.write_all(b"half a li")?;
+            Err(io::Error::other("the disk is full"))
+        })
+        .expect_err("the write failed");
+        assert_eq!(err.to_string(), "the disk is full");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "the new ferry timetable\n"
+        );
+        assert!(spares(&drafts).is_empty());
+
+        // Failed, and the copy cannot be read back: it is the one whole
+        // version left, it stays, and the error names it in full.
+        let err = write_bytes_with_model(&path, None, Some(&drafts), |file| {
+            file.write_all(b"half a li")?;
+            for kept in spares(&drafts) {
+                fs::set_permissions(kept, fs::Permissions::from_mode(0o000))?;
+            }
+            Err(io::Error::other("the disk is full"))
+        })
+        .expect_err("the write failed");
+        let kept = err
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<OldTextKept>())
+            .expect("the error says where the old text is");
+        assert_eq!(spares(&drafts), std::slice::from_ref(&kept.at));
+        assert!(
+            err.to_string().contains(&kept.at.display().to_string()),
+            "{err}"
+        );
+        fs::set_permissions(&kept.at, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            fs::read_to_string(&kept.at).unwrap(),
+            "the new ferry timetable\n"
+        );
+        fs::remove_file(&kept.at).unwrap();
+
+        // A write with no drafts folder of its own uses the temporary one,
+        // and one whose drafts folder is gone does too.
+        let gone = dir.join("no-such-folder");
+        for spare in [None, Some(gone.as_path())] {
+            write_bytes_with_model(&path, None, spare, |file| {
+                assert_eq!(spares(&std::env::temp_dir()).len(), 1);
+                file.write_all(b"a third timetable\n")
+            })
+            .expect("written in place");
+            assert!(spares(&std::env::temp_dir()).is_empty());
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), "a third timetable\n");
+
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).ok();
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    /// **A file that will not open for writing is never touched**: in a
+    /// folder that takes no new file, or with a second name, the save asks
+    /// the file first, and the answer is the system's with the file's name
+    /// before it — not that its old text was lost — with no copy left in
+    /// any folder.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_will_not_open_for_writing_is_never_touched() {
+        use std::os::unix::fs::PermissionsExt;
+        // SAFETY: `geteuid` reads the process's own id and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            println!("skipped: root opens any file for writing");
+            return;
+        }
+        let dir = tmp().join(format!("yumete-unopened-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (shared, drafts) = (dir.join("shared"), dir.join("drafts"));
+        fs::create_dir_all(&shared).unwrap();
+        fs::create_dir_all(&drafts).unwrap();
+        let name = format!("tide-{}.md", std::process::id());
+        let path = shared.join(&name);
+        fs::write(&path, "the tide table\n").unwrap();
+        fs::hard_link(&path, dir.join("second-name.md")).unwrap();
+        // A write bit, and not this user's: the group's alone.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o464)).unwrap();
+        let left = |place: &Path| -> Vec<String> {
+            fs::read_dir(place)
+                .unwrap()
+                .filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.contains(&name) && n.ends_with(TEMP_ENDING))
+                .collect()
+        };
+        let check = |what: &str, spare: Option<&Path>| {
+            let err = write_bytes_with_model(&path, None, spare, |file| file.write_all(b"new\n"))
+                .expect_err(what);
+            assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{what}");
+            assert!(
+                err.to_string().starts_with(&format!("{name}: ")),
+                "{what}: {err}"
+            );
+            assert!(
+                err.get_ref()
+                    .and_then(|e| e.downcast_ref::<OldTextKept>())
+                    .is_none(),
+                "{what}"
+            );
+            assert_eq!(fs::read_to_string(&path).unwrap(), "the tide table\n");
+            for place in [&shared, &drafts, &std::env::temp_dir()] {
+                assert!(left(place).is_empty(), "{what}: {:?}", left(place));
+            }
+        };
+        // With a second name the file is written in place wherever it is.
+        check("a file with two names", Some(&drafts));
+        fs::remove_file(dir.join("second-name.md")).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o555)).unwrap();
+        check("a folder that takes no new file", Some(&drafts));
+        check("the same, with no drafts folder", None);
+
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).ok();
         fs::remove_dir_all(&dir).ok();
     }
 

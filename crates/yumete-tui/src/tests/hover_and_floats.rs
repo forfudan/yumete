@@ -1276,6 +1276,24 @@ fn wrapping_a_panel_keeps_ascii_words_whole() {
     );
 }
 
+/// **A path longer than a panel is wide is wrapped, never cut**: the body
+/// of the central window is where a path that must be read whole is said
+/// (where the one copy of a file's old text is), on as many rows as it
+/// takes.
+#[test]
+fn wrapping_a_panel_keeps_a_long_path_whole() {
+    let at = "/home/heron/.local/share/yumete/drafts/.tide.md.4321-1796785608424526000.yumete-tmp";
+    let said = yumete_core::say!("buffer.in-place-lost", at);
+    for width in [16, 40, 56] {
+        let lines = wrap_to(&said, width);
+        assert!(
+            lines.iter().all(|l| yumete_cjk::str_width(l) <= width),
+            "{width}: {lines:?}"
+        );
+        assert!(lines.concat().contains(at), "{width}: {lines:?}");
+    }
+}
+
 /// #286: a panel places itself from its own width, so its left edge lands
 /// on an odd column for half of all terminal widths — and over 漢字 prose
 /// that is the second cell of somebody's character. The whole left wall

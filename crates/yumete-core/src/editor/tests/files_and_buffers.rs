@@ -546,6 +546,100 @@ fn a_writable_file_in_a_folder_that_takes_no_new_file_is_saved_in_place() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **A file that cannot be opened for writing, in a folder that takes no new
+/// file, fails as any file the user may not write does**: `:w` after
+/// `:readonly off` names the file and the system's reason, says nothing of
+/// old contents, leaves the file as it was and no copy of it in the drafts
+/// folder, however many times it is tried.
+#[cfg(unix)]
+#[test]
+fn a_save_in_place_that_cannot_open_the_file_touches_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    // SAFETY: `geteuid` reads the process's own id and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        println!("skipped: root opens any file for writing");
+        return;
+    }
+    let dir = tmp().join(format!("yumete-inplace-shut-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (shared, drafts) = (dir.join("shared"), dir.join("drafts"));
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::create_dir_all(&drafts).unwrap();
+    let file = shared.join("tide.md");
+    std::fs::write(&file, "low water at six\n").unwrap();
+    // A write bit that is the group's alone, and a folder nobody adds to.
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o464)).unwrap();
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let mut ed = Editor::new();
+    ed.keep_drafts_in(drafts.clone());
+    ed.open_file(&file).unwrap();
+    assert!(ed.is_readonly(), "locked at open");
+    ed.execute("readonly off").unwrap();
+    press(&mut ed, "ihigh ");
+    ed.on_key(Key::Esc);
+    for attempt in 0..2 {
+        let said = match ed.execute("w") {
+            Err(EditorError::Io(err)) => err.to_string(),
+            other => panic!("attempt {attempt}: the save is refused, not {other:?}"),
+        };
+        assert!(said.starts_with("tide.md: "), "{said}");
+        assert!(
+            !said.contains(&say!("buffer.in-place-lost", "")),
+            "nothing was lost: {said}"
+        );
+        assert!(ed.query().is_none(), "and no window says so");
+    }
+    assert!(ed.current_buffer().is_modified());
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755)).ok();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "low water at six\n"
+    );
+    let left: Vec<_> = std::fs::read_dir(&drafts)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(crate::buffer::TEMP_ENDING))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(std::fs::read_dir(&shared).unwrap().count(), 1);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **Where the one whole copy of a file's old text is, is said whole**: a
+/// save that failed halfway and could not put the old text back opens the
+/// central window with the copy's path in its body, which wraps where the
+/// status line would cut a long path in the middle; one key closes it. Any
+/// other failure opens nothing.
+#[test]
+fn a_save_that_kept_the_old_text_elsewhere_says_where_in_a_window() {
+    let mut ed = typed("low water at six\n");
+    let at = tmp()
+        .join("a folder with a long name for the recovery copies of this editor")
+        .join("and another under it")
+        .join(".tide.md.4321-1796785608424526000.yumete-tmp");
+    ed.say_where_the_old_text_is(&std::io::Error::other("the disk is full"));
+    assert!(ed.query().is_none());
+    let lost = std::io::Error::other(crate::buffer::OldTextKept { at: at.clone() });
+    assert_eq!(lost.to_string(), say!("buffer.in-place-lost", at.display()));
+    ed.say_where_the_old_text_is(&lost);
+    let asked = ed.query().expect("the window is open");
+    assert!(
+        asked.body.contains(&at.display().to_string()),
+        "the path whole: {}",
+        asked.body
+    );
+    assert_eq!(asked.choices.len(), 1);
+    // The editor waits behind it; its one key closes it.
+    press(&mut ed, "x");
+    assert!(ed.query().is_some());
+    assert_eq!(ed.current_buffer().text(), "low water at six\n");
+    press(&mut ed, "y");
+    assert!(ed.query().is_none());
+}
+
 /// **A file with a write bit that is not this user's to write** opens locked
 /// as well: the question is whether `:w` would work, not whether anybody at
 /// all could. `/etc/hosts` is root's `0644` file on every unix.
