@@ -1457,6 +1457,13 @@ en = "dark or light (system follows the terminal)"
 find = "主題 主题 深色 淺色 浅色 明暗 dark light mode appearance"
 
 [[message]]
+# : 命令選單裏 trim 那一項的説明（草稿）
+key = "cmd.commands.trim"
+zhs = "删去每行行末的空格和制表符；Markdown 文件里两个以上的空格留两个(硬换行)，代码块不动"
+en = "take the trailing spaces and tabs off every line; in Markdown two or more spaces stay as two (a line break), and code blocks are left alone"
+find = "行末 行尾 空白 空格 制表符 製表符 刪除 删除 trailing whitespace trim"
+
+[[message]]
 # : 命令選單裏 tutor 那一項的説明(commands 組)
 key = "cmd.commands.tutor"
 zhs = "教程：把课文复制成你自己的文件，边改边学"

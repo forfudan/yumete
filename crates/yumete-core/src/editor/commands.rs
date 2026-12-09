@@ -874,6 +874,10 @@ impl Editor {
                 self.align_lines(&sign);
                 Ok(CommandOutcome::Continue)
             }
+            Command::Trim => {
+                self.trim_command();
+                Ok(CommandOutcome::Continue)
+            }
             Command::SortSections { order, rows } => {
                 if self.asks_to_swap_rows(rows.as_ref(), line) {
                     return Ok(CommandOutcome::Continue);
@@ -2193,6 +2197,7 @@ impl Editor {
                 return Ok(CommandOutcome::Continue);
             }
         }
+        self.trim_for_save(Some(&target), true);
         let said = self.editorconfig_of(&target);
         let self_finish = said.final_newline.unwrap_or(self.insert_final_newline);
         let before = self.current_buffer().path().map(|p| self.real(p));
@@ -2508,6 +2513,7 @@ impl Editor {
                         return Ok(CommandOutcome::Continue);
                     }
                 }
+                self.trim_for_save(Some(&target), true);
                 let said = self.editorconfig_of(&target);
                 let self_finish = said.final_newline.unwrap_or(self.insert_final_newline);
                 let before = self.current_buffer().path().map(|p| self.real(p));
@@ -2588,6 +2594,26 @@ impl Editor {
                 self.query = Some(ask);
                 return Ok(Wrote::Asked);
             }
+        }
+        // **The trailing blanks go first**, on the save the writer typed and
+        // after the gate: the gate may stop it, and a save that never happens
+        // trims nothing. A copy is the buffer's text, so the buffer's own
+        // `.editorconfig` decides, and the buffer is trimmed with it.
+        match path {
+            None if self.current_buffer().path().is_some() => self.trim_for_save(None, true),
+            Some(p) if self.current_buffer().path().is_some() => {
+                let target = self.here_path(p);
+                if self.buffer_holding(&target).is_none() {
+                    self.trim_for_save(None, true);
+                }
+            }
+            Some(p) => {
+                let target = self.here_path(p);
+                if self.buffer_holding(&target).is_none() {
+                    self.trim_for_save(Some(&target), true);
+                }
+            }
+            None => {}
         }
         // 缺的那個行尾補不補（`[editor] insert_final_newline`）——在借出可變那一份
         // 之前先問一次。

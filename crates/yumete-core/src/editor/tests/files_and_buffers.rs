@@ -2873,6 +2873,184 @@ fn editorconfig_on_a_new_name_keeps_a_typed_setting() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **`trim_trailing_whitespace = true` trims a save the writer types and
+/// nothing the editor writes by itself**: the recovery copy keeps the
+/// blanks, `:w` takes them off by the Markdown rule, and `u` brings them
+/// back without taking the typing before it.
+#[test]
+fn editorconfig_trim_trims_a_typed_save_and_no_draft() {
+    let (dir, mut ed) = editorconfig_place("trim");
+    std::fs::write(
+        dir.join(".editorconfig"),
+        "[*]\ntrim_trailing_whitespace = true\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("drafts")).unwrap();
+    let md = dir.join("a.md");
+    let text = "\u{6c34} \n\u{706b}   \n\u{6728}  \n\u{91d1}\t \n```\n\u{571f} \n```\n";
+    std::fs::write(&md, text).unwrap();
+    ed.keep_drafts_in(dir.join("drafts"));
+    ed.set_autosave(true);
+    ed.open_file(&md).unwrap();
+    press(&mut ed, "ggA");
+    press(&mut ed, "\u{7532}  ");
+    ed.on_key(Key::Esc);
+    let typed = text.replacen("\u{6c34} ", "\u{6c34} \u{7532}  ", 1);
+    assert_eq!(ed.current_buffer().text(), typed);
+
+    ed.autosave_tick();
+    let copy = ed
+        .current_buffer()
+        .recovery_copy()
+        .map(Path::to_path_buf)
+        .expect("a recovery copy");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), typed, "the draft");
+    assert_eq!(std::fs::read_to_string(&md).unwrap(), text, "not saved");
+    assert_eq!(ed.current_buffer().text(), typed, "nor trimmed");
+
+    ed.execute("w").unwrap();
+    let saved = "\u{6c34} \u{7532}  \n\u{706b}  \n\u{6728}  \n\u{91d1}\n```\n\u{571f} \n```\n";
+    assert_eq!(std::fs::read_to_string(&md).unwrap(), saved);
+    assert_eq!(ed.current_buffer().text(), saved);
+    assert!(!ed.current_buffer().is_modified());
+    assert!(
+        ed.cursor() <= "\u{6c34} \u{7532}  ".chars().count(),
+        "{}",
+        ed.cursor()
+    );
+    let report = ed.file_report(None, false);
+    assert!(report.contains("trim_trailing_whitespace=true"), "{report}");
+
+    press(&mut ed, "u");
+    assert_eq!(ed.current_buffer().text(), typed, "the trim, and only it");
+    press(&mut ed, "u");
+    assert_eq!(ed.current_buffer().text(), text, "then the typing");
+
+    // Every other file loses every blank, and a CRLF line keeps its CR;
+    // an ideographic space is a character, not a blank.
+    let crlf = dir.join("b.txt");
+    std::fs::write(&crlf, "x \r\n\u{4e2d}\u{6587}\u{3000} \t\r\n  \r\n").unwrap();
+    ed.open_file(&crlf).unwrap();
+    ed.execute("w").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&crlf).unwrap(),
+        "x\r\n\u{4e2d}\u{6587}\u{3000}\r\n\r\n"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`:wa` trims every file it saves**, the one the cursor is not in too,
+/// and `:write-as` trims under the new name's `.editorconfig`.
+#[test]
+fn editorconfig_trim_on_write_all_and_write_as() {
+    let (dir, mut ed) = editorconfig_place("trim-all");
+    std::fs::create_dir_all(dir.join("on")).unwrap();
+    std::fs::write(
+        dir.join("on/.editorconfig"),
+        "[*]\ntrim_trailing_whitespace = true\n",
+    )
+    .unwrap();
+    let (a, b) = (dir.join("on/a.txt"), dir.join("on/b.txt"));
+    std::fs::write(&a, "a\n").unwrap();
+    std::fs::write(&b, "b\n").unwrap();
+    for file in [&a, &b] {
+        ed.open_file(file).unwrap();
+        press(&mut ed, "ggA");
+        press(&mut ed, "1 \t");
+        ed.on_key(Key::Esc);
+    }
+    ed.execute("wa").unwrap();
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "a1\n");
+    assert_eq!(std::fs::read_to_string(&b).unwrap(), "b1\n");
+    assert!(ed.cursor() <= 2, "{}", ed.cursor());
+
+    let plain = dir.join("plain.md");
+    std::fs::write(&plain, "c  \n").unwrap();
+    ed.open_file(&plain).unwrap();
+    ed.execute(&format!("write-as {}", dir.join("on/c.md").display()))
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("on/c.md")).unwrap(),
+        "c  \n",
+        "Markdown keeps its line break"
+    );
+    std::fs::write(&plain, "d \n").unwrap();
+    ed.open_file(&plain).unwrap();
+    ed.execute(&format!("write-as {}", dir.join("on/d.txt").display()))
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("on/d.txt")).unwrap(),
+        "d\n"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **No trim where none is asked for**: `false`, nothing said, or nothing
+/// to take leaves the buffer unchanged, and a save that does not happen
+/// (`:update` on an unchanged file) trims nothing either.
+#[test]
+fn editorconfig_trim_only_when_asked_and_owed() {
+    let (dir, mut ed) = editorconfig_place("trim-not");
+    std::fs::create_dir_all(dir.join("free")).unwrap();
+    std::fs::write(
+        dir.join(".editorconfig"),
+        "[*]\ntrim_trailing_whitespace = true\n[off.md]\ntrim_trailing_whitespace = false\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("free/.editorconfig"),
+        "root = true\n[*]\nindent_size = 2\n",
+    )
+    .unwrap();
+    for (name, text) in [("off.md", "a \n"), ("free/b.md", "b \n")] {
+        let file = dir.join(name);
+        std::fs::write(&file, text).unwrap();
+        ed.open_file(&file).unwrap();
+        ed.execute("w").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "{name}");
+    }
+
+    let clean = dir.join("clean.md");
+    std::fs::write(&clean, "c\n").unwrap();
+    ed.open_file(&clean).unwrap();
+    ed.execute("w").unwrap();
+    assert_eq!(ed.current_buffer().undo_depth(), 0, "no step for nothing");
+    assert!(!ed.current_buffer().is_modified());
+
+    let dirty = dir.join("dirty.md");
+    std::fs::write(&dirty, "d \n").unwrap();
+    ed.open_file(&dirty).unwrap();
+    ed.execute("update").unwrap();
+    ed.execute("wa").unwrap();
+    assert_eq!(std::fs::read_to_string(&dirty).unwrap(), "d \n");
+    assert_eq!(ed.current_buffer().text(), "d \n");
+    assert!(!ed.current_buffer().is_modified());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`:trim` trims now, with no `.editorconfig`**, as one step, and says
+/// how many lines it changed or that none had anything to lose.
+#[test]
+fn trim_command_trims_the_buffer_now() {
+    let text = "\u{6c34} \n\u{706b}   \n\n    code \n\n\u{6728}\u{3000}\n";
+    let mut ed = loaded(text);
+    ed.execute("trim").unwrap();
+    assert_eq!(
+        ed.current_buffer().text(),
+        "\u{6c34}\n\u{706b}  \n\n    code \n\n\u{6728}\u{3000}\n"
+    );
+    assert_eq!(ed.status(), say!("trim.done", 2));
+    ed.execute("trim").unwrap();
+    assert_eq!(ed.status(), say!("trim.nothing"));
+    press(&mut ed, "u");
+    assert_eq!(ed.current_buffer().text(), text);
+
+    let mut ed = loaded("one  \ntwo\t\n");
+    ed.execute(":syntax text").unwrap();
+    ed.execute("trim").unwrap();
+    assert_eq!(ed.current_buffer().text(), "one\ntwo\n");
+}
+
 /// **A reload keeps a syntax chosen by hand**, and an `sw=0` modeline
 /// follows the tab stop.
 #[test]

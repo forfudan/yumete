@@ -295,6 +295,8 @@ pub enum Command {
     Reflow(Option<usize>),
     /// mini.align: the selected lines lined up on a sign, `=` when none is given.
     Align(String),
+    /// `:trim`: the trailing blanks taken off every line, now.
+    Trim,
     /// `:sort` — helix's with several selections: their texts sorted among
     /// themselves, each put back into one of the selections in order. With one
     /// selection, vim's: the lines it covers sorted, or every line of the
@@ -6708,6 +6710,14 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.symbol")],
         build: Some(|p| Ok(Command::Align(p.arg(0).unwrap_or("=").to_string()))),
+    },
+    Entry {
+        name: "trim",
+        aliases: &[],
+        help: "cmd.commands.trim",
+        needs: &[],
+        params: &[],
+        build: Some(|_| Ok(Command::Trim)),
     },
     // **helix's flags and vim's both**: `-r`/`--reverse` and
     // `-i`/`--insensitive` are helix's spellings, `!` `i` `n` `u` vim's,

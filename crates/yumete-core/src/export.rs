@@ -1331,7 +1331,7 @@ fn parse(
 
 /// **How far `line` is indented, in columns**: a space one, a tab to the
 /// next multiple of four, as CommonMark counts it.
-fn columns_in(line: &str) -> usize {
+pub(crate) fn columns_in(line: &str) -> usize {
     let mut n = 0;
     for c in line.chars() {
         match c {
@@ -1377,7 +1377,7 @@ pub(crate) fn fence_of(body: &str) -> Option<(char, usize)> {
 
 /// Whether `line` closes a fence of `run` × `mark`: the same character, at
 /// least as many of it, and nothing else on the line.
-fn closes_fence(line: &str, mark: char, run: usize) -> bool {
+pub(crate) fn closes_fence(line: &str, mark: char, run: usize) -> bool {
     let body = line.trim();
     fence_of(body).is_some_and(|(c, n)| c == mark && n >= run)
         && body.trim_start_matches(mark).is_empty()

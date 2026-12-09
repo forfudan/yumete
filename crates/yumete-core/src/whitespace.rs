@@ -7,6 +7,9 @@
 //! characters, the one on either side of each blank, and how far the line's
 //! leading and trailing blanks run — a scan that stops at the first
 //! character that is not one.
+//!
+//! **The trailing blanks a save or `:trim` takes off** are worked out here
+//! too ([`trailing`]), by the same rule of what a blank is.
 
 use ropey::Rope;
 
@@ -115,6 +118,86 @@ pub fn marks(
         .enumerate()
         .filter_map(|(n, c)| (is_blank(c) && wanted(from + n, c)).then_some(from + n))
         .collect()
+}
+
+/// **The trailing blanks to take off**, line by line from the top, as
+/// char ranges of the rope: what `trim_trailing_whitespace` and `:trim` do.
+///
+/// A blank is a space or a tab, as everywhere in this module: U+3000 is a
+/// character a Chinese line is written with, and is kept. Nothing before a
+/// line's end is touched, so a CRLF line keeps its `\r`.
+///
+/// In Markdown (`markdown`), two or more spaces before a line's end are a
+/// hard line break (CommonMark), so a run of spaces only is cut to two; one
+/// space, or a run with a tab in it, goes whole, and so does a line of
+/// blanks alone, which breaks nothing. A fenced code block, its fences and
+/// one left open to the end included, and an indented code block are left
+/// as they are. Front matter is trimmed as any other file is.
+pub fn trailing(rope: &Rope, markdown: bool) -> Vec<std::ops::Range<usize>> {
+    use crate::export::{closes_fence, columns_in, fence_of};
+    use crate::markdown::{Block, BlockScanner, PREFIX};
+    let mut cuts = Vec::new();
+    let mut scanner = BlockScanner::new();
+    // The fence open, as its character and how many of it.
+    let mut fence: Option<(char, usize)> = None;
+    // A paragraph goes on, so an indented line is its and not code.
+    let mut paragraph = false;
+    let mut indented = false;
+    for (n, line) in rope.lines().enumerate() {
+        let text: String = line.chars().collect();
+        let body = text.trim_end_matches('\n').trim_end_matches('\r');
+        let run = body.chars().rev().take_while(|&c| is_blank(c)).count();
+        let keep = match markdown {
+            false => 0,
+            true => {
+                let prefix: String = body.chars().take(PREFIX).collect();
+                let block = scanner.feed(&prefix, body.chars().count());
+                let blank = run == body.chars().count();
+                let lead = body.trim_start_matches(is_blank);
+                let columns = columns_in(body);
+                if let Some((mark, many)) = fence {
+                    if closes_fence(body, mark, many) {
+                        fence = None;
+                    }
+                    continue;
+                }
+                if block == Block::FrontMatter {
+                    0
+                } else if let Some(opened) = fence_of(lead).filter(|_| columns < 4) {
+                    fence = Some(opened);
+                    paragraph = false;
+                    indented = false;
+                    continue;
+                } else if indented && (blank || columns >= 4) {
+                    continue;
+                } else if !paragraph && !blank && columns >= 4 {
+                    indented = true;
+                    continue;
+                } else {
+                    indented = false;
+                    // A heading ends where it is written; what follows it
+                    // begins afresh.
+                    let heading = lead.starts_with('#')
+                        && lead
+                            .trim_start_matches('#')
+                            .chars()
+                            .next()
+                            .is_none_or(is_blank);
+                    paragraph = !blank && !heading;
+                    let spaces = body.chars().rev().take(run).all(|c| c == ' ');
+                    match (blank, spaces && run >= 2) {
+                        (false, true) => 2,
+                        _ => 0,
+                    }
+                }
+            }
+        };
+        if run > keep {
+            let end = rope.line_to_char(n) + body.chars().count();
+            cuts.push(end - run + keep..end);
+        }
+    }
+    cuts
 }
 
 #[cfg(test)]
@@ -253,5 +336,53 @@ mod tests {
         let rope = Rope::from_str("a  \nb\n");
         assert!(marks(&rope, 9, 0, 3, Show::All, &[]).is_empty());
         assert_eq!(marks(&rope, 0, 0, 100, Show::All, &[]), [1, 2]);
+    }
+
+    /// The text with [`trailing`]'s cuts taken out.
+    fn trimmed(text: &str, markdown: bool) -> String {
+        let mut rope = Rope::from_str(text);
+        for cut in trailing(&rope, markdown).into_iter().rev() {
+            rope.remove(cut);
+        }
+        rope.to_string()
+    }
+
+    /// **Markdown keeps a hard line break**: two spaces or more become two,
+    /// one space goes, and a run with a tab in it goes whole.
+    #[test]
+    fn markdown_keeps_two_spaces_for_a_line_break() {
+        let text = "one \ntwo  \nthree   \nfour \t \nfive\t\n   \nsix";
+        assert_eq!(
+            trimmed(text, true),
+            "one\ntwo  \nthree  \nfour\nfive\n\nsix"
+        );
+        assert_eq!(trimmed(text, false), "one\ntwo\nthree\nfour\nfive\n\nsix");
+    }
+
+    /// **Code is left as it is**: a fenced block, its fences, one left open
+    /// to the end, and an indented block; a paragraph's indented line is
+    /// the paragraph's, and front matter is trimmed whole.
+    #[test]
+    fn code_in_markdown_is_left_alone() {
+        let text = "---\ntitle: a \n---\nprose \n\n```txt \nkept \n```  \nafter   \n\n    code \n\n    more \nback \n    lazy \n~~~~\nopen \n~~~\nstill \n";
+        assert_eq!(
+            trimmed(text, true),
+            "---\ntitle: a\n---\nprose\n\n```txt \nkept \n```  \nafter  \n\n    code \n\n    more \nback\n    lazy\n~~~~\nopen \n~~~\nstill \n"
+        );
+    }
+
+    /// **A CRLF line keeps its `\r`, and U+3000 is not a blank**.
+    #[test]
+    fn line_endings_and_the_ideographic_space_stay() {
+        let text = "\u{6c34} \r\n\u{706b}\u{3000}\u{3000}\r\n\u{6728}\u{3000} \t\r\n";
+        assert_eq!(
+            trimmed(text, false),
+            "\u{6c34}\r\n\u{706b}\u{3000}\u{3000}\r\n\u{6728}\u{3000}\r\n"
+        );
+        assert_eq!(
+            trimmed("\u{6c34}\u{706b}   \r\n", true),
+            "\u{6c34}\u{706b}  \r\n"
+        );
+        assert!(trailing(&Rope::from_str("\u{91d1}\u{3000}\n"), true).is_empty());
     }
 }

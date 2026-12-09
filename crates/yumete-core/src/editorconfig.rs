@@ -8,16 +8,16 @@
 //! value back. Keys are read in any case, and so are the values taken.
 //!
 //! Only formatting values are **taken** — indent style and size, tab
-//! width, line length, final newline, and, for a file with no text yet,
-//! line ending and charset — and nothing is ever run, so a file saying them
-//! needs no question first. Every other key is passed over in silence. A
+//! width, line length, final newline, trailing whitespace, and, for a file
+//! with no text yet, line ending and charset — and nothing is ever run, so
+//! a file saying them needs no question first. Every other key is passed over in silence. A
 //! file that cannot be read, or stops being one EditorConfig reads, is
 //! skipped whole and named in `:info`, never in a popup.
 
 use std::path::{Path, PathBuf};
 
 use ec4rs::property::{
-    Charset, EndOfLine, FinalNewline, IndentSize, IndentStyle, MaxLineLen, TabWidth,
+    Charset, EndOfLine, FinalNewline, IndentSize, IndentStyle, MaxLineLen, TabWidth, TrimTrailingWs,
 };
 use ec4rs::PropertiesSource;
 
@@ -44,6 +44,9 @@ pub struct Said {
     /// `insert_final_newline`: `true` adds one on save, `false` adds none.
     /// Neither takes one away.
     pub final_newline: Option<bool>,
+    /// `trim_trailing_whitespace`: `true` trims the line ends a save the
+    /// writer types writes, never one the editor makes by itself.
+    pub trim_trailing: Option<bool>,
     /// `end_of_line`, for a file with no text yet.
     pub ending: Option<&'static str>,
     /// `charset`, with whether it is written behind a byte-order mark, for a
@@ -168,6 +171,10 @@ fn take(said: &mut Said, mut props: ec4rs::Properties) {
     if let Ok(FinalNewline::Value(on)) = props.get::<FinalNewline>() {
         said.final_newline = Some(on);
         pair("insert_final_newline", &on);
+    }
+    if let Ok(TrimTrailingWs::Value(on)) = props.get::<TrimTrailingWs>() {
+        said.trim_trailing = Some(on);
+        pair("trim_trailing_whitespace", &on);
     }
     match props.get::<EndOfLine>() {
         Ok(EndOfLine::Lf) => {
@@ -360,7 +367,7 @@ mod tests {
         let dir = place("saving");
         std::fs::write(
             dir.join(".editorconfig"),
-            "root = true\n[*]\nend_of_line = CRLF\ncharset = utf-8-bom\ninsert_final_newline = false\nmax_line_length = off\n[*.lat]\ncharset = latin1\nend_of_line = cr\n",
+            "root = true\n[*]\nend_of_line = CRLF\ncharset = utf-8-bom\ninsert_final_newline = false\nmax_line_length = off\ntrim_trailing_whitespace = TRUE\n[*.lat]\ncharset = latin1\nend_of_line = cr\ntrim_trailing_whitespace = unset\n",
         )
         .unwrap();
         let said = read(&dir.join("a.md"), Some(&dir));
@@ -368,7 +375,12 @@ mod tests {
         assert_eq!(said.charset, Some((crate::encoding::UTF_8, true)));
         assert_eq!(said.final_newline, Some(false));
         assert_eq!(said.text_width, None, "off is no width of its own");
+        assert_eq!(said.trim_trailing, Some(true));
+        assert!(said
+            .pairs
+            .contains(&"trim_trailing_whitespace=true".to_string()));
         let said = read(&dir.join("a.lat"), Some(&dir));
+        assert_eq!(said.trim_trailing, None, "unset takes it back");
         assert_eq!(
             (said.ending, said.charset),
             (None, None),

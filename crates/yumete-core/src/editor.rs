@@ -7741,6 +7741,7 @@ mod files;
 mod folds;
 mod prose_tree;
 mod tree_select;
+mod trim;
 pub use files::FileFacts;
 mod group_commands;
 mod groups;

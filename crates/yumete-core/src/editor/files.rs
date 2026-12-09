@@ -2030,6 +2030,12 @@ impl Editor {
             if !self.buffers[i].is_modified() {
                 continue;
             }
+            // Trimmed here, where it is known whether the cursor is in it;
+            // the save's own trim then finds nothing left to take.
+            let shown = i == self.current;
+            if self.buffers[i].path().is_some() {
+                self.with_buffer(i, |e| e.trim_for_save(None, shown));
+            }
             match self.with_buffer(i, |e| e.write_forcing(None, force)) {
                 Ok(Wrote::Asked) => {
                     // An answer that saves goes on with the rest.

@@ -1484,6 +1484,17 @@ impl Buffer {
         self.syntax
     }
 
+    /// **The markup it has once saved as `path`**: the one the name says,
+    /// when it says one and only a guess chose the markup it has now.
+    pub fn syntax_as(&self, path: &Path) -> crate::syntax::Syntax {
+        let named = path
+            .file_name()
+            .and_then(|n| crate::syntax::from_extension(&n.to_string_lossy()));
+        named
+            .filter(|_| self.syntax_guessed && !self.syntax_by_hand)
+            .unwrap_or(self.syntax)
+    }
+
     /// Whether the markup was read out of the file rather than out of its name.
     pub fn syntax_was_guessed(&self) -> bool {
         self.syntax_guessed

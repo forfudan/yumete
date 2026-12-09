@@ -1,4 +1,4 @@
-# prefixes: edit selection word words convert ruby register macro count complete inline-preedit comment change shell command sections
+# prefixes: edit selection word words convert ruby register macro count complete inline-preedit comment change shell command sections trim
 #
 # What the editor says, one block per tag; see README.md beside this file.
 
@@ -1123,6 +1123,24 @@ en = "the text changed while the command ran, so its output was not put in"
 key = "shell.yazi-missing"
 zhs = "没有找到 yazi；可用 brew install yazi 或 scoop install yazi 安装"
 en = "yazi is not installed; brew install yazi or scoop install yazi installs it"
+
+[[message]]
+# :trim 時文件按表格讀，刪掉行末的制表符或空格會讓某一行多出或少掉一格，所以一處都没刪（草稿）
+key = "trim.breaks-grid"
+zhs = "删去行末空白会改变表格某一行的格数，未删"
+en = "trimming would change the cells of a table row; nothing trimmed"
+
+[[message]]
+# :trim 做完了：幾行的行末空白刪掉了（草稿）
+key = "trim.done"
+zhs = "已删去 {0} 行行末的空白"
+en = "trimmed the end of {0|line|lines}"
+
+[[message]]
+# :trim 時没有一行的行末有空格或制表符（草稿）
+key = "trim.nothing"
+zhs = "没有行末空白可删"
+en = "no trailing whitespace to trim"
 
 [[message]]
 # 挖完了，名單寫出來給人看了(那個檔是覆蓋寫的，不會讀回來)
