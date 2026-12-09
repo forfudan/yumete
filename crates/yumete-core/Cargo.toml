@@ -16,7 +16,7 @@ chardetng = "1.0.0"
 # **EditorConfig** (`[editor] editorconfig`): the parser and glob matcher,
 # Apache-2.0, no dependencies of its own. It runs the official
 # editorconfig-core-test suite, which a hand-written reader would not.
-ec4rs = "1.2"
+ec4rs = { version = "1.2", features = ["allow-empty-values"] }
 # ripgrep's directory walker (#362). What it buys is `.gitignore`: the hand-
 # written skip list it replaces was three names and an extension table, it did
 # not read the ignore file sitting right there, and it was never going to be

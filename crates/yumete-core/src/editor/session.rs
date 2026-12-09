@@ -259,6 +259,7 @@ impl Editor {
                 failed.push(format!("{}: {err}", self.buffers[i].display_name()));
                 continue;
             }
+            *self.buffers[i].typed_mut() = Default::default();
             self.read_editorconfig(i);
             let buffer = &mut self.buffers[i];
             if self.modeline {
@@ -318,6 +319,8 @@ impl Editor {
         if self.modeline {
             self.current_buffer_mut().read_modelines();
         }
+        // Read afresh, as the modeline is: what was typed gives way.
+        *self.current_buffer_mut().typed_mut() = Default::default();
         self.read_editorconfig(self.current);
         // The one list, not three caches: a re-read is
         // a new document, and `md_cache`, `fold_cache` and `key_index` all

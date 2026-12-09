@@ -301,7 +301,7 @@ impl Editor {
     }
 
     /// This buffer's own text width: a modeline's or `:set`'s `tw`, then its
-    /// `.editorconfig`'s `max_line_length` (`0` for `off`). Only `:hard-wrap`
+    /// `.editorconfig`'s `max_line_length` (none for `off`). Only `:hard-wrap`
     /// and `gq` fill to it; the page's measure and wrapping never look.
     pub fn text_width(&self) -> Option<usize> {
         let buffer = self.current_buffer();

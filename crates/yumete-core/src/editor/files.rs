@@ -2025,7 +2025,7 @@ impl Editor {
     pub(super) fn write_all_forcing(&mut self, force: bool) -> Result<CommandOutcome, EditorError> {
         let mut saved = 0usize;
         let mut asked = None;
-        let mut failed: Vec<String> = Vec::new();
+        let mut failed: Vec<EditorError> = Vec::new();
         for i in 0..self.buffers.len() {
             if !self.buffers[i].is_modified() {
                 continue;
@@ -2038,7 +2038,7 @@ impl Editor {
                     break;
                 }
                 Ok(_) => saved += 1,
-                Err(err) => failed.push(err.to_string()),
+                Err(err) => failed.push(err),
             }
         }
         if let Some(i) = asked {
@@ -2050,17 +2050,33 @@ impl Editor {
             self.show_buffer(i);
             return Ok(CommandOutcome::Continue);
         }
+        self.say_what_was_saved(saved, &failed);
+        Ok(CommandOutcome::Continue)
+    }
+
+    /// **What `:wa` saved and what it could not**, on the status line, and a
+    /// save that kept a file's old text elsewhere in the central window, as
+    /// `:w`'s does: every such copy named whole in the one window.
+    pub(super) fn say_what_was_saved(&mut self, saved: usize, failed: &[EditorError]) {
         self.status = if failed.is_empty() {
             say!("buffer.saved-many", saved)
         } else {
+            let said: Vec<String> = failed.iter().map(ToString::to_string).collect();
             say!(
                 "buffer.saved-some-not-all",
                 saved,
                 failed.len(),
-                listed(&failed)
+                listed(&said)
             )
         };
-        Ok(CommandOutcome::Continue)
+        let whys: Vec<&std::io::Error> = failed
+            .iter()
+            .filter_map(|err| match err {
+                EditorError::Io(why) => Some(why),
+                _ => None,
+            })
+            .collect();
+        self.say_where_the_old_texts_are(&whys);
     }
 
     /// Save every file that changed, then leave (`:wqa`, `:xa`).

@@ -1101,6 +1101,35 @@ fn the_window_size_commands_set_change_and_say() {
     assert_eq!(window_sizes(&ed, area, true), [8, 111, 111]);
 }
 
+/// **A size the window already has leaves the zoom on**: `:resize N` to
+/// the height it has, and `C-w +` with no row left to take, change no cell.
+#[test]
+fn a_size_already_had_leaves_the_zoom_on() {
+    let area = crate::window::Area::new(0, 0, 60, 24);
+    let mut ed = typed("那年冬天。\n");
+    ed.note_text_area(area);
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('s'));
+    ed.execute(":resize 11").unwrap();
+    let sizes = window_sizes(&ed, area, false);
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('m'));
+    assert!(ed.zoomed());
+    ed.execute(":resize 11").unwrap();
+    assert!(ed.zoomed(), ":resize to the height it has");
+    ed.execute(":resize 99").unwrap();
+    assert!(!ed.zoomed(), "a height that changes ends it");
+    let most = window_sizes(&ed, area, false);
+    assert_ne!(most, sizes);
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('m'));
+    ed.on_key(Key::Ctrl('w'));
+    ed.on_key(Key::Char('+'));
+    assert!(ed.zoomed(), "C-w + at the limit");
+    ed.execute(":window-zoom off").unwrap();
+    assert_eq!(window_sizes(&ed, area, false), most);
+}
+
 /// **Zoom**: the window with the keys has the whole text area and the
 /// others wait, the layout kept; `C-w m` under both keymaps and
 /// `:window-zoom [on|off]`. One window has nothing to zoom. Going to

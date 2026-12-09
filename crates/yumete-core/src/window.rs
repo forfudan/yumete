@@ -737,8 +737,8 @@ impl Windows {
     /// back to these cells whenever `area` comes back to this size. **A
     /// size the window already has writes nothing**: a row nobody sized is
     /// still one, and shares that a small `area` is holding at the floors
-    /// are still the row's. `false`, and a zoom left on, when no row lies
-    /// that way round `id`.
+    /// are still the row's, and a zoom is left on. `false`, and a zoom left
+    /// on, when no row lies that way round `id`.
     pub fn resize(&mut self, id: WindowId, along: Split, size: Size, area: Area) -> bool {
         let holds = |node: &Node| lie_of(node).is_some_and(|lie| lie.0 == along) && has(node, id);
         // The innermost such row is the last one met on the way down.
@@ -748,6 +748,7 @@ impl Windows {
             false
         });
         let mut met = 0;
+        let mut changed = false;
         let done = self.each_row(area, &mut |node, area| {
             met += usize::from(holds(node));
             if met < rows || !holds(node) {
@@ -770,12 +771,13 @@ impl Windows {
                 }
                 Size::Most => row.most(me),
             }
-            if row.cells != was {
+            changed = row.cells != was;
+            if changed {
                 row.write(node);
             }
             true
         });
-        if done {
+        if changed {
             self.zoomed = None;
             self.mend();
         }

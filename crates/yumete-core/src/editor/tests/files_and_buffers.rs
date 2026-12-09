@@ -640,6 +640,42 @@ fn a_save_that_kept_the_old_text_elsewhere_says_where_in_a_window() {
     assert!(ed.query().is_none());
 }
 
+/// **`:wa` says where each kept copy is in the same window**: the status
+/// line counts what was saved and what was not, and the window names every
+/// copy whole, one to a line. A failure that kept none opens nothing.
+#[test]
+fn saving_all_says_where_each_old_text_is_in_one_window() {
+    let mut ed = typed("low water at six\n");
+    let folder = tmp()
+        .join("a folder with a long name for the recovery copies of this editor")
+        .join("and another under it");
+    let at = [
+        folder.join(".tide.md.4321-1796785608424526000.yumete-tmp"),
+        folder.join(".ferry.md.4321-1796785608424527000.yumete-tmp"),
+    ];
+    let full = || EditorError::Io(std::io::Error::other("the disk is full"));
+    ed.say_what_was_saved(1, &[full()]);
+    assert!(ed.query().is_none());
+    let kept = |at: &std::path::Path| {
+        EditorError::Io(std::io::Error::other(crate::buffer::OldTextKept {
+            at: at.to_path_buf(),
+        }))
+    };
+    ed.say_what_was_saved(1, &[kept(&at[0]), full(), kept(&at[1])]);
+    assert!(ed.status().contains("the disk is full"), "{}", ed.status());
+    let asked = ed.query().expect("the window is open");
+    let lines: Vec<&str> = asked.body.lines().collect();
+    assert_eq!(
+        lines,
+        at.iter()
+            .map(|at| say!("buffer.in-place-lost", at.display()))
+            .collect::<Vec<_>>(),
+        "each path whole"
+    );
+    press(&mut ed, "y");
+    assert!(ed.query().is_none());
+}
+
 /// **A file with a write bit that is not this user's to write** opens locked
 /// as well: the question is whether `:w` would work, not whether anybody at
 /// all could. `/etc/hosts` is root's `0644` file on every unix.
@@ -2688,6 +2724,44 @@ fn editorconfig_line_ending_and_charset_are_a_new_files_only() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// **A charset an empty file takes is its next save's**, and the save goes
+/// through: the empty file was read as UTF-8, and that is what the disk is
+/// compared with, however soon after its last write. The same for an empty
+/// unnamed buffer saved under a name with `:write-as` and with `:w`.
+#[test]
+fn editorconfig_charset_on_an_empty_file_saves_in_it() {
+    let (dir, mut ed) = editorconfig_place("empty-charset");
+    std::fs::create_dir_all(dir.join("c")).unwrap();
+    std::fs::write(dir.join(".editorconfig"), "[*]\ncharset = utf-16le\n").unwrap();
+    let in_utf16 = |path: &std::path::Path| {
+        let bytes = std::fs::read(path).unwrap();
+        crate::encoding::decode_strict(crate::encoding::UTF_16LE, &bytes)
+    };
+    let empty = dir.join("empty.txt");
+    std::fs::write(&empty, "").unwrap();
+    ed.open_file(&empty).unwrap();
+    assert_eq!(ed.current_buffer().encoding(), crate::encoding::UTF_16LE);
+    press(&mut ed, "i一");
+    ed.on_key(Key::Esc);
+    ed.execute("w").unwrap();
+    assert!(!ed.current_buffer().is_modified(), "{}", ed.status());
+    assert_eq!(in_utf16(&empty).as_deref(), Some("一\n"));
+
+    for (n, how) in ["write-as", "w"].into_iter().enumerate() {
+        let mut ed = Editor::new();
+        ed.set_editorconfig_stop(dir.clone());
+        let named = dir.join(format!("c/n{n}.md"));
+        ed.execute(&format!("{how} {}", named.display())).unwrap();
+        assert_eq!(ed.current_buffer().encoding(), crate::encoding::UTF_16LE);
+        press(&mut ed, "i二");
+        ed.on_key(Key::Esc);
+        ed.execute("w").unwrap();
+        assert!(!ed.current_buffer().is_modified(), "{how}: {}", ed.status());
+        assert_eq!(in_utf16(&named).as_deref(), Some("二\n"), "{how}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// **`max_line_length` is `:hard-wrap`'s width and `gq`'s, and nothing
 /// else's**: the page's measure and wrap width stay as they were.
 #[test]
@@ -2707,7 +2781,33 @@ fn editorconfig_line_length_leaves_the_page_alone() {
     assert_eq!(ed.status(), "tw=40");
     std::fs::write(dir.join(".editorconfig"), "[*]\nmax_line_length = off\n").unwrap();
     ed.execute("reload").unwrap();
-    assert_eq!(ed.hard_wrap(), 0, "off: no width, over the setting's");
+    assert_eq!(ed.text_width(), None, "off: no width of its own");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`max_line_length = off` leaves the width to the settings**:
+/// `:hard-wrap` fills to `[editor] hard_wrap` and `gq` to its own, and an
+/// `off` closer by still takes back a number further up.
+#[test]
+fn editorconfig_line_length_off_leaves_the_width_to_the_settings() {
+    let (dir, mut ed) = editorconfig_place("length-off");
+    std::fs::create_dir_all(dir.join("in")).unwrap();
+    std::fs::write(dir.join(".editorconfig"), "[*]\nmax_line_length = 20\n").unwrap();
+    std::fs::write(dir.join("in/.editorconfig"), "[*]\nmax_line_length = off\n").unwrap();
+    let file = dir.join("in/a.md");
+    let line = "the tide comes in over the flats and the gulls go up all at once from the bar";
+    std::fs::write(&file, format!("{line}\n")).unwrap();
+    ed.set_hard_wrap(40);
+    ed.open_file(&file).unwrap();
+    assert_eq!(ed.hard_wrap(), 40);
+    ed.execute("hard-wrap").unwrap();
+    let text = ed.current_buffer().text();
+    let widths: Vec<usize> = text.lines().map(|l| l.chars().count()).collect();
+    assert!(widths.len() > 1, "{text}");
+    assert!(widths.iter().all(|w| *w <= 40), "{text}");
+    assert!(widths.iter().any(|w| *w > 20), "not the 20 above: {text}");
+    ed.execute(":set tw?").unwrap();
+    assert_eq!(ed.status(), "tw=0", "gq then fills to its own");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -2733,6 +2833,43 @@ fn editorconfig_is_read_again_and_a_broken_one_skipped() {
     assert_eq!(ed.indent_width(), 7);
     ed.execute("file-rename a.txt").unwrap();
     assert_eq!(ed.indent_width(), 4, "a .txt is under no section");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **A setting typed for a file outlasts its new name**, as a modeline's
+/// does: `:write-as`, `:w` naming an unnamed buffer and `:file-rename`
+/// read the `.editorconfig` files again, and `:indent-width` and
+/// `:indent-tab` stay over them. `:reload` reads everything afresh, a
+/// modeline included, and the typed setting gives way there.
+#[test]
+fn editorconfig_on_a_new_name_keeps_a_typed_setting() {
+    let (dir, mut ed) = editorconfig_place("typed");
+    std::fs::write(
+        dir.join(".editorconfig"),
+        "[*]\nindent_style = space\nindent_size = 4\n",
+    )
+    .unwrap();
+    let file = dir.join("a.md");
+    std::fs::write(&file, "一\n").unwrap();
+    ed.open_file(&file).unwrap();
+    assert_eq!((ed.indent_width(), ed.tab_spaces()), (4, true));
+    ed.execute("indent-width 2").unwrap();
+    ed.execute("indent-tab tab").unwrap();
+    ed.execute(&format!("write-as {}", dir.join("c.md").display()))
+        .unwrap();
+    assert_eq!((ed.indent_width(), ed.tab_spaces()), (2, false), "write-as");
+    ed.execute("file-rename d.md").unwrap();
+    assert_eq!((ed.indent_width(), ed.tab_spaces()), (2, false), "rename");
+    ed.execute("reload").unwrap();
+    assert_eq!((ed.indent_width(), ed.tab_spaces()), (4, true), "reload");
+
+    let mut ed = Editor::new();
+    ed.set_editorconfig_stop(dir.clone());
+    ed.execute("indent-width 2").unwrap();
+    ed.execute(&format!("w {}", dir.join("e.md").display()))
+        .unwrap();
+    assert_eq!(ed.indent_width(), 2, "an unnamed buffer named by :w");
+    assert!(ed.tab_spaces(), "what was not typed is taken");
     std::fs::remove_dir_all(&dir).ok();
 }
 

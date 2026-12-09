@@ -210,6 +210,20 @@ pub struct Local {
     pub said: Option<String>,
 }
 
+/// **What was typed for a buffer by hand**: `:indent-width` and
+/// `:indent-tab`, which set the editor's value and take this buffer's
+/// layers out from over it. The `.editorconfig` files read again under a
+/// new name give way to them, as a modeline's settings, which are not read
+/// again then, stand; `:reload` reads the file and the `.editorconfig`
+/// files afresh, and forgets them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Typed {
+    /// `:indent-width`.
+    pub indent_width: bool,
+    /// `:indent-tab`.
+    pub tab_spaces: bool,
+}
+
 /// **The indent unit a file's own lines show**: [`guess_indent`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IndentUnit {
@@ -540,6 +554,8 @@ pub struct Buffer {
     editorconfig: crate::editorconfig::Said,
     /// What its own indentation says, under [`Self::local`] ([`Guessed`]).
     guessed: Guessed,
+    /// What was typed for it by hand ([`Typed`]).
+    typed: Typed,
     /// This buffer's own edit history.
     ///
     /// Per buffer, not per editor: a single shared stack means `u` in one file
@@ -1017,6 +1033,7 @@ impl Buffer {
             local: Local::default(),
             editorconfig: crate::editorconfig::Said::default(),
             guessed: Guessed::default(),
+            typed: Typed::default(),
             syntax: crate::syntax::Syntax::default(),
             syntax_guessed: true,
             syntax_by_hand: false,
@@ -3057,6 +3074,11 @@ impl Buffer {
         self.guessed
     }
 
+    /// What was typed for it by hand ([`Typed`]).
+    pub fn typed_mut(&mut self) -> &mut Typed {
+        &mut self.typed
+    }
+
     pub fn guessed_mut(&mut self) -> &mut Guessed {
         &mut self.guessed
     }
@@ -3078,7 +3100,19 @@ impl Buffer {
     /// said before. The line ending and the charset are a new file's only:
     /// a file with text in it keeps the bytes it was read in, and is never
     /// converted on its way back.
-    pub fn take_editorconfig(&mut self, said: crate::editorconfig::Said) {
+    ///
+    /// **A charset is the next save's, not the disk's**: an empty file on
+    /// disk was read in the encoding it was opened in, and the check for a
+    /// change made outside reads it again in that one until the save.
+    ///
+    /// What was typed by hand ([`Typed`]) stays over what they say.
+    pub fn take_editorconfig(&mut self, mut said: crate::editorconfig::Said) {
+        if self.typed.indent_width {
+            said.indent_width = None;
+        }
+        if self.typed.tab_spaces {
+            said.tab_spaces = None;
+        }
         let fresh = self.rope.len_bytes() == 0 && !self.is_modified();
         if fresh && (said.ending.is_some() || said.charset.is_some()) {
             if let Some(ending) = said.ending {
@@ -3086,7 +3120,6 @@ impl Buffer {
             }
             if let Some((encoding, marked)) = said.charset {
                 self.encoding = encoding;
-                self.on_disk = encoding;
                 self.marked = marked;
             }
             // Nothing typed yet, so nothing to save.

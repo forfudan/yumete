@@ -56,15 +56,26 @@ impl Editor {
     /// path is the one thing the reader needs whole, and a status line cuts
     /// a long one in the middle. Nothing for any other failure.
     pub(super) fn say_where_the_old_text_is(&mut self, why: &std::io::Error) {
-        let Some(kept) = why
-            .get_ref()
-            .and_then(|e| e.downcast_ref::<crate::buffer::OldTextKept>())
-        else {
+        self.say_where_the_old_texts_are(&[why]);
+    }
+
+    /// The same for several saves (`:wa`): one window, each copy on a line
+    /// of its own. Nothing when no save kept one.
+    pub(super) fn say_where_the_old_texts_are(&mut self, whys: &[&std::io::Error]) {
+        let kept: Vec<String> = whys
+            .iter()
+            .filter_map(|why| {
+                why.get_ref()
+                    .and_then(|e| e.downcast_ref::<crate::buffer::OldTextKept>())
+            })
+            .map(ToString::to_string)
+            .collect();
+        if kept.is_empty() {
             return;
-        };
+        }
         self.query = Some(Query {
             title: say!("write.oversize-title"),
-            body: kept.to_string(),
+            body: kept.join("\n"),
             choices: vec![Answer {
                 key: 'y',
                 label: say!("search.undone-ok"),
@@ -736,6 +747,7 @@ impl Editor {
                     self.current_buffer_mut().local_mut().tab_spaces = None;
                     self.current_buffer_mut().editorconfig_mut().tab_spaces = None;
                     self.current_buffer_mut().guessed_mut().tab_spaces = None;
+                    self.current_buffer_mut().typed_mut().tab_spaces = true;
                 }
                 self.status = match self.tab_spaces() {
                     true => say!("layout.tab-spaces", self.indent_width()),
@@ -749,6 +761,7 @@ impl Editor {
                     self.current_buffer_mut().local_mut().indent_width = None;
                     self.current_buffer_mut().editorconfig_mut().indent_width = None;
                     self.current_buffer_mut().guessed_mut().indent_width = None;
+                    self.current_buffer_mut().typed_mut().indent_width = true;
                 }
                 self.status = say!("layout.indent-width", self.indent_width());
                 Ok(CommandOutcome::Continue)

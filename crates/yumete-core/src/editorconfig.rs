@@ -37,8 +37,9 @@ pub struct Said {
     pub indent_width: Option<usize>,
     /// `indent_style`: whether Tab types spaces.
     pub tab_spaces: Option<bool>,
-    /// `max_line_length`: the width `:hard-wrap` and `gq` fill to; `0` is
-    /// `off`, no width.
+    /// `max_line_length`: the width `:hard-wrap` and `gq` fill to. `off`
+    /// is none, the editor's own then standing, as it is where nothing is
+    /// said; written closer by, it still takes back a number further up.
     pub text_width: Option<usize>,
     /// `insert_final_newline`: `true` adds one on save, `false` adds none.
     /// Neither takes one away.
@@ -157,10 +158,7 @@ fn take(said: &mut Said, mut props: ec4rs::Properties) {
         }
     }
     match props.get::<MaxLineLen>() {
-        Ok(MaxLineLen::Off) => {
-            said.text_width = Some(0);
-            pair("max_line_length", &"off");
-        }
+        Ok(MaxLineLen::Off) => pair("max_line_length", &"off"),
         Ok(MaxLineLen::Value(n)) if LINE.contains(&n) => {
             said.text_width = Some(n);
             pair("max_line_length", &n);
@@ -248,6 +246,12 @@ mod tests {
             said.files,
             vec![dir.join("a/.editorconfig"), dir.join("a/b/.editorconfig")]
         );
+
+        // `off` closer by takes the number further up back, and gives none.
+        std::fs::write(dir.join("a/.editorconfig"), "[*]\nmax_line_length = off\n").unwrap();
+        let said = read(&file, Some(&dir));
+        assert_eq!(said.text_width, None, "off over 60");
+        assert!(said.pairs.contains(&"max_line_length=off".to_string()));
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -334,6 +338,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// **A key with no value is a pair**, as the core library reads it,
+    /// not a broken line: the file is read, and the key takes no value.
+    #[test]
+    fn a_key_with_no_value_is_read_as_one() {
+        let dir = place("empty");
+        std::fs::write(
+            dir.join(".editorconfig"),
+            "root = true\n[*]\nindent_size =\ntab_width = 3\n",
+        )
+        .unwrap();
+        let said = read(&dir.join("a.md"), Some(&dir));
+        assert!(said.skipped.is_empty(), "{:?}", said.skipped);
+        assert_eq!(said.tab_stop, Some(3));
+        assert!(!said.pairs.iter().any(|p| p.starts_with("indent_size")));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn line_ending_charset_and_final_newline_are_read() {
         let dir = place("saving");
@@ -346,7 +367,7 @@ mod tests {
         assert_eq!(said.ending, Some("\r\n"));
         assert_eq!(said.charset, Some((crate::encoding::UTF_8, true)));
         assert_eq!(said.final_newline, Some(false));
-        assert_eq!(said.text_width, Some(0));
+        assert_eq!(said.text_width, None, "off is no width of its own");
         let said = read(&dir.join("a.lat"), Some(&dir));
         assert_eq!(
             (said.ending, said.charset),
