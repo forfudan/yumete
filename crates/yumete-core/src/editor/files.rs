@@ -247,9 +247,14 @@ impl Editor {
             false => say!("file.indent-tab", width),
         };
         let local = self.current_buffer().local();
+        let said = self.current_buffer().editorconfig();
         let guessed = self.current_buffer().guessed();
-        let from_the_text = (local.indent_width.is_none() && guessed.indent_width.is_some())
-            || (local.tab_spaces.is_none() && guessed.tab_spaces.is_some());
+        let from_the_text = (local.indent_width.is_none()
+            && said.indent_width.is_none()
+            && guessed.indent_width.is_some())
+            || (local.tab_spaces.is_none()
+                && said.tab_spaces.is_none()
+                && guessed.tab_spaces.is_some());
         match from_the_text {
             true => say!("file.indent-guessed", unit),
             false => unit,
@@ -294,6 +299,32 @@ impl Editor {
         row(say!("file.encoding"), facts.encoding);
         if let Some(said) = &buffer.local().said {
             row(say!("file.modeline"), format!("`{said}`"));
+        }
+        // **Which `.editorconfig` files counted, and what was taken from
+        // them**, the closest last as they were read.
+        let said = buffer.editorconfig();
+        if !said.files.is_empty() {
+            let files: Vec<String> = said
+                .files
+                .iter()
+                .map(|f| format!("`{}`", crate::buffer::plain_spelling(f)))
+                .collect();
+            let pairs = match said.pairs.is_empty() {
+                true => say!("file.editorconfig-nothing"),
+                false => format!("`{}`", said.pairs.join(" ")),
+            };
+            row(
+                say!("file.editorconfig"),
+                format!("{}: {pairs}", files.join(", ")),
+            );
+        }
+        if !said.skipped.is_empty() {
+            let files: Vec<String> = said
+                .skipped
+                .iter()
+                .map(|f| format!("`{}`", crate::buffer::plain_spelling(f)))
+                .collect();
+            row(say!("file.editorconfig-skipped"), files.join(", "));
         }
         row(say!("file.indent-unit"), self.indent_unit_report());
         if let Some(when) = facts.modified {
@@ -1596,6 +1627,11 @@ impl Editor {
         // a vim modeline. `--syntax` is applied after this.
         if self.modeline {
             buffer.read_modelines();
+        }
+        // Under it, the `.editorconfig` files over the file.
+        if let Some(path) = buffer.path() {
+            let said = self.editorconfig_of(path);
+            buffer.take_editorconfig(said);
         }
         self.add_buffer(buffer);
         // **Its grammar's queries compile on a thread**, so

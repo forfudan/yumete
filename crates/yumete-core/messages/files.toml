@@ -502,6 +502,24 @@ zhs = "字数(不含空白)"
 en = "characters (no spaces)"
 
 [[message]]
+# `:info` 那一欄：這個文件從哪幾份 .editorconfig 取了哪些值（草稿）
+key = "file.editorconfig"
+zhs = "EditorConfig"
+en = "EditorConfig"
+
+[[message]]
+# `:info` 那一欄：.editorconfig 裏有這個文件的段落，但没有一個值是宇夢取的（草稿）
+key = "file.editorconfig-nothing"
+zhs = "没有取用的值"
+en = "nothing taken"
+
+[[message]]
+# `:info` 那一欄：讀不了、或不是 EditorConfig 格式而整份略過的 .editorconfig（草稿）
+key = "file.editorconfig-skipped"
+zhs = "略过的 EditorConfig"
+en = "EditorConfig skipped"
+
+[[message]]
 # `:info` 那一欄：編碼
 key = "file.encoding"
 zhs = "编码"

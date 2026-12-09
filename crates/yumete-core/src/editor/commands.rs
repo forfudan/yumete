@@ -730,10 +730,11 @@ impl Editor {
             Command::SetTabInserts(want) => {
                 if let Some(spaces) = want {
                     // A typed setting is this buffer's too: a modeline's
-                    // `et`, and what the file's indentation showed, give way
-                    // to it.
+                    // `et`, an `.editorconfig`'s `indent_style` and what the
+                    // file's indentation showed give way to it.
                     self.set_tab_spaces(spaces);
                     self.current_buffer_mut().local_mut().tab_spaces = None;
+                    self.current_buffer_mut().editorconfig_mut().tab_spaces = None;
                     self.current_buffer_mut().guessed_mut().tab_spaces = None;
                 }
                 self.status = match self.tab_spaces() {
@@ -746,6 +747,7 @@ impl Editor {
                 if let Some(width) = want {
                     self.set_indent_width(width);
                     self.current_buffer_mut().local_mut().indent_width = None;
+                    self.current_buffer_mut().editorconfig_mut().indent_width = None;
                     self.current_buffer_mut().guessed_mut().indent_width = None;
                 }
                 self.status = say!("layout.indent-width", self.indent_width());
@@ -2178,7 +2180,8 @@ impl Editor {
                 return Ok(CommandOutcome::Continue);
             }
         }
-        let self_finish = self.insert_final_newline();
+        let said = self.editorconfig_of(&target);
+        let self_finish = said.final_newline.unwrap_or(self.insert_final_newline);
         let before = self.current_buffer().path().map(|p| self.real(p));
         if let Err(err) = self
             .current_buffer_mut()
@@ -2189,6 +2192,8 @@ impl Editor {
             }
             return Err(EditorError::Io(err));
         }
+        // Under its new name, the new name's `.editorconfig` sections.
+        self.current_buffer_mut().take_editorconfig(said);
         // The preview of the file goes with it to its new name.
         self.forget_missing_paths();
         if let Some(before) = before {
@@ -2490,7 +2495,8 @@ impl Editor {
                         return Ok(CommandOutcome::Continue);
                     }
                 }
-                let self_finish = self.insert_final_newline();
+                let said = self.editorconfig_of(&target);
+                let self_finish = said.final_newline.unwrap_or(self.insert_final_newline);
                 let before = self.current_buffer().path().map(|p| self.real(p));
                 if let Err(err) =
                     self.current_buffer_mut()
@@ -2502,6 +2508,7 @@ impl Editor {
                     }
                     return Err(EditorError::Io(err));
                 }
+                self.current_buffer_mut().take_editorconfig(said);
                 self.forget_missing_paths();
                 if let Some(before) = before {
                     self.carry_previews(&before, &target);
@@ -2601,11 +2608,15 @@ impl Editor {
                     // does: there is no manuscript here for the copy to be a
                     // copy *of*, and a scratch buffer that stayed nameless
                     // after `:w 第一章.md` would ask again at the next save.
-                    None if self.current_buffer().path().is_none() => self
-                        .current_buffer_mut()
-                        .save_as(target, force, self_finish)
-                        .map(|()| Wrote::Saved)
-                        .map_err(EditorError::Io),
+                    None if self.current_buffer().path().is_none() => {
+                        let said = self.editorconfig_of(&target);
+                        let finish = said.final_newline.unwrap_or(self.insert_final_newline);
+                        let saved = self.current_buffer_mut().save_as(target, force, finish);
+                        if saved.is_ok() {
+                            self.current_buffer_mut().take_editorconfig(said);
+                        }
+                        saved.map(|()| Wrote::Saved).map_err(EditorError::Io)
+                    }
                     None => self
                         .current_buffer()
                         .write_copy(&target, force, self_finish)

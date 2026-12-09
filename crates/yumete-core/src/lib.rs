@@ -36,6 +36,7 @@ pub mod discover;
 pub mod docx;
 pub mod drawn;
 pub mod editor;
+pub mod editorconfig;
 pub mod encoding;
 pub mod epub;
 pub mod equivalence;

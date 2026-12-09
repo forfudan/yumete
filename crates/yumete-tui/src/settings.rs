@@ -771,6 +771,7 @@ fn apply_to_editor(
     editor.set_diff_gutter(config.editor.diff_gutter);
     editor.set_diff_fold(config.editor.diff_fold);
     editor.set_modeline(config.editor.modeline);
+    editor.set_editorconfig(config.editor.editorconfig);
     if let Some(level) =
         yumete_core::problem::level_from_word(&config.editor.end_of_line_diagnostics)
     {

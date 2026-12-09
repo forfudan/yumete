@@ -307,6 +307,18 @@ zhs = "在行号旁用底色标出与 git 不同的行(不在 git 中则对比�
 en = "mark lines that differ from git (or from the saved file) beside the line numbers"
 
 [[message]]
+# 設置：讀 .editorconfig（草稿）
+key = "settings.editor.editorconfig"
+zhs = "读 .editorconfig"
+en = "read .editorconfig"
+
+[[message]]
+# 設置：讀 .editorconfig——一句話（草稿）
+key = "settings.editor.editorconfig.hint"
+zhs = "文件所在及以上各文件夹的 .editorconfig 可设置缩进、硬换行宽度和文件末尾换行；新文件还取换行符和编码"
+en = ".editorconfig files in a file's folder and above set its indentation, hard-wrap width and final newline, and a new file's line endings and encoding"
+
+[[message]]
 # 設置：行末診斷
 key = "settings.editor.eol-diagnostics"
 zhs = "行末诊断"

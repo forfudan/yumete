@@ -182,6 +182,12 @@ pub struct EditorConfig {
     /// first or last five lines) are read: its file type, tab stop, indent
     /// width, Tab, text width, and nothing else.
     pub modeline: bool,
+    /// Whether the `.editorconfig` files in a file's folder and the folders
+    /// above it are read: its indent style and size, tab width, line length
+    /// (for `:hard-wrap` and `gq` only) and final newline, and a new file's
+    /// line ending and charset. Under a modeline, over the file's own
+    /// indentation and the settings. On, as in helix and Neovim.
+    pub editorconfig: bool,
     /// **The formula under the cursor, drawn**: a float showing
     /// the `$…$` the cursor is in as typeset maths, in a terminal that can
     /// show a picture in its text (Ghostty, kitty), through the `typst`
@@ -714,6 +720,7 @@ impl Default for EditorConfig {
             diff_fold: false,
             end_of_line_diagnostics: "off".to_string(),
             modeline: true,
+            editorconfig: true,
             maths_preview: true,
             maths_in_place: true,
             preview_fit: "width".to_string(),
@@ -5609,6 +5616,7 @@ struct RawEditor {
     diff_fold: Option<bool>,
     end_of_line_diagnostics: Option<String>,
     modeline: Option<bool>,
+    editorconfig: Option<bool>,
     maths_preview: Option<bool>,
     maths_in_place: Option<bool>,
     preview_fit: Option<String>,
@@ -5962,6 +5970,7 @@ impl RawConfig {
                 diff_fold,
                 end_of_line_diagnostics,
                 modeline,
+                editorconfig,
                 maths_preview,
                 maths_in_place,
                 preview_fit,
@@ -6291,7 +6300,7 @@ fn rulers_held(problems: &mut Vec<String>, want: Vec<usize>) -> Vec<usize> {
 fn editor_into(raw: RawEditor, out: &mut EditorConfig, problems: &mut Vec<String>) {
     take!(raw => out;
         mouse, picker_browse, mouse_hover, mouse_hover_text, table_rules, table_cell, line_number_fill,
-        diff_gutter, diff_fold, modeline, yank_flash, selection_highlight, selection_highlight_glyphs,
+        diff_gutter, diff_fold, modeline, editorconfig, yank_flash, selection_highlight, selection_highlight_glyphs,
         heading_folds, block_comment_lines, indent_guides, indent_guides_scope, maths_preview,
         maths_in_place, preview_fit, preview_theme, preview_vertical, screenshot, indent_hint,
         auto_pairs, undo_steps, session, remember, history, signature_help_docs, show_ruby,

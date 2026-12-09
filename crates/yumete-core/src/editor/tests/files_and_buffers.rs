@@ -2543,6 +2543,199 @@ fn a_modeline_sets_this_file_and_no_other() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A folder of its own for an EditorConfig test, and an editor that looks
+/// in no folder above it.
+fn editorconfig_place(name: &str) -> (std::path::PathBuf, Editor) {
+    let dir = tmp().join(format!("yumete-ec-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut ed = Editor::new();
+    ed.set_editorconfig_stop(dir.clone());
+    (dir, ed)
+}
+
+/// **EditorConfig sits under a modeline and a typed setting, over the
+/// file's own indentation**, and `:info` names the file and what it took.
+#[test]
+fn editorconfig_sits_between_the_modeline_and_the_guess() {
+    let (dir, mut ed) = editorconfig_place("order");
+    std::fs::write(
+        dir.join(".editorconfig"),
+        "[*]\nindent_style = space\nindent_size = 4\ntab_width = 6\n",
+    )
+    .unwrap();
+    let lined = dir.join("lined.txt");
+    std::fs::write(&lined, "a\n  b\n# vim: set sw=2:\n").unwrap();
+    let guessed = dir.join("guessed.txt");
+    std::fs::write(&guessed, "a\n\tb\n\t\tc\n").unwrap();
+
+    ed.open_file(&lined).unwrap();
+    assert_eq!(ed.indent_width(), 2, "the modeline over EditorConfig");
+    assert_eq!(ed.tab_stop(), 6);
+    ed.open_file(&guessed).unwrap();
+    assert_eq!(
+        (ed.indent_width(), ed.tab_spaces()),
+        (4, true),
+        "EditorConfig over the TABs the file shows"
+    );
+    let report = ed.file_report(None, false);
+    assert!(report.contains(".editorconfig`"), "{report}");
+    assert!(
+        report.contains("indent_style=space indent_size=4 tab_width=6"),
+        "{report}"
+    );
+    ed.execute(":set sw=3").unwrap();
+    assert_eq!(ed.indent_width(), 3, "set by hand, over all");
+    ed.execute("indent-width 5").unwrap();
+    ed.execute("indent-tab tab").unwrap();
+    assert_eq!(
+        (ed.indent_width(), ed.tab_spaces()),
+        (5, false),
+        "typed, over all"
+    );
+
+    let mut off = Editor::new();
+    off.set_editorconfig_stop(dir.clone());
+    off.set_editorconfig(false);
+    off.open_file(&guessed).unwrap();
+    assert_eq!(
+        (off.tab_stop(), off.tab_spaces()),
+        (8, false),
+        "off, the file is not read"
+    );
+    assert!(off.current_buffer().editorconfig().files.is_empty());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`insert_final_newline = false` adds none and takes none away**, and
+/// `true` adds one where the setting is off.
+#[test]
+fn editorconfig_final_newline_adds_but_never_takes_away() {
+    let (dir, mut ed) = editorconfig_place("final");
+    std::fs::create_dir_all(dir.join("keep")).unwrap();
+    std::fs::create_dir_all(dir.join("add")).unwrap();
+    std::fs::write(
+        dir.join("keep/.editorconfig"),
+        "[*]\ninsert_final_newline = false\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("add/.editorconfig"),
+        "[*]\ninsert_final_newline = true\n",
+    )
+    .unwrap();
+    let bare = dir.join("keep/bare.txt");
+    let ended = dir.join("keep/ended.txt");
+    let added = dir.join("add/bare.txt");
+    std::fs::write(&bare, "one").unwrap();
+    std::fs::write(&ended, "one\n").unwrap();
+    std::fs::write(&added, "one").unwrap();
+    for file in [&bare, &ended] {
+        ed.open_file(file).unwrap();
+        press(&mut ed, "ix");
+        ed.on_key(Key::Esc);
+        ed.execute("w").unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&bare).unwrap(), "xone");
+    assert_eq!(std::fs::read_to_string(&ended).unwrap(), "xone\n");
+    ed.set_insert_final_newline(false);
+    ed.open_file(&added).unwrap();
+    press(&mut ed, "ix");
+    ed.on_key(Key::Esc);
+    ed.execute("w").unwrap();
+    assert_eq!(std::fs::read_to_string(&added).unwrap(), "xone\n");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **A line ending and a charset are a new file's only**: a CRLF file in
+/// UTF-8 is written back CRLF in UTF-8 under `end_of_line = lf` and
+/// `charset = utf-16le`, and a new file under `end_of_line = crlf` starts
+/// CRLF.
+#[test]
+fn editorconfig_line_ending_and_charset_are_a_new_files_only() {
+    let (dir, mut ed) = editorconfig_place("ending");
+    std::fs::create_dir_all(dir.join("lf")).unwrap();
+    std::fs::create_dir_all(dir.join("crlf")).unwrap();
+    std::fs::write(
+        dir.join("lf/.editorconfig"),
+        "[*]\nend_of_line = lf\ncharset = utf-16le\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("crlf/.editorconfig"), "[*]\nend_of_line = crlf\n").unwrap();
+    let old = dir.join("lf/old.txt");
+    std::fs::write(&old, "一\r\n二\r\n").unwrap();
+    ed.open_file(&old).unwrap();
+    assert!(!ed.current_buffer().is_modified());
+    press(&mut ed, "o");
+    press(&mut ed, "三");
+    ed.on_key(Key::Esc);
+    ed.execute("w").unwrap();
+    assert_eq!(
+        std::fs::read(&old).unwrap(),
+        "一\r\n三\r\n二\r\n".as_bytes()
+    );
+
+    let new = dir.join("crlf/new.txt");
+    ed.open_file(&new).unwrap();
+    assert_eq!(ed.current_buffer().ending(), "\r\n");
+    assert!(!ed.current_buffer().is_modified(), "nothing typed yet");
+    press(&mut ed, "i一");
+    ed.on_key(Key::Enter);
+    press(&mut ed, "二");
+    ed.on_key(Key::Esc);
+    ed.execute("w").unwrap();
+    assert_eq!(std::fs::read(&new).unwrap(), "一\r\n二\r\n".as_bytes());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **`max_line_length` is `:hard-wrap`'s width and `gq`'s, and nothing
+/// else's**: the page's measure and wrap width stay as they were.
+#[test]
+fn editorconfig_line_length_leaves_the_page_alone() {
+    let (dir, mut ed) = editorconfig_place("length");
+    std::fs::write(dir.join(".editorconfig"), "[*]\nmax_line_length = 40\n").unwrap();
+    let file = dir.join("a.md");
+    std::fs::write(&file, "一\n").unwrap();
+    let (measure, wrap, zong) = (ed.measure(), ed.wrap_width(), ed.zong_measure());
+    ed.open_file(&file).unwrap();
+    assert_eq!(ed.hard_wrap(), 40);
+    assert_eq!(
+        (ed.measure(), ed.wrap_width(), ed.zong_measure()),
+        (measure, wrap, zong)
+    );
+    ed.execute(":set tw?").unwrap();
+    assert_eq!(ed.status(), "tw=40");
+    std::fs::write(dir.join(".editorconfig"), "[*]\nmax_line_length = off\n").unwrap();
+    ed.execute("reload").unwrap();
+    assert_eq!(ed.hard_wrap(), 0, "off: no width, over the setting's");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **An `.editorconfig` that cannot be read is skipped**, without a word
+/// on the status line, and `:info` names it; `:reload` and a rename read
+/// the files again.
+#[test]
+fn editorconfig_is_read_again_and_a_broken_one_skipped() {
+    let (dir, mut ed) = editorconfig_place("again");
+    std::fs::create_dir_all(dir.join("in/.editorconfig")).unwrap();
+    std::fs::write(dir.join(".editorconfig"), "[*.md]\nindent_size = 3\n").unwrap();
+    let file = dir.join("in/a.md");
+    std::fs::write(&file, "一\n").unwrap();
+    ed.open_file(&file).unwrap();
+    assert_eq!(ed.indent_width(), 3, "the one above still counts");
+    assert!(!ed.status().contains("editorconfig"), "{}", ed.status());
+    let report = ed.file_report(None, false);
+    assert!(report.contains("in/.editorconfig`"), "{report}");
+
+    std::fs::write(dir.join(".editorconfig"), "[*.md]\nindent_size = 7\n").unwrap();
+    assert_eq!(ed.indent_width(), 3, "not until it is read again");
+    ed.execute("reload").unwrap();
+    assert_eq!(ed.indent_width(), 7);
+    ed.execute("file-rename a.txt").unwrap();
+    assert_eq!(ed.indent_width(), 4, "a .txt is under no section");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// **A reload keeps a syntax chosen by hand**, and an `sw=0` modeline
 /// follows the tab stop.
 #[test]

@@ -1003,9 +1003,13 @@ impl Editor {
         self.insert_final_newline = on;
     }
 
-    /// 同上，存檔那幾支問它。
+    /// 同上，存檔那幾支問它：**這個檔的 `.editorconfig` 說了就照它**，没說纔是這一格。
+    /// 說 `false` 只是不補，已有的那個行尾從不拿掉。
     pub fn insert_final_newline(&self) -> bool {
-        self.insert_final_newline
+        self.current_buffer()
+            .editorconfig()
+            .final_newline
+            .unwrap_or(self.insert_final_newline)
     }
 
     pub fn set_which_wrap(&mut self, flags: String) {
@@ -2664,6 +2668,35 @@ impl Editor {
     /// Whether files' vim modelines are read (`[editor] modeline`).
     pub fn set_modeline(&mut self, on: bool) {
         self.modeline = on;
+    }
+
+    /// Whether `.editorconfig` files are read (`[editor] editorconfig`).
+    pub fn set_editorconfig(&mut self, on: bool) {
+        self.editorconfig = on;
+    }
+
+    /// The last folder `.editorconfig` files are looked for in.
+    #[cfg(test)]
+    pub(crate) fn set_editorconfig_stop(&mut self, stop: std::path::PathBuf) {
+        self.editorconfig_stop = Some(stop);
+    }
+
+    /// **What the `.editorconfig` files say about `path`**: nothing when
+    /// they are not read.
+    pub(crate) fn editorconfig_of(&self, path: &std::path::Path) -> crate::editorconfig::Said {
+        match self.editorconfig {
+            true => crate::editorconfig::read(path, self.editorconfig_stop.as_deref()),
+            false => crate::editorconfig::Said::default(),
+        }
+    }
+
+    /// Read them again for buffer `i`, at its name as it is now.
+    pub(crate) fn read_editorconfig(&mut self, i: usize) {
+        let said = match self.buffers[i].path() {
+            Some(path) => self.editorconfig_of(path),
+            None => crate::editorconfig::Said::default(),
+        };
+        self.buffers[i].take_editorconfig(said);
     }
 
     /// 服務器一共說了幾句。

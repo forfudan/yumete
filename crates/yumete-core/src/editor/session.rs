@@ -255,11 +255,12 @@ impl Editor {
                 }
                 continue;
             }
-            let buffer = &mut self.buffers[i];
-            if let Err(err) = buffer.reread() {
-                failed.push(format!("{}: {err}", buffer.display_name()));
+            if let Err(err) = self.buffers[i].reread() {
+                failed.push(format!("{}: {err}", self.buffers[i].display_name()));
                 continue;
             }
+            self.read_editorconfig(i);
+            let buffer = &mut self.buffers[i];
             if self.modeline {
                 buffer.read_modelines();
             }
@@ -312,10 +313,12 @@ impl Editor {
             return Err(err);
         }
         self.clamp_cursor();
-        // A file read again may say something else in its modelines.
+        // A file read again may say something else in its modelines, and
+        // its `.editorconfig` files may have changed.
         if self.modeline {
             self.current_buffer_mut().read_modelines();
         }
+        self.read_editorconfig(self.current);
         // The one list, not three caches: a re-read is
         // a new document, and `md_cache`, `fold_cache` and `key_index` all
         // described the old one. It also puts the warning latch back.

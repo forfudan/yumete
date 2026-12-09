@@ -464,9 +464,7 @@ impl Editor {
         // **This file's `tw` is vim's `textwidth`**: a modeline's or `:set`'s
         // width, and 0 is vim's 0, the factory width.
         let width = self
-            .current_buffer()
-            .local()
-            .text_width
+            .text_width()
             .filter(|w| *w > 0)
             .unwrap_or(VIM_TEXT_WIDTH);
         let filled = crate::reflow::fill_like_vim(&lines, width, self.writes_code());
@@ -515,12 +513,9 @@ impl Editor {
     }
 
     /// The width `:hard-wrap` fills to: this buffer's own (a modeline's
-    /// `tw`), else the config's.
+    /// `tw`, an `.editorconfig`'s `max_line_length`), else the config's.
     pub fn hard_wrap(&self) -> usize {
-        self.current_buffer()
-            .local()
-            .text_width
-            .unwrap_or(self.hard_wrap)
+        self.text_width().unwrap_or(self.hard_wrap)
     }
 
     /// **`:hard-wrap [N]`**: the selected lines, or the unit

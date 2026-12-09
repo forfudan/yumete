@@ -514,6 +514,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ec4rs"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b31a881d38439026e3d5dd938ab20328d36e23caca8fd5981c42e4b677f5842"
+
+[[package]]
 name = "ecb"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3576,6 +3582,7 @@ name = "yumete-core"
 version = "0.32.0"
 dependencies = [
  "chardetng",
+ "ec4rs",
  "encoding_rs",
  "ferrous-opencc",
  "ignore",

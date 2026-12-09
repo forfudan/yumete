@@ -193,7 +193,8 @@ fn next_edit() -> u64 {
 }
 
 /// **Settings this buffer holds for itself**, over the
-/// editor's: what a vim modeline in the file says. `None` is the editor's.
+/// editor's: what a vim modeline in the file says, and a setting typed for
+/// it. `None` is what the `.editorconfig` files say, then the editor's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Local {
     /// `ts`: how far a TAB advances.
@@ -217,7 +218,7 @@ pub enum IndentUnit {
 }
 
 /// **What a file's own indentation says**, under a modeline ([`Local`]) and
-/// over the editor's settings: read from the text when the file is read
+/// EditorConfig, and over the editor's settings: read from the text when the file is read
 /// ([`guess_indent`]). Each half goes when its setting is typed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Guessed {
@@ -534,6 +535,9 @@ pub struct Buffer {
     line_edits: Vec<(usize, usize, usize, bool)>,
     /// Settings of its own, over the editor's ([`Local`]).
     local: Local,
+    /// What the `.editorconfig` files over it say: under [`Local`], over
+    /// [`Guessed`].
+    editorconfig: crate::editorconfig::Said,
     /// What its own indentation says, under [`Self::local`] ([`Guessed`]).
     guessed: Guessed,
     /// This buffer's own edit history.
@@ -1011,6 +1015,7 @@ impl Buffer {
             folds: crate::fold::FoldMap::new(),
             line_edits: Vec::new(),
             local: Local::default(),
+            editorconfig: crate::editorconfig::Said::default(),
             guessed: Guessed::default(),
             syntax: crate::syntax::Syntax::default(),
             syntax_guessed: true,
@@ -3058,6 +3063,36 @@ impl Buffer {
 
     pub fn local_mut(&mut self) -> &mut Local {
         &mut self.local
+    }
+
+    /// What the `.editorconfig` files over it said when last read.
+    pub fn editorconfig(&self) -> &crate::editorconfig::Said {
+        &self.editorconfig
+    }
+
+    pub fn editorconfig_mut(&mut self) -> &mut crate::editorconfig::Said {
+        &mut self.editorconfig
+    }
+
+    /// **Take what the `.editorconfig` files say**, in place of what they
+    /// said before. The line ending and the charset are a new file's only:
+    /// a file with text in it keeps the bytes it was read in, and is never
+    /// converted on its way back.
+    pub fn take_editorconfig(&mut self, said: crate::editorconfig::Said) {
+        let fresh = self.rope.len_bytes() == 0 && !self.is_modified();
+        if fresh && (said.ending.is_some() || said.charset.is_some()) {
+            if let Some(ending) = said.ending {
+                self.ending = ending;
+            }
+            if let Some((encoding, marked)) = said.charset {
+                self.encoding = encoding;
+                self.on_disk = encoding;
+                self.marked = marked;
+            }
+            // Nothing typed yet, so nothing to save.
+            self.take_pristine(None);
+        }
+        self.editorconfig = said;
     }
 
     /// The line-count changes since the last call, oldest first (see

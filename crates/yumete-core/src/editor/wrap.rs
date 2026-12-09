@@ -247,11 +247,14 @@ impl Editor {
     }
 
     /// The same, for whoever is drawing: this buffer's own when it has one
-    /// (a modeline's `ts`), else the editor's.
+    /// (a modeline's `ts`), then its `.editorconfig`'s `tab_width`, else the
+    /// editor's.
     pub fn tab_stop(&self) -> usize {
-        self.current_buffer()
+        let buffer = self.current_buffer();
+        buffer
             .local()
             .tab_stop
+            .or(buffer.editorconfig().tab_stop)
             .unwrap_or(self.tab_stop_global)
     }
 
@@ -260,7 +263,8 @@ impl Editor {
     }
 
     /// How many columns `>` adds and `<` removes: this buffer's modeline,
-    /// then what its own indentation shows, then the editor's.
+    /// then its `.editorconfig`, then what its own indentation shows, then
+    /// the editor's.
     ///
     /// A modeline's `sw=0` follows the tab stop, and so does a file indented
     /// with TABs.
@@ -269,6 +273,7 @@ impl Editor {
         match buffer
             .local()
             .indent_width
+            .or(buffer.editorconfig().indent_width)
             .or(buffer.guessed().indent_width)
         {
             Some(0) => self.tab_stop(),
@@ -290,8 +295,20 @@ impl Editor {
         buffer
             .local()
             .tab_spaces
+            .or(buffer.editorconfig().tab_spaces)
             .or(buffer.guessed().tab_spaces)
             .unwrap_or(self.tab_spaces_global)
+    }
+
+    /// This buffer's own text width: a modeline's or `:set`'s `tw`, then its
+    /// `.editorconfig`'s `max_line_length` (`0` for `off`). Only `:hard-wrap`
+    /// and `gq` fill to it; the page's measure and wrapping never look.
+    pub fn text_width(&self) -> Option<usize> {
+        let buffer = self.current_buffer();
+        buffer
+            .local()
+            .text_width
+            .or(buffer.editorconfig().text_width)
     }
 
     /// **vim's `:set` words**, after `:settings` or `:settings-buffer`: read as a
@@ -308,12 +325,11 @@ impl Editor {
         for word in options.split_whitespace() {
             let asked = word.strip_suffix('?');
             let name = asked.unwrap_or(word);
-            let local = self.current_buffer().local();
             let answer = match name {
                 "ft" | "filetype" => Some(self.syntax().name().to_string()),
                 "ts" | "tabstop" => Some(self.tab_stop().to_string()),
                 "sw" | "shiftwidth" => Some(self.indent_width().to_string()),
-                "tw" | "textwidth" => Some(local.text_width.unwrap_or(0).to_string()),
+                "tw" | "textwidth" => Some(self.text_width().unwrap_or(0).to_string()),
                 "et" | "expandtab" | "noet" | "noexpandtab" if asked.is_some() => {
                     let long = name.trim_start_matches("no").len() > 2;
                     answers.push(match (self.tab_spaces(), long) {

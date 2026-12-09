@@ -4306,6 +4306,11 @@ pub struct Editor {
     end_of_line_diagnostics: Option<crate::problem::Severity>,
     /// Whether vim modelines are read (`[editor] modeline`).
     modeline: bool,
+    /// Whether `.editorconfig` files are read (`[editor] editorconfig`).
+    editorconfig: bool,
+    /// The last folder looked in for them, when there is one. The tests'
+    /// own folder, so that no file above it is read.
+    editorconfig_stop: Option<std::path::PathBuf>,
     /// Word ranges already worked out, per line, against a hash of that line.
     segment_memo: memo::LineMemo<Vec<(usize, usize)>>,
     /// 平仄 in the margin (Feature #247), and the answers already worked out.
@@ -5606,6 +5611,11 @@ impl Editor {
             encodings_to_ask: Vec::new(),
             end_of_line_diagnostics: None,
             modeline: true,
+            editorconfig: true,
+            #[cfg(test)]
+            editorconfig_stop: std::fs::canonicalize(std::env::temp_dir()).ok(),
+            #[cfg(not(test))]
+            editorconfig_stop: None,
             segment_memo: memo::LineMemo::default(),
             meter: false,
             meter_memo: memo::LineMemo::default(),

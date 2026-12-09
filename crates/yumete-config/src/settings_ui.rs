@@ -2065,6 +2065,15 @@ pub const SETTINGS: &[Setting] = &[
         hint: "settings.editor.modeline.hint",
         factory: "true",
     },
+    Setting {
+        table: "editor",
+        key: "editorconfig",
+        group: Group::Files,
+        kind: Kind::Tick,
+        label: "settings.editor.editorconfig",
+        hint: "settings.editor.editorconfig.hint",
+        factory: "true",
+    },
     // ---- 導出 --------------------------------------------------------------
     // The export: what only shows once a file is written out,
     // and nothing of the editing window's.

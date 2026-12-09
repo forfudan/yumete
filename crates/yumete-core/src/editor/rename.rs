@@ -182,6 +182,8 @@ impl Editor {
         self.forget_missing_paths();
         if let Some(i) = holder {
             self.buffers[i].moved_to(target.to_path_buf());
+            // Another folder, or another name, may be under other sections.
+            self.read_editorconfig(i);
         }
         self.carry_remembered(old, target);
         self.carry_previews(&old_real, target);
