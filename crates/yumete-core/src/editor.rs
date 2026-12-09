@@ -4112,6 +4112,13 @@ pub struct Editor {
     start_note: String,
     where_config: Option<PathBuf>,
     where_data: Option<PathBuf>,
+    /// Where keys come from, for the two hints an unbound key may give
+    /// (`key_sources`).
+    key_sources: key_sources::KeySources,
+    /// The hint the last key gave and what it was given for, so the rest of
+    /// a burst keeps it up; taken into [`Self::key_hint_before`] at each key.
+    key_hint_shown: Option<(key_sources::KeyHint, String)>,
+    key_hint_before: Option<(key_sources::KeyHint, String)>,
     /// `[editor] remember` / `--private`: whether `places.txt`,
     /// `projects.txt` and the session are read and written at all.
     remembers: bool,
@@ -5553,6 +5560,9 @@ impl Editor {
             start_note: String::new(),
             where_config: None,
             where_data: None,
+            key_sources: key_sources::KeySources::default(),
+            key_hint_shown: None,
+            key_hint_before: None,
             remembers: true,
             keeps_history: true,
             history_clock: None,
@@ -7756,6 +7766,8 @@ pub(crate) mod find;
 mod hint;
 mod info;
 mod jumps;
+mod key_sources;
+pub use key_sources::{KeySources, OptionSetting};
 mod keymap;
 mod keys;
 mod labels;

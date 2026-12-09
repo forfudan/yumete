@@ -82,6 +82,8 @@ pub fn run(
     // the keys (see [`system_ime`]). Its `Drop` puts the input source back, so
     // leaving this function restores it however it is left, a panic included.
     let mut system_ime = crate::system_ime::SystemIme::new(config.ime.system, config.ime.others);
+    // Where keys come from, for the hints an unbound key may give.
+    editor.knows_the_key_sources(crate::key_sources::of(config.ime.others));
     // The colour the terminal draws its own cursor in — ours to set, and the
     // one thing on the screen the palette could not reach (#493).
     let mut last_caret: Option<(theme::Rgb, theme::Rgb)> = None;
@@ -1888,6 +1890,7 @@ fn reload_and_settle(
         }
         settings::apply_ime(&fresh, ime);
         system_ime.set_others(fresh.ime.others);
+        editor.knows_the_key_sources(crate::key_sources::of(fresh.ime.others));
         *config = fresh;
         hold_the_mouse(config.editor.mouse);
         // Back to the saved settings means the saved theme too: what

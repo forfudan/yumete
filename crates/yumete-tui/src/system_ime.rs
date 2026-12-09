@@ -305,13 +305,22 @@ impl SystemIme {
     }
 }
 
+/// **Whether `[ime] others = "aside"` would stand aside the input method
+/// that typed text arriving now**: one in front that is not 宇浩, whose own
+/// signal serves it. Asked once, when the hint about it would be said.
+pub fn others_in_front() -> bool {
+    source::others_in_front()
+}
+
+fn remote() -> bool {
+    std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some()
+}
+
 /// `others` on this machine: **never over SSH**, where the input method is
 /// the remote host's, or nothing, and no terminal sequence reaches the local
 /// one.
 fn here(others: OtherImePolicy) -> OtherImePolicy {
-    let remote =
-        std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some();
-    match remote {
+    match remote() {
         true => OtherImePolicy::Off,
         false => others,
     }
@@ -572,6 +581,9 @@ mod source {
     /// The input source is the machine's, not one window's.
     pub const PER_WINDOW: bool = false;
 
+    /// 宇浩's input sources, by the start of their ids.
+    const YUME: &str = "app.shurufa.inputmethod.Yume";
+
     /// Whether anything was switched aside.
     pub fn holds(saved: &Saved) -> bool {
         saved.0.is_some()
@@ -613,7 +625,7 @@ mod source {
             // is the current source itself when that is a plain layout, so the
             // two being equal is exactly 「no input method holds the keys」.
             // **And 宇浩 is never switched by source**: its own signal serves it.
-            if CFEqual(ascii, was) != 0 || id_of(was).starts_with("app.shurufa.inputmethod.Yume") {
+            if CFEqual(ascii, was) != 0 || id_of(was).starts_with(YUME) {
                 release(ascii, was);
                 return Saved(None);
             }
@@ -626,6 +638,19 @@ mod source {
                     Saved(None)
                 }
             }
+        }
+    }
+
+    /// Whether the input source in front is not 宇浩.
+    pub fn others_in_front() -> bool {
+        unsafe {
+            let now = TISCopyCurrentKeyboardInputSource();
+            if now.is_null() {
+                return true;
+            }
+            let yume = id_of(now).starts_with(YUME);
+            CFRelease(now);
+            !yume
         }
     }
 
@@ -781,6 +806,12 @@ mod source {
 
     pub fn forget(_saved: Saved) {}
 
+    /// 宇浩's fcitx5 add-on is closed by `fcitx5-remote -c` like any
+    /// other, so whatever is in front is switched aside.
+    pub fn others_in_front() -> bool {
+        true
+    }
+
     pub fn describe(saved: &Saved) -> String {
         match saved {
             Saved::Nothing => "nothing in the way".into(),
@@ -804,6 +835,9 @@ mod source {
     }
     pub fn restore(_saved: Saved) {}
     pub fn forget(_saved: Saved) {}
+    pub fn others_in_front() -> bool {
+        false
+    }
     pub fn describe(_saved: &Saved) -> String {
         "not on this platform".into()
     }

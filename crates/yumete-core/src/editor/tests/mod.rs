@@ -585,6 +585,7 @@ mod files_and_buffers;
 mod folding;
 mod ime_and_ruby;
 mod insert;
+mod key_hints;
 mod keymap_and_bindings;
 mod links_and_wiki;
 mod lsp_and_docs;

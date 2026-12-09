@@ -56,6 +56,7 @@ mod hud;
 mod ime_commands;
 mod ime_keys;
 mod key_menu;
+mod key_sources;
 mod language;
 mod layout;
 mod markup;

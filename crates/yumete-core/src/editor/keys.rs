@@ -48,6 +48,8 @@ impl Editor {
             _ => key,
         };
         let was = self.before_a_change();
+        // A hint a key gave lasts for the burst it began, and no further.
+        self.key_hint_before = self.key_hint_shown.take();
         // A key outside Insert begins a new change for `` `[ `` and `` `] ``;
         // the keys of one Insert session are one change with the command
         // that opened it (`cw` and what it typed).
@@ -3586,6 +3588,12 @@ impl Editor {
 
     pub(super) fn on_normal_key(&mut self, key: Key) {
         self.status.clear();
+        // Typed by the reader as a command of its own: nothing waits for it,
+        // and no binding, macro or `.` plays it.
+        let typed_alone = self.pending == Pending::None
+            && !self.expanding_alias
+            && !self.replaying
+            && !self.repeating_edit;
         let continuing_zong = std::mem::take(&mut self.zong_motion);
 
         // A pending multi-key operator consumes this key.
@@ -4024,9 +4032,14 @@ impl Editor {
             (run.1)(self, cx);
             self.fail_if_it_stood_still(run.0, before);
             self.note_the_group_count(operator_count);
+        } else if typed_alone {
+            self.hint_an_unbound_key(key);
         }
         // Warning: **An unbound key does nothing**. No phrasebook answering
-        // 「`$` is `gl` here」: that guesses what the person meant.
+        // 「`$` is `gl` here」: that guesses what the person meant. The two
+        // hints are not guesses: the key that arrived is not the key that
+        // was pressed, changed by the terminal or an input method on its way
+        // in (`key_sources`), and each is said once per installation.
     }
 
     /// **A command's meaning where the page rereads its keys, when a binding

@@ -416,6 +416,12 @@ zhs = "输入法已关闭"
 en = "input method off"
 
 [[message]]
+# Normal 或選擇模式：別的輸入法打出了漢字、假名或諺文 {0}，而 [ime] others 是 off；{1} 是那一行設置（macOS、Linux，不在 SSH 裏）。每次安裝只說一次
+key = "ime.other-typed-in-normal"
+zhs = "Normal 模式下输入法打出了 {0}；设置 {1} 后，Normal 模式会切到英文"
+en = "an input method typed {0} in Normal mode; {1} switches to English there"
+
+[[message]]
 # 換到系統裝的那份碼表
 key = "ime.scheme-from-system"
 zhs = "方案：{0}(系统安装的码表)"

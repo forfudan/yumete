@@ -3460,6 +3460,18 @@ zhs = "`{0}` 不是动作。d、c、y 后面要接动作(w、e、$、G、f、i�
 en = "`{0}` is not a motion; d, c and y need one"
 
 [[message]]
+# Normal 或選擇模式，macOS：Option 加一個鍵打出了符號 {0}，没有綁定，而那個鍵的 A- 有綁定。{1} 是終端裏讓 Option 送 Alt 的那一項設置，{2} 是終端的名字。每次安裝只說一次
+key = "keys.option-typed"
+zhs = "Option 键打出了 {0}，Alt 组合键没有送到：在 {2} 里设置 {1}"
+en = "Option typed {0}, so no Alt key arrived: set {1} in {2}"
+
+[[message]]
+# 同 keys.option-typed，但認不出是哪個終端
+key = "keys.option-typed-unknown-terminal"
+zhs = "Option 键打出了 {0}，Alt 组合键没有送到：请把终端的 Option 键设为 Alt（见手册 Keymap 一页）"
+en = "Option typed {0}, so no Alt key arrived: set the terminal's Option key to send Alt (see Keymap in the manual)"
+
+[[message]]
 # :keymap — 現在是 helix
 key = "keys.preset-helix"
 zhs = "键位：helix(默认)"
