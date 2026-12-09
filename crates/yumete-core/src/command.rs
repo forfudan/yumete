@@ -297,6 +297,9 @@ pub enum Command {
     Align(String),
     /// `:trim`: the trailing blanks taken off every line, now.
     Trim,
+    /// `:template [name]`: the template `name` names put in at the caret;
+    /// bare, a picker of the templates.
+    Template(String),
     /// `:sort` — helix's with several selections: their texts sorted among
     /// themselves, each put back into one of the selections in order. With one
     /// selection, vim's: the lines it covers sorted, or every line of the
@@ -6718,6 +6721,16 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[],
         build: Some(|_| Ok(Command::Trim)),
+    },
+    Entry {
+        name: "template",
+        aliases: &[],
+        help: "cmd.commands.template",
+        needs: &[],
+        // A template's name is the writer's own file name, so free text:
+        // bare opens the picker of them.
+        params: &[Param::Free("cmd.arg.template")],
+        build: Some(|p| Ok(Command::Template(p.arg(0).unwrap_or_default().to_string()))),
     },
     // **helix's flags and vim's both**: `-r`/`--reverse` and
     // `-i`/`--insensitive` are helix's spellings, `!` `i` `n` `u` vim's,

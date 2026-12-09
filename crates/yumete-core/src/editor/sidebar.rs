@@ -2152,6 +2152,10 @@ impl Editor {
             | crate::picker::Item::UndoState(..)
             | crate::picker::Item::Commit(..)) => Some(self.history_preview(&row, 0, rows)),
             crate::picker::Item::Revision(_, row) => Some(self.revision_preview(&row, rows)),
+            // The template as it is written, placeholders and all.
+            crate::picker::Item::Template(name, path, _) => self
+                .file_head(&entry, &path, rows)
+                .map(|lines| (name, lines)),
             // **The entry itself, beside the list of names.** The preview a
             // picker already has shows the highlighted entry — no second
             // mechanism.
@@ -2374,6 +2378,7 @@ impl Editor {
             }
             // Taken before the picker closed.
             Some(crate::picker::Item::Revision(..)) => {}
+            Some(crate::picker::Item::Template(_, path, _)) => self.insert_template(&path),
             None => self.status = say!("picker.nothing-matched"),
         }
     }

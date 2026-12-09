@@ -878,6 +878,10 @@ impl Editor {
                 self.trim_command();
                 Ok(CommandOutcome::Continue)
             }
+            Command::Template(name) => {
+                self.template_command(&name);
+                Ok(CommandOutcome::Continue)
+            }
             Command::SortSections { order, rows } => {
                 if self.asks_to_swap_rows(rows.as_ref(), line) {
                     return Ok(CommandOutcome::Continue);

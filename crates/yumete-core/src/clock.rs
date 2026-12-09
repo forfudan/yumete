@@ -18,6 +18,13 @@ pub fn stamp() -> String {
     format!("{y:04}{mo:02}{d:02}{h:02}{mi:02}{s:02}")
 }
 
+/// **The local wall clock to the minute**: year, month, day, hour and
+/// minute, what a template's `{{date}}` and `{{time}}` are written from.
+pub fn local_minute() -> (i64, u32, u32, u32, u32) {
+    let (y, mo, d, h, mi, _) = now();
+    (y, mo, d, h, mi)
+}
+
 /// **一個時刻讀給人看**：`10-10 12:01`，本地時間。
 ///
 /// 開檔那一問要說草稿是什麼時候的、檔是什麼時候存的——一律說「比文件新」的話，

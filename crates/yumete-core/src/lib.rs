@@ -76,6 +76,7 @@ pub mod sidebar;
 pub mod spell;
 pub mod syntax;
 pub mod table;
+pub mod template;
 pub mod text_store;
 pub mod tutor;
 pub mod typo;

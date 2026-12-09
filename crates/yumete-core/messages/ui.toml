@@ -1340,6 +1340,12 @@ zhs = "符号"
 en = "symbols"
 
 [[message]]
+# 挑模板那扇面板的標題（:template 不帶名字）（草稿）
+key = "picker.templates"
+zhs = "模板"
+en = "templates"
+
+[[message]]
 # 挑選器標題：gd gD gy gi 找到不止一處時
 key = "picker.type-definitions"
 zhs = "类型定义（{0} 处）"

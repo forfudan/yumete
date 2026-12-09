@@ -1095,6 +1095,24 @@ impl Buffer {
         buffer
     }
 
+    /// **Start a file the disk does not have yet from a template's `text`**,
+    /// as if it had been read: the buffer is clean, there is nothing to undo,
+    /// and nothing is written until a save. Only a buffer holding nothing,
+    /// with nothing changed, takes it; whether it did.
+    pub fn start_from(&mut self, text: &str) -> bool {
+        if self.rope.len_bytes() != 0 || self.is_modified() {
+            return false;
+        }
+        self.rope = Rope::from_str(text);
+        self.guessed = guess_indent(&self.rope).into();
+        if self.syntax_guessed && !self.syntax_by_hand {
+            self.syntax = crate::syntax::sniff_rope(&self.rope);
+        }
+        self.uniform_at.set(None);
+        self.take_pristine(None);
+        true
+    }
+
     /// Open `path` into a new buffer.
     ///
     /// If the file exists, its contents are read into the buffer. If it does

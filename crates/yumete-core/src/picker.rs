@@ -86,6 +86,10 @@ pub enum Item {
     /// shown (time, what it is, the names on it, the message's first line,
     /// the short hash last) and the commit with its names.
     Revision(String, Revision),
+    /// **A template to put in at the caret** — bare `:template`: its
+    /// name, its file, and the mark drawn after a project's own, empty for
+    /// the user's. The mark is drawn and never matched.
+    Template(String, std::path::PathBuf, String),
 }
 
 /// **One commit the revision picker lists**: its hash, its short hash, and
@@ -112,7 +116,7 @@ impl Item {
             | Item::Commit(row, _)
             | Item::Revision(row, _) => row,
             Item::Place(label, ..) => label,
-            Item::Wiki(name, _) => name,
+            Item::Wiki(name, _) | Item::Template(name, ..) => name,
         }
     }
 
@@ -126,10 +130,11 @@ impl Item {
     }
 
     /// **What is drawn after the label and never matched.** Empty for
-    /// everything but a wiki entry, whose row is 「名字　它說的頭一句…」.
+    /// everything but a wiki entry, whose row is 「名字　它說的頭一句…」, and a
+    /// project's template, marked as one.
     pub fn blurb(&self) -> &str {
         match self {
-            Item::Wiki(_, blurb) => blurb,
+            Item::Wiki(_, blurb) | Item::Template(_, _, blurb) => blurb,
             _ => "",
         }
     }

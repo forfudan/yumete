@@ -1,4 +1,4 @@
-# prefixes: buffer file recover write readonly reload autoreload recent export import-word cd data progress encoding history
+# prefixes: buffer file recover write readonly reload autoreload recent export import-word cd data progress encoding history template
 #
 # What the editor says, one block per tag; see README.md beside this file.
 
@@ -1429,6 +1429,30 @@ en = "cannot reload: {0}"
 
 
 # ── render ────────────────────────────────────────────────────────────
+
+[[message]]
+# :template 不帶名字，可兩個模板目錄裏一個模板都没有；{0} 是找過的目錄，用逗號隔開（草稿）
+key = "template.none"
+zhs = "没有模板；模板放在 {0}"
+en = "no templates; they are kept in {0}"
+
+[[message]]
+# 挑模板那扇面板裏，項目自己的模板（.yumete/templates/ 裏的）在名字後面帶的標記（草稿）
+key = "template.project-mark"
+zhs = "项目"
+en = "project"
+
+[[message]]
+# :template 名字 時那個名字不是任何一個模板；{0} 是打的名字，{1} 是找過的目錄，用逗號隔開（草稿）
+key = "template.unknown"
+zhs = "没有叫「{0}」的模板；模板放在 {1}"
+en = "no template called '{0}'; they are kept in {1}"
+
+[[message]]
+# :template 選中的模板檔讀不了；{0} 是那個檔，{1} 是系統給的原因（草稿）
+key = "template.unreadable"
+zhs = "读不了模板 {0}：{1}"
+en = "cannot read the template {0}: {1}"
 
 [[message]]
 # 安全核驗的第一個選項：照存

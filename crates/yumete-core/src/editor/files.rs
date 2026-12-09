@@ -1299,7 +1299,8 @@ impl Editor {
     /// back to. Refused, and nothing opened in its place, when the session
     /// opens everything read-only.
     pub fn open_unsaved<P: AsRef<Path>>(&mut self, path: P, text: &str) -> io::Result<()> {
-        self.open_file(path)?;
+        // The text given is the file's, so no template is put under it.
+        self.open_file_with(path.as_ref(), None, None, false)?;
         let len = self.current_buffer().rope().len_chars();
         if self.current_buffer_mut().replace(0..len, text).is_err() {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
@@ -1519,7 +1520,7 @@ impl Editor {
         path: P,
         told: Option<&'static crate::encoding::Encoding>,
     ) -> io::Result<()> {
-        self.open_file_with(path.as_ref(), told, None)
+        self.open_file_with(path.as_ref(), told, None, true)
     }
 
     /// Open `path`, in `guess` only when it cannot be told what the file
@@ -1530,14 +1531,17 @@ impl Editor {
         path: P,
         guess: Option<&'static crate::encoding::Encoding>,
     ) -> io::Result<()> {
-        self.open_file_with(path.as_ref(), None, guess)
+        self.open_file_with(path.as_ref(), None, guess, true)
     }
 
+    /// The one way a file is opened; `fill` lets a file the disk does not
+    /// have yet start from its template ([`Editor::fill_new_file`]).
     fn open_file_with(
         &mut self,
         path: &Path,
         told: Option<&'static crate::encoding::Encoding>,
         guess: Option<&'static crate::encoding::Encoding>,
+        fill: bool,
     ) -> io::Result<()> {
         // A file already open is *shown*, not opened again. Two buffers over
         // one file means two undo histories, two dirty flags, and two claims on
@@ -1601,10 +1605,14 @@ impl Editor {
         if let Some(dir) = &self.drafts_dir {
             buffer.keep_copies_in(dir);
         }
+        // A draft found is the writer's text: a template never goes under
+        // it, offered or passed over.
+        let mut drafted = buffer.recovered_draft().is_some();
         match self.reads_drafts {
             true => buffer.look_for_copies(),
             false => buffer.pass_over_the_draft(),
         }
+        drafted |= buffer.recovered_draft().is_some();
         // Nothing to remember of a file that is not there yet.
         if told.is_some() && path.exists() {
             self.remember_encoding(path, told);
@@ -1633,6 +1641,15 @@ impl Editor {
             let said = self.editorconfig_of(path);
             buffer.take_editorconfig(said);
         }
+        // After EditorConfig, whose line ending a new file takes, and with
+        // the template's own modeline read.
+        let landed = match fill && !drafted {
+            true => self.fill_new_file(&mut buffer),
+            false => None,
+        };
+        if landed.is_some() && self.modeline {
+            buffer.read_modelines();
+        }
         self.add_buffer(buffer);
         // **Its grammar's queries compile on a thread**, so
         // the first page does not wait for them.
@@ -1648,6 +1665,9 @@ impl Editor {
         let went = self.current_buffer().path().map(Path::to_path_buf);
         if let Some(path) = went {
             self.go_back_to_where_i_was(&path);
+        }
+        if let Some(at) = landed {
+            self.set_cursor(at);
         }
         self.mark_visited();
         self.table_on_open();

@@ -602,6 +602,7 @@ mod surround_and_objects;
 mod tables_delimited;
 mod tables_grid;
 mod tables_markdown;
+mod templates;
 mod typst;
 mod undo_marks_and_jumps;
 mod windows_and_tabs;

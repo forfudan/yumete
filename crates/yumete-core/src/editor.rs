@@ -7797,6 +7797,7 @@ mod symbols;
 pub use symbols::SymbolAsk;
 mod sidebar;
 mod tables;
+mod templates;
 mod undo;
 pub use undo::UndoSteps;
 mod refactor;

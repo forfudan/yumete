@@ -295,6 +295,12 @@ zhs = "<语法>"
 en = "<syntax>"
 
 [[message]]
+# 命令參數的佔位：模板的名字（:template）（草稿）
+key = "cmd.arg.template"
+zhs = "<模板名>"
+en = "<template name>"
+
+[[message]]
 # 命令參數的佔位：要找的字（:table-find）（草稿）
 key = "cmd.arg.text"
 zhs = "<字符串>"
@@ -1434,6 +1440,13 @@ key = "cmd.commands.table-render"
 zhs = "表格显示：源码、基本、全窗；不带参数显示当前模式"
 en = "table display: source, basic or window view; no argument shows the current one"
 find = "表格 視圖 视图 源碼 源码 基本 全窗 render 級别 级别"
+
+[[message]]
+# : 命令選單裏 template 那一項的説明（草稿）
+key = "cmd.commands.template"
+zhs = "在光标处插入一个模板，替换选中的文字；不带名字时打开模板列表"
+en = "put a template in at the caret, in place of the selection; with no name, pick one from a list"
+find = "模板 样板 樣板 新文件 新檔 骨架 template skeleton snippet boilerplate"
 
 [[message]]
 # : 命令選單裏 theme 那一項的説明(commands 組)
