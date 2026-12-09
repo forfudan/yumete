@@ -2825,7 +2825,8 @@ fn editorconfig_is_read_again_and_a_broken_one_skipped() {
     assert_eq!(ed.indent_width(), 3, "the one above still counts");
     assert!(!ed.status().contains("editorconfig"), "{}", ed.status());
     let report = ed.file_report(None, false);
-    assert!(report.contains("in/.editorconfig`"), "{report}");
+    let skipped = format!("in{}.editorconfig`", std::path::MAIN_SEPARATOR);
+    assert!(report.contains(&skipped), "{report}");
 
     std::fs::write(dir.join(".editorconfig"), "[*.md]\nindent_size = 7\n").unwrap();
     assert_eq!(ed.indent_width(), 3, "not until it is read again");
