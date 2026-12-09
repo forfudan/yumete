@@ -19,6 +19,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **`Space g` and `:git-changed` no longer list a submodule for uncommitted changes inside it**, only for standing on another commit: looking inside ran git under the submodule's own settings.
 - **Switching windows no longer touches the system input method after an external command**: once `:!`, lazygit or a file manager had run, yumete asked the terminal to report focus and from then on handed 宇浩 (or your input source) back at every change of window and took it again on return; a session that had run none never did. It no longer asks, so a session behaves one way throughout.
 - **Under the vim keys, `!` in Visual mode filters the selected lines**: it opens the command line at `:pipe`, and the command's output replaces the lines, so `Vj!sort` sorts two lines as in vim. Whole lines go to the command from `v` and `C-v` too, each with its line break, and Visual mode ends when the line does. It is the `vim_filter_lines` action, and does not depend on the flavour's `shell_on_bang`, which is Normal mode's `!`. helix's select mode still opens `:!`.
+- **Under the vim keys, a count can follow `C-w`**: `C-w 5 +` is `5 C-w +` and `C-w 3 w` goes to the third window, wherever a count before `C-w` is read; a count before and one after multiply (`2 C-w 3 +` is six rows), and `Del` takes a digit back, as in vim.
 
 ### Fixed
 

@@ -872,6 +872,96 @@ fn window_sizes(ed: &Editor, area: crate::window::Area, wide: bool) -> Vec<u16> 
         .collect()
 }
 
+/// **vim reads a count typed after `C-w` as it reads one before it**
+/// (measured in nvim: `C-w 5 +` is `5 C-w +`, `2 C-w 3 +` is six rows,
+/// `C-w 1 0 _` is ten rows, `C-w 3 w` goes to the third window, `Del` takes
+/// a digit back and `C-w 0` is no command). None of helix's window commands
+/// takes a count: a digit there closes the group.
+#[test]
+fn vim_reads_a_count_typed_after_c_w() {
+    let area = crate::window::Area::new(0, 0, 120, 40);
+    let three = |vim: bool| {
+        let mut ed = typed("渡口的燈還亮着。\n");
+        if vim {
+            ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+        }
+        ed.note_text_area(area);
+        for key in ['s', 's', 'k', 'k', '='] {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char(key));
+        }
+        ed
+    };
+    let keys = |ed: &mut Editor, before: &str, after: &[Key]| {
+        press(ed, before);
+        ed.on_key(Key::Ctrl('w'));
+        for &key in after {
+            ed.on_key(key);
+        }
+    };
+    let digits = |keys: &str| keys.chars().map(Key::Char).collect::<Vec<_>>();
+    let high = |ed: &Editor| window_sizes(ed, area, false);
+    let start = high(&three(true));
+    assert_eq!(start.len(), 3);
+    let taller = |by: u16| vec![start[0] + by, start[1] - by, start[2]];
+
+    let mut ed = three(true);
+    keys(&mut ed, "", &digits("5+"));
+    assert_eq!(high(&ed), taller(5), "C-w 5 +");
+    assert!(ed.pending == Pending::None, "the group closed on its key");
+    let mut before = three(true);
+    keys(&mut before, "5", &digits("+"));
+    assert_eq!(high(&before), high(&ed), "5 C-w + is the same");
+
+    let mut ed = three(true);
+    keys(&mut ed, "2", &digits("3+"));
+    assert_eq!(high(&ed), taller(6), "2 C-w 3 +: the two multiply");
+
+    // `0` is a digit after another, and no command alone.
+    let mut ed = three(true);
+    keys(&mut ed, "", &digits("10_"));
+    assert_eq!(high(&ed)[0], 10, "C-w 1 0 _");
+    let mut ed = three(true);
+    keys(&mut ed, "", &digits("0"));
+    assert!(ed.pending == Pending::None, "C-w 0 is no command");
+    assert_eq!(high(&ed), start);
+
+    // `Del` takes a digit back: 15, then 1.
+    let mut ed = three(true);
+    keys(
+        &mut ed,
+        "",
+        &[Key::Char('1'), Key::Char('5'), Key::Delete, Key::Char('+')],
+    );
+    assert_eq!(high(&ed), taller(1), "C-w 1 5 Del +");
+
+    // A window named after `C-w`, as before it; `Esc` drops the count.
+    let mut ed = three(true);
+    let order = ed.windows().leaves();
+    assert_eq!(ed.live_window(), order[0]);
+    keys(&mut ed, "", &digits("3w"));
+    assert_eq!(ed.live_window(), order[2], "C-w 3 w");
+    keys(&mut ed, "", &[Key::Char('2'), Key::Esc]);
+    assert!(ed.pending == Pending::None);
+    keys(&mut ed, "", &digits("w"));
+    assert_eq!(
+        ed.live_window(),
+        order[0],
+        "the next one, round to the first"
+    );
+
+    // Under helix's keys `5` closes the group, and no window is sized.
+    let mut ed = three(false);
+    let start = high(&ed);
+    keys(&mut ed, "", &digits("5"));
+    assert!(
+        ed.pending == Pending::None,
+        "the digit closed helix's group"
+    );
+    ed.on_key(Key::Esc);
+    assert_eq!(high(&ed), start);
+}
+
 /// **The sizes of windows, on vim's keys under both keymaps**: `C-w +` `-`
 /// `>` `<` with a count, `C-w =`, and `C-w _` `|` with a count or without
 /// (each as nvim did it on three windows, the next one paying). helix

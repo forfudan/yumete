@@ -626,6 +626,26 @@ impl Editor {
                 (None, _) => {}
             }
         }
+        // **vim's `C-w {count}`** (the `ctrl_w` digits of `normal_cmd`,
+        // measured in nvim): digits after `C-w` count for the window command
+        // that follows, as a count before `C-w` does, and the two multiply
+        // (`2 C-w 3 +` is six rows). `0` is a digit only after another, and
+        // `Del` takes one back. None of helix's window commands takes a count.
+        if group.pending == Pending::Region && at.vim {
+            if self.count_inside(key) {
+                return;
+            }
+            match (self.alias_count.take(), key) {
+                (Some(n), Key::Delete) => {
+                    self.alias_count = Some(n / 10).filter(|n| *n > 0);
+                    return;
+                }
+                (Some(n), key) if key != Key::Esc => {
+                    self.operator_count = Some(n.saturating_mul(self.operator_count.unwrap_or(1)));
+                }
+                _ => {}
+            }
+        }
         let was = self.pending;
         self.pending = Pending::None;
         if sticky && key != Key::Esc {

@@ -970,9 +970,9 @@ impl Editor {
         false
     }
 
-    /// A digit typed inside a run or a group of the reader's, as a count:
-    /// `true` when `key` was one.
-    fn count_inside(&mut self, key: Key) -> bool {
+    /// A digit typed inside a run, a group of the reader's or vim's `C-w`, as
+    /// a count: `true` when `key` was one.
+    pub(super) fn count_inside(&mut self, key: Key) -> bool {
         let Key::Char(c @ '0'..='9') = key else {
             return false;
         };
