@@ -15,10 +15,9 @@ use super::*;
 impl Editor {
     /// Look the whole table over and list what is wrong (`:table-check`).
     ///
-    /// Four questions a person asks of a 拆分表 and cannot answer by eye at
-    /// 123,380 rows: is any row's name used twice, does every component named
-    /// have a row, is any row the wrong width, and is any character outside the
-    /// declared code space. The answer is a **results buffer** in the shape
+    /// Three questions a person asks of a 拆分表 and cannot answer by eye at
+    /// 123,380 rows: does a quoted field run on past its row, is any row the
+    /// wrong width, and is any row's name used twice. The answer is a **results buffer** in the shape
     /// `gf` already reads, because that is the shape every answer in this
     /// editor has.
     pub(super) fn check_table(&mut self) {

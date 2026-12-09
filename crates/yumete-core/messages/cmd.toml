@@ -2638,8 +2638,8 @@ find = "語法 语法 排版 typst"
 [[message]]
 # : 命令選單裏 check 那一項的説明(table 組)
 key = "cmd.table.check"
-zhs = "检查整张表：行名重复、列数不对、字不在字集里"
-en = "check the whole table: duplicate row names, wrong column counts, characters outside the standards"
+zhs = "检查整张表：行名重复、列数不对、引号没有闭合"
+en = "check the whole table: duplicate row names, wrong column counts, quotes that run on"
 find = "檢查 检查 校驗 校验 查錯 查错 check lint"
 
 [[message]]
