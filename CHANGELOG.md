@@ -50,6 +50,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **Under the vim keys, `g;` and `g,` take a count**: `2g;` goes two changes back, as in vim, where every count walked one; a count past the oldest or the newest change stops there.
 - **vim's ex commands that yumete does not have are no longer answered with an unrelated one**: `:j` said you wanted `:split-join` or `:table-jump`, `:marks` `:view-scrollbar-marks`, `:t` `:convert t`, `:ret` `:genda-retry` and `:ce` `:view-centre`, commands whose names only begin with the same letters. These words, and about a hundred more spellings of vim commands (`:g`, `:v`, `:k`, `:file`, `:ju`, `:copy`, `:global`, `:changes` and others), now get the plain 「no such command」.
 - **Under the vim keys, `|` in Visual mode extends the selection to the column**, as in vim, so `v5|d` deletes five characters; it dropped the selection and only moved the cursor.
+- **`:-5` from line 3 says there is no line -2 because lines start at 1**, where it said the file had only 12 lines, which it has; an address past the end still says how many lines there are.
 
 ## 0.32.0 · 2026-12-08
 

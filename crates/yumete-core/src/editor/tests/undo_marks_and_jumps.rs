@@ -2228,3 +2228,20 @@ fn a_count_on_vims_change_list_walk_goes_that_many_changes() {
     assert_eq!(run("3g;g,"), 5);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// **An address before line 1 is not past the end** (vim's E16, measured in
+/// nvim): `:-5` from line 3 says the line it names comes before the first,
+/// and the cursor stays; past the end still says how many lines there are.
+#[test]
+fn an_address_before_the_first_line_says_so() {
+    let text: String = (1..=12).map(|n| format!("row {n}\n")).collect();
+    let mut ed = typed_vim(&text);
+    ed.execute(":3").unwrap();
+    let _ = ed.execute(":-5");
+    assert_eq!(ed.status(), crate::say!("find.line-before-the-first", -2));
+    assert_eq!(vim_at(&ed).0, 3);
+    let _ = ed.execute(":-5,4|");
+    assert_eq!(ed.status(), crate::say!("find.line-before-the-first", -2));
+    let _ = ed.execute(":3,99|");
+    assert_eq!(ed.status(), crate::say!("find.no-such-line", 99, 12));
+}

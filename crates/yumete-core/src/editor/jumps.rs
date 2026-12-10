@@ -43,7 +43,7 @@ impl Editor {
         // as in vim.
         let typed = self.address_line(&address);
         if typed < 0 {
-            self.status = say!("find.no-such-line", typed, last + 1);
+            self.status = say!("find.line-before-the-first", typed);
             self.command_failed = true;
             return Ok(CommandOutcome::Continue);
         }
@@ -107,7 +107,10 @@ impl Editor {
             false => ends.iter().find(|&&at| at < 0),
         };
         if let Some(&wrong) = wrong {
-            self.status = say!("find.no-such-line", wrong, last + 1);
+            self.status = match wrong < 0 {
+                true => say!("find.line-before-the-first", wrong),
+                false => say!("find.no-such-line", wrong, last + 1),
+            };
             self.command_failed = true;
             return Ok(false);
         }
