@@ -1380,6 +1380,12 @@ pub(super) static GOTO: Group = Group {
         // vim's own: none of these is a helix command.
         ch('v', NormalCmd::ReselectLastSelection, "hint.goto.reselect").when(Only::Vim),
         ch('i', NormalCmd::InsertAtLastInsert, "hint.goto.insert-again").when(Only::Vim),
+        ch(
+            'I',
+            NormalCmd::VimInsertAtColumnOne,
+            "hint.goto.insert-at-column-one",
+        )
+        .when(Only::Vim),
         key(
             Key::Ctrl('a'),
             NormalCmd::VimIncrementProgressive,

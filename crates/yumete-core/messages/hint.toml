@@ -611,6 +611,12 @@ zhs = "在上次插入处继续插入"
 en = "insert again where the last Insert stopped"
 
 [[message]]
+# g 選單裏的 I(只在 vim 鍵位下)——在第 1 列、縮進之前插入
+key = "hint.goto.insert-at-column-one"
+zhs = "在第 1 列插入(缩进之前)"
+en = "insert at column 1, before the indent"
+
+[[message]]
 # vim 鍵位下 g 選單裏的 J ——併行，一個空格都不補
 key = "hint.goto.join-without-a-space"
 zhs = "合并下一行(不加空格)"

@@ -561,6 +561,7 @@ normal_commands! {
     GotoLastModification = "goto_last_modification",
     ReselectLastSelection = "reselect_last_selection",
     InsertAtLastInsert = "insert_at_last_insert",
+    VimInsertAtColumnOne = "vim_insert_at_column_one",
     GotoOlderChange = "goto_older_change",
     GotoNewerChange = "goto_newer_change",
     OperatorLowercase = "operator_lowercase",
@@ -1371,6 +1372,10 @@ pub const ALL: &[Action] = &[
     normal("hint.goto.last-change", NormalCmd::GotoLastModification),
     normal("hint.goto.reselect", NormalCmd::ReselectLastSelection),
     normal("hint.goto.insert-again", NormalCmd::InsertAtLastInsert),
+    normal(
+        "hint.goto.insert-at-column-one",
+        NormalCmd::VimInsertAtColumnOne,
+    ),
     normal("action.goto-older-change", NormalCmd::GotoOlderChange),
     normal("action.goto-newer-change", NormalCmd::GotoNewerChange),
     normal("action.operator-lowercase", NormalCmd::OperatorLowercase),

@@ -268,6 +268,24 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
         },
         Key::Ctrl('x'),
     ),
+    // vim's `gI`: Insert at column 1, before the indent, a count typing
+    // the text that many times.
+    (
+        NormalCmd::VimInsertAtColumnOne,
+        |e, cx| {
+            e.acting(true, |e| {
+                e.snapshot();
+                let at = e.cell_edge(false).unwrap_or_else(|| {
+                    let rope = e.current_buffer().rope();
+                    motion::line_start(rope, e.sel.head().min(rope.len_chars()))
+                });
+                e.set_cursor(at);
+                e.enter_insert();
+                e.type_it_again(cx.count, None);
+            })
+        },
+        Key::Char('I'),
+    ),
     (
         NormalCmd::GotoOlderChange,
         |e, cx| e.walk_changes(true, cx.count),

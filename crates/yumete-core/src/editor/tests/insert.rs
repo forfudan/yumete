@@ -2571,3 +2571,25 @@ fn vims_insert_control_a_types_the_last_insert_again() {
     }
     assert_eq!(ed.register_text(Some('.')), "foo");
 }
+
+/// **vim's `gI`** (`:h gI`), measured in nvim: Insert at column 1, before
+/// the indent, a count typing the text that many times, and `.` doing it
+/// again at column 1.
+#[test]
+fn vims_g_capital_i_inserts_before_the_indent() {
+    let vim = |keys: &str| {
+        let mut ed = typed_vim("ab\ncd\n  ef\n");
+        press_keys(&mut ed, keys);
+        let rope = ed.current_buffer().rope();
+        let head = ed.sel.head();
+        let line = rope.char_to_line(head);
+        (
+            ed.current_buffer().text().to_string(),
+            (line, head - rope.line_to_char(line)),
+        )
+    };
+    assert_eq!(vim("jjgIx\u{1b}"), ("ab\ncd\nx  ef\n".into(), (2, 0)));
+    assert_eq!(vim("jjll3gIx\u{1b}"), ("ab\ncd\nxxx  ef\n".into(), (2, 2)));
+    assert_eq!(vim("jjgIx\u{1b}j."), ("ab\ncd\nxx  ef\n".into(), (2, 0)));
+    assert_eq!(vim("jjlgI\u{1b}").1, (2, 0));
+}
