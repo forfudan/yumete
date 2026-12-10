@@ -727,6 +727,16 @@ impl Picker {
         self.selected = 0;
     }
 
+    /// The word after the caret and the separators after it, gone (`A-d`),
+    /// as on the `:` line.
+    pub fn delete_word_after_caret(&mut self) {
+        let caret = self.caret();
+        let to = crate::editor::word_step(&self.query, caret, true);
+        let (from, to) = (self.byte(caret), self.byte(to));
+        self.query.replace_range(from..to, "");
+        self.selected = 0;
+    }
+
     /// The highlight to the first match, or the last.
     pub fn go_to_end(&mut self, last: bool) {
         self.selected = match last {

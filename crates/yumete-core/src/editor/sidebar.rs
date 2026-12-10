@@ -3115,6 +3115,7 @@ impl Editor {
             PlaceCmd::GotoLineEnd => picker.move_caret(Caret::End),
             PlaceCmd::KillToLineStart => picker.clear_before_caret(),
             PlaceCmd::DeleteWordBackward => picker.delete_word_before_caret(),
+            PlaceCmd::DeleteWordForward => picker.delete_word_after_caret(),
             PlaceCmd::KillToLineEnd => picker.clear_after_caret(),
             PlaceCmd::MovePrevWordStart => picker.move_caret(Caret::PrevWord),
             PlaceCmd::MoveNextWordStart => picker.move_caret(Caret::NextWord),

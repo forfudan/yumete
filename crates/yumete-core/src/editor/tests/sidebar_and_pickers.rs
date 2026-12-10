@@ -1548,3 +1548,43 @@ fn alt_enter_outside_a_picker_is_enter() {
     press(&mut ed, "cd");
     assert_eq!(ed.current_buffer().text(), "ab\ncd\n");
 }
+
+/// **helix's prompt's `C-s` and `A-d`** (`ui/prompt.rs`): the word under
+/// the cursor in the text goes in at the caret, and the word after the
+/// caret goes, with the separators after it. vim's command line gives
+/// neither key a meaning, so under the vim keys they do nothing.
+#[test]
+fn helix_prompt_takes_the_word_under_the_cursor_and_deletes_a_word_ahead() {
+    let line = |ed: &Editor| (ed.command_line.clone(), ed.command_caret);
+    let mut ed = typed("alpha beta gamma\n");
+    press(&mut ed, "ggw/x");
+    ed.on_key(Key::Ctrl('s'));
+    assert_eq!(line(&ed), ("xbeta".into(), 5));
+
+    let mut ed = typed("kiwi\n");
+    press(&mut ed, ":");
+    type_keys(&mut ed, "echo one two");
+    ed.on_key(Key::Home);
+    ed.on_key(Key::Alt('f'));
+    ed.on_key(Key::Alt('d'));
+    assert_eq!(line(&ed), ("echo two".into(), 5));
+    ed.on_key(Key::Alt('d'));
+    assert_eq!(line(&ed), ("echo ".into(), 5));
+
+    // A picker's query: `A-d` there too, and `C-s` is the picker's split.
+    let mut ed = typed("kiwi\n");
+    ed.open_buffer_picker();
+    type_keys(&mut ed, "ab cd");
+    ed.on_key(Key::Ctrl('a'));
+    ed.on_key(Key::Alt('d'));
+    assert_eq!(
+        ed.picker().map(|p| (p.query().to_string(), p.caret())),
+        Some(("cd".into(), 0))
+    );
+
+    let mut ed = typed_vim("alpha beta\n");
+    press(&mut ed, "w/x");
+    ed.on_key(Key::Ctrl('s'));
+    ed.on_key(Key::Alt('d'));
+    assert_eq!(line(&ed), ("x".into(), 1), "not under the vim keys");
+}

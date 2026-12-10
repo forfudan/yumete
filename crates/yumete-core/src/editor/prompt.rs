@@ -1127,6 +1127,21 @@ impl Editor {
                 self.command_caret = word_step(&self.command_line, self.command_caret, true)
             }
             PlaceCmd::InsertRegister => self.pending = Pending::Register,
+            // helix's `A-d`: up to where `A-f` would go.
+            PlaceCmd::DeleteWordForward => {
+                let to = word_step(&self.command_line, self.command_caret, true);
+                let (from, to) = (
+                    byte(&self.command_line, self.command_caret),
+                    byte(&self.command_line, to),
+                );
+                self.command_line.replace_range(from..to, "");
+            }
+            // helix's `C-s`, the word vim's `C-r C-w` takes.
+            PlaceCmd::InsertWordUnderCursor => {
+                for c in self.text_under_the_cursor('w').chars() {
+                    self.type_into_prompt(c);
+                }
+            }
             _ => {}
         }
     }

@@ -52,6 +52,15 @@ pub(super) const PROMPT_KEYS: &[(Key, PlaceCmd)] = &[
     (Key::Alt('j'), PlaceCmd::ToggleWideSearch),
 ];
 
+/// **A prompt's keys under the helix keymap**, read before
+/// [`PROMPT_KEYS`]: helix's `C-s`, the word under the cursor in the text,
+/// and `A-d`, the word after the caret (`ui/prompt.rs`). vim's command line
+/// gives neither key a meaning.
+pub(super) const HELIX_PROMPT_KEYS: &[(Key, PlaceCmd)] = &[
+    (Key::Ctrl('s'), PlaceCmd::InsertWordUnderCursor),
+    (Key::Alt('d'), PlaceCmd::DeleteWordForward),
+];
+
 /// A picker's default keys, read before the prompt's (helix's `Tab`, `C-n`
 /// and `Down` for the next entry, `A-Enter` to open an entry and stay).
 pub(super) const PICKER_KEYS: &[(Key, PlaceCmd)] = &[
@@ -229,11 +238,22 @@ pub(super) fn place_keys(place: Place) -> &'static [(Key, PlaceCmd)] {
     }
 }
 
+/// A place's own keys under the helix keymap, read before its table.
+pub(super) fn helix_keys(place: Place) -> &'static [(Key, PlaceCmd)] {
+    match place {
+        Place::Prompt => HELIX_PROMPT_KEYS,
+        Place::Picker => HELIX_PICKER_KEYS,
+        _ => &[],
+    }
+}
+
 /// **A place's default runs of keys**, internal spelling: its table's
-/// keys, and in a preview the two-key runs its `g` begins (`gg`, `gn`).
+/// keys and the helix keymap's, which the docs list, and in a preview the
+/// two-key runs its `g` begins (`gg`, `gn`).
 fn default_runs(place: Place) -> Vec<(String, &'static str)> {
-    let mut runs: Vec<(String, &'static str)> = place_keys(place)
+    let mut runs: Vec<(String, &'static str)> = helix_keys(place)
         .iter()
+        .chain(place_keys(place))
         .map(|(key, cmd)| (super::keys::key_internal(*key), cmd.name()))
         .collect();
     if place == Place::Preview {
@@ -312,7 +332,7 @@ impl Editor {
         place: Place,
     ) -> impl Iterator<Item = (Key, PlaceCmd)> + '_ {
         let own: &[(Key, PlaceCmd)] = match (place, self.vim_keymap()) {
-            (Place::Picker, false) => HELIX_PICKER_KEYS,
+            (place, false) => helix_keys(place),
             _ => &[],
         };
         own.iter().chain(place_keys(place)).copied()

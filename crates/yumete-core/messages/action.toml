@@ -1033,6 +1033,12 @@ zhs = "插入缩进(与文件一致)"
 en = "insert an indent, the kind the file uses"
 
 [[message]]
+# 命令說明：insert_word_under_cursor
+key = "action.insert-word-under-cursor"
+zhs = "插入正文里光标下的词"
+en = "insert the word under the cursor in the text"
+
+[[message]]
 # :keymap-actions 那張表裏這一行寫什麽
 key = "action.join-lines"
 zhs = "与下一行合并"
