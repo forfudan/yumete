@@ -2875,7 +2875,7 @@ en = "-k or --key with pinyin, unicode or number, -l or --levels with 2 or 2-3, 
 # :s 後面少了查找或替換（草稿）
 key = "cmd.takes.substitute"
 zhs = "/查找内容/替换内容/，末尾可加标志"
-en = "/pattern/replacement/, with flags after it if any"
+en = "/pattern/replacement/, with any flags at the end"
 
 [[message]]
 # :s 的旗標裏有一個不認得的字母；這一句列出認得的（草稿）

@@ -2086,6 +2086,9 @@ pub const QUIET: &[&str] = &[
     "preview-redraw",
     "select-for-compare",
     "compare-with-selected",
+    "ed",
+    "edi",
+    "clos",
 ];
 
 /// **Whether the words after `:settings` are vim's `:set` words** and not a
@@ -4606,7 +4609,7 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "open",
-        aliases: &["o", "e", "edit"],
+        aliases: &["o", "e", "ed", "edi", "edit"],
         help: "cmd.commands.open",
         needs: &[],
         params: &[Param::Path],
@@ -5082,7 +5085,7 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "quit-window",
-        aliases: &["close", "clo"],
+        aliases: &["close", "clos", "clo"],
         help: "cmd.quit.window",
         needs: &[],
         params: &[],
@@ -8614,12 +8617,9 @@ const RENAMED: &[(&str, &str)] = &[
     ("asc", "character-info"),
     ("asci", "character-info"),
     ("ascii", "character-info"),
-    ("clos", "quit-window"),
     ("dis", "clipboard"),
     ("displ", "clipboard"),
     ("displa", "clipboard"),
-    ("ed", "open"),
-    ("edi", "open"),
     ("fil", "info"),
     ("file", "info"),
     ("fol", "view-fold"),
@@ -12655,7 +12655,7 @@ mod tests {
             // exactly the drift this test exists to catch.
             for alias in entry.aliases {
                 let line = match *alias {
-                    "o" | "e" | "edit" | "mv" => format!(":{alias} a.md"),
+                    "o" | "e" | "ed" | "edi" | "edit" | "mv" => format!(":{alias} a.md"),
                     "gr" => ":gr x".to_string(),
                     "ex" => ":ex html".to_string(),
                     "md" => ":md footnote".to_string(),
@@ -12810,9 +12810,6 @@ mod tests {
             ("previous", "`:buffer-previous`"),
             ("previo", "`:buffer-previous`"),
             ("previou", "`:buffer-previous`"),
-            ("ed", "`:open`"),
-            ("edi", "`:open`"),
-            ("clos", "`:quit-window`"),
             ("ya", "`:clipboard-yank`"),
             ("yank", "`:clipboard-yank`"),
             ("file", "`:info`"),
