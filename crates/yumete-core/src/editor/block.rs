@@ -889,6 +889,32 @@ impl super::Editor {
         self.leave_block(top_left);
     }
 
+    /// vim's `C-a` and `C-x` on a block: the first number in each line's
+    /// piece ([`Self::bump_numbers_in`]), and `.` does it again from the
+    /// cursor over a block of the same size.
+    pub(super) fn bump_block_numbers(&mut self, block: Block, delta: i64, progressive: bool) {
+        let (first, _, left, _) = self.block_shape(block);
+        let size = self.block_size(block);
+        let pieces: Vec<(usize, usize)> = self
+            .block_pieces(block)
+            .into_iter()
+            .map(|(_, a, b)| (a, b))
+            .collect();
+        if self.bump_numbers_in(&pieces, delta, progressive) {
+            let mut then: Vec<Key> = match delta.unsigned_abs() {
+                1 => vec![],
+                n => n.to_string().chars().map(Key::Char).collect(),
+            };
+            if progressive {
+                then.push(Key::Char('g'));
+            }
+            then.push(Key::Ctrl(if delta < 0 { 'x' } else { 'a' }));
+            self.remember_block_keys(size, then);
+        }
+        let top_left = at_column(self.current_buffer().rope(), self.tab_stop(), first, left);
+        self.leave_block(top_left);
+    }
+
     /// **vim-surround's `S` on a block**: each line's piece is what gets
     /// wrapped, and the block stays drawn while the pair is waited for.
     /// The pieces are taken now: asking for a tag closes the block.

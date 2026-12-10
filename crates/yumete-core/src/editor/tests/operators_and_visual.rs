@@ -2256,3 +2256,135 @@ fn helix_change_over_whole_lines_keeps_a_line() {
         assert_eq!(ed.current_buffer().rope().to_string(), want, "{keys}");
     }
 }
+
+/// Keys as a string with `\u{1}` for `C-a`, `\u{18}` for `C-x`, `\u{16}`
+/// for `C-v` and `\u{1b}` for Esc.
+fn press_ctrl(ed: &mut Editor, keys: &str) {
+    for c in keys.chars() {
+        ed.on_key(match c {
+            '\u{1}' => Key::Ctrl('a'),
+            '\u{18}' => Key::Ctrl('x'),
+            '\u{16}' => Key::Ctrl('v'),
+            '\u{1b}' => Key::Esc,
+            c => Key::Char(c),
+        });
+    }
+}
+
+/// **vim's Visual `C-a`, `C-x` and their `g` forms** (`:h v_CTRL-A`,
+/// `:h v_g_CTRL-A`), measured against nvim: the first number in the selected
+/// part of each line, a count added to each, or with `g` the count times
+/// how many numbers have been changed so far; the cursor at the selection's
+/// start and Visual mode over.
+#[test]
+fn vims_visual_control_a_steps_every_selected_line() {
+    let vim = |text: &str, keys: &str| {
+        let mut ed = typed_vim(text);
+        press_ctrl(&mut ed, keys);
+        let rope = ed.current_buffer().rope();
+        let head = ed.sel.head();
+        let line = rope.char_to_line(head);
+        (
+            ed.current_buffer().text().to_string(),
+            (line, head - rope.line_to_char(line)),
+            ed.extend,
+        )
+    };
+    let rows = "a 1 b 5\na 1 b 5\na 1 b 5\nx\nno num\na 1 b 5\n";
+    let text = |keys: &str| vim(rows, keys).0;
+    assert_eq!(
+        text("Vjj\u{1}"),
+        "a 2 b 5\na 2 b 5\na 2 b 5\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("Vjj3\u{1}"),
+        "a 4 b 5\na 4 b 5\na 4 b 5\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("Vjj\u{18}"),
+        "a 0 b 5\na 0 b 5\na 0 b 5\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("Vjjg\u{1}"),
+        "a 2 b 5\na 3 b 5\na 4 b 5\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("Vjj2g\u{1}"),
+        "a 3 b 5\na 5 b 5\na 7 b 5\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("Vjjg\u{18}"),
+        "a 0 b 5\na -1 b 5\na -2 b 5\nx\nno num\na 1 b 5\n"
+    );
+    // A line with no number is not counted.
+    assert_eq!(
+        text("Vjjjjjg\u{1}"),
+        "a 2 b 5\na 3 b 5\na 4 b 5\nx\nno num\na 5 b 5\n"
+    );
+    // Charwise: from the start on the first line, to the end on the last.
+    assert_eq!(
+        vim(rows, "llllvjj\u{1}"),
+        (
+            "a 1 b 6\na 2 b 5\na 2 b 5\nx\nno num\na 1 b 5\n".to_string(),
+            (0, 4),
+            false
+        )
+    );
+    assert_eq!(
+        text("llllvjjg\u{1}"),
+        "a 1 b 6\na 3 b 5\na 4 b 5\nx\nno num\na 1 b 5\n"
+    );
+    // Linewise: the cursor goes to the first line's start.
+    assert_eq!(vim(rows, "jjlllllVkk\u{1}").1, (0, 0));
+    // Blockwise: only what the block covers.
+    assert_eq!(
+        vim(rows, "llll\u{16}jjlll\u{1}"),
+        (
+            "a 1 b 6\na 1 b 6\na 1 b 6\nx\nno num\na 1 b 5\n".to_string(),
+            (0, 4),
+            false
+        )
+    );
+    assert_eq!(
+        text("llll\u{16}jjlll3\u{1}"),
+        "a 1 b 8\na 1 b 8\na 1 b 8\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("llll\u{16}jjlll2g\u{1}"),
+        "a 1 b 7\na 1 b 9\na 1 b 11\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("ll\u{16}jjj\u{1}"),
+        "a 2 b 5\na 2 b 5\na 2 b 5\nx\nno num\na 1 b 5\n"
+    );
+    // A block holding no number changes nothing, and Visual mode ends.
+    let (same, at, visual) = vim(rows, "G\u{16}kkkkk\u{1}");
+    assert_eq!((same.as_str(), at, visual), (rows, (0, 0), false));
+    // `.` repeats it over as many lines from the cursor.
+    assert_eq!(
+        text("Vjj\u{1}jj."),
+        "a 2 b 5\na 2 b 5\na 3 b 5\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("Vjjg\u{1}."),
+        "a 3 b 5\na 5 b 5\na 7 b 5\nx\nno num\na 1 b 5\n"
+    );
+    assert_eq!(
+        text("llll\u{16}jlll2g\u{1}j."),
+        "a 1 b 7\na 1 b 11\na 1 b 9\nx\nno num\na 1 b 5\n"
+    );
+    // One undo takes the whole change back.
+    assert_eq!(text("Vjjg\u{1}u"), rows);
+    // `g C-a` outside Visual mode does nothing.
+    assert_eq!(text("g\u{1}"), rows);
+
+    let marks = "x 123 y\nx -5 y\nx 0x0f y\nx 007 y\n";
+    let text = |keys: &str| vim(marks, keys).0;
+    // Digits outside the selection are not part of the number…
+    assert_eq!(text("llvl\u{1}"), "x 133 y\nx -5 y\nx 0x0f y\nx 007 y\n");
+    // …nor is a `-` before it.
+    assert_eq!(text("jlllv\u{1}"), "x 123 y\nx -6 y\nx 0x0f y\nx 007 y\n");
+    assert_eq!(text("jllv\u{1}"), marks, "a `-` alone is no number");
+    assert_eq!(text("jVjj\u{1}"), "x 123 y\nx -4 y\nx 0x10 y\nx 008 y\n");
+    assert_eq!(text("jVjj5\u{18}"), "x 123 y\nx -10 y\nx 0x0a y\nx 002 y\n");
+}

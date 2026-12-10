@@ -1548,48 +1548,88 @@ impl Editor {
         let Some((from, to)) = self.number_to_bump(self.sel.anchor(), self.sel.head()) else {
             return;
         };
-        let rope = self.current_buffer().rope();
-        let line_start = rope.line_to_char(rope.char_to_line(from));
-        let (start, end) = (from - line_start, to - line_start);
-        let digits: String = rope.slice(from..to).to_string();
+        let digits: String = self.current_buffer().rope().slice(from..to).to_string();
         if let Some(text) = crate::dates::stepped(&digits, delta).filter(|_| !self.as_vim()) {
             self.put_the_bumped(from, to, &text);
             return;
         }
-        if let Some(hex) = digits
-            .get(2..)
-            .filter(|_| digits[..2].eq_ignore_ascii_case("0x"))
-        {
-            let Ok(value) = i64::from_str_radix(hex, 16) else {
-                return;
-            };
-            let next = value.saturating_add(delta).max(0);
-            let width = hex.len();
-            let text = match hex.chars().any(|c| c.is_ascii_uppercase()) {
-                true => format!("{}{next:0width$X}", &digits[..2]),
-                false => format!("{}{next:0width$x}", &digits[..2]),
-            };
-            self.put_the_bumped(line_start + start, line_start + end, &text);
+        if let Some(text) = stepped_number(&digits, delta) {
+            self.put_the_bumped(from, to, &text);
+        }
+    }
+
+    /// **vim's `C-a` and `C-x` in Visual mode** (`:h v_CTRL-A`, `:h
+    /// v_g_CTRL-A`): the first number in the selected part of each line
+    /// ([`number_within`]), `delta` added; with `progressive`, `delta` times
+    /// how many numbers have been changed so far, this one counted, so `g
+    /// C-a` over a column of zeros numbers it 1, 2, 3. Visual mode ends with
+    /// the cursor at the selection's start, a block's top left.
+    pub(super) fn bump_visual_numbers(&mut self, delta: i64, progressive: bool) {
+        if self.refuse_readonly() {
             return;
         }
-        let Ok(value) = digits.parse::<i64>() else {
-            return;
-        };
-        // Keep zero padding: `007` steps to `008`, not `8`.
-        let width = digits.trim_start_matches('-').len();
-        let next = value.saturating_add(delta);
-        let text = if digits.trim_start_matches('-').starts_with('0') && width > 1 {
-            format!(
-                "{}{:0width$}",
-                if next < 0 { "-" } else { "" },
-                next.abs(),
-                width = width
-            )
-        } else {
-            next.to_string()
-        };
+        if let Some(block) = self.block {
+            return self.bump_block_numbers(block, delta, progressive);
+        }
+        let (from, to) = self.selection();
+        let rope = self.current_buffer().rope();
+        let (first, last) = (
+            rope.char_to_line(from),
+            rope.char_to_line(to.saturating_sub(1).max(from)),
+        );
+        let pieces: Vec<(usize, usize)> = (first..=last)
+            .map(|line| {
+                let start = rope.line_to_char(line);
+                (from.max(start), to.min(motion::line_end(rope, start)))
+            })
+            .collect();
+        self.extend = false;
+        self.vim_lines = false;
+        self.bump_numbers_in(&pieces, delta, progressive);
+        self.sel = crate::selection::Selections::one(crate::selection::Range::at(from));
+        self.clamp_cursor();
+        self.refresh_goal_column();
+    }
 
-        self.put_the_bumped(line_start + start, line_start + end, &text);
+    /// Step the first number in each of `pieces` (half-open character
+    /// ranges, one a line, top to bottom), as one change. Whether any was
+    /// there to step.
+    pub(super) fn bump_numbers_in(
+        &mut self,
+        pieces: &[(usize, usize)],
+        delta: i64,
+        progressive: bool,
+    ) -> bool {
+        let rope = self.current_buffer().rope();
+        let mut found = 0i64;
+        let changes: Vec<(usize, usize, String)> = pieces
+            .iter()
+            .filter(|(a, b)| a < b)
+            .filter_map(|&(a, b)| {
+                let chars: Vec<char> = rope.slice(a..b).chars().collect();
+                let (start, end) = number_within(&chars)?;
+                found += 1;
+                let step = match progressive {
+                    true => delta.saturating_mul(found),
+                    false => delta,
+                };
+                let digits: String = chars[start..end].iter().collect();
+                stepped_number(&digits, step).map(|text| (a + start, a + end, text))
+            })
+            .collect();
+        if changes.is_empty() {
+            return false;
+        }
+        self.snapshot();
+        let grouping = self.current_buffer_mut().begin_undo_group();
+        for (from, to, text) in changes.into_iter().rev() {
+            let done = self.current_buffer_mut().replace(from..to, &text);
+            if !self.applied(done) {
+                break;
+            }
+        }
+        self.current_buffer_mut().end_undo_group(grouping);
+        true
     }
 
     /// Write the changed number over `from..to`. vim's cursor goes to its
@@ -1607,6 +1647,59 @@ impl Editor {
         }
         self.clamp_cursor();
     }
+}
+
+/// `digits` with `delta` added: a `0x` number stays hexadecimal, its width
+/// and the case of its letters kept, and never goes below zero; a decimal
+/// one keeps its zero padding, so `007` steps to `008`, not `8`.
+fn stepped_number(digits: &str, delta: i64) -> Option<String> {
+    if let Some(hex) = digits
+        .get(2..)
+        .filter(|_| digits[..2].eq_ignore_ascii_case("0x"))
+    {
+        let value = i64::from_str_radix(hex, 16).ok()?;
+        let next = value.saturating_add(delta).max(0);
+        let width = hex.len();
+        return Some(match hex.chars().any(|c| c.is_ascii_uppercase()) {
+            true => format!("{}{next:0width$X}", &digits[..2]),
+            false => format!("{}{next:0width$x}", &digits[..2]),
+        });
+    }
+    let value = digits.parse::<i64>().ok()?;
+    let width = digits.trim_start_matches('-').len();
+    let next = value.saturating_add(delta);
+    Some(
+        match digits.trim_start_matches('-').starts_with('0') && width > 1 {
+            true => format!("{}{:0width$}", if next < 0 { "-" } else { "" }, next.abs()),
+            false => next.to_string(),
+        },
+    )
+}
+
+/// **The number vim's Visual `C-a` finds in a line's selected part**: the
+/// first digits there, a `0x` number whole, a `-` just before decimal
+/// digits when it is selected too. Nothing outside the part belongs to it.
+/// Indices into `chars`, half-open.
+fn number_within(chars: &[char]) -> Option<(usize, usize)> {
+    let start = chars.iter().position(|c| c.is_ascii_digit())?;
+    let hex = chars[start] == '0'
+        && chars.get(start + 1).is_some_and(|c| matches!(c, 'x' | 'X'))
+        && chars.get(start + 2).is_some_and(|c| c.is_ascii_hexdigit());
+    let (skip, digit): (usize, fn(&char) -> bool) = match hex {
+        true => (2, char::is_ascii_hexdigit),
+        false => (0, char::is_ascii_digit),
+    };
+    let end = start
+        + skip
+        + chars[start + skip..]
+            .iter()
+            .take_while(|c| digit(c))
+            .count();
+    let start = match !hex && start > 0 && chars[start - 1] == '-' {
+        true => start - 1,
+        false => start,
+    };
+    Some((start, end))
 }
 
 /// `:sort`'s order, helix's comparators: by code point, `insensitive` on the

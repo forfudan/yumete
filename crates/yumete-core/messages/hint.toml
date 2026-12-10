@@ -726,6 +726,12 @@ zhs = "文件开头"
 en = "start of file"
 
 [[message]]
+# g 選單裏的 C-a C-x(只在 vim 鍵位的可視模式下)——選中各行的數字遞增地加減
+key = "hint.goto.step-numbers"
+zhs = "选中各行的数字依次加/减 1、2、3……"
+en = "the selected lines' numbers plus / minus 1, 2, 3 and on"
+
+[[message]]
 # g 組提示的標題
 key = "hint.goto.title"
 zhs = "g 转到"

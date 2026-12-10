@@ -4751,6 +4751,9 @@ impl Editor {
             operator_count,
             continuing_zong,
         } = cx;
+        if self.as_vim() && (self.extend || self.block.is_some()) {
+            return self.bump_visual_numbers(count as i64, false);
+        }
         self.bump_number(count as i64);
     }
 
@@ -4762,6 +4765,9 @@ impl Editor {
             operator_count,
             continuing_zong,
         } = cx;
+        if self.as_vim() && (self.extend || self.block.is_some()) {
+            return self.bump_visual_numbers(-(count as i64), false);
+        }
         self.bump_number(-(count as i64));
     }
 

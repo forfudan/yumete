@@ -2555,6 +2555,12 @@ zhs = "光标处或其后的数字减一(vim 的 C-x)"
 en = "the number at or after the cursor, minus one (vim's C-x)"
 
 [[message]]
+# 命令說明：vim_decrement_progressive
+key = "action.vim-decrement-progressive"
+zhs = "可视选区里每行的数字依次减 1、2、3……(vim 的 g C-x)"
+en = "the number on each line of the Visual selection, minus 1, 2, 3 and on (vim's g C-x)"
+
+[[message]]
 # 命令說明：vim_delete_char_forward
 key = "action.vim-delete-char-forward"
 zhs = "删掉光标下的字，不删换行(vim 的 x)"
@@ -2650,6 +2656,12 @@ en = "split below, the new window a count of rows high (vim's C-w s)"
 key = "action.vim-increment"
 zhs = "光标处或其后的数字加一(vim 的 C-a)"
 en = "the number at or after the cursor, plus one (vim's C-a)"
+
+[[message]]
+# 命令說明：vim_increment_progressive
+key = "action.vim-increment-progressive"
+zhs = "可视选区里每行的数字依次加 1、2、3……(vim 的 g C-a)"
+en = "the number on each line of the Visual selection, plus 1, 2, 3 and on (vim's g C-a)"
 
 [[message]]
 # 命令說明：vim_indent

@@ -924,6 +924,8 @@ normal_commands! {
     VimPasteBeforeGoPast = "vim_paste_before_go_past",
     VimIncrement = "vim_increment",
     VimDecrement = "vim_decrement",
+    VimIncrementProgressive = "vim_increment_progressive",
+    VimDecrementProgressive = "vim_decrement_progressive",
     VimSearchNext = "vim_search_next",
     VimSearchPrev = "vim_search_prev",
     VimSelectNextMatch = "vim_select_next_match",
@@ -1870,6 +1872,14 @@ pub const ALL: &[Action] = &[
     ),
     normal("action.vim-increment", NormalCmd::VimIncrement),
     normal("action.vim-decrement", NormalCmd::VimDecrement),
+    normal(
+        "action.vim-increment-progressive",
+        NormalCmd::VimIncrementProgressive,
+    ),
+    normal(
+        "action.vim-decrement-progressive",
+        NormalCmd::VimDecrementProgressive,
+    ),
     normal("action.vim-search-next", NormalCmd::VimSearchNext),
     normal("action.vim-search-prev", NormalCmd::VimSearchPrev),
     normal(

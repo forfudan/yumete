@@ -249,6 +249,25 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
         },
         Key::Char('i'),
     ),
+    // vim's Visual `g C-a` and `g C-x`; outside Visual mode nothing.
+    (
+        NormalCmd::VimIncrementProgressive,
+        |e, cx| {
+            if e.extend || e.block.is_some() {
+                e.acting(true, |e| e.bump_visual_numbers(cx.count as i64, true));
+            }
+        },
+        Key::Ctrl('a'),
+    ),
+    (
+        NormalCmd::VimDecrementProgressive,
+        |e, cx| {
+            if e.extend || e.block.is_some() {
+                e.acting(true, |e| e.bump_visual_numbers(-(cx.count as i64), true));
+            }
+        },
+        Key::Ctrl('x'),
+    ),
     (
         NormalCmd::GotoOlderChange,
         |e, cx| e.walk_changes(true, cx.count),
