@@ -1594,9 +1594,9 @@ mod tests {
         assert_eq!(rhs(Table::Normal, ">gv"), ok("@>gv"));
         assert_eq!(rhs(Table::Normal, "y$"), ok("@y$"));
         // One key of yumete's with a name: the name.
-        assert_eq!(rhs(Table::Normal, "<C-W>h"), ok("jump_view_left"));
-        assert_eq!(rhs(Table::Normal, "<C-W><C-H>"), ok("jump_view_left"));
-        assert_eq!(rhs(Table::Normal, "<C-W><NL>"), ok("jump_view_down"));
+        assert_eq!(rhs(Table::Normal, "<C-W>h"), ok("vim_jump_view_left"));
+        assert_eq!(rhs(Table::Normal, "<C-W><C-H>"), ok("vim_jump_view_left"));
+        assert_eq!(rhs(Table::Normal, "<C-W><NL>"), ok("vim_jump_view_down"));
         assert_eq!(rhs(Table::Insert, "<Right>"), ok("move_char_right"));
         assert_eq!(rhs(Table::Insert, "<Esc>"), ok("normal_mode"));
         assert!(

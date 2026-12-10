@@ -1973,7 +1973,7 @@ pub(super) static WINDOW: Group = Group {
         ch('K', NormalCmd::MoveViewFarUp, "hint.region.to-edge").when(Only::Vim),
         ch('L', NormalCmd::MoveViewFarRight, "hint.region.to-edge").when(Only::Vim),
         ch('c', NormalCmd::VimCloseWindow, "hint.region.close-not-last").when(Only::Vim),
-        ch('S', NormalCmd::Hsplit, "hint.region.split").when(Only::Vim),
+        ch('S', NormalCmd::VimHsplit, "hint.region.split").when(Only::Vim),
         ch('F', NormalCmd::GotoFileHsplit, "hint.region.file-below").when(Only::Vim),
         ch(
             '^',
@@ -1982,6 +1982,20 @@ pub(super) static WINDOW: Group = Group {
         )
         .when(Only::Vim),
         ch(':', NormalCmd::VimCommandMode, "action.command-mode").when(Only::Vim),
+        // vim's with their counts (measured in nvim): that many windows
+        // over, the new window that size, the window of that number.
+        ch('h', NormalCmd::VimJumpViewLeft, "hint.region.go").when(Only::Vim),
+        ch('j', NormalCmd::VimJumpViewDown, "hint.region.go").when(Only::Vim),
+        ch('k', NormalCmd::VimJumpViewUp, "hint.region.go").when(Only::Vim),
+        ch('l', NormalCmd::VimJumpViewRight, "hint.region.go").when(Only::Vim),
+        quiet(Key::Left, NormalCmd::VimJumpViewLeft).when(Only::Vim),
+        quiet(Key::Down, NormalCmd::VimJumpViewDown).when(Only::Vim),
+        quiet(Key::Up, NormalCmd::VimJumpViewUp).when(Only::Vim),
+        quiet(Key::Right, NormalCmd::VimJumpViewRight).when(Only::Vim),
+        ch('s', NormalCmd::VimHsplit, "hint.region.split").when(Only::Vim),
+        ch('v', NormalCmd::VimVsplit, "hint.region.split-beside").when(Only::Vim),
+        ch('q', NormalCmd::VimWclose, "hint.region.close").when(Only::Vim),
+        ch('o', NormalCmd::VimWonly, "hint.region.only").when(Only::Vim),
         ch('h', NormalCmd::JumpViewLeft, "hint.region.go"),
         ch('j', NormalCmd::JumpViewDown, "hint.region.go"),
         ch('k', NormalCmd::JumpViewUp, "hint.region.go"),
@@ -1999,7 +2013,7 @@ pub(super) static WINDOW: Group = Group {
         ch('s', NormalCmd::Hsplit, "hint.region.split"),
         ch('v', NormalCmd::Vsplit, "hint.region.split-beside"),
         // vim's `C-w n` is the blank window below; helix's is a group.
-        ch('n', NormalCmd::NewWindowDown, "action.new-window-down").when(Only::Vim),
+        ch('n', NormalCmd::VimNewWindowDown, "action.new-window-down").when(Only::Vim),
         ch('n', NormalCmd::WindowNewMode, "hint.region.new"),
         ch('q', NormalCmd::Wclose, "hint.region.close"),
         ch('o', NormalCmd::Wonly, "hint.region.only"),

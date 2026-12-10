@@ -2577,7 +2577,7 @@ put(vim.fn.expand("~/written-by-the-config"), "x")
             "tab_inserts = \"spaces\"",
             "w = { run = \":write\", label = \"Save file\" }",
             "d = { run = \"goto_definition\", label = \"Definition\" }",
-            "C-h = \"jump_view_left\"",
+            "C-h = \"vim_jump_view_left\"",
             "Y = \"@yy\"",
         ] {
             assert!(out.contains(line), "{line}: {out}");

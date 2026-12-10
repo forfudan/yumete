@@ -1419,3 +1419,109 @@ fn an_uneven_split_turns_with_the_short_half_at_its_floor() {
     assert_eq!(ed.status(), say!("pane.no-room"));
     assert_eq!(window_sizes(&ed, flat, true), [59, 60]);
 }
+
+/// **vim's window keys read a count** (measured in nvim, before `C-w` or
+/// after it): `h` `j` `k` `l` go that many windows over, stopping at the
+/// last; `s` `v` `n` make the new window that many rows high or columns
+/// wide; `q` closes and `o` keeps the window of that number, the last when
+/// there are fewer; `r` and `R` turn that many times. helix's take none.
+#[test]
+fn vims_window_keys_read_a_count() {
+    let area = crate::window::Area::new(0, 0, 120, 40);
+    let fresh = |vim: bool, split: char| {
+        let mut ed = typed("渡口的燈還亮着。\n");
+        if vim {
+            ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+        }
+        ed.note_text_area(area);
+        for _ in 0..2 {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char(split));
+        }
+        let first = ed.windows().leaves()[0];
+        ed.focus_window(first);
+        ed
+    };
+    let cw = |ed: &mut Editor, before: &str, after: &str| {
+        press(ed, before);
+        ed.on_key(Key::Ctrl('w'));
+        press(ed, after);
+    };
+    let at = |ed: &Editor| ed.windows().index_of(ed.live_window()).unwrap();
+
+    for (split, ahead, back) in [('s', 'j', 'k'), ('v', 'l', 'h')] {
+        let mut ed = fresh(true, split);
+        cw(&mut ed, "2", &ahead.to_string());
+        assert_eq!(at(&ed), 2, "2 C-w {ahead}");
+        cw(&mut ed, "9", &back.to_string());
+        assert_eq!(at(&ed), 0, "9 C-w {back} stops at the first");
+        cw(&mut ed, "", &format!("2{ahead}"));
+        assert_eq!(at(&ed), 2, "C-w 2 {ahead}");
+        let mut ed = fresh(false, split);
+        cw(&mut ed, "2", &ahead.to_string());
+        assert_eq!(at(&ed), 1, "helix's {ahead} takes no count");
+    }
+
+    // The new window's size: rows over its status line, or columns.
+    for (key, wide, size) in [('s', false, 4u16), ('v', true, 20), ('n', false, 4)] {
+        let mut ed = typed("渡口的燈還亮着。\n");
+        ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+        ed.note_text_area(area);
+        cw(
+            &mut ed,
+            &(size - u16::from(!wide)).to_string(),
+            &key.to_string(),
+        );
+        let sizes = window_sizes(&ed, area, wide);
+        assert_eq!(sizes[at(&ed)], size, "N C-w {key}: {sizes:?}");
+    }
+    let mut ed = typed("渡口的燈還亮着。\n");
+    ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+    ed.note_text_area(area);
+    cw(&mut ed, "", "3s");
+    assert_eq!(window_sizes(&ed, area, false)[at(&ed)], 4, "C-w 3 s");
+    let mut ed = typed("渡口的燈還亮着。\n");
+    ed.note_text_area(area);
+    cw(&mut ed, "3", "s");
+    let sizes = window_sizes(&ed, area, false);
+    assert!(
+        sizes[0].abs_diff(sizes[1]) <= 1,
+        "helix's halves: {sizes:?}"
+    );
+
+    // `q` and `o` name a window.
+    let mut ed = fresh(true, 's');
+    let order = ed.windows().leaves();
+    cw(&mut ed, "2", "q");
+    assert_eq!(ed.windows().leaves(), [order[0], order[2]]);
+    assert_eq!(ed.live_window(), order[0]);
+    cw(&mut ed, "9", "q");
+    assert_eq!(ed.windows().leaves(), [order[0]]);
+    let mut ed = fresh(true, 's');
+    let order = ed.windows().leaves();
+    cw(&mut ed, "2", "o");
+    assert_eq!(ed.windows().leaves(), [order[1]]);
+    assert_eq!(ed.live_window(), order[1]);
+    let mut ed = fresh(false, 's');
+    let order = ed.windows().leaves();
+    cw(&mut ed, "2", "o");
+    assert_eq!(ed.windows().leaves(), [order[0]], "helix's o: this one");
+
+    // `r` and `R` turn that many times, the keys with their window.
+    let mut ed = fresh(true, 's');
+    let order = ed.windows().leaves();
+    cw(&mut ed, "2", "r");
+    assert_eq!(ed.windows().leaves(), [order[1], order[2], order[0]]);
+    assert_eq!(ed.live_window(), order[0]);
+    let mut ed = fresh(true, 's');
+    let order = ed.windows().leaves();
+    cw(&mut ed, "2", "R");
+    assert_eq!(ed.windows().leaves(), [order[2], order[0], order[1]]);
+    assert_eq!(ed.live_window(), order[0]);
+    cw(&mut ed, "3", "r");
+    assert_eq!(
+        ed.windows().leaves(),
+        [order[2], order[0], order[1]],
+        "a whole turn"
+    );
+}

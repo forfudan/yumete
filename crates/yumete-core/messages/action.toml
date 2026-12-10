@@ -2640,6 +2640,12 @@ en = "start of the screen line, as wrapped (vim's g0)"
 find = "屏幕行 折行 行首 開頭 开头 screen line start g0"
 
 [[message]]
+# 命令說明：vim_hsplit（草稿）
+key = "action.vim-hsplit"
+zhs = "向下拆分，带数字时新窗口高几行(vim 的 C-w s)"
+en = "split below, the new window a count of rows high (vim's C-w s)"
+
+[[message]]
 # 命令說明：vim_increment
 key = "action.vim-increment"
 zhs = "光标处或其后的数字加一(vim 的 C-a)"
@@ -2688,6 +2694,30 @@ zhs = "与下一行合并(vim 的 J)"
 en = "join with the next line (vim's J)"
 
 [[message]]
+# 命令說明：vim_jump_view_down（草稿）
+key = "action.vim-jump-view-down"
+zhs = "去下面的窗口，带数字时往下数第几个(vim 的 C-w j)"
+en = "to the window below, or with a count that many windows down (vim's C-w j)"
+
+[[message]]
+# 命令說明：vim_jump_view_left（草稿）
+key = "action.vim-jump-view-left"
+zhs = "去左边的窗口，带数字时往左数第几个(vim 的 C-w h)"
+en = "to the window on the left, or with a count that many windows over (vim's C-w h)"
+
+[[message]]
+# 命令說明：vim_jump_view_right（草稿）
+key = "action.vim-jump-view-right"
+zhs = "去右边的窗口，带数字时往右数第几个(vim 的 C-w l)"
+en = "to the window on the right, or with a count that many windows over (vim's C-w l)"
+
+[[message]]
+# 命令說明：vim_jump_view_up（草稿）
+key = "action.vim-jump-view-up"
+zhs = "去上面的窗口，带数字时往上数第几个(vim 的 C-w k)"
+en = "to the window above, or with a count that many windows up (vim's C-w k)"
+
+[[message]]
 # 命令說明：vim_kill_to_line_end
 key = "action.vim-kill-to-line-end"
 zhs = "删到行尾，不删换行(vim)"
@@ -2704,6 +2734,12 @@ en = "delete back to where this Insert began (vim's C-u)"
 key = "action.vim-match-brackets"
 zhs = "跳到匹配的括号，不在括号上则找本行下一个(vim 的 %)"
 en = "the matching bracket, or the next one on the line (vim's %)"
+
+[[message]]
+# 命令說明：vim_new_window_down（草稿）
+key = "action.vim-new-window-down"
+zhs = "下方新建空白窗口，带数字时高几行(vim 的 C-w n)"
+en = "new blank window below, a count of rows high (vim's C-w n)"
 
 [[message]]
 # 命令說明：vim_normal_mode
@@ -2856,6 +2892,24 @@ en = "unindent, the cursor keeping its column (vim)"
 key = "action.vim-visual-block-mode"
 zhs = "块选择(vim 的 C-v)"
 en = "select a block (vim's C-v)"
+
+[[message]]
+# 命令說明：vim_vsplit（草稿）
+key = "action.vim-vsplit"
+zhs = "向右拆分，带数字时新窗口宽几列(vim 的 C-w v)"
+en = "split right, the new window a count of columns wide (vim's C-w v)"
+
+[[message]]
+# 命令說明：vim_wclose（草稿）
+key = "action.vim-wclose"
+zhs = "关闭窗口，带数字时关闭第几个窗口；最后一个窗口则退出(vim 的 C-w q)"
+en = "close the window, or with a count the window of that number; in the last one, quit (vim's C-w q)"
+
+[[message]]
+# 命令說明：vim_wonly（草稿）
+key = "action.vim-wonly"
+zhs = "只保留此窗口，带数字时只保留第几个窗口(vim 的 C-w o)"
+en = "keep only this window, or with a count the window of that number (vim's C-w o)"
 
 [[message]]
 # 命令說明：vim_yank

@@ -514,6 +514,11 @@ impl Windows {
     /// each move one place on, the last coming round to the first. `false`
     /// when one of them is itself split (vim's E443) or there is no row.
     pub fn rotate(&mut self, id: WindowId, forward: bool) -> bool {
+        self.rotate_by(id, forward, 1)
+    }
+
+    /// [`Self::rotate`] `times` places at once.
+    pub fn rotate_by(&mut self, id: WindowId, forward: bool, times: usize) -> bool {
         let row = self.row_of(id);
         let Some(row) = row.into_iter().collect::<Option<Vec<_>>>() else {
             return false;
@@ -522,9 +527,10 @@ impl Windows {
             return false;
         }
         let mut moved = row.clone();
+        let times = times % row.len();
         match forward {
-            true => moved.rotate_right(1),
-            false => moved.rotate_left(1),
+            true => moved.rotate_right(times),
+            false => moved.rotate_left(times),
         }
         fn go(node: &mut Node, from: &[WindowId], to: &[WindowId]) {
             match node {

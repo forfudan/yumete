@@ -1600,3 +1600,20 @@ fn the_wheel_over_a_preview_never_scrolls_the_text_instead() {
         "the preview with the keys takes the rows"
     );
 }
+
+/// **vim's twin of `jump_view_left` follows the reader into a page window
+/// too**: an import from Neovim writes `C-h = "vim_jump_view_left"`, and
+/// that line leaves the preview's window as `jump_view_left` does.
+#[test]
+fn vims_window_twin_bound_by_the_reader_leaves_a_page_window() {
+    let (mut ed, dir) = a_typst_book("reader-vim-keys");
+    let main = dir.join("main.typ");
+    let text = ed.live_window();
+    let page = ed.open_page_window(main.clone()).unwrap();
+    ed.set_key_aliases(key_lines(&[("C-h", "vim_jump_view_left")]));
+    press(&mut ed, " ww");
+    assert_eq!(ed.live_window(), page);
+    ed.on_key(Key::Ctrl('h'));
+    assert_eq!(ed.live_window(), text);
+    let _ = std::fs::remove_dir_all(&dir);
+}

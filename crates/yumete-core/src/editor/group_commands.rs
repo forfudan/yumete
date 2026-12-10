@@ -1101,12 +1101,12 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
     ),
     (
         NormalCmd::RotateViewsForward,
-        |e, _| e.rotate_windows(true),
+        |e, cx| e.rotate_windows(true, cx.count),
         Key::Char('r'),
     ),
     (
         NormalCmd::RotateViewsBackward,
-        |e, _| e.rotate_windows(false),
+        |e, cx| e.rotate_windows(false, cx.count),
         Key::Char('R'),
     ),
     (
@@ -1131,7 +1131,7 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
     ),
     (
         NormalCmd::VimCloseWindow,
-        |e, cx| e.close_region_numbered(cx.operator_count),
+        |e, cx| e.close_region_numbered(cx.operator_count, false),
         Key::Char('c'),
     ),
     (
@@ -1157,6 +1157,27 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
     (
         NormalCmd::JumpViewRight,
         |e, _| e.walk_to_region(crate::window::Direction::Right),
+        Key::Char('l'),
+    ),
+    // vim's twins of the four, with a count that many windows over.
+    (
+        NormalCmd::VimJumpViewLeft,
+        |e, cx| e.walk_to_region_by(crate::window::Direction::Left, cx.count),
+        Key::Char('h'),
+    ),
+    (
+        NormalCmd::VimJumpViewDown,
+        |e, cx| e.walk_to_region_by(crate::window::Direction::Down, cx.count),
+        Key::Char('j'),
+    ),
+    (
+        NormalCmd::VimJumpViewUp,
+        |e, cx| e.walk_to_region_by(crate::window::Direction::Up, cx.count),
+        Key::Char('k'),
+    ),
+    (
+        NormalCmd::VimJumpViewRight,
+        |e, cx| e.walk_to_region_by(crate::window::Direction::Right, cx.count),
         Key::Char('l'),
     ),
     (
@@ -1195,6 +1216,18 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
         },
         Key::Char('v'),
     ),
+    // vim's: with a count the new window is that many rows high, or
+    // columns wide.
+    (
+        NormalCmd::VimHsplit,
+        |e, cx| e.split_window_sized(crate::window::Split::Below, cx.operator_count),
+        Key::Char('s'),
+    ),
+    (
+        NormalCmd::VimVsplit,
+        |e, cx| e.split_window_sized(crate::window::Split::Beside, cx.operator_count),
+        Key::Char('v'),
+    ),
     (
         NormalCmd::HsplitAbove,
         |e, _| {
@@ -1223,6 +1256,17 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
         NormalCmd::NewWindowDown,
         |e, _| e.new_window_on(crate::window::Split::Below, false, false),
         Key::Char('j'),
+    ),
+    (
+        NormalCmd::VimNewWindowDown,
+        |e, cx| {
+            let was = e.live;
+            e.new_window_on(crate::window::Split::Below, false, false);
+            if e.live != was && cx.operator_count.is_some() {
+                e.resize_window_to(crate::window::Split::Below, cx.operator_count);
+            }
+        },
+        Key::Char('n'),
     ),
     (
         NormalCmd::NewWindowUp,
@@ -1272,6 +1316,22 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
     (
         NormalCmd::Wonly,
         |e, _| e.close_other_regions(),
+        Key::Char('o'),
+    ),
+    // vim's: with a count, the window of that number.
+    (
+        NormalCmd::VimWclose,
+        |e, cx| e.close_region_numbered(cx.operator_count, true),
+        Key::Char('q'),
+    ),
+    (
+        NormalCmd::VimWonly,
+        |e, cx| {
+            if let Some(n) = cx.operator_count {
+                e.go_to_nth_window(n);
+            }
+            e.close_other_regions();
+        },
         Key::Char('o'),
     ),
     (

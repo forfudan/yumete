@@ -950,6 +950,15 @@ normal_commands! {
     VimGotoScreenLineEnd = "vim_goto_screen_line_end",
     VimGotoLastNonwhitespace = "vim_goto_last_nonwhitespace",
     VimGotoColumn = "vim_goto_column",
+    VimJumpViewLeft = "vim_jump_view_left",
+    VimJumpViewDown = "vim_jump_view_down",
+    VimJumpViewUp = "vim_jump_view_up",
+    VimJumpViewRight = "vim_jump_view_right",
+    VimHsplit = "vim_hsplit",
+    VimVsplit = "vim_vsplit",
+    VimNewWindowDown = "vim_new_window_down",
+    VimWclose = "vim_wclose",
+    VimWonly = "vim_wonly",
 }
 
 const fn command(name: &'static str, help: &'static str, c: &'static str) -> Action {
@@ -1930,6 +1939,15 @@ pub const ALL: &[Action] = &[
         NormalCmd::VimGotoLastNonwhitespace,
     ),
     normal("action.vim-goto-column", NormalCmd::VimGotoColumn),
+    normal("action.vim-jump-view-left", NormalCmd::VimJumpViewLeft),
+    normal("action.vim-jump-view-down", NormalCmd::VimJumpViewDown),
+    normal("action.vim-jump-view-up", NormalCmd::VimJumpViewUp),
+    normal("action.vim-jump-view-right", NormalCmd::VimJumpViewRight),
+    normal("action.vim-hsplit", NormalCmd::VimHsplit),
+    normal("action.vim-vsplit", NormalCmd::VimVsplit),
+    normal("action.vim-new-window-down", NormalCmd::VimNewWindowDown),
+    normal("action.vim-wclose", NormalCmd::VimWclose),
+    normal("action.vim-wonly", NormalCmd::VimWonly),
 ];
 
 /// **The places that take keys and are not modes of the text** (step 9 of
@@ -2293,9 +2311,14 @@ pub const PREVIEW: &[Action] = &[
     normal("action.jump-view-down", NormalCmd::JumpViewDown),
     normal("action.jump-view-up", NormalCmd::JumpViewUp),
     normal("action.jump-view-right", NormalCmd::JumpViewRight),
+    normal("action.vim-jump-view-left", NormalCmd::VimJumpViewLeft),
+    normal("action.vim-jump-view-down", NormalCmd::VimJumpViewDown),
+    normal("action.vim-jump-view-up", NormalCmd::VimJumpViewUp),
+    normal("action.vim-jump-view-right", NormalCmd::VimJumpViewRight),
     normal("action.next-region", NormalCmd::RotateView),
     normal("hint.region.previous", NormalCmd::RotateViewReverse),
     normal("hint.region.close", NormalCmd::Wclose),
+    normal("action.vim-wclose", NormalCmd::VimWclose),
     normal("action.next-buffer", NormalCmd::GotoNextBuffer),
     normal("action.prev-buffer", NormalCmd::GotoPreviousBuffer),
     normal("hint.goto.last-file", NormalCmd::GotoLastAccessedFile),

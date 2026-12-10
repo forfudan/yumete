@@ -1584,11 +1584,12 @@ impl Editor {
     /// **vim's `C-w r` and `C-w R`**: the windows of this row or column
     /// move one place on, the keys staying with this one. Not when one of
     /// them is split the other way (vim's E443).
-    pub(super) fn rotate_windows(&mut self, forward: bool) {
+    /// A count turns them that many times.
+    pub(super) fn rotate_windows(&mut self, forward: bool, times: usize) {
         if self.panel_focus().is_some() || self.windows.len() < 2 {
             return;
         }
-        if !self.windows.rotate(self.live, forward) {
+        if !self.windows.rotate_by(self.live, forward, times.max(1)) {
             self.status = say!("pane.cannot-rotate");
         }
     }
@@ -1765,6 +1766,14 @@ impl Editor {
         }
         self.add_buffer_kept(crate::buffer::Buffer::scratch(), false);
         true
+    }
+
+    /// vim's `C-w s` and `C-w v` with a count: the new window that many
+    /// rows high (over its status line) or columns wide.
+    pub(super) fn split_window_sized(&mut self, how: crate::window::Split, count: Option<usize>) {
+        if self.split_window_on(how, false) && count.is_some() {
+            self.resize_window_to(how, count);
+        }
     }
 
     /// **A blank window on one side** (`C-w n h/j/k/l`), and with `pick` the

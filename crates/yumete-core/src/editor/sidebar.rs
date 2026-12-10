@@ -594,9 +594,10 @@ impl Editor {
         }
     }
 
-    /// vim's `C-w c`: close this region, or with a count the `n`th window.
-    /// Never the last window (vim's E444).
-    pub(super) fn close_region_numbered(&mut self, n: Option<usize>) {
+    /// vim's `C-w c` and `C-w q`: close this region, or with a count the
+    /// `n`th window, the last when there are fewer. `C-w c` never closes the
+    /// last window (vim's E444); `C-w q` there quits (`quit_last`).
+    pub(super) fn close_region_numbered(&mut self, n: Option<usize>, quit_last: bool) {
         let windows = self.windows.leaves();
         match n.map(|n| windows[n.max(1).min(windows.len()) - 1]) {
             Some(window) if window != self.live && self.panel_focus().is_none() => {
@@ -604,7 +605,7 @@ impl Editor {
                     self.status = say!("pane.closed");
                 }
             }
-            _ => self.close_this_region(false),
+            _ => self.close_this_region(quit_last),
         }
     }
 
@@ -692,6 +693,37 @@ impl Editor {
         };
         if let Some(target) = target {
             self.go_to_region(target);
+        }
+    }
+
+    /// vim's `h j k l` with a count: that many windows over, stopping at the
+    /// last there is. A sidebar is not a window, so only a single step, or
+    /// one with no window that way, reaches one (as [`Self::walk_to_region`]
+    /// does); from a sidebar the first step is into the windows.
+    pub(super) fn walk_to_region_by(&mut self, direction: crate::window::Direction, count: usize) {
+        let mut left = count.max(1);
+        if !matches!(self.which_region(), Region::Window(_)) {
+            self.walk_to_region(direction);
+            left -= 1;
+        }
+        let Region::Window(start) = self.which_region() else {
+            return;
+        };
+        if left == 0 {
+            return;
+        }
+        let mut at = start;
+        for _ in 0..left {
+            match self.window_neighbour(at, direction) {
+                Some(next) => at = next,
+                None => break,
+            }
+        }
+        match at == start {
+            // Nothing that way among the windows: what one step does.
+            true if left == count.max(1) => self.walk_to_region(direction),
+            true => {}
+            false => self.go_to_region(Region::Window(at)),
         }
     }
 
