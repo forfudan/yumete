@@ -1525,3 +1525,61 @@ fn vims_window_keys_read_a_count() {
         "a whole turn"
     );
 }
+
+/// **vim's window keys keep their count with a sidebar holding the keys**
+/// (vim keys): from the explorer `2 C-w l` goes into the windows and one
+/// further, as `C-w 2 l` does, and `C-w 2 q` and `C-w 2 c` close window 2,
+/// as a numbered close names a window wherever the keys are; the sidebar
+/// stays, and keeps the keys.
+#[test]
+fn a_count_reaches_the_window_keys_from_a_sidebar() {
+    let area = crate::window::Area::new(0, 0, 120, 40);
+    let fresh = || {
+        let mut ed = typed("渡口的燈還亮着。\n");
+        ed.set_key_preset(yumete_cjk::KeyPreset::Vim);
+        ed.note_text_area(area);
+        for _ in 0..2 {
+            ed.on_key(Key::Ctrl('w'));
+            ed.on_key(Key::Char('v'));
+        }
+        let first = ed.windows().leaves()[0];
+        ed.focus_window(first);
+        ed.on_key(Key::Ctrl('w'));
+        press(&mut ed, "e");
+        ed.on_key(Key::Ctrl('w'));
+        press(&mut ed, "h");
+        assert!(ed.sidebar_focused(), "C-w e, C-w h");
+        ed
+    };
+    let cw = |ed: &mut Editor, before: &str, after: &str| {
+        press(ed, before);
+        ed.on_key(Key::Ctrl('w'));
+        press(ed, after);
+    };
+    let at = |ed: &Editor| ed.windows().index_of(ed.live_window()).unwrap();
+    for (before, after, lands) in [("2", "l", 1), ("9", "l", 2), ("", "2l", 1), ("", "l", 0)] {
+        let mut ed = fresh();
+        cw(&mut ed, before, after);
+        assert!(!ed.sidebar_focused(), "{before} C-w {after}");
+        assert_eq!(at(&ed), lands, "{before} C-w {after}");
+    }
+    for close in ["2q", "2c"] {
+        let mut ed = fresh();
+        let order = ed.windows().leaves();
+        cw(&mut ed, "", close);
+        assert_eq!(ed.windows().leaves(), [order[0], order[2]], "C-w {close}");
+        assert!(
+            ed.sidebar_focused(),
+            "C-w {close}: the sidebar keeps the keys"
+        );
+        // The window the keys left, named from the sidebar.
+        let mut ed = fresh();
+        let order = ed.windows().leaves();
+        cw(&mut ed, "", &format!("1{}", &close[1..]));
+        assert_eq!(ed.windows().leaves(), [order[1], order[2]], "C-w 1{close}");
+        assert!(ed.sidebar_focused(), "C-w 1{close}");
+    }
+    let mut ed = fresh();
+    cw(&mut ed, "2", "q");
+    assert_eq!(ed.windows().leaves().len(), 2, "2 C-w q");
+}

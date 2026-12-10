@@ -1677,6 +1677,42 @@ impl Editor {
                 _ => self.vim_exclusive_to(op, at),
             };
         }
+        // **vim's `g_` and `|` after an operator** (`:h g_`, `:h bar`):
+        // `g_` is inclusive, to the last non-blank a count less one lines
+        // down; `|` exclusive, to the screen column the count names.
+        if (first == Some('g') && c == '_') || (first.is_none() && c == '|') {
+            self.settle_alias_count();
+            let n = self.count.take().unwrap_or(1).max(1);
+            let rope = self.current_buffer().rope();
+            let here = self.sel.head().min(rope.len_chars());
+            let line = rope.char_to_line(here);
+            if c == '|' {
+                let at = motion::pos_at_visual_column(rope, line, n - 1);
+                return self.vim_exclusive_to(op, at);
+            }
+            let last = (line + n - 1).min(motion::last_line(rope));
+            let at = motion::line_last_non_blank(rope, rope.line_to_char(last));
+            // `d` from the line's writing or before it, over more than one
+            // line, takes the lines whole (`:h d`'s exception: nothing but
+            // blanks after the end), the cursor on the writing after.
+            let from_the_start =
+                here <= motion::line_first_non_blank(rope, rope.line_to_char(line));
+            if op == 'd' && last > line && from_the_start {
+                self.do_vim_lines(op, line, last);
+                let rope = self.current_buffer().rope();
+                let at = motion::line_first_non_blank(rope, self.sel.head());
+                self.move_head(at);
+                self.sel.set_goal(None);
+                return;
+            }
+            return self.do_vim(
+                op,
+                motion::Span::Over {
+                    anchor: here.min(at),
+                    head: here.max(at),
+                },
+            );
+        }
         // A motion still owed a character (`df,`, `di(`) takes this one.
         if let Some(f) = first {
             if let Some(step) = crate::vim::step_for(&f.to_string(), grain, Some(c)) {

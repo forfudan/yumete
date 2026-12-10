@@ -1223,6 +1223,10 @@ pub enum CommandError {
     /// command: '18446744073709551616'`). The refusal is the same refusal, with
     /// a true reason.
     LineTooBig(String),
+    /// A range a command follows that begins with a count back, `-N`
+    /// (`:-3,2d`), which a range does not read: `3-6` is the third line to
+    /// the sixth.
+    MinusInRange(String),
     /// Something followed a word that takes nothing.
     ///
     /// Not the same complaint as [`CommandError::InvalidArgument`], which says
@@ -1245,6 +1249,9 @@ impl fmt::Display for CommandError {
             },
             CommandError::LineTooBig(digits) => {
                 write!(f, "{}", crate::say!("cmd.line-number-too-big", digits))
+            }
+            CommandError::MinusInRange(line) => {
+                write!(f, "{}", crate::say!("cmd.range-takes-no-minus", line))
             }
             CommandError::MissingArgument(what) => match wanted_after(what) {
                 Some(takes) => write!(f, "{}", crate::say!("cmd.wants-after-it", what, takes)),
@@ -1461,6 +1468,9 @@ pub fn parse(input: &str) -> Result<Command, CommandError> {
     // reader looking for a spelling mistake in a number.
     if trimmed.chars().all(|c| c.is_ascii_digit()) {
         return Err(CommandError::LineTooBig(trimmed.to_string()));
+    }
+    if counts_back_in_a_range(trimmed) {
+        return Err(CommandError::MinusInRange(trimmed.to_string()));
     }
 
     // `:!make` is vi's, and it takes the whole rest of the line — including
@@ -8607,6 +8617,28 @@ const RENAMED: &[(&str, &str)] = &[
     ("tabnext", "buffer-next"),
     ("tabp", "buffer-previous"),
     ("tabprevious", "buffer-previous"),
+    // **vim's commands that are yumete's under another name**, in vim's
+    // spellings the search would answer with a command that only shares
+    // their letters, or with two.
+    ("as", "character-info"),
+    ("clos", "quit-window"),
+    ("dis", "clipboard"),
+    ("ed", "open"),
+    ("edi", "open"),
+    ("fil", "info"),
+    ("file", "info"),
+    ("fol", "view-fold"),
+    ("fold", "view-fold"),
+    ("hid", "quit-window"),
+    ("hide", "quit-window"),
+    ("nex", "buffer-next"),
+    ("next", "buffer-next"),
+    ("previo", "buffer-previous"),
+    ("previou", "buffer-previous"),
+    ("previous", "buffer-previous"),
+    ("ve", "version"),
+    ("visual", "open"),
+    ("ya", "clipboard-yank"),
     ("view-dense", "view-margin"),
     ("view-preview", "preview"),
     ("wall", "write-all"),
@@ -8616,12 +8648,14 @@ const RENAMED: &[(&str, &str)] = &[
 ];
 
 /// **vim's own ex words that no signpost answers.** Each is a vim command (or
-/// a spelling of one) that yumete does not have, and whose letters the search
-/// in [`moved_to`] would match to something else: `:j` is vim's join, not
-/// `:table-jump`; `:marks` lists marks, not the scrollbar's; `:t` copies
-/// lines, it does not convert to traditional characters. A vi hand typing one
-/// of these meant vim's command, so the answer is the plain 「no such
-/// command」: a wrong signpost is worse than none.
+/// a spelling of one) that no yumete command does the work of, and whose
+/// letters the search in [`moved_to`] would match to something else: `:j` is
+/// vim's join, not `:table-jump`; `:marks` lists marks, not the scrollbar's;
+/// `:t` copies lines, it does not convert to traditional characters. A vi
+/// hand typing one of these meant vim's command, so the answer is the plain
+/// 「no such command」: a wrong signpost is worse than none. A vim command
+/// that yumete has under another name is in [`RENAMED`] instead (`:fold`,
+/// `:next`, `:ed`, `:clos`, `:file`).
 const NO_SIGNPOST: &[&str] = &[
     "an",
     "ap",
@@ -8629,7 +8663,6 @@ const NO_SIGNPOST: &[&str] = &[
     "appe",
     "appen",
     "append",
-    "as",
     "autoc",
     "bl",
     "bla",
@@ -8654,30 +8687,20 @@ const NO_SIGNPOST: &[&str] = &[
     "check",
     "cle",
     "clea",
-    "clos",
     "com",
     "comm",
     "con",
     "cop",
     "copy",
-    "dis",
     "do",
-    "ed",
-    "edi",
-    "fil",
-    "file",
     "fin",
     "find",
-    "fol",
-    "fold",
     "g",
     "gl",
     "glo",
     "glob",
     "globa",
     "global",
-    "hid",
-    "hide",
     "hor",
     "hori",
     "horiz",
@@ -8708,11 +8731,6 @@ const NO_SIGNPOST: &[&str] = &[
     "mo",
     "mod",
     "mode",
-    "nex",
-    "next",
-    "previo",
-    "previou",
-    "previous",
     "python",
     "restart",
     "ret",
@@ -8733,13 +8751,10 @@ const NO_SIGNPOST: &[&str] = &[
     "to",
     "top",
     "v",
-    "ve",
     "vim",
-    "visual",
     "win",
     "wind",
     "windo",
-    "ya",
     "z",
 ];
 
@@ -9990,6 +10005,19 @@ fn rows_before_a_substitution(line: &str) -> Option<usize> {
         true => None,
         false => Some(line.len() - rest.len()),
     }
+}
+
+/// Whether a command follows a range that counts back with `-N` where
+/// [`parse_rows`] reads no end (`:-3,2d`, `:%-2d`): what it leaves of the line
+/// starts with `-` and a digit. A bare address or range alone has been read
+/// by then.
+fn counts_back_in_a_range(input: &str) -> bool {
+    let rest = match parse_rows(input) {
+        (Rows::Selection, _) => input,
+        (_, rest) => rest,
+    };
+    let mut chars = rest.chars();
+    chars.next() == Some('-') && chars.next().is_some_and(|c| c.is_ascii_digit())
 }
 
 fn parse_rows(input: &str) -> (Rows, &str) {
@@ -12766,12 +12794,33 @@ mod tests {
             );
             assert_eq!(moved_to(word), None, "`:{word}`");
         }
-        for word in [
-            "j", "ju", "marks", "t", "k", "g", "v", "ve", "ret", "ce", "file",
-        ] {
+        for word in ["j", "ju", "marks", "t", "k", "g", "v", "ret", "ce"] {
             assert_eq!(
                 CommandError::Unknown(word.into()).to_string(),
                 crate::say!("cmd.no-such-command", word),
+                "`:{word}`"
+            );
+        }
+        // A vim command yumete has under another name points to it.
+        for (word, now) in [
+            ("fold", "`:view-fold`"),
+            ("fol", "`:view-fold`"),
+            ("next", "`:buffer-next`"),
+            ("nex", "`:buffer-next`"),
+            ("previous", "`:buffer-previous`"),
+            ("previo", "`:buffer-previous`"),
+            ("previou", "`:buffer-previous`"),
+            ("ed", "`:open`"),
+            ("edi", "`:open`"),
+            ("clos", "`:quit-window`"),
+            ("ya", "`:clipboard-yank`"),
+            ("yank", "`:clipboard-yank`"),
+            ("file", "`:info`"),
+            ("ve", "`:version`"),
+        ] {
+            assert_eq!(
+                CommandError::Unknown(word.into()).to_string(),
+                crate::say!("cmd.no-such-command-but", word, now),
                 "`:{word}`"
             );
         }

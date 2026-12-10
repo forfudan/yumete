@@ -33,6 +33,8 @@ const ROUTING: &[(&str, &str)] = &[
     ("editor/page_preview.rs", "on_page_window_key"),
     // Insert mode's `C-n`.
     ("editor/prompt.rs", "on_insert_key"),
+    // A count typed in a sidebar, for vim's `C-w` after it.
+    ("editor/sidebar.rs", "on_sidebar_table_key"),
     // A table's `d` `c` `y`: vim's operators.
     ("editor/tables.rs", "table_motion"),
     // The keys typed so far, as the keymap spells them.

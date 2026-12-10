@@ -204,6 +204,12 @@ zhs = "本文件还没有改动"
 en = "nothing has been changed here yet"
 
 [[message]]
+# g; 走到頭了：已經在最早那一處改動上（草稿）
+key = "goto.oldest-change"
+zhs = "已是最早改动"
+en = "this is the oldest change"
+
+[[message]]
 # gw：這一屏上没有可以跳的地方
 key = "jump.nowhere"
 zhs = "本屏没有可跳转的位置"

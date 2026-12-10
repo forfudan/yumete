@@ -4023,6 +4023,8 @@ pub struct Editor {
     page_steps: Vec<PageStep>,
     /// A count typed in a page window, for `G` and `gg` (`5G`).
     page_count: Option<usize>,
+    /// A count typed in a sidebar under vim, for the `C-w` after it.
+    sidebar_count: Option<usize>,
     /// The first `g` of a `gg` in a page window.
     page_g: bool,
     /// The first `Z` of vim's `ZZ` or `ZQ` in a preview.
@@ -5546,6 +5548,7 @@ impl Editor {
             preview_fonts: String::new(),
             page_steps: Vec::new(),
             page_count: None,
+            sidebar_count: None,
             page_g: false,
             page_z: false,
             shell_request: None,

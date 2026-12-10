@@ -3917,33 +3917,40 @@ impl Editor {
             continuing_zong,
         } = cx;
         let goal = count.saturating_sub(1);
-        let rope = self.current_buffer().rope();
-        let line = rope.char_to_line(self.sel.head());
         // vim's `|` is a screen column (`:h bar`); helix's `g|` the count's
-        // character, held within the line, and a jump
-        // (`goto_column_impl`).
-        let at = match self.as_vim() {
-            true => motion::pos_at_visual_column(rope, line, goal),
-            false => {
-                let start = rope.line_to_char(line);
-                let end = start + motion::line_char_len(rope, line);
-                let mut at = start;
-                for _ in 0..goal {
-                    if at >= end {
-                        break;
-                    }
-                    at = motion::next_grapheme(rope, at);
-                }
-                at.min(end)
-            }
-        };
-        if !self.as_vim() {
+        // character, held within the line, for every selection, and one
+        // jump (`goto_column_impl`).
+        let vim = self.as_vim();
+        if !vim {
             self.remember_jump();
         }
-        // Both follow the mode: Visual and select mode extend to it.
-        self.move_head(at);
-        self.clamp_cursor();
-        self.refresh_goal_column();
+        let to_the_column = |e: &mut Self| {
+            let rope = e.current_buffer().rope();
+            let line = rope.char_to_line(e.sel.head());
+            let at = match vim {
+                true => motion::pos_at_visual_column(rope, line, goal),
+                false => {
+                    let start = rope.line_to_char(line);
+                    let end = start + motion::line_char_len(rope, line);
+                    let mut at = start;
+                    for _ in 0..goal {
+                        if at >= end {
+                            break;
+                        }
+                        at = motion::next_grapheme(rope, at);
+                    }
+                    at.min(end)
+                }
+            };
+            // Both follow the mode: Visual and select mode extend to it.
+            e.move_head(at);
+            e.clamp_cursor();
+            e.refresh_goal_column();
+        };
+        match vim {
+            true => to_the_column(self),
+            false => self.each_selection(to_the_column),
+        }
     }
 
     #[allow(unused_variables)]

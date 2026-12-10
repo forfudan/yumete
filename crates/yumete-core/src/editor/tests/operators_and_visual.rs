@@ -2388,3 +2388,33 @@ fn vims_visual_control_a_steps_every_selected_line() {
     assert_eq!(text("jVjj\u{1}"), "x 123 y\nx -4 y\nx 0x10 y\nx 008 y\n");
     assert_eq!(text("jVjj5\u{18}"), "x 123 y\nx -10 y\nx 0x0a y\nx 002 y\n");
 }
+
+/// **vim's `g_` and `|` are motions after an operator** (measured in nvim
+/// 0.12): `g_` is inclusive, to the last non-blank a count less one lines
+/// down, and `d` over whole lines from the line's start takes them whole;
+/// `|` is exclusive, to the screen column the count names, either side of
+/// the cursor.
+#[test]
+fn vims_g_underscore_and_bar_follow_an_operator() {
+    let text = "ab cd ef  \nxy zw qr  \nlast\n";
+    for (keys, first, at) in [
+        ("dg_", "  ", (1, 1)),
+        ("wdg_", "ab   ", (1, 4)),
+        ("d2g_", "last", (1, 1)),
+        ("$dg_", "ab cd e", (1, 7)),
+        ("$hdg_", "ab cd e ", (1, 8)),
+        ("yg_P", "ab cd efab cd ef  ", (1, 8)),
+        ("cg_X\u{1b}", "X  ", (1, 1)),
+        ("lldg_.", "a ", (1, 2)),
+        ("d5|", "d ef  ", (1, 1)),
+        ("$d3|", "ab ", (1, 3)),
+        ("c3|X\u{1b}", "X cd ef  ", (1, 1)),
+        ("wd|", "cd ef  ", (1, 1)),
+        ("4ld5|", "ab cd ef  ", (1, 5)),
+        ("d2|", "b cd ef  ", (1, 1)),
+    ] {
+        let (_, after, cursor) = vim_block_run(text, keys);
+        assert_eq!(after.lines().next(), Some(first), "{keys}");
+        assert_eq!(cursor, at, "{keys}");
+    }
+}

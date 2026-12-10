@@ -6,15 +6,18 @@ impl Editor {
     // ---- Line addresses (`:12`, `:+3`, `:'a,'b|`) ---------------------------
 
     /// The line a [`crate::command::LineAddress`] names, counted from 1 and
-    /// not yet held within the file.
+    /// not yet held within the file. Line 0 is the line before the first,
+    /// as in vim: `:0+1` is line 1 and `:0-1` comes before it.
     fn address_line(&self, address: &crate::command::LineAddress) -> isize {
         use crate::command::Bound;
-        let base = match address.from {
-            Bound::Line(n) => n.saturating_sub(1),
-            Bound::Last => motion::last_line(self.current_buffer().rope()),
-            _ => self.cursor_line(),
+        let line = match address.from {
+            Bound::Line(n) => n,
+            Bound::Last => motion::last_line(self.current_buffer().rope()) + 1,
+            _ => self.cursor_line() + 1,
         };
-        base as isize + 1 + address.offset
+        isize::try_from(line)
+            .unwrap_or(isize::MAX)
+            .saturating_add(address.offset)
     }
 
     /// **vim's bare range is a line** (`:h :range`), the cursor kept
@@ -100,11 +103,12 @@ impl Editor {
             }
         }
         let line = ends[ends.len() - 1];
-        // Either end of `:99,3|` past the file is no line; `:3,99`
-        // alone goes to the last line, as vim's does.
+        // Either end of `:99,3|` past the file is no line; alone only the
+        // last end is looked at, as vim's does: `:3,99` goes to the last
+        // line and `:-5,2` on line 3 to line 2.
         let wrong = match before_bar {
             true => ends.iter().find(|&&at| at < 0 || at > last as isize + 1),
-            false => ends.iter().find(|&&at| at < 0),
+            false => ends.last().filter(|&&at| at < 0),
         };
         if let Some(&wrong) = wrong {
             self.status = match wrong < 0 {
@@ -467,7 +471,7 @@ impl Editor {
         let here = self.jump_here();
         // **A line is kept once**: the older entry for it goes (vim's
         // `:h jumplist`), under every keymap.
-        self.forget_the_line_of(&here, 0);
+        self.forget_the_line_of(&here);
         self.jumps.push(here);
         // Bounded: a session of a thousand jumps does not need a thousandth of
         // them, and the oldest is the one nobody comes back to.
@@ -508,30 +512,58 @@ impl Editor {
     }
 
     /// Drop every entry on the line `here` is on, in its buffer.
-    /// Returns how many of the entries it took stood before `before`, so a
-    /// place counted by its index can follow the list.
-    fn forget_the_line_of(&mut self, here: &Jump, before: usize) -> usize {
-        let line_of = |e: &Editor, jump: &Jump| {
-            e.jump_place(jump)
-                .map(|(_, at)| e.current_line_of(jump.buffer, at))
-        };
-        let line = line_of(self, here);
-        let (mut i, mut seen, mut taken) = (0, 0, 0);
+    fn forget_the_line_of(&mut self, here: &Jump) {
+        let line = self.line_of_jump(here);
+        let mut i = 0;
         while i < self.jumps.len() {
-            if self.jumps[i].buffer == here.buffer && line_of(self, &self.jumps[i]) == line {
+            if self.jumps[i].buffer == here.buffer && self.line_of_jump(&self.jumps[i]) == line {
                 self.jumps.remove(i);
                 if self.jump_at > i {
                     self.jump_at -= 1;
                 }
-                if seen < before {
-                    taken += 1;
-                }
             } else {
                 i += 1;
             }
-            seen += 1;
         }
-        taken
+    }
+
+    /// The line a jump stands on, in its buffer, if that buffer is open.
+    fn line_of_jump(&self, jump: &Jump) -> Option<usize> {
+        self.jump_place(jump)
+            .map(|(_, at)| self.current_line_of(jump.buffer, at))
+    }
+
+    /// **vim's tidying before a walk** (nvim's `cleanup_jumplist`): of the
+    /// entries on one line the newest stays, and from the newest place the
+    /// newest entry goes when the cursor stands on its line. The position
+    /// moves to the entry after one that went.
+    fn tidy_the_jumps_as_vim(&mut self) {
+        let here = self.jump_here();
+        let here_line = self.line_of_jump(&here);
+        let lines: Vec<Option<(u64, usize)>> = self
+            .jumps
+            .iter()
+            .map(|j| self.line_of_jump(j).map(|line| (j.buffer, line)))
+            .collect();
+        let len = self.jumps.len();
+        let mut kept = Vec::with_capacity(len);
+        let mut at = None;
+        for (from, jump) in std::mem::take(&mut self.jumps).into_iter().enumerate() {
+            if self.jump_at == from {
+                at = Some(kept.len());
+            }
+            let line = lines[from];
+            let again_later = line.is_some() && lines[from + 1..].contains(&line);
+            let under_the_cursor = from + 1 == len
+                && self.jump_at == len
+                && jump.buffer == here.buffer
+                && line.is_some_and(|(_, line)| Some(line) == here_line);
+            if !again_later && !under_the_cursor {
+                kept.push(jump);
+            }
+        }
+        self.jump_at = at.unwrap_or(kept.len());
+        self.jumps = kept;
     }
 
     /// This place, as a jump list keeps it.
@@ -608,8 +640,13 @@ impl Editor {
             true => at.saturating_sub(count),
             false => at.saturating_add(count).min(list.len() - 1),
         };
-        if next == at && !back {
-            self.status = say!("goto.newest-change");
+        // At either end already, the cursor stays and the status says which
+        // (vim's E662 and E663).
+        if next == at {
+            self.status = match back {
+                true => say!("goto.oldest-change"),
+                false => say!("goto.newest-change"),
+            };
             return;
         }
         self.current_buffer_mut().set_changes_at(next);
@@ -622,6 +659,10 @@ impl Editor {
 
     pub(super) fn walk_jumps(&mut self, back: bool, count: usize) {
         let count = count.max(1);
+        let vim = self.as_vim();
+        if vim {
+            self.tidy_the_jumps_as_vim();
+        }
         loop {
             let target = match back {
                 true => {
@@ -633,14 +674,11 @@ impl Editor {
                         return;
                     };
                     // Stepping back from the newest place notes where we are,
-                    // or `C-i` would have nowhere to come back to.
+                    // or `C-i` would have nowhere to come back to. vim notes
+                    // it beside an older entry on its line, as its
+                    // `setpcmark` does; the next walk tidies that one away.
                     if self.jump_at == self.jumps.len() {
                         let here = self.jump_here();
-                        // vim notes it as any jump is noted, its line kept
-                        // once: an older entry on this line goes.
-                        if self.as_vim() {
-                            target -= self.forget_the_line_of(&here, target);
-                        }
                         if !self
                             .jumps
                             .last()
@@ -652,7 +690,9 @@ impl Editor {
                     }
                     // Never a step to where we already are (helix's
                     // `JumpList::backward`): `C-s` then `C-o` goes back.
-                    if self.same_place(&self.jumps[target], &self.jump_here()) {
+                    // vim's walk lands on the entry it counted to, its line
+                    // the cursor's or not.
+                    if !vim && self.same_place(&self.jumps[target], &self.jump_here()) {
                         let Some(earlier) = target.checked_sub(1) else {
                             self.status = say!("goto.no-earlier-jump");
                             return;

@@ -596,16 +596,32 @@ impl Editor {
 
     /// vim's `C-w c` and `C-w q`: close this region, or with a count the
     /// `n`th window, the last when there are fewer. `C-w c` never closes the
-    /// last window (vim's E444); `C-w q` there quits (`quit_last`).
+    /// last window (vim's E444); `C-w q` there quits (`quit_last`). A number
+    /// names a window wherever the keys are: from a sidebar it closes that
+    /// window, and the keys stay in the sidebar.
     pub(super) fn close_region_numbered(&mut self, n: Option<usize>, quit_last: bool) {
         let windows = self.windows.leaves();
-        match n.map(|n| windows[n.max(1).min(windows.len()) - 1]) {
-            Some(window) if window != self.live && self.panel_focus().is_none() => {
-                if self.close_window(window) {
-                    self.status = say!("pane.closed");
-                }
+        let Some(window) = n.map(|n| windows[n.max(1).min(windows.len()) - 1]) else {
+            return self.close_this_region(quit_last);
+        };
+        if window != self.live {
+            if self.close_window(window) {
+                self.status = say!("pane.closed");
             }
-            _ => self.close_this_region(quit_last),
+            return;
+        }
+        if self.panel_focus().is_none() {
+            return self.close_this_region(quit_last);
+        }
+        let Some(target) = self.window_after_closing() else {
+            if quit_last {
+                return self.run_bound_command("quit");
+            }
+            self.status = say!("region.only-one-left");
+            return;
+        };
+        if self.switch_to(target) && self.close_window(window) {
+            self.status = say!("pane.closed");
         }
     }
 
@@ -697,12 +713,23 @@ impl Editor {
     }
 
     /// vim's `h j k l` with a count: that many windows over, stopping at the
-    /// last there is. A sidebar is not a window, so only a single step, or
-    /// one with no window that way, reaches one (as [`Self::walk_to_region`]
-    /// does); from a sidebar the first step is into the windows.
+    /// last there is. The two columns of a side-by-side view are crossed
+    /// first, as one of the steps, as [`Self::walk_to_region`] crosses them.
+    /// A sidebar is not a window, so only a single step, or one with no
+    /// window that way, reaches one (as [`Self::walk_to_region`] does); from
+    /// a sidebar the first step is into the windows.
     pub(super) fn walk_to_region_by(&mut self, direction: crate::window::Direction, count: usize) {
+        use crate::window::Direction;
         let mut left = count.max(1);
-        if !matches!(self.which_region(), Region::Window(_)) {
+        let column = match direction {
+            Direction::Left => Some(true),
+            Direction::Right => Some(false),
+            _ => None,
+        };
+        let in_a_window = matches!(self.which_region(), Region::Window(_));
+        if in_a_window && column.is_some_and(|left| self.diff_to_column(left)) {
+            left -= 1;
+        } else if !in_a_window {
             self.walk_to_region(direction);
             left -= 1;
         }
@@ -1122,7 +1149,11 @@ impl Editor {
             PlaceCmd::NormalMode => self.say_it_again = true,
             // **邊欄裏 `C-w` 也是那一組的門**，和正文裏一樣是前綴——同一個和弦不許
             // 有兩個意思。走下一區是 `C-w w`，兩處一樣。
-            PlaceCmd::WindowMode => self.pending = Pending::Region,
+            PlaceCmd::WindowMode => {
+                self.pending = Pending::Region;
+                // A count typed in the sidebar names windows, as `2 C-w l` does.
+                self.operator_count = self.sidebar_count.take();
+            }
             // **`q` 把鍵還給正文，面板留着**。
             //
             // 關掉已經有 `C-w q` 了；「讀完了，手回去寫字」這件每天做幾十次的事要有
@@ -1810,11 +1841,30 @@ impl Editor {
     }
 
     /// **A sidebar's key, by its table**: the reader's `[keys.sidebar]`, then the default.
+    ///
+    /// Under vim a count typed here is kept for `C-w`, as one typed in the
+    /// text is: `2 C-w l` goes into the windows and one further. A digit the
+    /// table binds is the table's.
     pub(super) fn on_sidebar_table_key(&mut self, key: Key) {
         let place = yumete_cjk::actions::Place::Sidebar;
-        if let Some(commands) = self.commands_in(place, key) {
+        let commands = self.commands_in(place, key);
+        if let (None, Key::Char(digit @ '0'..='9'), true) = (&commands, key, self.vim_keymap()) {
+            if digit != '0' || self.sidebar_count.is_some() {
+                let digit = digit.to_digit(10).unwrap_or(0) as usize;
+                self.sidebar_count = Some(
+                    self.sidebar_count
+                        .unwrap_or(0)
+                        .saturating_mul(10)
+                        .saturating_add(digit)
+                        .min(1_000_000),
+                );
+                return;
+            }
+        }
+        if let Some(commands) = commands {
             self.run_in_place(place, &commands, |e, name| e.sidebar_command(name));
         }
+        self.sidebar_count = None;
     }
 
     /// **One of a sidebar's commands**, in whichever view the slot shows:

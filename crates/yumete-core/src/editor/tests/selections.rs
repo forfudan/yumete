@@ -1272,3 +1272,17 @@ fn helix_align_and_trim_as_helix_does() {
         " Zalpha beta  \ngamma\n"
     );
 }
+
+/// **helix's `g|` moves every selection** (`goto_column_impl` transforms
+/// each range): on three lines `CC5g|d` deletes each line's fifth
+/// character, and in select mode each selection reaches its own fifth.
+#[test]
+fn goto_column_moves_every_selection() {
+    let text = "abcdefgh\nabcdefgh\nabcdefgh\n";
+    let mut ed = typed(text);
+    press(&mut ed, "CC5g|d");
+    assert_eq!(ed.current_buffer().text(), "abcdfgh\n".repeat(3));
+    let mut ed = typed(text);
+    press(&mut ed, "CCv5g|d");
+    assert_eq!(ed.current_buffer().text(), "fgh\n".repeat(3));
+}

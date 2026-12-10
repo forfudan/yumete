@@ -2245,3 +2245,95 @@ fn an_address_before_the_first_line_says_so() {
     let _ = ed.execute(":3,99|");
     assert_eq!(ed.status(), crate::say!("find.no-such-line", 99, 12));
 }
+
+/// **vim's `N C-o` from a line an older place shares** (measured in nvim
+/// 0.12): the newest entry goes when the cursor stands on its line, and the
+/// place noted on the way back keeps any older entry on its line, so after
+/// `5G10G20G10k` `2 C-o` reaches line 1 and `3 C-o` is past the oldest, and
+/// after `5G10G20G15kdd` `2 C-o` stays on line 5.
+#[test]
+fn vims_count_on_ctrl_o_from_a_line_an_older_place_shares() {
+    let text: String = (1..=30).map(|n| format!("row {n}\n")).collect();
+    let run = |keys: &str, count: &str| {
+        let mut ed = typed_vim(&text);
+        ed.jumps.clear();
+        ed.jump_at = 0;
+        feed_vim(&mut ed, keys);
+        press(&mut ed, count);
+        ed.on_key(Key::Ctrl('o'));
+        vim_at(&ed).0
+    };
+    for (keys, lands) in [
+        ("5G10G20G10k", [5, 1, 10]),
+        ("5G10G20G10kll", [5, 1, 10]),
+        ("5G10G20G15kdd", [9, 5, 1]),
+        ("5G10G20G15k", [10, 5, 1]),
+        ("5G10G20G9k", [10, 5, 1]),
+    ] {
+        for (count, line) in ["1", "2", "3"].into_iter().zip(lands) {
+            assert_eq!(run(keys, count), line, "{keys} {count} C-o");
+        }
+    }
+}
+
+/// **Line 0 in a `:` address is the line before the first** (measured in
+/// nvim 0.12, on line 3 of thirty): `:0+1` is line 1 and `:0-1` comes
+/// before it (E16); a bare range is checked at its last end alone, so
+/// `:-5,2` goes to line 2; and a range a command follows says it takes no
+/// `-N` rather than that there is no such command.
+#[test]
+fn line_zero_in_an_address_is_before_the_first() {
+    let text: String = (1..=30).map(|n| format!("row {n}\n")).collect();
+    let fresh = || {
+        let mut ed = typed_vim(&text);
+        ed.execute(":3").unwrap();
+        ed
+    };
+    for (line, lands) in [
+        (":0+1", 1),
+        (":0", 1),
+        (":-5,2", 2),
+        (":0-1,2", 2),
+        (":5,-2", 1),
+    ] {
+        let mut ed = fresh();
+        let _ = ed.execute(line);
+        assert_eq!(vim_at(&ed).0, lands, "{line}: {}", ed.status());
+    }
+    let mut ed = fresh();
+    let _ = ed.execute(":0-1");
+    assert_eq!(ed.status(), crate::say!("find.line-before-the-first", -1));
+    assert_eq!(vim_at(&ed).0, 3);
+    for line in ["-3,2d", "-1d", "%-2d"] {
+        let mut ed = fresh();
+        let said = ed.execute(&format!(":{line}")).unwrap_err().to_string();
+        assert_eq!(
+            said,
+            crate::say!("cmd.range-takes-no-minus", line),
+            ":{line}"
+        );
+        assert_eq!(ed.current_buffer().text(), text);
+    }
+}
+
+/// **vim's `g;` at the oldest change says so** (nvim's E662), as `g,` at the
+/// newest does; a count that runs past the oldest still lands there quietly.
+#[test]
+fn vims_change_list_walk_says_when_it_is_at_the_oldest() {
+    let dir = tmp().join(format!("yumete-change-oldest-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("rows.txt");
+    let text: String = (1..=9).map(|n| format!("row {n}\n")).collect();
+    std::fs::write(&file, text).unwrap();
+    let mut ed = Editor::new();
+    ed.open_file(&file).unwrap();
+    ed.execute(":keymap vim").unwrap();
+    feed_vim(&mut ed, "ggx2jx2jxgg9g;");
+    assert_eq!(vim_at(&ed).0, 1);
+    assert_ne!(ed.status(), crate::say!("goto.oldest-change"));
+    feed_vim(&mut ed, "jg;");
+    assert_eq!(ed.status(), crate::say!("goto.oldest-change"));
+    assert_eq!(vim_at(&ed).0, 2, "the cursor stays");
+    std::fs::remove_dir_all(&dir).ok();
+}

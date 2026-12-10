@@ -1708,3 +1708,68 @@ fn blame_follows_the_cursor_line_and_the_edits() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// **`C-w h` and `C-w l` cross the view's two columns before they reach a
+/// window beside it**, with a window on either side of the view, under both
+/// keymaps; under vim a count crosses first and goes on over the windows
+/// with what is left (`2 C-w l` from the old column is the new column, then
+/// the window beyond it).
+#[test]
+fn the_window_keys_cross_the_columns_before_a_window_beside_the_view() {
+    for vim in [false, true] {
+        for turn in [false, true] {
+            let (mut ed, dir) = diffed("cross-beside", SAVED, NOW);
+            if vim {
+                ed.set_key_preset(crate::KeyPreset::Vim);
+            }
+            let notes = ed.live_window();
+            let other = dir.join("other.md");
+            std::fs::write(&other, "elsewhere\n").unwrap();
+            ed.execute(&format!(":vsplit {}", other.display())).unwrap();
+            if turn {
+                ed.rotate_windows(true, 1);
+            }
+            ed.focus_window(notes);
+            ed.execute(":diff").unwrap();
+            assert!(ed.diff_in_view());
+            let leaves = ed.windows().leaves();
+            let other_on_the_right = leaves.iter().position(|&w| w == notes) == Some(0);
+            let cw = |ed: &mut Editor, keys: &str| {
+                let (count, key) = keys.split_at(keys.len() - 1);
+                press(ed, count);
+                ed.on_key(Key::Ctrl('w'));
+                press(ed, key);
+            };
+            let what = format!("vim {vim}, other on the right {other_on_the_right}");
+            cw(&mut ed, "h");
+            assert_eq!(ed.live_window(), notes, "C-w h, {what}");
+            assert!(ed.diff_columns().unwrap().keys_left, "C-w h, {what}");
+            cw(&mut ed, "l");
+            assert_eq!(ed.live_window(), notes, "C-w l, {what}");
+            assert!(!ed.diff_columns().unwrap().keys_left, "C-w l, {what}");
+            cw(&mut ed, "h");
+            if vim {
+                // From the old column, two steps: the new column, then
+                // the window beyond it if there is one.
+                cw(&mut ed, "2l");
+                assert!(
+                    !ed.diff_columns().is_some_and(|c| c.keys_left),
+                    "2 C-w l, {what}"
+                );
+                assert_eq!(
+                    ed.live_window() == notes,
+                    !other_on_the_right,
+                    "2 C-w l, {what}"
+                );
+                ed.focus_window(notes);
+                cw(&mut ed, "2h");
+                assert_eq!(
+                    ed.live_window() == notes,
+                    other_on_the_right,
+                    "2 C-w h, {what}"
+                );
+            }
+            std::fs::remove_dir_all(&dir).ok();
+        }
+    }
+}
