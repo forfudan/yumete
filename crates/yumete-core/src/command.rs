@@ -8615,6 +8615,134 @@ const RENAMED: &[(&str, &str)] = &[
     ("wysiwyg", "render"),
 ];
 
+/// **vim's own ex words that no signpost answers.** Each is a vim command (or
+/// a spelling of one) that yumete does not have, and whose letters the search
+/// in [`moved_to`] would match to something else: `:j` is vim's join, not
+/// `:table-jump`; `:marks` lists marks, not the scrollbar's; `:t` copies
+/// lines, it does not convert to traditional characters. A vi hand typing one
+/// of these meant vim's command, so the answer is the plain 「no such
+/// command」: a wrong signpost is worse than none.
+const NO_SIGNPOST: &[&str] = &[
+    "an",
+    "ap",
+    "app",
+    "appe",
+    "appen",
+    "append",
+    "as",
+    "autoc",
+    "bl",
+    "bla",
+    "br",
+    "bre",
+    "brea",
+    "break",
+    "bro",
+    "brow",
+    "brows",
+    "browse",
+    "c",
+    "ce",
+    "cen",
+    "cent",
+    "chan",
+    "chang",
+    "change",
+    "changes",
+    "che",
+    "chec",
+    "check",
+    "cle",
+    "clea",
+    "clos",
+    "com",
+    "comm",
+    "con",
+    "cop",
+    "copy",
+    "dis",
+    "do",
+    "ed",
+    "edi",
+    "fil",
+    "file",
+    "fin",
+    "find",
+    "fol",
+    "fold",
+    "g",
+    "gl",
+    "glo",
+    "glob",
+    "globa",
+    "global",
+    "hid",
+    "hide",
+    "hor",
+    "hori",
+    "horiz",
+    "horizo",
+    "horizon",
+    "horizont",
+    "horizonta",
+    "if",
+    "in",
+    "j",
+    "jo",
+    "joi",
+    "join",
+    "ju",
+    "jum",
+    "jump",
+    "k",
+    "la",
+    "lab",
+    "lis",
+    "list",
+    "loc",
+    "lock",
+    "marks",
+    "me",
+    "men",
+    "menu",
+    "mo",
+    "mod",
+    "mode",
+    "nex",
+    "next",
+    "previo",
+    "previou",
+    "previous",
+    "python",
+    "restart",
+    "ret",
+    "ru",
+    "scr",
+    "sl",
+    "spe",
+    "spel",
+    "spell",
+    "spelli",
+    "spellin",
+    "st",
+    "sto",
+    "stop",
+    "swa",
+    "swap",
+    "t",
+    "to",
+    "top",
+    "v",
+    "ve",
+    "vim",
+    "visual",
+    "win",
+    "wind",
+    "windo",
+    "ya",
+    "z",
+];
+
 /// Where a word that is not a command went, if it went anywhere (#283).
 ///
 /// **The point of folding a table into a tree is that the leaves keep their
@@ -8627,6 +8755,9 @@ const RENAMED: &[(&str, &str)] = &[
 /// `:count-progress` is the difference between a signpost and a shrug. Three
 /// answers at most: past that the word is too vague to be pointing anywhere.
 fn moved_to(word: &str) -> Option<String> {
+    if NO_SIGNPOST.contains(&word) {
+        return None;
+    }
     if let Some((_, to)) = RENAMED.iter().find(|(from, _)| *from == word) {
         // **A name may have become two.** `:layout` was one command with a
         // direction for an argument, and the two directions are each a thing
@@ -12552,6 +12683,31 @@ mod tests {
         // A word nothing owns is not answered at all: a wrong signpost is
         // worse than none.
         assert_eq!(moved_to("zzz"), None);
+    }
+
+    /// **vim's ex words are answered as vim's** (`NO_SIGNPOST`): `:j`,
+    /// `:marks`, `:t` and the rest are vim commands yumete does not have, so
+    /// each gets the plain 「no such command」 rather than a pointer to a
+    /// command its letters happen to begin. Each must stay unknown, or the
+    /// list would be hiding a live command.
+    #[test]
+    fn vims_ex_words_get_no_wrong_signpost() {
+        for word in NO_SIGNPOST {
+            assert!(
+                matches!(parse(&format!(":{word}")), Err(CommandError::Unknown(_))),
+                "`:{word}` parses, so it does not belong in NO_SIGNPOST"
+            );
+            assert_eq!(moved_to(word), None, "`:{word}`");
+        }
+        for word in [
+            "j", "ju", "marks", "t", "k", "g", "v", "ve", "ret", "ce", "file",
+        ] {
+            assert_eq!(
+                CommandError::Unknown(word.into()).to_string(),
+                crate::say!("cmd.no-such-command", word),
+                "`:{word}`"
+            );
+        }
     }
 
     /// **`:s/找/換/g` 畫成三色，靠的是這一支**。
