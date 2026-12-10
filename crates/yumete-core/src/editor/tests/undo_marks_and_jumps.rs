@@ -2163,3 +2163,68 @@ fn ctrl_o_after_percent_returns_to_where_the_cursor_was() {
     ed.on_key(Key::Ctrl('o'));
     assert_eq!(ed.cursor(), was, "vim: back where % was pressed");
 }
+
+/// **A count on `C-o` counts from the place it was pressed** (measured in
+/// nvim, and helix's `JumpList::backward`): after `5G10G20G`, `2 C-o` goes
+/// to line 5 and `3 C-o` to line 1, the place noted on the way back not
+/// counting as a step; a count on `C-i` then goes that many places forward.
+#[test]
+fn a_count_on_ctrl_o_and_ctrl_i_goes_that_many_places() {
+    let text: String = (1..=30).map(|n| format!("row {n}\n")).collect();
+    for vim in [true, false] {
+        let fresh = || {
+            let mut ed = if vim { typed_vim(&text) } else { typed(&text) };
+            ed.jumps.clear();
+            ed.jump_at = 0;
+            press(&mut ed, "5G10G20G");
+            ed
+        };
+        let line = |ed: &Editor| ed.cursor_line() + 1;
+        let mut ed = fresh();
+        press(&mut ed, "2");
+        ed.on_key(Key::Ctrl('o'));
+        assert_eq!(line(&ed), 5, "2 C-o, vim {vim}");
+        let mut ed = fresh();
+        press(&mut ed, "3");
+        ed.on_key(Key::Ctrl('o'));
+        assert_eq!(line(&ed), 1, "3 C-o, vim {vim}");
+        press(&mut ed, "2");
+        ed.on_key(Key::Ctrl('i'));
+        assert_eq!(line(&ed), 10, "3 C-o 2 C-i, vim {vim}");
+        ed.on_key(Key::Ctrl('i'));
+        assert_eq!(line(&ed), 20, "and C-i, vim {vim}");
+        let mut ed = fresh();
+        ed.on_key(Key::Ctrl('o'));
+        assert_eq!(line(&ed), 10, "C-o, vim {vim}");
+    }
+}
+
+/// **vim's `g;` and `g,` take a count** (measured in nvim): after changes on
+/// lines 1, 3, 5 and 7, `2g;` goes to line 5, a count past the oldest stops
+/// at the oldest, and `2g,` from there goes to line 5, a count past the
+/// newest stopping at the newest.
+#[test]
+fn a_count_on_vims_change_list_walk_goes_that_many_changes() {
+    // A file opened, as in nvim: a typed fixture would leave changes of its
+    // own in the list.
+    let dir = tmp().join(format!("yumete-change-count-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("rows.txt");
+    let text: String = (1..=9).map(|n| format!("row {n}\n")).collect();
+    std::fs::write(&file, text).unwrap();
+    let run = |keys: &str| {
+        let mut ed = Editor::new();
+        ed.open_file(&file).unwrap();
+        ed.execute(":keymap vim").unwrap();
+        feed_vim(&mut ed, "ggx2jx2jx2jxgg");
+        feed_vim(&mut ed, keys);
+        vim_at(&ed).0
+    };
+    assert_eq!(run("2g;"), 5);
+    assert_eq!(run("9g;"), 1);
+    assert_eq!(run("9g;2g,"), 5);
+    assert_eq!(run("9g;9g,"), 7);
+    assert_eq!(run("3g;g,"), 5);
+    std::fs::remove_dir_all(&dir).ok();
+}

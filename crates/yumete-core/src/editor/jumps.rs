@@ -464,7 +464,7 @@ impl Editor {
         let here = self.jump_here();
         // **A line is kept once**: the older entry for it goes (vim's
         // `:h jumplist`), under every keymap.
-        self.forget_the_line_of(&here);
+        self.forget_the_line_of(&here, 0);
         self.jumps.push(here);
         // Bounded: a session of a thousand jumps does not need a thousandth of
         // them, and the oldest is the one nobody comes back to.
@@ -505,23 +505,30 @@ impl Editor {
     }
 
     /// Drop every entry on the line `here` is on, in its buffer.
-    fn forget_the_line_of(&mut self, here: &Jump) {
+    /// Returns how many of the entries it took stood before `before`, so a
+    /// place counted by its index can follow the list.
+    fn forget_the_line_of(&mut self, here: &Jump, before: usize) -> usize {
         let line_of = |e: &Editor, jump: &Jump| {
             e.jump_place(jump)
                 .map(|(_, at)| e.current_line_of(jump.buffer, at))
         };
         let line = line_of(self, here);
-        let mut i = 0;
+        let (mut i, mut seen, mut taken) = (0, 0, 0);
         while i < self.jumps.len() {
             if self.jumps[i].buffer == here.buffer && line_of(self, &self.jumps[i]) == line {
                 self.jumps.remove(i);
                 if self.jump_at > i {
                     self.jump_at -= 1;
                 }
+                if seen < before {
+                    taken += 1;
+                }
             } else {
                 i += 1;
             }
+            seen += 1;
         }
+        taken
     }
 
     /// This place, as a jump list keeps it.
@@ -583,7 +590,11 @@ impl Editor {
     /// 和 `g.` 是兩件事：那一個回**最後**改的地方，這一對是在改過的地方之間走。
     /// 一行只記一條（見 `Buffer::note_change`），所以打完一段話按 `g;` 是挪一段，
     /// 不是挪一個字。
-    pub(super) fn walk_changes(&mut self, back: bool) {
+    ///
+    /// A count walks that many changes, stopping at the oldest or the newest
+    /// (vim's `get_changelist`).
+    pub(super) fn walk_changes(&mut self, back: bool, count: usize) {
+        let count = count.max(1);
         let list = self.current_buffer().changes().to_vec();
         if list.is_empty() {
             self.status = say!("goto.nothing-changed-yet");
@@ -591,8 +602,8 @@ impl Editor {
         }
         let at = self.current_buffer().changes_at();
         let next = match back {
-            true => at.saturating_sub(1),
-            false => (at + 1).min(list.len() - 1),
+            true => at.saturating_sub(count),
+            false => at.saturating_add(count).min(list.len() - 1),
         };
         if next == at && !back {
             self.status = say!("goto.newest-change");
@@ -611,6 +622,13 @@ impl Editor {
         loop {
             let target = match back {
                 true => {
+                    // The count is taken from the place `C-o` was pressed
+                    // (helix's `JumpList::backward`, vim's `movemark`): the
+                    // place noted below is not one of the steps.
+                    let Some(mut target) = self.jump_at.checked_sub(count) else {
+                        self.status = say!("goto.no-earlier-jump");
+                        return;
+                    };
                     // Stepping back from the newest place notes where we are,
                     // or `C-i` would have nowhere to come back to.
                     if self.jump_at == self.jumps.len() {
@@ -618,7 +636,7 @@ impl Editor {
                         // vim notes it as any jump is noted, its line kept
                         // once: an older entry on this line goes.
                         if self.as_vim() {
-                            self.forget_the_line_of(&here);
+                            target -= self.forget_the_line_of(&here, target);
                         }
                         if !self
                             .jumps
@@ -629,10 +647,6 @@ impl Editor {
                         }
                         self.jump_at = self.jumps.len();
                     }
-                    let Some(mut target) = self.jump_at.checked_sub(count) else {
-                        self.status = say!("goto.no-earlier-jump");
-                        return;
-                    };
                     // Never a step to where we already are (helix's
                     // `JumpList::backward`): `C-s` then `C-o` goes back.
                     if self.same_place(&self.jumps[target], &self.jump_here()) {

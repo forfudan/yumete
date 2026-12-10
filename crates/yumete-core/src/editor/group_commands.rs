@@ -251,7 +251,7 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
     ),
     (
         NormalCmd::GotoOlderChange,
-        |e, _| e.walk_changes(true),
+        |e, cx| e.walk_changes(true, cx.count),
         Key::Char(';'),
     ),
     // vim's `g&`: `:%s//~/&`, the last search's pattern over every line.
@@ -283,7 +283,7 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
     ),
     (
         NormalCmd::GotoNewerChange,
-        |e, _| e.walk_changes(false),
+        |e, cx| e.walk_changes(false, cx.count),
         Key::Char(','),
     ),
     // vim's `g` operators, each waiting for a motion.

@@ -43,6 +43,8 @@ Written for people who use it to write, not for the commit log: each line says w
 - **The trust question still says which program and where in a short window**: it gives up the rows under it and its blank row before it cuts its text, so an eight-row terminal shows the program, its place and the choices, and a seven-row one the program and its place. In a window too small even for the choices, the bottom row says a question is waiting and that `Esc` answers no.
 - **`C-o` after `%` comes back to where the cursor was**: helix's `%` selects the whole file and now leaves the place it left on the jump list; under the vim keys `%` pressed on a bracket is a jump as it already was off one, as in vim.
 - **`ye notes.md:1:70` lands on the start of a very long cluster**: a column inside a run of more than thirty-two flags, or inside one joined emoji sequence longer than 64 characters, put the cursor one character off, in the middle of a cluster.
+- **A count on `C-o` goes that many places back**: after `5G10G20G`, `2 C-o` went to line 10 and `3 C-o` to line 5, one place short, because the place `C-o` noted on the way back was counted as a step. It now lands on 5 and 1, as in helix and vim, and `C-i` with a count goes forward from there. A plain `C-o` is unchanged.
+- **Under the vim keys, `g;` and `g,` take a count**: `2g;` goes two changes back, as in vim, where every count walked one; a count past the oldest or the newest change stops there.
 
 ## 0.32.0 · 2026-12-08
 
