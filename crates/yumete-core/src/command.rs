@@ -9883,10 +9883,77 @@ pub enum Bound {
     /// selection, or of the selection up when the line was given from Visual
     /// mode.
     Mark(char),
+    /// An address with `+N` after it, `N` lines below the line it names
+    /// (`.+2`, `'a+1`, `$+0`; a bare `+2` is `.+2`). A number's own is
+    /// added as it is read: `3+1` is [`Bound::Line`] 4.
+    Below(Anchor, usize),
 }
 
-/// Read one end of a range, and say how much of `input` it took.
+/// What a [`Bound::Below`] counts from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    Cursor,
+    Last,
+    Mark(char),
+}
+
+impl Bound {
+    /// The line it names, counted from 1 and not held within the file: the
+    /// cursor's line is `cursor`, the last line `last`, and `mark` answers
+    /// for a mark.
+    pub fn number<E>(
+        self,
+        cursor: usize,
+        last: usize,
+        mark: impl Fn(char) -> Result<usize, E>,
+    ) -> Result<usize, E> {
+        let from = |anchor: Anchor| match anchor {
+            Anchor::Cursor => Ok(cursor),
+            Anchor::Last => Ok(last),
+            Anchor::Mark(name) => mark(name),
+        };
+        match self {
+            Bound::Line(n) => Ok(n),
+            Bound::Cursor => from(Anchor::Cursor),
+            Bound::Last => from(Anchor::Last),
+            Bound::Mark(name) => from(Anchor::Mark(name)),
+            Bound::Below(anchor, n) => Ok(from(anchor)?.saturating_add(n)),
+        }
+    }
+}
+
+/// Read one end of a range, and say how much of `input` it took: an
+/// address and any `+N` after it, where a bare `+` counts one; a `+` with
+/// nothing before it counts from the cursor's line, as vim's `:+2` does.
 fn parse_bound(input: &str) -> Option<(Bound, usize)> {
+    let (bound, mut took) = match input.starts_with('+') {
+        true => (Bound::Cursor, 0),
+        false => parse_address(input)?,
+    };
+    let mut below = 0usize;
+    while let Some(after) = input[took..].strip_prefix('+') {
+        let n = after
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(after.len());
+        below = below.checked_add(match n {
+            0 => 1,
+            n => after[..n].parse().ok()?,
+        })?;
+        took += 1 + n;
+    }
+    let bound = match (bound, below) {
+        (bound, 0) => bound,
+        (Bound::Line(n), below) => Bound::Line(n.checked_add(below)?),
+        (Bound::Cursor, below) => Bound::Below(Anchor::Cursor, below),
+        (Bound::Last, below) => Bound::Below(Anchor::Last, below),
+        (Bound::Mark(name), below) => Bound::Below(Anchor::Mark(name), below),
+        (Bound::Below(..), _) => return None,
+    };
+    Some((bound, took))
+}
+
+/// One address of a range without its offsets: a number, `.`, `$` or a mark.
+fn parse_address(input: &str) -> Option<(Bound, usize)> {
     let mut chars = input.char_indices();
     match chars.next()? {
         (_, '.') => Some((Bound::Cursor, 1)),

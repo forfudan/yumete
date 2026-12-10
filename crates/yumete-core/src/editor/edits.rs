@@ -173,12 +173,14 @@ impl Editor {
         // line is its larger end.
         let rope = self.current_buffer().rope();
         let lines = motion::last_line(rope) + 1;
-        let below_end = |e: &Self, end: command::Bound| match end {
-            command::Bound::Cursor => Ok(e.cursor_line() + 1),
-            command::Bound::Last => Ok(lines),
-            command::Bound::Mark(name) => e.mark_line(name).map(|line| line + 1),
-            command::Bound::Line(n) if n <= lines => Ok(n),
-            command::Bound::Line(n) => Err(say!("find.no-such-line", n, lines)),
+        let below_end = |e: &Self, end: command::Bound| {
+            let n = end.number(e.cursor_line() + 1, lines, |name| {
+                e.mark_line(name).map(|line| line + 1)
+            })?;
+            match n <= lines {
+                true => Ok(n),
+                false => Err(say!("find.no-such-line", n, lines)),
+            }
         };
         let below = match after {
             None | Some(command::Rows::Selection) => Ok(self.cursor_line() + 1),
@@ -287,12 +289,14 @@ impl Editor {
         let rope = self.current_buffer().rope();
         let lines = motion::last_line(rope) + 1;
         // The line it goes against, counted from 1, `0` above the first.
-        let named = |e: &Self, end: Bound| match end {
-            Bound::Cursor => Ok(e.cursor_line() + 1),
-            Bound::Last => Ok(lines),
-            Bound::Mark(name) => e.mark_line(name).map(|line| line + 1),
-            Bound::Line(n) if n <= lines => Ok(n),
-            Bound::Line(n) => Err(say!("find.no-such-line", n, lines)),
+        let named = |e: &Self, end: Bound| {
+            let n = end.number(e.cursor_line() + 1, lines, |name| {
+                e.mark_line(name).map(|line| line + 1)
+            })?;
+            match n <= lines {
+                true => Ok(n),
+                false => Err(say!("find.no-such-line", n, lines)),
+            }
         };
         let line = match at {
             None | Some(Rows::Selection) => Ok(self.cursor_line() + 1),

@@ -798,11 +798,12 @@ impl Editor {
         let Rows::Span(a, b) = rows else { return None };
         let rope = self.current_buffer().rope();
         let last = motion::last_line(rope);
-        let shown = |b: &Bound| match b {
-            Bound::Line(n) => *n,
-            Bound::Cursor => rope.char_to_line(self.caret().min(rope.len_chars())) + 1,
-            Bound::Last => last + 1,
-            Bound::Mark(name) => self.mark_line(*name).map_or(0, |line| line + 1),
+        let cursor = rope.char_to_line(self.caret().min(rope.len_chars())) + 1;
+        let shown = |b: &Bound| {
+            b.number(cursor, last + 1, |name| {
+                Ok::<_, ()>(self.mark_line(name).map_or(0, |line| line + 1))
+            })
+            .unwrap_or(0)
         };
         let (first, second) = (shown(a), shown(b));
         (first > second).then_some((first, second))
@@ -818,16 +819,14 @@ impl Editor {
         // 三行**，還報「換了 1 處」——把 `:9s` 打成 `:91s` 就會改掉一章的結尾。
         // vim 報 `E16: Invalid range`，一個字不動。Line 0 is the first line,
         // as in vim (`:0s`, `:0,2s`).
+        let cursor = rope.char_to_line(self.caret().min(rope.len_chars())) + 1;
         let resolve = |b: Bound| -> Result<usize, String> {
-            match b {
-                Bound::Line(0) => Ok(0),
-                Bound::Line(n) if n > last_line + 1 => {
-                    Err(say!("find.no-such-line", n, last_line + 1))
-                }
-                Bound::Line(n) => Ok(n - 1),
-                Bound::Cursor => Ok(rope.char_to_line(self.caret().min(rope.len_chars()))),
-                Bound::Last => Ok(last_line),
-                Bound::Mark(name) => self.mark_line(name),
+            match b.number(cursor, last_line + 1, |name| {
+                self.mark_line(name).map(|line| line + 1)
+            })? {
+                0 => Ok(0),
+                n if n > last_line + 1 => Err(say!("find.no-such-line", n, last_line + 1)),
+                n => Ok(n - 1),
             }
         };
         // A range that names the selection names every one of them under

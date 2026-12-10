@@ -1267,3 +1267,33 @@ fn vims_percent_and_marks_before_a_bar() {
     assert_eq!(ed.current_buffer().text(), "o\no\ne\nu\n");
     assert_eq!(vim_at(&ed), (1, 1));
 }
+
+/// **`+N` after an address, and a bare `+N`**, as vim's ranges read them
+/// (measured in nvim): `:.,+2s` is the cursor's line and the two below,
+/// `:+1,+3d` three lines starting below it, `:'a+1d` the line under the
+/// mark, `:3+1d` line 4, a bare `+` one line and `++` two.
+#[test]
+fn a_range_reads_plus_offsets_as_vim_does() {
+    let text = "a1\na2\na3\na4\na5\na6\na7\n";
+    let run = |keys: &str, line: &str| {
+        let mut ed = typed_vim(text);
+        press(&mut ed, keys);
+        let result = ed.execute(line);
+        assert!(result.is_ok(), "{line}: {result:?}");
+        ed.current_buffer().text().to_string()
+    };
+    assert_eq!(run("jj", ":.,+2s/a/b/"), "a1\na2\nb3\nb4\nb5\na6\na7\n");
+    assert_eq!(run("jj", ":.+1d"), "a1\na2\na3\na5\na6\na7\n");
+    assert_eq!(run("jj", ":+1,+3d"), "a1\na2\na3\na7\n");
+    assert_eq!(run("jjmakk", ":'a+1d"), "a1\na2\na3\na5\na6\na7\n");
+    assert_eq!(run("jj", ":3+1d"), "a1\na2\na3\na5\na6\na7\n");
+    assert_eq!(run("jj", ":+d"), "a1\na2\na3\na5\na6\na7\n");
+    assert_eq!(run("jj", ":.++d"), "a1\na2\na3\na4\na6\na7\n");
+    assert_eq!(run("jj", ":+2s/a/b/"), "a1\na2\na3\na4\nb5\na6\na7\n");
+    assert_eq!(run("jj", ":$+0d"), "a1\na2\na3\na4\na5\na6\n");
+    assert_eq!(run("jj", ":.+1,$s/a/b/"), "a1\na2\na3\nb4\nb5\nb6\nb7\n");
+    // Past the last line is no line, and nothing changes.
+    assert_eq!(run("jj", ":.+9d"), text);
+    // `3-6` is still the third line to the sixth.
+    assert_eq!(run("", ":3-6d"), "a1\na2\na7\n");
+}
