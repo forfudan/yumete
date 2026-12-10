@@ -2302,8 +2302,8 @@ fn vims_count_on_ctrl_o_from_a_line_an_older_place_shares() {
 /// **Line 0 in a `:` address is the line before the first** (measured in
 /// nvim 0.12, on line 3 of thirty): `:0+1` is line 1 and `:0-1` comes
 /// before it (E16); a bare range is checked at its last end alone, so
-/// `:-5,2` goes to line 2; and a range a command follows says it takes no
-/// `-N` rather than that there is no such command.
+/// `:-5,2` goes to line 2; and `-N` counts back after any address in a
+/// range a command follows.
 #[test]
 fn line_zero_in_an_address_is_before_the_first() {
     let text: String = (1..=30).map(|n| format!("row {n}\n")).collect();
@@ -2327,41 +2327,33 @@ fn line_zero_in_an_address_is_before_the_first() {
     let _ = ed.execute(":0-1");
     assert_eq!(ed.status(), crate::say!("find.line-before-the-first", -1));
     assert_eq!(vim_at(&ed).0, 3);
-    for line in ["-3,2d", "-1d", "%-2d"] {
-        let mut ed = fresh();
-        let said = ed.execute(&format!(":{line}")).unwrap_err().to_string();
-        assert_eq!(
-            said,
-            crate::say!("cmd.range-takes-no-minus", line),
-            ":{line}"
-        );
-        assert_eq!(ed.current_buffer().text(), text);
-    }
-    // After `.`, `$` or a mark, `-N` is vim's count back, which the range's
-    // dash would read as a line number: `:.-1,.s` on line 3 would change
-    // lines 1 to 3. Refused, and nothing changes.
-    for line in [".-1,.s/row/X/", "$-1s/row/X/", "'a-1d", ".-1d", ".+1-2d"] {
+    // `-N` counts back after any address, as in vim, and a range is
+    // vim's comma: on line 3, with mark a there, each of these changes
+    // line 2 alone or lines 2 and 3.
+    for (line, gone) in [
+        ("-1d", "row 2\n"),
+        ("'a-1d", "row 2\n"),
+        (".+1-2d", "row 2\n"),
+        ("$-28d", "row 2\n"),
+        ("4-2d", "row 2\n"),
+        ("-1,.d", "row 2\nrow 3\n"),
+        (".-1,.d", "row 2\nrow 3\n"),
+    ] {
         let mut ed = fresh();
         press(&mut ed, "ma");
-        let said = ed.execute(&format!(":{line}")).unwrap_err().to_string();
+        ed.execute(&format!(":{line}")).unwrap();
         assert_eq!(
-            said,
-            crate::say!("cmd.range-takes-no-minus", line),
+            ed.current_buffer().text(),
+            text.replacen(gone, "", 1),
             ":{line}"
         );
-        assert_eq!(ed.current_buffer().text(), text);
     }
-    // The dash between two ends stays: `3-4` and `.-$` are ranges.
+    // A dash is not a range: `3-4` is line 3 counted back 4, before line 0
+    // (vim's E16), and nothing changes.
     let mut ed = fresh();
-    ed.execute(":3-4s/row/X/").unwrap();
-    assert!(ed
-        .current_buffer()
-        .text()
-        .starts_with("row 1\nrow 2\nX 3\nX 4\nrow 5\n"));
-    let mut ed = fresh();
-    ed.execute(":29").unwrap();
-    ed.execute(":.-$s/row/X/").unwrap();
-    assert!(ed.current_buffer().text().ends_with("row 28\nX 29\nX 30\n"));
+    let _ = ed.execute(":3-4s/row/X/");
+    assert_eq!(ed.status(), crate::say!("find.line-before-the-first", -1));
+    assert_eq!(ed.current_buffer().text(), text);
 }
 
 /// **vim's `g;` at the oldest change says so** (nvim's E662), as `g,` at the

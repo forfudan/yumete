@@ -273,13 +273,13 @@ fn answering_a_replaces_the_rest_in_one_pass() {
     assert_eq!(ed.current_buffer().text().matches("看不見").count(), 4_000);
 }
 
-/// **`,` is a span in `:s`, as in vim, and `-` spells one too.**
+/// **`,` is a span in `:s` and `-N` counts back, as in vim.**
 #[test]
-fn a_substitution_reads_a_comma_and_a_dash_as_a_span() {
+fn a_substitution_reads_a_comma_as_a_span_and_minus_as_a_count_back() {
     let five = || typed("a\na\na\na\na\n");
 
-    // `1-3` and `1,3` are three lines: the two ends and the one between them.
-    for range in ["1-3", "1,3"] {
+    // `1,3` is three lines: the two ends and the one between them.
+    for range in ["1,3", "4-3,3"] {
         let mut ed = five();
         assert!(
             ed.execute(&format!("{range}s/a/b/")).is_ok(),
@@ -289,8 +289,8 @@ fn a_substitution_reads_a_comma_and_a_dash_as_a_span() {
         assert_eq!(ed.current_buffer().text(), "b\nb\nb\na\na\n", "{range}");
     }
 
-    // `.` and `$` are bounds like any other, with either spelling.
-    for range in [".-$", ".,$"] {
+    // `.` and `$` are bounds like any other, with offsets or without.
+    for range in [".,$", "+1-1,$-0"] {
         let mut ed = five();
         ed.goto_line(2);
         assert!(
@@ -302,7 +302,7 @@ fn a_substitution_reads_a_comma_and_a_dash_as_a_span() {
     }
 
     // Of more than two ends the last two count, as in vim.
-    for range in ["5,1,3", "1-1,3"] {
+    for range in ["5,1,3", "9,2-1,3"] {
         let mut ed = five();
         assert!(ed.execute(&format!("{range}s/a/b/")).is_ok(), "{range}");
         assert_eq!(ed.current_buffer().text(), "b\nb\nb\na\na\n", "{range}");
@@ -382,13 +382,13 @@ fn a_substitution_is_case_sensitive_and_a_search_is_not() {
 
 /// **範圍寫反了先問一句**（照 vim）。
 ///
-/// `:3-1s` 不默默對調成 1–3 就改：「我寫反了」和「我故意寫反」在屏幕上長得一樣。
+/// `:3,1s` 不默默對調成 1–3 就改：「我寫反了」和「我故意寫反」在屏幕上長得一樣。
 /// vim 問「Backwards range given, OK to swap (y/n)?」。
 #[test]
 fn a_backwards_range_is_asked_about_before_it_is_swapped() {
     let run = |keys: &str| -> String {
         let mut ed = typed("a1\na2\na3\n");
-        ed.execute(":3-1s/a/X/").unwrap();
+        ed.execute(":3,1s/a/X/").unwrap();
         for c in keys.chars() {
             let _ = match c {
                 '^' => ed.on_key(Key::Esc),
@@ -408,7 +408,7 @@ fn a_backwards_range_is_asked_about_before_it_is_swapped() {
     assert_eq!(run("^"), "a1\na2\na3\n", "Esc 也是不動");
     // 正向的不問。
     let mut ed = typed("a1\na2\na3\n");
-    ed.execute(":1-3s/a/X/").unwrap();
+    ed.execute(":1,3s/a/X/").unwrap();
     assert_eq!(
         ed.current_buffer().rope().to_string(),
         "X1\nX2\nX3\n",
@@ -765,7 +765,7 @@ fn a_substitution_refuses_a_line_the_file_does_not_have() {
         "X1\nX2\nX3\n",
         "`,` is a span, as in vim"
     );
-    assert_eq!(after(":1-3s/a/X/"), "X1\nX2\nX3\n");
+    assert_eq!(after(":1,3s/a/X/"), "X1\nX2\nX3\n");
 }
 
 /// **`:s` 的 `y`（拼音）與 `j`（繁簡）**（字母取音、簡）。
@@ -1032,7 +1032,7 @@ fn the_c_walk_asks_about_what_the_substitution_replaces() {
     );
     assert_eq!(walk(text, "%s/\\n/ /gc", "yyyyyyu").0, text);
     assert_eq!(
-        walk(text, "3-6s/\\n/_/gc", "yyyy"),
+        walk(text, "3,6s/\\n/_/gc", "yyyy"),
         ("red,\ngreen,\nblue__end,_last_\n".to_string(), false)
     );
     let all = walk("pq\n", "%s/z*/X/g", "").0;
@@ -1295,5 +1295,5 @@ fn a_range_reads_plus_offsets_as_vim_does() {
     // Past the last line is no line, and nothing changes.
     assert_eq!(run("jj", ":.+9d"), text);
     // `3-6` is still the third line to the sixth.
-    assert_eq!(run("", ":3-6d"), "a1\na2\na7\n");
+    assert_eq!(run("", ":3,6d"), "a1\na2\na7\n");
 }

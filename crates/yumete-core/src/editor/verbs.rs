@@ -769,7 +769,7 @@ impl Editor {
     /// lines equal under `insensitive` keep their order, as vim's `:sort i`
     /// and helix's `-i` keep it.
     ///
-    /// A range written in front (`:%sort`, `:2-5sort`, `:2,3sort`) takes the
+    /// A range written in front (`:%sort`, `:2,5sort`) takes the
     /// place of the selection; a list of lines (`,`) sorts those lines among
     /// their own places, the ones between left alone.
     pub(super) fn sort(

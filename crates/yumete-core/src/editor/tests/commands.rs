@@ -1876,13 +1876,13 @@ fn vims_sort_takes_numbers_unique_and_a_range() {
     assert_eq!(sorted("a\nc\nb\na\n", ":sort! u"), "c\nb\na\n");
     assert_eq!(sorted("c\na\nb\na\n", ":%sort"), "a\na\nb\nc\n");
     assert_eq!(sorted("d\nc\nb\na\n", ":2,3sort"), "d\nb\nc\na\n");
-    assert_eq!(sorted("d\nc\nb\na\n", ":2-4sort"), "d\na\nb\nc\n");
+    assert_eq!(sorted("d\nc\nb\na\n", ":2,4sort"), "d\na\nb\nc\n");
     assert_eq!(
         sorted("d\nc\nb\na\n", ":1,4sort"),
         "a\nb\nc\nd\n",
         "`,` is a span, as in vim"
     );
-    assert_eq!(sorted("d\nc\nb\nc\nb\n", ":2-$sort u"), "d\nb\nc\n");
+    assert_eq!(sorted("d\nc\nb\nc\nb\n", ":2,$sort u"), "d\nb\nc\n");
     assert_eq!(sorted("d\nc10\nb9\na\n", "jVj:sort n"), "d\nb9\nc10\na\n");
     assert_eq!(
         sorted("b\na\n", ":9sort"),
@@ -2010,7 +2010,7 @@ fn vims_normal_command_runs_keys_on_each_line_as_nvim_does() {
             (3, 2),
         ),
         (
-            ":2-3norm Ix ⏎",
+            ":2,3norm Ix ⏎",
             "one two\nx three four\nx five\nsix seven\n",
             (3, 2),
         ),

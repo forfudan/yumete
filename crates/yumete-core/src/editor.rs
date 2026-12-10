@@ -513,7 +513,7 @@ enum Pending {
     /// Unlike every other pending here this one is not opened by a key: the
     /// command opens it and it stays open across many keys, one per match.
     Confirm,
-    /// **`:3-1s` 的範圍是反的**，問一句再改，不默默對調成 1–3。
+    /// **`:3,1s` 的範圍是反的**，問一句再改，不默默對調成 1–3。
     ///
     /// vim 問「Backwards range given, OK to swap
     /// (y/n)?」——而「我寫反了」和「我故意寫反」在屏幕上長得一樣，所以它問。

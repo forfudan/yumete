@@ -788,7 +788,7 @@ impl Editor {
 
     /// **這個範圍是反的嗎** —— 是就交寫的那兩個行號。
     ///
-    /// 只有 `Rows::Span` 可能反。交的是 **讀者寫的那兩個數**，所以 `:$-1s` 在三行的檔上報的是「第 3 行到第 1 行」，
+    /// 只有 `Rows::Span` 可能反。交的是 **讀者寫的那兩個數**，所以 `:$,1s` 在三行的檔上報的是「第 3 行到第 1 行」，
     /// 而不是 `$`。對調本身照舊由 [`Self::substitution_rows`] 做。
     ///
     /// 行號越界的那一種不在這裏答——那一支是 [`Self::substitution_rows`]，它報
@@ -806,7 +806,7 @@ impl Editor {
             .unwrap_or(0)
         };
         let (first, second) = (shown(a), shown(b));
-        (first > second).then_some((first, second))
+        (first > second && second >= 0).then_some((first as usize, second as usize))
     }
 
     /// The lines a `:s` range names, as a question a line number can be put to.
@@ -824,9 +824,10 @@ impl Editor {
             match b.number(cursor, last_line + 1, |name| {
                 self.mark_line(name).map(|line| line + 1)
             })? {
+                n if n < 0 => Err(say!("find.line-before-the-first", n)),
                 0 => Ok(0),
-                n if n > last_line + 1 => Err(say!("find.no-such-line", n, last_line + 1)),
-                n => Ok(n - 1),
+                n if n as usize > last_line + 1 => Err(say!("find.no-such-line", n, last_line + 1)),
+                n => Ok(n as usize - 1),
             }
         };
         // A range that names the selection names every one of them under

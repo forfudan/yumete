@@ -1223,10 +1223,6 @@ pub enum CommandError {
     /// command: '18446744073709551616'`). The refusal is the same refusal, with
     /// a true reason.
     LineTooBig(String),
-    /// A range a command follows that begins with a count back, `-N`
-    /// (`:-3,2d`), which a range does not read: `3-6` is the third line to
-    /// the sixth.
-    MinusInRange(String),
     /// Something followed a word that takes nothing.
     ///
     /// Not the same complaint as [`CommandError::InvalidArgument`], which says
@@ -1249,9 +1245,6 @@ impl fmt::Display for CommandError {
             },
             CommandError::LineTooBig(digits) => {
                 write!(f, "{}", crate::say!("cmd.line-number-too-big", digits))
-            }
-            CommandError::MinusInRange(line) => {
-                write!(f, "{}", crate::say!("cmd.range-takes-no-minus", line))
             }
             CommandError::MissingArgument(what) => match wanted_after(what) {
                 Some(takes) => write!(f, "{}", crate::say!("cmd.wants-after-it", what, takes)),
@@ -1468,9 +1461,6 @@ pub fn parse(input: &str) -> Result<Command, CommandError> {
     // reader looking for a spelling mistake in a number.
     if trimmed.chars().all(|c| c.is_ascii_digit()) {
         return Err(CommandError::LineTooBig(trimmed.to_string()));
-    }
-    if counts_back_in_a_range(trimmed) {
-        return Err(CommandError::MinusInRange(trimmed.to_string()));
     }
 
     // `:!make` is vi's, and it takes the whole rest of the line — including
@@ -9535,7 +9525,7 @@ pub fn preview_of(line: &str) -> Option<crate::editor::Shown> {
 ///
 /// - **有空格了**：後面是參數，而參數是檔名、主題名、欄號。`:w draft` 按 ⇥
 ///   要留着 `draft`，當成名字去猜就成了 `:w indent-width`。
-/// - **替換的那個形狀**（`s/`、`%s/`、`1-40s/`）：斜杠後面是式子。`:s/xa` 當成
+/// - **替換的那個形狀**（`s/`、`%s/`、`1,40s/`）：斜杠後面是式子。`:s/xa` 當成
 ///   名字去猜，配出來的是 `:syntax`——而按下 Enter 根本不會跑 syntax。
 /// - **`!`、`/`、`?` 開頭**：整行交給別人，名字的事到第一個字符就結束了。
 pub fn still_naming(line: &str) -> bool {
@@ -9910,73 +9900,87 @@ pub enum Bound {
     /// selection, or of the selection up when the line was given from Visual
     /// mode.
     Mark(char),
-    /// An address with `+N` after it, `N` lines below the line it names
-    /// (`.+2`, `'a+1`, `$+0`; a bare `+2` is `.+2`). A number's own is
-    /// added as it is read: `3+1` is [`Bound::Line`] 4.
-    Below(Anchor, usize),
+    /// An address with `+N` or `-N` after it, that many lines below or
+    /// above the line it names (`.+2`, `.-1`, `'a+1`, `$-2`, `3-6`; a bare
+    /// `+2` or `-2` counts from the cursor's line), as vim reads it.
+    Off(Anchor, isize),
 }
 
-/// What a [`Bound::Below`] counts from.
+/// What a [`Bound::Off`] counts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Anchor {
+    Line(usize),
     Cursor,
     Last,
     Mark(char),
 }
 
 impl Bound {
-    /// The line it names, counted from 1 and not held within the file: the
-    /// cursor's line is `cursor`, the last line `last`, and `mark` answers
-    /// for a mark.
+    /// The line it names, counted from 1 and not held within the file, so
+    /// below 0 when an offset counts back past line 0: the cursor's line is
+    /// `cursor`, the last line `last`, and `mark` answers for a mark.
     pub fn number<E>(
         self,
         cursor: usize,
         last: usize,
         mark: impl Fn(char) -> Result<usize, E>,
-    ) -> Result<usize, E> {
+    ) -> Result<isize, E> {
         let from = |anchor: Anchor| match anchor {
+            Anchor::Line(n) => Ok(n),
             Anchor::Cursor => Ok(cursor),
             Anchor::Last => Ok(last),
             Anchor::Mark(name) => mark(name),
         };
+        let line = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
         match self {
-            Bound::Line(n) => Ok(n),
-            Bound::Cursor => from(Anchor::Cursor),
-            Bound::Last => from(Anchor::Last),
-            Bound::Mark(name) => from(Anchor::Mark(name)),
-            Bound::Below(anchor, n) => Ok(from(anchor)?.saturating_add(n)),
+            Bound::Line(n) => Ok(line(n)),
+            Bound::Cursor => Ok(line(cursor)),
+            Bound::Last => Ok(line(last)),
+            Bound::Mark(name) => mark(name).map(line),
+            Bound::Off(anchor, n) => Ok(line(from(anchor)?).saturating_add(n)),
         }
     }
 }
 
 /// Read one end of a range, and say how much of `input` it took: an
-/// address and any `+N` after it, where a bare `+` counts one; a `+` with
-/// nothing before it counts from the cursor's line, as vim's `:+2` does.
+/// address and any `+N` and `-N` after it, where a bare `+` or `-` counts
+/// one; a sign with nothing before it counts from the cursor's line, as
+/// vim's `:-2` does.
 fn parse_bound(input: &str) -> Option<(Bound, usize)> {
-    let (bound, mut took) = match input.starts_with('+') {
+    let (bound, mut took) = match input.starts_with(['+', '-']) {
         true => (Bound::Cursor, 0),
         false => parse_address(input)?,
     };
-    let mut below = 0usize;
-    while let Some(after) = input[took..].strip_prefix('+') {
+    let mut off = 0isize;
+    while let Some(sign) = input[took..].chars().next() {
+        let sign = match sign {
+            '+' => 1,
+            '-' => -1,
+            _ => break,
+        };
+        let after = &input[took + 1..];
         let n = after
             .find(|c: char| !c.is_ascii_digit())
             .unwrap_or(after.len());
-        below = below.checked_add(match n {
+        let step: isize = match n {
             0 => 1,
             n => after[..n].parse().ok()?,
-        })?;
+        };
+        off = off.checked_add(sign * step)?;
         took += 1 + n;
     }
-    let bound = match (bound, below) {
-        (bound, 0) => bound,
-        (Bound::Line(n), below) => Bound::Line(n.checked_add(below)?),
-        (Bound::Cursor, below) => Bound::Below(Anchor::Cursor, below),
-        (Bound::Last, below) => Bound::Below(Anchor::Last, below),
-        (Bound::Mark(name), below) => Bound::Below(Anchor::Mark(name), below),
-        (Bound::Below(..), _) => return None,
+    let anchor = match bound {
+        _ if off == 0 => return Some((bound, took)),
+        Bound::Line(n) => match isize::try_from(n).ok()?.checked_add(off)? {
+            sum if sum >= 0 => return Some((Bound::Line(sum as usize), took)),
+            _ => Anchor::Line(n),
+        },
+        Bound::Cursor => Anchor::Cursor,
+        Bound::Last => Anchor::Last,
+        Bound::Mark(name) => Anchor::Mark(name),
+        Bound::Off(..) => return None,
     };
-    Some((bound, took))
+    Some((Bound::Off(anchor, off), took))
 }
 
 /// One address of a range without its offsets: a number, `.`, `$` or a mark.
@@ -10019,19 +10023,6 @@ fn rows_before_a_substitution(line: &str) -> Option<usize> {
     }
 }
 
-/// Whether a command follows a range that counts back with `-N` where
-/// [`parse_rows`] reads no end (`:-3,2d`, `:%-2d`, `:.-1,.s`, `:$-1d`,
-/// `:'a-2d`): what it leaves of the line starts with `-` and a digit. A bare
-/// address or range alone has been read by then.
-fn counts_back_in_a_range(input: &str) -> bool {
-    let rest = match parse_rows(input) {
-        (Rows::Selection, _) => input,
-        (_, rest) => rest,
-    };
-    let mut chars = rest.chars();
-    chars.next() == Some('-') && chars.next().is_some_and(|c| c.is_ascii_digit())
-}
-
 fn parse_rows(input: &str) -> (Rows, &str) {
     if let Some(rest) = input.strip_prefix('%') {
         return (Rows::All, rest.trim_start());
@@ -10047,28 +10038,7 @@ fn parse_rows(input: &str) -> (Rows, &str) {
     };
     let mut bounds = vec![first];
     let mut rest = &input[took..];
-    loop {
-        // Every `-` that is followed by another bound belongs to the range;
-        // the first one that is not ends it (`:1s-a-b-` — a `-` delimiter).
-        // After `.`, `$` or a mark a `-` and a number is vim's count back
-        // (`:.-1,.s`), which a dash would read as line 1: it ends the range
-        // there, and [`counts_back_in_a_range`] refuses the line.
-        let counts_back = !matches!(bounds.last(), Some(Bound::Line(_)))
-            && rest
-                .strip_prefix('-')
-                .is_some_and(|after| after.starts_with(|c: char| c.is_ascii_digit()));
-        if let Some((bound, n)) = rest
-            .strip_prefix('-')
-            .filter(|_| !counts_back)
-            .and_then(parse_bound)
-        {
-            bounds.push(bound);
-            rest = &rest[1 + n..];
-            continue;
-        }
-        let Some(after) = rest.trim_start().strip_prefix(',') else {
-            break;
-        };
+    while let Some(after) = rest.trim_start().strip_prefix(',') {
         let after = after.trim_start();
         match parse_bound(after) {
             Some((bound, n)) => {
@@ -11043,21 +11013,28 @@ mod tests {
         assert!(parse(":%s/a/b/z").is_err());
     }
 
-    /// **`,` is a span, as in vim, and `-` spells one too**: `:1,40s` is
-    /// forty lines.
+    /// **`,` is a span and `-N` counts back, as in vim**: `:1,40s` is
+    /// forty lines, and `:9-4s` is line 5.
     #[test]
     fn a_substitution_takes_a_line_range() {
         assert!(matches!(
-            parse(":1-40s/a/b/"),
+            parse(":9-4s/a/b/"),
             Ok(Command::Substitute {
-                rows: Rows::Span(Bound::Line(1), Bound::Line(40)),
+                rows: Rows::Span(Bound::Line(5), Bound::Line(5)),
                 ..
             })
         ));
         assert!(matches!(
-            parse(":.-$s/a/b/"),
+            parse(":.-2,$-1s/a/b/"),
             Ok(Command::Substitute {
-                rows: Rows::Span(Bound::Cursor, Bound::Last),
+                rows: Rows::Span(Bound::Off(Anchor::Cursor, -2), Bound::Off(Anchor::Last, -1)),
+                ..
+            })
+        ));
+        assert!(matches!(
+            parse(":1-40s/a/b/"),
+            Ok(Command::Substitute {
+                rows: Rows::Span(Bound::Off(Anchor::Line(1), -40), _),
                 ..
             })
         ));
@@ -11085,7 +11062,7 @@ mod tests {
         );
         // More than two ends: the last two, as in vim.
         assert_eq!(span(":1,5,9s/a/b/"), (Bound::Line(5), Bound::Line(9)));
-        assert_eq!(span(":1-5,9s/a/b/"), (Bound::Line(5), Bound::Line(9)));
+        assert_eq!(span(":1,6-1,9s/a/b/"), (Bound::Line(5), Bound::Line(9)));
         assert_eq!(span(":9,1,2s/a/b/"), (Bound::Line(1), Bound::Line(2)));
         // Marks, blanks around a `,`, and an end left out, as vim reads them.
         assert_eq!(span(":'a,'bs/a/b/"), (Bound::Mark('a'), Bound::Mark('b')));
@@ -11789,7 +11766,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(":.-$sort!"),
+            parse(":.,$sort!"),
             Ok(Command::Sort {
                 how: SortHow {
                     reverse: true,

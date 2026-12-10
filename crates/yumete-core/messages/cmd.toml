@@ -2283,12 +2283,6 @@ en = "close this region, but never the last window (vim's `:close`, short: `:clo
 find = "關閉窗口 关闭窗口 關掉這一區 关掉这一区 close window clo"
 
 [[message]]
-# vim 鍵位與 helix 鍵位：命令前的範圍用了 `-N` 往回數（`:-3,2d`），範圍不收它，因為 `3-6` 是第 3 到第 6 行；{0} 是打的那一行（草稿）
-key = "cmd.range-takes-no-minus"
-zhs = "{0}：命令前的范围不收 -N，3-6 是第 3 到第 6 行；请写行号"
-en = "{0}: a range before a command takes no -N, since 3-6 is lines 3 to 6; give the line's number"
-
-[[message]]
 # : 命令選單裏 :reload-all 那一項的説明（:rla；所有打开的文件重新载入）（草稿）
 key = "cmd.reload.all"
 zhs = "重新载入所有打开的文件；有未保存改动的不动，加 ! 一并放弃"

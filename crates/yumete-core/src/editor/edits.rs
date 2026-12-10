@@ -177,9 +177,10 @@ impl Editor {
             let n = end.number(e.cursor_line() + 1, lines, |name| {
                 e.mark_line(name).map(|line| line + 1)
             })?;
-            match n <= lines {
-                true => Ok(n),
-                false => Err(say!("find.no-such-line", n, lines)),
+            match n {
+                n if n < 0 => Err(say!("find.line-before-the-first", n)),
+                n if n as usize <= lines => Ok(n as usize),
+                n => Err(say!("find.no-such-line", n, lines)),
             }
         };
         let below = match after {
@@ -293,9 +294,10 @@ impl Editor {
             let n = end.number(e.cursor_line() + 1, lines, |name| {
                 e.mark_line(name).map(|line| line + 1)
             })?;
-            match n <= lines {
-                true => Ok(n),
-                false => Err(say!("find.no-such-line", n, lines)),
+            match n {
+                n if n < 0 => Err(say!("find.line-before-the-first", n)),
+                n if n as usize <= lines => Ok(n as usize),
+                n => Err(say!("find.no-such-line", n, lines)),
             }
         };
         let line = match at {
