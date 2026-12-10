@@ -355,23 +355,8 @@ impl Editor {
         rows: Option<crate::command::Rows>,
     ) {
         self.command_failed = true;
-        let (first, last) = match rows {
-            None => self.selected_lines(),
-            Some(rows) => match self.substitution_rows(rows) {
-                Ok(super::Chosen::Span(first, last)) => (first, last),
-                // Under helix a range naming several selections takes the
-                // primary's lines.
-                Ok(super::Chosen::These(_)) => self.selected_lines(),
-                Err(why) => {
-                    self.status = why;
-                    return;
-                }
-            },
-        };
-        let end = motion::last_line(self.current_buffer().rope());
-        let (first, last) = match count {
-            Some(n) => (last, last.saturating_add(n - 1).min(end)),
-            None => (first, last.min(end)),
+        let Some((first, last)) = self.command_lines(count, rows) else {
+            return;
         };
         let revision = self.current_buffer().revision();
         self.extend = false;
@@ -388,6 +373,59 @@ impl Editor {
         self.set_cursor(at);
         self.refresh_goal_column();
         self.command_failed = false;
+    }
+
+    /// vim's `:yank [x] [count]`: the lines [`Self::delete_lines_command`]
+    /// would take, copied into register `x` as `yy` copies them; the cursor
+    /// stays where it is.
+    pub(super) fn yank_lines_command(
+        &mut self,
+        register: Option<char>,
+        count: Option<usize>,
+        rows: Option<crate::command::Rows>,
+    ) {
+        self.command_failed = true;
+        let Some((first, last)) = self.command_lines(count, rows) else {
+            return;
+        };
+        let sel = self.sel.clone();
+        self.extend = false;
+        self.pending_register = register;
+        self.count = None;
+        self.do_vim_lines('y', first, last);
+        self.pending_register = None;
+        self.sel = sel;
+        self.command_failed = false;
+    }
+
+    /// The lines a `:delete` or `:yank` takes, first and last from 0: the
+    /// range's, or the cursor's without one, and with `count` that many
+    /// from the range's last. `None` when the range names no line, and the
+    /// status says why.
+    fn command_lines(
+        &mut self,
+        count: Option<usize>,
+        rows: Option<crate::command::Rows>,
+    ) -> Option<(usize, usize)> {
+        let (first, last) = match rows {
+            None => self.selected_lines(),
+            Some(rows) => match self.substitution_rows(rows) {
+                Ok(super::Chosen::Span(first, last)) => (first, last),
+                // Under helix a range naming several selections takes the
+                // primary's lines.
+                Ok(super::Chosen::These(_)) => self.selected_lines(),
+                Err(why) => {
+                    self.status = why;
+                    return None;
+                }
+            },
+        };
+        let end = motion::last_line(self.current_buffer().rope());
+        let (first, last) = match count {
+            Some(n) => (last, last.saturating_add(n - 1).min(end)),
+            None => (first, last.min(end)),
+        };
+        Some((first, last))
     }
 
     /// Write `text` over `start..end`, unless a grid says either half must not

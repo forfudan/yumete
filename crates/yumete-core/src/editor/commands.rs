@@ -1430,6 +1430,17 @@ impl Editor {
                 self.delete_lines_command(register, count, rows);
                 Ok(CommandOutcome::Continue)
             }
+            Command::Yank {
+                register,
+                count,
+                rows,
+            } => {
+                if self.asks_to_swap_rows(rows.as_ref(), line) {
+                    return Ok(CommandOutcome::Continue);
+                }
+                self.yank_lines_command(register, count, rows);
+                Ok(CommandOutcome::Continue)
+            }
             Command::Convert(ask) => {
                 self.convert(ask);
                 Ok(CommandOutcome::Continue)

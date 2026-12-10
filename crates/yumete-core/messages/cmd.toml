@@ -1611,6 +1611,13 @@ en = "always save, then quit (short: :wq; :x saves only if changed)"
 find = "存了再退 保存退出 write and quit wq"
 
 [[message]]
+# : 命令選單：:yank（草稿）
+key = "cmd.commands.yank"
+zhs = "复制光标所在行或范围里的行，存进寄存器；可带行数"
+en = "copy the cursor's line or the range's lines into a register, or a count of lines"
+find = "复制 複製 复制行 寄存器 yank copy lines register"
+
+[[message]]
 # : 命令選單：:yuhao
 key = "cmd.commands.yuhao"
 zhs = "打开宇浩输入法官网"

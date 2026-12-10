@@ -1297,3 +1297,29 @@ fn a_range_reads_plus_offsets_as_vim_does() {
     // `3-6` is still the third line to the sixth.
     assert_eq!(run("", ":3,6d"), "a1\na2\na7\n");
 }
+
+/// **vim's `:yank [x] [count]`** copies the lines `:delete` would take
+/// into the register, as `yy` does (`"0` too), and leaves the cursor and
+/// the text where they are; `:y` and `:ya` are its short names under either
+/// keymap.
+#[test]
+fn vims_yank_copies_lines_into_a_register() {
+    let text = "a1\nb2\nc3\nd4\ne5\n";
+    for line in [":2,3y a", ":2y a 2", ":ya a 2"] {
+        let mut ed = typed_vim(text);
+        press(&mut ed, "jl");
+        let at = vim_at(&ed);
+        ed.execute(line).unwrap();
+        assert_eq!(ed.current_buffer().text(), text, "{line}");
+        assert_eq!(vim_at(&ed), at, "{line}");
+        assert_eq!(ed.register_text(Some('a')), "b2\nc3\n", "{line}");
+        assert_eq!(ed.register_text(None), "b2\nc3\n", "{line}");
+    }
+    let mut ed = typed_vim(text);
+    ed.execute(":$-1,$yank").unwrap();
+    assert_eq!(ed.register_text(Some('0')), "d4\ne5\n");
+    let mut ed = typed(text);
+    ed.execute(":y").unwrap();
+    assert_eq!(ed.register_text(None), "a1\n", "helix's keymap too");
+    assert_eq!(ed.current_buffer().text(), text);
+}

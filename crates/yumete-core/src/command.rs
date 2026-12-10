@@ -530,6 +530,13 @@ pub enum Command {
         count: Option<usize>,
         rows: Option<Rows>,
     },
+    /// vim's `:yank [x] [count]`: the lines [`Command::Delete`] would take,
+    /// copied into register `x`, the cursor left where it is.
+    Yank {
+        register: Option<char>,
+        count: Option<usize>,
+        rows: Option<Rows>,
+    },
     /// `:wheel <n>` — how far one notch of the mouse wheel moves, in whichever
     /// unit the page is set in; `None` only reports (Feature #222).
     SetWheelStep(Option<usize>),
@@ -1571,11 +1578,20 @@ fn parse_ranged(line: &str) -> Option<Result<Command, CommandError>> {
             count,
             rows: Some(rows),
         })),
+        Ok(Command::Yank {
+            register,
+            count,
+            rows: None,
+        }) => Some(Ok(Command::Yank {
+            register,
+            count,
+            rows: Some(rows),
+        })),
         Err(e)
             if matches!(
                 &e,
                 CommandError::Wants {
-                    command: "delete",
+                    command: "delete" | "yank",
                     ..
                 }
             ) =>
@@ -5831,14 +5847,9 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "yume",
-        // Warning: **`y` 是明寫的，不是前綴猜出來的**。`:yuhao` 一加
-        // 進來，`y` 就同時是兩條命令的前綴，而 `:y` 是這一條——明寫的別名
-        // 壓過前綴規則（見 `names_something`）。
-        //
-        // Warning: **`:yu` 不通**：兩邊都沾。`:y` 和 `:yum`
-        // 都通，`:yuhao` 自己最短是 `:yuh`。只明寫 `y` 不明寫 `yu`，是因為選單
-        // 會把明寫的別名**全列出來**，`(y yu)` 比 `(y)` 吵而換不到什麼。
-        aliases: &["y"],
+        // `:y` is vim's `:yank`, and `:yu` begins `:yuhao` too, so the
+        // shortest spelling is `:yum`.
+        aliases: &[],
         help: "cmd.commands.yume",
         needs: &[],
         params: &[Param::Words {
@@ -7186,39 +7197,23 @@ pub const COMMANDS: &[Entry] = &[
         needs: &[],
         params: &[Param::Free("cmd.arg.register-count")],
         build: Some(|p| {
-            let words: Vec<&str> = p.arg(0).unwrap_or("").split_whitespace().collect();
-            let wrong = |value: &str| CommandError::Wants {
-                command: "delete",
-                value: value.to_string(),
-                wants: Wants::Said("cmd.takes.register-count"),
-            };
-            // A register is any one character but a digit, which starts the
-            // count (vim's `:d 3`).
-            let (register, rest) = match words.first() {
-                Some(word)
-                    if word.chars().count() == 1
-                        && !word.starts_with(|c: char| c.is_ascii_digit()) =>
-                {
-                    (word.chars().next(), &words[1..])
-                }
-                _ => (None, &words[..]),
-            };
-            let count = match rest {
-                [] => None,
-                [n] => match n.parse::<usize>() {
-                    Ok(0) => {
-                        return Err(CommandError::Wants {
-                            command: "delete",
-                            value: n.to_string(),
-                            wants: Wants::AtLeast(1),
-                        })
-                    }
-                    Ok(n) => Some(n),
-                    Err(_) => return Err(wrong(n)),
-                },
-                [_, more, ..] => return Err(wrong(more)),
-            };
+            let (register, count) = register_and_count(p.arg(0), "delete")?;
             Ok(Command::Delete {
+                register,
+                count,
+                rows: None,
+            })
+        }),
+    },
+    Entry {
+        name: "yank",
+        aliases: &["y", "ya"],
+        help: "cmd.commands.yank",
+        needs: &[],
+        params: &[Param::Free("cmd.arg.register-count")],
+        build: Some(|p| {
+            let (register, count) = register_and_count(p.arg(0), "yank")?;
+            Ok(Command::Yank {
                 register,
                 count,
                 rows: None,
@@ -8636,7 +8631,6 @@ const RENAMED: &[(&str, &str)] = &[
     ("visu", "open"),
     ("visua", "open"),
     ("visual", "open"),
-    ("ya", "clipboard-yank"),
     ("view-dense", "view-margin"),
     ("view-preview", "preview"),
     ("wall", "write-all"),
@@ -10021,6 +10015,44 @@ fn rows_before_a_substitution(line: &str) -> Option<usize> {
         true => None,
         false => Some(line.len() - rest.len()),
     }
+}
+
+/// The words after vim's `:delete` and `:yank`: a register, any one
+/// character but a digit, and then a count (`:d a 3`, `:y 3`).
+fn register_and_count(
+    words: Option<&str>,
+    command: &'static str,
+) -> Result<(Option<char>, Option<usize>), CommandError> {
+    let words: Vec<&str> = words.unwrap_or("").split_whitespace().collect();
+    let wrong = |value: &str| CommandError::Wants {
+        command,
+        value: value.to_string(),
+        wants: Wants::Said("cmd.takes.register-count"),
+    };
+    let (register, rest) = match words.first() {
+        Some(word)
+            if word.chars().count() == 1 && !word.starts_with(|c: char| c.is_ascii_digit()) =>
+        {
+            (word.chars().next(), &words[1..])
+        }
+        _ => (None, &words[..]),
+    };
+    let count = match rest {
+        [] => None,
+        [n] => match n.parse::<usize>() {
+            Ok(0) => {
+                return Err(CommandError::Wants {
+                    command,
+                    value: n.to_string(),
+                    wants: Wants::AtLeast(1),
+                })
+            }
+            Ok(n) => Some(n),
+            Err(_) => return Err(wrong(n)),
+        },
+        [_, more, ..] => return Err(wrong(more)),
+    };
+    Ok((register, count))
 }
 
 fn parse_rows(input: &str) -> (Rows, &str) {
@@ -11839,15 +11871,13 @@ mod tests {
 
     #[test]
     fn the_short_form_the_menu_shows_is_one_that_works() {
-        // The menu prints `:yume (y)`. That has to be true, or it is teaching
-        // a spelling that fails — so the same prefix rule resolves the first
-        // word of a command line, not only the words after it. And with the
-        // family flattened, `y` still reaches the head rather than being torn
-        // between it and the eight `yume-…` beside it (#368).
-        assert_eq!(parse(":y"), Ok(Command::Yume(Switch::Flip)));
+        // The menu's short form has to be true, or it is teaching a spelling
+        // that fails — so the same prefix rule resolves the first word of a
+        // command line, not only the words after it. `:y` is vim's `:yank`, a
+        // declared alias, which beats the prefix the `yume-…` family shares.
+        assert!(matches!(parse(":y"), Ok(Command::Yank { .. })));
         // Warning: **`:yu` does not work**: `:yuhao` makes that prefix touch two
-        // commands. `:y` reaches this one because it is a *declared* alias, and
-        // an alias beats a prefix.
+        // commands.
         assert_eq!(parse(":yum"), Ok(Command::Yume(Switch::Flip)));
         // `:ta` again: `:target` took the two-letter prefix away when it
         // arrived, and gave it back when the fold put it under `:count`
@@ -12810,8 +12840,6 @@ mod tests {
             ("previous", "`:buffer-previous`"),
             ("previo", "`:buffer-previous`"),
             ("previou", "`:buffer-previous`"),
-            ("ya", "`:clipboard-yank`"),
-            ("yank", "`:clipboard-yank`"),
             ("file", "`:info`"),
             ("ve", "`:version`"),
             ("asc", "`:character-info`"),
