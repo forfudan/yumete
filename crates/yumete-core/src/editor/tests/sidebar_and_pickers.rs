@@ -1556,10 +1556,23 @@ fn alt_enter_outside_a_picker_is_enter() {
 #[test]
 fn helix_prompt_takes_the_word_under_the_cursor_and_deletes_a_word_ahead() {
     let line = |ed: &Editor| (ed.command_line.clone(), ed.command_caret);
-    let mut ed = typed("alpha beta gamma\n");
-    press(&mut ed, "ggw/x");
-    ed.on_key(Key::Ctrl('s'));
-    assert_eq!(line(&ed), ("xbeta".into(), 5));
+    // helix's word (`textobject_word`): the run of word characters or of
+    // punctuation the cursor is on, nothing on a space.
+    for (moves, want) in [
+        ("lll", "x"),
+        ("lllllll", "x."),
+        ("llllll", "xbar"),
+        ("llll", "xbar"),
+        ("llllllllllll", "x第3章文字"),
+        ("llllllllllllllll", "x第3章文字"),
+    ] {
+        let mut ed = typed("foo bar.baz 第3章文字\n");
+        press(&mut ed, "gg");
+        press(&mut ed, moves);
+        press(&mut ed, "/x");
+        ed.on_key(Key::Ctrl('s'));
+        assert_eq!(line(&ed).0, want, "{moves}");
+    }
 
     let mut ed = typed("kiwi\n");
     press(&mut ed, ":");

@@ -1617,7 +1617,7 @@ pub(crate) fn ends_a_clause(chars: &[char], i: usize) -> bool {
 
 /// Unicode's punctuation (the `P` categories), without `_`, which joins words
 /// in names. Written out because no crate here carries the category table.
-fn is_punctuation(c: char) -> bool {
+pub(crate) fn is_punctuation(c: char) -> bool {
     match c {
         '_' => false,
         c if c.is_ascii() => {

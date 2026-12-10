@@ -1484,27 +1484,15 @@ impl Editor {
         }
     }
 
-    /// **The number `C-a` at `at` would change**: the one under it, else the
-    /// next along its line, with a `-` before it. Character positions,
-    /// half-open.
+    /// **The number vim's `C-a` at `at` changes** ([`vim_number_at`]).
+    /// Character positions, half-open.
     pub(super) fn number_from(&self, at: usize) -> Option<(usize, usize)> {
         let rope = self.current_buffer().rope();
         let at = at.min(rope.len_chars());
         let line = rope.char_to_line(at);
         let line_start = rope.line_to_char(line);
         let chars: Vec<char> = rope.line(line).chars().collect();
-        let col = at - line_start;
-        let mut start = (col..chars.len()).find(|&i| chars[i].is_ascii_digit())?;
-        while start > 0 && chars[start - 1].is_ascii_digit() {
-            start -= 1;
-        }
-        let mut end = start;
-        while end < chars.len() && chars[end].is_ascii_digit() {
-            end += 1;
-        }
-        if start > 0 && chars[start - 1] == '-' {
-            start -= 1;
-        }
+        let (start, end) = vim_number_at(&chars, at - line_start)?;
         Some((line_start + start, line_start + end))
     }
 
@@ -1527,20 +1515,21 @@ impl Editor {
         let hex = digits
             .strip_prefix("0x")
             .or_else(|| digits.strip_prefix("0X"));
-        let whole = match hex {
-            Some(hex) => {
-                !text.starts_with('-')
-                    && !hex.is_empty()
-                    && hex.chars().all(|c| c.is_ascii_hexdigit())
-            }
-            None => !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()),
+        let prefixed = |rest: &str, digit: fn(&char) -> bool| {
+            !text.starts_with('-') && !rest.is_empty() && rest.chars().all(|c| digit(&c))
+        };
+        let whole = match (hex, digits.strip_prefix("0b")) {
+            (Some(hex), _) => prefixed(hex, char::is_ascii_hexdigit),
+            (_, Some(bin)) => prefixed(bin, |c| matches!(c, '0' | '1')),
+            _ => !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()),
         };
         (whole || crate::dates::reads(&text)).then_some((start, end))
     }
 
-    /// Add `delta` to the number [`Self::number_to_bump`] finds. A `0x`
-    /// number stays hexadecimal, its width and the case of its letters kept;
-    /// a date steps by days and a time by minutes.
+    /// Add `delta` to the number [`Self::number_to_bump`] finds: as vim
+    /// does under the vim keys ([`vim_stepped`]), else as helix does
+    /// ([`stepped_number`]), where a date steps by days and a time by
+    /// minutes.
     pub(super) fn bump_number(&mut self, delta: i64) {
         if self.refuse_readonly() {
             return;
@@ -1553,7 +1542,11 @@ impl Editor {
             self.put_the_bumped(from, to, &text);
             return;
         }
-        if let Some(text) = stepped_number(&digits, delta) {
+        let stepped = match self.as_vim() {
+            true => vim_stepped(&digits, delta),
+            false => stepped_number(&digits, delta),
+        };
+        if let Some(text) = stepped {
             self.put_the_bumped(from, to, &text);
         }
     }
@@ -1614,7 +1607,7 @@ impl Editor {
                     false => delta,
                 };
                 let digits: String = chars[start..end].iter().collect();
-                stepped_number(&digits, step).map(|text| (a + start, a + end, text))
+                vim_stepped(&digits, step).map(|text| (a + start, a + end, text))
             })
             .collect();
         if changes.is_empty() {
@@ -1633,73 +1626,194 @@ impl Editor {
     }
 
     /// Write the changed number over `from..to`. vim's cursor goes to its
-    /// start; helix's selection covers the new number.
+    /// last character; helix's selection covers the new number.
     fn put_the_bumped(&mut self, from: usize, to: usize, text: &str) {
         self.snapshot();
         let done = self.current_buffer_mut().replace(from..to, text);
         if !self.applied(done) {
             return;
         }
-        self.sel.set_anchor(from);
+        let last = from + text.chars().count() - 1;
         match self.as_vim() {
-            true => self.sel.set_head(from),
-            false => self.sel.set_head(from + text.chars().count() - 1),
+            true => self.sel.set_anchor(last),
+            false => self.sel.set_anchor(from),
         }
+        self.sel.set_head(last);
         self.clamp_cursor();
     }
 }
 
-/// `digits` with `delta` added: a `0x` number stays hexadecimal, its width
-/// and the case of its letters kept, and never goes below zero; a decimal
-/// one keeps its zero padding, so `007` steps to `008`, not `8`.
+/// `digits` with `delta` added as helix's `C-a` adds it
+/// (`helix-core/src/increment/integer.rs`): a `0x` or `0b` number keeps its
+/// base and its width, a `0x` one the case of its letters, and stops at
+/// zero; a decimal one keeps its zero padding, so `007` steps to `008`, and
+/// is read wider than 64 bits.
 fn stepped_number(digits: &str, delta: i64) -> Option<String> {
-    if let Some(hex) = digits
-        .get(2..)
-        .filter(|_| digits[..2].eq_ignore_ascii_case("0x"))
-    {
-        let value = i64::from_str_radix(hex, 16).ok()?;
-        let next = value.saturating_add(delta).max(0);
-        let width = hex.len();
-        return Some(match hex.chars().any(|c| c.is_ascii_uppercase()) {
-            true => format!("{}{next:0width$X}", &digits[..2]),
-            false => format!("{}{next:0width$x}", &digits[..2]),
+    let prefix = digits.get(..2).unwrap_or_default();
+    let radix = match prefix {
+        "0b" => 2,
+        p if p.eq_ignore_ascii_case("0x") => 16,
+        _ => 10,
+    };
+    if radix != 10 {
+        let body = &digits[2..];
+        let value = u64::from_str_radix(body, radix).ok()?;
+        let next = (i128::from(value) + i128::from(delta)).clamp(0, i128::from(u64::MAX));
+        let width = body.len();
+        return Some(match radix {
+            2 => format!("{prefix}{next:0width$b}"),
+            _ if body.chars().any(|c| c.is_ascii_uppercase()) => {
+                format!("{prefix}{next:0width$X}")
+            }
+            _ => format!("{prefix}{next:0width$x}"),
         });
     }
-    let value = digits.parse::<i64>().ok()?;
+    let value = digits.parse::<i128>().ok()?;
     let width = digits.trim_start_matches('-').len();
-    let next = value.saturating_add(delta);
+    let next = value.saturating_add(i128::from(delta));
     Some(
         match digits.trim_start_matches('-').starts_with('0') && width > 1 {
-            true => format!("{}{:0width$}", if next < 0 { "-" } else { "" }, next.abs()),
+            true => format!(
+                "{}{:0width$}",
+                if next < 0 { "-" } else { "" },
+                next.unsigned_abs()
+            ),
             false => next.to_string(),
         },
     )
 }
 
-/// **The number vim's Visual `C-a` finds in a line's selected part**: the
-/// first digits there, a `0x` number whole, a `-` just before decimal
-/// digits when it is selected too. Nothing outside the part belongs to it.
+/// `text`, a number as [`prefixed_number`] reads it with any `-` before a
+/// decimal one, with `delta` added as nvim's `C-a` adds it (`do_addsub`):
+/// a `0x` or `0b` number wraps round 64 bits, keeps its prefix, at least
+/// as many digits as it had and the case of its last letter, the `x`
+/// counted; a decimal one is 64 bits and a sign, turns over to the other
+/// sign past the top, and keeps its digit count when it started with a
+/// zero. One too big to read becomes the largest there is, unstepped.
+fn vim_stepped(text: &str, delta: i64) -> Option<String> {
+    let (negative, body) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let chars: Vec<char> = body.chars().collect();
+    let (radix, prefix, len) = prefixed_number(&chars);
+    if len != chars.len() || len == prefix {
+        return None;
+    }
+    let digits = &body[prefix..];
+    let (mut n, read) = match u64::from_str_radix(digits, radix) {
+        Ok(n) => (n, true),
+        Err(_) => (u64::MAX, false),
+    };
+    let mut negative = negative && radix == 10;
+    if read {
+        let subtract = (delta < 0) != negative;
+        let old = n;
+        n = match subtract {
+            true => n.wrapping_sub(delta.unsigned_abs()),
+            false => n.wrapping_add(delta.unsigned_abs()),
+        };
+        if radix == 10 {
+            if subtract && n > old {
+                n = n.wrapping_neg();
+                negative = !negative;
+            } else if !subtract && n < old {
+                n = !n;
+                negative = !negative;
+            }
+            negative &= n != 0;
+        }
+    }
+    let upper = body
+        .chars()
+        .rev()
+        .find(char::is_ascii_alphabetic)
+        .is_some_and(|c| c.is_ascii_uppercase());
+    let new = match radix {
+        2 => format!("{n:b}"),
+        16 if upper => format!("{n:X}"),
+        16 => format!("{n:x}"),
+        _ => n.to_string(),
+    };
+    let width = match body.starts_with('0') {
+        true => digits.len(),
+        false => 0,
+    };
+    Some(format!(
+        "{}{}{new:0>width$}",
+        if negative { "-" } else { "" },
+        &body[..prefix]
+    ))
+}
+
+/// **A number at the start of `chars` as nvim reads it** (`vim_str2nr`,
+/// `nrformats=bin,hex`): its base, how many characters its `0x` or `0b`
+/// takes (none for a decimal one) and how many it takes in all. A prefix
+/// counts only with a digit of its base after it, so `0x` alone is the
+/// decimal `0`.
+fn prefixed_number(chars: &[char]) -> (u32, usize, usize) {
+    let digit_after = |radix: u32| chars.get(2).is_some_and(|c| c.is_digit(radix));
+    let radix = match (chars.first(), chars.get(1)) {
+        (Some('0'), Some('x' | 'X')) if digit_after(16) => 16,
+        (Some('0'), Some('b' | 'B')) if digit_after(2) => 2,
+        _ => 10,
+    };
+    let prefix = if radix == 10 { 0 } else { 2 };
+    let len = chars[prefix..]
+        .iter()
+        .take_while(|c| c.is_digit(radix))
+        .count();
+    (radix, prefix, prefix + len)
+}
+
+/// **Where vim's `C-a` finds a number on a line, from column `col`** (nvim's
+/// `do_addsub`, `nrformats=bin,hex`): a `0x` or `0b` number the cursor is
+/// on anywhere, its `0` and its letter too; else the decimal digits under
+/// the cursor or the first ones after it, with a `-` just before them.
 /// Indices into `chars`, half-open.
+fn vim_number_at(chars: &[char], col: usize) -> Option<(usize, usize)> {
+    let at = |i: usize| chars.get(i).copied().unwrap_or('\0');
+    let prefix_at = |i: usize, letter: char, radix: u32| {
+        i > 0
+            && at(i).eq_ignore_ascii_case(&letter)
+            && at(i - 1) == '0'
+            && at(i + 1).is_digit(radix)
+    };
+    let mut i = col;
+    while i > 0 && at(i).is_ascii_hexdigit() {
+        i -= 1;
+    }
+    if !prefix_at(i, 'x', 16) {
+        i = col;
+        while i > 0 && at(i).is_ascii_digit() {
+            i -= 1;
+        }
+    }
+    let prefixed = prefix_at(i, 'x', 16) || prefix_at(i, 'b', 2);
+    let start = match prefixed {
+        true => i - 1,
+        false => {
+            let mut i = (col..chars.len()).find(|&i| chars[i].is_ascii_digit())?;
+            while i > 0 && chars[i - 1].is_ascii_digit() {
+                i -= 1;
+            }
+            i
+        }
+    };
+    let (radix, _, len) = prefixed_number(&chars[start..]);
+    let signed = radix == 10 && start > 0 && chars[start - 1] == '-';
+    Some((start - usize::from(signed), start + len))
+}
+
+/// **The number vim's Visual `C-a` finds in a line's selected part**: the
+/// first digits there, a `0x` or `0b` number whole ([`prefixed_number`]),
+/// a `-` just before decimal digits when it is selected too. Nothing
+/// outside the part belongs to it. Indices into `chars`, half-open.
 fn number_within(chars: &[char]) -> Option<(usize, usize)> {
     let start = chars.iter().position(|c| c.is_ascii_digit())?;
-    let hex = chars[start] == '0'
-        && chars.get(start + 1).is_some_and(|c| matches!(c, 'x' | 'X'))
-        && chars.get(start + 2).is_some_and(|c| c.is_ascii_hexdigit());
-    let (skip, digit): (usize, fn(&char) -> bool) = match hex {
-        true => (2, char::is_ascii_hexdigit),
-        false => (0, char::is_ascii_digit),
-    };
-    let end = start
-        + skip
-        + chars[start + skip..]
-            .iter()
-            .take_while(|c| digit(c))
-            .count();
-    let start = match !hex && start > 0 && chars[start - 1] == '-' {
-        true => start - 1,
-        false => start,
-    };
-    Some((start, end))
+    let (radix, _, len) = prefixed_number(&chars[start..]);
+    let signed = radix == 10 && start > 0 && chars[start - 1] == '-';
+    Some((start - usize::from(signed), start + len))
 }
 
 /// `:sort`'s order, helix's comparators: by code point, `insensitive` on the

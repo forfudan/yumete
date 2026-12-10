@@ -3668,6 +3668,9 @@ pub struct Editor {
     edit_revision: (u64, u64),
     /// The last change's keys.
     last_edit_keys: Vec<Key>,
+    /// Whether the last change was made in Visual mode or on a block, so
+    /// `.` repeats it over as much text and with its own count.
+    last_edit_visual: bool,
     /// **Whether the command being watched went into Insert** (#413).
     edit_was_insert: bool,
     /// The last change that was a typing session — the key that went into
@@ -5445,6 +5448,7 @@ impl Editor {
             block_comment_lines: true,
             edit_revision: (0, 0),
             last_edit_keys: Vec::new(),
+            last_edit_visual: false,
             edit_was_insert: false,
             last_insert_keys: Vec::new(),
             last_replacement: String::new(),

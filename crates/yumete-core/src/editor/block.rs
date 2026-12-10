@@ -521,24 +521,23 @@ impl super::Editor {
                     self.operator_count = None;
                     return;
                 }
-                Key::Char('~') => {
-                    return self.block_change(
-                        block,
-                        Rewrite::Whole(|s| {
+                // `.` changes the case of a block of the same size again.
+                Key::Char(c @ ('~' | 'u' | 'U')) => {
+                    let size = self.block_size(block);
+                    let rewrite: fn(&str) -> String = match c {
+                        '~' => |s| {
                             s.chars()
                                 .map(|c| match c.is_uppercase() {
                                     true => c.to_lowercase().collect::<String>(),
                                     false => c.to_uppercase().collect(),
                                 })
                                 .collect()
-                        }),
-                    )
-                }
-                Key::Char('u') => {
-                    return self.block_change(block, Rewrite::Whole(|s| s.to_lowercase()))
-                }
-                Key::Char('U') => {
-                    return self.block_change(block, Rewrite::Whole(|s| s.to_uppercase()))
+                        },
+                        'u' => |s| s.to_lowercase(),
+                        _ => |s| s.to_uppercase(),
+                    };
+                    self.block_change(block, Rewrite::Whole(rewrite));
+                    return self.remember_block_keys(size, vec![Key::Char(c)]);
                 }
                 Key::Char('>') | Key::Char('<') => {
                     self.block_shift(block, key == Key::Char('>'));

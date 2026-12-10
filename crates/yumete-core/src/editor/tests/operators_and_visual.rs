@@ -2389,6 +2389,162 @@ fn vims_visual_control_a_steps_every_selected_line() {
     assert_eq!(text("jVjj5\u{18}"), "x 123 y\nx -10 y\nx 0x0a y\nx 002 y\n");
 }
 
+/// **vim's `C-a` and `C-x` read numbers as nvim's default `nrformats=bin,hex`
+/// does** (measured in nvim 0.12, `nvim --clean`): a `0b` or `0x` number is
+/// found from any of its characters, the `0` and the letter too, or ahead
+/// along the line; it keeps its digit count, its prefix and the case of its
+/// last letter, and wraps round 64 bits. A decimal number is 64 bits and a
+/// sign: past the top it turns negative, and one too big to read becomes the
+/// largest. The cursor ends on the number's last character.
+#[test]
+fn vims_control_a_reads_binary_and_hex_numbers_as_nvim_does() {
+    let ones = "1".repeat(64);
+    let normal = |text: &str, col: usize, keys: &str| {
+        let mut ed = typed_vim(text);
+        press(&mut ed, &"l".repeat(col));
+        press_ctrl(&mut ed, keys);
+        (ed.current_buffer().text().to_string(), ed.sel.head())
+    };
+    for (text, col, keys, want, at) in [
+        ("0b101", 0, "\u{1}", "0b110", 4),
+        ("0b0011", 0, "\u{1}", "0b0100", 5),
+        ("0B0011", 0, "\u{1}", "0B0100", 5),
+        ("0b0011", 0, "20\u{1}", "0b10111", 6),
+        ("0b1000", 0, "\u{18}", "0b0111", 5),
+        ("0b0", 0, "\u{18}", &format!("0b{ones}"), 65),
+        ("0b2", 0, "\u{1}", "1b2", 0),
+        ("0b123", 4, "\u{1}", "0b1023", 3),
+        ("ab 0b11", 4, "\u{18}", "ab 0b10", 6),
+        ("0x1f", 0, "\u{18}", "0x1e", 3),
+        ("0x1f", 1, "\u{18}", "0x1e", 3),
+        ("0x1f", 3, "\u{18}", "0x1e", 3),
+        ("ab 0x1f", 0, "\u{18}", "ab 0x1e", 6),
+        ("0x0", 0, "\u{18}", "0xffffffffffffffff", 17),
+        ("0X0", 0, "\u{18}", "0XFFFFFFFFFFFFFFFF", 17),
+        ("0xaB", 0, "\u{1}", "0xAC", 3),
+        ("0XA0e", 0, "\u{1}", "0Xa0f", 4),
+        ("0x100", 0, "\u{18}", "0x0ff", 4),
+        ("0xffffffffffffffff", 0, "\u{1}", "0x0000000000000000", 17),
+        ("0x1ffffffffffffffff", 0, "\u{1}", "0x0ffffffffffffffff", 18),
+        ("-0x1", 0, "\u{1}", "-0x2", 3),
+        ("12", 0, "\u{1}", "13", 1),
+        ("-007", 0, "\u{1}", "-006", 3),
+        ("0010", 0, "20\u{18}", "-0010", 4),
+        (
+            "9223372036854775807",
+            0,
+            "10\u{1}",
+            "9223372036854775817",
+            18,
+        ),
+        (
+            "18446744073709551615",
+            0,
+            "\u{1}",
+            "-18446744073709551615",
+            20,
+        ),
+        (
+            "18446744073709551616",
+            0,
+            "\u{1}",
+            "18446744073709551615",
+            19,
+        ),
+        (
+            "-18446744073709551615",
+            0,
+            "\u{18}",
+            "18446744073709551615",
+            19,
+        ),
+        (
+            "18446744073709551610",
+            0,
+            "9\u{1}",
+            "-18446744073709551612",
+            20,
+        ),
+    ] {
+        assert_eq!(
+            normal(text, col, keys),
+            (want.to_string(), at),
+            "{text} {col} {keys:?}"
+        );
+    }
+    let visual = |text: &str, keys: &str| {
+        let mut ed = typed_vim(text);
+        press_ctrl(&mut ed, keys);
+        ed.current_buffer().text().to_string()
+    };
+    assert_eq!(visual("0b101", "V\u{1}"), "0b110");
+    assert_eq!(visual("a 0b0 b", "V\u{18}"), format!("a 0b{ones} b"));
+    assert_eq!(visual("a 0x0 b", "V\u{18}"), "a 0xffffffffffffffff b");
+    assert_eq!(visual("a -0x1 b", "V\u{1}"), "a -0x2 b");
+    // From the `b` on, the `0` is not selected and `11` is decimal.
+    assert_eq!(visual("a 0b11 b", "lllv$\u{1}"), "a 0b12 b");
+    assert_eq!(
+        visual("a 9223372036854775807 b", "V10\u{1}"),
+        "a 9223372036854775817 b"
+    );
+    assert_eq!(
+        visual("a 18446744073709551615 b", "V\u{1}"),
+        "a -18446744073709551615 b"
+    );
+}
+
+/// **helix's `C-a` and `C-x` step only what is selected**
+/// (`helix-core/src/increment/integer.rs`): the cursor on the `0` of `0x1f`
+/// selects a `0`, which goes to `-1`; a selected `0b` number is binary; a
+/// `0x` number stops at zero; a decimal one is read wider than 64 bits.
+#[test]
+fn helix_control_a_steps_the_selected_number_as_helix_does() {
+    let helix = |text: &str, keys: &str, key: Key| {
+        let mut ed = typed(text);
+        press(&mut ed, "gg");
+        press(&mut ed, keys);
+        ed.on_key(key);
+        ed.current_buffer().text().to_string()
+    };
+    assert_eq!(helix("0x1f", "", Key::Ctrl('x')), "-1x1f");
+    assert_eq!(helix("0b101", "v4l", Key::Ctrl('a')), "0b110");
+    assert_eq!(helix("0b0011", "v5l", Key::Ctrl('a')), "0b0100");
+    assert_eq!(helix("0b0", "v2l", Key::Ctrl('x')), "0b0");
+    assert_eq!(helix("0x0", "v2l", Key::Ctrl('x')), "0x0");
+    let mut ed = typed("9223372036854775807");
+    press(&mut ed, "ggv18l");
+    ed.count = Some(10);
+    ed.on_key(Key::Ctrl('a'));
+    assert_eq!(ed.current_buffer().text(), "9223372036854775817");
+}
+
+/// **A count on vim's `.` after a Visual change is not used** (nvim, `:h
+/// visual-repeat`): the repeat covers as much text as the change did, with
+/// the change's own count.
+#[test]
+fn a_count_on_dot_after_a_visual_change_is_not_used() {
+    let vim = |text: &str, keys: &str| {
+        let mut ed = typed_vim(text);
+        press_ctrl(&mut ed, keys);
+        ed.current_buffer().text().to_string()
+    };
+    let ones = "1\n1\n1\n1\n1\n1\n1\n1\n";
+    let abs = "ab\nab\nab\nab\nab\nab\nab\nab\n";
+    assert_eq!(vim(ones, "Vj\u{1}jj2."), "2\n2\n2\n2\n1\n1\n1\n1\n");
+    assert_eq!(vim(ones, "Vj3\u{1}jj2."), "4\n4\n4\n4\n1\n1\n1\n1\n");
+    assert_eq!(vim(ones, "Vjg\u{1}jj2."), "2\n3\n2\n3\n1\n1\n1\n1\n");
+    assert_eq!(vim(ones, "Vjd3."), "1\n1\n1\n1\n");
+    assert_eq!(vim(abs, "VjUjj3."), "AB\nAB\nAB\nAB\nab\nab\nab\nab\n");
+    assert_eq!(vim(abs, "vjUjj3."), "AB\nAb\nAB\nAb\nab\nab\nab\nab\n");
+    assert_eq!(vim(abs, "vjdj3."), "b\nb\nab\nab\nab\nab\n");
+    assert_eq!(vim(abs, "\u{16}jUjj3."), "Ab\nAb\nAb\nAb\nab\nab\nab\nab\n");
+    let letters = "a\nb\nc\nd\ne\nf\ng\nh\n";
+    assert_eq!(vim(letters, "VjJj3."), "a b\nc d\ne\nf\ng\nh\n");
+    assert_eq!(vim(letters, "Vjcxx\u{1b}j3."), "xx\nxx\ne\nf\ng\nh\n");
+    let shifted = vim(letters, "Vj>jj3.");
+    assert_eq!(shifted.lines().filter(|l| l.starts_with(' ')).count(), 4);
+}
+
 /// **vim's `g_` and `|` are motions after an operator** (measured in nvim
 /// 0.12): `g_` is inclusive, to the last non-blank a count less one lines
 /// down, and `d` over whole lines from the line's start takes them whole;

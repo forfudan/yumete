@@ -1036,6 +1036,7 @@ impl Editor {
             self.pending = Pending::None;
             self.last_replacement = with;
             self.last_edit_keys = replay;
+            self.last_edit_visual = false;
             self.edit_keys.clear();
             return;
         }

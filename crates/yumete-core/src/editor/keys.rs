@@ -411,6 +411,7 @@ impl Editor {
                     self.last_insert_keys = keys.clone();
                 }
                 self.last_edit_keys = keys;
+                self.last_edit_visual = true;
             }
         }
         // Warning: **留人要排在忘掉前面**。
@@ -997,6 +998,7 @@ impl Editor {
         if excluded || self.edit_keys.is_empty() {
             return;
         }
+        self.last_edit_visual = self.edit_visual.is_some();
         if let Some(mut keys) = self.edit_visual.take() {
             keys.append(&mut self.edit_keys);
             self.edit_keys = keys;

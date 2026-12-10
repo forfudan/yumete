@@ -10008,9 +10008,9 @@ fn rows_before_a_substitution(line: &str) -> Option<usize> {
 }
 
 /// Whether a command follows a range that counts back with `-N` where
-/// [`parse_rows`] reads no end (`:-3,2d`, `:%-2d`): what it leaves of the line
-/// starts with `-` and a digit. A bare address or range alone has been read
-/// by then.
+/// [`parse_rows`] reads no end (`:-3,2d`, `:%-2d`, `:.-1,.s`, `:$-1d`,
+/// `:'a-2d`): what it leaves of the line starts with `-` and a digit. A bare
+/// address or range alone has been read by then.
 fn counts_back_in_a_range(input: &str) -> bool {
     let rest = match parse_rows(input) {
         (Rows::Selection, _) => input,
@@ -10038,7 +10038,18 @@ fn parse_rows(input: &str) -> (Rows, &str) {
     loop {
         // Every `-` that is followed by another bound belongs to the range;
         // the first one that is not ends it (`:1s-a-b-` — a `-` delimiter).
-        if let Some((bound, n)) = rest.strip_prefix('-').and_then(parse_bound) {
+        // After `.`, `$` or a mark a `-` and a number is vim's count back
+        // (`:.-1,.s`), which a dash would read as line 1: it ends the range
+        // there, and [`counts_back_in_a_range`] refuses the line.
+        let counts_back = !matches!(bounds.last(), Some(Bound::Line(_)))
+            && rest
+                .strip_prefix('-')
+                .is_some_and(|after| after.starts_with(|c: char| c.is_ascii_digit()));
+        if let Some((bound, n)) = rest
+            .strip_prefix('-')
+            .filter(|_| !counts_back)
+            .and_then(parse_bound)
+        {
             bounds.push(bound);
             rest = &rest[1 + n..];
             continue;

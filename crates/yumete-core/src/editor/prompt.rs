@@ -1136,9 +1136,12 @@ impl Editor {
                 );
                 self.command_line.replace_range(from..to, "");
             }
-            // helix's `C-s`, the word vim's `C-r C-w` takes.
+            // helix's `C-s`: helix's word under the cursor.
             PlaceCmd::InsertWordUnderCursor => {
-                for c in self.text_under_the_cursor('w').chars() {
+                let rope = self.current_buffer().rope();
+                let (from, to) = helix_word(rope, self.sel.head().min(rope.len_chars()));
+                let word = rope.slice(from..to).to_string();
+                for c in word.chars() {
                     self.type_into_prompt(c);
                 }
             }
@@ -1610,6 +1613,86 @@ pub(crate) fn word_step(line: &str, caret: usize, forward: bool) -> usize {
                 .rev()
                 .find(|&i| sep(chars[i]))
                 .map_or(0, |i| i + 1)
+        }
+    }
+}
+
+/// helix's character classes (`helix-core/src/chars.rs`), which its word is
+/// made of. Punctuation is Unicode's `P` categories and the math, currency
+/// and modifier symbols of ASCII, Latin-1, the Mathematical Operators, the
+/// currency block and the fullwidth forms; any other symbol is `Other`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HelixClass {
+    LineEnd,
+    Space,
+    Word,
+    Punctuation,
+    Other,
+}
+
+fn helix_class(c: char) -> HelixClass {
+    match c {
+        '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}' => {
+            HelixClass::LineEnd
+        }
+        c if c.is_whitespace() => HelixClass::Space,
+        c if c.is_alphanumeric() || c == '_' => HelixClass::Word,
+        '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~' => HelixClass::Punctuation,
+        '¢' | '£' | '¤' | '¥' | '¨' | '¬' | '¯' | '±' | '´' | '¸' | '×' | '÷' => {
+            HelixClass::Punctuation
+        }
+        '\u{20A0}'..='\u{20C0}' | '\u{2200}'..='\u{22FF}' => HelixClass::Punctuation,
+        '＄' | '＋' | '＜' | '＝' | '＞' | '＾' | '｀' | '｜' | '～' => {
+            HelixClass::Punctuation
+        }
+        '\u{FFE0}'..='\u{FFE6}' => HelixClass::Punctuation,
+        c if crate::motion::is_punctuation(c) => HelixClass::Punctuation,
+        _ => HelixClass::Other,
+    }
+}
+
+/// **helix's word at `pos`** (`textobject_word`, inside, short words): the
+/// run of one class the character at `pos` belongs to, stopped by a space or
+/// a line end; nothing when `pos` is on a space. Character positions,
+/// half-open.
+fn helix_word(rope: &ropey::Rope, pos: usize) -> (usize, usize) {
+    let start = helix_word_boundary(rope, pos, false);
+    let end = match rope.get_char(pos).map(helix_class) {
+        None | Some(HelixClass::Space | HelixClass::LineEnd) => pos,
+        _ => helix_word_boundary(rope, pos + 1, true),
+    };
+    (start, end.max(start))
+}
+
+/// helix's `find_word_boundary`: from `pos`, forward or back, to where the
+/// class changes, a space or a line end; a change of class at either end of
+/// the text does not stop it.
+fn helix_word_boundary(rope: &ropey::Rope, mut pos: usize, forward: bool) -> usize {
+    let len = rope.len_chars();
+    let mut prev = match forward {
+        true if pos == 0 => HelixClass::Space,
+        true => helix_class(rope.char(pos - 1)),
+        false if pos == len => HelixClass::Space,
+        false => helix_class(rope.char(pos)),
+    };
+    loop {
+        let next = match forward {
+            true => (pos < len).then(|| rope.char(pos)),
+            false => (pos > 0).then(|| rope.char(pos - 1)),
+        };
+        let Some(c) = next else {
+            return pos;
+        };
+        match helix_class(c) {
+            HelixClass::LineEnd | HelixClass::Space => return pos,
+            class if class != prev && pos != 0 && pos != len => return pos,
+            class => {
+                match forward {
+                    true => pos += 1,
+                    false => pos -= 1,
+                }
+                prev = class;
+            }
         }
     }
 }

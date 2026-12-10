@@ -4791,7 +4791,12 @@ impl Editor {
             operator_count,
             continuing_zong,
         } = cx;
-        // vim's `.`: a count replaces the one the change was made with.
+        // vim's `.`: a count replaces the one the change was made with,
+        // except after a Visual change, which is repeated over as much text
+        // with its own count (`:h visual-repeat`).
+        if self.last_edit_visual {
+            return self.repeat_edit();
+        }
         if operator_count.is_none() {
             return self.repeat_writing(count, |e| e.repeat_edit());
         }
