@@ -948,6 +948,8 @@ normal_commands! {
     VimGotoScreenLineFirstNonwhitespace = "vim_goto_screen_line_first_nonwhitespace",
     VimGotoScreenLineMiddle = "vim_goto_screen_line_middle",
     VimGotoScreenLineEnd = "vim_goto_screen_line_end",
+    VimGotoLastNonwhitespace = "vim_goto_last_nonwhitespace",
+    VimGotoColumn = "vim_goto_column",
 }
 
 const fn command(name: &'static str, help: &'static str, c: &'static str) -> Action {
@@ -1923,6 +1925,11 @@ pub const ALL: &[Action] = &[
         "action.vim-goto-screen-line-end",
         NormalCmd::VimGotoScreenLineEnd,
     ),
+    normal(
+        "action.vim-goto-last-nonwhitespace",
+        NormalCmd::VimGotoLastNonwhitespace,
+    ),
+    normal("action.vim-goto-column", NormalCmd::VimGotoColumn),
 ];
 
 /// **The places that take keys and are not modes of the text** (step 9 of

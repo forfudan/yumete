@@ -1776,3 +1776,61 @@ fn vims_ap_on_trailing_blank_lines_takes_nothing() {
     feed_vim(&mut ed, "jdap");
     assert_eq!(ed.current_buffer().text(), "pen\n");
 }
+
+/// **vim's `g_` is the last non-blank of the line, a count going lines
+/// down** (measured in nvim): a line of blanks or an empty one gives its
+/// first column, a count past the end stops on the last line, and in
+/// Visual mode the selection reaches it, the character included.
+#[test]
+fn vims_g_underscore_goes_to_the_last_non_blank() {
+    let text = "ab cd  \n  ef gh\t\n\n   \nxy\n";
+    for (keys, at) in [
+        ("g_", (1, 5)),
+        ("2g_", (2, 7)),
+        ("3g_", (3, 1)),
+        ("4g_", (4, 1)),
+        ("9g_", (5, 2)),
+        ("3gg2g_", (4, 1)),
+    ] {
+        let mut ed = typed_vim(text);
+        feed_vim(&mut ed, keys);
+        assert_eq!(vim_at(&ed), at, "{keys}");
+    }
+    let mut ed = typed_vim(text);
+    feed_vim(&mut ed, "v2g_d");
+    assert_eq!(ed.current_buffer().text(), "\t\n\n   \nxy\n");
+}
+
+/// **helix's `g|` is the count's character of the line** (helix's
+/// `goto_column_impl`): by character, not screen cell, held within the
+/// line, a jump `C-o` comes back from, and extending in select mode. vim's
+/// `|` stays a screen column, and extends in Visual mode (measured in
+/// nvim: `v5|d` takes five characters).
+#[test]
+fn helix_g_bar_goes_to_a_column_and_vims_bar_extends_in_visual() {
+    let mut ed = typed("中文字abc\n第二行\n");
+    press(&mut ed, "3g|");
+    assert_eq!(ed.cursor(), 2, "the third character, 字");
+    ed.on_key(Key::Ctrl('o'));
+    assert_eq!(ed.cursor(), 0, "a jump");
+    press(&mut ed, "99g|");
+    assert!(
+        (5..=6).contains(&ed.cursor()),
+        "held in the line: {}",
+        ed.cursor()
+    );
+    let mut ed = typed("中文字abc\n第二行\n");
+    press(&mut ed, "v5g|");
+    assert_eq!(
+        (ed.sel.anchor(), ed.sel.head()),
+        (0, 4),
+        "select mode extends"
+    );
+
+    let mut ed = typed_vim("中文字abc\n");
+    press(&mut ed, "5|");
+    assert_eq!(ed.cursor(), 2, "vim's fifth screen column is 字");
+    let mut ed = typed_vim("abcdefg\n");
+    press(&mut ed, "v5|d");
+    assert_eq!(ed.current_buffer().text(), "fg\n");
+}

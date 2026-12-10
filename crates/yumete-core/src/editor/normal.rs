@@ -682,7 +682,12 @@ pub(super) const NORMAL_COMMANDS: &[NormalCommand] = &[
     (NormalCmd::Later, Editor::cmd_later, Key::Alt('U')),
     (
         NormalCmd::GotoColumn,
-        Editor::cmd_goto_column,
+        |e, cx| e.acting(false, |e| e.cmd_goto_column(cx)),
+        Key::Char('|'),
+    ),
+    (
+        NormalCmd::VimGotoColumn,
+        |e, cx| e.acting(true, |e| e.cmd_goto_column(cx)),
         Key::Char('|'),
     ),
     (NormalCmd::ShellPipe, Editor::cmd_shell_pipe, Key::Char('|')),
@@ -1663,7 +1668,7 @@ pub(super) const VIM_NORMAL: &[(Key, NormalCmd, Option<When>)] = &[
     (Key::Char('n'), NormalCmd::VimSearchNext, None),
     (Key::Char('N'), NormalCmd::VimSearchPrev, None),
     (Key::Char('U'), NormalCmd::UndoLine, None),
-    (Key::Char('|'), NormalCmd::GotoColumn, None),
+    (Key::Char('|'), NormalCmd::VimGotoColumn, None),
     (Key::Ctrl('r'), NormalCmd::VimRedo, None),
     (Key::Char('X'), NormalCmd::DeleteCharBackward, None),
     (Key::Char('`'), NormalCmd::GotoMarkExact, None),
@@ -3901,8 +3906,8 @@ impl Editor {
     // 稿子裏只有「格」跟尺規（`:rulers`）和夾行對得上。反查那一支
     // （`pos_at_visual_column`）本來就有，縱向移動一直在用它。
     //
-    // helix 鍵位下 `|` 是 shell 那一族，所以這一條只在
-    // vim 鍵位下。
+    // helix 鍵位下 `|` 是 shell 那一族；helix 的 `goto_column` 在 `g|`，
+    // 數的是第幾個字（`goto_column` 與 `vim_goto_column` 兩個雙胞胎）。
     #[allow(unused_variables)]
     pub(super) fn cmd_goto_column(&mut self, cx: Cx) {
         let Cx {
@@ -3914,8 +3919,29 @@ impl Editor {
         let goal = count.saturating_sub(1);
         let rope = self.current_buffer().rope();
         let line = rope.char_to_line(self.sel.head());
-        let at = motion::pos_at_visual_column(rope, line, goal);
-        self.sel.collapse_to(at);
+        // vim's `|` is a screen column (`:h bar`); helix's `g|` the count's
+        // character, held within the line, and a jump
+        // (`goto_column_impl`).
+        let at = match self.as_vim() {
+            true => motion::pos_at_visual_column(rope, line, goal),
+            false => {
+                let start = rope.line_to_char(line);
+                let end = start + motion::line_char_len(rope, line);
+                let mut at = start;
+                for _ in 0..goal {
+                    if at >= end {
+                        break;
+                    }
+                    at = motion::next_grapheme(rope, at);
+                }
+                at.min(end)
+            }
+        };
+        if !self.as_vim() {
+            self.remember_jump();
+        }
+        // Both follow the mode: Visual and select mode extend to it.
+        self.move_head(at);
         self.clamp_cursor();
         self.refresh_goal_column();
     }

@@ -419,6 +419,8 @@ impl Editor {
             | C::GotoFirstNonwhitespace
             | C::VimGotoFirstNonwhitespace
             | C::GotoColumn
+            | C::VimGotoColumn
+            | C::VimGotoLastNonwhitespace
             | C::FindNextChar
             | C::FindPrevChar
             | C::FindTillChar

@@ -2573,6 +2573,13 @@ zhs = "换到选区的另一头(vim 可视模式的 o)"
 en = "to the other end of the selection (vim's Visual o)"
 
 [[message]]
+# 命令說明：vim_goto_column（草稿）
+key = "action.vim-goto-column"
+zhs = "到本行屏幕上第 N 列(用计数，vim 的 |)"
+en = "to screen column N of the line (count; vim's |)"
+find = "列 欄 屏幕列 column bar |"
+
+[[message]]
 # 命令說明：vim_goto_file_start（草稿）
 key = "action.vim-goto-file-start"
 zhs = "文件开头，保留光标所在的列(vim 的 gg)"
@@ -2584,6 +2591,13 @@ find = "開頭 开头 檔頭 档头 最前 start top gg"
 key = "action.vim-goto-first-nonwhitespace"
 zhs = "第一个非空白字符(带数字时下移几行)"
 en = "first non-blank character (a count moves that many lines down)"
+
+[[message]]
+# 命令說明：vim_goto_last_nonwhitespace（草稿）
+key = "action.vim-goto-last-nonwhitespace"
+zhs = "本行最后一个非空白字符(带数字时下移几行，vim 的 g_)"
+en = "last non-blank character of the line (a count moves that many lines down; vim's g_)"
+find = "行尾 最後 最后 非空白 last non-blank g_"
 
 [[message]]
 # 命令說明：vim_goto_line

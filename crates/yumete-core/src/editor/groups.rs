@@ -1185,6 +1185,9 @@ pub(super) static GOTO: Group = Group {
         ch('g', NormalCmd::VimGotoFileStart, "hint.goto.start-of-file").when(Only::Vim),
         ch('g', NormalCmd::ExtendToFileStart, "hint.goto.start-of-file").when(Only::Selecting),
         ch('g', NormalCmd::GotoFileStart, "hint.goto.start-of-file"),
+        // helix's `g|`; select mode's `extend_to_column` is the same action
+        // following the mode.
+        ch('|', NormalCmd::GotoColumn, "action.goto-column").when(Only::Helix),
         note("<N>g", "hint.goto.line-n").listed(Only::Helix),
         ch('e', NormalCmd::JumpPrevWordEnd, "action.jump-prev-word-end").when(Only::Vim),
         ch(
@@ -1409,6 +1412,12 @@ pub(super) static GOTO: Group = Group {
         )
         .when(Only::Vim),
         ch(',', NormalCmd::GotoNewerChange, "hint.goto.walk-changes").when(Only::Vim),
+        ch(
+            '_',
+            NormalCmd::VimGotoLastNonwhitespace,
+            "action.vim-goto-last-nonwhitespace",
+        )
+        .when(Only::Vim),
         ch(
             'u',
             NormalCmd::OperatorLowercase,

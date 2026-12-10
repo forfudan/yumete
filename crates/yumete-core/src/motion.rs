@@ -329,6 +329,27 @@ pub fn line_first_non_blank(rope: &Rope, pos: usize) -> usize {
     ls
 }
 
+/// The start of the last thing on the cursor's line that is not blank
+/// (vim's `g_`), blanks being what [`line_first_non_blank`] skips; the line
+/// start when the line is all blanks or empty.
+pub fn line_last_non_blank(rope: &Rope, pos: usize) -> usize {
+    let line = rope.char_to_line(pos);
+    let ls = rope.line_to_char(line);
+    let text = line_text(rope, line);
+    let mut chars = 0;
+    let mut last = None;
+    for g in graphemes(&text) {
+        if !g
+            .chars()
+            .all(|c| c.is_whitespace() || c == '\n' || c == '\r')
+        {
+            last = Some(chars);
+        }
+        chars += g.chars().count();
+    }
+    ls + last.unwrap_or(0)
+}
+
 /// The end of the cursor's line (`$`) — one position past the last character.
 pub fn line_end(rope: &Rope, pos: usize) -> usize {
     let line = rope.char_to_line(pos);

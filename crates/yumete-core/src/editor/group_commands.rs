@@ -281,6 +281,19 @@ pub(super) const GROUP_COMMANDS: &[NormalCommand] = &[
         |e, _| e.substitute_again(true, "", crate::command::Rows::All, true),
         Key::Char('&'),
     ),
+    // vim's `g_`: the last non-blank of the line, count \u{2212} 1 lines
+    // down; in Visual mode the selection's head goes there.
+    (
+        NormalCmd::VimGotoLastNonwhitespace,
+        |e, cx| {
+            let rope = e.current_buffer().rope();
+            let head = e.sel.head().min(rope.len_chars());
+            let line = (rope.char_to_line(head) + cx.count.max(1) - 1).min(motion::last_line(rope));
+            let at = motion::line_last_non_blank(rope, rope.line_to_char(line));
+            e.move_head(at);
+        },
+        Key::Char('_'),
+    ),
     (
         NormalCmd::GotoNewerChange,
         |e, cx| e.walk_changes(false, cx.count),
