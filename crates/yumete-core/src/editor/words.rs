@@ -1035,8 +1035,16 @@ impl Editor {
             });
             self.pending = Pending::None;
             self.last_replacement = with;
-            self.last_edit_keys = replay;
-            self.last_edit_visual = false;
+            // A Visual `r` is repeated over as much text again, from the
+            // cursor, as the typed one is (`:h visual-repeat`).
+            self.last_edit_visual = self.edit_visual.is_some();
+            self.last_edit_keys = match self.edit_visual.take() {
+                Some(mut keys) => {
+                    keys.extend(replay);
+                    keys
+                }
+                None => replay,
+            };
             self.edit_keys.clear();
             return;
         }

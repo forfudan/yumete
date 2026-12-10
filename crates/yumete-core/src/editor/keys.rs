@@ -1689,23 +1689,26 @@ impl Editor {
             let here = self.sel.head().min(rope.len_chars());
             let line = rope.char_to_line(here);
             if c == '|' {
-                let at = motion::pos_at_visual_column(rope, line, n - 1);
+                // A column past the line's end is its last character, as
+                // `{N}|` stops there, and the motion stays exclusive.
+                let at = super::block::at_column(rope, self.tab_stop(), line, n - 1);
+                let start = rope.line_to_char(line);
+                let end = start + motion::line_char_len(rope, line);
+                let at = match at >= end && end > start {
+                    true => motion::prev_grapheme(rope, end),
+                    false => at,
+                };
                 return self.vim_exclusive_to(op, at);
             }
             let last = (line + n - 1).min(motion::last_line(rope));
             let at = motion::line_last_non_blank(rope, rope.line_to_char(last));
             // `d` from the line's writing or before it, over more than one
             // line, takes the lines whole (`:h d`'s exception: nothing but
-            // blanks after the end), the cursor on the writing after.
+            // blanks after the end), the cursor in its column, as after `dj`.
             let from_the_start =
                 here <= motion::line_first_non_blank(rope, rope.line_to_char(line));
             if op == 'd' && last > line && from_the_start {
-                self.do_vim_lines(op, line, last);
-                let rope = self.current_buffer().rope();
-                let at = motion::line_first_non_blank(rope, self.sel.head());
-                self.move_head(at);
-                self.sel.set_goal(None);
-                return;
+                return self.do_vim_lines(op, line, last);
             }
             return self.do_vim(
                 op,

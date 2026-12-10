@@ -3903,8 +3903,8 @@ impl Editor {
     // Warning: **格，不是字。** 這個倉對「欄」有兩個答案——`cursor_column` 數的
     // 是第幾個**字**（狀態欄那個「列」就是它），`cursor_visual_column`
     // 數的是第幾**格**，一個漢字兩格。vim 的 `|` 數的是屏幕欄，而在中文
-    // 稿子裏只有「格」跟尺規（`:rulers`）和夾行對得上。反查那一支
-    // （`pos_at_visual_column`）本來就有，縱向移動一直在用它。
+    // 稿子裏只有「格」跟尺規（`:rulers`）和夾行對得上。反查走塊選那一支
+    // （`block::at_column`），一個 tab 佔到下一個制表位的那幾格。
     //
     // helix 鍵位下 `|` 是 shell 那一族；helix 的 `goto_column` 在 `g|`，
     // 數的是第幾個字（`goto_column` 與 `vim_goto_column` 兩個雙胞胎）。
@@ -3928,7 +3928,7 @@ impl Editor {
             let rope = e.current_buffer().rope();
             let line = rope.char_to_line(e.sel.head());
             let at = match vim {
-                true => motion::pos_at_visual_column(rope, line, goal),
+                true => super::block::at_column(rope, e.tab_stop(), line, goal),
                 false => {
                     let start = rope.line_to_char(line);
                     let end = start + motion::line_char_len(rope, line);

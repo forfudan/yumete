@@ -412,6 +412,25 @@ impl Editor {
             }
             end += 1;
         }
+        // The count after the operator goes too (`d3w`, `g~2w`): the two
+        // were multiplied into one, and that one is what `N.` replaces.
+        let operator = match (keys.get(end), keys.get(end + 1)) {
+            (Some(Key::Char('d' | 'c' | '<' | '>' | '=' | '!')), _) => 1,
+            (Some(Key::Char('g')), Some(Key::Char('~' | 'u' | 'U' | '?' | 'q' | 'w' | '@'))) => 2,
+            (Some(Key::Char('z')), Some(Key::Char('f'))) => 2,
+            _ => 0,
+        };
+        if operator > 0 {
+            let from = end + operator;
+            let mut to = from;
+            while let Some(Key::Char(c)) = keys.get(to) {
+                if !c.is_ascii_digit() || (to == from && *c == '0') {
+                    break;
+                }
+                to += 1;
+            }
+            self.last_edit_keys.drain(from..to);
+        }
         let digits = n.to_string().chars().map(Key::Char).collect::<Vec<_>>();
         self.last_edit_keys.splice(lead..end, digits);
     }

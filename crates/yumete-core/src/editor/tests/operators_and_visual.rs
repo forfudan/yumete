@@ -2511,6 +2511,20 @@ fn helix_control_a_steps_the_selected_number_as_helix_does() {
     assert_eq!(helix("0b0011", "v5l", Key::Ctrl('a')), "0b0100");
     assert_eq!(helix("0b0", "v2l", Key::Ctrl('x')), "0b0");
     assert_eq!(helix("0x0", "v2l", Key::Ctrl('x')), "0x0");
+    // Lowercase hex unless capitals are the most of its letters; `0X` and
+    // a sign before a prefix are no number; `0o` is octal; a `_` stays
+    // where it was, and more are put in as the number grows.
+    assert_eq!(helix("0xaB1c", "v5l", Key::Ctrl('a')), "0xab1d");
+    assert_eq!(helix("0xAB1c", "v5l", Key::Ctrl('a')), "0xAB1D");
+    assert_eq!(helix("0XFF", "v3l", Key::Ctrl('a')), "0XFF");
+    assert_eq!(helix("0o17", "v3l", Key::Ctrl('a')), "0o20");
+    assert_eq!(helix("1_000", "v4l", Key::Ctrl('a')), "1_001");
+    assert_eq!(helix("9_999", "v4l", Key::Ctrl('a')), "10_000");
+    assert_eq!(helix("_1", "vl", Key::Ctrl('a')), "_1");
+    assert_eq!(
+        helix("0xffffffffffffffff", "v17l", Key::Ctrl('a')),
+        "0x10000000000000000"
+    );
     let mut ed = typed("9223372036854775807");
     press(&mut ed, "ggv18l");
     ed.count = Some(10);
@@ -2573,4 +2587,106 @@ fn vims_g_underscore_and_bar_follow_an_operator() {
         assert_eq!(after.lines().next(), Some(first), "{keys}");
         assert_eq!(cursor, at, "{keys}");
     }
+}
+
+/// **A count on vim's `.` replaces the whole count of the change**, the one
+/// before the operator and the one after it, which were multiplied (nvim:
+/// `d3w` then `2.` deletes two words; `2d3w` then `.` six, then `4.` four;
+/// `d3|` then `2.` deletes to the second column).
+#[test]
+fn a_count_on_dot_replaces_the_count_after_the_operator_too() {
+    let vim = |text: &str, keys: &str| {
+        let mut ed = typed_vim(text);
+        press(&mut ed, keys);
+        ed.current_buffer().text().to_string()
+    };
+    let words = "a b c d e f g h i j k\na b c d e f g h i j k\nz\n";
+    assert_eq!(
+        vim(words, "0d3wj2."),
+        "d e f g h i j k\nc d e f g h i j k\nz\n"
+    );
+    assert_eq!(
+        vim(words, "0d3wj."),
+        "d e f g h i j k\nd e f g h i j k\nz\n"
+    );
+    assert_eq!(vim(words, "02d3wj."), "g h i j k\ng h i j k\nz\n");
+    assert_eq!(vim(words, "02d3wj4."), "g h i j k\ne f g h i j k\nz\n");
+    let letters = "abcdefghijklmnop\nabcdefghijklmnop\n";
+    assert_eq!(vim(letters, "0d3lj2."), "defghijklmnop\ncdefghijklmnop\n");
+    assert_eq!(vim(letters, "0d3|j2."), "cdefghijklmnop\nbcdefghijklmnop\n");
+    assert_eq!(vim(letters, "0d3|j."), "cdefghijklmnop\ncdefghijklmnop\n");
+    assert_eq!(vim(letters, "02d3lj4."), "ghijklmnop\nefghijklmnop\n");
+}
+
+/// **vim's `d{N}|` past the end of the line stops at its last character**,
+/// as `{N}|` does, and the motion is exclusive (nvim: `0ld99|` on `abcdef`
+/// leaves `af`; `d3|` on `a` leaves `a`).
+#[test]
+fn a_bar_past_the_line_end_after_an_operator_keeps_the_last_character() {
+    for (text, keys, after) in [
+        ("abcdef\n", "0ld99|", "af\n"),
+        ("abcdef\n", "0d99|", "f\n"),
+        ("abcdef\n", "$d99|", "abcdef\n"),
+        ("a\n", "d3|", "a\n"),
+    ] {
+        let (_, got, _) = vim_block_run(text, keys);
+        assert_eq!(got, after, "{keys} on {text:?}");
+    }
+}
+
+/// **vim's `|` counts a tab as the columns it is drawn over** (nvim: `6|`
+/// on `a⇥bcdefgh` lands on the tab, `9|` on `b`; `fdd9|` leaves `a⇥defgh`,
+/// `fdd2|` `adefgh`).
+#[test]
+fn vims_bar_counts_a_tab_by_its_columns() {
+    for (keys, after, at) in [
+        ("06|", "a\tbcdefgh\n", (1, 2)),
+        ("09|", "a\tbcdefgh\n", (1, 3)),
+        ("010|", "a\tbcdefgh\n", (1, 4)),
+        ("0fdd9|", "a\tdefgh\n", (1, 3)),
+        ("0fdd2|", "adefgh\n", (1, 2)),
+    ] {
+        let (_, got, cursor) = vim_block_run("a\tbcdefgh\n", keys);
+        assert_eq!(got, after, "{keys}");
+        assert_eq!(cursor, at, "{keys}");
+    }
+}
+
+/// **vim's `.` after a Visual `r` writes over as much text again, and a
+/// count on it is not used** (nvim: `vlrx j0 .` and `vlrx j0 5.` both
+/// write two).
+#[test]
+fn dot_after_a_visual_r_writes_over_as_much_again() {
+    for keys in ["vlrxj0.", "vlrxj05."] {
+        let mut ed = typed_vim("abcdef\nabcdef\n");
+        press(&mut ed, keys);
+        assert_eq!(ed.current_buffer().text(), "xxcdef\nxxcdef\n", "{keys}");
+    }
+    for count in ["", "5"] {
+        let mut ed = typed_vim("abcdef\nabcdef\n");
+        press(&mut ed, "vlr");
+        ed.insert_committed("好");
+        press(&mut ed, "j0");
+        press(&mut ed, count);
+        press(&mut ed, ".");
+        assert_eq!(
+            ed.current_buffer().text(),
+            "好好cdef\n好好cdef\n",
+            "{count}."
+        );
+    }
+}
+
+/// **When `d2g_` takes whole lines the cursor keeps its column**, as after
+/// `dj` (nvim: both leave the cursor in the third column).
+#[test]
+fn d_g_underscore_over_lines_keeps_the_column() {
+    for text in ["  abc  \n  def  \nxyz\n", "  abc  \n  def  \n      xyz\n"] {
+        let (_, _, by_g) = vim_block_run(text, "0lld2g_");
+        let (_, _, by_j) = vim_block_run(text, "0lldj");
+        assert_eq!(by_g, (1, 3), "{text:?}");
+        assert_eq!(by_g, by_j, "{text:?}");
+    }
+    let (_, _, at) = vim_block_run("  abc  \n  def  \nx\n", "0lld2g_");
+    assert_eq!(at, (1, 1));
 }

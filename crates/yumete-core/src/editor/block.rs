@@ -143,7 +143,7 @@ fn place(rope: &crate::Rope, tab: usize, pos: usize) -> (usize, usize, usize) {
 
 /// The position on `line` where display column `column` begins, or the line's
 /// end when it is shorter.
-fn at_column(rope: &crate::Rope, tab: usize, line: usize, column: usize) -> usize {
+pub(super) fn at_column(rope: &crate::Rope, tab: usize, line: usize, column: usize) -> usize {
     cells(rope, tab, line)
         .into_iter()
         .find(|&(_, c, w)| c + w > column)

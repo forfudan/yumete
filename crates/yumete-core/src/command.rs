@@ -8621,8 +8621,13 @@ const RENAMED: &[(&str, &str)] = &[
     // spellings the search would answer with a command that only shares
     // their letters, or with two.
     ("as", "character-info"),
+    ("asc", "character-info"),
+    ("asci", "character-info"),
+    ("ascii", "character-info"),
     ("clos", "quit-window"),
     ("dis", "clipboard"),
+    ("displ", "clipboard"),
+    ("displa", "clipboard"),
     ("ed", "open"),
     ("edi", "open"),
     ("fil", "info"),
@@ -8637,6 +8642,9 @@ const RENAMED: &[(&str, &str)] = &[
     ("previou", "buffer-previous"),
     ("previous", "buffer-previous"),
     ("ve", "version"),
+    ("vis", "open"),
+    ("visu", "open"),
+    ("visua", "open"),
     ("visual", "open"),
     ("ya", "clipboard-yank"),
     ("view-dense", "view-margin"),
@@ -9868,9 +9876,13 @@ fn parse_range_then(input: &str) -> Option<Command> {
         });
     }
     let parts: Vec<&str> = head.split(',').collect();
-    // One address alone is a line ([`Command::GotoAddress`]); of more than
-    // two, the last two count, as in vim.
-    if (then.is_none() && parts.len() < 2) || parts.iter().any(|part| address(part).is_none()) {
+    // One address alone is a line ([`Command::GotoAddress`]), but for a
+    // mark, which only a range knows; of more than two, the last two count,
+    // as in vim.
+    let a_mark_alone = parts.len() == 1 && parts[0].trim_start().starts_with('\'');
+    if (then.is_none() && parts.len() < 2 && !a_mark_alone)
+        || parts.iter().any(|part| address(part).is_none())
+    {
         return None;
     }
     let parts = &parts[parts.len().saturating_sub(2)..];
@@ -12828,6 +12840,15 @@ mod tests {
             ("yank", "`:clipboard-yank`"),
             ("file", "`:info`"),
             ("ve", "`:version`"),
+            ("asc", "`:character-info`"),
+            ("asci", "`:character-info`"),
+            ("ascii", "`:character-info`"),
+            ("displ", "`:clipboard`"),
+            ("displa", "`:clipboard`"),
+            ("display", "`:clipboard`"),
+            ("vis", "`:open`"),
+            ("visu", "`:open`"),
+            ("visua", "`:open`"),
         ] {
             assert_eq!(
                 CommandError::Unknown(word.into()).to_string(),

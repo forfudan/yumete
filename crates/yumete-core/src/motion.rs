@@ -236,8 +236,7 @@ pub fn visual_column(rope: &Rope, pos: usize) -> usize {
 }
 
 /// The character index on `line` whose starting visual column is the greatest
-/// one not exceeding `goal` (used to preserve the column on vertical motion,
-/// and by vim's `|`).
+/// one not exceeding `goal` (used to preserve the column on vertical motion).
 pub fn pos_at_visual_column(rope: &Rope, line: usize, goal: usize) -> usize {
     let ls = rope.line_to_char(line);
     let le = ls + line_char_len(rope, line);

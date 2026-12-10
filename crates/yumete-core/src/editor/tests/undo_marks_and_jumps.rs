@@ -2246,6 +2246,29 @@ fn an_address_before_the_first_line_says_so() {
     assert_eq!(ed.status(), crate::say!("find.no-such-line", 99, 12));
 }
 
+/// **A mark alone on the `:` line is its line, with any `+N` and `-N`**
+/// (measured in nvim 0.12, `a` on line 10, from line 3): `:'a` is line 10,
+/// `:'a-1` line 9, `:'a+1` 11, `:'a-2+1` 9, and with `a` on line 1 `:'a-1`
+/// is line 1, as `:0` is. Before a command the `-N` is still refused.
+#[test]
+fn a_bare_mark_address_is_a_line() {
+    let text: String = (1..=30).map(|n| format!("row {n}\n")).collect();
+    for (mark, line, lands) in [
+        ("10G", ":'a", 10),
+        ("10G", ":'a-1", 9),
+        ("10G", ":'a+1", 11),
+        ("10G", ":'a-2+1", 9),
+        ("1G", ":'a-1", 1),
+    ] {
+        let mut ed = typed_vim(&text);
+        feed_vim(&mut ed, mark);
+        press(&mut ed, "ma");
+        ed.execute(":3").unwrap();
+        let _ = ed.execute(line);
+        assert_eq!(vim_at(&ed).0, lands, "{line}: {}", ed.status());
+    }
+}
+
 /// **vim's `N C-o` from a line an older place shares** (measured in nvim
 /// 0.12): the newest entry goes when the cursor stands on its line, and the
 /// place noted on the way back keeps any older entry on its line, so after

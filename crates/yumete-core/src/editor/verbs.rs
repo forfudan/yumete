@@ -1511,18 +1511,7 @@ impl Editor {
         let start = anchor.min(head).min(len);
         let end = motion::next_grapheme(rope, anchor.max(head).min(len));
         let text: String = rope.slice(start..end).to_string();
-        let digits = text.strip_prefix('-').unwrap_or(&text);
-        let hex = digits
-            .strip_prefix("0x")
-            .or_else(|| digits.strip_prefix("0X"));
-        let prefixed = |rest: &str, digit: fn(&char) -> bool| {
-            !text.starts_with('-') && !rest.is_empty() && rest.chars().all(|c| digit(&c))
-        };
-        let whole = match (hex, digits.strip_prefix("0b")) {
-            (Some(hex), _) => prefixed(hex, char::is_ascii_hexdigit),
-            (_, Some(bin)) => prefixed(bin, |c| matches!(c, '0' | '1')),
-            _ => !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()),
-        };
+        let whole = stepped_number(&text, 0).is_some();
         (whole || crate::dates::reads(&text)).then_some((start, end))
     }
 
@@ -1538,13 +1527,12 @@ impl Editor {
             return;
         };
         let digits: String = self.current_buffer().rope().slice(from..to).to_string();
-        if let Some(text) = crate::dates::stepped(&digits, delta).filter(|_| !self.as_vim()) {
-            self.put_the_bumped(from, to, &text);
-            return;
-        }
+        // helix tries a number first, then a date or a time.
         let stepped = match self.as_vim() {
             true => vim_stepped(&digits, delta),
-            false => stepped_number(&digits, delta),
+            false => {
+                stepped_number(&digits, delta).or_else(|| crate::dates::stepped(&digits, delta))
+            }
         };
         if let Some(text) = stepped {
             self.put_the_bumped(from, to, &text);
@@ -1643,44 +1631,84 @@ impl Editor {
     }
 }
 
-/// `digits` with `delta` added as helix's `C-a` adds it
-/// (`helix-core/src/increment/integer.rs`): a `0x` or `0b` number keeps its
-/// base and its width, a `0x` one the case of its letters, and stops at
-/// zero; a decimal one keeps its zero padding, so `007` steps to `008`, and
-/// is read wider than 64 bits.
-fn stepped_number(digits: &str, delta: i64) -> Option<String> {
-    let prefix = digits.get(..2).unwrap_or_default();
-    let radix = match prefix {
-        "0b" => 2,
-        p if p.eq_ignore_ascii_case("0x") => 16,
+/// `text` with `delta` added as helix's `C-a` adds it, rule for rule
+/// (`helix-core/src/increment/integer.rs`): `0x`, `0o` and `0b` numbers keep
+/// their base and width and stop at zero, a `0x` one in capitals only when
+/// they are most of its letters; a decimal one, read 128 bits wide, keeps
+/// its zero padding; a `_` stays where it was, counted from the right, and
+/// more are put in at the same spacing as the number grows. Text that does
+/// not start and end with a digit, or does not read whole, is no number.
+fn stepped_number(text: &str, delta: i64) -> Option<String> {
+    const SEPARATOR: char = '_';
+    if text.is_empty() || text.ends_with(SEPARATOR) || text.starts_with(SEPARATOR) {
+        return None;
+    }
+    let radix = match text.get(..2) {
+        Some("0x") => 16,
+        Some("0o") => 8,
+        Some("0b") => 2,
         _ => 10,
     };
-    if radix != 10 {
-        let body = &digits[2..];
-        let value = u64::from_str_radix(body, radix).ok()?;
-        let next = (i128::from(value) + i128::from(delta)).clamp(0, i128::from(u64::MAX));
-        let width = body.len();
-        return Some(match radix {
-            2 => format!("{prefix}{next:0width$b}"),
-            _ if body.chars().any(|c| c.is_ascii_uppercase()) => {
-                format!("{prefix}{next:0width$X}")
+    let separators: Vec<usize> = text
+        .chars()
+        .rev()
+        .enumerate()
+        .filter_map(|(i, c)| (c == SEPARATOR).then_some(i))
+        .collect();
+    let word: String = text.chars().filter(|&c| c != SEPARATOR).collect();
+    let mut new_text = if radix == 10 {
+        let value = i128::from_str_radix(&word, radix).ok()?;
+        let new_value = value.saturating_add(i128::from(delta));
+        let width = match (value.is_negative(), new_value.is_negative()) {
+            (true, false) => word.len().saturating_sub(1),
+            (false, true) => word.len() + 1,
+            _ => word.len(),
+        }
+        .saturating_sub(separators.len());
+        match word.starts_with('0') || word.starts_with("-0") {
+            true => format!("{new_value:0width$}"),
+            false => new_value.to_string(),
+        }
+    } else {
+        let number = &word[2..];
+        let value = u128::from_str_radix(number, radix).ok()?;
+        let new_value = (value as i128).saturating_add(i128::from(delta)).max(0);
+        let width = text.len() - 2 - separators.len();
+        match radix {
+            2 => format!("0b{new_value:0width$b}"),
+            8 => format!("0o{new_value:0width$o}"),
+            _ => {
+                let lower = number.chars().filter(char::is_ascii_lowercase).count();
+                let upper = number.chars().filter(char::is_ascii_uppercase).count();
+                match upper > lower {
+                    true => format!("0x{new_value:0width$X}"),
+                    false => format!("0x{new_value:0width$x}"),
+                }
             }
-            _ => format!("{prefix}{next:0width$x}"),
-        });
+        }
+    };
+    for &from_right in &separators {
+        if from_right < new_text.len() {
+            let at = new_text.len().saturating_sub(from_right);
+            if at > 0 {
+                new_text.insert(at, SEPARATOR);
+            }
+        }
     }
-    let value = digits.parse::<i128>().ok()?;
-    let width = digits.trim_start_matches('-').len();
-    let next = value.saturating_add(i128::from(delta));
-    Some(
-        match digits.trim_start_matches('-').starts_with('0') && width > 1 {
-            true => format!(
-                "{}{:0width$}",
-                if next < 0 { "-" } else { "" },
-                next.unsigned_abs()
-            ),
-            false => next.to_string(),
-        },
-    )
+    if new_text.len() > text.len() && !separators.is_empty() {
+        let spacing = match separators.as_slice() {
+            [.., b, a] => a - b - 1,
+            _ => separators[0],
+        };
+        let prefix = if radix == 10 { 0 } else { 2 };
+        if let Some(mut at) = new_text.find(SEPARATOR) {
+            while at - prefix > spacing {
+                at -= spacing;
+                new_text.insert(at, SEPARATOR);
+            }
+        }
+    }
+    Some(new_text)
 }
 
 /// `text`, a number as [`prefixed_number`] reads it with any `-` before a
