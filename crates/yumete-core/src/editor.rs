@@ -3701,6 +3701,9 @@ pub struct Editor {
     insert_recording: String,
     /// **What the last Insert session typed**, vim's read-only `".`.
     last_inserted: String,
+    /// What vim's Insert `C-a` put in, which `.` puts in again: by the
+    /// time `.` replays the key, `".` holds the whole Insert it was part of.
+    inserted_again: String,
     /// **The indent autoindent wrote and nothing typed after it** (vim's
     /// `:h autoindent`, helix's `try_restore_indent`): `Esc` or Enter on such
     /// a line takes it back out, and under vim so does leaving the line.
@@ -5451,6 +5454,7 @@ impl Editor {
             repeating_edit: false,
             insert_recording: String::new(),
             last_inserted: String::new(),
+            inserted_again: String::new(),
             fresh_indent: None,
             insert_untouched: None,
             insert_again: 0,

@@ -2526,3 +2526,48 @@ fn loaded_leaves_what_typed_leaves() {
         assert_eq!(show(&by_key), show(&at_once), "{text:?} after u");
     }
 }
+
+/// **vim's Insert `C-a`** (`:h i_CTRL-A`), measured in nvim: the text the
+/// last Insert typed goes in again, as typed, and becomes part of this
+/// Insert's, so `.` and `".` have all of it.
+#[test]
+fn vims_insert_control_a_types_the_last_insert_again() {
+    let vim = |keys: &[Key]| {
+        let mut ed = loaded("ab\ncd\n  ef\n");
+        ed.execute(":keymap vim").unwrap();
+        for &key in keys {
+            ed.on_key(key);
+        }
+        ed.current_buffer().text().to_string()
+    };
+    let k = |s: &str| -> Vec<Key> {
+        s.chars()
+            .map(|c| match c {
+                '\u{1}' => Key::Ctrl('a'),
+                '\u{1b}' => Key::Esc,
+                '\n' => Key::Enter,
+                c => Key::Char(c),
+            })
+            .collect()
+    };
+    assert_eq!(vim(&k("Afoo\u{1b}A\u{1}\u{1b}")), "abfoofoo\ncd\n  ef\n");
+    assert_eq!(
+        vim(&k("Afoo\u{1b}A\u{1}\u{1b}j.")),
+        "abfoofoo\ncdfoo\n  ef\n"
+    );
+    assert_eq!(
+        vim(&k("Afoo\u{1b}jA\u{1}x\u{1b}j.")),
+        "abfoo\ncdfoox\n  effoox\n"
+    );
+    assert_eq!(vim(&k("A\u{1}z\u{1b}")), "abz\ncd\n  ef\n", "nothing yet");
+    // A line break goes in as a typed one.
+    assert_eq!(
+        vim(&k("Ax\ny\u{1b}jjA\u{1}\u{1b}")),
+        vim(&k("Ax\ny\u{1b}jjAx\ny\u{1b}"))
+    );
+    let mut ed = typed_vim("ab\n");
+    for key in k("Afoo\u{1b}A\u{1}\u{1b}") {
+        ed.on_key(key);
+    }
+    assert_eq!(ed.register_text(Some('.')), "foo");
+}

@@ -18,6 +18,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **Under the vim keys, `g_` goes to the last non-blank character of the line**, a count going that many lines less one down, as in vim; on a blank or empty line it is the first column, and in Visual mode the selection reaches it. It is the `vim_goto_last_nonwhitespace` action.
 - **`g|` under the helix keys goes to the column a count names**, as helix's does: `5g|` is the fifth character of the line (a Chinese character counts as one), stopping at the line's end, and `C-o` comes back; in select mode it extends the selection.
 - **Under the helix keys, a prompt takes helix's `C-s` and `A-d`**: on the `:` and `/` lines and the other prompts, `C-s` puts in the word under the cursor in the text, as vim's `C-r C-w` does, and `A-d` deletes the word after the caret, up to where `A-f` would go; `A-d` works in a picker's query too, where `C-s` still opens the entry in a split. They are the `insert_word_under_cursor` and `delete_word_forward` commands of `[keys.prompt]`. vim's command line gives neither key a meaning, so the vim keys leave them alone.
+- **Under the vim keys, Insert `C-a` types the last Insert's text again**, as vim's does: after `Afoo` `Esc`, `A` `C-a` writes another `foo`. What it puts in is part of this Insert, so `.` and `".` have all of it, and a line break in it is typed as Enter. It is the `insert_last_inserted` action; with the flavour's Insert extras on, `C-a` still goes to the line's start.
 
 ### Changed
 

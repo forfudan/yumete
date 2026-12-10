@@ -1002,6 +1002,12 @@ zhs = "插入下一行同列的字"
 en = "insert the character below the cursor"
 
 [[message]]
+# 命令說明：insert_last_inserted
+key = "action.insert-last-inserted"
+zhs = "再打一次上次插入的文字(vim 插入模式的 C-a)"
+en = "type the last Insert's text again (vim's C-a in Insert)"
+
+[[message]]
 # :keymap-actions 那張表裏這一行寫什麽
 key = "action.insert-mode"
 zhs = "在选区前插入"

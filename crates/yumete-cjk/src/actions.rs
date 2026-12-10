@@ -405,6 +405,7 @@ normal_commands! {
     GotoLastModifiedFile = "goto_last_modified_file",
     InsertCharAbove = "insert_char_above",
     InsertCharBelow = "insert_char_below",
+    InsertLastInserted = "insert_last_inserted",
     FilePicker = "file_picker",
     BufferPicker = "buffer_picker",
     GotoNextBuffer = "goto_next_buffer",
@@ -1091,6 +1092,8 @@ pub const ALL: &[Action] = &[
     // vim's Insert `C-y` `C-e`.
     normal("action.insert-char-above", NormalCmd::InsertCharAbove),
     normal("action.insert-char-below", NormalCmd::InsertCharBelow),
+    // vim's Insert `C-a`.
+    normal("action.insert-last-inserted", NormalCmd::InsertLastInserted),
     // ---- Files, panels, the session --------------------------------------
     normal("action.file-picker", NormalCmd::FilePicker),
     normal("action.buffer-picker", NormalCmd::BufferPicker),

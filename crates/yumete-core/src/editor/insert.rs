@@ -77,6 +77,12 @@ pub(super) const INSERT_KEYS: &[(Key, NormalCmd, InsertWhen)] = &[
     (Key::PageUp, NormalCmd::PageUp, None),
     (Key::PageDown, NormalCmd::PageDown, None),
     (Key::Home, NormalCmd::GotoLineStart, None),
+    // vim's `C-a`, where the flavour leaves the key free.
+    (
+        Key::Ctrl('a'),
+        NormalCmd::InsertLastInserted,
+        Some(|e| e.vim_keymap() && !e.flavor_on(FlavorItem::InsertExtras)),
+    ),
     (
         Key::Ctrl('a'),
         NormalCmd::GotoLineStart,
@@ -234,6 +240,11 @@ pub(super) const INSERT_COMMANDS: &[NormalCommand] = &[
         NormalCmd::InsertCharBelow,
         |e, _| e.insert_char_from_line(true),
         Key::Ctrl('e'),
+    ),
+    (
+        NormalCmd::InsertLastInserted,
+        |e, _| e.insert_last_inserted(),
+        Key::Ctrl('a'),
     ),
     (
         NormalCmd::VimInsertIndent,

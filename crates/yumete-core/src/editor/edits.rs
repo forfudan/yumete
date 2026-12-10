@@ -1383,6 +1383,29 @@ impl Editor {
         }
     }
 
+    /// **vim's Insert `C-a`** (`:h i_CTRL-A`): the last Insert's text, typed
+    /// again, so it is this Insert's too and a line break in it takes the
+    /// indent as Enter does. Nothing inserted yet, nothing happens.
+    pub(super) fn insert_last_inserted(&mut self) {
+        let text = match self.repeating_edit {
+            true => self.inserted_again.clone(),
+            false => {
+                self.inserted_again.clone_from(&self.last_inserted);
+                self.last_inserted.clone()
+            }
+        };
+        for (n, piece) in text.split('\n').enumerate() {
+            if n > 0 {
+                self.insert_newline();
+            }
+            let piece = piece.trim_end_matches('\r');
+            if !piece.is_empty() {
+                self.insert_recording.push_str(piece);
+                self.insert_str(piece);
+            }
+        }
+    }
+
     /// **把一個寄存器的內容插進來**（Insert 裏的 `C-r`）。
     ///
     /// Warning: **省掉的是一個撤銷點。** 沒有它，寫到一半要放一個剛複製的人名，得
