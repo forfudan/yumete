@@ -125,7 +125,7 @@ fn until_answered_within(
 ) -> bool {
     let end = Instant::now() + Duration::from_millis(ms);
     while Instant::now() < end {
-        if ghosts.turn(editor, config, false) {
+        if ghosts.turn(editor, config, false, false) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -151,11 +151,11 @@ fn a_pause_asks_the_model_and_tab_takes_its_guess() {
         .expect("a pause is waited for");
     assert!(due <= Duration::from_millis(PAUSE));
     assert!(
-        !ghosts.turn(&mut editor, &config, false),
+        !ghosts.turn(&mut editor, &config, false, false),
         "not before the pause"
     );
     std::thread::sleep(Duration::from_millis(PAUSE + 20));
-    ghosts.turn(&mut editor, &config, false);
+    ghosts.turn(&mut editor, &config, false, false);
     assert_eq!(ghosts.due_in(&editor, &config), None, "asked once");
     let body = server
         .bodies
@@ -192,7 +192,7 @@ fn nothing_is_asked_while_a_code_is_being_composed() {
     assert!(ime.is_composing());
     let mut ghosts = Ghosts::default();
     pause(&mut ghosts);
-    ghosts.turn(&mut editor, &config, ime.is_composing());
+    ghosts.turn(&mut editor, &config, ime.is_composing(), false);
     assert!(
         server
             .bodies
@@ -216,7 +216,7 @@ fn a_key_during_the_request_drops_its_answer() {
     editor.set_ghost_text_on(true);
     let mut ghosts = Ghosts::default();
     pause(&mut ghosts);
-    ghosts.turn(&mut editor, &config, false);
+    ghosts.turn(&mut editor, &config, false, false);
     server
         .bodies
         .recv_timeout(Duration::from_secs(5))
@@ -224,7 +224,7 @@ fn a_key_during_the_request_drops_its_answer() {
     // A key that changes nothing in the text still means the writer moved on.
     ghosts.heard_a_key();
     std::thread::sleep(Duration::from_millis(500));
-    assert!(!ghosts.turn(&mut editor, &config, false));
+    assert!(!ghosts.turn(&mut editor, &config, false, false));
     assert_eq!(editor.ghost(), None, "the answer was dropped");
 }
 
@@ -247,7 +247,7 @@ fn a_key_bound_to_ghost_text_ask_asks_without_the_pause_or_the_switch() {
         "no pause is waited for"
     );
     editor.on_key(Key::Ctrl('l'));
-    ghosts.turn(&mut editor, &config, false);
+    ghosts.turn(&mut editor, &config, false, false);
     let body = server
         .bodies
         .recv_timeout(Duration::from_secs(5))
@@ -281,7 +281,7 @@ fn a_server_that_cannot_be_reached_is_said_once() {
     editor.set_status(String::new());
     let mut ghosts = Ghosts::default();
     pause(&mut ghosts);
-    ghosts.turn(&mut editor, &config, false);
+    ghosts.turn(&mut editor, &config, false, false);
     assert!(until_answered(&mut ghosts, &mut editor, &config));
     assert_eq!(
         editor.status(),
@@ -290,7 +290,7 @@ fn a_server_that_cannot_be_reached_is_said_once() {
     // The next pause fails as quietly as the writer would wish.
     editor.set_status(String::new());
     pause(&mut ghosts);
-    ghosts.turn(&mut editor, &config, false);
+    ghosts.turn(&mut editor, &config, false, false);
     assert!(!until_answered_within(
         &mut ghosts,
         &mut editor,
@@ -300,10 +300,10 @@ fn a_server_that_cannot_be_reached_is_said_once() {
     assert_eq!(editor.status(), "");
     // Turned off and on again, it is said again.
     editor.set_ghost_text_on(false);
-    ghosts.turn(&mut editor, &config, false);
+    ghosts.turn(&mut editor, &config, false, false);
     editor.set_ghost_text_on(true);
     pause(&mut ghosts);
-    ghosts.turn(&mut editor, &config, false);
+    ghosts.turn(&mut editor, &config, false, false);
     assert!(until_answered(&mut ghosts, &mut editor, &config));
     assert!(!editor.status().is_empty());
 }
@@ -322,4 +322,132 @@ fn the_command_row_says_while_it_is_on() {
     assert!(editor.ghost_text_on());
     editor.set_status(String::new());
     assert!(row(&editor).contains(&tag), "{:?}", row(&editor));
+}
+
+/// A server that answers each connection with the next of `answers`, as
+/// it is, and then closes.
+fn fake_raw(answers: Vec<String>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for (stream, answer) in listener.incoming().zip(answers) {
+            let Ok(mut stream) = stream else { break };
+            read_request(&mut stream);
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+/// A chunk size no answer could have is a failure said like any other, and
+/// the next request is still answered.
+#[test]
+fn a_hostile_chunk_size_leaves_the_worker_working() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let hostile = format!(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\nabc\r\n0\r\n\r\n",
+        usize::MAX - 1
+    );
+    let body = r#"{"content":"，路也乾了。"}"#;
+    let fine = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let endpoint = fake_raw(vec![hostile, fine]);
+    let config = config_for(&endpoint, true);
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    editor.set_status(String::new());
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false, false);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(editor.ghost(), None);
+    assert!(!editor.status().is_empty(), "the failure is said");
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false, false);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(editor.ghost(), Some("，路也乾了。"));
+}
+
+/// While terminal events wait to be read the answer stays unoffered, so a
+/// key pressed before it was drawn cannot take it.
+#[test]
+fn an_answer_waits_while_events_are_queued() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(r#"{"content":"，風也停了。"}"#, Duration::ZERO, false);
+    let config = config_for(&server.endpoint, true);
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false, false);
+    server
+        .bodies
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the request went");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!ghosts.turn(&mut editor, &config, false, true));
+    assert_eq!(editor.ghost(), None, "not while a key waits");
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(editor.ghost(), Some("，風也停了。"), "kept for after");
+}
+
+/// A click, a drag or the wheel puts away the request in flight, as a key
+/// does; the pointer passing over the page does not.
+#[test]
+fn the_mouse_counts_as_a_key() {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    for (kind, drops) in [
+        (MouseEventKind::Down(MouseButton::Left), true),
+        (MouseEventKind::Drag(MouseButton::Left), true),
+        (MouseEventKind::ScrollDown, true),
+        (MouseEventKind::Moved, false),
+    ] {
+        let server = fake(
+            r#"{"content":"，天也亮了。"}"#,
+            Duration::from_millis(200),
+            false,
+        );
+        let config = config_for(&server.endpoint, true);
+        let mut editor = writing("雨停了");
+        editor.set_ghost_text_on(true);
+        let mut ghosts = Ghosts::default();
+        pause(&mut ghosts);
+        ghosts.turn(&mut editor, &config, false, false);
+        server
+            .bodies
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the request went");
+        ghosts.heard_the_mouse(kind);
+        assert_eq!(
+            ghosts.due_in(&editor, &config).is_some(),
+            drops,
+            "{kind:?} starts the pause again"
+        );
+        // No second pause asks again: only the first answer can come.
+        editor.set_ghost_text_on(false);
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(
+            ghosts.turn(&mut editor, &config, false, false),
+            !drops,
+            "{kind:?}"
+        );
+    }
+}
+
+/// The settings panel unticking it goes through the same reload, and puts a
+/// guess away as `:ghost-text off` does.
+#[test]
+fn the_setting_turned_off_puts_a_guess_away() {
+    let mut editor = writing("雨停了");
+    let mut config = Config::default();
+    config.ghost_text.on = true;
+    crate::settings::apply_to_editor(&config, &mut editor, None);
+    editor.set_ghost("，天也晴了。");
+    config.ghost_text.on = false;
+    crate::settings::apply_to_editor(&config, &mut editor, None);
+    assert!(!editor.ghost_text_on());
+    assert_eq!(editor.ghost(), None);
 }

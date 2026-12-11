@@ -586,7 +586,11 @@ pub fn run(
         // while a page holds the keys. An answer drawn is drawn now, for the
         // same reason as the servers' below.
         let pages_hold = settings.open() || genda.open() || words.open();
-        if ghosts.turn(editor, config, ime.is_composing() || pages_hold) {
+        // What arrived while this turn drew is read first, so a key already
+        // pressed is seen as waiting.
+        take_what_arrived(&events, &mut inbox);
+        let queued = !inbox.is_empty();
+        if ghosts.turn(editor, config, ime.is_composing() || pages_hold, queued) {
             continue;
         }
         // **yumete 自己的設定檔，也要有人挑毛病。** 同一個鉤子，不開服務器：
@@ -755,6 +759,10 @@ pub fn run(
                 pages,
                 std::time::Instant::now(),
             );
+            // A click, a drag or the wheel counts as a key for the pause.
+            if let Event::Mouse(mouse) = event {
+                ghosts.heard_the_mouse(mouse.kind);
+            }
             pointer_only = matches!(event, Event::Mouse(m) if m.kind == MouseEventKind::Moved)
                 && !before
                 && viewport.hover.showing().is_none();

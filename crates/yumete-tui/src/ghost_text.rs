@@ -112,10 +112,10 @@ fn send(endpoint: &str, ask: GhostAsk) {
         ask,
     });
     if !desk.started {
-        desk.started = true;
-        let _ = std::thread::Builder::new()
+        desk.started = std::thread::Builder::new()
             .name("ghost-text".into())
-            .spawn(work);
+            .spawn(work)
+            .is_ok();
     }
     wake.notify_one();
 }
@@ -139,8 +139,24 @@ fn take() -> Vec<Reply> {
     std::mem::take(&mut lock.lock().unwrap_or_else(|e| e.into_inner()).replies)
 }
 
+/// Clears [`Desk::started`] when the worker ends, so that the next want
+/// starts another instead of waiting on one that is gone.
+struct Started;
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        let (lock, _) = desk();
+        lock.lock().unwrap_or_else(|e| e.into_inner()).started = false;
+    }
+}
+
 /// The worker: the newest want, one at a time.
+///
+/// Warning: **a panic in one exchange is that exchange's failure**, said as
+/// any other and kept off the screen: the worker is the only one, and dead
+/// it would leave every later want waiting.
 fn work() {
+    let _started = Started;
     let (lock, wake) = desk();
     loop {
         let job = {
@@ -154,14 +170,17 @@ fn work() {
         };
         // The connection is lent to the desk as soon as there is one, so a
         // key can hang up while the model is still writing.
-        let answer = exchange(&job.endpoint, &job.ask.prompt, |line| {
-            let mut desk = lock.lock().unwrap_or_else(|e| e.into_inner());
-            if desk.serial != job.serial {
-                return false;
-            }
-            desk.line = line.try_clone().ok().map(|line| (job.serial, line));
-            true
-        });
+        let answer = crate::tex::catch_quietly(|| {
+            exchange(&job.endpoint, &job.ask.prompt, |line| {
+                let mut desk = lock.lock().unwrap_or_else(|e| e.into_inner());
+                if desk.serial != job.serial {
+                    return false;
+                }
+                desk.line = line.try_clone().ok().map(|line| (job.serial, line));
+                true
+            })
+        })
+        .unwrap_or(None);
         let mut desk = lock.lock().unwrap_or_else(|e| e.into_inner());
         if desk.line.as_ref().is_some_and(|(n, _)| *n == job.serial) {
             desk.line = None;
@@ -253,6 +272,14 @@ impl Ghosts {
         cancel();
     }
 
+    /// **The mouse**: a click, a drag or the wheel counts as a key; the
+    /// pointer only passing over the page does not.
+    pub fn heard_the_mouse(&mut self, kind: ratatui::crossterm::event::MouseEventKind) {
+        if kind != ratatui::crossterm::event::MouseEventKind::Moved {
+            self.heard_a_key();
+        }
+    }
+
     /// How long until the pause is long enough to ask, while one is being
     /// waited for.
     pub fn due_in(&self, editor: &Editor, config: &Config) -> Option<Duration> {
@@ -266,7 +293,11 @@ impl Ghosts {
     /// if the writer asked for one or paused long enough. `held` is true
     /// while no request may go — a code being composed, or a page such as
     /// the settings panel holding the keys. Whether the editor changed.
-    pub fn turn(&mut self, editor: &mut Editor, config: &Config, held: bool) -> bool {
+    ///
+    /// `queued` is true while events from the terminal wait to be read: an
+    /// answer stays on the desk until they are, so a `Tab` pressed before the
+    /// guess was drawn cannot take it — a key among them puts it away.
+    pub fn turn(&mut self, editor: &mut Editor, config: &Config, held: bool, queued: bool) -> bool {
         let (on, endpoint) = (editor.ghost_text_on(), &config.ghost_text.endpoint);
         if self
             .seen
@@ -277,7 +308,11 @@ impl Ghosts {
             self.seen = Some((on, endpoint.clone()));
         }
         let mut changed = false;
-        for reply in take() {
+        let replies = match queued {
+            true => Vec::new(),
+            false => take(),
+        };
+        for reply in replies {
             match reply {
                 Reply::Guess { ask, raw } => {
                     self.warned = false;

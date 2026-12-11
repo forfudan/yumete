@@ -639,7 +639,7 @@ pub fn lay_keys(config: &Config, editor: &mut Editor) {
 }
 
 /// The settings that belong to one editor.
-fn apply_to_editor(
+pub(crate) fn apply_to_editor(
     config: &Config,
     editor: &mut Editor,
     layout: Option<yumete_core::zong::Layout>,

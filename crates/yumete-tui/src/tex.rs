@@ -93,6 +93,16 @@ pub fn panicking_quietly() -> bool {
     QUIET_PANIC.with(Cell::get)
 }
 
+/// **`f` run with a panic in it caught as [`render`] catches RaTeX's**: the
+/// screen left as it is and the panic in the log, for a thread that goes on
+/// after it.
+pub(crate) fn catch_quietly<T>(f: impl FnOnce() -> T) -> std::thread::Result<T> {
+    QUIET_PANIC.with(|q| q.set(true));
+    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    QUIET_PANIC.with(|q| q.set(false));
+    made
+}
+
 /// The colour ink is drawn in: red, green, blue.
 pub type Ink = (u8, u8, u8);
 
