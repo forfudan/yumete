@@ -785,6 +785,10 @@ impl Editor {
         runs.extend(self.notes_on_line(line));
         runs.extend(self.footnote_marks_on_line(line));
         runs.extend(self.diff_breaks_on_line(line));
+        // Last, because it is measured against everything else on its row.
+        if let Some(guess) = self.ghost_run(line, &runs) {
+            runs.push(guess);
+        }
         crate::drawn::compose(runs)
     }
 

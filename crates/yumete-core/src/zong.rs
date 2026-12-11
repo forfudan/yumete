@@ -1496,10 +1496,19 @@ impl Laid {
                 // a whole ruby group's markup — so this is the last one that
                 // *starts* at or before the cursor, not the first one that
                 // reaches it.
-                let g = match slots.last().is_some_and(|s| col >= s.end) {
+                let mut g = match slots.last().is_some_and(|s| col >= s.end) {
                     true => total,
                     false => slots.partition_point(|s| s.start <= col).saturating_sub(1),
                 };
+                // **A guess stands after the caret** (`Ink::Ghost`): the caret
+                // takes the guess's first row, which is where the next
+                // character typed goes, and not the row past it.
+                while g > 0
+                    && slots[g - 1].ink == Some(crate::drawn::Ink::Ghost)
+                    && slots[g - 1].start == col
+                {
+                    g -= 1;
+                }
                 // Which 縱 holds it: the last one that starts at or before
                 // this slot. A paragraph whose length is an exact multiple of
                 // the wrap length has no further 縱 to hold the
@@ -1776,7 +1785,7 @@ fn units(run: &[Slot]) -> Vec<std::ops::Range<usize>> {
 fn counts_toward_depth(slot: &Slot) -> bool {
     !matches!(
         slot.ink,
-        Some(crate::drawn::Ink::Typed | crate::drawn::Ink::DiffBreak)
+        Some(crate::drawn::Ink::Typed | crate::drawn::Ink::Ghost | crate::drawn::Ink::DiffBreak)
     )
 }
 

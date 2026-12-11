@@ -3433,6 +3433,8 @@ impl Editor {
         self.sel.set_anchor(pos);
         self.sel.set_head(pos);
         self.refresh_goal_column();
+        // A click puts a guess away even where it lands on its own anchor.
+        self.ghost = None;
         // **The mouse leaves a guessed block too** (#275). Walking out of one
         // with `j` drops it at the end of `on_key`; a click does not go
         // through `on_key`, so without this the mode would stay on until the

@@ -904,7 +904,9 @@ impl Editor {
         // and `gv` reselects what it wrote over.
         let holding = self.hold_the_visual_selection();
         let borrowed = self.one_normal_key;
+        let ghost = self.ghost_before_commit();
         self.insert_committed_now(text);
+        self.ghost_after_commit(ghost, text);
         self.keep_the_last_selection(holding);
         // **A commit that answers `f`, `t` or `r` after Insert `C-o` ends
         // the command** as the key would, and Insert comes back.

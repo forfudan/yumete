@@ -4498,6 +4498,12 @@ pub struct Editor {
     /// everything which asks where a character is (the wrap, the caret, `j`,
     /// the mouse) asks about the same page.
     candidate: Vec<(usize, usize, String)>,
+    /// **The grey guess after the caret** (`ghost.rs`), and what it was made
+    /// for. Told, as the candidate is: the model's answer comes from outside.
+    ghost: Option<ghost::Ghost>,
+    /// How much of the guess fits on the caret's row, for the state it was
+    /// worked out in — asked by every measure of the frame, worked out once.
+    ghost_fit: RefCell<Option<(u64, String)>>,
     /// The command-line completion in progress: the prefix Tab started from, and
     /// which match is selected. The prefix is kept because the typed text is
     /// replaced by each candidate in turn, so the line itself can no longer say
@@ -5672,6 +5678,8 @@ impl Editor {
             shell_memo: RefCell::new(None),
             md_tables: RefCell::new(None),
             candidate: Vec::new(),
+            ghost: None,
+            ghost_fit: RefCell::new(None),
             ruby: Dialects::only(crate::ruby::Dialect::Html),
             ruby_drawn: true,
             ruby_markdown: None,
@@ -7759,6 +7767,8 @@ mod docs;
 mod edits;
 mod fences;
 mod files;
+pub mod ghost;
+pub use ghost::{GhostAsk, GhostKey};
 mod folds;
 mod prose_tree;
 mod tree_select;

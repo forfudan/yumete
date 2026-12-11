@@ -58,6 +58,8 @@ impl Editor {
         }
         let opened_from_top = self.pending == Pending::None;
         let outcome = self.on_key_now(key);
+        // A grey guess lives for one state: the key carried it on, or it goes.
+        self.settle_the_ghost();
         match self.pending {
             Pending::None => self.group_opened_by = None,
             _ if opened_from_top && self.pending.group().is_some() => {

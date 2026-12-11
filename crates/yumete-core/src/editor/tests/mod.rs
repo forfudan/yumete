@@ -5,9 +5,9 @@
 //! something you read while looking for how the editor works. This file holds
 //! the helpers more than one topic uses, and the tests sit in one file per
 //! topic: checks and counts, CJK words, commands, completion, diff and git,
-//! drafts and sessions, files and buffers, folding, the input method and
-//! ruby, insert, keymaps and bindings, links and the wiki, language servers
-//! and docs, motions, operators and visual mode, the outline and headings,
+//! drafts and sessions, files and buffers, folding, the grey guess after
+//! the caret, the input method and ruby, insert, keymaps and bindings, links
+//! and the wiki, language servers and docs, motions, operators and visual mode, the outline and headings,
 //! the page and the view, previews, registers and macros, search,
 //! selections, the sidebar and pickers, substitute, surround and text
 //! objects, the three kinds of table (delimited, the grid, Markdown), Typst,
@@ -583,6 +583,7 @@ mod diff_and_git;
 mod drafts_and_sessions;
 mod files_and_buffers;
 mod folding;
+mod ghost_text;
 mod ime_and_ruby;
 mod insert;
 mod key_hints;

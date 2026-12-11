@@ -30,6 +30,13 @@ pub enum Ink {
     /// and the caret stands after it (see
     /// [`crate::editor::Editor::typed_on_line`]).
     Typed,
+    /// **A guess at the rest of the sentence** from a local model: grey text
+    /// the writer has not typed and may take (`editor/ghost.rs`).
+    ///
+    /// Second at its anchor and on the far side of the caret: what was typed
+    /// stands before the caret, and what is only offered stands after it, where
+    /// the next character typed would go.
+    Ghost,
     /// Worked out from the text and standing in for nothing that was typed:
     /// the padding that squares a table up (#212).
     Padding,

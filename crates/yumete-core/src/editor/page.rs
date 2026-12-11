@@ -130,7 +130,7 @@ impl Editor {
         self.serves_this_file() && self.server_spot(self.sel.head())
     }
 
-    fn typst_code_at(&self, at: usize) -> bool {
+    pub(super) fn typst_code_at(&self, at: usize) -> bool {
         use crate::markdown::{Block, Kind};
         let rope = self.current_buffer().rope();
         let at = at.min(rope.len_chars());

@@ -94,6 +94,11 @@ impl Editor {
         if self.completion_key(key) {
             return;
         }
+        // **Then a guess drawn after the caret** (`ghost.rs`): `Tab` and `→`
+        // are its while it stands, and any other key puts it away first.
+        if self.ghost_takes_key(key) {
+            return;
+        }
         let vims_pair = matches!(key, Key::Ctrl('n') | Key::Ctrl('p'));
         if key == Key::Ctrl('x')
             || (vims_pair
