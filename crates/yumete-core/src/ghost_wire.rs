@@ -132,25 +132,38 @@ fn framing(head: &str) -> Framing {
     }
 }
 
-/// **A chunked body put back together**, `None` while its last chunk has not
-/// come or when it is not chunked at all. Extensions after a size and the
-/// trailers after the last chunk are passed over.
-pub fn dechunk(mut body: &[u8]) -> Option<Vec<u8>> {
+/// **A chunked body put back together**: `Ok(None)` while its last chunk
+/// has not come, `Err` when it is not chunked as HTTP says — a size that is
+/// not one, or chunk data not followed by its line end. Extensions after a
+/// size and the trailers after the last chunk are passed over. A size no
+/// answer could have is an error, never arithmetic that overflows.
+pub fn dechunk(mut body: &[u8]) -> Result<Option<Vec<u8>>, &'static str> {
+    const BROKEN: &str = "the answer is not chunked as it says";
     let mut out = Vec::new();
     loop {
-        let end = body.windows(2).position(|w| w == b"\r\n")?;
-        let line = std::str::from_utf8(&body[..end]).ok()?;
-        let size = line.split(';').next()?.trim();
-        let size = usize::from_str_radix(size, 16).ok()?;
+        let Some(end) = body.windows(2).position(|w| w == b"\r\n") else {
+            return Ok(None);
+        };
+        let line = std::str::from_utf8(&body[..end]).map_err(|_| BROKEN)?;
+        let size = line.split(';').next().unwrap_or("").trim();
+        let size = usize::from_str_radix(size, 16).map_err(|_| BROKEN)?;
         body = &body[end + 2..];
         if size == 0 {
-            return Some(out);
+            return Ok(Some(out));
         }
-        if body.len() < size + 2 {
-            return None;
+        let Some(data) = body.get(..size) else {
+            return Ok(None);
+        };
+        let rest = &body[size..];
+        let crlf = &rest[..rest.len().min(2)];
+        if !b"\r\n".starts_with(crlf) {
+            return Err(BROKEN);
         }
-        out.extend_from_slice(&body[..size]);
-        body = &body[size + 2..];
+        if crlf.len() < 2 {
+            return Ok(None);
+        }
+        out.extend_from_slice(data);
+        body = &rest[2..];
     }
 }
 
@@ -162,7 +175,9 @@ pub fn complete(bytes: &[u8]) -> bool {
     };
     match framing(&head) {
         Framing::Length(n) => body.len() >= n,
-        Framing::Chunked => dechunk(body).is_some(),
+        // A broken answer is as whole as it will get: reading on would only
+        // wait for the timeout.
+        Framing::Chunked => !matches!(dechunk(body), Ok(None)),
         Framing::Close => false,
     }
 }
@@ -181,7 +196,7 @@ pub fn answer(bytes: &[u8]) -> Result<String, String> {
     let body = match framing(&head) {
         Framing::Length(n) if body.len() >= n => body[..n].to_vec(),
         Framing::Length(_) => return Err("the answer was cut short".to_string()),
-        Framing::Chunked => dechunk(body).ok_or("the answer was cut short")?,
+        Framing::Chunked => dechunk(body)?.ok_or("the answer was cut short")?,
         Framing::Close => body.to_vec(),
     };
     if !(200..300).contains(&status) {
@@ -297,15 +312,46 @@ mod tests {
     fn chunks_put_back_together() {
         assert_eq!(
             dechunk(b"3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n").unwrap(),
-            b"abcde"
+            Some(b"abcde".to_vec())
         );
         assert_eq!(
             dechunk(b"A\r\n0123456789\r\n0\r\n\r\n").unwrap(),
-            b"0123456789"
+            Some(b"0123456789".to_vec())
         );
-        assert_eq!(dechunk(b"3\r\nabc\r\n"), None, "no last chunk yet");
-        assert_eq!(dechunk(b"3\r\nab"), None, "a chunk not all here");
-        assert_eq!(dechunk(b"zz\r\nabc\r\n0\r\n\r\n"), None, "not a size");
+        assert_eq!(dechunk(b"3\r\nabc\r\n"), Ok(None), "no last chunk yet");
+        assert_eq!(dechunk(b"3\r\nab"), Ok(None), "a chunk not all here");
+        assert_eq!(
+            dechunk(b"3\r\nabc\r"),
+            Ok(None),
+            "its line end not all here"
+        );
+        assert!(dechunk(b"zz\r\nabc\r\n0\r\n\r\n").is_err(), "not a size");
+    }
+
+    /// A server that lies about a chunk's size gets an error back, not a
+    /// panic in the thread that reads it.
+    #[test]
+    fn a_hostile_chunk_size_is_an_error() {
+        let huge = format!("{:x}\r\nabc\r\n0\r\n\r\n", usize::MAX);
+        assert_eq!(dechunk(huge.as_bytes()), Ok(None), "more than came");
+        let huge = format!("{:x}\r\nabc", usize::MAX - 1);
+        assert_eq!(dechunk(huge.as_bytes()), Ok(None));
+        let over = "1ffffffffffffffffffff\r\nabc\r\n0\r\n\r\n";
+        assert!(dechunk(over.as_bytes()).is_err(), "no size at all");
+        assert!(
+            dechunk(b"3\r\nabcde\r\n0\r\n\r\n").is_err(),
+            "more data than the size"
+        );
+        let raw = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\
+                   3\r\n{\"cXX\r\n0\r\n\r\n";
+        assert!(complete(raw.as_bytes()), "nothing to wait for");
+        assert!(answer(raw.as_bytes()).is_err());
+        let raw = format!(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{{}}",
+            usize::MAX
+        );
+        assert!(!complete(raw.as_bytes()));
+        assert!(answer(raw.as_bytes()).is_err());
     }
 
     #[test]

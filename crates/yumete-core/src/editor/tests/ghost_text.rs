@@ -201,6 +201,18 @@ fn a_cut_paragraph_starts_at_a_sentence_when_one_is_near() {
     assert_eq!(ask.prompt, "六七八九十");
 }
 
+/// The model writing the closer that already stands after the caret does
+/// not get it written twice.
+#[test]
+fn taking_a_guess_does_not_double_the_closer() {
+    let mut ed = writing_at_end_of("她說：「」", 0);
+    ed.on_key(Key::Left);
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).expect("may ask");
+    assert!(ed.offer_ghost(&ask, "走吧。」她轉身走了。"));
+    ed.on_key(Key::Tab);
+    assert_eq!(ed.current_buffer().text(), "她說：「走吧。」");
+}
+
 #[test]
 fn an_answer_is_cut_and_drawn_for_the_state_it_was_asked_for() {
     let mut ed = writing_at_end_of("今天", 0);
@@ -384,8 +396,60 @@ fn a_wrapped_page_draws_what_fits_on_the_row() {
     let rows = ed.with_bare_measure(20, |rope, m| crate::wrap::rows_of_line_for_test(rope, 0, m));
     assert_eq!(rows, vec![(0, 8)], "one row, and none opened for the caret");
     assert_eq!(ed.ghost(), Some("甲乙丙丁戊己"), "the guess is whole");
+}
+
+/// What is not drawn is not written: `Tab` takes the part on the row, and
+/// the rest is drawn once the caret is on the next.
+#[test]
+fn tab_writes_only_what_is_drawn() {
+    let mut ed = writing_at_end_of("一二三四五六七八", 0);
+    ed.set_wrap_width(20);
+    ed.set_ghost("甲乙丙丁戊己");
     ed.on_key(Key::Tab);
-    assert_eq!(ed.current_buffer().text(), "一二三四五六七八甲乙丙丁戊己");
+    assert_eq!(ed.current_buffer().text(), "一二三四五六七八甲");
+    assert_eq!(ed.ghost(), Some("乙丙丁戊己"), "the rest is kept");
+    ed.on_key(Key::Char('乙'));
+    assert_eq!(ed.ghost(), Some("丙丁戊己"));
+    let (_, shown) = drawn_guess(&ed).expect("drawn on the caret's new row");
+    assert!(
+        "丙丁戊己".starts_with(&shown) && !shown.is_empty(),
+        "{shown}"
+    );
+}
+
+/// `→` stops at the end of what is drawn when the clause mark is past it.
+#[test]
+fn the_arrow_writes_only_what_is_drawn() {
+    let mut ed = writing_at_end_of("一二三四五六", 0);
+    ed.set_wrap_width(20);
+    ed.set_ghost("甲乙丙丁，戊");
+    assert_eq!(drawn_guess(&ed), Some((6, "甲乙丙".to_string())));
+    ed.on_key(Key::Right);
+    assert_eq!(ed.current_buffer().text(), "一二三四五六甲乙丙");
+    assert_eq!(ed.ghost(), Some("丁，戊"));
+}
+
+/// `.` writes what the guess wrote, not `Tab` or `→` again: there is no
+/// guess to take where it is played.
+#[test]
+fn dot_repeats_the_text_a_guess_wrote() {
+    for (key, want) in [
+        (
+            Key::Tab,
+            "今天的風很大，吹得窗響。\n明天的風很大，吹得窗響。",
+        ),
+        (Key::Right, "今天的風很大，\n明天的風很大，"),
+    ] {
+        let mut ed = typed("今天\n明天");
+        ed.point_at(0);
+        press(&mut ed, "A");
+        assert_eq!(ed.mode(), Mode::Insert);
+        ed.set_ghost("的風很大，吹得窗響。");
+        ed.on_key(key);
+        ed.on_key(Key::Esc);
+        press(&mut ed, "j.");
+        assert_eq!(ed.current_buffer().text(), want, "{key:?}");
+    }
 }
 
 #[test]
@@ -461,6 +525,17 @@ fn the_command_turns_the_asking_on_and_off() {
     assert!(!ed.ghost_text_on());
     assert_eq!(ed.ghost(), None, "no guess outlives the switch");
     assert_eq!(ed.switch_state(":ghost-text"), Some(false));
+}
+
+/// The setting turned off, as the settings panel or a reload does, puts a
+/// guess away as the command does.
+#[test]
+fn the_setting_turned_off_puts_a_guess_away() {
+    let mut ed = writing_at_end_of("今天的風很大。", 0);
+    ed.set_ghost_text_on(true);
+    ed.set_ghost("吹得窗響。");
+    ed.set_ghost_text_on(false);
+    assert_eq!(ed.ghost(), None);
 }
 
 /// `ghost_text_ask`, bound in `[keys.insert]`, leaves a wish for the front

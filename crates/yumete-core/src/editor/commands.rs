@@ -1651,10 +1651,7 @@ impl Editor {
                 Ok(CommandOutcome::Continue)
             }
             Command::GhostText(want) => {
-                self.ghost_text = want.over(self.ghost_text);
-                if !self.ghost_text {
-                    self.clear_ghost();
-                }
+                self.set_ghost_text_on(want.over(self.ghost_text));
                 self.said_toggle(
                     self.ghost_text,
                     say!("edit.ghost-text-on"),

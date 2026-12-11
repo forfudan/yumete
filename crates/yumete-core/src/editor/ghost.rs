@@ -9,7 +9,7 @@
 //!
 //! | key | does |
 //! | --- | --- |
-//! | `Tab` | writes the whole guess in |
+//! | `Tab` | writes in the guess, as much as is drawn |
 //! | `→` (`↓` in 縱書) | writes it in to the next clause mark, keeps the rest |
 //! | typing its next character | types it; the guess keeps the rest |
 //! | anything else | puts the guess away, then does what it does |
@@ -63,6 +63,27 @@ const CLOSERS: &[char] = &[
     '\'',
 ];
 
+/// The openers of the closers that come in pairs, to tell a quotation the
+/// guess opens and closes itself from the one the caret is already inside.
+const OPENERS: &[(char, char)] = &[
+    ('“', '”'),
+    ('‘', '’'),
+    ('「', '」'),
+    ('『', '』'),
+    ('（', '）'),
+    ('《', '》'),
+    ('【', '】'),
+    ('〔', '〕'),
+    ('〈', '〉'),
+    ('［', '］'),
+    ('｛', '｝'),
+    ('﹁', '﹂'),
+    ('﹃', '﹄'),
+    ('(', ')'),
+    ('[', ']'),
+    ('{', '}'),
+];
+
 /// **Which state a guess was asked for**: the buffer, its revision and the
 /// caret. An answer that arrives for any other is about text the writer has
 /// moved on from, and is dropped.
@@ -103,11 +124,12 @@ pub(super) struct Ghost {
 ///
 /// One sentence at most: up to its end and the closing marks after it. With no
 /// end, up to the last clause mark; with neither, the answer only if it is
-/// short. Never past a line break, never ending in spaces, and never only what
-/// already stands after the caret (`after`): the closing 」 the model wrote
-/// again is not a guess.
+/// short. Never past a line break, never ending in spaces, and never past
+/// the mark that closes what the caret is inside ([`before_the_closer`]): the
+/// closing 」 already after the caret is not written twice.
 pub fn cut_ghost(raw: &str, after: &str) -> Option<String> {
     let line = raw.split(['\n', '\r']).next().unwrap_or("");
+    let line = before_the_closer(line, after);
     let chars: Vec<char> = line.chars().collect();
     let kept: String = match sentence_end(&chars) {
         Some(end) => chars[..end].iter().collect(),
@@ -122,6 +144,43 @@ pub fn cut_ghost(raw: &str, after: &str) -> Option<String> {
         return None;
     }
     Some(kept.to_string())
+}
+
+/// **The guess up to the mark that closes what the caret is inside**: with
+/// `after` beginning with a closing mark, the guess stops before its first
+/// mark of that kind that it did not open itself (`走吧。」` before `」` is
+/// `走吧。`), so taking it never writes the closer a second time. An
+/// apostrophe between letters is no closing quote.
+fn before_the_closer<'a>(line: &'a str, after: &str) -> &'a str {
+    let Some(closer) = after
+        .trim_start()
+        .chars()
+        .next()
+        .filter(|c| CLOSERS.contains(c))
+    else {
+        return line;
+    };
+    let opener = OPENERS.iter().find(|(_, c)| *c == closer).map(|(o, _)| *o);
+    let chars: Vec<(usize, char)> = line.char_indices().collect();
+    let mut depth = 0usize;
+    for (i, &(at, c)) in chars.iter().enumerate() {
+        if Some(c) == opener {
+            depth += 1;
+        } else if c == closer {
+            let letter = |j: Option<usize>| {
+                j.and_then(|j| chars.get(j))
+                    .is_some_and(|&(_, c)| c.is_alphanumeric())
+            };
+            if matches!(c, '\'' | '’') && letter(i.checked_sub(1)) && letter(Some(i + 1)) {
+                continue;
+            }
+            match depth {
+                0 => return &line[..at],
+                _ => depth -= 1,
+            }
+        }
+    }
+    line
 }
 
 /// Whether `chars[i]` ends a sentence.
@@ -214,8 +273,12 @@ impl Editor {
         self.ghost_text
     }
 
-    /// Turn the asking after a pause on or off, as `[ghost_text] on` says.
+    /// Turn the asking after a pause on or off, as `[ghost_text] on` and
+    /// `:ghost-text` say. Turning it off puts a guess away.
     pub fn set_ghost_text_on(&mut self, on: bool) {
+        if self.ghost_text && !on {
+            self.clear_ghost();
+        }
         self.ghost_text = on;
     }
 
@@ -478,10 +541,13 @@ impl Editor {
             Layout::Vertical => Key::Down,
             _ => Key::Right,
         };
-        let drawn = !self.ghost_drawn(self.cursor_line()).is_empty();
+        // **Only what is drawn is written**: a wrapped row may show part of
+        // the guess, and the rest is kept for the row the caret goes on to.
+        let drawn = self.ghost_drawn(self.cursor_line());
+        let shown = !drawn.is_empty();
         match key {
-            Key::Tab if drawn => self.take_ghost(text.chars().count(), key),
-            key if key == forward && drawn => self.take_ghost(clause_len(&text), key),
+            Key::Tab if shown => self.take_ghost(drawn.chars().count(), key),
+            key if key == forward && shown => self.take_ghost(clause_len(&drawn), key),
             // Typed as any character is; settled once the key is done.
             Key::Char(c) if text.starts_with(c) => {
                 if let Some(ghost) = self.ghost.as_mut() {
@@ -519,6 +585,14 @@ impl Editor {
                 keys.pop();
             }
             self.record_typed_text(&took);
+        }
+        // **So does what `.` plays**, as for a word the completion panel
+        // wrote ([`Self::rerecord_keys`]): replayed, `Tab` would indent.
+        if !self.repeating_edit && !self.expanding_alias {
+            if self.edit_keys.last() == Some(&key) {
+                self.edit_keys.pop();
+            }
+            self.edit_keys.extend(Self::literal_keys(&took));
         }
         self.set_ghost(rest);
     }
@@ -760,6 +834,23 @@ mod tests {
         assert_eq!(cut_ghost("」", "」"), None);
         assert_eq!(cut_ghost("）", " ）"), None);
         assert_eq!(cut_ghost("他說。", "」"), Some("他說。".into()));
+    }
+
+    #[test]
+    fn a_closer_after_the_caret_is_not_written_twice() {
+        assert_eq!(cut_ghost("走吧。」她說。", "」"), Some("走吧。".into()));
+        assert_eq!(cut_ghost("走吧。」", "」"), Some("走吧。".into()));
+        assert_eq!(cut_ghost("好」", " 」"), Some("好".into()));
+        assert_eq!(
+            cut_ghost("他叫「阿明」的那個人。」", "」"),
+            Some("他叫「阿明」的那個人。".into()),
+            "a pair the guess opens itself"
+        );
+        assert_eq!(
+            cut_ghost("it's late.' Then", "'"),
+            Some("it's late.".into())
+        );
+        assert_eq!(cut_ghost("走吧。」", ""), Some("走吧。」".into()));
     }
 
     #[test]
