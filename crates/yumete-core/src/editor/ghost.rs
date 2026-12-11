@@ -40,6 +40,10 @@ use crate::markdown::{Block, Kind};
 /// small local model reads quickly.
 pub const GHOST_PROMPT_CHARS: usize = 1500;
 
+/// How much text after the caret a request carries for a model that fills
+/// in the middle: enough for it to see where the passage goes next.
+pub const GHOST_SUFFIX_CHARS: usize = 500;
+
 /// The longest answer kept whole when it has no mark to cut at: a few words
 /// are a guess, and a long run with no punctuation is a model that lost the
 /// thread.
@@ -108,6 +112,9 @@ pub struct GhostAsk {
     /// What stands after the caret on its line: closing marks and spaces,
     /// or nothing.
     pub after: String,
+    /// The text after the caret, for a model that fills in the middle;
+    /// `None` when it was not asked for.
+    pub suffix: Option<String>,
 }
 
 /// The guess standing.
@@ -317,13 +324,15 @@ impl Editor {
     /// the caret on its line; and not in front matter, code, a table or maths.
     /// The prompt is the text before the caret by whole paragraphs, from a
     /// heading at most, up to `max_chars` ([`GHOST_PROMPT_CHARS`] is the
-    /// usual).
+    /// usual). With `suffix_chars` the text after the caret goes too, up to
+    /// that many characters ([`GHOST_SUFFIX_CHARS`] is the usual); without
+    /// it none is read.
     ///
     /// `None` too while a guess stands: it is the answer for this state.
     ///
     /// Warning: **the front end must also check that no code is being
     /// composed**, which the core cannot see.
-    pub fn ghost_request(&self, max_chars: usize) -> Option<GhostAsk> {
+    pub fn ghost_request(&self, max_chars: usize, suffix_chars: Option<usize>) -> Option<GhostAsk> {
         // A guess already standing here is the answer.
         if self.ghost_standing().is_some() {
             return None;
@@ -335,6 +344,7 @@ impl Editor {
             prompt,
             from,
             after,
+            suffix: suffix_chars.map(|max| self.ghost_suffix(line, max)),
         })
     }
 
@@ -517,6 +527,40 @@ impl Editor {
             (top, titled, from) = (up, up_titled, start);
         }
         (from, rope.slice(from..head).to_string())
+    }
+
+    /// **The text after the caret**, for a model that fills in the middle.
+    ///
+    /// The rest of the caret's paragraph and the paragraphs after it, whole
+    /// while they fit in `max`, up to a heading, which does not go in: the
+    /// next section is about something else. The caret's own paragraph
+    /// longer than `max` is cut at `max`. Spaces and line ends at its end
+    /// are left off.
+    fn ghost_suffix(&self, line: usize, max: usize) -> String {
+        let rope = self.current_buffer().rope();
+        let head = self.sel.head().min(rope.len_chars());
+        let reach = head + max;
+        let mut end = rope.len_chars().min(reach);
+        let mut cut = None;
+        for l in line + 1..rope.len_lines() {
+            let start = rope.line_to_char(l);
+            if start > reach {
+                break;
+            }
+            if matches!(self.scanned_block(l), Block::Heading(_)) {
+                end = start;
+                cut = None;
+                break;
+            }
+            if blank(&rope.line(l).to_string()) {
+                cut = Some(start);
+            }
+        }
+        // More than fits: back to the last paragraph that does, if any.
+        if end == reach && rope.len_chars() > reach {
+            end = cut.unwrap_or(reach);
+        }
+        rope.slice(head..end).to_string().trim_end().to_string()
     }
 
     /// The guess, if it is still about the state it was made for and may

@@ -4092,13 +4092,21 @@ pub struct GhostTextConfig {
     /// Whether a pause asks. Off, the action `ghost_text_ask` still asks,
     /// so a key bound to it is the way to ask only by hand.
     pub on: bool,
-    /// Where `llama-server` listens: `http://host:port`, with a path after
-    /// it when the server hangs its own from one. Nothing leaves the
-    /// machine while it names this machine.
+    /// Which server listens at `endpoint`, and so which requests it takes.
+    pub server: GhostServer,
+    /// Where the server listens: `http://host:port`, with a path after it
+    /// when the server hangs its own from one. Nothing leaves the machine
+    /// while it names this machine.
     pub endpoint: String,
+    /// The model the server is to run, by its name there. Ollama needs one;
+    /// `llama-server` runs the model it was started with and ignores it.
+    pub model: String,
     /// How long the keys are still before the model is asked, in
     /// milliseconds.
     pub pause: usize,
+    /// Whether the text after the caret goes too, for a model trained to
+    /// fill in the middle.
+    pub infill: bool,
 }
 
 /// Where `llama-server` listens unless told otherwise.
@@ -4108,8 +4116,36 @@ impl Default for GhostTextConfig {
     fn default() -> GhostTextConfig {
         GhostTextConfig {
             on: false,
+            server: GhostServer::default(),
             endpoint: DEFAULT_GHOST_ENDPOINT.to_string(),
+            model: String::new(),
             pause: 500,
+            infill: false,
+        }
+    }
+}
+
+/// **`[ghost_text] server`**: which program answers at the endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum GhostServer {
+    /// llama.cpp's `llama-server`: `/completion`, and `/infill` to fill in
+    /// the middle.
+    #[default]
+    Llama,
+    /// Ollama: `/api/generate`, with a model named.
+    Ollama,
+}
+
+impl GhostServer {
+    /// The names the config writes, in the order a complaint lists them.
+    pub const NAMES: &'static [&'static str] = &["llama", "ollama"];
+
+    /// Read a name, or `None` for a typo.
+    pub fn parse(word: &str) -> Option<GhostServer> {
+        match word {
+            "llama" => Some(GhostServer::Llama),
+            "ollama" => Some(GhostServer::Ollama),
+            _ => None,
         }
     }
 }
@@ -4721,6 +4757,13 @@ impl Config {
             &raw.export.vertical_latin,
             VerticalLatin::parse,
             VerticalLatin::NAMES,
+        );
+        check_word(
+            problems,
+            "[ghost_text] server",
+            &raw.ghost_text.server,
+            GhostServer::parse,
+            GhostServer::NAMES,
         );
 
         match &raw.keys.preset {
@@ -5586,8 +5629,11 @@ struct RawExport {
 #[serde(deny_unknown_fields)]
 struct RawGhostText {
     on: Option<bool>,
+    server: Option<String>,
     endpoint: Option<String>,
+    model: Option<String>,
     pause: Option<usize>,
+    infill: Option<bool>,
 }
 
 /// One command a language declares, as it is written in the file.
@@ -6154,8 +6200,11 @@ impl RawConfig {
             ghost_text,
             RawGhostText {
                 on,
+                server,
                 endpoint,
+                model,
                 pause,
+                infill,
             }
         );
         overlay!(
@@ -6932,9 +6981,15 @@ fn panel_into(raw: RawPanel, out: &mut PanelConfig, problems: &mut Vec<String>) 
 
 /// **`[ghost_text]` into `out`**: the pause held to its declared range.
 fn ghost_text_into(raw: RawGhostText, out: &mut GhostTextConfig, problems: &mut Vec<String>) {
-    take!(raw => out; on);
+    take!(raw => out; on, infill);
+    if let Some(server) = raw.server.as_deref().and_then(GhostServer::parse) {
+        out.server = server;
+    }
     if let Some(endpoint) = raw.endpoint {
         out.endpoint = endpoint.trim().to_string();
+    }
+    if let Some(model) = raw.model {
+        out.model = model.trim().to_string();
     }
     if let Some(wait) = raw.pause {
         out.pause = as_declared(problems, "ghost_text", "pause", wait, wait);

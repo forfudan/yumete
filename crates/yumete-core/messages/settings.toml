@@ -1431,6 +1431,30 @@ zhs = "llama-server 的地址，只认 http://主机:端口"
 en = "where llama-server listens, as http://host:port"
 
 [[message]]
+# 設置：續寫也看光標後的文字（草稿）
+key = "settings.ghost-text.infill"
+zhs = "续写看后文"
+en = "ghost-text infill"
+
+[[message]]
+# 設置：續寫也看光標後的文字——一句话（草稿）
+key = "settings.ghost-text.infill.hint"
+zhs = "光标后的文字也发给模型，让它填中间；要用为填中间训练过的模型"
+en = "send the text after the cursor too, so the model fills in the middle; needs a model trained for it"
+
+[[message]]
+# 設置：續寫用的模型名（草稿）
+key = "settings.ghost-text.model"
+zhs = "续写模型名"
+en = "ghost-text model name"
+
+[[message]]
+# 設置：續寫用的模型名——一句话（草稿）
+key = "settings.ghost-text.model.hint"
+zhs = "Ollama 里的模型名，如 ollama list 所列；llama-server 不看这一项"
+en = "the model's name in Ollama, as ollama list shows it; llama-server ignores it"
+
+[[message]]
 # 設置：續寫（草稿）
 key = "settings.ghost-text.on"
 zhs = "续写"
@@ -1453,6 +1477,18 @@ en = "ghost-text pause"
 key = "settings.ghost-text.pause.hint"
 zhs = "停下多少毫秒后问模型"
 en = "how many milliseconds of stillness before the model is asked"
+
+[[message]]
+# 設置：續寫由哪個程序答（草稿）
+key = "settings.ghost-text.server"
+zhs = "续写服务"
+en = "ghost-text server"
+
+[[message]]
+# 設置：續寫由哪個程序答——一句话（草稿）
+key = "settings.ghost-text.server.hint"
+zhs = "回答续写的程序：llama.cpp 的 llama-server，或 Ollama"
+en = "the program that answers: llama.cpp's llama-server, or Ollama"
 
 [[message]]
 # 設置面板：組——配色
@@ -2077,6 +2113,18 @@ en = "full: every level (errors, warnings, info, hints)"
 key = "settings.pick.eol-diagnostics.off"
 zhs = "关闭"
 en = "off"
+
+[[message]]
+# 設置：續寫服務——llama-server（草稿）
+key = "settings.pick.ghost-server.llama"
+zhs = "llama-server"
+en = "llama-server"
+
+[[message]]
+# 設置：續寫服務——Ollama（草稿）
+key = "settings.pick.ghost-server.ollama"
+zhs = "Ollama"
+en = "Ollama"
 
 [[message]]
 # 設置：纸面——自己画纸

@@ -653,6 +653,17 @@ pub const IME_ANNOTATION_WAYS: &[Choice] = &[
     },
 ];
 
+const GHOST_SERVER_WAYS: &[Choice] = &[
+    Choice {
+        word: "llama",
+        label: "settings.pick.ghost-server.llama",
+    },
+    Choice {
+        word: "ollama",
+        label: "settings.pick.ghost-server.ollama",
+    },
+];
+
 const PANEL_PREEDIT_WAYS: &[Choice] = &[
     Choice {
         word: "off",
@@ -2013,12 +2024,30 @@ pub const SETTINGS: &[Setting] = &[
     },
     Setting {
         table: "ghost_text",
+        key: "server",
+        group: Group::Editing,
+        kind: Kind::Pick(GHOST_SERVER_WAYS),
+        label: "settings.ghost-text.server",
+        hint: "settings.ghost-text.server.hint",
+        factory: r#""llama""#,
+    },
+    Setting {
+        table: "ghost_text",
         key: "endpoint",
         group: Group::Editing,
         kind: Kind::Text,
         label: "settings.ghost-text.endpoint",
         hint: "settings.ghost-text.endpoint.hint",
         factory: r#""http://127.0.0.1:8080""#,
+    },
+    Setting {
+        table: "ghost_text",
+        key: "model",
+        group: Group::Editing,
+        kind: Kind::Text,
+        label: "settings.ghost-text.model",
+        hint: "settings.ghost-text.model.hint",
+        factory: r#""""#,
     },
     Setting {
         table: "ghost_text",
@@ -2033,6 +2062,15 @@ pub const SETTINGS: &[Setting] = &[
         label: "settings.ghost-text.pause",
         hint: "settings.ghost-text.pause.hint",
         factory: "500",
+    },
+    Setting {
+        table: "ghost_text",
+        key: "infill",
+        group: Group::Editing,
+        kind: Kind::Tick,
+        label: "settings.ghost-text.infill",
+        hint: "settings.ghost-text.infill.hint",
+        factory: "false",
     },
     // ---- 文件 --------------------------------------------------------------
     Setting {

@@ -379,6 +379,12 @@ zhs = "已复制 {0} 个字到系统剪贴板"
 en = "copied {0|character|characters} to the system clipboard"
 
 [[message]]
+# 選了 Ollama 而沒寫模型名，一次會話只說一次（草稿）
+key = "edit.ghost-text-no-model"
+zhs = "Ollama 需要模型名：请设置 [ghost_text] model"
+en = "Ollama needs a model: set [ghost_text] model"
+
+[[message]]
 # :ghost-text 關掉（草稿）
 key = "edit.ghost-text-off"
 zhs = "续写：关"
@@ -389,6 +395,12 @@ en = "ghost text: off"
 key = "edit.ghost-text-on"
 zhs = "续写：开(停顿时在光标后猜下文)"
 en = "ghost text: on (a pause guesses the rest of the sentence)"
+
+[[message]]
+# 續寫模型答了一個錯誤，一次會話只說一次；{0} 是 endpoint，{1} 是它說的話（草稿）
+key = "edit.ghost-text-refused"
+zhs = "续写模型 {0} 回答：{1}"
+en = "the ghost-text model at {0} said: {1}"
 
 [[message]]
 # 續寫模型連不上或答得不對，一次會話只說一次；{0} 是 endpoint（草稿）

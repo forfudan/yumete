@@ -1,7 +1,9 @@
 //! **The talk with the model behind ghost text**, as bytes: the request
-//! llama.cpp's `llama-server` answers at `POST /completion`, and the reading
-//! of its answer. No socket here: the front end owns the connection
-//! (`yumete-tui`'s `ghost_text.rs`), so all of this is tested on strings.
+//! and the reading of its answer, for two servers. llama.cpp's
+//! `llama-server` continues text at `POST /completion` and fills in the
+//! middle at `POST /infill`; Ollama does both at `POST /api/generate`. No
+//! socket here: the front end owns the connection (`yumete-tui`'s
+//! `ghost_text.rs`), so all of this is tested on strings.
 //!
 //! Plain HTTP/1.1 to `http://host:port[/base]` and nothing more: the model is
 //! meant to run on the writer's own machine, and a library for TLS, proxies
@@ -61,26 +63,97 @@ impl Endpoint {
     }
 }
 
-/// The JSON `/completion` is sent: the prompt, a sentence's worth of tokens,
-/// one line, the server's prompt cache, and no streaming.
-pub fn body(prompt: &str) -> String {
-    serde_json::json!({
-        "prompt": prompt,
-        "n_predict": PREDICT,
-        "cache_prompt": true,
-        "stop": ["\n"],
-        "t_max_predict_ms": MODEL_MS,
-        "stream": false,
-    })
-    .to_string()
+/// **Which program listens at the endpoint**, and so which request it takes
+/// and where its words are in the answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Server {
+    /// llama.cpp's `llama-server`, running the one model it was started with.
+    Llama,
+    /// Ollama, running the model the request names.
+    Ollama,
+}
+
+/// **What the model is asked.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Query<'a> {
+    pub server: Server,
+    /// The model by its name on the server; `llama-server` is not told.
+    pub model: &'a str,
+    /// The text before the caret.
+    pub prompt: &'a str,
+    /// The text after it, for a model that fills in the middle. `None` or
+    /// empty asks for the plain continuation, which any model can give.
+    pub suffix: Option<&'a str>,
+}
+
+impl Query<'_> {
+    /// The text after the caret, when there is some to send.
+    fn infill(&self) -> Option<&str> {
+        self.suffix.filter(|s| !s.is_empty())
+    }
+
+    /// The path the request goes to, after the endpoint's base.
+    fn path(&self) -> &'static str {
+        match (self.server, self.infill()) {
+            (Server::Llama, None) => "/completion",
+            (Server::Llama, Some(_)) => "/infill",
+            (Server::Ollama, _) => "/api/generate",
+        }
+    }
+}
+
+/// **The JSON sent**: the text, a sentence's worth of tokens, one line, and
+/// no streaming; `llama-server` also keeps what it has read and stops
+/// itself after [`MODEL_MS`].
+///
+/// Warning: **Ollama's `raw` only goes without a suffix.** Raw, the prompt
+/// reaches the model as written, past the chat template an instruct model
+/// would wrap it in; but the template is also where Ollama puts the suffix
+/// and the model's fill-in-the-middle marks, so a raw request with a suffix
+/// would have it dropped without a word.
+pub fn body(query: &Query) -> String {
+    let json = match (query.server, query.infill()) {
+        (Server::Llama, None) => serde_json::json!({
+            "prompt": query.prompt,
+            "n_predict": PREDICT,
+            "cache_prompt": true,
+            "stop": ["\n"],
+            "t_max_predict_ms": MODEL_MS,
+            "stream": false,
+        }),
+        (Server::Llama, Some(suffix)) => serde_json::json!({
+            "input_prefix": query.prompt,
+            "input_suffix": suffix,
+            "n_predict": PREDICT,
+            "cache_prompt": true,
+            "stop": ["\n"],
+            "t_max_predict_ms": MODEL_MS,
+            "stream": false,
+        }),
+        (Server::Ollama, None) => serde_json::json!({
+            "model": query.model,
+            "prompt": query.prompt,
+            "raw": true,
+            "stream": false,
+            "options": {"num_predict": PREDICT, "stop": ["\n"]},
+        }),
+        (Server::Ollama, Some(suffix)) => serde_json::json!({
+            "model": query.model,
+            "prompt": query.prompt,
+            "suffix": suffix,
+            "stream": false,
+            "options": {"num_predict": PREDICT, "stop": ["\n"]},
+        }),
+    };
+    json.to_string()
 }
 
 /// **The whole request**, head and body. `Connection: close`, so the answer
 /// ends where the connection does even from a server that sends no length.
-pub fn request(endpoint: &Endpoint, prompt: &str) -> Vec<u8> {
-    let body = body(prompt);
+pub fn request(endpoint: &Endpoint, query: &Query) -> Vec<u8> {
+    let body = body(query);
     let mut out = format!(
-        "POST {}/completion HTTP/1.1\r\n\
+        "POST {}{} HTTP/1.1\r\n\
          Host: {}\r\n\
          Content-Type: application/json\r\n\
          Accept: application/json\r\n\
@@ -88,6 +161,7 @@ pub fn request(endpoint: &Endpoint, prompt: &str) -> Vec<u8> {
          Connection: close\r\n\
          \r\n",
         endpoint.base,
+        query.path(),
         endpoint.address(),
         body.len()
     )
@@ -182,9 +256,8 @@ pub fn complete(bytes: &[u8]) -> bool {
     }
 }
 
-/// **The model's words, out of everything the server sent**: the `content`
-/// of a JSON answer with a 2xx status. Why not, otherwise, in a few words.
-pub fn answer(bytes: &[u8]) -> Result<String, String> {
+/// **The status and the whole body** of what the server sent.
+fn status_and_body(bytes: &[u8]) -> Result<(u16, Vec<u8>), String> {
     let (head, body) = split_head(bytes).ok_or("no HTTP answer")?;
     let status = head
         .lines()
@@ -199,16 +272,49 @@ pub fn answer(bytes: &[u8]) -> Result<String, String> {
         Framing::Chunked => dechunk(body)?.ok_or("the answer was cut short")?,
         Framing::Close => body.to_vec(),
     };
+    Ok((status, body))
+}
+
+/// **The model's words, out of everything the server sent**: the `content`
+/// of `llama-server`'s JSON answer or the `response` of Ollama's, with a 2xx
+/// status. Why not, otherwise, in a few words.
+pub fn answer(bytes: &[u8], server: Server) -> Result<String, String> {
+    let (status, body) = status_and_body(bytes)?;
     if !(200..300).contains(&status) {
         return Err(format!("HTTP {status}"));
     }
     let json: serde_json::Value =
         serde_json::from_slice(&body).map_err(|_| "the answer is not JSON".to_string())?;
-    json.get("content")
+    let field = match server {
+        Server::Llama => "content",
+        Server::Ollama => "response",
+    };
+    json.get(field)
         .and_then(serde_json::Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| "the answer has no content".to_string())
+        .ok_or_else(|| format!("the answer has no {field}"))
 }
+
+/// **What the server said was wrong**, when it answered with an error of
+/// its own: the `error` of Ollama's JSON (`model "x" not found`), or its
+/// `message` in `llama-server`'s (a model with no infill). `None` for a
+/// good answer, or one that says nothing a writer could act on.
+pub fn refusal(bytes: &[u8]) -> Option<String> {
+    let (status, body) = status_and_body(bytes).ok()?;
+    if (200..300).contains(&status) {
+        return None;
+    }
+    let json: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    let error = json.get("error")?;
+    let said = error
+        .as_str()
+        .or_else(|| error.get("message").and_then(serde_json::Value::as_str))?;
+    let said = said.split(['\n', '\r']).next().unwrap_or("").trim();
+    (!said.is_empty()).then(|| said.chars().take(REFUSAL_CHARS).collect())
+}
+
+/// The most of a server's error that is said: one line of the status row.
+const REFUSAL_CHARS: usize = 120;
 
 #[cfg(test)]
 mod tests {
@@ -216,6 +322,33 @@ mod tests {
 
     fn local() -> Endpoint {
         Endpoint::parse("http://127.0.0.1:8080").unwrap()
+    }
+
+    /// `prompt` asked of `server` as a plain continuation.
+    fn plain(server: Server, prompt: &str) -> Query<'_> {
+        Query {
+            server,
+            model: "",
+            prompt,
+            suffix: None,
+        }
+    }
+
+    /// The request for `query`, as its first line and its JSON.
+    fn sent(query: &Query) -> (String, serde_json::Value) {
+        let text = String::from_utf8(request(&local(), query)).unwrap();
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        assert!(head.contains(&format!("\r\nContent-Length: {}", body.len())));
+        let first = head.lines().next().unwrap_or("").to_string();
+        (first, serde_json::from_str(body).unwrap())
+    }
+
+    /// A 200 answer whose body is `body`.
+    fn ok(body: &str) -> String {
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
     }
 
     #[test]
@@ -249,7 +382,7 @@ mod tests {
 
     #[test]
     fn the_request_posts_the_prompt_to_completion() {
-        let bytes = request(&local(), "The rain had stopped, and");
+        let bytes = request(&local(), &plain(Server::Llama, "The rain had stopped, and"));
         let text = String::from_utf8(bytes).unwrap();
         let (head, body) = text.split_once("\r\n\r\n").unwrap();
         let mut lines = head.lines();
@@ -270,13 +403,13 @@ mod tests {
     #[test]
     fn the_base_path_goes_before_completion() {
         let endpoint = Endpoint::parse("http://localhost:8081/v1").unwrap();
-        let text = String::from_utf8(request(&endpoint, "x")).unwrap();
+        let text = String::from_utf8(request(&endpoint, &plain(Server::Llama, "x"))).unwrap();
         assert!(text.starts_with("POST /v1/completion HTTP/1.1\r\nHost: localhost:8081\r\n"));
     }
 
     #[test]
     fn a_prompt_in_any_script_is_counted_in_bytes() {
-        let text = String::from_utf8(request(&local(), "雨停了，")).unwrap();
+        let text = String::from_utf8(request(&local(), &plain(Server::Llama, "雨停了，"))).unwrap();
         let (head, body) = text.split_once("\r\n\r\n").unwrap();
         assert!(head.contains(&format!("Content-Length: {}", body.len())));
         assert!(body.len() > body.chars().count());
@@ -290,11 +423,14 @@ mod tests {
             body.len()
         );
         assert!(complete(raw.as_bytes()));
-        assert_eq!(answer(raw.as_bytes()).unwrap(), " the streets shone.");
+        assert_eq!(
+            answer(raw.as_bytes(), Server::Llama).unwrap(),
+            " the streets shone."
+        );
         // Less than the length says is not whole yet.
         let short = &raw.as_bytes()[..raw.len() - 3];
         assert!(!complete(short));
-        assert!(answer(short).is_err());
+        assert!(answer(short, Server::Llama).is_err());
     }
 
     #[test]
@@ -304,7 +440,7 @@ mod tests {
                    a;ext=1\r\nnt\":\"ok.\"}\r\n\
                    0\r\nX-Trailer: 1\r\n\r\n";
         assert!(complete(raw.as_bytes()));
-        assert_eq!(answer(raw.as_bytes()).unwrap(), "ok.");
+        assert_eq!(answer(raw.as_bytes(), Server::Llama).unwrap(), "ok.");
         assert!(!complete(&raw.as_bytes()[..raw.len() - 20]));
     }
 
@@ -345,31 +481,164 @@ mod tests {
         let raw = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\
                    3\r\n{\"cXX\r\n0\r\n\r\n";
         assert!(complete(raw.as_bytes()), "nothing to wait for");
-        assert!(answer(raw.as_bytes()).is_err());
+        assert!(answer(raw.as_bytes(), Server::Llama).is_err());
         let raw = format!(
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{{}}",
             usize::MAX
         );
         assert!(!complete(raw.as_bytes()));
-        assert!(answer(raw.as_bytes()).is_err());
+        assert!(answer(raw.as_bytes(), Server::Llama).is_err());
     }
 
     #[test]
     fn an_answer_until_the_server_closes() {
         let raw = "HTTP/1.0 200 OK\r\n\r\n{\"content\":\"and then\"}";
         assert!(!complete(raw.as_bytes()), "only the close says it is whole");
-        assert_eq!(answer(raw.as_bytes()).unwrap(), "and then");
+        assert_eq!(answer(raw.as_bytes(), Server::Llama).unwrap(), "and then");
     }
 
     #[test]
     fn a_bad_answer_says_why() {
         let refused = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 2\r\n\r\n{}";
-        assert_eq!(answer(refused.as_bytes()).unwrap_err(), "HTTP 503");
+        assert_eq!(
+            answer(refused.as_bytes(), Server::Llama).unwrap_err(),
+            "HTTP 503"
+        );
         let not_json = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello";
-        assert!(answer(not_json.as_bytes()).is_err());
+        assert!(answer(not_json.as_bytes(), Server::Llama).is_err());
         let no_content = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
-        assert!(answer(no_content.as_bytes()).is_err());
-        assert!(answer(b"SSH-2.0-OpenSSH\r\n\r\n").is_err());
-        assert!(answer(b"").is_err());
+        assert!(answer(no_content.as_bytes(), Server::Llama).is_err());
+        assert!(answer(b"SSH-2.0-OpenSSH\r\n\r\n", Server::Llama).is_err());
+        assert!(answer(b"", Server::Llama).is_err());
+    }
+
+    #[test]
+    fn llama_server_fills_in_the_middle_at_infill() {
+        let query = Query {
+            server: Server::Llama,
+            model: "ignored",
+            prompt: "The rain had stopped,",
+            suffix: Some(" The streets were empty."),
+        };
+        let (first, json) = sent(&query);
+        assert_eq!(first, "POST /infill HTTP/1.1");
+        assert_eq!(json["input_prefix"], "The rain had stopped,");
+        assert_eq!(json["input_suffix"], " The streets were empty.");
+        assert_eq!(json["n_predict"], 48);
+        assert_eq!(json["cache_prompt"], true);
+        assert_eq!(json["stop"], serde_json::json!(["\n"]));
+        assert_eq!(json["stream"], false);
+        assert!(json.get("prompt").is_none() && json.get("model").is_none());
+        let raw = ok(r#"{"content":" and the wind dropped.","stop":true}"#);
+        assert_eq!(
+            answer(raw.as_bytes(), Server::Llama).unwrap(),
+            " and the wind dropped."
+        );
+    }
+
+    #[test]
+    fn an_empty_suffix_asks_for_the_plain_continuation() {
+        let query = Query {
+            suffix: Some(""),
+            ..plain(Server::Llama, "x")
+        };
+        assert_eq!(sent(&query).0, "POST /completion HTTP/1.1");
+        let query = Query {
+            suffix: Some(""),
+            ..plain(Server::Ollama, "x")
+        };
+        assert_eq!(sent(&query).1["raw"], true);
+    }
+
+    #[test]
+    fn ollama_is_asked_at_api_generate_by_model_and_raw() {
+        let query = Query {
+            model: "qwen3:1.7b",
+            ..plain(Server::Ollama, "The rain had stopped, and")
+        };
+        let (first, json) = sent(&query);
+        assert_eq!(first, "POST /api/generate HTTP/1.1");
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "model": "qwen3:1.7b",
+                "prompt": "The rain had stopped, and",
+                "raw": true,
+                "stream": false,
+                "options": {"num_predict": 48, "stop": ["\n"]},
+            })
+        );
+        let endpoint = Endpoint::parse("http://localhost:11434/").unwrap();
+        let text = String::from_utf8(request(&endpoint, &query)).unwrap();
+        assert!(text.starts_with("POST /api/generate HTTP/1.1\r\nHost: localhost:11434\r\n"));
+    }
+
+    /// With a suffix the request is not raw: Ollama's template is what puts
+    /// the suffix in.
+    #[test]
+    fn ollama_takes_a_suffix_through_its_template() {
+        let query = Query {
+            server: Server::Ollama,
+            model: "qwen2.5-coder:1.5b",
+            prompt: "The rain had stopped,",
+            suffix: Some(" The streets were empty."),
+        };
+        let (first, json) = sent(&query);
+        assert_eq!(first, "POST /api/generate HTTP/1.1");
+        assert_eq!(json["suffix"], " The streets were empty.");
+        assert_eq!(json["prompt"], "The rain had stopped,");
+        assert_eq!(json["model"], "qwen2.5-coder:1.5b");
+        assert!(json.get("raw").is_none(), "{json}");
+        assert_eq!(json["options"]["num_predict"], 48);
+    }
+
+    #[test]
+    fn ollamas_words_are_its_response() {
+        let raw = ok(r#"{"model":"m","response":" and the wind dropped.","done":true}"#);
+        assert_eq!(
+            answer(raw.as_bytes(), Server::Ollama).unwrap(),
+            " and the wind dropped."
+        );
+        assert!(
+            answer(raw.as_bytes(), Server::Llama).is_err(),
+            "no content in it"
+        );
+        let llama = ok(r#"{"content":"x"}"#);
+        assert!(answer(llama.as_bytes(), Server::Ollama).is_err());
+    }
+
+    #[test]
+    fn a_servers_own_error_is_kept_to_say() {
+        let body = r#"{"error":"model \"nothing\" not found, try pulling it first"}"#;
+        let raw = format!(
+            "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        assert_eq!(
+            refusal(raw.as_bytes()).as_deref(),
+            Some(r#"model "nothing" not found, try pulling it first"#)
+        );
+        assert!(answer(raw.as_bytes(), Server::Ollama).is_err());
+        let body = r#"{"error":{"code":501,"message":"Infill is not supported by this model","type":"not_supported_error"}}"#;
+        let raw = format!(
+            "HTTP/1.1 501 Not Implemented\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        assert_eq!(
+            refusal(raw.as_bytes()).as_deref(),
+            Some("Infill is not supported by this model")
+        );
+        assert_eq!(refusal(ok(r#"{"error":"x"}"#).as_bytes()), None, "a 2xx");
+        let bare = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 2\r\n\r\n{}";
+        assert_eq!(refusal(bare.as_bytes()), None, "nothing said");
+        let long = format!(r#"{{"error":"{}"}}"#, "x".repeat(500));
+        let raw = format!(
+            "HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\n\r\n{long}",
+            long.len()
+        );
+        assert_eq!(
+            refusal(raw.as_bytes()).map(|s| s.len()),
+            Some(REFUSAL_CHARS)
+        );
     }
 }

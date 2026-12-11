@@ -1,8 +1,9 @@
-//! Ghost text against a fake `llama-server`: a pause asks, the answer is
-//! drawn, `Tab` takes it; nothing is asked under a code being composed; a
-//! key during the request drops its answer; a key bound to
+//! Ghost text against a fake `llama-server` and a fake Ollama: a pause asks,
+//! the answer is drawn, `Tab` takes it; nothing is asked under a code being
+//! composed; a key during the request drops its answer; a key bound to
 //! `ghost_text_ask` asks without the pause; an unreachable server is said
-//! once.
+//! once; an answer is kept and given again without asking; the text after
+//! the caret goes when `infill` says.
 
 use super::*;
 use crate::ghost_text::{answer_at_once, Ghosts};
@@ -17,21 +18,24 @@ static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const PAUSE: u64 = 60;
 
 /// A server that answers every request with `body` as `/completion`
-/// would, after `delay`, and hands over the body of each request it read.
+/// would, after `delay`, and hands over the body of each request it read,
+/// and its first line.
 struct Fake {
     endpoint: String,
     bodies: mpsc::Receiver<String>,
+    lines: mpsc::Receiver<String>,
 }
 
 fn fake(body: &'static str, delay: Duration, chunked: bool) -> Fake {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().unwrap().port();
     let (tell, bodies) = mpsc::channel();
+    let (tell_line, lines) = mpsc::channel();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { break };
-            let request = read_request(&mut stream);
-            if tell.send(request).is_err() {
+            let (line, request) = read_request(&mut stream);
+            if tell.send(request).is_err() || tell_line.send(line).is_err() {
                 break;
             }
             std::thread::sleep(delay);
@@ -56,11 +60,12 @@ fn fake(body: &'static str, delay: Duration, chunked: bool) -> Fake {
     Fake {
         endpoint: format!("http://127.0.0.1:{port}"),
         bodies,
+        lines,
     }
 }
 
-/// A request's body, read by its `Content-Length`.
-fn read_request(stream: &mut std::net::TcpStream) -> String {
+/// A request's first line and its body, read by its `Content-Length`.
+fn read_request(stream: &mut std::net::TcpStream) -> (String, String) {
     let mut got = Vec::new();
     let mut buf = [0u8; 4096];
     loop {
@@ -72,11 +77,13 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
                 .and_then(|n| n.trim().parse().ok())
                 .unwrap_or(0);
             if got.len() >= at + 4 + length {
-                return String::from_utf8_lossy(&got[at + 4..at + 4 + length]).into_owned();
+                let line = head.lines().next().unwrap_or("").to_string();
+                let body = String::from_utf8_lossy(&got[at + 4..at + 4 + length]).into_owned();
+                return (line, body);
             }
         }
         match stream.read(&mut buf) {
-            Ok(0) | Err(_) => return String::new(),
+            Ok(0) | Err(_) => return (String::new(), String::new()),
             Ok(n) => got.extend_from_slice(&buf[..n]),
         }
     }
@@ -450,4 +457,205 @@ fn the_setting_turned_off_puts_a_guess_away() {
     crate::settings::apply_to_editor(&config, &mut editor, None);
     assert!(!editor.ghost_text_on());
     assert_eq!(editor.ghost(), None);
+}
+
+/// The request a pause sent: its first line and its JSON.
+fn the_request(server: &Fake) -> (String, serde_json::Value) {
+    let body = server
+        .bodies
+        .recv_timeout(Duration::from_secs(5))
+        .expect("a request");
+    let line = server
+        .lines
+        .recv_timeout(Duration::from_secs(5))
+        .expect("its first line");
+    (line, serde_json::from_str(&body).expect("JSON"))
+}
+
+/// Ollama is asked at `/api/generate` for the model named, raw, and its
+/// `response` is the guess.
+#[test]
+fn ollama_is_asked_by_model_and_its_response_drawn() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(
+        r#"{"model":"base","response":"，路面還濕着。後來","done":true}"#,
+        Duration::ZERO,
+        false,
+    );
+    let mut config = config_for(&server.endpoint, true);
+    config.ghost_text.server = yumete_config::GhostServer::Ollama;
+    config.ghost_text.model = "base".to_string();
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false, false);
+    let (line, json) = the_request(&server);
+    assert_eq!(
+        line, "post /api/generate http/1.1",
+        "the head is read lowered"
+    );
+    assert_eq!(json["model"], "base");
+    assert_eq!(json["prompt"], "雨停了");
+    assert_eq!(json["raw"], true);
+    assert_eq!(json["stream"], false);
+    assert!(json.get("suffix").is_none(), "{json}");
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(editor.ghost(), Some("，路面還濕着。"));
+}
+
+/// Ollama with no model named is said once, and nothing is sent.
+#[test]
+fn ollama_without_a_model_is_said_once_and_not_asked() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(r#"{"response":"。"}"#, Duration::ZERO, false);
+    let mut config = config_for(&server.endpoint, true);
+    config.ghost_text.server = yumete_config::GhostServer::Ollama;
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    editor.set_status(String::new());
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    assert!(ghosts.turn(&mut editor, &config, false, false));
+    assert_eq!(editor.status(), say!("edit.ghost-text-no-model"));
+    editor.set_status(String::new());
+    pause(&mut ghosts);
+    assert!(!ghosts.turn(&mut editor, &config, false, false));
+    assert_eq!(editor.status(), "", "said once");
+    assert!(
+        server
+            .bodies
+            .recv_timeout(Duration::from_millis(300))
+            .is_err(),
+        "nothing sent"
+    );
+}
+
+/// A server's own error is said in its words.
+#[test]
+fn a_servers_own_error_is_said() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let body = r#"{"error":"model 'base' not found"}"#;
+    let answer = format!(
+        "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let endpoint = fake_raw(vec![answer]);
+    let mut config = config_for(&endpoint, true);
+    config.ghost_text.server = yumete_config::GhostServer::Ollama;
+    config.ghost_text.model = "base".to_string();
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false, false);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(
+        editor.status(),
+        say!(
+            "edit.ghost-text-refused",
+            endpoint.as_str(),
+            "model 'base' not found"
+        )
+    );
+}
+
+/// An answer is kept: back at the same text, after leaving it or undoing to
+/// it, the guess comes at once and nothing is sent. Another model forgets
+/// what was kept.
+#[test]
+fn a_kept_answer_is_given_again_without_asking() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(r#"{"content":"，天也亮了。"}"#, Duration::ZERO, false);
+    let mut config = config_for(&server.endpoint, true);
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false, false);
+    the_request(&server);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(ghosts.kept(), 1);
+
+    // Out of Insert and back to the same spot.
+    editor.on_key(Key::Esc);
+    editor.on_key(Key::Char('A'));
+    assert_eq!(editor.ghost(), None);
+    pause(&mut ghosts);
+    assert!(ghosts.turn(&mut editor, &config, false, false), "at once");
+    assert_eq!(editor.ghost(), Some("，天也亮了。"));
+
+    // Typed over and taken back: another revision, the same text.
+    editor.on_key(Key::Char('x'));
+    assert_eq!(editor.ghost(), None);
+    editor.on_key(Key::Backspace);
+    assert_eq!(editor.current_buffer().text(), "雨停了");
+    pause(&mut ghosts);
+    assert!(ghosts.turn(&mut editor, &config, false, false), "at once");
+    assert_eq!(editor.ghost(), Some("，天也亮了。"));
+    assert!(
+        server
+            .bodies
+            .recv_timeout(Duration::from_millis(300))
+            .is_err(),
+        "nothing sent for either"
+    );
+
+    // Another model: what was kept is forgotten, and the pause asks.
+    config.ghost_text.model = "another".to_string();
+    editor.on_key(Key::Esc);
+    editor.on_key(Key::Char('A'));
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false, false);
+    assert_eq!(ghosts.kept(), 0);
+    the_request(&server);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(ghosts.kept(), 1);
+}
+
+/// With `infill` the text after the caret goes too: to `/infill` for
+/// `llama-server`, as the suffix of a request that is not raw for Ollama.
+#[test]
+fn infill_sends_the_text_after_the_caret() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    for server_kind in [
+        yumete_config::GhostServer::Llama,
+        yumete_config::GhostServer::Ollama,
+    ] {
+        let server = fake(
+            r#"{"content":"，風也停了。","response":"，風也停了。"}"#,
+            Duration::ZERO,
+            false,
+        );
+        let mut config = config_for(&server.endpoint, true);
+        config.ghost_text.server = server_kind;
+        config.ghost_text.model = "fim".to_string();
+        config.ghost_text.infill = true;
+        let mut editor = writing("雨停了\n\n後來天晴了。");
+        editor.on_key(Key::Esc);
+        editor.on_key(Key::Char('g'));
+        editor.on_key(Key::Char('g'));
+        editor.on_key(Key::Char('A'));
+        assert_eq!(editor.cursor_line(), 0);
+        editor.set_ghost_text_on(true);
+        let mut ghosts = Ghosts::default();
+        pause(&mut ghosts);
+        ghosts.turn(&mut editor, &config, false, false);
+        let (line, json) = the_request(&server);
+        match server_kind {
+            yumete_config::GhostServer::Llama => {
+                assert_eq!(line, "post /infill http/1.1");
+                assert_eq!(json["input_prefix"], "雨停了");
+                assert_eq!(json["input_suffix"], "\n\n後來天晴了。");
+            }
+            yumete_config::GhostServer::Ollama => {
+                assert_eq!(line, "post /api/generate http/1.1");
+                assert_eq!(json["prompt"], "雨停了");
+                assert_eq!(json["suffix"], "\n\n後來天晴了。");
+                assert!(json.get("raw").is_none(), "{json}");
+            }
+        }
+        assert!(until_answered(&mut ghosts, &mut editor, &config));
+        assert_eq!(editor.ghost(), Some("，風也停了。"));
+    }
 }

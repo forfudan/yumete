@@ -521,31 +521,43 @@ fn every_count_the_panel_declares_is_held_coming_in() {
 }
 
 /// **`[ghost_text]` read in**: each key lands, the pause is held to its
-/// range and said, and a config without the table is the factory one.
+/// range and said, a server not known is said, and a config without the
+/// table is the factory one.
 #[test]
 fn the_ghost_text_table_reads_in() {
-    use yumete_config::{Config, GhostTextConfig};
+    use yumete_config::{Config, GhostServer, GhostTextConfig};
     assert_eq!(nothing_said().ghost_text, GhostTextConfig::default());
     assert_eq!(
         GhostTextConfig::default(),
         GhostTextConfig {
             on: false,
+            server: GhostServer::Llama,
             endpoint: "http://127.0.0.1:8080".to_string(),
+            model: String::new(),
             pause: 500,
+            infill: false,
         }
     );
     let read = Config::from_toml(
-        "[ghost_text]\non = true\nendpoint = \" http://localhost:9090/llm \"\npause = 800\n",
+        "[ghost_text]\non = true\nserver = \"ollama\"\n\
+         endpoint = \" http://localhost:11434 \"\nmodel = \" base \"\n\
+         pause = 800\ninfill = true\n",
     );
     assert_eq!(
         read.ghost_text,
         GhostTextConfig {
             on: true,
-            endpoint: "http://localhost:9090/llm".to_string(),
+            server: GhostServer::Ollama,
+            endpoint: "http://localhost:11434".to_string(),
+            model: "base".to_string(),
             pause: 800,
+            infill: true,
         }
     );
     let (held, said) = Config::from_toml_saying("[ghost_text]\npause = 20\n");
     assert_eq!(held.ghost_text.pause, 100);
     assert!(said.iter().any(|s| s.contains("pause")), "{said:?}");
+    let (held, said) = Config::from_toml_saying("[ghost_text]\nserver = \"vllm\"\n");
+    assert_eq!(held.ghost_text.server, GhostServer::Llama);
+    assert!(said.iter().any(|s| s.contains("server")), "{said:?}");
 }

@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::drawn::Ink;
-use crate::editor::ghost::GHOST_PROMPT_CHARS;
+use crate::editor::ghost::{GHOST_PROMPT_CHARS, GHOST_SUFFIX_CHARS};
 
 /// `text` in a fresh editor, in Insert at the end of `line`.
 fn writing_at_end_of(text: &str, line: usize) -> Editor {
@@ -27,13 +27,13 @@ fn drawn_guess(ed: &Editor) -> Option<(usize, String)> {
 }
 
 fn asks(ed: &Editor) -> bool {
-    ed.ghost_request(GHOST_PROMPT_CHARS).is_some()
+    ed.ghost_request(GHOST_PROMPT_CHARS, None).is_some()
 }
 
 #[test]
 fn a_guess_is_asked_for_at_the_end_of_the_writing() {
     let ed = writing_at_end_of("今天的風很大。", 0);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).expect("may ask");
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).expect("may ask");
     assert_eq!(ask.prompt, "今天的風很大。");
     assert_eq!((ask.from, ask.after.as_str()), (0, ""));
     assert_eq!(ask.key, ed.ghost_key());
@@ -59,7 +59,7 @@ fn before_closing_marks_and_spaces() {
     let mut ed = writing_at_end_of("他說：「明天見。」 ", 0);
     ed.on_key(Key::Left);
     ed.on_key(Key::Left);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).expect("may ask");
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).expect("may ask");
     assert_eq!(ask.after, "」 ");
     assert_eq!(ask.prompt, "他說：「明天見。");
 }
@@ -148,7 +148,7 @@ fn not_while_the_completion_panel_is_open() {
 fn the_prompt_goes_back_by_whole_paragraphs() {
     let text = "第一段寫完。\n\n第二段也寫完。\n\n第三段";
     let ed = writing_at_end_of(text, 4);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).unwrap();
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).unwrap();
     assert_eq!((ask.from, ask.prompt.as_str()), (0, text));
 }
 
@@ -156,24 +156,27 @@ fn the_prompt_goes_back_by_whole_paragraphs() {
 fn the_prompt_stops_at_a_heading_and_takes_it() {
     let text = "前言。\n\n# 第一章\n\n頭一段。\n第二行";
     let ed = writing_at_end_of(text, 5);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).unwrap();
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).unwrap();
     assert_eq!(ask.prompt, "# 第一章\n\n頭一段。\n第二行");
     let ed = writing_at_end_of("前言。\n\n# 標題\n緊接着標題", 3);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).unwrap();
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).unwrap();
     assert_eq!(ask.prompt, "# 標題\n緊接着標題");
 }
 
 #[test]
 fn the_prompt_takes_no_front_matter() {
     let ed = writing_at_end_of("---\ntitle: 題目\n---\n正文", 3);
-    assert_eq!(ed.ghost_request(GHOST_PROMPT_CHARS).unwrap().prompt, "正文");
+    assert_eq!(
+        ed.ghost_request(GHOST_PROMPT_CHARS, None).unwrap().prompt,
+        "正文"
+    );
 }
 
 #[test]
 fn the_prompt_takes_only_the_paragraphs_that_fit() {
     let text = "一二三四五。\n\n六七八九十。\n\n甲乙丙";
     let ed = writing_at_end_of(text, 4);
-    let ask = ed.ghost_request(12).unwrap();
+    let ask = ed.ghost_request(12, None).unwrap();
     assert_eq!(ask.prompt, "六七八九十。\n\n甲乙丙");
     assert_eq!(ask.from, 8);
 }
@@ -183,12 +186,12 @@ fn the_prompt_takes_only_the_paragraphs_that_fit() {
 #[test]
 fn a_long_paragraph_is_cut_at_a_start_that_stays() {
     let mut ed = writing_at_end_of("一二三四五六七八九十甲乙", 0);
-    let ask = ed.ghost_request(8).unwrap();
+    let ask = ed.ghost_request(8, None).unwrap();
     assert_eq!((ask.from, ask.prompt.as_str()), (4, "五六七八九十甲乙"));
     ed.on_key(Key::Char('丙'));
-    let one = ed.ghost_request(8).unwrap();
+    let one = ed.ghost_request(8, None).unwrap();
     ed.on_key(Key::Char('丁'));
-    let two = ed.ghost_request(8).unwrap();
+    let two = ed.ghost_request(8, None).unwrap();
     assert_eq!(one.from, two.from, "one more character, the same start");
     assert!(two.prompt.chars().count() <= 8);
     assert!(two.prompt.ends_with("丙丁"));
@@ -197,7 +200,7 @@ fn a_long_paragraph_is_cut_at_a_start_that_stays() {
 #[test]
 fn a_cut_paragraph_starts_at_a_sentence_when_one_is_near() {
     let ed = writing_at_end_of("一二三四五。六七八九十", 0);
-    let ask = ed.ghost_request(8).unwrap();
+    let ask = ed.ghost_request(8, None).unwrap();
     assert_eq!(ask.prompt, "六七八九十");
 }
 
@@ -207,7 +210,7 @@ fn a_cut_paragraph_starts_at_a_sentence_when_one_is_near() {
 fn taking_a_guess_does_not_double_the_closer() {
     let mut ed = writing_at_end_of("她說：「」", 0);
     ed.on_key(Key::Left);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).expect("may ask");
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).expect("may ask");
     assert!(ed.offer_ghost(&ask, "走吧。」她轉身走了。"));
     ed.on_key(Key::Tab);
     assert_eq!(ed.current_buffer().text(), "她說：「走吧。」");
@@ -216,7 +219,7 @@ fn taking_a_guess_does_not_double_the_closer() {
 #[test]
 fn an_answer_is_cut_and_drawn_for_the_state_it_was_asked_for() {
     let mut ed = writing_at_end_of("今天", 0);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).unwrap();
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).unwrap();
     assert!(ed.offer_ghost(&ask, "的風很大。後來下起雨。\n下一段"));
     assert_eq!(ed.ghost(), Some("的風很大。"));
     assert_eq!(drawn_guess(&ed), Some((2, "的風很大。".to_string())));
@@ -225,7 +228,7 @@ fn an_answer_is_cut_and_drawn_for_the_state_it_was_asked_for() {
 #[test]
 fn a_late_answer_is_dropped() {
     let mut ed = writing_at_end_of("今天", 0);
-    let ask = ed.ghost_request(GHOST_PROMPT_CHARS).unwrap();
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).unwrap();
     ed.on_key(Key::Char('的'));
     assert!(!ed.offer_ghost(&ask, "風很大。"));
     assert_eq!(ed.ghost(), None);
@@ -554,4 +557,59 @@ fn a_key_bound_to_the_action_wishes_for_a_guess() {
     assert!(!ed.take_ghost_wish(), "taken once");
     assert_eq!(ed.current_buffer().text(), "今天的風很大。");
     assert!(asks(&ed), "and the state still may be asked about");
+}
+
+/// The text after the caret, for a model that fills in the middle: only
+/// when asked for.
+fn suffix_of(text: &str, line: usize, max: usize) -> Option<String> {
+    let ed = writing_at_end_of(text, line);
+    ed.ghost_request(GHOST_PROMPT_CHARS, Some(max))
+        .expect("may ask")
+        .suffix
+}
+
+#[test]
+fn no_suffix_is_read_unless_asked_for() {
+    let ed = writing_at_end_of("第一行寫在這裏\n第二行。", 0);
+    let ask = ed.ghost_request(GHOST_PROMPT_CHARS, None).unwrap();
+    assert_eq!(ask.suffix, None);
+}
+
+/// The rest of the paragraph and the paragraphs after it, up to a heading,
+/// which does not go in.
+#[test]
+fn the_suffix_runs_to_the_next_heading() {
+    let text = "第一行寫在這裏\n第二行接着寫。\n\n另一段落。\n\n## 下一節\n\n不在其中。";
+    assert_eq!(
+        suffix_of(text, 0, GHOST_SUFFIX_CHARS).as_deref(),
+        Some("\n第二行接着寫。\n\n另一段落。")
+    );
+    assert_eq!(
+        suffix_of("正文寫到這裏\n# 標題\n下面。", 0, GHOST_SUFFIX_CHARS).as_deref(),
+        Some("")
+    );
+    assert_eq!(
+        suffix_of("最後一行", 0, GHOST_SUFFIX_CHARS).as_deref(),
+        Some(""),
+        "nothing after the caret"
+    );
+}
+
+#[test]
+fn the_suffix_starts_with_what_closes_after_the_caret() {
+    let mut ed = writing_at_end_of("她說：「」\n下一行。", 0);
+    ed.on_key(Key::Left);
+    let ask = ed
+        .ghost_request(GHOST_PROMPT_CHARS, Some(GHOST_SUFFIX_CHARS))
+        .unwrap();
+    assert_eq!(ask.suffix.as_deref(), Some("」\n下一行。"));
+}
+
+/// Over the cap, whole paragraphs while they fit; the caret's own one cut.
+#[test]
+fn the_suffix_takes_the_paragraphs_that_fit() {
+    let text = "開頭\n\n甲乙丙丁。\n\n戊己庚辛壬癸。";
+    assert_eq!(suffix_of(text, 0, 10).as_deref(), Some("\n\n甲乙丙丁。"));
+    let text = "開頭\n一二三四五六七八九十";
+    assert_eq!(suffix_of(text, 0, 5).as_deref(), Some("\n一二三四"));
 }
