@@ -444,3 +444,39 @@ fn not_while_a_guess_stands() {
     ed.clear_ghost();
     assert!(asks(&ed));
 }
+
+/// `:ghost-text` flips the asking after a pause, `on` and `off` set it, the
+/// menu says which it is, and turning it off puts a guess away.
+#[test]
+fn the_command_turns_the_asking_on_and_off() {
+    let mut ed = writing_at_end_of("今天的風很大。", 0);
+    assert!(!ed.ghost_text_on(), "off out of the box");
+    ed.execute(":ghost-text").unwrap();
+    assert!(ed.ghost_text_on());
+    assert_eq!(ed.switch_state(":ghost-text"), Some(true));
+    ed.execute(":ghost-text on").unwrap();
+    assert!(ed.ghost_text_on(), "on stays on");
+    ed.set_ghost("吹得窗響。");
+    ed.execute(":ghost-text off").unwrap();
+    assert!(!ed.ghost_text_on());
+    assert_eq!(ed.ghost(), None, "no guess outlives the switch");
+    assert_eq!(ed.switch_state(":ghost-text"), Some(false));
+}
+
+/// `ghost_text_ask`, bound in `[keys.insert]`, leaves a wish for the front
+/// end, taken once; it types nothing and asks whether the switch is on or not.
+#[test]
+fn a_key_bound_to_the_action_wishes_for_a_guess() {
+    let mut ed = writing_at_end_of("今天的風很大。", 0);
+    ed.set_insert_aliases(
+        [("C-l".to_string(), "ghost_text_ask".to_string())]
+            .into_iter()
+            .collect(),
+    );
+    assert!(!ed.take_ghost_wish());
+    ed.on_key(Key::Ctrl('l'));
+    assert!(ed.take_ghost_wish());
+    assert!(!ed.take_ghost_wish(), "taken once");
+    assert_eq!(ed.current_buffer().text(), "今天的風很大。");
+    assert!(asks(&ed), "and the state still may be asked about");
+}

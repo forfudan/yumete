@@ -208,6 +208,28 @@ impl Editor {
         self.ghost = None;
     }
 
+    /// **Whether a pause asks for a guess** (`:ghost-text`). `ghost_text_ask`
+    /// asks either way.
+    pub fn ghost_text_on(&self) -> bool {
+        self.ghost_text
+    }
+
+    /// Turn the asking after a pause on or off, as `[ghost_text] on` says.
+    pub fn set_ghost_text_on(&mut self, on: bool) {
+        self.ghost_text = on;
+    }
+
+    /// `ghost_text_ask`: a guess wanted now, without the pause.
+    pub(super) fn wish_for_a_ghost(&mut self) {
+        self.ghost_wished = true;
+    }
+
+    /// **Whether the writer asked for a guess now**, taken: the front end
+    /// asks ([`Self::ghost_request`]) once for each.
+    pub fn take_ghost_wish(&mut self) -> bool {
+        std::mem::take(&mut self.ghost_wished)
+    }
+
     /// **A model's answer to `ask`**: cut ([`cut_ghost`]) and drawn, if the
     /// writer is still where it was asked and a guess may still be shown
     /// there. Whether it was.

@@ -47,6 +47,7 @@ mod event_loop;
 mod fit;
 mod frame;
 pub mod genda_page;
+pub mod ghost_text;
 pub mod graphics;
 mod gutter;
 mod heading_path;

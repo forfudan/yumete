@@ -434,10 +434,17 @@ fn ordinary_status(
                 .recording_register()
                 .map(|r| format!(" @{r}"))
                 .unwrap_or_default(),
-            match editor.preview_at().is_some() {
-                true => " [preview]".to_string(),
-                false => String::new(),
-            },
+            format!(
+                "{}{}",
+                match editor.preview_at().is_some() {
+                    true => " [preview]".to_string(),
+                    false => String::new(),
+                },
+                match editor.ghost_text_on() {
+                    true => format!(" {}", say!("ui.ghost-text-tag")),
+                    false => String::new(),
+                }
+            ),
         ),
     };
     let (position_full, position_bare) = match page {

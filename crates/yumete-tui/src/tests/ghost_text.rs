@@ -1,0 +1,325 @@
+//! Ghost text against a fake `llama-server`: a pause asks, the answer is
+//! drawn, `Tab` takes it; nothing is asked under a code being composed; a
+//! key during the request drops its answer; a key bound to
+//! `ghost_text_ask` asks without the pause; an unreachable server is said
+//! once.
+
+use super::*;
+use crate::ghost_text::{answer_at_once, Ghosts};
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// The worker and its desk are one for the process: these tests take turns.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+const PAUSE: u64 = 60;
+
+/// A server that answers every request with `body` as `/completion`
+/// would, after `delay`, and hands over the body of each request it read.
+struct Fake {
+    endpoint: String,
+    bodies: mpsc::Receiver<String>,
+}
+
+fn fake(body: &'static str, delay: Duration, chunked: bool) -> Fake {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().unwrap().port();
+    let (tell, bodies) = mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let request = read_request(&mut stream);
+            if tell.send(request).is_err() {
+                break;
+            }
+            std::thread::sleep(delay);
+            let answer = match chunked {
+                false => format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                ),
+                true => {
+                    let half = body.char_indices().nth(body.chars().count() / 2).map_or(0, |(at, _)| at);
+                    let (a, b) = body.split_at(half);
+                    format!(
+                        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{a}\r\n{:x}\r\n{b}\r\n0\r\n\r\n",
+                        a.len(),
+                        b.len()
+                    )
+                }
+            };
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    Fake {
+        endpoint: format!("http://127.0.0.1:{port}"),
+        bodies,
+    }
+}
+
+/// A request's body, read by its `Content-Length`.
+fn read_request(stream: &mut std::net::TcpStream) -> String {
+    let mut got = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        if let Some(at) = got.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&got[..at]).to_ascii_lowercase();
+            let length: usize = head
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:"))
+                .and_then(|n| n.trim().parse().ok())
+                .unwrap_or(0);
+            if got.len() >= at + 4 + length {
+                return String::from_utf8_lossy(&got[at + 4..at + 4 + length]).into_owned();
+            }
+        }
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => return String::new(),
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+        }
+    }
+}
+
+/// `text` written in a fresh Markdown editor, in Insert at its end.
+fn writing(text: &str) -> Editor {
+    let mut editor = Editor::new();
+    editor.execute(":syntax markdown").unwrap();
+    editor.on_key(Key::Char('i'));
+    for c in text.chars() {
+        editor.on_key(Key::Char(c));
+    }
+    // Out and back in at the line's end, so no completion panel stands.
+    editor.on_key(Key::Esc);
+    editor.on_key(Key::Char('A'));
+    assert_eq!(editor.mode(), Mode::Insert);
+    editor
+}
+
+fn config_for(endpoint: &str, on: bool) -> Config {
+    let mut config = Config::default();
+    config.ghost_text.on = on;
+    config.ghost_text.endpoint = endpoint.to_string();
+    config.ghost_text.pause = PAUSE as usize;
+    config
+}
+
+/// The keys go still, and the pause runs out.
+fn pause(ghosts: &mut Ghosts) {
+    ghosts.heard_a_key();
+    std::thread::sleep(Duration::from_millis(PAUSE + 20));
+}
+
+/// Turns of the loop until the editor changes, for at most five seconds.
+fn until_answered(ghosts: &mut Ghosts, editor: &mut Editor, config: &Config) -> bool {
+    until_answered_within(ghosts, editor, config, 5000)
+}
+
+/// [`until_answered`], for at most `ms`.
+fn until_answered_within(
+    ghosts: &mut Ghosts,
+    editor: &mut Editor,
+    config: &Config,
+    ms: u64,
+) -> bool {
+    let end = Instant::now() + Duration::from_millis(ms);
+    while Instant::now() < end {
+        if ghosts.turn(editor, config, false) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+#[test]
+fn a_pause_asks_the_model_and_tab_takes_its_guess() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(
+        r#"{"content":"，街上的燈一盞盞亮了。後來","stop":true}"#,
+        Duration::ZERO,
+        false,
+    );
+    let config = config_for(&server.endpoint, true);
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    let mut ghosts = Ghosts::default();
+    ghosts.heard_a_key();
+    let due = ghosts
+        .due_in(&editor, &config)
+        .expect("a pause is waited for");
+    assert!(due <= Duration::from_millis(PAUSE));
+    assert!(
+        !ghosts.turn(&mut editor, &config, false),
+        "not before the pause"
+    );
+    std::thread::sleep(Duration::from_millis(PAUSE + 20));
+    ghosts.turn(&mut editor, &config, false);
+    assert_eq!(ghosts.due_in(&editor, &config), None, "asked once");
+    let body = server
+        .bodies
+        .recv_timeout(Duration::from_secs(5))
+        .expect("a request");
+    let json: serde_json::Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(json["prompt"], "雨停了");
+    assert_eq!(json["stream"], false);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(editor.ghost(), Some("，街上的燈一盞盞亮了。"));
+    let shown = render(&editor, &config, 60, 8);
+    assert!(
+        squeezed(&row_text(&shown, 0)).contains("雨停了，街上的燈一盞盞亮了。"),
+        "{:?}",
+        row_text(&shown, 0)
+    );
+    editor.on_key(Key::Tab);
+    assert_eq!(
+        editor.current_buffer().text(),
+        "雨停了，街上的燈一盞盞亮了。"
+    );
+    assert_eq!(editor.ghost(), None);
+}
+
+#[test]
+fn nothing_is_asked_while_a_code_is_being_composed() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(r#"{"content":"。"}"#, Duration::ZERO, false);
+    let config = config_for(&server.endpoint, true);
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    let mut ime = ImeSession::from_table_text(Scheme::LINGMING, "b 吧\n");
+    ime.input('b');
+    assert!(ime.is_composing());
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, ime.is_composing());
+    assert!(
+        server
+            .bodies
+            .recv_timeout(Duration::from_millis(300))
+            .is_err(),
+        "no request under a half-typed code"
+    );
+    assert_eq!(editor.ghost(), None);
+}
+
+#[test]
+fn a_key_during_the_request_drops_its_answer() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(
+        r#"{"content":"，天也亮了。"}"#,
+        Duration::from_millis(300),
+        false,
+    );
+    let config = config_for(&server.endpoint, true);
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false);
+    server
+        .bodies
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the request went");
+    // A key that changes nothing in the text still means the writer moved on.
+    ghosts.heard_a_key();
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!ghosts.turn(&mut editor, &config, false));
+    assert_eq!(editor.ghost(), None, "the answer was dropped");
+}
+
+#[test]
+fn a_key_bound_to_ghost_text_ask_asks_without_the_pause_or_the_switch() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let server = fake(r#"{"content":"，天也晴了。"}"#, Duration::ZERO, true);
+    let mut config = config_for(&server.endpoint, false);
+    config.ghost_text.pause = 60_000;
+    let bound = Config::from_toml("[keys.insert]\n\"C-l\" = \"ghost_text_ask\"\n");
+    config.keys = bound.keys;
+    let mut editor = writing("雨停了");
+    crate::settings::lay_keys(&config, &mut editor);
+    assert!(!editor.ghost_text_on());
+    let mut ghosts = Ghosts::default();
+    ghosts.heard_a_key();
+    assert_eq!(
+        ghosts.due_in(&editor, &config),
+        None,
+        "no pause is waited for"
+    );
+    editor.on_key(Key::Ctrl('l'));
+    ghosts.turn(&mut editor, &config, false);
+    let body = server
+        .bodies
+        .recv_timeout(Duration::from_secs(5))
+        .expect("asked at once");
+    assert!(body.contains("雨停了"), "{body}");
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(editor.ghost(), Some("，天也晴了。"));
+
+    // The keys `--keys` presses are answered before the next frame.
+    let mut editor = writing("風起了");
+    crate::settings::lay_keys(&config, &mut editor);
+    editor.on_key(Key::Ctrl('l'));
+    answer_at_once(&mut editor, &config, false);
+    assert!(server.bodies.recv_timeout(Duration::from_secs(5)).is_ok());
+    assert_eq!(editor.ghost(), Some("，天也晴了。"));
+}
+
+#[test]
+fn a_server_that_cannot_be_reached_is_said_once() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    // A port that was free a moment ago, and is closed now.
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let endpoint = format!("http://127.0.0.1:{port}");
+    let config = config_for(&endpoint, true);
+    let mut editor = writing("雨停了");
+    editor.set_ghost_text_on(true);
+    editor.set_status(String::new());
+    let mut ghosts = Ghosts::default();
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert_eq!(
+        editor.status(),
+        say!("edit.ghost-text-unreachable", endpoint.as_str())
+    );
+    // The next pause fails as quietly as the writer would wish.
+    editor.set_status(String::new());
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false);
+    assert!(!until_answered_within(
+        &mut ghosts,
+        &mut editor,
+        &config,
+        1500
+    ));
+    assert_eq!(editor.status(), "");
+    // Turned off and on again, it is said again.
+    editor.set_ghost_text_on(false);
+    ghosts.turn(&mut editor, &config, false);
+    editor.set_ghost_text_on(true);
+    pause(&mut ghosts);
+    ghosts.turn(&mut editor, &config, false);
+    assert!(until_answered(&mut ghosts, &mut editor, &config));
+    assert!(!editor.status().is_empty());
+}
+
+#[test]
+fn the_command_row_says_while_it_is_on() {
+    let config = Config::default();
+    let mut editor = writing("雨停了");
+    let tag = say!("ui.ghost-text-tag");
+    let row = |editor: &Editor| {
+        let shown = render(editor, &config, 60, 8);
+        squeezed(&row_text(&shown, 7))
+    };
+    assert!(!row(&editor).contains(&tag));
+    editor.execute(":ghost-text").unwrap();
+    assert!(editor.ghost_text_on());
+    editor.set_status(String::new());
+    assert!(row(&editor).contains(&tag), "{:?}", row(&editor));
+}

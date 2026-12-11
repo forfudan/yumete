@@ -904,6 +904,7 @@ normal_commands! {
     SignatureHelp = "signature_help",
     SignatureNext = "signature_next",
     SignaturePrev = "signature_prev",
+    GhostTextAsk = "ghost_text_ask",
     VimNormalMode = "vim_normal_mode",
     VimGotoLineEnd = "vim_goto_line_end",
     VimInsertMode = "vim_insert_mode",
@@ -1840,6 +1841,8 @@ pub const ALL: &[Action] = &[
     normal("action.signature-help", NormalCmd::SignatureHelp),
     normal("action.signature-next", NormalCmd::SignatureNext),
     normal("action.signature-prev", NormalCmd::SignaturePrev),
+    // Ghost text asked for now, the pause not waited for.
+    normal("action.ghost-text-ask", NormalCmd::GhostTextAsk),
     // ---- vim's own versions: the vim keymap's keys run these ----
     normal("action.vim-normal-mode", NormalCmd::VimNormalMode),
     normal("action.vim-goto-line-end", NormalCmd::VimGotoLineEnd),

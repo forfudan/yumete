@@ -130,6 +130,9 @@ pub fn run(
     // **A pager's input still arriving**: the same bell, rung by the thread
     // reading it after each piece.
     editor.ring_on_inflow(doorbell.clone());
+    // **Ghost text**: the same bell, rung when the model answers.
+    let mut ghosts = crate::ghost_text::Ghosts::default();
+    crate::ghost_text::ring_on_answers(doorbell.clone());
     servers.ring_on_answers(doorbell);
     // **配置檔開着的時候，現查現說。** 和上面那一行一樣是
     // 「一轉問一次」，只是它問的是 yumete 自己的設定檔，而且不開進程。
@@ -578,6 +581,14 @@ pub fn run(
         // changed, and take whatever has come back. Both halves are
         // non-blocking; what is not here yet lands on the next turn round.
         servers.turn(editor, config);
+        // **Ghost text**: the model's answer drawn, and a guess asked for
+        // after a pause or by hand — never under a code being composed, nor
+        // while a page holds the keys. An answer drawn is drawn now, for the
+        // same reason as the servers' below.
+        let pages_hold = settings.open() || genda.open() || words.open();
+        if ghosts.turn(editor, config, ime.is_composing() || pages_hold) {
+            continue;
+        }
         // **yumete 自己的設定檔，也要有人挑毛病。** 同一個鉤子，不開服務器：
         // 查的規矩本來就在手上，畫的地方（槽邊的標記、診斷面板）也是現成的。
         config_watch.follow(editor);
@@ -676,6 +687,8 @@ pub fn run(
                 viewport.key_menu.due_in(std::time::Instant::now()),
                 // A pager's input that has arrived and is not shown yet.
                 editor.inflow_due_in(),
+                // The pause after which ghost text asks the model.
+                ghosts.due_in(editor, config),
             ]
             .into_iter()
             .flatten()
@@ -768,6 +781,7 @@ pub fn run(
                 if !is_actionable(key.kind) {
                     continue;
                 }
+                ghosts.heard_a_key();
                 let (code, mods) = normalize_shift(key.code, key.modifiers);
                 // 設置面板開着：鍵歸它；它打字的時候（一項的值、搜索）鍵還給命令行。
                 // **Not `continue`**: a key the panel takes may write a
@@ -898,6 +912,7 @@ pub fn run(
             // is the panel's, and the document behind it is not touched.
             Ok(Event::Paste(_)) if genda.pasted() || words.pasted() => {}
             Ok(Event::Paste(text)) => {
+                ghosts.heard_a_key();
                 if !settings.pasted(editor, &text) {
                     editor.paste_text(&text);
                     // A paste into the panel's search narrows it too.

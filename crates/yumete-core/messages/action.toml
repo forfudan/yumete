@@ -583,6 +583,13 @@ zhs = "用语言服务器格式化选区"
 en = "format the selection with the language server"
 
 [[message]]
+# 命令說明：ghost_text_ask（草稿）
+key = "action.ghost-text-ask"
+zhs = "续写：现在就问模型下文，不等停顿"
+en = "ghost text: ask the model for the rest of the sentence now, without waiting for a pause"
+find = "續寫 续写 灰字 預測 预测 ghost"
+
+[[message]]
 # 命令說明：goto_column
 key = "action.goto-column"
 zhs = "到本行第 N 列(用计数)"

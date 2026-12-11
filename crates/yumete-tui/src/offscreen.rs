@@ -203,6 +203,9 @@ impl Offscreen {
         pages: Pages,
     ) {
         let (width, height) = self.size();
+        // A guess asked for by hand (`ghost_text_ask`), answered before the
+        // frame: there is no pause to wait through between pressed keys.
+        crate::ghost_text::answer_at_once(editor, config, ime.is_composing());
         loop {
             measure_for_the_keys(editor, config, ime, width, height, &self.seats);
             editor.keep_the_lists_current();
@@ -240,6 +243,7 @@ impl Offscreen {
         pages: Pages,
     ) -> String {
         let (width, height) = self.size();
+        crate::ghost_text::answer_at_once(editor, config, ime.is_composing());
         measure_for_the_keys(editor, config, ime, width, height, &self.seats);
         fit_the_page(ime, editor, config, width, height);
         frame_into(

@@ -5,12 +5,12 @@
 //! something you read while looking for how the interface works. This file
 //! holds the helpers more than one topic uses, and the tests sit in one file
 //! per topic: the candidate panel, carets and glyphs, diff and history,
-//! frames and their costs, the gutter and its marks, the horizontal page,
-//! hover and floats, the input method, menus and the HUD, pickers and
-//! search, the pointer and the wheel, ruby and the meter, scrollbars, the
-//! settings panel, the shell and the browser, the status line and tabs,
-//! tables and grids, themes and markup, the vertical page, views and
-//! scrolling, and the window layout.
+//! frames and their costs, ghost text, the gutter and its marks, the
+//! horizontal page, hover and floats, the input method, menus and the HUD,
+//! pickers and search, the pointer and the wheel, ruby and the meter,
+//! scrollbars, the settings panel, the shell and the browser, the status
+//! line and tabs, tables and grids, themes and markup, the vertical page,
+//! views and scrolling, and the window layout.
 
 use super::*;
 use ratatui::backend::TestBackend;
@@ -860,6 +860,7 @@ mod candidate_panel;
 mod carets_and_glyphs;
 mod diff_and_history;
 mod frames_and_costs;
+mod ghost_text;
 mod gutter_and_marks;
 mod heading_path;
 mod horizontal_page;

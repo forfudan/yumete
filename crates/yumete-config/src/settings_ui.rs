@@ -2001,6 +2001,39 @@ pub const SETTINGS: &[Setting] = &[
         hint: "settings.editor.block-comment-lines.hint",
         factory: "true",
     },
+    // Ghost text: a local model's guess after the caret.
+    Setting {
+        table: "ghost_text",
+        key: "on",
+        group: Group::Editing,
+        kind: Kind::Tick,
+        label: "settings.ghost-text.on",
+        hint: "settings.ghost-text.on.hint",
+        factory: "false",
+    },
+    Setting {
+        table: "ghost_text",
+        key: "endpoint",
+        group: Group::Editing,
+        kind: Kind::Text,
+        label: "settings.ghost-text.endpoint",
+        hint: "settings.ghost-text.endpoint.hint",
+        factory: r#""http://127.0.0.1:8080""#,
+    },
+    Setting {
+        table: "ghost_text",
+        key: "pause",
+        group: Group::Editing,
+        kind: Kind::Count {
+            low: 100,
+            high: 5000,
+            zero: None,
+            off: None,
+        },
+        label: "settings.ghost-text.pause",
+        hint: "settings.ghost-text.pause.hint",
+        factory: "500",
+    },
     // ---- 文件 --------------------------------------------------------------
     Setting {
         table: "editor",

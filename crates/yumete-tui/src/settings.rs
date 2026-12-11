@@ -793,6 +793,7 @@ fn apply_to_editor(
     editor.set_preview_vertical(config.editor.preview_vertical);
     editor.set_preview_fonts(&config.editor.preview_font_family);
     editor.set_usage_groups(config.editor.usage_groups.clone());
+    editor.set_ghost_text_on(config.ghost_text.on);
 }
 
 /// **The settings the input method keeps**, for the same reason as [`apply`].

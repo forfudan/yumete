@@ -55,6 +55,7 @@ fn every_key() -> BTreeSet<String> {
         ("ime", "RawIme"),
         ("keys", "RawKeys"),
         ("export", "RawExport"),
+        ("ghost_text", "RawGhostText"),
     ] {
         let found = fields_of(&source, what);
         assert!(!found.is_empty(), "{what} 一個字段都没讀出來——形狀變了？");
@@ -65,7 +66,7 @@ fn every_key() -> BTreeSet<String> {
     out
 }
 
-/// **那六張表就是 `RawConfig` 裏所有結構體形狀的表** —— 再加一張，這條紅。
+/// **那七張表就是 `RawConfig` 裏所有結構體形狀的表** —— 再加一張，這條紅。
 ///
 /// Warning: [`every_key`] 走的是一張**手抄**的表名單子，而那個模組的文檔自己寫着「一張
 /// 手抄的字段名單正是這條測試要防的東西」。手抄的表名單子是同一件事，只是矮了一層：
@@ -76,7 +77,7 @@ fn every_key() -> BTreeSet<String> {
 /// `HashMap`）：它們的鍵是擴展名、面板名、語言名——任意的，數不出一張名單來，所以
 /// 「每個鍵都有着落」對它們没有意義。`NOT_IN_THE_PANEL` 的判準二說的就是這一族。
 #[test]
-fn the_six_tables_are_every_table_that_has_a_shape() {
+fn the_seven_tables_are_every_table_that_has_a_shape() {
     let source = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"),
     )
@@ -100,7 +101,15 @@ fn the_six_tables_are_every_table_that_has_a_shape() {
         shaped.len() >= 5,
         "一個帶形狀的表都没讀出來——`RawConfig` 的寫法變了？"
     );
-    let walked = ["editor", "theme", "panel", "ime", "keys", "export"];
+    let walked = [
+        "editor",
+        "theme",
+        "panel",
+        "ime",
+        "keys",
+        "export",
+        "ghost_text",
+    ];
     let missed: Vec<&String> = shaped
         .iter()
         .filter(|t| !walked.contains(&t.as_str()))
@@ -509,4 +518,34 @@ fn every_count_the_panel_declares_is_held_coming_in() {
         "面板聲明的域，配置那一頭没攔住：\n{}",
         loose.join("\n")
     );
+}
+
+/// **`[ghost_text]` read in**: each key lands, the pause is held to its
+/// range and said, and a config without the table is the factory one.
+#[test]
+fn the_ghost_text_table_reads_in() {
+    use yumete_config::{Config, GhostTextConfig};
+    assert_eq!(nothing_said().ghost_text, GhostTextConfig::default());
+    assert_eq!(
+        GhostTextConfig::default(),
+        GhostTextConfig {
+            on: false,
+            endpoint: "http://127.0.0.1:8080".to_string(),
+            pause: 500,
+        }
+    );
+    let read = Config::from_toml(
+        "[ghost_text]\non = true\nendpoint = \" http://localhost:9090/llm \"\npause = 800\n",
+    );
+    assert_eq!(
+        read.ghost_text,
+        GhostTextConfig {
+            on: true,
+            endpoint: "http://localhost:9090/llm".to_string(),
+            pause: 800,
+        }
+    );
+    let (held, said) = Config::from_toml_saying("[ghost_text]\npause = 20\n");
+    assert_eq!(held.ghost_text.pause, 100);
+    assert!(said.iter().any(|s| s.contains("pause")), "{said:?}");
 }

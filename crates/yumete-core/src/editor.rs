@@ -4504,6 +4504,12 @@ pub struct Editor {
     /// How much of the guess fits on the caret's row, for the state it was
     /// worked out in — asked by every measure of the frame, worked out once.
     ghost_fit: RefCell<Option<(u64, String)>>,
+    /// **Whether a pause in Insert asks for a guess** (`:ghost-text`, `[ghost_text]
+    /// on`). The front end keeps the timer and the connection; it reads this.
+    ghost_text: bool,
+    /// The writer asked for a guess now (`ghost_text_ask`), for the front end
+    /// to take ([`Editor::take_ghost_wish`]).
+    ghost_wished: bool,
     /// The command-line completion in progress: the prefix Tab started from, and
     /// which match is selected. The prefix is kept because the typed text is
     /// replaced by each candidate in turn, so the line itself can no longer say
@@ -5680,6 +5686,8 @@ impl Editor {
             candidate: Vec::new(),
             ghost: None,
             ghost_fit: RefCell::new(None),
+            ghost_text: false,
+            ghost_wished: false,
             ruby: Dialects::only(crate::ruby::Dialect::Html),
             ruby_drawn: true,
             ruby_markdown: None,

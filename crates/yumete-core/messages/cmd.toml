@@ -877,6 +877,13 @@ en = "typing trainer: the whole article as one segment; on/off, bare flips; off 
 find = "跟打 全文 整篇 一段 段長 段长 whole article segment genda"
 
 [[message]]
+# : 菜單：:ghost-text 那一行（草稿）
+key = "cmd.commands.ghost-text"
+zhs = "续写：插入模式停顿时，本地模型猜的下文以灰字显示在光标后"
+en = "ghost text: when you pause in Insert, a local model's guess at the rest of the sentence shows in grey after the cursor"
+find = "續寫 续写 灰字 補全 补全 預測 预测 模型 ghost completion llm"
+
+[[message]]
 # : 命令選單裏 git-changed 那一項的説明（草稿）
 key = "cmd.commands.git-changed"
 zhs = "自某提交以来改动过的文件：不给提交时先列出本分支的提交来挑；给出提交则列出自该提交以来改动的全部文件，打开时与该版本左右对照"

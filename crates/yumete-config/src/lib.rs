@@ -3739,6 +3739,7 @@ pub struct Config {
     pub syntax: SyntaxConfig,
     pub keys: KeyConfig,
     pub export: ExportConfig,
+    pub ghost_text: GhostTextConfig,
     /// What each language can be told to run, by verb: `preview`, `format`, and
     /// whatever else a reader names. Some come filled in ([`factory_runners`]).
     pub language: HashMap<String, HashMap<String, Runner>>,
@@ -4080,6 +4081,35 @@ impl Default for ExportConfig {
             page: (148, 210),
             vertical_latin: VerticalLatin::default(),
             font_family: DEFAULT_FONT_FAMILY.to_string(),
+        }
+    }
+}
+
+/// **`[ghost_text]`: a local model's guess at the rest of the sentence**,
+/// drawn in grey after the caret when the writer pauses in Insert.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GhostTextConfig {
+    /// Whether a pause asks. Off, the action `ghost_text_ask` still asks,
+    /// so a key bound to it is the way to ask only by hand.
+    pub on: bool,
+    /// Where `llama-server` listens: `http://host:port`, with a path after
+    /// it when the server hangs its own from one. Nothing leaves the
+    /// machine while it names this machine.
+    pub endpoint: String,
+    /// How long the keys are still before the model is asked, in
+    /// milliseconds.
+    pub pause: usize,
+}
+
+/// Where `llama-server` listens unless told otherwise.
+pub const DEFAULT_GHOST_ENDPOINT: &str = "http://127.0.0.1:8080";
+
+impl Default for GhostTextConfig {
+    fn default() -> GhostTextConfig {
+        GhostTextConfig {
+            on: false,
+            endpoint: DEFAULT_GHOST_ENDPOINT.to_string(),
+            pause: 500,
         }
     }
 }
@@ -5495,6 +5525,8 @@ struct RawConfig {
     #[serde(default)]
     export: RawExport,
     #[serde(default)]
+    ghost_text: RawGhostText,
+    #[serde(default)]
     language: HashMap<String, HashMap<String, RawRunner>>,
     #[serde(default)]
     lsp: HashMap<String, RawServers>,
@@ -5548,6 +5580,14 @@ struct RawExport {
     page: Option<String>,
     vertical_latin: Option<String>,
     font_family: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawGhostText {
+    on: Option<bool>,
+    endpoint: Option<String>,
+    pause: Option<usize>,
 }
 
 /// One command a language declares, as it is written in the file.
@@ -5948,6 +5988,7 @@ impl RawConfig {
             syntax: by_name,
             keys,
             export,
+            ghost_text,
             language: runners,
             lsp: servers,
         } = other;
@@ -6109,6 +6150,15 @@ impl RawConfig {
             }
         );
         overlay!(
+            self.ghost_text,
+            ghost_text,
+            RawGhostText {
+                on,
+                endpoint,
+                pause,
+            }
+        );
+        overlay!(
             self.theme,
             theme,
             RawTheme {
@@ -6199,6 +6249,7 @@ impl RawConfig {
             syntax,
             keys,
             export,
+            ghost_text,
             language,
             lsp,
         } = self;
@@ -6221,6 +6272,7 @@ impl RawConfig {
         theme_into(theme, &mut config.theme, problems);
         panel_into(panel, &mut config.panel, problems);
         export_into(export, &mut config.export, problems);
+        ghost_text_into(ghost_text, &mut config.ghost_text, problems);
         keys_into(keys, &mut config.keys, problems);
         config
     }
@@ -6875,6 +6927,17 @@ fn panel_into(raw: RawPanel, out: &mut PanelConfig, problems: &mut Vec<String>) 
     }
     if let Some(inline) = raw.inline_preedit.as_deref().and_then(InlinePreedit::parse) {
         out.inline_preedit = inline;
+    }
+}
+
+/// **`[ghost_text]` into `out`**: the pause held to its declared range.
+fn ghost_text_into(raw: RawGhostText, out: &mut GhostTextConfig, problems: &mut Vec<String>) {
+    take!(raw => out; on);
+    if let Some(endpoint) = raw.endpoint {
+        out.endpoint = endpoint.trim().to_string();
+    }
+    if let Some(wait) = raw.pause {
+        out.pause = as_declared(problems, "ghost_text", "pause", wait, wait);
     }
 }
 

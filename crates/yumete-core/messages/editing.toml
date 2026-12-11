@@ -379,6 +379,24 @@ zhs = "已复制 {0} 个字到系统剪贴板"
 en = "copied {0|character|characters} to the system clipboard"
 
 [[message]]
+# :ghost-text 關掉（草稿）
+key = "edit.ghost-text-off"
+zhs = "续写：关"
+en = "ghost text: off"
+
+[[message]]
+# :ghost-text 打開（草稿）
+key = "edit.ghost-text-on"
+zhs = "续写：开(停顿时在光标后猜下文)"
+en = "ghost text: on (a pause guesses the rest of the sentence)"
+
+[[message]]
+# 續寫模型連不上或答得不對，一次會話只說一次；{0} 是 endpoint（草稿）
+key = "edit.ghost-text-unreachable"
+zhs = "连不上续写模型：{0}"
+en = "can't reach the ghost-text model at {0}"
+
+[[message]]
 # gS 的時候光標不在任何括號裏，或者括號裏是空的
 key = "edit.no-brackets-to-split"
 zhs = "光标不在可以拆开或合并的括号里"

@@ -1650,6 +1650,17 @@ impl Editor {
                 self.write_markdown(bit);
                 Ok(CommandOutcome::Continue)
             }
+            Command::GhostText(want) => {
+                self.ghost_text = want.over(self.ghost_text);
+                if !self.ghost_text {
+                    self.clear_ghost();
+                }
+                self.said_toggle(
+                    self.ghost_text,
+                    say!("edit.ghost-text-on"),
+                    say!("edit.ghost-text-off"),
+                )
+            }
             Command::SetTypewriter(want) => {
                 self.typewriter = want.over(self.typewriter);
                 self.said_toggle(
@@ -2774,6 +2785,7 @@ impl Editor {
                 self.table()?;
                 self.show_detail.unwrap_or_else(|| self.detail_opens_here())
             }
+            Command::GhostText(_) => self.ghost_text,
             Command::SetTypewriter(_) => self.typewriter,
             Command::SetFocus(_) => self.focus,
             Command::SetMeter(_) => self.meter,

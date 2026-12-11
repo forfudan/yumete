@@ -281,6 +281,12 @@ pub(super) const INSERT_COMMANDS: &[NormalCommand] = &[
         |e, _| e.signature_by_hand(),
         Key::Ctrl('s'),
     ),
+    // Bound by nobody out of the box: `Tab` is the guess's once it stands.
+    (
+        NormalCmd::GhostTextAsk,
+        |e, _| e.wish_for_a_ghost(),
+        Key::Tab,
+    ),
 ];
 
 impl Editor {

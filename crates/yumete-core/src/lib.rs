@@ -43,6 +43,7 @@ pub mod equivalence;
 pub mod export;
 pub mod fold;
 pub mod genda;
+pub mod ghost_wire;
 pub mod glyphs;
 pub mod hardwrap;
 pub mod headings;

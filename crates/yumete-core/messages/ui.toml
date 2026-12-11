@@ -1729,6 +1729,12 @@ zhs = "记录：开"
 en = "record: on"
 
 [[message]]
+# 續寫開着時命令行右端（或狀態行）的標記（草稿）
+key = "ui.ghost-text-tag"
+zhs = "续写"
+en = "ghost"
+
+[[message]]
 # `--import` 打開時，導入結果旁邊那個只讀緩衝區的名字（草稿）
 key = "ui.import-report"
 zhs = "导入报告"

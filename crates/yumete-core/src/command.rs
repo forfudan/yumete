@@ -562,6 +562,8 @@ pub enum Command {
     SayIn(Option<crate::messages::Language>),
     /// `:markdown …` — write a piece of Markdown at the cursor.
     Markdown(MarkdownBit),
+    /// `:ghost-text` — a pause in Insert asks a model how the sentence goes on.
+    GhostText(Switch),
     /// `:view-typewriter` — the cursor's row stays in the middle.
     SetTypewriter(Switch),
     /// `:view-focus` — everything but the 段 being written stands back.
@@ -6403,6 +6405,17 @@ pub const COMMANDS: &[Entry] = &[
             default: None,
         }],
         build: Some(|p| Ok(Command::SetBlame(switched(p)))),
+    },
+    Entry {
+        name: "ghost-text",
+        aliases: &[],
+        help: "cmd.commands.ghost-text",
+        needs: &[],
+        params: &[Param::Words {
+            of: SWITCH,
+            default: None,
+        }],
+        build: Some(|p| Ok(Command::GhostText(switched(p)))),
     },
     Entry {
         name: "view-typewriter",

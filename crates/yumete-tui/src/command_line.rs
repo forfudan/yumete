@@ -405,6 +405,10 @@ pub(crate) fn draw_command(
             true => "[preview]".to_string(),
             false => String::new(),
         },
+        match editor.ghost_text_on() {
+            true => say!("ui.ghost-text-tag"),
+            false => String::new(),
+        },
     ]
     .into_iter()
     .filter(|t| !t.is_empty())

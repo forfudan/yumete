@@ -1419,6 +1419,42 @@ zhs = "{0}（{1}也设了）"
 en = "{0} ({1} too)"
 
 [[message]]
+# 設置：續寫模型的地址（草稿）
+key = "settings.ghost-text.endpoint"
+zhs = "续写模型地址"
+en = "ghost-text model"
+
+[[message]]
+# 設置：續寫模型的地址——一句话（草稿）
+key = "settings.ghost-text.endpoint.hint"
+zhs = "llama-server 的地址，只认 http://主机:端口"
+en = "where llama-server listens, as http://host:port"
+
+[[message]]
+# 設置：續寫（草稿）
+key = "settings.ghost-text.on"
+zhs = "续写"
+en = "ghost text"
+
+[[message]]
+# 設置：續寫——一句话（草稿）
+key = "settings.ghost-text.on.hint"
+zhs = "插入模式停顿时，本地模型猜的下文以灰字显示在光标后；Tab 接受"
+en = "when you pause in Insert, a local model's guess at the rest of the sentence shows in grey; Tab takes it"
+
+[[message]]
+# 設置：停多久纔問續寫（草稿）
+key = "settings.ghost-text.pause"
+zhs = "续写停顿"
+en = "ghost-text pause"
+
+[[message]]
+# 設置：停多久纔問續寫——一句话（草稿）
+key = "settings.ghost-text.pause.hint"
+zhs = "停下多少毫秒后问模型"
+en = "how many milliseconds of stillness before the model is asked"
+
+[[message]]
 # 設置面板：組——配色
 key = "settings.group.colours"
 zhs = "配色"
