@@ -1427,8 +1427,8 @@ en = "ghost-text model"
 [[message]]
 # 設置：續寫模型的地址——一句话（草稿）
 key = "settings.ghost-text.endpoint.hint"
-zhs = "llama-server 的地址，只认 http://主机:端口"
-en = "where llama-server listens, as http://host:port"
+zhs = "续写服务（llama-server 或 Ollama）的地址，只认 http://主机:端口"
+en = "where the ghost-text server (llama-server or Ollama) listens, as http://host:port"
 
 [[message]]
 # 設置：續寫也看光標後的文字（草稿）
