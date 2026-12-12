@@ -1406,6 +1406,9 @@ struct PadWork {
     cols: Vec<Option<(usize, usize)>>,
     /// What the page draws: the padding on each row.
     runs: Vec<Vec<(usize, String)>>,
+    /// The whole table's `(first, last)`, which the measured rows were cut
+    /// from — so a hit can ask whether the page still cuts the same ones.
+    table: (usize, usize),
 }
 
 /// A file being read as a grid.

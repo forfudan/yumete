@@ -1159,11 +1159,13 @@ impl Editor {
         Some(region)
     }
 
+    /// The region measured for `line`, and the whole table's `(first, last)`
+    /// it was cut from.
     fn padded_region(
         &self,
         line: usize,
         wall: crate::mdtable::Wall,
-    ) -> Option<crate::mdtable::Region> {
+    ) -> Option<(crate::mdtable::Region, (usize, usize))> {
         let mut region = match wall {
             crate::mdtable::Wall::Pipe => self.pipe_region(line)?,
             crate::mdtable::Wall::Between(_) => {
@@ -1177,6 +1179,7 @@ impl Editor {
                 }
             }
         };
+        let table = (region.first, region.last);
         // **Only what is on screen is measured** (#378) — the same window for
         // either punctuation, because both are only separators. The alignments
         // travel with the region rather than with the rows, so a table scrolled
@@ -1191,7 +1194,7 @@ impl Editor {
         );
         region.first = first;
         region.last = last;
-        Some(region)
+        Some((region, table))
     }
 
     /// The padding drawn on `line` so its table lines up (Feature #212).
@@ -1237,10 +1240,23 @@ impl Editor {
         // 223-row table in this project's own `development.md` that walk alone
         // was 15 ms a frame. A line inside the remembered region needs no walk
         // — that is what the region *is*.
+        // **And only while the page still measures those rows.** The window
+        // is cut from where the page stands, so a scroll moves it: a row
+        // still inside the old window would otherwise be drawn on the old
+        // widths while a row the scroll brought in is measured on new ones,
+        // and the columns jump between one frame and the next.
         if let Some((cached, work)) = self.pad_cache.borrow().as_ref() {
+            let (top, bottom) = work.table;
             if cached.first <= line
                 && line <= cached.last
                 && *cached == key(cached.first, cached.last)
+                && crate::mdtable::measured_window(
+                    top,
+                    bottom,
+                    line,
+                    self.page_top,
+                    self.page_lines,
+                ) == (cached.first, cached.last)
             {
                 return work
                     .runs
@@ -1252,7 +1268,7 @@ impl Editor {
         // **Taken, not borrowed**: the walk below asks the rest of the editor
         // questions, and the answer is written back here at the end.
         let last_time = self.pad_cache.borrow_mut().take();
-        let Some(region) = self.padded_region(line, wall) else {
+        let Some((region, table)) = self.padded_region(line, wall) else {
             return Vec::new();
         };
         let key = key(region.first, region.last);
@@ -1330,6 +1346,7 @@ impl Editor {
                 marks,
                 cols,
                 runs,
+                table,
             },
         ));
         answer

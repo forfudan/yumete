@@ -2465,3 +2465,35 @@ fn a_delimited_cell_takes_spaces_as_before() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// **A scroll measures every row of a table on the same window.** Only the
+/// rows on the page are measured, so a scroll that brings a wider cell in
+/// widens its column — for a row that was on the page already as much as for
+/// the row that came in, in the same frame, or the columns jump twice.
+#[test]
+fn a_scroll_measures_every_row_on_the_window_the_page_now_shows() {
+    let mut text = String::from("|名|值|\n|---|---|\n");
+    for i in 0..60 {
+        let name = if i == 10 {
+            "很長很長很長的名字".to_string()
+        } else {
+            i.to_string()
+        };
+        text.push_str(&format!("|{name}|x|\n"));
+    }
+    let open = |top: usize| {
+        let mut ed = Editor::new();
+        ed.add_buffer(crate::Buffer::from_text(&text));
+        ed.current_buffer_mut()
+            .set_syntax(crate::syntax::Syntax::Markdown);
+        ed.set_page(10, 80);
+        ed.set_page_top(top);
+        ed
+    };
+    let mut scrolled = open(0);
+    let before = scrolled.drawn_runs_on_line(8);
+    scrolled.set_page_top(5);
+    let fresh = open(5).drawn_runs_on_line(8);
+    assert_ne!(before, fresh, "the wide cell on line 12 widens the column");
+    assert_eq!(scrolled.drawn_runs_on_line(8), fresh);
+}
