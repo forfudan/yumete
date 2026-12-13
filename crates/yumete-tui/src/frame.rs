@@ -175,7 +175,8 @@ pub(crate) fn draw<'a>(
             // draws that page — the paragraph above it must not vanish because
             // the cursor landed in a cell.
             _ if editor.grid_has_the_pane() => {
-                table::draw(frame, editor, config, *rect, &mut seat.table, peek)
+                let (grid, bar) = table::beside_the_bar(editor, *rect);
+                table::draw(frame, editor, config, grid, bar, &mut seat.table, peek)
             }
             WritingLayout::Horizontal if editor.diff_in_view() => {
                 let bar = bars.get(which).copied().filter(|b| b.width > 0);

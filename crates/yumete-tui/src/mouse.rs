@@ -789,7 +789,8 @@ pub(crate) fn text_hit(
     // — so resolving a click as if the page were prose landed it somewhere
     // else on every table, off by the padding of every column to the left.
     if editor.grid_has_the_pane() {
-        return table::char_at(editor, config, area, &viewport.table, mouse).map(off);
+        let (grid, _) = table::beside_the_bar(editor, area);
+        return table::char_at(editor, config, grid, &viewport.table, mouse).map(off);
     }
     match editor.layout() {
         WritingLayout::Horizontal => {

@@ -809,7 +809,7 @@ pub(crate) enum BarLies {
 ///
 /// Not a preview, which draws its bar on its own frame and keeps its picture
 /// the size it was made for; not a grid, which scrolls by its own rows and
-/// columns.
+/// takes its bar out of its own area ([`crate::table::beside_the_bar`]).
 pub(crate) fn keeps_a_bar(
     editor: &Editor,
     leaf: Option<yumete_core::window::WindowId>,

@@ -782,8 +782,9 @@ fn the_grid_marks_a_cut_cell_t_w_lifts_the_cap_and_the_caret_reads_whole() {
     let page = |editor: &Editor| page_at(editor, 120);
     // **A window the capped table just fills**, so there is no spare width
     // for the cut column to be given back (`table::share_spare`): the two
-    // columns and their walls are 38 cells, and the gutter is three.
-    let tight = |editor: &Editor| page_at(editor, 41);
+    // columns and their walls are 38 cells, the gutter is three and the
+    // scrollbar takes one.
+    let tight = |editor: &Editor| page_at(editor, 42);
 
     // The caret is in 地名, so 備註 is cut — and says so.
     let folded = tight(&editor);
@@ -946,13 +947,14 @@ fn the_capped_grid_gives_a_wide_windows_spare_width_to_the_cut_columns() {
     );
     assert!(!wide.contains('>'), "nothing left cut:\n{wide}");
 
-    // Between the two: 100 cells less a gutter of three leave 97, and the
-    // capped table takes 70 of them (`id` 3, two cut columns at 32, three
-    // walls). Of the 27 over, the place needs 13 and is given all 13, and
-    // the note has the other 14 — so the table reaches the right edge.
+    // Between the two: 100 cells less a gutter of three and the scrollbar's
+    // one leave 96, and the capped table takes 70 of them (`id` 3, two cut
+    // columns at 32, three walls). Of the 26 over, the place needs 13 and is
+    // given all 13, and the note has the other 13 — so the table reaches the
+    // right edge.
     let between = row(&editor, 100);
     assert!(
-        between.contains(&cut_at(note, 45)),
+        between.contains(&cut_at(note, 44)),
         "the note is given the rest:\n{between}"
     );
     assert!(
@@ -961,8 +963,8 @@ fn the_capped_grid_gives_a_wide_windows_spare_width_to_the_cut_columns() {
     );
     assert_eq!(
         yumete_cjk::str_width(between.trim_end()),
-        100,
-        "the table fills the window:\n{between}"
+        99,
+        "the table fills the window up to its scrollbar:\n{between}"
     );
 }
 
@@ -3435,4 +3437,55 @@ fn a_grid_left_alone_after_a_jump_does_not_rock() {
         );
     }
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **The grid keeps a scrollbar like every window of text**: the rightmost
+/// column is its track, the thumb stands at the top on the first page and at
+/// the bottom once `G` reaches the last row, and no cell of the grid is drawn
+/// in that column.
+#[test]
+fn the_grid_keeps_a_scrollbar_that_follows_the_page() {
+    let dir = std::env::temp_dir().join(format!("yumete-grid-bar-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut text = String::from("c1,c2,c3\n");
+    for i in 1..=60 {
+        text.push_str(&format!("r{i}a,r{i}b,r{i}c\n"));
+    }
+    let csv = dir.join("bar.csv");
+    std::fs::write(&csv, &text).unwrap();
+    let mut editor = Editor::new();
+    editor.open_file(&csv).unwrap();
+    assert!(editor.enter_table(), "{}", editor.status());
+    let config = Config::default();
+    let ink = ink(&config);
+    let (w, h) = (40u16, 20u16);
+    let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+    let mut seats = Seats::default();
+    // The thumb's rows, and the bar's: track and thumb together.
+    let mut thumb = |editor: &Editor| -> (Vec<u16>, Vec<u16>) {
+        terminal
+            .draw(|frame| draw(frame, editor, &config, no_ime(), &mut seats, None))
+            .unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let ground = |y: u16| buffer[(w - 1, y)].style().bg;
+        let thumb = (0..h).filter(|&y| ground(y) == Some(ink.scrollbar()));
+        let track = (0..h).filter(|&y| {
+            ground(y) == Some(ink.scrollbar()) || ground(y) == Some(ink.scrollbar_track())
+        });
+        (thumb.collect(), track.collect())
+    };
+    let (top, bar) = thumb(&editor);
+    assert!(bar.len() > 10, "the right column is a bar: {bar:?}");
+    assert!(!top.is_empty(), "a thumb on the first page");
+    assert_eq!(
+        top.first(),
+        bar.first(),
+        "at the top on the first page: {top:?}"
+    );
+    assert!(top.len() < bar.len() / 2, "a page of 60 rows: {top:?}");
+    editor.on_key(Key::Char('G'));
+    let (end, bar) = thumb(&editor);
+    assert_eq!(end.last(), bar.last(), "at the bottom after `G`: {end:?}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

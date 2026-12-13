@@ -1027,15 +1027,38 @@ fn settle(
     })
 }
 
+/// **The grid's area and its scrollbar's column** (`:view-scrollbar`): the
+/// rightmost column of `area`, as every window of text keeps one, while the
+/// switch is on and the window keeps two columns of grid beside it. The bar
+/// runs the window's whole height, the header's rows included — it is the
+/// window's bar, measured in the table's lines.
+pub(crate) fn beside_the_bar(editor: &Editor, area: Rect) -> (Rect, Option<Rect>) {
+    if !editor.scrollbar() || area.width < 3 {
+        return (area, None);
+    }
+    let grid = Rect {
+        width: area.width - 1,
+        ..area
+    };
+    let bar = Rect {
+        x: area.x + area.width - 1,
+        width: 1,
+        ..area
+    };
+    (grid, Some(bar))
+}
+
 // Warning: **`for i in 視窗左邊..widths.len()` 不改成 `enumerate`**：
 // 走的是**一段**欄（從橫向捲到的那一欄起），而 `i` 本身就是欄號——標尺與欄名
 // 都要拿它去對 `cursor_cell`。`enumerate` 只會多一次 `skip` 再多一個偏移量。
 #[allow(clippy::needless_range_loop)]
+#[allow(clippy::too_many_arguments)]
 pub fn draw(
     frame: &mut Frame,
     editor: &Editor,
     config: &Config,
     area: Rect,
+    bar: Option<Rect>,
     viewport: &mut Viewport,
     peek: Option<&yumete_core::editor::Pane>,
 ) -> (u16, u16) {
@@ -1765,6 +1788,25 @@ pub fn draw(
         }
         y += tall as u16;
         line += step;
+    }
+    // **Where the page is down the table**: the lines from the top row to the
+    // last one drawn, out of the table's own lines — a thumb the length of
+    // the rows on screen, none while every row is.
+    if let Some(bar) = bar {
+        let thumb = match rowless {
+            true => None,
+            false => crate::span_thumb(
+                bar.height as usize,
+                (
+                    viewport.top.saturating_sub(top_row),
+                    line.saturating_sub(top_row),
+                ),
+                bottom_row + 1 - top_row,
+            ),
+        };
+        let buf = frame.buffer_mut();
+        crate::paint_the_track(buf, bar, ink.scrollbar_track());
+        crate::tint_the_thumb(buf, bar, thumb, ink.scrollbar());
     }
     caret
 }
