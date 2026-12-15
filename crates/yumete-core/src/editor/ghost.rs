@@ -240,6 +240,65 @@ fn blank(text: &str) -> bool {
     text.chars().all(char::is_whitespace)
 }
 
+/// **The prompt with its paragraphs on one line each**: a line break inside a
+/// paragraph, as a file wrapped at a fixed width has at the end of every
+/// line, becomes a space, or nothing between two wide characters. A model
+/// shown wrapped text goes on with a line break at the end of a line, and a
+/// line break ends the guess before it has a word. A break after the end of
+/// a sentence stays, so text written a paragraph to a line keeps its
+/// paragraphs; so does one before a line that starts a block — a list item,
+/// a quote, a table row, a heading, a fence — and one after a heading or a
+/// hard break.
+fn unwrapped(text: &str) -> String {
+    let starts_a_block = |line: &str| {
+        let t = line.trim_start();
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
+        let after_digits = &t[digits..];
+        t.starts_with(['#', '>', '|'])
+            || t.starts_with("```")
+            || t.starts_with("~~~")
+            || t.starts_with("$$")
+            || ["- ", "* ", "+ "].iter().any(|m| t.starts_with(m))
+            || (digits > 0 && (after_digits.starts_with(". ") || after_digits.starts_with(") ")))
+    };
+    let ends_its_sentence = |line: &str| {
+        let chars: Vec<char> = line.trim_end().chars().collect();
+        let last = chars.iter().rposition(|c| !CLOSERS.contains(c));
+        last.is_some_and(|i| ends_a_sentence(&chars[..=i], i))
+    };
+    let text = text.replace("\r\n", "\n");
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut out = String::with_capacity(text.len());
+    for (i, line) in lines.iter().enumerate() {
+        if i == 0 {
+            out.push_str(line);
+            continue;
+        }
+        let before = lines[i - 1];
+        let joins = !blank(before)
+            && !blank(line)
+            && !before.trim_start().starts_with('#')
+            && !before.ends_with("  ")
+            && !before.ends_with('\\')
+            && !ends_its_sentence(before)
+            && !starts_a_block(line);
+        if !joins {
+            out.push('\n');
+            out.push_str(line);
+            continue;
+        }
+        let kept = out.trim_end_matches([' ', '\t']).len();
+        out.truncate(kept);
+        let line = line.trim_start();
+        let wide = |c: Option<char>| c.is_some_and(|c| yumete_cjk::char_width(c) == 2);
+        if !(wide(out.chars().last()) && wide(line.chars().next())) {
+            out.push(' ');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
 impl Editor {
     /// **The state now**, as an answer must find it to be drawn.
     pub fn ghost_key(&self) -> GhostKey {
@@ -341,7 +400,7 @@ impl Editor {
         let (from, prompt) = self.ghost_prompt(line, max_chars.max(1));
         Some(GhostAsk {
             key: self.ghost_key(),
-            prompt,
+            prompt: unwrapped(&prompt),
             from,
             after,
             suffix: suffix_chars.map(|max| self.ghost_suffix(line, max)),
@@ -813,6 +872,24 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrapped_paragraph_reaches_the_model_on_one_line() {
+        assert_eq!(
+            unwrapped("the rain fell all\n  night and\nthe roads"),
+            "the rain fell all night and the roads"
+        );
+        assert_eq!(unwrapped("雨下了一\n整夜，路"), "雨下了一整夜，路");
+        assert_eq!(unwrapped("雨下了一\r\n整夜，路"), "雨下了一整夜，路");
+        assert_eq!(unwrapped("one.\n\ntwo"), "one.\n\ntwo");
+        assert_eq!(
+            unwrapped("# Title\nfirst\n- item one\n  goes on\n2. next\n> quoted"),
+            "# Title\nfirst\n- item one goes on\n2. next\n> quoted"
+        );
+        assert_eq!(unwrapped("hard  \nbreak"), "hard  \nbreak");
+        assert_eq!(unwrapped("他走了。\n她留下，"), "他走了。\n她留下，");
+        assert_eq!(unwrapped("「走吧。」\n她說"), "「走吧。」\n她說");
+    }
 
     #[test]
     fn one_sentence_and_what_closes_it() {
