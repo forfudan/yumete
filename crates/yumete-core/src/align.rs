@@ -1003,7 +1003,7 @@ fn pair(
             })
             .collect(),
     );
-    let mut breaks: Vec<((Side, usize), usize)> = Vec::new();
+    let mut breaks: Vec<((Side, usize), Range<usize>)> = Vec::new();
     for (before, after) in &runs {
         line_breaks(&ta, &tb, before.clone(), after.clone(), &mut breaks);
     }
@@ -1040,8 +1040,9 @@ fn pair(
     for ((side, line), at) in breaks {
         if marked[block_of(&cuts, line, side == Side::Old)] {
             let line_marks = out.marks.entry((side, line)).or_default();
-            line_marks.push(at..at);
+            line_marks.push(at);
             line_marks.sort_by_key(|r| (r.start, r.end));
+            line_marks.dedup();
         }
     }
     let matched: usize = matched_in.iter().map(|m| m.0).sum();
@@ -1052,16 +1053,17 @@ fn pair(
 /// paragraph split in two or two joined. Each break on the side that has
 /// them is marked at the end of its line, and the other side at the place
 /// the cut falls, where its run starts — unless a space stands there in the
-/// break's place, which the word marks tint instead. Only a run of nothing
-/// but breaks and spaces is a cut: breaks that come with words are lines put
-/// in or reworked, and a word changed at a cut is marked where it stands
-/// already.
+/// break's place, which is tinted instead: one in the run itself, or the
+/// one the break's own indentation was matched against at the cut. Only a
+/// run of nothing but breaks and spaces is a cut: breaks that come with
+/// words are lines put in or reworked, and a word changed at a cut is
+/// marked where it stands already.
 fn line_breaks(
     ta: &[Token],
     tb: &[Token],
     before: Range<usize>,
     after: Range<usize>,
-    out: &mut Vec<((Side, usize), usize)>,
+    out: &mut Vec<((Side, usize), Range<usize>)>,
 ) {
     let count =
         |ts: &[Token], r: &Range<usize>| ts[r.clone()].iter().filter(|t| t.is_break()).count();
@@ -1083,11 +1085,20 @@ fn line_breaks(
         (None, Some(t)) => (t.line, t.to),
         (None, None) => return,
     };
-    let in_its_place = other[here].iter().any(|t| t.from < t.to);
+    // A space in the break's place: the run's own words mark one in it; one
+    // matched against the break's indentation stands at the cut.
+    let space = |t: &&Token| !t.is_break() && t.from < t.to && t.text.trim().is_empty();
+    let in_the_run = other[here.clone()].iter().any(|t| t.from < t.to);
+    let at_the_cut = match here.is_empty() {
+        true => other.get(here.start).filter(space),
+        false => None,
+    };
     for t in has[there].iter().filter(|t| t.is_break()) {
-        out.push(((side, t.line), t.from));
-        if !in_its_place {
-            out.push(((side.other(), cut.0), cut.1));
+        out.push(((side, t.line), t.from..t.from));
+        match (in_the_run, at_the_cut) {
+            (true, _) => {}
+            (false, Some(s)) => out.push(((side.other(), s.line), s.from..s.to)),
+            (false, None) => out.push(((side.other(), cut.0), cut.1..cut.1)),
         }
     }
 }
@@ -1287,6 +1298,14 @@ mod tests {
         let joined = align(&lines(new), &lines(old), &words);
         assert_eq!(joined.line(Side::Old, 0), LineState::Changed(&one(19..19)));
         assert_eq!(joined.line(Side::New, 0), LineState::Changed(&one(19..20)));
+        // A list item's indented second line joined to its first: the one
+        // space the indentation is matched against is marked.
+        let item = align(
+            &lines("1. the gate opened by a\n   key of brass\n"),
+            &lines("1. the gate opened by a key of brass\n"),
+            &words,
+        );
+        assert_eq!(item.line(Side::New, 0), LineState::Changed(&one(23..24)));
         let cjk = align(
             &lines("他走了。她留下。\n"),
             &lines("他走了。\n她留下。\n"),
