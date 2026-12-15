@@ -1051,9 +1051,11 @@ fn pair(
 /// **A line break added or taken away** in one changed run of tokens: a
 /// paragraph split in two or two joined. Each break on the side that has
 /// them is marked at the end of its line, and the other side at the place
-/// the cut falls, where its run starts. Only a run of nothing but breaks
-/// and spaces is a cut: breaks that come with words are lines put in or
-/// reworked, and a word changed at a cut is marked where it stands already.
+/// the cut falls, where its run starts — unless a space stands there in the
+/// break's place, which the word marks tint instead. Only a run of nothing
+/// but breaks and spaces is a cut: breaks that come with words are lines put
+/// in or reworked, and a word changed at a cut is marked where it stands
+/// already.
 fn line_breaks(
     ta: &[Token],
     tb: &[Token],
@@ -1081,9 +1083,12 @@ fn line_breaks(
         (None, Some(t)) => (t.line, t.to),
         (None, None) => return,
     };
+    let in_its_place = other[here].iter().any(|t| t.from < t.to);
     for t in has[there].iter().filter(|t| t.is_break()) {
         out.push(((side, t.line), t.from));
-        out.push(((side.other(), cut.0), cut.1));
+        if !in_its_place {
+            out.push(((side.other(), cut.0), cut.1));
+        }
     }
 }
 
@@ -1274,20 +1279,14 @@ mod tests {
     fn a_split_or_joined_paragraph_marks_the_break_on_both_sides() {
         let old = "rain fell all night and the roads flooded by morning\nend\n";
         let new = "rain fell all night\nand the roads flooded by morning\nend\n";
-        // The space the break took the place of is marked too.
+        // The space the break took the place of is marked, not a `␊`.
         let split = align(&lines(old), &lines(new), &words);
-        assert_eq!(
-            split.line(Side::Old, 0),
-            LineState::Changed(&[19..19, 19..20])
-        );
+        assert_eq!(split.line(Side::Old, 0), LineState::Changed(&one(19..20)));
         assert_eq!(split.line(Side::New, 0), LineState::Changed(&one(19..19)));
         assert_eq!(split.line(Side::New, 1), LineState::Changed(&[]));
         let joined = align(&lines(new), &lines(old), &words);
         assert_eq!(joined.line(Side::Old, 0), LineState::Changed(&one(19..19)));
-        assert_eq!(
-            joined.line(Side::New, 0),
-            LineState::Changed(&[19..19, 19..20])
-        );
+        assert_eq!(joined.line(Side::New, 0), LineState::Changed(&one(19..20)));
         let cjk = align(
             &lines("他走了。她留下。\n"),
             &lines("他走了。\n她留下。\n"),
