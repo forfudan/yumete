@@ -102,11 +102,13 @@ pub enum Language {
     /// <https://github.com/forfudan/tree-sitter-typst>.
     Typst,
     Yaml,
+    /// Zig, and its `.zon` data files, which are Zig expressions.
+    Zig,
 }
 
 impl Language {
     /// Every language, for `:view-code`'s report and the tests.
-    pub const ALL: [Language; 23] = [
+    pub const ALL: [Language; 24] = [
         Language::Ada,
         Language::Bash,
         Language::C,
@@ -130,6 +132,7 @@ impl Language {
         Language::TypeScript,
         Language::Typst,
         Language::Yaml,
+        Language::Zig,
     ];
 
     /// The language a fence's info string names — ```` ```py ````,
@@ -171,6 +174,7 @@ impl Language {
             // expression.
             "typst" | "typ" | "typc" => Language::Typst,
             "yaml" | "yml" => Language::Yaml,
+            "zig" | "zon" => Language::Zig,
             _ => return None,
         })
     }
@@ -222,6 +226,7 @@ impl Language {
             "ts" | "mts" | "cts" => Language::TypeScript,
             "tsx" => Language::Tsx,
             "yaml" | "yml" => Language::Yaml,
+            "zig" | "zon" => Language::Zig,
             _ => return None,
         })
     }
@@ -252,6 +257,7 @@ impl Language {
             Language::TypeScript => "typescript",
             Language::Typst => "typst",
             Language::Yaml => "yaml",
+            Language::Zig => "zig",
         }
     }
 
@@ -282,6 +288,7 @@ impl Language {
             Language::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             Language::Typst => tree_sitter_typst::LANGUAGE.into(),
             Language::Yaml => tree_sitter_yaml::LANGUAGE.into(),
+            Language::Zig => tree_sitter_zig::LANGUAGE.into(),
         }
     }
 
@@ -556,6 +563,7 @@ impl Language {
             // [`typst_paint`] reads.
             Language::Typst => tree_sitter_typst::HIGHLIGHTS_QUERY,
             Language::Yaml => tree_sitter_yaml::HIGHLIGHTS_QUERY,
+            Language::Zig => zig_highlights(),
         }
     }
 
@@ -590,6 +598,17 @@ impl Language {
             Language::Typst => tree_sitter_typst::TAGS_QUERY,
             Language::R => tree_sitter_r::TAGS_QUERY,
             Language::Rust => tree_sitter_rust::TAGS_QUERY,
+            // **Ours**: the crate ships no tags. A test is a function, as
+            // Rust's `#[test] fn` is; a type is a `const` bound to a
+            // container. Node names from the grammar's `node-types.json`.
+            Language::Zig => {
+                "(function_declaration name: (identifier) @name) @definition.function
+                 (test_declaration) @definition.function
+                 (variable_declaration (identifier) @name
+                  [(struct_declaration) (enum_declaration) (union_declaration)
+                   (opaque_declaration) (error_set_declaration)]) @definition.class
+"
+            }
             // 這幾種没有定義可言，語法 crate 也不帶 tags。
             Language::Css
             | Language::Html
@@ -719,6 +738,18 @@ impl Language {
 "
             }
             Language::Json => "(pair) @entry\n",
+            // A `test "…" { }` is a test by its keyword; an entry is a
+            // container's field or one `.name = value` of an initializer,
+            // which the grammar reads as an assignment.
+            Language::Zig => {
+                "(parameters (parameter) @parameter)
+                 (comment) @comment
+                 (test_declaration) @test
+                 (container_field) @entry
+                 (field_initializer) @entry
+                 (initializer_list (assignment_expression) @entry)
+"
+            }
             Language::Typst => {
                 "(line_comment) @comment
                  (block_comment) @comment
@@ -886,6 +917,14 @@ impl Language {
                     (for_statement) (while_statement) (repeat_statement)
                     (do_statement) (table_constructor) (arguments) (parameters)] @indent
                    ["end" "}" ")" "until" "else" "elseif"] @outdent"#
+            }
+            // Zig: blocks, the four containers, `switch`, `.{ }` and the
+            // two bracketed lists.
+            Language::Zig => {
+                r#"[(block) (struct_declaration) (enum_declaration)
+                    (union_declaration) (error_set_declaration) (switch_expression)
+                    (initializer_list) (arguments) (parameters)] @indent
+                   ["}" "]" ")"] @outdent"#
             }
             // R 只有三處：`{}`、呼叫的實參、函數的形參。
             Language::R => {
@@ -1801,6 +1840,27 @@ fn span(start: usize, end: usize, kind: Kind) -> Span {
 static CPP: OnceLock<String> = OnceLock::new();
 static TYPESCRIPT: OnceLock<String> = OnceLock::new();
 
+/// **Zig's highlight query, read in this page's capture names.**
+///
+/// The crate's query is written for Neovim. Its two rules by the shape of a
+/// name (a capitalised name is a type, an all-capitals one a constant) use
+/// `#lua-match?`, which tree-sitter's own matcher does not know and so never
+/// applies: every name would match, and most would be drawn as constants.
+/// Both patterns mean the same as regular expressions, so they are read
+/// with `#match?`. Neovim's `@variable.member`, `@character` and
+/// `@string.escape` are this page's `@property`, `@string` and `@escape`.
+fn zig_highlights() -> &'static str {
+    static ZIG: OnceLock<String> = OnceLock::new();
+    ZIG.get_or_init(|| {
+        tree_sitter_zig::HIGHLIGHTS_QUERY
+            .replace("#lua-match?", "#match?")
+            .replace("@variable.member", "@property")
+            .replace("@character", "@string")
+            .replace("@string.escape", "@escape")
+    })
+    .as_str()
+}
+
 /// `base` and then `own`, joined once and kept.
 fn inherited(cell: &'static OnceLock<String>, base: &str, own: &str) -> &'static str {
     cell.get_or_init(|| format!("{base}\n{own}")).as_str()
@@ -2059,6 +2119,18 @@ mod tests {
             (Language::Toml, "a = 1\n[t]\nb = 2\n", Object::Entry, 2),
             (Language::Yaml, "a: 1\nb:\n  c: 2\n", Object::Entry, 3),
             (
+                Language::Zig,
+                "test \"a\" {}\nfn b() void {}\n",
+                Object::Test,
+                1,
+            ),
+            (
+                Language::Zig,
+                "const S = struct { a: u8, b: u8 };\nconst s: S = .{ .a = 1, .b = 2 };\n",
+                Object::Entry,
+                4,
+            ),
+            (
                 Language::Html,
                 "<p>今天<b>下雨</b></p>\n",
                 Object::Element,
@@ -2114,6 +2186,12 @@ mod tests {
                 1,
             ),
             (Language::R, "# 一句註釋\nf <- function(a, b) { a }\n", 2, 1),
+            (
+                Language::Zig,
+                "// 一句註釋\nfn f(a: u8, b: u8) u8 {\n    return a;\n}\n",
+                2,
+                1,
+            ),
         ];
         for (language, source, parameters, comments) in cases {
             let tree = parse(language, source, None).expect("parses");
@@ -2218,6 +2296,7 @@ mod tests {
             (Language::Tsx, "function f() {\n  g(\n  )\n}\n", "g("),
             (Language::Bash, "if true; then\n  echo\nfi\n", "then"),
             (Language::Lua, "function f()\n  g(\n  )\nend\n", "g("),
+            (Language::Zig, "fn f() void {\n    g(\n    );\n}\n", "g("),
             (Language::Mojo, "def f():\n    g(\n    )\n", "g("),
         ];
         for (language, source, after) in cases {
@@ -2325,6 +2404,7 @@ mod tests {
             ("c++", Some(Language::Cpp)),
             ("sh", Some(Language::Bash)),
             ("lua", Some(Language::Lua)),
+            ("zig", Some(Language::Zig)),
             ("golang", Some(Language::Go)),
             ("haskell", None),
             ("", None),
@@ -2470,6 +2550,21 @@ mod tests {
         let got = highlight(Language::Yaml, &lines("title: 宇夢\nn: 3"));
         assert_eq!(at(&got, 0, 0), Some(Token::Property), "{:?}", got[0]);
         assert_eq!(at(&got, 0, 7), Some(Token::String), "{:?}", got[0]);
+    }
+
+    /// Zig's query names a type and a constant by the shape of the name,
+    /// and a field as a property, once read in this page's names.
+    #[test]
+    fn a_zig_name_is_coloured_by_its_shape() {
+        let got = highlight(
+            Language::Zig,
+            &lines("const MAX_LEN = 16;\nconst Point = struct { x: i32 };\nvar count = p.x;"),
+        );
+        assert_eq!(at(&got, 0, 6), Some(Token::Constant), "{:?}", got[0]);
+        assert_eq!(at(&got, 1, 6), Some(Token::Type), "{:?}", got[1]);
+        assert_eq!(at(&got, 1, 23), Some(Token::Property), "{:?}", got[1]);
+        assert_eq!(at(&got, 2, 4), Some(Token::Plain), "{:?}", got[2]);
+        assert_eq!(at(&got, 2, 14), Some(Token::Property), "{:?}", got[2]);
     }
 
     #[test]

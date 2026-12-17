@@ -287,6 +287,14 @@ mod tests {
             from_extension("init.lua"),
             Some(Syntax::Code(Language::Lua))
         );
+        assert_eq!(
+            from_extension("build.zig"),
+            Some(Syntax::Code(Language::Zig))
+        );
+        assert_eq!(
+            from_extension("build.zig.zon"),
+            Some(Syntax::Code(Language::Zig))
+        );
     }
 
     #[test]

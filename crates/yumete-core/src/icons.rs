@@ -121,6 +121,7 @@ pub static TYPES: &[FileType] = &[
     row("PY", '\u{f0320}', "pyproject.toml requirements.txt", "pyi", &[Language::Python]), // nf-md-language_python
     row("R ", '\u{f07d4}', "", "", &[Language::R]), // nf-md-language_r
     row("RS", '\u{f1617}', "", "", &[Language::Rust]), // nf-md-language_rust
+    row("ZG", '\u{f0b21}', "", "", &[Language::Zig]), // nf-md-alpha_z_box
     row("RB", '\u{f0d2d}', "Gemfile Gemfile.lock Rakefile", "rb gemspec rake erb", &[]), // nf-md-language_ruby
     row("PH", '\u{f031f}', "", "php", &[]), // nf-md-language_php
     row("SW", '\u{f06e5}', "", "swift", &[]), // nf-md-language_swift

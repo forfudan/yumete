@@ -75,6 +75,11 @@ pub fn marks(syntax: Syntax) -> Marks {
                     line: Some("//"),
                     block: Some(("/*", "*/")),
                 },
+                // Zig has no block comment: `//`, and `///` `//!` for docs.
+                Language::Zig => Marks {
+                    line: Some("//"),
+                    block: None,
+                },
                 Language::Bash => Marks {
                     line: Some("#"),
                     block: None,

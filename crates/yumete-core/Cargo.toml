@@ -90,6 +90,7 @@ tree-sitter-typescript = "0.23"
 tree-sitter-cpp = "0.23"
 tree-sitter-bash = "0.25"
 tree-sitter-lua = "0.2"
+tree-sitter-zig = "1.1"
 
 # **`:convert` is OpenCC, linked in** (src/convert.rs): the pure-Rust port with
 # OpenCC's dictionaries built in, so 簡繁 conversion needs no program on

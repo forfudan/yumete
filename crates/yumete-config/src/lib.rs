@@ -3961,6 +3961,7 @@ pub fn factory_servers() -> HashMap<String, Vec<Server>> {
                 one("ansible-language-server", &["--stdio"]),
             ],
         ),
+        ("zig".to_string(), vec![one("zls", &[])]),
         // **Mojo 的服務器跟着 Mojo 一起裝**：`mojo-lsp-server` 和 `mojo` 同在
         // pixi 環境的 `bin/` 底下，而 `found_here` 本來就展開
         // `.pixi/envs/*/bin`——所以要的只是這一行，不是找路那一半。
@@ -7746,6 +7747,7 @@ mod runner_tests {
             "tsx",
             "typescript",
             "yaml",
+            "zig",
         ] {
             assert!(
                 bare.lsp.contains_key(language),

@@ -3011,6 +3011,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tree-sitter-zig"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab11fc124851b0db4dd5e55983bbd9631192e93238389dcd44521715e5d53e28"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3622,6 +3632,7 @@ dependencies = [
  "tree-sitter-typescript",
  "tree-sitter-typst",
  "tree-sitter-yaml",
+ "tree-sitter-zig",
  "unicode-normalization",
  "windows-sys 0.59.0",
  "yumete-cjk",
