@@ -121,6 +121,16 @@ impl Editor {
     /// ——而落腳點只在按下 `gw` 的那一刻算一次，那時候上一幀就是眼前這一幀。
     pub fn set_page_span(&mut self, from: usize, to: usize) {
         self.page_span = (from.min(to), to);
+        self.page_top_row = None;
+    }
+
+    /// **The row the page just drawn starts on**, told after its span
+    /// ([`Self::set_page_span`], which forgets the last one). The scrolls
+    /// read the page from it while it starts where the span does: a page
+    /// that starts on a side-by-side diff's filler row would otherwise be
+    /// read from the row of text before it.
+    pub fn set_page_top_row(&mut self, top: crate::wrap::Anchor) {
+        self.page_top_row = Some(top);
     }
 
     /// **這一頁真畫出來的那些字**，按檔裏的次序，一段一段。

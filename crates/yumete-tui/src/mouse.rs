@@ -493,6 +493,7 @@ pub(crate) fn held_bar(
     editor.set_page_top(seats[live].top.line);
     let (a, b) = seats[live].drawn_span?;
     editor.set_page_span(a, b);
+    editor.set_page_top_row(seats[live].top);
     let len = editor.current_buffer().rope().len_chars();
     if editor.layout() == WritingLayout::Vertical {
         let lines = editor.current_buffer().line_count();

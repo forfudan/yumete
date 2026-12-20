@@ -676,3 +676,325 @@ fn the_changed_files_picker_letters_what_git_says_and_marks_what_is_unsaved() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A side-by-side diff of a working copy that lost a block its saved file
+/// has: twenty lines kept, fifty-five gone, forty after. The working copy
+/// has the keys, so the gone block is filler in its column right after
+/// line 20, taller than the page.
+fn a_diff_with_a_tall_gap(keymap: &str, scrolloff: usize) -> (Editor, Config) {
+    let same = (1..=20).map(|i| format!("same {i:02}\n"));
+    let gone = (1..=55).map(|i| format!("gone {i:02}\n"));
+    let after = (1..=40).map(|i| format!("after {i:02}\n"));
+    let text: String = same.chain(gone).chain(after).collect();
+    let (mut editor, path) = editor_on_disk("gap.md", &text);
+    editor.execute(&format!(":keymap {keymap}")).unwrap();
+    editor.execute(":21,75d").unwrap();
+    editor.execute(":diff").unwrap();
+    let mut config = bare();
+    config.editor.command_line = false;
+    config.editor.scrolloff = scrolloff;
+    ink(&config);
+    std::fs::remove_file(path).ok();
+    (editor, config)
+}
+
+/// One frame of the diff, told back to the editor as the loop tells it.
+fn diff_frame(editor: &mut Editor, config: &Config, seats: &mut Seats) -> ratatui::buffer::Buffer {
+    let (w, h) = (100, 22);
+    let page = page_areas(editor, config, Rect::new(0, 0, w, h), 0).panes[editor.live_pane()];
+    settle_the_pages(editor, config, page);
+    let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, editor, config, no_ime(), seats, None))
+        .unwrap();
+    if let Some((a, b)) = seats[editor.live_pane()].drawn_span {
+        editor.set_page_span(a, b);
+        editor.set_page_top_row(seats[editor.live_pane()].top);
+    }
+    terminal.backend().buffer().clone()
+}
+
+/// The cursor's line, the first line of text in the working copy's
+/// column and the filler rows above it, as nvim's `line('.')`, `w0` and
+/// `topfill` count them in the same diff.
+fn diff_view_state(editor: &Editor, buffer: &ratatui::buffer::Buffer) -> (usize, usize, usize) {
+    let half = (buffer.area.width / 2) as usize;
+    let column = |y: u16| -> String { row_text(buffer, y).chars().skip(half).collect() };
+    let rows: Vec<String> = (1..buffer.area.height - 1).map(column).collect();
+    let first = rows
+        .iter()
+        .position(|r| r.contains("same") || r.contains("after"))
+        .expect("a line of text on the page");
+    let words: Vec<&str> = rows[first].split_whitespace().collect();
+    let n: usize = words[1].parse().unwrap();
+    let line = match words[0] {
+        "same" => n,
+        _ => 20 + n,
+    };
+    (editor.cursor_line() + 1, line, first)
+}
+
+/// The diff with the page's top on line `top`, as `zt` puts it, and the
+/// cursor on line `line`, each frame told back.
+fn the_tall_gap_at(
+    keymap: &str,
+    scrolloff: usize,
+    top: usize,
+    line: usize,
+) -> (Editor, Config, Seats) {
+    let (mut editor, config) = a_diff_with_a_tall_gap(keymap, scrolloff);
+    let mut seats = Seats::default();
+    diff_frame(&mut editor, &config, &mut seats);
+    editor.execute(&format!(":{top}")).unwrap();
+    diff_frame(&mut editor, &config, &mut seats);
+    for key in [Key::Char('z'), Key::Char('t')]
+        .into_iter()
+        .chain(std::iter::repeat_n(Key::Char('j'), line - top))
+    {
+        editor.on_key(key);
+        diff_frame(&mut editor, &config, &mut seats);
+    }
+    (editor, config, seats)
+}
+
+/// [`diff_view_state`] after each of `keys`, a frame drawn after each.
+fn the_tall_gap_after(
+    keymap: &str,
+    scrolloff: usize,
+    (top, line): (usize, usize),
+    keys: &[Key],
+) -> Vec<(usize, usize, usize)> {
+    let (mut editor, config, mut seats) = the_tall_gap_at(keymap, scrolloff, top, line);
+    keys.iter()
+        .map(|&key| {
+            editor.on_key(key);
+            let frame = diff_frame(&mut editor, &config, &mut seats);
+            diff_view_state(&editor, &frame)
+        })
+        .collect()
+}
+
+/// **A page turned in a side-by-side diff counts the filler rows and goes
+/// past a run taller than the page** (vim's `C-f` `C-b`, measured in nvim
+/// 0.12 and vim 9.1 on the same diff and window): the page never shows
+/// filler alone — at most one row less than the window above the next line
+/// — and the cursor goes to the first line of text, after the filler.
+/// It used to stand still: the page was read back from the span drawn,
+/// whose first character is the end of the line the filler follows.
+#[test]
+fn a_page_turned_in_a_diff_goes_past_filler_taller_than_the_page() {
+    let (f, b) = (Key::Ctrl('f'), Key::Ctrl('b'));
+    // (cursor line, first line of text on the page, filler rows above it)
+    assert_eq!(
+        the_tall_gap_after("vim", 0, (20, 20), &[f, f, f, f, b, b, b, b]),
+        [
+            (21, 21, 19),
+            (21, 21, 1),
+            (38, 38, 0),
+            (56, 56, 0),
+            (57, 38, 0),
+            (39, 21, 1),
+            (21, 21, 19),
+            (20, 3, 0)
+        ]
+    );
+    assert_eq!(
+        the_tall_gap_after("vim", 5, (15, 20), &[f, f, f, b, b, b]),
+        [
+            (21, 21, 19),
+            (25, 21, 1),
+            (43, 38, 0),
+            (34, 21, 1),
+            (21, 21, 19),
+            (17, 3, 0)
+        ]
+    );
+    // helix's page is the window's height, its cursor kept scrolloff in;
+    // `空格 空格` is the same turn.
+    let (down, up) = (Key::PageDown, Key::PageUp);
+    let helix = [
+        (21, 21, 14),
+        (32, 27, 0),
+        (52, 47, 0),
+        (41, 27, 0),
+        (21, 21, 14),
+        (15, 1, 0),
+    ];
+    assert_eq!(
+        the_tall_gap_after("helix", 5, (15, 20), &[down, down, down, up, up, up]),
+        helix
+    );
+    let space = the_tall_gap_after("helix", 5, (15, 20), &[Key::Char(' '); 4]);
+    assert_eq!([space[1], space[3]], [helix[0], helix[1]]);
+}
+
+/// **Half a page in a diff passes the filler as vim's does** (`C-d` `C-u`,
+/// measured in nvim): the cursor moves that many lines of text, and the
+/// view as many rows, the pages of filler alone passed as one.
+#[test]
+fn half_a_page_in_a_diff_goes_past_filler_taller_than_the_page() {
+    let (d, u) = (Key::Ctrl('d'), Key::Ctrl('u'));
+    assert_eq!(
+        the_tall_gap_after("vim", 0, (20, 20), &[d, d, d, u, u, u]),
+        [
+            (30, 21, 10),
+            (40, 21, 0),
+            (50, 31, 0),
+            (40, 21, 0),
+            (30, 21, 10),
+            (20, 20, 0)
+        ]
+    );
+    assert_eq!(
+        the_tall_gap_after("vim", 0, (11, 15), &[d, d]),
+        [(25, 21, 15), (35, 21, 5)]
+    );
+    let helix = the_tall_gap_after("helix", 5, (15, 20), &[d, d, u, u]);
+    assert_eq!(helix, [(30, 21, 1), (40, 30, 0), (30, 21, 1), (20, 10, 0)]);
+}
+
+/// **A line at a time, the view goes into the filler and past it**
+/// (vim's `C-e` `C-y`, measured in nvim): the cursor stays on the line
+/// the filler follows while that is on the page, scrolloff or not, then
+/// goes to the line after it, the most filler above that line the page
+/// can show.
+#[test]
+fn a_diff_scrolled_a_line_at_a_time_goes_past_filler() {
+    let (e, y) = (Key::Ctrl('e'), Key::Ctrl('y'));
+    let mut keys = vec![e; 6];
+    keys.extend([y; 6]);
+    assert_eq!(
+        the_tall_gap_after("vim", 0, (18, 20), &keys),
+        [
+            (20, 19, 0),
+            (20, 20, 0),
+            (21, 21, 19),
+            (21, 21, 18),
+            (21, 21, 17),
+            (21, 21, 16),
+            (21, 21, 17),
+            (21, 21, 18),
+            (21, 21, 19),
+            (20, 20, 0),
+            (20, 19, 0),
+            (20, 18, 0)
+        ]
+    );
+    let mut keys = vec![e; 12];
+    keys.push(y);
+    let mut tops: Vec<(usize, usize, usize)> = (11..=20).map(|top| (20, top, 0)).collect();
+    tops.extend([(21, 21, 19), (21, 21, 18), (21, 21, 19)]);
+    assert_eq!(the_tall_gap_after("vim", 5, (15, 20), &keys), tops);
+}
+
+/// **The wheel scrolls a diff through its filler and past it**, under
+/// either set of keys; helix's cursor, kept scrolloff in, goes to the line
+/// after the filler as soon as only filler is left where it may stand.
+#[test]
+fn the_wheel_scrolls_a_diff_past_filler() {
+    let size = Some(ratatui::layout::Size::new(100, 22));
+    // Both pages start on line 15 or so with the cursor on line 20.
+    for (keymap, top, states) in [
+        (
+            "vim",
+            16,
+            [
+                (20, 14, 0),
+                (20, 17, 0),
+                (20, 20, 0),
+                (21, 21, 19),
+                (20, 18, 0),
+                (20, 15, 0),
+            ],
+        ),
+        (
+            "helix",
+            20,
+            [
+                (21, 21, 14),
+                (21, 21, 11),
+                (21, 21, 8),
+                (21, 21, 5),
+                (21, 21, 8),
+                (21, 21, 11),
+            ],
+        ),
+    ] {
+        let (mut editor, config, mut seats) = the_tall_gap_at(keymap, 5, top, 20);
+        let seen: Vec<_> = [false, false, false, false, true, true]
+            .into_iter()
+            .map(|back| {
+                wheel_scroll(
+                    &mut editor,
+                    &config,
+                    size,
+                    &mut seats,
+                    notch(back, 70, 10),
+                    1,
+                    false,
+                );
+                let frame = diff_frame(&mut editor, &config, &mut seats);
+                diff_view_state(&editor, &frame)
+            })
+            .collect();
+        assert_eq!(seen, states, "{keymap}");
+    }
+}
+
+/// **The thumb dragged down a diff's bar moves the page through the filler
+/// and past it**, never back up while the thumb goes down. The filler is
+/// shown on the way, as much as the page can show above the line after it;
+/// the page used to stay on the line the filler follows while the thumb
+/// crossed it.
+#[test]
+fn the_thumb_dragged_over_a_diffs_filler_moves_one_way() {
+    let size = Some(ratatui::layout::Size::new(100, 22));
+    for keymap in ["vim", "helix"] {
+        let (mut editor, config, mut seats) = the_tall_gap_at(keymap, 5, 1, 1);
+        let bar =
+            page_areas(&editor, &config, Rect::new(0, 0, 100, 22), 0).bars[editor.live_pane()];
+        let mut pointer = Pointer::default();
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("down", bar.x, bar.y),
+        );
+        let mut seen = Vec::new();
+        for y in 1..bar.height {
+            left_button(
+                &mut editor,
+                &config,
+                size,
+                &mut seats,
+                &mut pointer,
+                button("drag", bar.x, bar.y + y),
+            );
+            let frame = diff_frame(&mut editor, &config, &mut seats);
+            let (_, line, filler) = diff_view_state(&editor, &frame);
+            seen.push((line, filler));
+        }
+        left_button(
+            &mut editor,
+            &config,
+            size,
+            &mut seats,
+            &mut pointer,
+            button("up", bar.x, bar.y),
+        );
+        // Further down is a later line, or more of the line after the filler.
+        let rows: Vec<_> = seen
+            .iter()
+            .map(|&(line, f)| (line, usize::MAX - f))
+            .collect();
+        assert!(rows.is_sorted(), "{keymap}: {seen:?}");
+        let most = if keymap == "vim" { 19 } else { 14 };
+        assert!(seen.contains(&(21, most)), "{keymap}: {seen:?}");
+        assert!(
+            seen.iter().any(|&(line, _)| line > 21),
+            "{keymap}: {seen:?}"
+        );
+    }
+}

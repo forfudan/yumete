@@ -1698,6 +1698,53 @@ pub fn rows_from(rope: &Rope, anchor: Anchor, m: Measure, n: usize) -> Vec<Row> 
     out
 }
 
+/// **The first row at or after `anchor` that holds text**: a filler row
+/// (`Measure::pads`) gives way to the next line's first. `None` when only
+/// filler is left.
+pub fn text_row_from(rope: &Rope, anchor: Anchor, m: Measure) -> Option<Anchor> {
+    let lines = line_count(rope);
+    let (mut line, mut index) = (anchor.line, anchor.index_in_line);
+    while line < lines {
+        if !m.folded(line) {
+            let lead = m.lead_on(line);
+            if index < lead + rows_of_line(rope, line, m).len() {
+                return Some(Anchor {
+                    line,
+                    index_in_line: index.max(lead),
+                });
+            }
+        }
+        line += 1;
+        index = 0;
+    }
+    None
+}
+
+/// **The last row at or before `anchor` that holds text**: a filler row
+/// gives way to the last row of the line it follows. `None` when only
+/// filler is above.
+pub fn text_row_to(rope: &Rope, anchor: Anchor, m: Measure) -> Option<Anchor> {
+    let mut line = anchor.line.min(line_count(rope).saturating_sub(1));
+    let mut index = anchor.index_in_line;
+    loop {
+        if !m.folded(line) {
+            let lead = m.lead_on(line);
+            if index >= lead {
+                let last = lead + rows_of_line(rope, line, m).len() - 1;
+                return Some(Anchor {
+                    line,
+                    index_in_line: index.min(last),
+                });
+            }
+        }
+        if line == 0 {
+            return None;
+        }
+        line -= 1;
+        index = usize::MAX;
+    }
+}
+
 /// The anchor `n` rows above `anchor`, clamped to the top of the buffer.
 pub fn retreat(rope: &Rope, anchor: Anchor, m: Measure, mut n: usize) -> Anchor {
     let mut line = anchor.line;

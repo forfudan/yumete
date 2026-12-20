@@ -280,6 +280,7 @@ fn offscreen_frame(
         .expect("one frame into a buffer");
     if let Some((a, b)) = seats[editor.live_pane()].drawn_span {
         editor.set_page_span(a, b);
+        editor.set_page_top_row(seats[editor.live_pane()].top);
     }
 }
 
@@ -470,6 +471,7 @@ pub(crate) fn measure_for_the_keys(
     // 「屏幕上」是畫的那一支上一幀量出來的。同上一句，上一幀的答案。
     if let Some((a, b)) = seats[editor.live_pane()].drawn_span {
         editor.set_page_span(a, b);
+        editor.set_page_top_row(seats[editor.live_pane()].top);
     }
     if editor.layout() == WritingLayout::Vertical {
         let look = vertical::Look::of(editor, config);

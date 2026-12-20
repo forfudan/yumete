@@ -4775,6 +4775,11 @@ pub struct Editor {
     owed_jump: bool,
     /// **這一頁畫了哪一段**（字符下標），前端每幀交過來一次（`set_page_span`）。
     page_span: (usize, usize),
+    /// **The row that page starts on**, told with the span
+    /// ([`Editor::set_page_top_row`]): a filler row of a side-by-side diff
+    /// starts where the line it follows ends, so the span alone names the
+    /// line's last row instead.
+    page_top_row: Option<crate::wrap::Anchor>,
     /// **一句幾秒之後自己走掉的話**：什麼時候走，和走的是哪一句。
     ///
     /// 不太重要的消息帶一個「顯示時間」，比如幾秒，過了就從命令行消失，不遮擋按鍵
@@ -5766,6 +5771,7 @@ impl Editor {
             owed_seek: None,
             owed_jump: false,
             page_span: (0, 0),
+            page_top_row: None,
             status_fades: None,
             dictionary_anchor: None,
             wiki_pinned: None,

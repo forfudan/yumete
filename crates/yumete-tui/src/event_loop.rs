@@ -448,6 +448,7 @@ pub fn run(
             // `C-e C-e` would scroll once and `Z jjjj` skip steps.
             if let Some((a, b)) = viewport[editor.live_pane()].drawn_span {
                 editor.set_page_span(a, b);
+                editor.set_page_top_row(viewport[editor.live_pane()].top);
             }
             drawn = wants_picture.is_some().then(|| completed.buffer.clone());
             // **欠着的那一趟搜索，畫完這一幀再跑**，掃描期間屏幕不許完全靜止。
@@ -480,6 +481,7 @@ pub fn run(
             if editor.take_owed_jump() {
                 if let Some((a, b)) = viewport[editor.live_pane()].drawn_span {
                     editor.set_page_span(a, b);
+                    editor.set_page_top_row(viewport[editor.live_pane()].top);
                 }
                 editor.run_owed_jump();
                 continue;
@@ -488,6 +490,7 @@ pub fn run(
             if let Some(only_han) = editor.take_owed_seek() {
                 if let Some((a, b)) = viewport[editor.live_pane()].drawn_span {
                     editor.set_page_span(a, b);
+                    editor.set_page_top_row(viewport[editor.live_pane()].top);
                 }
                 editor.run_owed_seek(only_han);
                 continue;

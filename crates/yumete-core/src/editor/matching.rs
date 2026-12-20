@@ -776,11 +776,26 @@ impl Editor {
             return None;
         }
         let width = self.wrap_width().unwrap_or(crate::wrap::NO_WRAP);
+        let (told, lines) = (self.page_top_row, self.page_lines);
         let rows = self.with_page_measure(width, |rope, m| {
-            let top = crate::wrap::Anchor::from(crate::wrap::position(rope, from.min(len), m));
+            let starts_the_span = |top: &crate::wrap::Anchor| {
+                crate::wrap::rows_from(rope, *top, m, 1)
+                    .first()
+                    .is_some_and(|row| row.start == from.min(len))
+            };
+            let top = told.filter(starts_the_span).unwrap_or_else(|| {
+                crate::wrap::Anchor::from(crate::wrap::position(rope, from.min(len), m))
+            });
+            let end = to.min(len).max(from + 1);
             let mut rows = Vec::new();
             for row in crate::wrap::rows_from(rope, top, m, 4096) {
-                if row.start >= to.min(len).max(from + 1) && !rows.is_empty() {
+                // Filler after the page's last line starts where the span
+                // ends; the page holds as much of it as its rows have room for.
+                let past = match row.filler && row.start == end {
+                    true => rows.len() >= lines,
+                    false => row.start >= end,
+                };
+                if past && !rows.is_empty() {
                     break;
                 }
                 rows.push(row);
@@ -879,6 +894,36 @@ impl Editor {
                 true => top_of(rope, was, m, height).min(end.max(was)),
                 false => top_of(rope, was, m, height),
             };
+            // A page with only a side-by-side diff's filler where the cursor
+            // may stand goes on to the text the way it went; going up, those
+            // pages are passed as one row.
+            let reach = match vim {
+                true => Reach::whole(height),
+                false => Reach {
+                    lo: so,
+                    hi: height.saturating_sub(1 + so),
+                },
+            };
+            let top = match (down, top >= was) {
+                (Some(true), _) => settled_down(rope, top, m, reach),
+                (Some(false), _) => {
+                    let n = distance(rope, top, was, m, usize::MAX).unwrap_or(0);
+                    retreat_shown(rope, was, m, reach, n).0
+                }
+                // A jump goes to whichever page with text is nearer, so a
+                // thumb dragged over the run moves one way.
+                (None, _) => {
+                    let (up, down) = (
+                        settled_up(rope, top, m, reach),
+                        settled_down(rope, top, m, reach),
+                    );
+                    let rows = |a, b| distance(rope, a, b, m, usize::MAX).unwrap_or(usize::MAX);
+                    match rows(up, top) <= rows(top, down) {
+                        true => up,
+                        false => down,
+                    }
+                }
+            };
             // **Nothing to scroll moves nothing** under vim: `C-y` in a file
             // that fits the window leaves the cursor, as nvim does, rather than
             // pulling it in by scrolloff. A jump to where the view stands
@@ -921,9 +966,10 @@ impl Editor {
             });
             let below = if vim && ends { 0 } else { below };
             let edge = match down {
-                true => edged.get(above).or(edged.last()),
-                false => edged.get(height.saturating_sub(1 + below)).or(edged.last()),
+                true => above,
+                false => height.saturating_sub(1 + below),
             };
+            let edge = (!edged.is_empty()).then(|| &edged[text_row_near(edged, edge, down)]);
             let mut to = head;
             if let Some(edge) = edge {
                 let pushed = match down {
@@ -953,14 +999,17 @@ impl Editor {
                 page.first().map_or(0, |r| r.start),
                 page.last().map_or(0, |r| r.end),
             );
-            Some((to, row, span))
+            Some((to, row, span, top))
         });
-        let Some((to, row, span)) = moved else { return };
+        let Some((to, row, span, top)) = moved else {
+            return;
+        };
         if to != head {
             self.move_head(to);
         }
         // Written back as a guess, so keys faster than the frames add up.
         self.page_span = span;
+        self.page_top_row = Some(top);
         self.aim = Some(crate::editor::Aim::Row(row));
     }
 
@@ -1217,8 +1266,9 @@ impl Editor {
         let head = self.sel.head();
         let wanted = self.sel.goal();
         let width = self.wrap_width().unwrap_or(crate::wrap::NO_WRAP);
+        let whole = Reach::whole(height);
         let moved = self.with_page_measure(width, |rope, m| {
-            use crate::wrap::{advance, retreat, rows_from, Anchor};
+            use crate::wrap::{advance, rows_from, Anchor};
             let top = Anchor {
                 line: rows[0].line,
                 index_in_line: rows[0].index_in_line,
@@ -1249,9 +1299,12 @@ impl Editor {
                 _ if height == 4 || !fourth => height - 1,
                 _ => height - 2,
             } * count.max(1);
+            // A page of a side-by-side diff's filler alone is passed, as
+            // vim passes it: down to the page with the next line at its foot,
+            // up over it as one row.
             let new_top = match down {
-                true => advance(rope, top, m, step).min(end),
-                false => retreat(rope, top, m, step),
+                true => settled_down(rope, advance(rope, top, m, step).min(end), m, whole),
+                false => retreat_shown(rope, top, m, whole, step).0,
             };
             let mut page = rows_from(rope, new_top, m, height);
             page.retain(|r| r.line <= motion::last_line(rope));
@@ -1267,14 +1320,17 @@ impl Editor {
                 page.first().map_or(0, |r| r.start),
                 page.last().map_or(0, |r| r.end),
             );
-            Some((row, page.len(), span, new_top == Anchor::default(), goal))
+            Some((row, page, span, new_top, goal))
         });
-        let Some((row, shown, span, from_the_start, goal)) = moved else {
+        let Some((row, page, span, new_top, goal)) = moved else {
             return;
         };
+        let (shown, from_the_start) = (page.len(), new_top == crate::wrap::Anchor::default());
         let ends_here = shown < height || span.1 >= self.last_row_end();
         let row = self.kept_off_the_edges(row, shown, height, from_the_start, ends_here);
-        let mut to = self.on_page_row(span.0, row, goal);
+        // The cursor never stands on filler: past it the way the page went.
+        let row = text_row_near(&page, row, down);
+        let mut to = self.on_row(page.get(row), span.0, goal);
         let mut goal = goal;
         // nvim pages with 'smoothscroll' on for the length of the scroll
         // (`scroll_with_sms`), and a cursor left on the top line is then
@@ -1293,12 +1349,13 @@ impl Editor {
             let col = self.with_page_measure(w, |rope, m| crate::wrap::column_of(rope, to, m));
             if let Some(col) = Self::column_past_scrolloff(col, size, so, height, w) {
                 goal = col;
-                to = self.on_page_row(span.0, row, goal);
+                to = self.on_row(page.get(row), span.0, goal);
             }
         }
         self.move_head(to);
         self.sel.set_goal(Some(goal));
         self.page_span = span;
+        self.page_top_row = Some(new_top);
         self.aim = Some(crate::editor::Aim::Row(row));
     }
 
@@ -1365,81 +1422,79 @@ impl Editor {
         // would never scroll, and a cursor sent below that short page would go
         // back to its first line.
         let shows_the_end = self.page_span.1 >= self.last_row_end();
-        let (to, row, shown, span, from_the_start, goal) =
-            self.with_page_measure(width, |rope, m| {
-                use crate::wrap::{advance, distance, position, retreat, rows_from, Anchor};
-                let top = Anchor {
-                    line: rows[0].line,
-                    index_in_line: rows[0].index_in_line,
-                };
-                // Never past the end: the view goes as far as puts the file's
-                // last row at the bottom, and no further when it shows that row.
-                let new_top = match down {
-                    true => {
-                        let end = last_row(rope, m);
-                        let room = match rows.last().filter(|_| !shows_the_end) {
-                            Some(r) => {
-                                let bottom = Anchor {
-                                    line: r.line,
-                                    index_in_line: r.index_in_line,
-                                };
-                                distance(rope, bottom, advance(rope, bottom, m, n).min(end), m, n)
-                                    .unwrap_or(0)
-                            }
-                            None => 0,
-                        };
-                        advance(rope, top, m, room)
-                    }
-                    false => retreat(rope, top, m, n),
-                };
-                let cursor = Anchor::from(position(rope, head, m));
-                let goes_to = match down {
-                    true => advance(rope, cursor, m, n).min(last_row(rope, m)),
-                    false => retreat(rope, cursor, m, n),
-                };
-                let mut page = rows_from(rope, new_top, m, height);
-                page.retain(|r| r.line <= motion::last_line(rope));
-                let goal = wanted.unwrap_or_else(|| self.standing_column(rope, head, m));
-                let (row, to) = match distance(rope, new_top, goes_to, m, height) {
-                    Some(row) if row < page.len() => {
-                        let r = &page[row];
-                        let mut to = r.start;
-                        while to + 1 < r.end && crate::wrap::column_of(rope, to + 1, m) <= goal {
-                            to += 1;
+        let (row, off, page, span, new_top, goal) = self.with_page_measure(width, |rope, m| {
+            use crate::wrap::{advance, distance, position, retreat, rows_from, Anchor};
+            let top = Anchor {
+                line: rows[0].line,
+                index_in_line: rows[0].index_in_line,
+            };
+            // Never past the end: the view goes as far as puts the file's
+            // last row at the bottom, and no further when it shows that row.
+            let new_top = match down {
+                true => {
+                    let end = last_row(rope, m);
+                    let room = match rows.last().filter(|_| !shows_the_end) {
+                        Some(r) => {
+                            let bottom = Anchor {
+                                line: r.line,
+                                index_in_line: r.index_in_line,
+                            };
+                            distance(rope, bottom, advance(rope, bottom, m, n).min(end), m, n)
+                                .unwrap_or(0)
                         }
-                        (row, to)
-                    }
-                    // Off the page: kept to its edge below.
-                    Some(_) => (
-                        page.len().saturating_sub(1),
-                        page.last().map_or(head, |r| r.start),
-                    ),
-                    None => (0, page.first().map_or(head, |r| r.start)),
-                };
-                let span = (
-                    page.first().map_or(0, |r| r.start),
-                    page.last().map_or(0, |r| r.end),
-                );
-                (
-                    to,
-                    row,
-                    page.len(),
-                    span,
-                    new_top == Anchor::default(),
-                    goal,
-                )
-            });
+                        None => 0,
+                    };
+                    advance_shown(rope, top, m, Reach::whole(height), room)
+                }
+                false => retreat_shown(rope, top, m, Reach::whole(height), n),
+            };
+            // The cursor moves `n` rows of text. Where filler was passed
+            // the view moved fewer rows than that, and it follows the
+            // cursor to keep it on the page (nvim's `C-d`, measured).
+            let cursor = Anchor::from(position(rope, head, m));
+            let goes_to = match down {
+                true => text_rows_on(rope, cursor, m, n, true).min(last_row(rope, m)),
+                false => text_rows_on(rope, cursor, m, n, false),
+            };
+            let new_top = match new_top {
+                (top, true) if goes_to < top => goes_to,
+                (top, true) if distance(rope, top, goes_to, m, height - 1).is_none() => {
+                    retreat(rope, goes_to, m, height.saturating_sub(1))
+                }
+                (top, _) => top,
+            };
+            let mut page = rows_from(rope, new_top, m, height);
+            page.retain(|r| r.line <= motion::last_line(rope));
+            let goal = wanted.unwrap_or_else(|| self.standing_column(rope, head, m));
+            // Off the page, the cursor is kept to the start of the edge
+            // it fell past.
+            let (row, off) = match distance(rope, new_top, goes_to, m, height) {
+                Some(row) if row < page.len() => (row, false),
+                Some(_) => (page.len().saturating_sub(1), true),
+                None => (0, true),
+            };
+            let span = (
+                page.first().map_or(0, |r| r.start),
+                page.last().map_or(0, |r| r.end),
+            );
+            (row, off, page, span, new_top, goal)
+        });
+        let (shown, from_the_start) = (page.len(), new_top == crate::wrap::Anchor::default());
         let ends_here = shown < height || span.1 >= self.last_row_end();
         let kept = self.kept_off_the_edges(row, shown, height, from_the_start, ends_here);
-        let to = match kept == row {
-            true => to,
-            false => self.on_page_row(span.0, kept, goal),
+        // The cursor never stands on filler: past it the way the page went.
+        let kept = text_row_near(&page, kept, down);
+        let to = match page.get(kept) {
+            Some(r) if off && kept == row => r.start,
+            Some(r) => self.on_row(Some(r), span.0, goal),
+            None => head,
         };
         if to != head {
             self.move_head(to);
         }
         self.sel.set_goal(Some(goal));
         self.page_span = span;
+        self.page_top_row = Some(new_top);
         self.aim = Some(crate::editor::Aim::Row(kept));
         true
     }
@@ -1549,6 +1604,22 @@ impl Editor {
                 last.saturating_sub(so.min(after))
             }
         }
+    }
+
+    /// The character on `row` of a page nearest column `goal`; the page's
+    /// first, starting at `top`, with no row.
+    fn on_row(&self, row: Option<&crate::wrap::Row>, top: usize, goal: usize) -> usize {
+        let Some(row) = row else {
+            return self.on_page_row(top, 0, goal);
+        };
+        let width = self.wrap_width().unwrap_or(crate::wrap::NO_WRAP);
+        self.with_page_measure(width, |rope, m| {
+            let mut to = row.start;
+            while to + 1 < row.end && crate::wrap::column_of(rope, to + 1, m) <= goal {
+                to += 1;
+            }
+            to
+        })
     }
 
     /// The character on the page's `row` (counted from the row starting at
@@ -4573,6 +4644,186 @@ impl<'a> VimWalker<'a> {
 
 // Warning: **測試模組擺在檔尾。** `messages.rs` 那張「每個標籤都有條目」的網把源碼切在
 // 第一個頂格的 `#[cfg(test)]\nmod ` 處，擺在檔案中間它後面所有的 `say!` 都從網裏消失。
+/// **The rows of a page the cursor may stand on**: under vim any of them,
+/// under helix those its scrolloff leaves.
+#[derive(Clone, Copy)]
+struct Reach {
+    lo: usize,
+    hi: usize,
+}
+
+impl Reach {
+    fn whole(height: usize) -> Reach {
+        Reach {
+            lo: 0,
+            hi: height.saturating_sub(1),
+        }
+    }
+}
+
+/// **Whether a page from `top` holds a row of text in its `reach`**, for
+/// the cursor to stand on. Only a side-by-side diff's filler run taller
+/// than the reach makes one that does not.
+fn holds_text(
+    rope: &ropey::Rope,
+    top: crate::wrap::Anchor,
+    m: crate::wrap::Measure,
+    reach: Reach,
+) -> bool {
+    use crate::wrap::{advance, distance, text_row_from};
+    text_row_from(rope, advance(rope, top, m, reach.lo), m)
+        .is_some_and(|text| distance(rope, top, text, m, reach.hi).is_some())
+}
+
+/// **Where a page moved down to `top` stands**: there, unless no text is in
+/// its reach; then the next line of text is the last row of the reach, as
+/// vim shows no more filler above a line than one less than the window
+/// (`check_topfill`, measured in nvim). Filler to the end of the file
+/// leaves the page on the line it follows.
+fn settled_down(
+    rope: &ropey::Rope,
+    top: crate::wrap::Anchor,
+    m: crate::wrap::Measure,
+    reach: Reach,
+) -> crate::wrap::Anchor {
+    use crate::wrap::{advance, retreat, text_row_from};
+    if holds_text(rope, top, m, reach) {
+        return top;
+    }
+    match text_row_from(rope, advance(rope, top, m, reach.lo), m) {
+        Some(text) => retreat(rope, text, m, reach.hi),
+        None => settled_up(rope, top, m, reach),
+    }
+}
+
+/// **Where a page moved up to `top` stands**: there, unless no text is in
+/// its reach; then the line the filler follows is the first row of it.
+fn settled_up(
+    rope: &ropey::Rope,
+    top: crate::wrap::Anchor,
+    m: crate::wrap::Measure,
+    reach: Reach,
+) -> crate::wrap::Anchor {
+    use crate::wrap::{advance, retreat, text_row_from, text_row_to};
+    if holds_text(rope, top, m, reach) {
+        return top;
+    }
+    match text_row_to(rope, advance(rope, top, m, reach.hi), m) {
+        Some(text) => retreat(rope, text, m, reach.lo),
+        None => match text_row_from(rope, top, m) {
+            Some(text) => retreat(rope, text, m, reach.hi),
+            None => top,
+        },
+    }
+}
+
+/// **`n` rows up from a page's `top`, the tops with no text in reach passed
+/// as one row**: vim's view never stands on them, so from the page with
+/// the most filler above a line one row up is the line the filler follows
+/// (nvim's `C-y`, `C-b` and `C-u`, measured). Also whether any were passed.
+fn retreat_shown(
+    rope: &ropey::Rope,
+    top: crate::wrap::Anchor,
+    m: crate::wrap::Measure,
+    reach: Reach,
+    n: usize,
+) -> (crate::wrap::Anchor, bool) {
+    use crate::wrap::{advance, distance, retreat, text_row_from, text_row_to};
+    let (mut from, mut n, mut passed) = (top, n, false);
+    loop {
+        let to = retreat(rope, from, m, n);
+        if n == 0 || to == from || holds_text(rope, to, m, reach) {
+            return (to, passed);
+        }
+        let Some(above) = text_row_to(rope, advance(rope, to, m, reach.hi), m) else {
+            return (settled_down(rope, to, m, reach), passed);
+        };
+        // The rows walked to the first top below the run, and one more past it.
+        let spent = match text_row_from(rope, advance(rope, to, m, reach.lo), m) {
+            Some(below) => {
+                let first = retreat(rope, below, m, reach.hi);
+                distance(rope, first, from, m, n).map_or(n, |d| d + 1)
+            }
+            None => n,
+        };
+        n = n.saturating_sub(spent);
+        from = retreat(rope, above, m, reach.lo);
+        passed = true;
+    }
+}
+
+/// **`n` rows down from a page's `top`, the tops with no text in reach
+/// passed as one row**, as [`retreat_shown`] goes up (nvim's `C-d`,
+/// measured). Also whether any were passed.
+fn advance_shown(
+    rope: &ropey::Rope,
+    top: crate::wrap::Anchor,
+    m: crate::wrap::Measure,
+    reach: Reach,
+    n: usize,
+) -> (crate::wrap::Anchor, bool) {
+    use crate::wrap::{advance, distance, retreat, text_row_from, text_row_to};
+    let (mut from, mut n, mut passed) = (top, n, false);
+    loop {
+        let to = advance(rope, from, m, n);
+        if n == 0 || to == from || holds_text(rope, to, m, reach) {
+            return (to, passed);
+        }
+        let above = text_row_to(rope, advance(rope, to, m, reach.hi), m);
+        let below = text_row_from(rope, advance(rope, to, m, reach.lo), m);
+        let (Some(above), Some(below)) = (above, below) else {
+            return (settled_up(rope, to, m, reach), passed);
+        };
+        // The rows walked to the last top above the run, and one more past it.
+        let last = retreat(rope, above, m, reach.lo);
+        let spent = distance(rope, from, last, m, n).map_or(n, |d| d + 1);
+        n = n.saturating_sub(spent);
+        from = retreat(rope, below, m, reach.hi);
+        passed = true;
+    }
+}
+
+/// **`n` rows of text on from `at`**, filler not counted: vim's cursor
+/// moves by lines.
+fn text_rows_on(
+    rope: &ropey::Rope,
+    at: crate::wrap::Anchor,
+    m: crate::wrap::Measure,
+    n: usize,
+    down: bool,
+) -> crate::wrap::Anchor {
+    use crate::wrap::{advance, retreat, text_row_from, text_row_to};
+    let mut at = at;
+    for _ in 0..n {
+        let next = match down {
+            true => text_row_from(rope, advance(rope, at, m, 1), m),
+            false => text_row_to(rope, retreat(rope, at, m, 1), m),
+        };
+        match next {
+            Some(next) if next != at => at = next,
+            _ => break,
+        }
+    }
+    at
+}
+
+/// **The text row nearest row `at` of `page`**, looked for in the direction
+/// the page moved first: the cursor never stands on filler. `at` itself
+/// when the page holds none.
+fn text_row_near(page: &[crate::wrap::Row], at: usize, down: bool) -> usize {
+    if page.is_empty() {
+        return at;
+    }
+    let at = at.min(page.len() - 1);
+    let after = || (at..page.len()).find(|&i| !page[i].filler);
+    let before = || (0..=at).rev().find(|&i| !page[i].filler);
+    match down {
+        true => after().or_else(before),
+        false => before().or_else(after),
+    }
+    .unwrap_or(at)
+}
+
 /// The file's last row as vim counts rows: the empty line after a closing
 /// newline is none, and a closed fold's hidden lines are none.
 fn last_row(rope: &ropey::Rope, m: crate::wrap::Measure) -> crate::wrap::Anchor {

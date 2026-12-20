@@ -1264,6 +1264,7 @@ impl Editor {
             (self.live, self.current, self.sel.clone(), self.extend);
         let (status, wrap) = (self.status.clone(), self.viewing_wrap.get());
         let (span, lines, aim) = (self.page_span, self.page_lines, self.aim.take());
+        let top_row = self.page_top_row.take();
         let table = std::mem::replace(&mut self.table, grid);
         self.live = window;
         self.current = index;
@@ -1301,6 +1302,7 @@ impl Editor {
         self.status = status;
         self.viewing_wrap.set(wrap);
         self.page_span = span;
+        self.page_top_row = top_row;
         self.page_lines = lines;
         if let Some(pane) = self.panes.get_mut(&window) {
             pane.cursor = head;
