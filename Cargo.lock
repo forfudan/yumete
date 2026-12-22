@@ -2922,9 +2922,9 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter-mojo"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba63742e2e710886c9d74c4ae38a7f5d8e32e0a2cb542913fb661355d43d9c19"
+checksum = "c5bcfa52d7cf2c57b1912f39251b63b77720e5119da30997e0d7a63cc0c5b577"
 dependencies = [
  "cc",
  "tree-sitter-language",

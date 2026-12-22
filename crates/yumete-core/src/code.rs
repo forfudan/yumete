@@ -456,11 +456,15 @@ impl Language {
                     (struct_definition name: (identifier) @type)
                     (trait_definition name: (identifier) @type)
                     (enum_definition name: (identifier) @type)
+                    (union_definition name: (identifier) @type)
                     (enum_case name: (identifier) @constant)
                     (extension_definition name: (identifier) @type)
                     (conformance (identifier) @type)
                     (parameter type: (identifier) @type)
                     (assignment type: (identifier) @type)
+                    ; Only `except T as e:` names a type: in a bare `except e:` the
+                    ; name may be a type or a binding, and the tree leaves it open.
+                    (except_clause type: (identifier) @type)
                     (decorator) @attribute
                     (keyword_argument name: (identifier) @property)
                     (attribute attribute: (identifier) @property)
@@ -472,15 +476,15 @@ impl Language {
                     (call function: (attribute attribute: (identifier) @function))
                     (call function: (dot_member attribute: (identifier) @function))
                     [
-                      "__async" "__await" "__enum" "__extension"
-                      "__generator_type" "__match" "__mlir_region"
+                      "__accesses" "__as" "__async" "__await" "__enum" "__extension"
+                      "__generator_type" "__match" "__mlir_region" "__union"
                       "abi" "alias" "and" "as" "assert" "async" "await"
                       "borrowed" "capturing" "case" "comptime" "def" "deinit"
-                      "del" "elif" "else" "except" "finally" "fn" "for" "from"
-                      "global" "if" "imm" "import" "in" "inout" "is" "lambda"
+                      "del" "elif" "else" "enum" "except" "finally" "fn" "for" "from"
+                      "global" "guard" "if" "imm" "import" "in" "inout" "is" "lambda"
                       "match" "mut" "nonlocal" "not" "or" "out" "owned" "raise" "raises"
                       "read" "ref" "register_passable" "return" "struct" "thin"
-                      "trait" "try" "var" "where" "while" "with"
+                      "trait" "try" "union" "var" "where" "while" "with"
                     ] @keyword
                     [
                       "!=" "%" "%=" "&" "&=" "*" "**" "**=" "*=" "+" "+="
@@ -591,8 +595,8 @@ impl Language {
             Language::JavaScript => tree_sitter_javascript::TAGS_QUERY,
             Language::Python => tree_sitter_python::TAGS_QUERY,
             // **這一份的 `tags.scm` 是我們自己寫的**——語法是我們自己的，
-            // 所以没有別人的可用，也没有授權那一層事。函數、結構、特徵、
-            // 擴展四種；`alias` 捕不到，那是語法那一頭的事（見那個檔的註釋）。
+            // 所以没有別人的可用，也没有授權那一層事。函數、結構、枚舉、
+            // 聯合、特徵、擴展六種；`alias` 捕不到，那是語法那一頭的事（見那個檔的註釋）。
             Language::Mojo => tree_sitter_mojo::TAGS_QUERY,
             // Headings and `#let` bindings, ours too.
             Language::Typst => tree_sitter_typst::TAGS_QUERY,
@@ -870,7 +874,8 @@ impl Language {
             // in 316 of 449 statements (the rest are in three test files).
             Language::Mojo => {
                 r#"[(block) (match_statement) (argument_list) (parameters) (type_parameters)
-                    (list) (dictionary) (set) (tuple) (parenthesised_expression)] @indent
+                    (accesses_clause) (list) (dictionary) (set) (tuple)
+                    (parenthesised_expression)] @indent
                    ["}" "]" ")"] @outdent"#
             }
             // Java 的塊、三種體、兩種參數表、陣列初始化、`switch` 體與註解的參數表。
@@ -2298,6 +2303,11 @@ mod tests {
             (Language::Lua, "function f()\n  g(\n  )\nend\n", "g("),
             (Language::Zig, "fn f() void {\n    g(\n    );\n}\n", "g("),
             (Language::Mojo, "def f():\n    g(\n    )\n", "g("),
+            (
+                Language::Mojo,
+                "def f(self) -> Int __accesses(\n    imm self.a,\n):\n    return 1\n",
+                "__accesses(",
+            ),
         ];
         for (language, source, after) in cases {
             assert!(
@@ -2524,6 +2534,26 @@ mod tests {
         );
         assert_eq!(at(&got, 3, 4), Some(Token::Keyword), "match：{:?}", got[3]);
         assert_eq!(at(&got, 4, 8), Some(Token::Keyword), "case：{:?}", got[4]);
+
+        // Mojo 1.3: `enum`, `union` and `guard` are keywords, a union's name
+        // is a type, and both declarations are classes in the outline.
+        let source = "enum Tide:\n    case ebb\nunion Cargo:\n    case crate(Int)\ndef f(n: Int) -> Int:\n    guard n > 0 else:\n        return 0\n    return n\n";
+        let got = highlight(Language::Mojo, &lines(source.trim_end()));
+        assert_eq!(at(&got, 0, 0), Some(Token::Keyword), "enum：{:?}", got[0]);
+        assert_eq!(at(&got, 2, 0), Some(Token::Keyword), "union：{:?}", got[2]);
+        assert_eq!(
+            at(&got, 2, 6),
+            Some(Token::Type),
+            "the union's name：{:?}",
+            got[2]
+        );
+        assert_eq!(at(&got, 5, 4), Some(Token::Keyword), "guard：{:?}", got[5]);
+        let tree = parse(Language::Mojo, source, None).expect("parses");
+        let classes = definitions(Language::Mojo, source, &tree)
+            .iter()
+            .filter(|&&(_, _, k)| k == Define::Class)
+            .count();
+        assert_eq!(classes, 2, "an enum and a union");
     }
 
     /// The two token kinds the borrowed themes added come out of
