@@ -22,6 +22,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **Under the vim keys, `gI` inserts at column 1**, before the indent, as vim's does, where `gI` did nothing and the `x` typed after it deleted a character: `gIx` on `  ef` gives `x  ef`, `3gIx` types `xxx`, and `.` does it again at column 1. It is the `vim_insert_at_column_one` action, on the `g` menu.
 - **Zig is coloured too**: `.zig` and `.zon` files and ```` ```zig ```` fences get colours, tags in comments, indent, `//` comments, the outline, `]f` `[f` and the text objects, `mi T` on a `test` block among them. `zls`, helix's server for Zig, is filled in as `[lsp.zig]`; installing it is enough.
 - **Mojo 1.3**: `enum`, `union` and `guard` are coloured and parsed, with the type in `except T as e`, bare lambdas, `abi(.c)` and `__accesses(…)`; an enum and a union are in the outline and `]c` steps to them, and a `__accesses(` left open at a line's end indents the next line.
+- **`:gd`** is short for `:git-diff`.
 
 ### Changed
 

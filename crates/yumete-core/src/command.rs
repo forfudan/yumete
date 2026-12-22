@@ -8395,7 +8395,7 @@ pub const COMMANDS: &[Entry] = &[
     },
     Entry {
         name: "git-diff",
-        aliases: &[],
+        aliases: &["gd"],
         help: "cmd.commands.git-diff",
         needs: &[],
         params: &[Param::Free("cmd.arg.commit")],
