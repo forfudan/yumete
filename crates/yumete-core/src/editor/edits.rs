@@ -635,7 +635,7 @@ impl Editor {
         let draft =
             self.current_buffer().sniffs_as_typed() && self.syntax() == crate::syntax::Syntax::Text;
         let typst = self.syntax() == crate::syntax::Syntax::Typst;
-        if self.syntax() != crate::syntax::Syntax::Markdown && !draft && !typst {
+        if !self.writes_markup() && !draft {
             return false;
         }
         let rope = self.current_buffer().rope();
@@ -715,17 +715,26 @@ impl Editor {
     /// `\t` ＋ `\tfoo`，兩行加起來一個字符不多不少。行首（第 0 列）按下去因此什麼
     /// 都不帶，而被推下去的那一行本來就帶着自己的縮進——同 vim。
     ///
-    /// Warning: **只在代碼檔裏**（`Syntax::Code`）。散文這一頭有自己的首行縮進
+    /// Warning: **純文字檔裏什麼都不帶**。散文這一頭有自己的首行縮進
     /// （`paragraph_indent`，那是畫出來的，檔案裏没有空白）——給一本小說自動帶
-    /// 縮進，是往稿子裏寫寫的人没打的空白。Markdown 的列表另有一條路
-    /// （[`Self::continue_the_list`]），它在這一支之前就答完了。
+    /// 縮進，是往稿子裏寫寫的人没打的空白。
     ///
-    /// 全角空格（U+3000）也算空白：它在代碼註釋裏真出現過。
+    /// **In Markdown and Typst the indent comes down**, as in vim and helix:
+    /// there it says which list item a line belongs to. Only spaces and TABs,
+    /// since a U+3000 opens a paragraph and says nothing about structure.
+    /// Enter on an item is [`Self::continue_the_list`]'s, asked first; `o` and
+    /// `O` write no marker, so the new line may go on with the item.
+    ///
+    /// 代碼檔裏全角空格（U+3000）也算空白：它在代碼註釋裏真出現過。
     pub(super) fn indent_of_line(&self, line: usize, upto: Option<usize>) -> String {
+        let mut indent = self.leading_blanks(line);
         if !self.writes_code() {
-            return String::new();
+            if !self.writes_markup() {
+                return String::new();
+            }
+            let kept = indent.find('\u{3000}').unwrap_or(indent.len());
+            indent.truncate(kept);
         }
-        let indent = self.leading_blanks(line);
         match upto {
             Some(n) => indent.chars().take(n).collect(),
             None => indent,

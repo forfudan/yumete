@@ -710,7 +710,7 @@ fn whitespace_marks_follow_their_mode() {
 /// marks off.
 #[test]
 fn whitespace_marks_leave_every_ground_and_the_caret_alone() {
-    let mut editor = editor_with("ab  cd ab  cd\n\tab cd \n");
+    let mut editor = editor_with("ab  cd ab  cd\n\tab cd ");
     for c in "vlll".chars() {
         editor.on_key(Key::Char(c));
     }

@@ -181,7 +181,7 @@ impl Editor {
         }
         let inner = match self.writes_code() {
             true => format!("{base}{}", self.indent_unit(base)),
-            false => String::new(),
+            false => base.to_string(),
         };
         let typed = format!("{ending}{inner}");
         if !self.edit_insert(at, &format!("{typed}{ending}{base}")) {

@@ -740,6 +740,53 @@ fn an_indent_a_box_and_a_quote_all_come_down() {
     }
 }
 
+/// `o`, `O` and Enter keep a line's indent in Markdown, and `o` writes no
+/// marker, so the new line may go on with the item above it.
+#[test]
+fn an_indent_comes_down_in_markdown() {
+    let list = "- 甲\n  - 乙\n    丙\n  - 丁\n";
+    for (line, indent) in [(0, ""), (1, "  "), (2, "    "), (3, "  ")] {
+        for key in ['o', 'O'] {
+            let mut ed = typed(list);
+            for _ in 0..line {
+                ed.on_key(Key::Char('j'));
+            }
+            ed.on_key(Key::Char(key));
+            ed.on_key(Key::Char('戊'));
+            let mut lines: Vec<&str> = list.lines().collect();
+            let new = format!("{indent}戊");
+            lines.insert(line + usize::from(key == 'o'), &new);
+            assert_eq!(
+                ed.current_buffer().text(),
+                lines.join("\n") + "\n",
+                "{key} on line {line}"
+            );
+        }
+    }
+
+    // Enter on a line with no marker of its own.
+    let mut ed = typed("- 甲\n  乙\n");
+    ed.on_key(Key::Char('j'));
+    ed.on_key(Key::Char('A'));
+    ed.on_key(Key::Enter);
+    ed.on_key(Key::Char('丙'));
+    assert_eq!(ed.current_buffer().text(), "- 甲\n  乙\n  丙\n");
+
+    // A paragraph's U+3000 is not structure, and stays its own.
+    let mut ed = typed("\u{3000}\u{3000}甲\n");
+    ed.on_key(Key::Char('o'));
+    ed.on_key(Key::Char('乙'));
+    assert_eq!(ed.current_buffer().text(), "\u{3000}\u{3000}甲\n乙\n");
+
+    // Plain text gains no blank nobody typed.
+    let mut ed = typed("  甲\n");
+    ed.current_buffer_mut()
+        .set_syntax(crate::syntax::Syntax::Text);
+    ed.on_key(Key::Char('o'));
+    ed.on_key(Key::Char('乙'));
+    assert_eq!(ed.current_buffer().text(), "  甲\n乙\n");
+}
+
 /// #418 一 ①, and the two other places an Enter is not a continuation.
 #[test]
 fn what_is_not_a_list_gets_a_plain_line_break() {
@@ -806,6 +853,8 @@ fn tab_types_spaces_to_the_next_stop_and_shift_tab_types_a_tab() {
     ed.on_key(Key::Esc);
     ed.execute(":indent-tab tab").unwrap();
     ed.execute(":indent-width 2").unwrap();
+    ed.current_buffer_mut()
+        .set_syntax_by_hand(crate::syntax::Syntax::Text);
     ed.on_key(Key::Char('o'));
     ed.on_key(Key::Tab);
     ed.on_key(Key::BackTab);
@@ -969,9 +1018,11 @@ fn enter_and_o_carry_the_indent_down_in_code() {
     ed.on_key(Key::Enter);
     assert_eq!(ed.current_buffer().text(), "func f() {\n\n\treturn 1\n}\n");
 
-    // **散文不帶**：小說的首行縮進是畫出來的，檔案裏没有空白——自動加一截就是
+    // **純文字不帶**：小說的首行縮進是畫出來的，檔案裏没有空白——自動加一截就是
     // 替寫的人寫字。
     let mut ed = typed("    甲\n");
+    ed.current_buffer_mut()
+        .set_syntax(crate::syntax::Syntax::Text);
     ed.goto_line(1);
     press(&mut ed, "A");
     ed.on_key(Key::Enter);
@@ -1456,7 +1507,8 @@ fn indenting_skips_empty_lines() {
 /// **vim's Enter in code drops the blanks after the caret** (autoindent,
 /// measured in nvim): in a line's indent it moves the line down with only
 /// the indent before the caret, and after `cw` no blank is left in front of
-/// what went down. Prose keeps them, having no autoindent.
+/// what went down. Markdown does as code; plain text keeps them, having no
+/// autoindent.
 #[test]
 fn vims_enter_in_code_drops_the_blanks_after_the_caret() {
     let code = "fn main() {\n    let a = b + c;\n}\n";
@@ -1488,10 +1540,15 @@ fn vims_enter_in_code_drops_the_blanks_after_the_caret() {
     );
     let mut ed = typed_vim("a\n    b c\n");
     keyed(&mut ed, "jwcwx⏎⎋");
+    assert_eq!(ed.current_buffer().text(), "a\n    x\n    c\n");
+    let mut ed = typed_vim("a\n    b c\n");
+    ed.current_buffer_mut()
+        .set_syntax_by_hand(crate::syntax::Syntax::Text);
+    keyed(&mut ed, "jwcwx⏎⎋");
     assert_eq!(
         ed.current_buffer().text(),
         "a\n    x\n c\n",
-        "prose keeps them"
+        "plain text keeps them"
     );
 }
 

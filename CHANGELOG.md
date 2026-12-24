@@ -23,6 +23,7 @@ Written for people who use it to write, not for the commit log: each line says w
 - **Zig is coloured too**: `.zig` and `.zon` files and ```` ```zig ```` fences get colours, tags in comments, indent, `//` comments, the outline, `]f` `[f` and the text objects, `mi T` on a `test` block among them. `zls`, helix's server for Zig, is filled in as `[lsp.zig]`; installing it is enough.
 - **Mojo 1.3**: `enum`, `union` and `guard` are coloured and parsed, with the type in `except T as e`, bare lambdas, `abi(.c)` and `__accesses(…)`; an enum and a union are in the outline and `]c` steps to them, and a `__accesses(` left open at a line's end indents the next line.
 - **`:gd`** is short for `:git-diff`.
+- **In Markdown and Typst, `o`, `O` and Enter keep the line's indent**, as in Neovim and helix, where the new line used to start at the left edge: `o` under `  - 今天` or under a line going on with that item starts where that line does, so the next line of a nested list needs no spaces typed. `o` and `O` add no marker; Enter on an item still starts the next one, and on a line without a marker it keeps the indent alone. A full-width space at a paragraph's start is not carried, and plain text files are as they were.
 
 ### Changed
 

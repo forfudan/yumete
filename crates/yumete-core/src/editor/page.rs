@@ -96,6 +96,13 @@ impl Editor {
         )
     }
 
+    /// Whether the buffer on the screen is written in Markdown or Typst,
+    /// where a line's marker and indent are structure.
+    pub(super) fn writes_markup(&self) -> bool {
+        use crate::syntax::Syntax;
+        matches!(self.syntax(), Syntax::Markdown | Syntax::Typst)
+    }
+
     /// **Whether a language server is there to ask about this file**: a code
     /// file, or a text file one serves (tinymist for Typst).
     pub(super) fn serves_this_file(&self) -> bool {

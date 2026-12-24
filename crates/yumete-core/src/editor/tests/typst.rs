@@ -941,14 +941,14 @@ fn a_typst_list_carries_itself_down() {
 }
 
 /// #1119. A marker in a raw block, in code or inside an equation is not an
-/// item, and an Enter there is a plain line break.
+/// item, and an Enter there carries the indent alone.
 #[test]
 fn a_typst_marker_that_is_not_writing_is_not_carried() {
-    for (wrote, line) in [
-        ("```\n- 甲\n```\n", 1),
-        ("#let f = {\n  - 1\n}\n", 1),
-        ("$ x\n- y $\n", 1),
-        ("甲 $x +\n- y$\n", 1),
+    for (wrote, line, indent) in [
+        ("```\n- 甲\n```\n", 1, ""),
+        ("#let f = {\n  - 1\n}\n", 1, "  "),
+        ("$ x\n- y $\n", 1, ""),
+        ("甲 $x +\n- y$\n", 1, ""),
     ] {
         let mut ed = typst_typed(wrote);
         for _ in 0..line {
@@ -962,7 +962,7 @@ fn a_typst_marker_that_is_not_writing_is_not_carried() {
             .lines()
             .map(str::to_string)
             .collect();
-        assert_eq!(lines[line + 1], "", "{wrote:?}: {lines:?}");
+        assert_eq!(lines[line + 1], indent, "{wrote:?}: {lines:?}");
     }
 
     // `* ` is Typst's strong text, not a bullet.

@@ -431,7 +431,8 @@ impl Editor {
         // moves the line down by what stood before the caret, and `cw` then
         // Enter leaves no blank in front of the text carried down.
         let mut dropped = String::new();
-        if self.writes_code() && self.keymap_rules().vim_indent_keys {
+        let carries = self.writes_code() || self.writes_markup();
+        if carries && self.keymap_rules().vim_indent_keys {
             let head = self.sel.head();
             dropped = self
                 .current_buffer()
