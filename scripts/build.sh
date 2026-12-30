@@ -191,26 +191,13 @@ install_ime_data() {
   [[ -f "$d/lang.ygram" ]] && cp "$d/lang.ygram" "$shared/lang.ygram"
   [[ -f "$d/simptrad.txt" ]] && cp "$d/simptrad.txt" "$shared/simptrad.txt"
 
-  # 字根表: one per scheme, ~1KB each, and each must be compiled against the very
-  # .ydiv above — it indexes into that file's root order.
-  # 靈明 is required; 星陳, 卿雲 and 日月 come along when their data is there.
+  # The shape-code schemes yume-core knows: a 字根表 each, compiled against the
+  # .ydiv above because it indexes into that file's root order, and the 碼表.
   #
   # A 碼表 is installed as its source: the words and their order, shared
   # (`data/lexicon.txt`), and `schemes/<scheme>.codes.txt`. yume-core builds the
-  # table on first use, and `--code-source` checks that it comes out the same.
-  local code_sources=()
-  pack_scheme() {
-    local id="$1" scheme="$2"
-    [[ -f "$d/$id.txt" && -f "$d/zigen_$id.txt" ]] || return 0
-    "$compiler" --zigen "$scheme" "$d/zigen_$id.txt" \
-      "$shared/chaifen.ydiv" "$schemes/zigen_$scheme.yzg"
-    code_sources+=("$d/$id.txt|$schemes/zigen_$scheme.yzg")
-  }
-  pack_scheme ling lingming
-  pack_scheme xing xingchen
-  pack_scheme qing qingyun
-  pack_scheme riyue riyue
-  "$compiler" --code-source "$d/lang.txt" "$shared/chaifen.ydiv" "$dest" "${code_sources[@]}"
+  # table on first use, and `--schemes` checks that it comes out the same.
+  "$compiler" --schemes "$d" "$dest"
 
   # **The scheme files themselves** (#262). `discover()` scans `schemes/*.toml`
   # and nothing ever wrote one there, so every install ran on yume-core's five
