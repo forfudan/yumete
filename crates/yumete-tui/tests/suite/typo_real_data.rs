@@ -17,7 +17,9 @@ fn data_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
     let dir = base.join("yumete");
-    dir.join("schemes/lingming.ytab").is_file().then_some(dir)
+    (dir.join("schemes/lingming.ytab").is_file()
+        || dir.join("schemes/lingming.codes.txt").is_file())
+    .then_some(dir)
 }
 
 /// The listing `:check-typo` writes for `text`, one row per line.

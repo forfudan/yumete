@@ -46,11 +46,33 @@ const FILES: &[&str] = &[
     "schemes/pinyin.toml",
     "schemes/lingming.toml",
     "schemes/xingchen.toml",
-    "schemes/lingming.ytab",
-    "schemes/xingchen.ytab",
     "schemes/zigen_lingming.yzg",
     "schemes/zigen_xingchen.yzg",
 ];
+
+/// The 靈明 and 星陳 碼表, in either form a package has them: compiled, or as
+/// the sources yume-core builds them from. The first form found whole is
+/// carried.
+const TABLES: &[&[&str]] = &[
+    &[
+        "data/lexicon.txt",
+        "schemes/lingming.codes.txt",
+        "schemes/xingchen.codes.txt",
+    ],
+    &["schemes/lingming.ytab", "schemes/xingchen.ytab"],
+];
+
+/// Every file to carry, given which ones there are; `Err` names one missing.
+fn files(has: impl Fn(&str) -> bool) -> Result<Vec<&'static str>, String> {
+    if let Some(missing) = FILES.iter().find(|name| !has(name)) {
+        return Err(format!("{missing} is missing"));
+    }
+    let tables = TABLES
+        .iter()
+        .find(|form| form.iter().all(|name| has(name)))
+        .ok_or("the 靈明 and 星陳 tables are missing")?;
+    Ok(FILES.iter().chain(*tables).copied().collect())
+}
 
 const RELEASE: &str = "https://api.github.com/repos/forfudan/yume-release/releases/tags/yuhao";
 const INSIDE: &str = "Yume.app/Contents/Resources/";
@@ -92,7 +114,7 @@ fn main() {
     let mut body = String::from("pub static FILES: &[(&str, &[u8])] = &[\n");
     let mut version = None;
     if let Some(dir) = dir.as_deref().filter(|_| ready) {
-        for name in FILES {
+        for name in carried(dir).unwrap_or_default() {
             let packed = pack(dir, name);
             println!("cargo:rerun-if-changed={}", packed.display());
             body.push_str(&format!(
@@ -115,10 +137,12 @@ fn main() {
 
 /// Whether every file is in `dir`, with its stamp.
 fn complete(dir: &Path) -> bool {
-    dir.join("VERSION").is_file()
-        && FILES
-            .iter()
-            .all(|name| at(dir, name).metadata().is_ok_and(|m| m.len() > 0))
+    dir.join("VERSION").is_file() && carried(dir).is_ok()
+}
+
+/// [`files`], of what is in `dir`.
+fn carried(dir: &Path) -> Result<Vec<&'static str>, String> {
+    files(|name| at(dir, name).metadata().is_ok_and(|m| m.len() > 0))
 }
 
 fn at(dir: &Path, name: &str) -> PathBuf {
@@ -172,8 +196,10 @@ fn fetch(dir: &Path) -> Result<(), String> {
     curl(&url, Some(&zip))?;
     let opened = std::fs::File::open(&zip).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(opened).map_err(|e| e.to_string())?;
+    let names = files(|name| archive.index_for_name(&format!("{INSIDE}{name}")).is_some())
+        .map_err(|why| format!("in the package, {why}"))?;
     let mut taken = Vec::new();
-    for name in FILES {
+    for name in names {
         let mut entry = archive
             .by_name(&format!("{INSIDE}{name}"))
             .map_err(|_| format!("{name} is not in the package"))?;

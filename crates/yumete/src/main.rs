@@ -120,6 +120,9 @@ fn main() -> ExitCode {
         names: || yumete_tables::names().collect(),
         version: yumete_tables::VERSION,
     });
+    if let Some(cache) = yumete_config::cache_dir() {
+        yumete_ime::keep_built_tables_in(&cache.join("ime"));
+    }
     // **第一次打開就問一次**，在任何東西碰數據目錄之前（見 `first_time_ever`）。
     let brand_new = first_time_ever();
     let mut cli = match cli::parse_args(args.get(1..).unwrap_or_default()) {

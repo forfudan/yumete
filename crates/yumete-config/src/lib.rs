@@ -5178,6 +5178,20 @@ fn xdg(name: &str) -> Option<PathBuf> {
     dir.is_absolute().then_some(dir)
 }
 
+/// Where files that can be made again are kept: `$XDG_CACHE_HOME/yumete` or
+/// `~/.cache/yumete`; on Windows, `%LOCALAPPDATA%\yumete\cache`. `None` when
+/// there is no home.
+pub fn cache_dir() -> Option<PathBuf> {
+    if let Some(dir) = xdg("XDG_CACHE_HOME") {
+        return Some(dir.join("yumete"));
+    }
+    #[cfg(windows)]
+    if let Some(local) = env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        return Some(local.join("yumete").join("cache"));
+    }
+    home_dir().map(|home| home.join(".cache").join("yumete"))
+}
+
 /// The user data directory.
 ///
 /// `$XDG_DATA_HOME/yumete` or `~/.local/share/yumete`; on Windows,

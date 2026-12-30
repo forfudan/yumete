@@ -148,11 +148,10 @@ install_ime_data() {
     fi
   done
 
-  # 碼表 and the shared 符號表 extracted from it. A compiled table is named after
-  # its scheme (`lingming.ytab`), as yume-core's manifest asks for it; the
-  # sources in yume's data/ keep their short names.
-  "$compiler" "$d/ling.txt" "$schemes/lingming.ytab"
-  "$compiler" --symbols "$schemes/lingming.ytab" "$shared/symbols.ytab"
+  # The shared 符號表, extracted from 靈明's 碼表.
+  "$compiler" "$d/ling.txt" "$dest/symbols-source.ytab"
+  "$compiler" --symbols "$dest/symbols-source.ytab" "$shared/symbols.ytab"
+  rm -f "$dest/symbols-source.ytab"
 
   # Multi-character words come from every code table on hand: a word is a fact
   # about the language, not about one 方案.
@@ -194,19 +193,24 @@ install_ime_data() {
 
   # 字根表: one per scheme, ~1KB each, and each must be compiled against the very
   # .ydiv above — it indexes into that file's root order.
-  "$compiler" --zigen lingming "$d/zigen_ling.txt" "$shared/chaifen.ydiv" "$schemes/zigen_lingming.yzg"
-
-  # Optional sibling schemes (星陳 / 卿雲 / 日月).
-  compile_scheme() {
+  # 靈明 is required; 星陳, 卿雲 and 日月 come along when their data is there.
+  #
+  # A 碼表 is installed as its source: the words and their order, shared
+  # (`data/lexicon.txt`), and `schemes/<scheme>.codes.txt`. yume-core builds the
+  # table on first use, and `--code-source` checks that it comes out the same.
+  local code_sources=()
+  pack_scheme() {
     local id="$1" scheme="$2"
-    [[ -f "$d/$id.txt" ]] && "$compiler" "$d/$id.txt" "$schemes/$scheme.ytab"
-    [[ -f "$d/zigen_$id.txt" ]] && "$compiler" --zigen "$scheme" "$d/zigen_$id.txt" \
+    [[ -f "$d/$id.txt" && -f "$d/zigen_$id.txt" ]] || return 0
+    "$compiler" --zigen "$scheme" "$d/zigen_$id.txt" \
       "$shared/chaifen.ydiv" "$schemes/zigen_$scheme.yzg"
-    return 0
+    code_sources+=("$d/$id.txt|$schemes/zigen_$scheme.yzg")
   }
-  compile_scheme xing xingchen
-  compile_scheme qing qingyun
-  compile_scheme riyue riyue
+  pack_scheme ling lingming
+  pack_scheme xing xingchen
+  pack_scheme qing qingyun
+  pack_scheme riyue riyue
+  "$compiler" --code-source "$d/lang.txt" "$shared/chaifen.ydiv" "$dest" "${code_sources[@]}"
 
   # **The scheme files themselves** (#262). `discover()` scans `schemes/*.toml`
   # and nothing ever wrote one there, so every install ran on yume-core's five
@@ -215,7 +219,7 @@ install_ime_data() {
   # Warning: **Only a scheme whose table this build actually compiled.** A menu line
   # a writer can pick with no code table behind it is worse than a missing
   # line: switching to it leaves them with no candidates at all. So each copy
-  # is gated on the `.ytab` that has just been written beside it.
+  # is gated on the 碼表 source that has just been written beside it.
   #
   # Warning: 冰雪 (`snow-*.toml`) stays out until yumete compiles what it needs.
   # These files are not decoration — they carry `[[word]]`, `fixed`, `abbrev`,
@@ -227,11 +231,11 @@ install_ime_data() {
     cp "$from/$name" "$schemes/$name"
   }
   if [[ -d "$from" ]]; then
-    copy_scheme_file lingming.ytab lingming.toml
-    copy_scheme_file xingchen.ytab xingchen.toml
-    copy_scheme_file qingyun.ytab qingyun.toml
-    copy_scheme_file riyue.ytab riyue.toml
-    # 拼音 has no `.ytab` of its own — its table is the shared `pinyin.yflb`,
+    copy_scheme_file lingming.codes.txt lingming.toml
+    copy_scheme_file xingchen.codes.txt xingchen.toml
+    copy_scheme_file qingyun.codes.txt qingyun.toml
+    copy_scheme_file riyue.codes.txt riyue.toml
+    # 拼音 has no 碼表 of its own — its table is the shared `pinyin.yflb`,
     # so it is gated on that instead.
     if [[ -f "$shared/pinyin.yflb" && -f "$from/pinyin.toml" ]]; then
       cp "$from/pinyin.toml" "$schemes/pinyin.toml"
@@ -254,7 +258,7 @@ install_ime_data() {
     echo "!! could not build the fallback word list (segmentation will be per-字)" >&2
   fi
 
-  echo "==> IME data installed ($(ls -1 "$schemes"/*.ytab 2>/dev/null | wc -l | tr -d ' ') table(s), \
+  echo "==> IME data installed ($(ls -1 "$schemes"/*.codes.txt 2>/dev/null | wc -l | tr -d ' ') table(s), \
 $(ls -1 "$schemes"/*.toml 2>/dev/null | wc -l | tr -d ' ') scheme(s) in $dest)"
 
   # Warning: **yumete 不再把這個目錄當碼表的來源**。它從前排在搜索順序

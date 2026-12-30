@@ -2,7 +2,7 @@
 //! layer and sentence model, and the full 靈明 and 星陳.
 //!
 //! Each file is kept zstd-compressed under its manifest name
-//! (`data/pinyin.yflb`, `schemes/lingming.ytab`, …) and unpacked when it is
+//! (`data/pinyin.yflb`, `schemes/lingming.toml`, …) and unpacked when it is
 //! asked for. Where they come from, and why that is fixed, is in `build.rs`.
 
 mod built {

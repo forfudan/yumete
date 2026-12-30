@@ -30,6 +30,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use yume_core::code_source::{self, SourceFiles};
 use yume_core::commit_strategy::CommitOverrides;
 use yume_core::data_manifest;
 use yume_core::division::DivisionTable;
@@ -2213,7 +2214,29 @@ fn carried(name: &str) -> Option<Vec<u8>> {
 }
 
 fn carries(name: &str) -> bool {
-    CARRIED.get().is_some_and(|c| (c.has)(name))
+    carried_name(name).is_some()
+}
+
+/// The name `name` is carried under. A 碼表 has two forms, the compiled
+/// `schemes/<stem>.ytab` and the source `schemes/<stem>.codes.txt`, and the
+/// installed Yume may name one while the binary carries the other.
+fn carried_name(name: &str) -> Option<String> {
+    let carried = CARRIED.get()?;
+    if (carried.has)(name) {
+        return Some(name.to_string());
+    }
+    let other = match name.strip_suffix(code_source::SUFFIX) {
+        Some(stem) => format!("{stem}.ytab"),
+        None => format!("{}{}", name.strip_suffix(".ytab")?, code_source::SUFFIX),
+    };
+    (carried.has)(&other).then_some(other)
+}
+
+/// **Where a 碼表 built from its sources is kept**, so that it is built once.
+/// Without this it is built on every start. Called by `main`; a test never
+/// writes into the reader's cache.
+pub fn keep_built_tables_in(dir: &Path) {
+    yume_core::engine::set_recode_cache_dir(&dir.to_string_lossy());
 }
 
 /// **Where the 碼表 in use came from** (`:yume-which`): a file, the
@@ -2230,20 +2253,21 @@ pub enum TableSource {
 /// One data file, found on disk or carried in the binary.
 enum Found {
     Disk(PathBuf),
-    /// Unpacked, and taken by the one loader that reads it.
-    Carried(std::cell::RefCell<Vec<u8>>),
+    /// Unpacked, and taken by the one loader that reads it. With the name it
+    /// is carried under ([`carried_name`]).
+    Carried(String, std::cell::RefCell<Vec<u8>>),
 }
 
 impl Found {
     fn path(&self) -> Option<&Path> {
         match self {
             Found::Disk(path) => Some(path),
-            Found::Carried(_) => None,
+            Found::Carried(..) => None,
         }
     }
 
     fn carried(&self) -> bool {
-        matches!(self, Found::Carried(_))
+        matches!(self, Found::Carried(..))
     }
 
     /// The bytes. A carried file's are taken, not copied: a file is asked
@@ -2251,7 +2275,7 @@ impl Found {
     fn bytes(&self) -> std::io::Result<Vec<u8>> {
         match self {
             Found::Disk(path) => std::fs::read(path),
-            Found::Carried(bytes) => Ok(std::mem::take(&mut *bytes.borrow_mut())),
+            Found::Carried(_, bytes) => Ok(std::mem::take(&mut *bytes.borrow_mut())),
         }
     }
 }
@@ -2268,8 +2292,10 @@ fn locate(dirs: &[PathBuf], relative: &str) -> Option<Found> {
     if Path::new(relative).is_absolute() {
         return None;
     }
-    carried(relative).map(|bytes| Found::Carried(std::cell::RefCell::new(bytes)))
+    let name = carried_name(relative)?;
+    carried(&name).map(|bytes| Found::Carried(name, std::cell::RefCell::new(bytes)))
 }
+
 /// What [`ImeSession::glosses`] found about one character.
 ///
 /// Two answers, not one: the rows to draw, and whether the 拆分表 had this
@@ -2680,7 +2706,11 @@ fn load_data_file_in(
     let path = found.path().map(Path::to_path_buf);
     let rejected = |reason: String| DataFault::Rejected {
         reason,
-        magic: path.as_deref().and_then(|p| magic_mismatch(p, file.kind)),
+        // A 碼表's source is text and has no 檔頭.
+        magic: path
+            .as_deref()
+            .filter(|p| !code_source::is_source(&p.to_string_lossy()))
+            .and_then(|p| magic_mismatch(p, file.kind)),
     };
     // A file on disk goes through the core's own path door, which maps it;
     // only a carried file is handed over as bytes.
@@ -2703,14 +2733,27 @@ fn load_data_file_in(
     };
     match file.kind {
         DataKind::Table => {
-            let mut table = CodeTable::new();
-            let loaded = match &p {
-                Some(p) => table.load_binary(p),
-                None => table.load_binary_bytes(&bytes()?),
+            let loaded = match (&p, &found) {
+                // The source's other files are read from the same directory.
+                (Some(p), _) if code_source::is_source(p) => code_source::open(p),
+                // The source's other files come from the binary too: a 字根表
+                // only fits the 拆分表 it was compiled against.
+                (None, Found::Carried(name, _)) if code_source::is_source(name) => {
+                    let part =
+                        |n: &str| carried(n).ok_or_else(|| format!("{n} is not in the binary"));
+                    SourceFiles::read(name, part).and_then(|files| files.load())
+                }
+                _ => {
+                    let mut table = CodeTable::new();
+                    match &p {
+                        Some(p) => table.load_binary(p),
+                        None => table.load_binary_bytes(&bytes()?),
+                    }
+                    .map(|()| table)
+                    .map_err(table_reason)
+                }
             };
-            if let Err(e) = loaded {
-                return Err(at(&file.file, rejected(table_reason(e))));
-            }
+            let table = loaded.map_err(|e| at(&file.file, rejected(e)))?;
             engine.set_table(Arc::new(table));
         }
         DataKind::Symbols => {
