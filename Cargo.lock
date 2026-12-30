@@ -3548,8 +3548,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "yuhao-encode"
+version = "0.1.0"
+source = "git+https://github.com/forfudan/yuhao-metrics?tag=encode-v0.1.0#2b915ed5bb052157d030b92ff9315a7437484157"
+
+[[package]]
 name = "yume-core"
 version = "0.1.0"
+dependencies = [
+ "yuhao-encode",
+]
 
 [[package]]
 name = "yumete"
