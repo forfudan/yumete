@@ -2,6 +2,12 @@
 
 Written for people who use it to write, not for the commit log: each line says what you can *do*, and what changed under you. The numbers are the feature table in `docs/development.md` §5.2.
 
+## Unreleased
+
+### Changed
+
+- **yumete reads the code tables of newer Yume packages.** Those packages ship the four 宇浩 tables as their sources, `data/lexicon.txt` and `schemes/<scheme>.codes.txt`, in place of the compiled `schemes/<scheme>.ytab`; both forms work, whichever one the installed Yume or yumete itself carries. A table is built from its sources the first time its scheme is used and kept in `~/.cache/yumete/ime` (`$XDG_CACHE_HOME/yumete/ime` when that is set, `%LOCALAPPDATA%\yumete\cache\ime` on Windows), a folder that can be deleted at any time. yumete 0.33.0 and earlier do not read the new packages: update yumete before Yume.
+
 ## 0.33.0 · 2026-12-25
 
 ### Added
